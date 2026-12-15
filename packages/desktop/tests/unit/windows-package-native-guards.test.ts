@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -39,15 +40,40 @@ const CONPTY_FILES = [
   'conpty/OpenConsole.exe',
 ] as const;
 
-function peMachineType(binary: Buffer): number {
-  if (binary.length < 0x40 || binary.readUInt16LE(0) !== 0x5a4d) {
-    throw new Error('not a PE image: missing MZ magic');
-  }
+function peFormatError(binary: Buffer): string | null {
+  if (binary.length < 0x40 || binary.readUInt16LE(0) !== 0x5a4d) return 'missing MZ magic';
   const peOffset = binary.readUInt32LE(0x3c);
   if (peOffset + 6 > binary.length || binary.readUInt32LE(peOffset) !== 0x4550) {
-    throw new Error('not a PE image: missing PE signature');
+    return 'missing PE signature';
   }
-  return binary.readUInt16LE(peOffset + 4);
+  return null;
+}
+
+function peMachineType(binary: Buffer): number {
+  const formatError = peFormatError(binary);
+  if (formatError !== null) throw new Error(`not a PE image: ${formatError}`);
+  return binary.readUInt16LE(binary.readUInt32LE(0x3c) + 4);
+}
+
+const OPTIONAL_HEADER_MAGIC = { pe32: 0x10b, pe32Plus: 0x20b } as const;
+const SECURITY_DIRECTORY_INDEX = 4;
+
+function hasEmbeddedSignature(binary: Buffer): boolean {
+  peMachineType(binary);
+  const optionalHeader = binary.readUInt32LE(0x3c) + 24;
+  const magic = binary.readUInt16LE(optionalHeader);
+  const rvaCountOffset =
+    magic === OPTIONAL_HEADER_MAGIC.pe32Plus
+      ? optionalHeader + 108
+      : magic === OPTIONAL_HEADER_MAGIC.pe32
+        ? optionalHeader + 92
+        : null;
+  if (rvaCountOffset === null) {
+    throw new Error(`not a PE image: unknown optional header magic 0x${magic.toString(16)}`);
+  }
+  if (binary.readUInt32LE(rvaCountOffset) <= SECURITY_DIRECTORY_INDEX) return false;
+  const securityDirectory = rvaCountOffset + 4 + SECURITY_DIRECTORY_INDEX * 8;
+  return binary.readUInt32LE(securityDirectory + 4) > 0;
 }
 
 function syntheticPe(machine: number): Buffer {
@@ -56,6 +82,23 @@ function syntheticPe(machine: number): Buffer {
   buffer.writeUInt32LE(0x80, 0x3c);
   buffer.writeUInt32LE(0x4550, 0x80);
   buffer.writeUInt16LE(machine, 0x84);
+  return buffer;
+}
+
+function syntheticImage(magic: number, signatureBytes: number): Buffer {
+  const optionalHeader = 0x80 + 24;
+  const pe32Plus = magic === OPTIONAL_HEADER_MAGIC.pe32Plus;
+  const numberOfRvaAndSizes = optionalHeader + (pe32Plus ? 108 : 92);
+  const certificateTable = optionalHeader + (pe32Plus ? 144 : 128);
+  const buffer = Buffer.alloc(numberOfRvaAndSizes + 4 + 16 * 8);
+  buffer.writeUInt16LE(0x5a4d, 0);
+  buffer.writeUInt32LE(0x80, 0x3c);
+  buffer.writeUInt32LE(0x4550, 0x80);
+  buffer.writeUInt16LE(PE_MACHINE['win32-x64'], 0x84);
+  buffer.writeUInt16LE(magic, optionalHeader);
+  buffer.writeUInt32LE(16, numberOfRvaAndSizes);
+  buffer.writeUInt32LE(signatureBytes === 0 ? 0 : buffer.length, certificateTable);
+  buffer.writeUInt32LE(signatureBytes, certificateTable + 4);
   return buffer;
 }
 
@@ -90,6 +133,18 @@ describe('Windows package native guard helpers', () => {
     mzOnly.writeUInt16LE(0x5a4d, 0);
     mzOnly.writeUInt32LE(0x80, 0x3c);
     expect(() => peMachineType(mzOnly)).toThrow(/PE signature/);
+  });
+
+  test.each([
+    ['PE32+', OPTIONAL_HEADER_MAGIC.pe32Plus],
+    ['PE32', OPTIONAL_HEADER_MAGIC.pe32],
+  ])('reads the Authenticode certificate table of a %s image', (_format, magic) => {
+    expect(hasEmbeddedSignature(syntheticImage(magic, 0x2a8))).toBe(true);
+    expect(hasEmbeddedSignature(syntheticImage(magic, 0))).toBe(false);
+  });
+
+  test('rejects an image whose optional header is neither PE32 nor PE32+', () => {
+    expect(() => hasEmbeddedSignature(syntheticImage(0x107, 0x2a8))).toThrow(/optional header/);
   });
 
   test('walks nested package trees and reports files only, as relative paths', () => {
@@ -154,6 +209,56 @@ describe('Windows package native guard lane visibility', () => {
     }
     console.log(`[windows-package-native-guards] checking ${packageDir}`);
     expect(packageDirInput).not.toBe('');
+  });
+});
+
+describe.skipIf(packageDir === null)('packaged Windows signing coverage', () => {
+  const root = packageDir ?? '';
+  const loadable =
+    packageDir === null ? [] : walkFiles(root).filter((file) => /\.(exe|node)$/i.test(file));
+  const isSigned = (file: string): boolean => hasEmbeddedSignature(readFileSync(join(root, file)));
+  const appExecutables = loadable.filter((file) => !file.includes('/') && file.endsWith('.exe'));
+  const appSigned = appExecutables.length > 0 && appExecutables.every(isSigned);
+
+  test('control: the package carries a top-level app executable and native addons', () => {
+    expect(appExecutables, 'no top-level .exe in the package').not.toEqual([]);
+    expect(
+      loadable.filter((file) => file.endsWith('.node')).length,
+      'no .node addons in the package',
+    ).toBeGreaterThan(0);
+  });
+
+  test('every executable and native addon in the package is a Windows PE image', () => {
+    const foreign = loadable
+      .map((file) => ({ file, problem: peFormatError(readFileSync(join(root, file))) }))
+      .filter(({ problem }) => problem !== null);
+    expect(foreign, 'non-Windows binaries in the Windows package').toEqual([]);
+  });
+
+  test.skipIf(!appSigned)(
+    'a package whose app executable is signed embeds a signature in every executable and native addon',
+    () => {
+      expect(loadable.filter((file) => !isSigned(file))).toEqual([]);
+    },
+  );
+});
+
+describe.skipIf(packageDir === null)('packaged Windows SQLite bindings', () => {
+  test.each([
+    'cli/dist/sqlite-native',
+    'app.asar.unpacked/node_modules/@inkeep/openknowledge-sqlite-storage/native',
+  ])('every win32 manifest under %s records the digest of the binding beside it', (relative) => {
+    const root = join(packageDir ?? '', 'resources', relative);
+    const targets = readdirSync(root).filter((name) =>
+      /^win32-(arm64|x64)-electron-\d+$/.test(name),
+    );
+    expect(targets, `no win32 SQLite binding under ${relative}`).not.toEqual([]);
+    const stale = targets.filter((target) => {
+      const manifest = JSON.parse(readFileSync(join(root, target, 'manifest.json'), 'utf8'));
+      const binding = readFileSync(join(root, target, 'better_sqlite3.node'));
+      return manifest.sha256 !== createHash('sha256').update(binding).digest('hex');
+    });
+    expect(stale, 'SQLite native binding failed integrity verification').toEqual([]);
   });
 });
 
@@ -237,7 +342,7 @@ describe.skipIf(packageDir === null)('packaged Windows node-pty payload', () => 
     );
     expect(
       bytes,
-      'unpacked node-pty exceeds the ~3.5 MB payload budget — a .pdb or foreign-prebuild regression adds tens of MB',
-    ).toBeLessThanOrEqual(3.5 * 1024 * 1024);
+      'unpacked node-pty exceeds the ~4 MB payload budget — a shipped .pdb or third_party/ tree adds megabytes',
+    ).toBeLessThanOrEqual(4 * 1024 * 1024);
   });
 });

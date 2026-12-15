@@ -1,12 +1,20 @@
 import { describe, expect, test } from 'vitest';
+import { createDocExtensions } from './doc-extensions';
 import {
   containsConflictMarkers,
   containsUnresolvedConflictBlock,
   MAX_LCS_CELLS,
-  reconcile,
+  type ReconcileInput,
+  reconcile as reconcileWithOwner,
   splitMarkdownBlocks,
   splitMarkdownDocument,
 } from './reconciliation';
+
+const markdownOwner = createDocExtensions();
+
+function reconcile(input: ReconcileInput, options?: Parameters<typeof reconcileWithOwner>[2]) {
+  return reconcileWithOwner(markdownOwner, input, options);
+}
 
 describe('splitMarkdownBlocks', () => {
   test('splits on blank lines', () => {
@@ -102,6 +110,36 @@ describe('containsConflictMarkers', () => {
 
 describe('reconcile', () => {
   const docName = 'test-doc';
+
+  test.each([
+    ['flow.mmd', '.md'],
+    ['board.excalidraw', '.mdx'],
+  ])('registered Markdown identity outranks the diagram-shaped name %s', (ownedName, suffix) => {
+    const owner = createDocExtensions();
+    owner.registerDocExtension(ownedName, suffix);
+    expect(
+      reconcileWithOwner(owner, {
+        docName: ownedName,
+        base: '# Before\n',
+        ours: '# Before\n',
+        theirs: '# After\n',
+      }),
+    ).toEqual({ kind: 'clean', newContent: '# After\n' });
+  });
+
+  test.each(['flow.mmd', 'board.excalidraw'])(
+    'a genuine diagram document stays outside Markdown reconciliation: %s',
+    (textName) => {
+      expect(
+        reconcileWithOwner(createDocExtensions(), {
+          docName: textName,
+          base: 'before\n',
+          ours: 'before\n',
+          theirs: 'after\n',
+        }),
+      ).toEqual({ kind: 'noop' });
+    },
+  );
 
   test('noop: theirs equals base', () => {
     const base = '# Hello\n\nWorld.\n';
@@ -355,6 +393,37 @@ describe('reconcile', () => {
       const ours = '# SPEC\n\nEditor content.\n';
       const result = reconcile({ docName, base: '', ours, theirs: '' });
       expect(result.kind).toBe('noop');
+    });
+  });
+
+  describe('empty base combined both ways', () => {
+    test('merged: blocks both sides have appear once, each side keeping its own placement', () => {
+      const ours = '# SPEC\n\nEditor paragraph.\n\nShared.\n';
+      const theirs = '# SPEC\n\nShared.\n\nDisk paragraph.\n';
+      const result = reconcile({ docName, base: '', ours, theirs }, { withoutBase: 'combine' });
+      expect(result).toEqual({
+        kind: 'merged',
+        newContent: '# SPEC\n\nEditor paragraph.\n\nShared.\n\nDisk paragraph.\n',
+        mergedBlocks: 4,
+      });
+    });
+
+    test('merged: sides with nothing in common follow one another', () => {
+      const result = reconcile(
+        { docName, base: '\n \n', ours: 'Mine.\n', theirs: 'Yours.\n' },
+        { withoutBase: 'combine' },
+      );
+      expect(result).toEqual({ kind: 'merged', newContent: 'Mine.\n\nYours.\n', mergedBlocks: 2 });
+    });
+
+    test('refused: sides too large to align against each other (too-large)', () => {
+      const side = (prefix: string): string =>
+        Array.from({ length: 2001 }, (_, index) => `${prefix} ${index}.`).join('\n\n');
+      const result = reconcile(
+        { docName, base: '', ours: side('Mine'), theirs: side('Yours') },
+        { withoutBase: 'combine' },
+      );
+      expect(result).toEqual({ kind: 'refused', reason: 'too-large' });
     });
   });
 

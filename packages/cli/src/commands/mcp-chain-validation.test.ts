@@ -1,15 +1,15 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { DESKTOP_PRODUCTS, type DesktopProductName } from '@inkeep/open-knowledge-core';
-import { describe, expect, it, vi } from 'vitest';
+import { dirname, join } from 'node:path';
+import { DESKTOP_PRODUCTS, type DesktopProductName } from '@inkeep/openknowledge-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildManagedServerEntry } from './editors.ts';
 
 const CHANNELS = ['stable', 'beta'] as const satisfies readonly DesktopProductName[];
 
 function chainFor(channel: DesktopProductName): string {
-  vi.stubEnv('OK_CHANNEL', channel);
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
   try {
     const args = buildManagedServerEntry({ mode: 'published', platformName: 'darwin' }).args;
     if (!Array.isArray(args) || typeof args[2] !== 'string') throw new Error('expected a chain');
@@ -19,270 +19,156 @@ function chainFor(channel: DesktopProductName): string {
   }
 }
 
-const SKIP_PERSONA = process.platform !== 'darwin';
-
-interface InstrumentOpts {
-  suppressNpxPath?: boolean;
-  restrictGlobToHome?: boolean;
-  bundleOverride?: string;
-}
-
-function replaceOrThrow(input: string, search: string | RegExp, replacement: string): string {
+function replaceOrThrow(input: string, search: string, replacement: string): string {
   const next = input.replace(search, replacement);
   if (next === input) {
-    throw new Error(
-      `instrumentChain: substitution did not match — chain text may have drifted from this harness. Looking for: ${
-        typeof search === 'string' ? JSON.stringify(search) : String(search)
-      }`,
-    );
+    throw new Error(`the chain no longer contains ${JSON.stringify(search)}`);
   }
   return next;
 }
 
-function instrumentChain(channel: DesktopProductName, opts: InstrumentOpts = {}): string {
-  const product = DESKTOP_PRODUCTS[channel];
-  let chain = replaceOrThrow(
-    chainFor(channel),
-    'exec "$USER_BUNDLE" mcp',
-    'echo "HIT:user-bundle:$USER_BUNDLE" && exit 0',
-  );
-  chain = replaceOrThrow(chain, 'exec "$BUNDLE" mcp', 'echo "HIT:bundle:$BUNDLE" && exit 0');
-  chain = replaceOrThrow(
-    chain,
-    `exec npx -y @inkeep/open-knowledge@${product.npmDistTag} mcp`,
-    'echo "HIT:npx:$(command -v npx):channel=$OK_CHANNEL" && exit 0',
-  );
-  chain = replaceOrThrow(
-    chain,
-    `exec "$d/npx" -y @inkeep/open-knowledge@${product.npmDistTag} mcp`,
-    'echo "HIT:glob:$d/npx:channel=$OK_CHANNEL" && exit 0',
-  );
-  if (opts.suppressNpxPath) {
-    chain = replaceOrThrow(
-      chain,
-      /^command -v npx[^\n]*\n/m,
-      '# command -v npx suppressed by test harness\n',
-    );
-  }
-  if (opts.restrictGlobToHome) {
-    chain = replaceOrThrow(
-      chain,
-      /^for d in [^\n]*; do$/m,
-      'for d in "$HOME/.nvm/versions/node"/*/bin "$HOME/.fnm/node-versions"/*/installation/bin "$HOME/.asdf/installs/nodejs"/*/bin "$HOME/.local/bin" "$HOME/.volta/bin"; do',
-    );
-  }
-  if (opts.bundleOverride !== undefined) {
-    if (/["$\\`]/.test(opts.bundleOverride)) {
-      throw new Error(
-        `bundleOverride must not contain ", $, \\, or backtick characters: ${opts.bundleOverride}`,
-      );
-    }
-    chain = replaceOrThrow(
-      chain,
-      `USER_BUNDLE="$HOME/Applications/${product.productName}.app/Contents/Resources/cli/bin/ok.sh"`,
-      `USER_BUNDLE="${opts.bundleOverride}__user_bundle__"`,
-    );
-    chain = replaceOrThrow(
-      chain,
-      `BUNDLE="/Applications/${product.productName}.app/Contents/Resources/cli/bin/ok.sh"`,
-      `BUNDLE="${opts.bundleOverride}"`,
-    );
-  }
-  return chain;
+interface Layout {
+  readonly home: string;
+  readonly userBundle: string;
+  readonly systemBundle: string;
+  readonly linuxBundle: string;
+  readonly bin: string;
 }
 
-interface RunOpts {
-  home: string;
-  path: string | null;
-  chainOverride: string;
-}
-
-function runChain(opts: RunOpts): { stdout: string; stderr: string; status: number | null } {
-  const chain = opts.chainOverride;
-  const env: NodeJS.ProcessEnv = { HOME: opts.home };
-  if (opts.path !== null) env.PATH = opts.path;
-  const result = spawnSync('/bin/sh', ['-l', '-c', chain], { env, encoding: 'utf8' });
+function layoutFor(root: string, channel: DesktopProductName): Layout {
+  const app = DESKTOP_PRODUCTS[channel].productName;
+  const home = join(root, 'home');
+  const bin = join(root, 'bin');
+  mkdirSync(home, { recursive: true });
+  mkdirSync(bin, { recursive: true });
   return {
-    stdout: result.stdout?.toString() ?? '',
-    stderr: result.stderr?.toString() ?? '',
-    status: result.status,
+    home,
+    userBundle: join(
+      home,
+      'Applications',
+      `${app}.app`,
+      'Contents',
+      'Resources',
+      'cli',
+      'bin',
+      'ok.sh',
+    ),
+    systemBundle: join(root, 'system', 'ok.sh'),
+    linuxBundle: join(root, 'linux', 'ok.sh'),
+    bin,
   };
 }
 
-function setupTmp(label: string): string {
-  return mkdtempSync(join(tmpdir(), `mcp-chain-${label}-`));
+function relocatedChain(channel: DesktopProductName, layout: Layout): string {
+  const app = DESKTOP_PRODUCTS[channel].productName;
+  let chain = replaceOrThrow(
+    chainFor(channel),
+    `"$HOME/Applications/${app}.app/Contents/Resources/cli/bin/ok.sh"`,
+    `"${layout.userBundle}"`,
+  );
+  chain = replaceOrThrow(
+    chain,
+    `"/Applications/${app}.app/Contents/Resources/cli/bin/ok.sh"`,
+    `"${layout.systemBundle}"`,
+  );
+  chain = replaceOrThrow(chain, `"/opt/${app}/resources/cli/bin/ok.sh"`, `"${layout.linuxBundle}"`);
+  return chain;
 }
 
-describe.each(CHANNELS)('%s chain POSIX shell grammar (cross-platform)', (channel) => {
-  it('bundle missing, no npx, no version-manager dirs → exit 127 + stderr', () => {
-    const tmpHome = setupTmp('nofall');
-    try {
-      const chain = instrumentChain(channel, {
-        suppressNpxPath: true,
-        restrictGlobToHome: true,
-        bundleOverride: join(tmpHome, 'no-such-bundle.sh'),
-      });
-      const { stderr, status } = runChain({
-        home: tmpHome,
-        path: '/usr/bin:/bin',
-        chainOverride: chain,
-      });
-      expect(status).toBe(127);
-      expect(stderr).toContain('OpenKnowledge: install OK Desktop or Node.js 24+');
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
+function writeScript(path: string, body: string, mode = 0o755): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `#!/bin/sh\n${body}\n`);
+  chmodSync(path, mode);
+}
+
+function reporter(label: string): string {
+  return `echo "RAN:${label}:$1:channel=$OPENKNOWLEDGE_CHANNEL"`;
+}
+
+function run(chain: string, layout: Layout) {
+  const result = spawnSync('/bin/sh', ['-l', '-c', `PATH="${layout.bin}"\n${chain}`], {
+    env: { HOME: layout.home, PATH: `${layout.bin}:/usr/bin:/bin` },
+    encoding: 'utf8',
+  });
+  return { stdout: result.stdout, stderr: result.stderr, status: result.status };
+}
+
+describe.each(CHANNELS)('the %s MCP launcher in a real shell', (channel) => {
+  const product = DESKTOP_PRODUCTS[channel];
+  const channelValue = channel === 'stable' ? '' : channel;
+  let root: string;
+  let layout: Layout;
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), `mcp-chain-${channel}-`));
+    layout = layoutFor(root, channel);
   });
 
-  it('bundle path resolves to a directory → [ -f ] filter skips it', () => {
-    const tmpHome = setupTmp('dirbundle');
-    try {
-      const dirBundle = join(tmpHome, 'fake-bundle');
-      mkdirSync(dirBundle);
-      const chain = instrumentChain(channel, { bundleOverride: dirBundle });
-      const { stdout } = runChain({ home: tmpHome, path: '/usr/bin:/bin', chainOverride: chain });
-      expect(stdout).not.toContain('HIT:bundle:');
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
   });
 
-  it('bundle file lacks +x → [ -x ] filter skips it', () => {
-    const tmpHome = setupTmp('noexec');
-    try {
-      const noxBundle = join(tmpHome, 'bundle.sh');
-      writeFileSync(noxBundle, '#!/bin/sh\necho should-not-run\n');
-      chmodSync(noxBundle, 0o644);
-      const chain = instrumentChain(channel, { bundleOverride: noxBundle });
-      const { stdout } = runChain({ home: tmpHome, path: '/usr/bin:/bin', chainOverride: chain });
-      expect(stdout).not.toContain('HIT:bundle:');
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
+  it("runs the app in ~/Applications first, with this chain's channel", () => {
+    writeScript(layout.userBundle, reporter('user'));
+    writeScript(layout.systemBundle, reporter('system'));
+    const { stdout, status } = run(relocatedChain(channel, layout), layout);
+    expect(status).toBe(0);
+    expect(stdout).toBe(`RAN:user:mcp:channel=${channelValue}\n`);
   });
 
-  it('unmatched glob does NOT abort the shell (regression for zsh-glob-error bug)', () => {
-    const tmpHome = setupTmp('zshglob');
-    try {
-      const chain = instrumentChain(channel, {
-        suppressNpxPath: true,
-        restrictGlobToHome: true,
-        bundleOverride: join(tmpHome, 'no-such-bundle.sh'),
-      });
-      const { stderr, status } = runChain({
-        home: tmpHome,
-        path: '/usr/bin:/bin',
-        chainOverride: chain,
-      });
-      expect(status).toBe(127);
-      expect(stderr).toContain('OpenKnowledge: install OK Desktop or Node.js 24+');
-      expect(stderr).not.toContain('no matches found');
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
+  it('runs the system app when there is no user app', () => {
+    writeScript(layout.systemBundle, reporter('system'));
+    writeScript(layout.linuxBundle, reporter('linux'));
+    const { stdout } = run(relocatedChain(channel, layout), layout);
+    expect(stdout).toBe(`RAN:system:mcp:channel=${channelValue}\n`);
   });
 
-  it("the npx fallback runs with this chain's channel", () => {
-    const tmpHome = setupTmp('npxchannel');
-    try {
-      const bin = join(tmpHome, 'bin');
-      mkdirSync(bin);
-      const fakeNpx = join(bin, 'npx');
-      writeFileSync(fakeNpx, '#!/bin/sh\nexit 0\n');
-      chmodSync(fakeNpx, 0o755);
-      const chain = instrumentChain(channel, {
-        restrictGlobToHome: true,
-        bundleOverride: join(tmpHome, 'no-such-bundle.sh'),
-      });
-      const { stdout, status } = runChain({
-        home: tmpHome,
-        path: `${bin}:/usr/bin:/bin`,
-        chainOverride: chain,
-      });
-      expect(status).toBe(0);
-      expect(stdout).toContain(
-        `HIT:npx:${fakeNpx}:channel=${channel === 'stable' ? '' : channel}\n`,
-      );
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
+  it('runs the Linux app when there is no Mac app', () => {
+    writeScript(layout.linuxBundle, reporter('linux'));
+    writeScript(join(layout.bin, product.cliCommandName), reporter('path'));
+    const { stdout } = run(relocatedChain(channel, layout), layout);
+    expect(stdout).toBe(`RAN:linux:mcp:channel=${channelValue}\n`);
   });
 
-  it('bundle process crashes — exit code propagates, no fallback fires', () => {
-    const tmpHome = setupTmp('crash');
-    try {
-      const crashBundle = join(tmpHome, 'bundle.sh');
-      writeFileSync(crashBundle, '#!/bin/sh\nexit 42\n');
-      chmodSync(crashBundle, 0o755);
+  it("runs this product's command on PATH when no app is installed", () => {
+    writeScript(join(layout.bin, product.cliCommandName), reporter('path'));
+    const { stdout, status } = run(relocatedChain(channel, layout), layout);
+    expect(status).toBe(0);
+    expect(stdout).toBe(`RAN:path:mcp:channel=${channelValue}\n`);
+  });
 
-      const productName = DESKTOP_PRODUCTS[channel].productName;
-      let chain = replaceOrThrow(
-        chainFor(channel),
-        `USER_BUNDLE="$HOME/Applications/${productName}.app/Contents/Resources/cli/bin/ok.sh"`,
-        `USER_BUNDLE="${join(tmpHome, 'no-such-user-bundle.sh')}"`,
-      );
-      chain = replaceOrThrow(
-        chain,
-        `BUNDLE="/Applications/${productName}.app/Contents/Resources/cli/bin/ok.sh"`,
-        `BUNDLE="${crashBundle}"`,
-      );
-      const { stdout, status } = runChain({
-        home: tmpHome,
-        path: '/usr/bin:/bin',
-        chainOverride: chain,
-      });
-      expect(status).toBe(42);
-      expect(stdout).not.toContain('exec');
-    } finally {
-      rmSync(tmpHome, { recursive: true, force: true });
-    }
+  it('stops with a clear error and exit 127 when nothing is installed, even with npx on PATH', () => {
+    writeScript(join(layout.bin, 'npx'), reporter('npx'));
+    expect(run('command -v npx', layout).stdout).toBe(`${join(layout.bin, 'npx')}\n`);
+    expect(run(`command -v ${product.cliCommandName}`, layout).status).not.toBe(0);
+    const { stdout, stderr, status } = run(relocatedChain(channel, layout), layout);
+    expect(status).toBe(127);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(
+      `OpenKnowledge: no installed ${product.productName} can serve your brains. Install or update ${product.productName}, then restart your editor`,
+    );
+  });
+
+  it('skips a candidate that is a directory', () => {
+    mkdirSync(layout.systemBundle, { recursive: true });
+    writeScript(join(layout.bin, product.cliCommandName), reporter('path'));
+    const { stdout } = run(relocatedChain(channel, layout), layout);
+    expect(stdout).toBe(`RAN:path:mcp:channel=${channelValue}\n`);
+  });
+
+  it('skips a candidate that is not executable', () => {
+    writeScript(layout.systemBundle, reporter('system'), 0o644);
+    expect(run(`command -v ${product.cliCommandName}`, layout).status).not.toBe(0);
+    const { stdout, status } = run(relocatedChain(channel, layout), layout);
+    expect(stdout).toBe('');
+    expect(status).toBe(127);
+  });
+
+  it('passes on the exit code of the app it ran, without trying the next one', () => {
+    writeScript(layout.systemBundle, 'exit 42');
+    writeScript(join(layout.bin, product.cliCommandName), reporter('path'));
+    const { stdout, status } = run(relocatedChain(channel, layout), layout);
+    expect(status).toBe(42);
+    expect(stdout).toBe('');
   });
 });
-
-describe.skipIf(SKIP_PERSONA).each(CHANNELS)(
-  '%s chain macOS persona behavior (darwin only)',
-  (channel) => {
-    it('bundle missing, npx on login PATH → npx branch fires', () => {
-      const tmpHome = setupTmp('npx');
-      try {
-        const { stdout, status } = runChain({
-          home: tmpHome,
-          path: '/usr/bin:/bin:/usr/sbin:/sbin',
-          chainOverride: instrumentChain(channel),
-        });
-        expect([0, 127]).toContain(status ?? -1);
-        if (status === 0) {
-          expect(stdout).toMatch(/HIT:(bundle|npx|glob):/);
-        }
-      } finally {
-        rmSync(tmpHome, { recursive: true, force: true });
-      }
-    });
-
-    it('bundle missing, no npx on PATH, but version-manager glob fires', () => {
-      const tmpHome = setupTmp('glob');
-      try {
-        const nvmBin = join(tmpHome, '.nvm', 'versions', 'node', 'v24.0.0', 'bin');
-        mkdirSync(nvmBin, { recursive: true });
-        const fakeNpx = join(nvmBin, 'npx');
-        writeFileSync(fakeNpx, '#!/bin/sh\necho fake-npx-should-not-run\n');
-        chmodSync(fakeNpx, 0o755);
-
-        const chain = instrumentChain(channel, {
-          suppressNpxPath: true,
-          restrictGlobToHome: true,
-          bundleOverride: join(tmpHome, 'no-such-bundle.sh'),
-        });
-        const { stdout, status } = runChain({
-          home: tmpHome,
-          path: '/usr/bin:/bin',
-          chainOverride: chain,
-        });
-        expect(status).toBe(0);
-        expect(stdout).toContain(`HIT:glob:${fakeNpx}`);
-      } finally {
-        rmSync(tmpHome, { recursive: true, force: true });
-      }
-    });
-  },
-);

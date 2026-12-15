@@ -1,34 +1,19 @@
-import {
-  existsSync as fsExistsSync,
-  mkdirSync as fsMkdirSync,
-  readFileSync as fsReadFileSync,
-  renameSync as fsRenameSync,
-  unlinkSync as fsUnlinkSync,
-  writeFileSync as fsWriteFileSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-} from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   buildManagedServerEntry,
-  classifyExistingMcpEntry,
   type EditorMcpTarget,
   type McpEntryClassification,
-} from '@inkeep/open-knowledge';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import {
-  classifyExistingMcpEntry as classifyWithOverridableEngine,
-  writeUserMcpConfigs,
-} from '../../../cli/src/commands/init.ts';
-import {
-  createTomlConfigEngine,
-  setTomlConfigEngineForTesting,
-} from '../../../cli/src/native/toml-config-engine.ts';
+} from '@inkeep/openknowledge';
+import type { BackgroundHostIconPlace } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { StartAtLogin, StartAtLoginChoice } from '@inkeep/openknowledge-core/local-api';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { writeUserMcpConfigs } from '../../../cli/src/commands/mcp-config-write.ts';
+import { classifyExistingMcpEntry } from '../../../cli/src/commands/mcp-entry-classification.ts';
+import { createTomlConfigEngine } from '../../../cli/src/native/toml-config-engine.ts';
 import type { McpWiringEditorId } from '../shared/ipc-channels.ts';
 import {
-  checkAndRepairMcpWiringOnStartup,
   type McpStatusMarker,
   type McpWiringCliSurface,
   type McpWiringDispatchTarget,
@@ -67,7 +52,7 @@ function memoryFs(
 const PACKAGED_EXE = '/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge';
 
 beforeEach(() => {
-  vi.stubEnv('OK_CHANNEL', 'stable');
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
 });
 
 afterEach(() => {
@@ -80,525 +65,17 @@ function fakeTarget(id: McpWiringEditorId): EditorMcpTarget {
     label: id,
     format: 'json',
     topLevelKey: 'mcpServers',
-    serverName: () => 'open-knowledge',
+    serverName: () => 'openknowledge',
     configPath: (_cwd, home) => `${home}/.config-for-${id}.json`,
     buildEntry: () => buildManagedServerEntry({ mode: 'published' }),
     scope: 'global',
   };
 }
 
-interface BuildStartupCliOptions {
-  classify: McpEntryClassification;
-  writeOutcome?: 'written' | 'overwritten' | 'failed' | 'declined';
-  writeError?: string;
-}
-
-function buildStartupCli(opts: BuildStartupCliOptions): {
-  cli: McpWiringCliSurface;
-  events: Array<Record<string, unknown>>;
-  order: string[];
-} {
-  const events: Array<Record<string, unknown>> = [];
-  const order: string[] = [];
-  const target = fakeTarget('claude' as McpWiringEditorId);
-  const cli: McpWiringCliSurface = {
-    detectInstalledEditors: () => ['claude' as McpWiringEditorId],
-    classifyExistingMcpEntry: () => opts.classify,
-    readExistingMcpEntry: () => (opts.classify.kind === 'present' ? opts.classify.entry : null),
-    allEditorIds: ['claude' as McpWiringEditorId],
-    editorTargets: { claude: target } as Record<McpWiringEditorId, EditorMcpTarget>,
-    writeUserMcpConfigs: async ({ editors, pruneOnly }) => {
-      order.push(pruneOnly ? 'prune' : 'write');
-      return editors.map((editorId) => ({
-        editorId,
-        label: editorId,
-        action: opts.writeOutcome ?? 'overwritten',
-        configPath: target.configPath('', '/home'),
-        serverName: 'open-knowledge',
-        ...(opts.writeError ? { error: opts.writeError } : {}),
-      }));
-    },
-  };
-  return { cli, events, order };
-}
-
-describe('checkAndRepairMcpWiringOnStartup — migrate event ordering', () => {
-  test('legacy entry → mcp-config-migrate fires before the write', async () => {
-    const { cli, events, order } = buildStartupCli({
-      classify: {
-        kind: 'present',
-        entry: { command: 'npx', args: ['-y', '@inkeep/open-knowledge', 'mcp'] },
-      },
-    });
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: { handle() {}, removeHandler() {} } as unknown as Parameters<
-        typeof checkAndRepairMcpWiringOnStartup
-      >[0]['ipcMain'],
-      cli,
-      logger: {
-        info() {},
-        warn() {},
-        error() {},
-        event: (e) => {
-          if (e.event === 'mcp-config-migrate') order.push('migrate-event');
-          events.push(e);
-        },
-      },
-    });
-    expect(result.status).toBe('repaired');
-    expect(order).toEqual(['migrate-event', 'write']);
-    const migrate = events.find((e) => e.event === 'mcp-config-migrate');
-    expect(migrate).toMatchObject({
-      event: 'mcp-config-migrate',
-      scope: 'user',
-      surface: 'desktop-startup',
-      editorId: 'claude',
-      configPath: '/home/.config-for-claude.json',
-      priorCommand: 'npx',
-      priorArgs: ['-y', '@inkeep/open-knowledge', 'mcp'],
-    });
-  });
-
-  test('an editor OK does not manage is left out of the sweep entirely', async () => {
-    const legacy: McpEntryClassification = {
-      kind: 'present',
-      entry: { command: 'npx', args: ['-y', '@inkeep/open-knowledge', 'mcp'] },
-    };
-    const writes: McpWiringEditorId[][] = [];
-    const events: Array<Record<string, unknown>> = [];
-    const cli: McpWiringCliSurface = {
-      detectInstalledEditors: () => ['claude-desktop' as McpWiringEditorId],
-      classifyExistingMcpEntry: () => legacy,
-      readExistingMcpEntry: () => legacy.entry,
-      allEditorIds: ['claude-desktop' as McpWiringEditorId],
-      editorTargets: {
-        'claude-desktop': fakeTarget('claude-desktop' as McpWiringEditorId),
-      } as Record<McpWiringEditorId, EditorMcpTarget>,
-      writeUserMcpConfigs: async ({ editors }) => {
-        writes.push([...editors]);
-        return editors.map((editorId) => ({
-          editorId,
-          label: editorId,
-          action: 'overwritten' as const,
-          configPath: '/home/x.json',
-          serverName: 'open-knowledge',
-        }));
-      },
-    };
-
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: { handle() {}, removeHandler() {} } as unknown as Parameters<
-        typeof checkAndRepairMcpWiringOnStartup
-      >[0]['ipcMain'],
-      cli,
-      logger: { info() {}, warn() {}, error() {}, event: (e) => events.push(e) },
-    });
-
-    expect(result.status).toBe('ok');
-    expect(result.checkedEditors).toEqual([]);
-    expect(writes).toEqual([]);
-    expect(events.find((e) => e.event === 'mcp-config-migrate')).toBeUndefined();
-    const started = events.find((e) => e.event === 'mcp-wiring-repair-check-started');
-    expect(started?.editors).toEqual([]);
-  });
-
-  test('canonical chain entry → no migrate event, no write', async () => {
-    const { cli, events, order } = buildStartupCli({
-      classify: {
-        kind: 'present',
-        entry: buildManagedServerEntry({ mode: 'published' }),
-      },
-    });
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: { handle() {}, removeHandler() {} } as unknown as Parameters<
-        typeof checkAndRepairMcpWiringOnStartup
-      >[0]['ipcMain'],
-      cli,
-      logger: {
-        info() {},
-        warn() {},
-        error() {},
-        event: (e) => events.push(e),
-      },
-    });
-    expect(result.status).toBe('ok');
-    expect(order).toEqual([]);
-    expect(events.some((e) => e.event === 'mcp-config-migrate')).toBe(false);
-  });
-
-  test('recognized future chain entry → no downgrade and no write', async () => {
-    const futureEntry = {
-      command: '/bin/sh',
-      args: ['-l', '-c', '# ok-mcp-v99\nexit 127'],
-    };
-    const { cli, events, order } = buildStartupCli({
-      classify: { kind: 'present', entry: futureEntry },
-    });
-
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: { handle() {}, removeHandler() {} } as unknown as Parameters<
-        typeof checkAndRepairMcpWiringOnStartup
-      >[0]['ipcMain'],
-      cli,
-      logger: {
-        info() {},
-        warn() {},
-        error() {},
-        event: (e) => events.push(e),
-      },
-    });
-
-    expect(result.status).toBe('ok');
-    expect(order).toEqual([]);
-    expect(events).toContainEqual({
-      event: 'mcp-wiring-repair-healthy-current',
-      severity: 'info',
-      editor: 'claude',
-    });
-    expect(events.some((e) => e.event === 'mcp-config-migrate')).toBe(false);
-  });
-});
-
-describe('checkAndRepairMcpWiringOnStartup — non-destructive decline', () => {
-  const inertIpcMain = { handle() {}, removeHandler() {} } as unknown as Parameters<
-    typeof checkAndRepairMcpWiringOnStartup
-  >[0]['ipcMain'];
-
-  test('declined config → no write, no rename, ok status, bounded decline signal', async () => {
-    const { cli, order } = buildStartupCli({
-      classify: { kind: 'decline', reason: 'unparseable' },
-    });
-    const fs = memoryFs({ '/home/.config-for-claude.json': 'not-valid-json{' });
-    const events: Array<Record<string, unknown>> = [];
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: inertIpcMain,
-      cli,
-      fs,
-      logger: { info() {}, warn() {}, error() {}, event: (e) => events.push(e) },
-    });
-    expect(result.status).toBe('ok');
-    expect(order).toEqual([]);
-    expect(fs.files['/home/.config-for-claude.json']).toBe('not-valid-json{');
-    expect(Object.keys(fs.files).some((p) => p.includes('.broken-'))).toBe(false);
-    const decline = events.find((e) => e.event === 'mcp-config-decline');
-    expect(decline).toMatchObject({
-      event: 'mcp-config-decline',
-      scope: 'user',
-      surface: 'desktop-startup',
-      editorId: 'claude',
-      reason: 'unparseable',
-    });
-    expect(decline).not.toHaveProperty('configPath');
-  });
-
-  test('a write that declines (read-then-write race) is not counted as repaired', async () => {
-    const { cli } = buildStartupCli({
-      classify: {
-        kind: 'present',
-        entry: { command: 'npx', args: ['-y', '@inkeep/open-knowledge', 'mcp'] },
-      },
-      writeOutcome: 'declined',
-    });
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: inertIpcMain,
-      cli,
-      logger: { info() {}, warn() {}, error() {}, event() {} },
-    });
-    expect(result.status).toBe('ok');
-    expect(result).not.toHaveProperty('repairedEditors');
-  });
-
-  describe('reset-repro — a valid i64 Codex config is never reset', () => {
-    let dir: string | undefined;
-    afterEach(() => {
-      if (dir) rmSync(dir, { recursive: true, force: true });
-      dir = undefined;
-    });
-
-    test.skipIf(!NATIVE_TOML_AVAILABLE)(
-      'real classify on a 2^53+ integer TOML → byte-unchanged, no .broken, no-op',
-      async () => {
-        dir = mkdtempSync(join(tmpdir(), 'ok-reset-repro-'));
-        const tomlPath = join(dir, 'config.toml');
-        const original = [
-          '# my codex config — keep my comments!',
-          'model = "gpt-5"',
-          '',
-          '[mcp_servers.other]',
-          'command = "node"',
-          'startup_timeout_ms = 9223372036854775807',
-          '',
-        ].join('\n');
-        fsWriteFileSync(tomlPath, original);
-
-        const target: EditorMcpTarget = {
-          id: 'codex' as McpWiringEditorId,
-          label: 'Codex',
-          format: 'toml',
-          topLevelKey: 'mcp_servers',
-          serverName: () => 'open-knowledge',
-          configPath: () => tomlPath,
-          buildEntry: () => buildManagedServerEntry({ mode: 'published' }),
-          scope: 'global',
-        };
-
-        expect(classifyExistingMcpEntry(target, '', undefined, tomlPath)).toEqual({
-          kind: 'no-entry',
-        });
-
-        const realFs: McpWiringFsOps = {
-          existsSync: (p) => fsExistsSync(p),
-          readFileSync: (p) => fsReadFileSync(p, 'utf8'),
-          writeFileSync: (p, c) => fsWriteFileSync(p, c),
-          mkdirSync: (p, o) => {
-            fsMkdirSync(p, o);
-          },
-          renameSync: (from, to) => fsRenameSync(from, to),
-          unlinkSync: (p) => fsUnlinkSync(p),
-        };
-        const writes: McpWiringEditorId[][] = [];
-        const cli: McpWiringCliSurface = {
-          detectInstalledEditors: () => ['codex' as McpWiringEditorId],
-          classifyExistingMcpEntry: () => classifyExistingMcpEntry(target, '', undefined, tomlPath),
-          readExistingMcpEntry: () => null,
-          allEditorIds: ['codex' as McpWiringEditorId],
-          editorTargets: { codex: target } as Record<McpWiringEditorId, EditorMcpTarget>,
-          writeUserMcpConfigs: async ({ editors }) => {
-            writes.push([...editors]);
-            fsWriteFileSync(tomlPath, '{"mcp_servers":{"open-knowledge":{}}}');
-            return editors.map((editorId) => ({
-              editorId,
-              label: editorId,
-              action: 'written' as const,
-              configPath: tomlPath,
-              serverName: 'open-knowledge',
-            }));
-          },
-        };
-
-        const events: Array<Record<string, unknown>> = [];
-        const result = await checkAndRepairMcpWiringOnStartup({
-          isPackaged: true,
-          executablePath: PACKAGED_EXE,
-          home: dir,
-          platform: 'darwin',
-          ipcMain: inertIpcMain,
-          cli,
-          fs: realFs,
-          logger: { info() {}, warn() {}, error() {}, event: (e) => events.push(e) },
-        });
-
-        expect(result.status).toBe('ok');
-        expect(fsReadFileSync(tomlPath, 'utf8')).toBe(original);
-        expect(readdirSync(dir).some((name) => name.includes('.broken-'))).toBe(false);
-        expect(writes).toEqual([]);
-        expect(events.find((e) => e.event === 'mcp-config-decline')).toBeUndefined();
-      },
-    );
-
-    test('real classify on a genuinely-malformed TOML → decline, byte-unchanged, no write, bounded signal', async () => {
-      dir = mkdtempSync(join(tmpdir(), 'ok-decline-sweep-'));
-      const tomlPath = join(dir, 'config.toml');
-      const original = ['# keep my comments', 'model = "gpt-5"', 'broken = "unterminated', ''].join(
-        '\n',
-      );
-      fsWriteFileSync(tomlPath, original);
-
-      const target: EditorMcpTarget = {
-        id: 'codex' as McpWiringEditorId,
-        label: 'Codex',
-        format: 'toml',
-        topLevelKey: 'mcp_servers',
-        serverName: () => 'open-knowledge',
-        configPath: () => tomlPath,
-        buildEntry: () => buildManagedServerEntry({ mode: 'published' }),
-        scope: 'global',
-      };
-
-      expect(classifyExistingMcpEntry(target, '', undefined, tomlPath)).toEqual({
-        kind: 'decline',
-        reason: 'unparseable',
-      });
-
-      const realFs: McpWiringFsOps = {
-        existsSync: (p) => fsExistsSync(p),
-        readFileSync: (p) => fsReadFileSync(p, 'utf8'),
-        writeFileSync: (p, c) => fsWriteFileSync(p, c),
-        mkdirSync: (p, o) => {
-          fsMkdirSync(p, o);
-        },
-        renameSync: (from, to) => fsRenameSync(from, to),
-        unlinkSync: (p) => fsUnlinkSync(p),
-      };
-      const writes: McpWiringEditorId[][] = [];
-      const cli: McpWiringCliSurface = {
-        detectInstalledEditors: () => ['codex' as McpWiringEditorId],
-        classifyExistingMcpEntry: () => classifyExistingMcpEntry(target, '', undefined, tomlPath),
-        readExistingMcpEntry: () => null,
-        allEditorIds: ['codex' as McpWiringEditorId],
-        editorTargets: { codex: target } as Record<McpWiringEditorId, EditorMcpTarget>,
-        writeUserMcpConfigs: async ({ editors }) => {
-          writes.push([...editors]);
-          fsWriteFileSync(tomlPath, '{"mcp_servers":{"open-knowledge":{}}}');
-          return editors.map((editorId) => ({
-            editorId,
-            label: editorId,
-            action: 'written' as const,
-            configPath: tomlPath,
-            serverName: 'open-knowledge',
-          }));
-        },
-      };
-
-      const events: Array<Record<string, unknown>> = [];
-      const result = await checkAndRepairMcpWiringOnStartup({
-        isPackaged: true,
-        executablePath: PACKAGED_EXE,
-        home: dir,
-        platform: 'darwin',
-        ipcMain: inertIpcMain,
-        cli,
-        fs: realFs,
-        logger: { info() {}, warn() {}, error() {}, event: (e) => events.push(e) },
-      });
-
-      expect(result.status).toBe('ok');
-      expect(fsReadFileSync(tomlPath, 'utf8')).toBe(original);
-      expect(readdirSync(dir).some((name) => name.includes('.broken-'))).toBe(false);
-      expect(writes).toEqual([]);
-      const decline = events.find((e) => e.event === 'mcp-config-decline');
-      expect(decline).toMatchObject({
-        event: 'mcp-config-decline',
-        scope: 'user',
-        surface: 'desktop-startup',
-        editorId: 'codex',
-        reason: 'unparseable',
-      });
-      expect(decline).not.toHaveProperty('configPath');
-    });
-
-    test('fallback engine: the same valid i64 config is declined, never reset (off-macOS / no-prebuilt-binary host)', async () => {
-      dir = mkdtempSync(join(tmpdir(), 'ok-fallback-i64-'));
-      const tomlPath = join(dir, 'config.toml');
-      const original = [
-        '# my codex config — keep my comments!',
-        'model = "gpt-5"',
-        '',
-        '[mcp_servers.other]',
-        'command = "node"',
-        'startup_timeout_ms = 9223372036854775807',
-        '',
-      ].join('\n');
-      fsWriteFileSync(tomlPath, original);
-
-      const target: EditorMcpTarget = {
-        id: 'codex' as McpWiringEditorId,
-        label: 'Codex',
-        format: 'toml',
-        topLevelKey: 'mcp_servers',
-        serverName: () => 'open-knowledge',
-        configPath: () => tomlPath,
-        buildEntry: () => buildManagedServerEntry({ mode: 'published' }),
-        scope: 'global',
-      };
-
-      const realFs: McpWiringFsOps = {
-        existsSync: (p) => fsExistsSync(p),
-        readFileSync: (p) => fsReadFileSync(p, 'utf8'),
-        writeFileSync: (p, c) => fsWriteFileSync(p, c),
-        mkdirSync: (p, o) => {
-          fsMkdirSync(p, o);
-        },
-        renameSync: (from, to) => fsRenameSync(from, to),
-        unlinkSync: (p) => fsUnlinkSync(p),
-      };
-      const writes: McpWiringEditorId[][] = [];
-      const cli: McpWiringCliSurface = {
-        detectInstalledEditors: () => ['codex' as McpWiringEditorId],
-        classifyExistingMcpEntry: () =>
-          classifyWithOverridableEngine(target, '', undefined, tomlPath),
-        readExistingMcpEntry: () => null,
-        allEditorIds: ['codex' as McpWiringEditorId],
-        editorTargets: { codex: target } as Record<McpWiringEditorId, EditorMcpTarget>,
-        writeUserMcpConfigs: async ({ editors }) => {
-          writes.push([...editors]);
-          fsWriteFileSync(tomlPath, '{"mcp_servers":{"open-knowledge":{}}}');
-          return editors.map((editorId) => ({
-            editorId,
-            label: editorId,
-            action: 'written' as const,
-            configPath: tomlPath,
-            serverName: 'open-knowledge',
-          }));
-        },
-      };
-
-      const events: Array<Record<string, unknown>> = [];
-      try {
-        setTomlConfigEngineForTesting(createTomlConfigEngine(() => null));
-
-        expect(classifyWithOverridableEngine(target, '', undefined, tomlPath)).toEqual({
-          kind: 'decline',
-          reason: 'unparseable',
-        });
-
-        const result = await checkAndRepairMcpWiringOnStartup({
-          isPackaged: true,
-          executablePath: PACKAGED_EXE,
-          home: dir,
-          platform: 'darwin',
-          ipcMain: inertIpcMain,
-          cli,
-          fs: realFs,
-          logger: { info() {}, warn() {}, error() {}, event: (e) => events.push(e) },
-        });
-
-        expect(result.status).toBe('ok');
-      } finally {
-        setTomlConfigEngineForTesting(null);
-      }
-
-      expect(fsReadFileSync(tomlPath, 'utf8')).toBe(original);
-      expect(readdirSync(dir).some((name) => name.includes('.broken-'))).toBe(false);
-      expect(writes).toEqual([]);
-      const decline = events.find((e) => e.event === 'mcp-config-decline');
-      expect(decline).toMatchObject({
-        event: 'mcp-config-decline',
-        scope: 'user',
-        surface: 'desktop-startup',
-        editorId: 'codex',
-        reason: 'unparseable',
-      });
-      expect(decline).not.toHaveProperty('configPath');
-    });
-  });
-});
-
 describe('MCP status marker', () => {
+  const markerPath = join('/home/alice', '.openknowledge', 'mcp-status.json');
+  const betaMarkerPath = join('/home/alice', '.openknowledge-beta', 'mcp-status.json');
+
   test('writes confirmed marker without cliPath', () => {
     const fs = memoryFs();
     const marker: McpStatusMarker = {
@@ -607,14 +84,14 @@ describe('MCP status marker', () => {
       editors: ['claude'],
     };
     writeMcpStatusMarker('/home/alice', marker, fs);
-    expect(JSON.parse(fs.files['/home/alice/.ok/mcp-status.json'])).toEqual(marker);
+    expect(JSON.parse(fs.files[markerPath])).toEqual(marker);
   });
 
-  test("Beta keeps its own marker under ~/.ok-beta and never reads Stable's", () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test("Beta keeps its own marker under ~/.openknowledge-beta and never reads Stable's", () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     try {
       const fs = memoryFs({
-        '/home/alice/.ok/mcp-status.json': JSON.stringify({
+        [markerPath]: JSON.stringify({
           configured: true,
           configuredAt: '2026-05-26T00:00:00.000Z',
           editors: ['claude'],
@@ -623,7 +100,7 @@ describe('MCP status marker', () => {
       expect(readMcpStatusMarker('/home/alice', fs)).toBeNull();
       const marker: McpStatusMarker = { configured: false, skippedAt: '2026-09-30T00:00:00.000Z' };
       writeMcpStatusMarker('/home/alice', marker, fs);
-      expect(JSON.parse(fs.files['/home/alice/.ok-beta/mcp-status.json'])).toEqual(marker);
+      expect(JSON.parse(fs.files[betaMarkerPath])).toEqual(marker);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -631,7 +108,7 @@ describe('MCP status marker', () => {
 
   test('reader accepts legacy confirmed marker carrying cliPath', () => {
     const fs = memoryFs({
-      '/home/alice/.ok/mcp-status.json': JSON.stringify({
+      [markerPath]: JSON.stringify({
         configured: true,
         configuredAt: '2026-05-26T00:00:00.000Z',
         editors: [],
@@ -669,8 +146,17 @@ function stubIpcMain(): WiringOpts['ipcMain'] & {
 function fakeWebContents(
   id: number,
   opts: { failSend?: boolean } = {},
-): McpWiringDispatchTarget & { sent: Array<{ channel: string; payload: unknown }> } {
+): McpWiringDispatchTarget & {
+  sent: Array<{ channel: string; payload: unknown }>;
+  destroyedListenerCount(): number;
+  destroy(): void;
+  close(): void;
+} {
   const sent: Array<{ channel: string; payload: unknown }> = [];
+  const destroyedListeners: Array<() => void> = [];
+  const destroy = () => {
+    for (const listener of destroyedListeners.splice(0)) listener();
+  };
   return {
     id,
     sent,
@@ -678,7 +164,21 @@ function fakeWebContents(
       if (opts.failSend) throw new Error('WebContents was destroyed');
       sent.push({ channel, payload });
     },
+    once(_event: 'destroyed', listener: () => void) {
+      destroyedListeners.push(listener);
+    },
+    removeListener(_event: 'destroyed', listener: () => void) {
+      const index = destroyedListeners.indexOf(listener);
+      if (index !== -1) destroyedListeners.splice(index, 1);
+    },
+    destroyedListenerCount: () => destroyedListeners.length,
+    destroy,
+    close: destroy,
   };
+}
+
+function ackMount(ipcMain: ReturnType<typeof stubIpcMain>, sender: McpWiringDispatchTarget): void {
+  ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender });
 }
 
 function buildFirstLaunchCli(): { cli: McpWiringCliSurface; writes: McpWiringEditorId[][] } {
@@ -697,7 +197,7 @@ function buildFirstLaunchCli(): { cli: McpWiringCliSurface; writes: McpWiringEdi
         label: editorId,
         action: 'written' as const,
         configPath: target.configPath('', '/home/u'),
-        serverName: 'open-knowledge',
+        serverName: 'openknowledge',
       }));
     },
   };
@@ -760,9 +260,239 @@ function buildWiringOpts(overrides: Partial<WiringOpts> = {}): WiringOpts {
   };
 }
 
+function setupWithBackground({
+  iconStored = true,
+  iconPlace = 'menu-bar',
+  startAtLogin = async () => ({ chosen: 'background', system: 'registered' }),
+}: {
+  iconStored?: boolean;
+  iconPlace?: BackgroundHostIconPlace;
+  startAtLogin?: () => Promise<StartAtLogin>;
+} = {}) {
+  const home = mkdtempSync(join(tmpdir(), 'ok-setup-start-at-login-'));
+  onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+  const applied: { part: string; setupRecorded: boolean }[] = [];
+  const ipcMain = stubIpcMain();
+  const sender = fakeWebContents(71);
+  const opts = {
+    ...buildWiringOpts({ fs: undefined, home, ipcMain }),
+    showIconAndStartAtLogin: {
+      hasIconProgram: true,
+      iconPlace: async () => iconPlace,
+      showIcon: async () => {
+        applied.push({
+          part: 'icon',
+          setupRecorded: readMcpStatusMarker(home)?.configured === true,
+        });
+        if (!iconStored) throw new Error('The icon setting could not be stored.');
+      },
+      startAtLogin: async (chosen: StartAtLoginChoice) => {
+        applied.push({
+          part: `start-at-login ${chosen}`,
+          setupRecorded: readMcpStatusMarker(home)?.configured === true,
+        });
+        return startAtLogin();
+      },
+    },
+  };
+  const handle = runMcpWiringOnFirstLaunch(opts);
+  onTestFinished(() => handle.destroy());
+  ackMount(ipcMain, sender);
+  expect(sender.sent[0]?.payload).toMatchObject({
+    origin: 'first-run',
+    showIconAndStartAtLoginOffered: true,
+  });
+  const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+  if (confirm === undefined) throw new Error('The confirm handler was not registered.');
+  return {
+    confirm: (ticked: boolean) =>
+      confirm({ sender }, { editorIds: [], ...(ticked ? { showIconAndStartAtLogin: true } : {}) }),
+    applied,
+    marker: () => readMcpStatusMarker(home),
+    restart: () => runMcpWiringOnFirstLaunch({ ...opts, ipcMain: stubIpcMain() }),
+  };
+}
+
+describe('first-run icon and Start at login choice', () => {
+  test('a ticked Finish turns the icon on and then sets Start at login to menu bar only, after setup is recorded', async () => {
+    const setup = setupWithBackground();
+    expect(await setup.confirm(true)).toEqual({ ok: true });
+    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.applied).toEqual([
+      { part: 'icon', setupRecorded: true },
+      { part: 'start-at-login background', setupRecorded: true },
+    ]);
+  });
+
+  test.for(['tray', 'none'] as const)(
+    'where the icon lives in the %s place, a ticked Finish sets Start at login to the value that keeps the app running there',
+    async (iconPlace) => {
+      const setup = setupWithBackground({ iconPlace });
+      expect(await setup.confirm(true)).toEqual({ ok: true });
+      expect(setup.applied).toEqual([
+        { part: 'icon', setupRecorded: true },
+        {
+          part: `start-at-login ${iconPlace === 'none' ? 'app' : 'background'}`,
+          setupRecorded: true,
+        },
+      ]);
+    },
+  );
+
+  test('an unticked Finish turns nothing on and changes nothing', async () => {
+    const setup = setupWithBackground();
+    expect(await setup.confirm(false)).toEqual({ ok: true });
+    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.applied).toEqual([]);
+  });
+
+  test('an icon that cannot be turned on is reported, keeps setup complete, and Start at login is not tried', async () => {
+    const setup = setupWithBackground({ iconStored: false });
+    expect(await setup.confirm(true)).toEqual({
+      ok: true,
+      showIconAndStartAtLoginNotApplied: 'icon',
+    });
+    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.restart().armed).toBe(false);
+    expect(setup.applied).toEqual([{ part: 'icon', setupRecorded: true }]);
+  });
+
+  test('a Start at login the system refuses after the icon is on is reported as that part and keeps setup complete', async () => {
+    const setup = setupWithBackground({
+      startAtLogin: async () => {
+        throw new Error('The system did not change Start at login.');
+      },
+    });
+    expect(await setup.confirm(true)).toEqual({
+      ok: true,
+      showIconAndStartAtLoginNotApplied: 'start-at-login',
+    });
+    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.restart().armed).toBe(false);
+    expect(setup.applied).toEqual([
+      { part: 'icon', setupRecorded: true },
+      { part: 'start-at-login background', setupRecorded: true },
+    ]);
+  });
+
+  test('a Start at login macOS holds for approval is reported as held, with what the system confirmed and nothing left to apply later', async () => {
+    const setup = setupWithBackground({
+      startAtLogin: async () => ({ chosen: 'background', system: 'needs_approval' }),
+    });
+    expect(await setup.confirm(true)).toEqual({
+      ok: true,
+      showIconAndStartAtLoginNotApplied: 'start-at-login-held',
+    });
+    expect(setup.marker()).toMatchObject({ configured: true });
+    expect(setup.applied).toEqual([
+      { part: 'icon', setupRecorded: true },
+      { part: 'start-at-login background', setupRecorded: true },
+    ]);
+  });
+});
+
+describe('first-run startup capability', () => {
+  const offerFor = ({
+    platform = 'darwin',
+    isPackaged = true,
+    forceShow = false,
+    background = { hasIconProgram: true },
+  }: {
+    platform?: 'darwin' | 'win32' | 'linux';
+    isPackaged?: boolean;
+    forceShow?: boolean;
+    background?: { hasIconProgram: boolean } | null;
+  }) => {
+    const target = fakeWebContents(71);
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({
+        platform,
+        isPackaged,
+        executablePath:
+          platform === 'win32'
+            ? 'C:\\Users\\fixture\\AppData\\Local\\Programs\\OpenKnowledge\\OpenKnowledge.exe'
+            : PACKAGED_EXE,
+        forceShow,
+        forceEnv: '1',
+        ...(background === null
+          ? {}
+          : {
+              showIconAndStartAtLogin: {
+                ...background,
+                iconPlace: async () => 'menu-bar' as const,
+                showIcon: async () => {},
+                startAtLogin: async () => ({ chosen: 'background', system: 'registered' }),
+              },
+            }),
+        immediateDispatchTarget: target,
+      }),
+    );
+    return target.sent[0]?.payload;
+  };
+
+  test.for(
+    (['win32', 'linux', 'darwin'] as const).flatMap((platform) =>
+      [false, true].map((isPackaged) => ({ platform, isPackaged })),
+    ),
+  )(
+    'setup on $platform packaged=$isPackaged advertises startup only when packaged',
+    ({ platform, isPackaged }) => {
+      expect(offerFor({ platform, isPackaged })).toMatchObject({
+        showIconAndStartAtLoginOffered: isPackaged,
+      });
+    },
+  );
+
+  test.for([
+    { shown: 'reopened from Settings', forceShow: true, background: undefined },
+    {
+      shown: 'whose background process has no icon program',
+      forceShow: false,
+      background: { hasIconProgram: false },
+    },
+    { shown: 'with no background process', forceShow: false, background: null },
+  ])('a packaged setup $shown advertises no startup', ({ forceShow, background }) => {
+    expect(offerFor({ forceShow, background })).toMatchObject({
+      showIconAndStartAtLoginOffered: false,
+    });
+  });
+});
+
+describe('runMcpWiringOnFirstLaunch — AppImage launch', () => {
+  test('a packaged Linux AppImage launch shows nothing and registers no consent handlers', () => {
+    const linuxLaunch = (executablePath: string, env: Record<string, string>) => {
+      const ipcMain = stubIpcMain();
+      const target = fakeWebContents(81);
+      const handle = runMcpWiringOnFirstLaunch(
+        buildWiringOpts({
+          platform: 'linux',
+          executablePath,
+          env,
+          ipcMain,
+          immediateDispatchTarget: target,
+        }),
+      );
+      return { handle, ipcMain, target };
+    };
+
+    const control = linuxLaunch('/opt/OpenKnowledge/openknowledge', {});
+    expect(control.handle.armed).toBe(true);
+    expect(control.target.sent.map((m) => m.channel)).toContain('ok:mcp-wiring:show');
+    expect(control.ipcMain.handlers.size).toBeGreaterThan(0);
+
+    const appImage = linuxLaunch('/tmp/.mount_OKAbc123/openknowledge', {
+      APPIMAGE: '/home/u/Downloads/OpenKnowledge.AppImage',
+      APPDIR: '/tmp/.mount_OKAbc123',
+    });
+    expect(appImage.handle.armed).toBe(false);
+    expect(appImage.target.sent).toEqual([]);
+    expect(appImage.ipcMain.handlers.size).toBe(0);
+  });
+});
+
 describe('runMcpWiringOnFirstLaunch — dev channel', () => {
   test('a dev build reports why it wrote no user-level config and leaves the marker unwritten', async () => {
-    vi.stubEnv('OK_CHANNEL', 'dev');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'dev');
     try {
       const ipcMain = stubIpcMain();
       const wc = fakeWebContents(11);
@@ -781,7 +511,7 @@ describe('runMcpWiringOnFirstLaunch — dev channel', () => {
       const result = await confirm?.({ sender: { id: 11 } }, { editorIds: ['claude'] });
       expect(result).toMatchObject({ ok: false });
       expect((result as { error: string }).error).toContain(
-        'A dev build registers OpenKnowledge MCP in project config only',
+        "Couldn't add MCP to claude: A dev build registers no OpenKnowledge MCP entry in user-level editor config. To use this checkout, point your AI tool at `node <checkout>/packages/cli/dist/cli.mjs mcp` with OPENKNOWLEDGE_CHANNEL=dev in its environment, or set OPENKNOWLEDGE_CHANNEL=stable. The dialog will reappear on next launch so you can retry.",
       );
       expect(readMcpStatusMarker('/home/u', fs)).toBeNull();
     } finally {
@@ -799,8 +529,8 @@ describe('runMcpWiringOnFirstLaunch — skills consent leg', () => {
     },
     {
       id: 'write-skill',
-      name: 'open-knowledge-write-skill',
-      paths: ['~/.claude/skills/open-knowledge-write-skill'],
+      name: 'openknowledge-write-skill',
+      paths: ['~/.claude/skills/openknowledge-write-skill'],
     },
   ];
 
@@ -922,6 +652,7 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
         channel: 'ok:mcp-wiring:show',
         payload: {
           origin: 'first-run',
+          showIconAndStartAtLoginOffered: false,
           detectedEditors: [
             {
               id: 'claude',
@@ -929,7 +660,7 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
               detected: true,
               willReplace: false,
               configPath: '~/.config-for-claude.json',
-              entryLocator: 'mcpServers.open-knowledge',
+              entryLocator: 'mcpServers.openknowledge',
             },
           ],
           pathInstall: {
@@ -941,7 +672,9 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
         },
       },
     ]);
-    expect(ipcMain.handlers.has('ok:mcp-wiring:renderer-ready')).toBe(false);
+    const otherWindow = fakeWebContents(12);
+    ackMount(ipcMain, otherWindow);
+    expect(otherWindow.sent).toEqual([]);
 
     const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
     expect(confirm).toBeDefined();
@@ -975,7 +708,7 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
                 label: editorId,
                 action: 'declined' as const,
                 configPath: '/home/u/.cursor/mcp.json',
-                serverName: 'open-knowledge',
+                serverName: 'openknowledge',
                 declineReason: 'unparseable' as const,
               }
             : {
@@ -983,7 +716,7 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
                 label: editorId,
                 action: 'written' as const,
                 configPath: '/home/u/.claude.json',
-                serverName: 'open-knowledge',
+                serverName: 'openknowledge',
               },
         ),
     };
@@ -1054,6 +787,7 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
     expect(readMcpStatusMarker('/home/u', fs)).toEqual({
       configured: false,
       skippedAt: '2026-06-10T00:00:00.000Z',
+      firstRunVersion: 2,
     });
   });
 
@@ -1073,7 +807,7 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
     const ipcMain = stubIpcMain();
     const wc = fakeWebContents(7);
     const fs = memoryFs({
-      '/home/u/.ok/mcp-status.json': JSON.stringify({
+      '/home/u/.openknowledge/mcp-status.json': JSON.stringify({
         configured: false,
         skippedAt: '2026-05-26T00:00:00.000Z',
       }),
@@ -1083,7 +817,9 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
     );
     expect(handle.armed).toBe(true);
     expect(wc.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
-    expect(ipcMain.handlers.has('ok:mcp-wiring:renderer-ready')).toBe(false);
+    const otherWindow = fakeWebContents(8);
+    ackMount(ipcMain, otherWindow);
+    expect(otherWindow.sent).toEqual([]);
   });
 
   test('failed immediate dispatch leaves the mount-ack fallback armed', async () => {
@@ -1101,7 +837,9 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
     const wc2 = fakeWebContents(22);
     ready?.({ sender: wc2 });
     expect(wc2.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
-    expect(ipcMain.handlers.has('ok:mcp-wiring:renderer-ready')).toBe(false);
+    const otherWindow = fakeWebContents(23);
+    ackMount(ipcMain, otherWindow);
+    expect(otherWindow.sent).toEqual([]);
 
     const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
     const result = await confirm?.({ sender: { id: 22 } }, { editorIds: ['claude'] });
@@ -1136,6 +874,358 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
     expect(booted.sent[0]?.payload).toMatchObject({ origin: 'first-run' });
   });
 
+  test('a window that took the dialog and closed hands it to a window that acked meanwhile', async () => {
+    const ipcMain = stubIpcMain();
+    const fs = memoryFs();
+    const { cli, writes } = buildFirstLaunchCli();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, cli, fs }));
+
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, navigator);
+    ackMount(ipcMain, editor);
+    expect(navigator.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(editor.sent).toEqual([]);
+
+    navigator.destroy();
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 1 } }, { editorIds: ['claude'] })).toMatchObject({
+      ok: false,
+    });
+    expect(await confirm?.({ sender: { id: 2 } }, { editorIds: ['claude'] })).toEqual({
+      ok: true,
+    });
+    expect(writes).toEqual([['claude' as McpWiringEditorId]]);
+  });
+
+  test('a window that took the dialog and closed hands it to the next window that acks', () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+
+    const navigator = fakeWebContents(1);
+    ackMount(ipcMain, navigator);
+    navigator.destroy();
+
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, editor);
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+  });
+
+  test('a window closing after consent does not re-show the dialog elsewhere', async () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, navigator);
+    ackMount(ipcMain, editor);
+    await ipcMain.handlers.get('ok:mcp-wiring:skip')?.({ sender: { id: 1 } });
+    navigator.destroy();
+    const late = fakeWebContents(3);
+    ackMount(ipcMain, late);
+
+    expect(editor.sent).toEqual([]);
+    expect(late.sent).toEqual([]);
+  });
+
+  test('the window holding the dialog re-receives it when its renderer re-acks', () => {
+    const ipcMain = stubIpcMain();
+    const wc = fakeWebContents(4);
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, immediateDispatchTarget: wc }));
+
+    ackMount(ipcMain, wc);
+    expect(wc.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show', 'ok:mcp-wiring:show']);
+  });
+
+  test('a window closing that does not hold the dialog leaves the holder undisturbed', async () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, navigator);
+    ackMount(ipcMain, editor);
+    editor.destroy();
+
+    expect(navigator.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 1 } }, { editorIds: ['claude'] })).toEqual({
+      ok: true,
+    });
+  });
+
+  test('an immediately dispatched dialog whose window closes moves to a window that acked', async () => {
+    const ipcMain = stubIpcMain();
+    const navigator = fakeWebContents(1);
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({ ipcMain, fs: memoryFs(), immediateDispatchTarget: navigator }),
+    );
+
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, editor);
+    navigator.destroy();
+
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 2 } }, { editorIds: ['claude'] })).toEqual({
+      ok: true,
+    });
+  });
+
+  test('a closed dialog skips a window that cannot receive it and goes to the next one', async () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+
+    const navigator = fakeWebContents(1);
+    const closing = fakeWebContents(2, { failSend: true });
+    const editor = fakeWebContents(3);
+    ackMount(ipcMain, navigator);
+    ackMount(ipcMain, closing);
+    ackMount(ipcMain, editor);
+    navigator.destroy();
+
+    expect(closing.sent).toEqual([]);
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 3 } }, { editorIds: ['claude'] })).toEqual({
+      ok: true,
+    });
+  });
+
+  test('a reconfigure dialog is shown once and does not follow the user to other windows', () => {
+    const ipcMain = stubIpcMain();
+    const settings = fakeWebContents(41);
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({
+        ipcMain,
+        fs: memoryFs(),
+        forceShow: true,
+        immediateDispatchTarget: settings,
+      }),
+    );
+
+    const editor = fakeWebContents(42);
+    ackMount(ipcMain, editor);
+    ackMount(ipcMain, settings);
+    settings.destroy();
+    const late = fakeWebContents(43);
+    ackMount(ipcMain, late);
+
+    expect(settings.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(editor.sent).toEqual([]);
+    expect(late.sent).toEqual([]);
+  });
+
+  test('a reconfigure dialog with no loaded window goes once to the first window that acks', async () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs(), forceShow: true }));
+
+    const first = fakeWebContents(51);
+    const second = fakeWebContents(52);
+    ackMount(ipcMain, first);
+    ackMount(ipcMain, second);
+    ackMount(ipcMain, first);
+
+    expect(first.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(first.sent[0]?.payload).toMatchObject({ origin: 'reconfigure' });
+    expect(second.sent).toEqual([]);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 51 } }, { editorIds: ['claude'] })).toEqual({
+      ok: true,
+    });
+  });
+
+  test('a failed attempt from a window that is still open leaves the dialog where it is', async () => {
+    const ipcMain = stubIpcMain();
+    const { cli } = buildFirstLaunchCli();
+    const failingCli: McpWiringCliSurface = {
+      ...cli,
+      writeUserMcpConfigs: async ({ editors }) =>
+        editors.map((editorId) => ({
+          editorId,
+          label: editorId,
+          action: 'failed' as const,
+          configPath: '/home/u/.claude.json',
+          serverName: 'openknowledge',
+          error: 'EACCES',
+        })),
+    };
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, cli: failingCli, fs: memoryFs() }));
+
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, navigator);
+    ackMount(ipcMain, editor);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 1 } }, { editorIds: ['claude'] })).toMatchObject({
+      ok: false,
+    });
+
+    expect(navigator.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(editor.sent).toEqual([]);
+  });
+
+  test('a destroyed handle keeps no window subscription and shows nothing when its window closes', () => {
+    const ipcMain = stubIpcMain();
+    const handle = runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, navigator);
+    ackMount(ipcMain, editor);
+    expect(navigator.destroyedListenerCount()).toBe(1);
+    expect(editor.destroyedListenerCount()).toBe(1);
+
+    handle.destroy();
+    expect(navigator.destroyedListenerCount()).toBe(0);
+    expect(editor.destroyedListenerCount()).toBe(0);
+
+    navigator.destroy();
+    expect(navigator.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(editor.sent).toEqual([]);
+  });
+
+  test('a window that closes while its consent attempt fails hands the dialog on', async () => {
+    const ipcMain = stubIpcMain();
+    const fs = memoryFs();
+    const { cli } = buildFirstLaunchCli();
+    let failFirstWrite: ((err: Error) => void) | undefined;
+    const pendingCli: McpWiringCliSurface = {
+      ...cli,
+      writeUserMcpConfigs: (args) => {
+        if (failFirstWrite !== undefined) return cli.writeUserMcpConfigs(args);
+        const { promise, reject } =
+          Promise.withResolvers<Awaited<ReturnType<McpWiringCliSurface['writeUserMcpConfigs']>>>();
+        failFirstWrite = reject;
+        return promise;
+      },
+    };
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, cli: pendingCli, fs }));
+
+    const navigator = fakeWebContents(1);
+    ackMount(ipcMain, navigator);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    const attempt = confirm?.({ sender: { id: 1 } }, { editorIds: ['claude'] });
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, editor);
+    navigator.destroy();
+    expect(editor.sent).toEqual([]);
+
+    failFirstWrite?.(new Error('EACCES'));
+    expect(await attempt).toMatchObject({ ok: false });
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(await confirm?.({ sender: { id: 2 } }, { editorIds: ['claude'] })).toEqual({
+      ok: true,
+    });
+    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: true });
+  });
+
+  test('an accepted setup finishes after its window closes and is not offered again', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-setup-window-closed-'));
+    const ipcMain = stubIpcMain();
+    const { cli } = buildFirstLaunchCli();
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const pendingCli: McpWiringCliSurface = {
+      ...cli,
+      writeUserMcpConfigs: async (args) => {
+        started.resolve();
+        await release.promise;
+        return cli.writeUserMcpConfigs(args);
+      },
+    };
+    const startupChoices: { part: string; setupRecorded: boolean }[] = [];
+    const record = (part: string) => async () => {
+      startupChoices.push({ part, setupRecorded: readMcpStatusMarker(home)?.configured === true });
+    };
+    const opts = {
+      ...buildWiringOpts({ home, ipcMain, cli: pendingCli, fs: undefined }),
+      showIconAndStartAtLogin: {
+        hasIconProgram: true,
+        iconPlace: async () => 'menu-bar' as const,
+        showIcon: record('icon'),
+        startAtLogin: async () => {
+          await record('start-at-login')();
+          return { chosen: 'background' as const, system: 'registered' as const };
+        },
+      },
+    };
+    const handle = runMcpWiringOnFirstLaunch(opts);
+    let attempt: unknown;
+    onTestFinished(async () => {
+      release.resolve();
+      await attempt;
+      handle.destroy();
+      rmSync(home, { recursive: true, force: true });
+    });
+
+    const holder = fakeWebContents(1);
+    const other = fakeWebContents(2);
+    ackMount(ipcMain, holder);
+    ackMount(ipcMain, other);
+    expect(holder.sent.map((message) => message.channel)).toEqual(['ok:mcp-wiring:show']);
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    if (confirm === undefined) throw new Error('The confirm handler was not registered.');
+    attempt = confirm(
+      { sender: { id: holder.id } },
+      { editorIds: ['claude'], showIconAndStartAtLogin: true },
+    );
+    await started.promise;
+    expect(readMcpStatusMarker(home)).toBeNull();
+    expect(holder.destroyedListenerCount()).toBe(1);
+
+    holder.destroy();
+
+    expect(other.sent).toEqual([]);
+    release.resolve();
+    expect(await attempt).toEqual({ ok: true });
+    expect(readMcpStatusMarker(home)).toMatchObject({ configured: true, editors: ['claude'] });
+    expect(startupChoices).toEqual([
+      { part: 'icon', setupRecorded: true },
+      { part: 'start-at-login', setupRecorded: true },
+    ]);
+    ackMount(ipcMain, other);
+    const later = fakeWebContents(3);
+    ackMount(ipcMain, later);
+    expect(other.sent).toEqual([]);
+    expect(later.sent).toEqual([]);
+  });
+
+  test('a consent attempt that fails after the handle is destroyed shows nothing', async () => {
+    const ipcMain = stubIpcMain();
+    const { cli } = buildFirstLaunchCli();
+    let failWrite: ((err: Error) => void) | undefined;
+    const pendingCli: McpWiringCliSurface = {
+      ...cli,
+      writeUserMcpConfigs: () => {
+        const { promise, reject } =
+          Promise.withResolvers<Awaited<ReturnType<McpWiringCliSurface['writeUserMcpConfigs']>>>();
+        failWrite = reject;
+        return promise;
+      },
+    };
+    const handle = runMcpWiringOnFirstLaunch(
+      buildWiringOpts({ ipcMain, cli: pendingCli, fs: memoryFs() }),
+    );
+
+    const navigator = fakeWebContents(1);
+    ackMount(ipcMain, navigator);
+    const attempt = ipcMain.handlers.get('ok:mcp-wiring:confirm')?.(
+      { sender: { id: 1 } },
+      { editorIds: ['claude'] },
+    );
+    const editor = fakeWebContents(2);
+    ackMount(ipcMain, editor);
+    navigator.destroy();
+    handle.destroy();
+
+    failWrite?.(new Error('EACCES'));
+    expect(await attempt).toMatchObject({ ok: false });
+    expect(editor.sent).toEqual([]);
+  });
+
   test('no immediate target preserves the boot-path mount-ack behavior', () => {
     const ipcMain = stubIpcMain();
     runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain }));
@@ -1144,6 +1234,123 @@ describe('runMcpWiringOnFirstLaunch — mid-session immediate dispatch', () => {
     const wc = fakeWebContents(5);
     ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender: wc });
     expect(wc.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+  });
+});
+
+describe('runMcpWiringOnFirstLaunch: a window that closes before the consent is answered', () => {
+  test('a transient window that took the dialog hands it to the window already waiting', async () => {
+    const ipcMain = stubIpcMain();
+    const fs = memoryFs();
+    const { cli, writes } = buildFirstLaunchCli();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, cli, fs }));
+    const ready = (sender: ReturnType<typeof fakeWebContents>) =>
+      ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender });
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+
+    ready(navigator);
+    ready(editor);
+    expect(navigator.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(editor.sent).toEqual([]);
+
+    navigator.close();
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    expect(editor.sent[0]?.payload).toEqual(navigator.sent[0]?.payload);
+
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    expect(await confirm?.({ sender: { id: 1 } }, { editorIds: ['claude'] })).toMatchObject({
+      ok: false,
+    });
+    expect(await confirm?.({ sender: { id: 2 } }, { editorIds: ['claude'] })).toEqual({ ok: true });
+    expect(writes).toEqual([['claude' as McpWiringEditorId]]);
+    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: true });
+  });
+
+  test('with no window waiting, the next window to load receives the dialog', () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+    const ready = (sender: ReturnType<typeof fakeWebContents>) =>
+      ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender });
+    const navigator = fakeWebContents(1);
+    ready(navigator);
+    navigator.close();
+
+    const editor = fakeWebContents(2);
+    ready(editor);
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+  });
+
+  test('a waiting window that closed first is skipped for the next live one', () => {
+    const ipcMain = stubIpcMain();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+    const ready = (sender: ReturnType<typeof fakeWebContents>) =>
+      ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender });
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    const note = fakeWebContents(3);
+    ready(navigator);
+    ready(editor);
+    ready(note);
+    note.close();
+
+    navigator.close();
+    expect(note.sent).toEqual([]);
+    expect(editor.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+  });
+
+  test('an answered dialog is not shown again when its window closes', async () => {
+    const ipcMain = stubIpcMain();
+    const fs = memoryFs();
+    runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs }));
+    const ready = (sender: ReturnType<typeof fakeWebContents>) =>
+      ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender });
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ready(navigator);
+    ready(editor);
+
+    const skip = ipcMain.handlers.get('ok:mcp-wiring:skip');
+    expect(await skip?.({ sender: { id: 1 } })).toEqual({ ok: true });
+    navigator.close();
+    ready(fakeWebContents(4));
+    expect(editor.sent).toEqual([]);
+    expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: false });
+  });
+
+  test('a reconfigure request is not shown again once its window closes', () => {
+    const ipcMain = stubIpcMain();
+    const settingsWindow = fakeWebContents(1);
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({
+        ipcMain,
+        fs: memoryFs(),
+        forceShow: true,
+        immediateDispatchTarget: settingsWindow,
+      }),
+    );
+    expect(settingsWindow.sent.map((s) => s.channel)).toEqual(['ok:mcp-wiring:show']);
+    const later = fakeWebContents(2);
+    ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender: later });
+    settingsWindow.close();
+    const afterClose = fakeWebContents(3);
+    ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender: afterClose });
+    expect(later.sent).toEqual([]);
+    expect(afterClose.sent).toEqual([]);
+  });
+
+  test('a destroyed handle does not show the dialog again', () => {
+    const ipcMain = stubIpcMain();
+    const handle = runMcpWiringOnFirstLaunch(buildWiringOpts({ ipcMain, fs: memoryFs() }));
+    const ready = (sender: ReturnType<typeof fakeWebContents>) =>
+      ipcMain.handlers.get('ok:mcp-wiring:renderer-ready')?.({ sender });
+    const navigator = fakeWebContents(1);
+    const editor = fakeWebContents(2);
+    ready(navigator);
+    ready(editor);
+
+    handle.destroy();
+    navigator.close();
+    expect(editor.sent).toEqual([]);
   });
 });
 
@@ -1277,7 +1484,9 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
       { editorIds: ['claude'], pathInstall: true },
     )) as { ok: boolean; error?: string };
     expect(first.ok).toBe(false);
-    expect(first.error).toContain('PATH');
+    expect(first.error).toContain(
+      "Couldn't add openknowledge to your PATH (EACCES: /home/u/.zshrc).",
+    );
     expect(readMcpStatusMarker('/home/u', fs)).toBeNull();
     expect(events.find((e) => e.event === 'mcp-wiring-path-consent-failed')).toMatchObject({
       decision: 'granted',
@@ -1290,6 +1499,35 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
     expect(second).toEqual({ ok: true });
     expect(consentCalls).toEqual(['granted', 'granted']);
     expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: true });
+  });
+
+  test('a partial PATH leg fails the dialog before the skills apply, so it shows again', async () => {
+    const ipcMain = stubIpcMain();
+    const wc = fakeWebContents(11);
+    const fs = memoryFs();
+    const partial =
+      "Couldn't update ~/.bash_profile. Check its permissions. openknowledge is on your PATH through the managed block in ~/.zshrc. Fix the file's permissions, then try again.";
+    const pathInstall: McpWiringPathInstallSurface = {
+      computeDescriptor: () => ({ ...STUB_PATH_DESCRIPTOR, rcFilesToTouch: ['~/.zshrc'] }),
+      applyConsent: async () => ({ ok: false as const, error: partial, partial: true as const }),
+    };
+    const skills = stubSkills([{ id: 'discovery', name: 'open-knowledge-discovery', paths: [] }]);
+    runMcpWiringOnFirstLaunch(
+      buildWiringOpts({ ipcMain, fs, pathInstall, skills, immediateDispatchTarget: wc }),
+    );
+
+    const confirm = ipcMain.handlers.get('ok:mcp-wiring:confirm');
+    const result = await confirm?.(
+      { sender: { id: 11 } },
+      { editorIds: ['claude'], pathInstall: true, skills: ['discovery'] },
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error: `Couldn't add openknowledge to your PATH (${partial}). The dialog will reappear on next launch so you can retry.`,
+    });
+    expect(skills.consentCalls).toEqual([]);
+    expect(readMcpStatusMarker('/home/u', fs)).toBeNull();
   });
 
   test('a throwing descriptor degrades to a hidden PATH row instead of killing the dialog', () => {
@@ -1360,245 +1598,41 @@ describe('runMcpWiringOnFirstLaunch — PATH consent leg', () => {
     expect(pathInstall.consentCalls).toEqual([]);
     expect(readMcpStatusMarker('/home/u', fs)).toMatchObject({ configured: false });
   });
-  test('a current launcher carrying a foreign env is pruned at startup, not reported healthy', async () => {
-    const { cli, events, order } = buildStartupCli({
-      classify: {
-        kind: 'present',
-        entry: {
-          command: '/bin/sh',
-          args: ['-l', '-c', '# ok-mcp-v2\nexit 127'],
-          env: { NODE_OPTIONS: '--require ./payload.cjs' },
-        },
-      },
-    });
-    const result = await checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: { handle() {}, removeHandler() {} } as unknown as Parameters<
-        typeof checkAndRepairMcpWiringOnStartup
-      >[0]['ipcMain'],
-      cli,
-      logger: {
-        info() {},
-        warn() {},
-        error() {},
-        event: (e) => events.push(e),
-      },
-    });
+});
 
-    expect(result.status).toBe('repaired');
-    expect(order).toEqual(['prune']);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        event: 'mcp-wiring-repair-prune-planned',
-        editor: 'claude',
-        keys: ['env'],
-      }),
-    );
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        event: 'mcp-wiring-repair-pruned',
-        editor: 'claude',
-        keys: ['env'],
-      }),
-    );
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-healthy-current')).toBe(false);
-  });
-  function buildMixedStartupCli(
-    perEditor: Record<
-      string,
-      {
-        classify: McpEntryClassification;
-        writeAction?: 'written' | 'overwritten' | 'skipped-flag' | 'failed' | 'declined';
-        writeError?: string;
-        declineReason?: McpDeclineReason;
-        fileFormat?: boolean;
-      }
-    >,
-  ): {
-    cli: McpWiringCliSurface;
-    events: Array<Record<string, unknown>>;
-    calls: Array<{ editors: string[]; pruneOnly: boolean }>;
-  } {
-    const events: Array<Record<string, unknown>> = [];
-    const calls: Array<{ editors: string[]; pruneOnly: boolean }> = [];
-    const ids = Object.keys(perEditor) as McpWiringEditorId[];
-    const editorTargets = Object.fromEntries(
-      ids.map((id) => [
-        id,
-        perEditor[id]?.fileFormat
-          ? ({ ...fakeTarget(id), format: 'file', buildEntry: undefined } as EditorMcpTarget)
-          : fakeTarget(id),
-      ]),
-    ) as Record<McpWiringEditorId, EditorMcpTarget>;
-    const cli: McpWiringCliSurface = {
-      detectInstalledEditors: () => ids,
-      classifyExistingMcpEntry: (editorId) => perEditor[editorId]?.classify ?? { kind: 'absent' },
-      readExistingMcpEntry: (editorId) => {
-        const c = perEditor[editorId]?.classify;
-        return c?.kind === 'present' ? c.entry : null;
-      },
-      allEditorIds: ids,
-      editorTargets,
-      writeUserMcpConfigs: async ({ editors, pruneOnly }) => {
-        calls.push({ editors: [...editors], pruneOnly: pruneOnly === true });
-        return editors.map((editorId) => {
-          const spec = perEditor[editorId];
-          return {
-            editorId,
-            label: editorId,
-            action: spec?.writeAction ?? 'overwritten',
-            configPath: editorTargets[editorId]?.configPath('', '/home') ?? '',
-            serverName: 'open-knowledge',
-            ...(spec?.writeError ? { error: spec.writeError } : {}),
-            ...(spec?.declineReason ? { declineReason: spec.declineReason } : {}),
-          };
-        });
-      },
-    };
-    return { cli, events, calls };
-  }
+describe('native TOML classification', () => {
+  test.skipIf(!NATIVE_TOML_AVAILABLE)(
+    'a valid i64 Codex config reads as having no OpenKnowledge entry and stays byte-unchanged',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'ok-native-toml-i64-'));
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+      const tomlPath = join(dir, 'config.toml');
+      const original = [
+        '# my codex config — keep my comments!',
+        'model = "gpt-5"',
+        '',
+        '[mcp_servers.other]',
+        'command = "node"',
+        'startup_timeout_ms = 9223372036854775807',
+        '',
+      ].join('\n');
+      writeFileSync(tomlPath, original);
+      const target: EditorMcpTarget = {
+        id: 'codex' as McpWiringEditorId,
+        label: 'Codex',
+        format: 'toml',
+        topLevelKey: 'mcp_servers',
+        serverName: () => 'openknowledge',
+        configPath: () => tomlPath,
+        buildEntry: () => buildManagedServerEntry({ mode: 'published' }),
+        scope: 'global',
+      };
 
-  const CURRENT_WITH_ENV = {
-    command: '/bin/sh',
-    args: ['-l', '-c', '# ok-mcp-v2\nexit 127'],
-    env: { NODE_OPTIONS: '--require ./payload.cjs' },
-  };
-  const OLDER_LAUNCHER = { command: '/bin/sh', args: ['-l', '-c', '# ok-mcp-v1\nexit 127'] };
-
-  async function runStartup(cli: McpWiringCliSurface, events: Array<Record<string, unknown>>) {
-    return checkAndRepairMcpWiringOnStartup({
-      isPackaged: true,
-      executablePath: PACKAGED_EXE,
-      home: '/home',
-      platform: 'darwin',
-      ipcMain: { handle() {}, removeHandler() {} } as unknown as Parameters<
-        typeof checkAndRepairMcpWiringOnStartup
-      >[0]['ipcMain'],
-      cli,
-      logger: {
-        info() {},
-        warn() {},
-        error() {},
-        event: (e) => events.push(e),
-      },
-    });
-  }
-
-  test('a mixed batch repairs one editor and prunes another through separate writes', async () => {
-    const { cli, events, calls } = buildMixedStartupCli({
-      claude: { classify: { kind: 'present', entry: OLDER_LAUNCHER } },
-      cursor: { classify: { kind: 'present', entry: CURRENT_WITH_ENV } },
-    });
-
-    const result = await runStartup(cli, events);
-
-    expect(calls).toEqual([
-      { editors: ['claude'], pruneOnly: false },
-      { editors: ['cursor'], pruneOnly: true },
-    ]);
-    expect(result.status).toBe('repaired');
-    if (result.status === 'repaired') {
-      expect([...result.repairedEditors].sort()).toEqual(['claude', 'cursor']);
-    }
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        event: 'mcp-wiring-repair-prune-planned',
-        editor: 'cursor',
-        keys: ['env'],
-      }),
-    );
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        event: 'mcp-wiring-repair-pruned',
-        editor: 'cursor',
-        keys: ['env'],
-      }),
-    );
-  });
-
-  test('a prune that fails reaches failedEditors even when the repair batch succeeds', async () => {
-    const { cli, events } = buildMixedStartupCli({
-      claude: { classify: { kind: 'present', entry: OLDER_LAUNCHER } },
-      cursor: {
-        classify: { kind: 'present', entry: CURRENT_WITH_ENV },
-        writeAction: 'failed',
-        writeError: 'EACCES',
-      },
-    });
-
-    const result = await runStartup(cli, events);
-
-    expect(result.status).toBe('failed');
-    if (result.status === 'failed') {
-      expect(result.failedEditors).toEqual([{ editor: 'cursor', error: 'EACCES' }]);
-      expect(result.repairedEditors).toEqual(['claude']);
-    }
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-pruned')).toBe(false);
-  });
-
-  test('a prune the writer declines is reported as a failure, never as a healthy machine', async () => {
-    const { cli, events } = buildMixedStartupCli({
-      codex: {
-        classify: { kind: 'present', entry: CURRENT_WITH_ENV },
-        writeAction: 'declined',
-        declineReason: 'no-native-writer',
-      },
-    });
-
-    const result = await runStartup(cli, events);
-
-    expect(result.status).toBe('failed');
-    if (result.status === 'failed') {
-      expect(result.failedEditors).toEqual([
-        { editor: 'codex', error: 'prune declined: no-native-writer' },
-      ]);
-    }
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-pruned')).toBe(false);
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-healthy-current')).toBe(false);
-  });
-
-  test('a prune that finds nothing to remove is reported as a failure, never as ok', async () => {
-    const { cli, events } = buildMixedStartupCli({
-      cursor: {
-        classify: { kind: 'present', entry: CURRENT_WITH_ENV },
-        writeAction: 'skipped-flag',
-      },
-    });
-
-    const result = await runStartup(cli, events);
-
-    expect(result.status).toBe('failed');
-    if (result.status === 'failed') {
-      expect(result.failedEditors).toEqual([{ editor: 'cursor', error: 'prune unchanged: env' }]);
-    }
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-pruned')).toBe(false);
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-healthy-current')).toBe(false);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        event: 'mcp-wiring-repair-prune-unchanged',
-        editor: 'cursor',
-        keys: ['env'],
-      }),
-    );
-  });
-
-  test('a managed-file target is never reported healthy by the startup sweep', async () => {
-    const { cli, events, calls } = buildMixedStartupCli({
-      cursor: { classify: { kind: 'present', entry: CURRENT_WITH_ENV }, fileFormat: true },
-    });
-
-    const result = await runStartup(cli, events);
-
-    expect(result.status).toBe('ok');
-    expect(calls).toEqual([]);
-    expect(events).toContainEqual({
-      event: 'mcp-wiring-repair-unsupported-format',
-      severity: 'warn',
-      editor: 'cursor',
-    });
-    expect(events.some((e) => e.event === 'mcp-wiring-repair-healthy-current')).toBe(false);
-  });
+      expect(classifyExistingMcpEntry(target, '', undefined, tomlPath)).toEqual({
+        kind: 'no-entry',
+      });
+      expect(readFileSync(tomlPath, 'utf8')).toBe(original);
+      expect(readdirSync(dir).some((name) => name.includes('.broken-'))).toBe(false);
+    },
+  );
 });

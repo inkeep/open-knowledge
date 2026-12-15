@@ -181,33 +181,32 @@ function lifecycleFixture(
   };
   const handle = setupPtyHost(deps);
   const send = (data: PtyHostIncomingMessage) => messageHandler({ data });
-  const create = (ptyId: string, shell?: string) =>
+  const create = (ptyId: string) =>
     send({
       type: 'create',
       ptyId,
       cwd: 'C:\\private',
       cols: 80,
       rows: 24,
-      ...(shell ? { shell } : {}),
     });
   const trace = () => events.filter((entry) => entry.event === 'pty-host-startup');
   return { handle, sessions, create, send, trace, spawn, controlObservations };
 }
 
-test('startup traces distinguish cached resolution, overrides, and creates across host instances', () => {
+test('startup traces distinguish cached resolution and creates across host instances', () => {
   vi.mocked(execFileSync).mockReset().mockReturnValue(`${SHELL}\r\n`);
   const first = lifecycleFixture();
   const second = lifecycleFixture();
   try {
     first.create('first');
     first.create('cached');
-    second.create('override', SHELL);
+    second.create('second');
     const resolutions = [...first.trace(), ...second.trace()].filter(
       (entry) => entry.stage === 'lookup-complete',
     );
-    expect(resolutions.map((entry) => entry.lookup)).toEqual(['probe', 'cache', 'override']);
+    expect(resolutions.map((entry) => entry.lookup)).toEqual(['probe', 'cache', 'probe']);
     expect(new Set(resolutions.map((entry) => entry.traceId)).size).toBe(resolutions.length);
-    expect(vi.mocked(execFileSync)).toHaveBeenCalledOnce();
+    expect(vi.mocked(execFileSync)).toHaveBeenCalledTimes(2);
   } finally {
     first.handle.killActive();
     second.handle.killActive();

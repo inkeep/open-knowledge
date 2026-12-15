@@ -17,7 +17,9 @@ interface OkBlobProps {
   trackMouse?: boolean;
   variant?: 'default' | 'sleeping';
   celebrateSignal?: number;
+  onTap?: () => void;
   onRage?: () => void;
+  solid?: boolean;
 }
 
 const MAX_EYE_OFFSET = 1.8;
@@ -77,7 +79,9 @@ export function OkBlob({
   trackMouse = true,
   variant = 'default',
   celebrateSignal = 0,
+  onTap,
   onRage,
+  solid = false,
 }: OkBlobProps) {
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -94,6 +98,7 @@ export function OkBlob({
 
   function handleClick() {
     if (isSleeping) return;
+    onTap?.();
     const now =
       typeof performance !== 'undefined' && typeof performance.now === 'function'
         ? performance.now()
@@ -267,6 +272,9 @@ export function OkBlob({
           key={`body-${clickSeq}`}
           className={cn('ok-blob-group', isSleeping && 'ok-blob-sleeping', bounceClass)}
         >
+          {solid ? (
+            <ellipse cx={15.2} cy={14.8} rx={12.6} ry={12.2} className="ok-blob-backdrop" />
+          ) : null}
           <path d={MASCOT_OUTLINE_PATH} className="ok-blob-body" />
 
           <g ref={eyesGroupRef}>

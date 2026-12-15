@@ -1,5 +1,5 @@
 export interface PreviewEmbedStarter {
-  readonly id: 'chart' | 'stat-cards' | 'custom-svg' | 'interactive-control';
+  readonly id: 'chart' | 'stat-cards' | 'custom-svg';
   readonly title: string;
   readonly description: string;
   readonly html: string;
@@ -60,26 +60,11 @@ const CUSTOM_SVG_HTML = `<div style="font-family:system-ui,sans-serif;padding:20
   </div>
 </div>`;
 
-const INTERACTIVE_CONTROL_HTML = `<div style="font-family:system-ui,sans-serif;padding:20px;color:var(--foreground)">
-  <label for="amt" style="font-size:14px;font-weight:600">Monthly budget</label>
-  <div id="out" style="font-size:30px;font-weight:700;color:var(--chart-1);margin:6px 0">$2,500</div>
-  <input id="amt" type="range" min="500" max="10000" step="100" value="2500"
-    style="width:100%;accent-color:var(--primary)" />
-  <p style="font-size:13px;color:var(--muted-foreground)">Drag to adjust — the figure updates live.</p>
-  <script>
-    var amt = document.getElementById('amt');
-    var out = document.getElementById('out');
-    amt.addEventListener('input', function () {
-      out.textContent = '$' + Number(amt.value).toLocaleString();
-    });
-  </script>
-</div>`;
-
 export const PREVIEW_EMBED_STARTERS: readonly PreviewEmbedStarter[] = [
   {
     id: 'chart',
     title: 'Chart',
-    description: 'A bar chart whose series colors track the OK chart palette.',
+    description: 'A bar chart whose series colors track the OpenKnowledge chart palette.',
     html: CHART_HTML,
   },
   {
@@ -93,12 +78,6 @@ export const PREVIEW_EMBED_STARTERS: readonly PreviewEmbedStarter[] = [
     title: 'Custom SVG',
     description: 'An inline SVG progress ring drawn with theme tokens.',
     html: CUSTOM_SVG_HTML,
-  },
-  {
-    id: 'interactive-control',
-    title: 'Interactive control',
-    description: 'A themed range slider with a live-updating value.',
-    html: INTERACTIVE_CONTROL_HTML,
   },
 ];
 

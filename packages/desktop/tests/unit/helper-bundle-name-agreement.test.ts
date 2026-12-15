@@ -5,12 +5,12 @@ import {
   DESKTOP_PRODUCTS,
   desktopWindowsExecutableName,
   PACKAGED_DESKTOP_PRODUCT_NAMES,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import {
   HELPER_BUNDLE_NAME,
   HELPER_EXECUTABLE_NAME,
   resolveHelperBundleBinary,
-} from '@inkeep/open-knowledge-core/helper-bundle';
+} from '@inkeep/openknowledge-core/helper-bundle';
 import { describe, expect, test } from 'vitest';
 import {
   createVariantBuilderConfig,
@@ -37,7 +37,7 @@ function extractPlistString(content: string, key: string): string | null {
 const ELECTRON_BUILDER_PRODUCT_NAME = 'OpenKnowledge';
 
 describe('helper-bundle name agreement across spawn site / Info.plist / afterPack', () => {
-  test('CFBundleExecutable in Info.plist matches HELPER_EXECUTABLE_NAME in @inkeep/open-knowledge-core', () => {
+  test('CFBundleExecutable in Info.plist matches HELPER_EXECUTABLE_NAME in @inkeep/openknowledge-core', () => {
     const plist = readFileSync(helperPlistPath, 'utf8');
     const cfBundleExecutable = extractPlistString(plist, 'CFBundleExecutable');
     expect(cfBundleExecutable).toBe(HELPER_EXECUTABLE_NAME);

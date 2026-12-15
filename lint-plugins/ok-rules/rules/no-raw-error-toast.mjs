@@ -1,11 +1,10 @@
 import { docsUrl } from '../docs.mjs';
-import { sonnerToastBindings, toastCallMethod } from '../toast.mjs';
+import { isNoticeTextProperty, noticeToastBindings } from '../toast.mjs';
 
 const URL = docsUrl('no-raw-error-toast');
 
 const MESSAGE = `Raw error text in a toast. An error's \`message\` or string form is untranslatable, often an internal message, and frequently wrong for the user. Map the failure to a reason and write translated copy for it ("Couldn't {verb} {thing}."); put the raw detail behind a Show details disclosure or in Report a bug instead. See ${URL}`;
 
-const TYPED = new Set(['', 'error', 'warning', 'info', 'success', 'loading', 'message']);
 const ERROR_NAMES = new Set(['err', 'error', 'e', 'ex', 'cause', 'reason']);
 const ERROR_SUFFIX = /[a-z0-9_](?:Error|Err)$/;
 const WRAPPERS = new Set([
@@ -85,18 +84,6 @@ function isRawErrorText(node) {
   }
 }
 
-function descriptionOf(options) {
-  const value = unwrap(options);
-  if (value?.type !== 'ObjectExpression') return null;
-  for (const property of value.properties) {
-    if (property.type !== 'Property' || property.computed) continue;
-    const key = property.key;
-    const name = key?.type === 'Identifier' ? key.name : key?.value;
-    if (name === 'description') return property.value;
-  }
-  return null;
-}
-
 export const noRawErrorToast = {
   meta: {
     type: 'problem',
@@ -106,17 +93,14 @@ export const noRawErrorToast = {
     },
   },
   create(context) {
-    let bindings = { direct: new Set(), namespaces: new Set() };
+    let notices;
     return {
       Program(node) {
-        bindings = sonnerToastBindings(node);
+        notices = noticeToastBindings(node, context.filename);
       },
-      CallExpression(node) {
-        if (!TYPED.has(toastCallMethod(node, bindings, context.sourceCode))) return;
-        const [message, options] = node.arguments;
-        if (isRawErrorText(message)) context.report({ node: message, message: MESSAGE });
-        const description = descriptionOf(options);
-        if (isRawErrorText(description)) context.report({ node: description, message: MESSAGE });
+      Property(node) {
+        if (isNoticeTextProperty(node, notices, context.sourceCode) && isRawErrorText(node.value))
+          context.report({ node: node.value, message: MESSAGE });
       },
     };
   },

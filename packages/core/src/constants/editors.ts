@@ -41,6 +41,42 @@ export const EDITOR_LABELS = {
   hermes: 'Hermes',
 } as const satisfies Record<EditorId, string>;
 
+export const EDITOR_MCP_CLIENT_NAMES = {
+  claude: ['claude-code'],
+  'claude-desktop': ['claude-ai'],
+  cursor: ['cursor-vscode'],
+  codex: ['codex-mcp-client'],
+  copilot: [],
+  opencode: [],
+  openclaw: [],
+  pi: [],
+  antigravity: [],
+  'lm-studio': [],
+  hermes: [],
+} as const satisfies Record<EditorId, readonly string[]>;
+
+export function editorForMcpClient(clientName: string | undefined): EditorId | null {
+  const name = clientName?.trim().toLowerCase();
+  if (!name) return null;
+  for (const id of ALL_EDITOR_IDS)
+    if ((EDITOR_MCP_CLIENT_NAMES[id] as readonly string[]).includes(name)) return id;
+  return null;
+}
+
+export function editorForClientNameOrId(clientName: string | undefined): EditorId | null {
+  const id = editorForMcpClient(clientName);
+  if (id !== null) return id;
+  const editorId = clientName?.trim();
+  return editorId !== undefined && Object.hasOwn(EDITOR_LABELS, editorId)
+    ? (editorId as EditorId)
+    : null;
+}
+
+export function mcpClientLabel(clientName: string | undefined): string | null {
+  const id = editorForClientNameOrId(clientName);
+  return id !== null ? EDITOR_LABELS[id] : clientName?.trim() || null;
+}
+
 export const EDITOR_PROJECT_SKILL_ROOT = {
   claude: '.claude/skills',
   'claude-desktop': null,
@@ -93,7 +129,7 @@ export const USER_SKILL_EDITOR_IDS = ALL_EDITOR_IDS.filter(
   (id) => EDITOR_USER_SKILL_ROOT[id] !== null,
 );
 
-export const RESERVED_PROJECT_SKILL_NAME = 'open-knowledge';
+export const RESERVED_PROJECT_SKILL_NAME = 'openknowledge';
 
 export const PROJECT_SKILL_PROJECTION_PATHS: readonly string[] = ALL_EDITOR_IDS.flatMap((id) => {
   const root = EDITOR_PROJECT_SKILL_ROOT[id];
@@ -137,6 +173,10 @@ export const EDITOR_SETUP_DOC_SLUG = {
 
 export function piExtensionProjectPath(product: DesktopProduct): string {
   return `.pi/extensions/${product.mcpServerName}.ts`;
+}
+
+export function retiredPiExtensionProjectPaths(product: DesktopProduct): readonly string[] {
+  return product.retiredMcpServerNames.map((name) => `.pi/extensions/${name}.ts`);
 }
 
 export function piToolNamespace(product: DesktopProduct): string {

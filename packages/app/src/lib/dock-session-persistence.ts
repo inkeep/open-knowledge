@@ -1,3 +1,4 @@
+import { type OkAgentsSplit, parseAgentsSplit } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { OkDesktopBridge, OkTerminalRestartSnapshot } from '@/lib/desktop-bridge-types';
 
 export type DockSurface = 'terminal' | 'agents';
@@ -7,12 +8,16 @@ export interface DockSessionOrder {
   readonly activeKey: string | null;
 }
 
-export interface WebAgentsDockSessionOrder extends DockSessionOrder {
+export interface AgentsDockSessionOrder extends DockSessionOrder {
+  readonly split?: OkAgentsSplit;
+}
+
+export interface WebAgentsDockSessionOrder extends AgentsDockSessionOrder {
   readonly agentPanelVisible?: boolean;
 }
 
 export interface DockRestoreState {
-  readonly sessionOrder: DockSessionOrder | null;
+  readonly sessionOrder: AgentsDockSessionOrder | null;
   readonly terminalSnapshot: OkTerminalRestartSnapshot | undefined;
   readonly failed: boolean;
 }
@@ -22,20 +27,37 @@ const WEB_STORAGE_KEYS: Record<DockSurface, string> = {
   agents: 'ok-agent-session-order-v1',
 };
 
-function coerceOrder(raw: {
-  order?: unknown;
-  activeKey?: unknown;
-  agentPanelVisible?: unknown;
-}): WebAgentsDockSessionOrder {
+function agentsRecord(
+  order: readonly string[],
+  activeKey: string | null,
+  split: OkAgentsSplit | undefined,
+  agentPanelVisible: boolean | undefined,
+): WebAgentsDockSessionOrder {
+  return {
+    order,
+    activeKey,
+    ...(split === undefined ? {} : { split }),
+    ...(agentPanelVisible === undefined ? {} : { agentPanelVisible }),
+  };
+}
+
+function coerceOrder(
+  surface: DockSurface,
+  raw: {
+    order?: unknown;
+    activeKey?: unknown;
+    split?: unknown;
+    agentPanelVisible?: unknown;
+  },
+): WebAgentsDockSessionOrder {
   const order = Array.isArray(raw.order)
     ? raw.order.filter((k): k is string => typeof k === 'string')
     : [];
   const activeKey = typeof raw.activeKey === 'string' ? raw.activeKey : null;
   const agentPanelVisible =
     typeof raw.agentPanelVisible === 'boolean' ? raw.agentPanelVisible : undefined;
-  return agentPanelVisible === undefined
-    ? { order, activeKey }
-    : { order, activeKey, agentPanelVisible };
+  const split = surface === 'agents' ? parseAgentsSplit(raw.split) : undefined;
+  return agentsRecord(order, activeKey, split, agentPanelVisible);
 }
 
 type WebRecordRead =
@@ -60,7 +82,13 @@ function readWebRecord(surface: DockSurface): WebRecordRead {
     return {
       status: 'parsed',
       record: coerceOrder(
-        JSON.parse(raw) as { order?: unknown; activeKey?: unknown; agentPanelVisible?: unknown },
+        surface,
+        JSON.parse(raw) as {
+          order?: unknown;
+          activeKey?: unknown;
+          split?: unknown;
+          agentPanelVisible?: unknown;
+        },
       ),
     };
   } catch (err) {
@@ -74,6 +102,7 @@ function readWebRecord(surface: DockSurface): WebRecordRead {
 function mergeAgentsWebRecord(fields: {
   readonly order?: readonly string[];
   readonly activeKey?: string | null;
+  readonly split?: OkAgentsSplit | null;
   readonly agentPanelVisible?: boolean;
 }): WebAgentsDockSessionOrder | null {
   const read = readWebRecord('agents');
@@ -87,16 +116,15 @@ function mergeAgentsWebRecord(fields: {
   const order = [...(fields.order ?? current?.order ?? [])];
   const activeKey =
     fields.activeKey !== undefined ? fields.activeKey : (current?.activeKey ?? null);
+  const split = fields.split !== undefined ? (fields.split ?? undefined) : current?.split;
   const agentPanelVisible = fields.agentPanelVisible ?? current?.agentPanelVisible;
-  return agentPanelVisible === undefined
-    ? { order, activeKey }
-    : { order, activeKey, agentPanelVisible };
+  return agentsRecord(order, activeKey, split, agentPanelVisible);
 }
 
 export function readWebDockSessionOrder(surface: 'terminal'): DockSessionOrder | null;
 export function readWebDockSessionOrder(surface: 'agents'): WebAgentsDockSessionOrder | null;
-export function readWebDockSessionOrder(surface: DockSurface): DockSessionOrder | null;
-export function readWebDockSessionOrder(surface: DockSurface): DockSessionOrder | null {
+export function readWebDockSessionOrder(surface: DockSurface): AgentsDockSessionOrder | null;
+export function readWebDockSessionOrder(surface: DockSurface): AgentsDockSessionOrder | null {
   const read = readWebRecord(surface);
   return read.status === 'parsed' ? read.record : null;
 }
@@ -133,8 +161,11 @@ export async function readDockRestoreState(
       if (record == null) {
         return { sessionOrder: null, terminalSnapshot: state.terminalSnapshot, failed: false };
       }
-      const { order, activeKey } = coerceOrder(record);
-      const sessionOrder = order.length === 0 && activeKey === null ? null : { order, activeKey };
+      const { order, activeKey, split } = coerceOrder(surface, record);
+      const sessionOrder =
+        order.length === 0 && activeKey === null
+          ? null
+          : agentsRecord(order, activeKey, split, undefined);
       return { sessionOrder, terminalSnapshot: state.terminalSnapshot, failed: false };
     } catch (err) {
       console.warn(`[dock-session-persistence] getDockState failed; cold-starting: ${String(err)}`);
@@ -158,13 +189,13 @@ export function writeDockSessionOrder(
 export function writeDockSessionOrder(
   bridge: OkDesktopBridge | null | undefined,
   surface: 'agents',
-  state: DockSessionOrder & { readonly agentPanelVisible?: never },
+  state: AgentsDockSessionOrder & { readonly agentPanelVisible?: never },
   terminalSnapshot?: OkTerminalRestartSnapshot,
 ): void;
 export function writeDockSessionOrder(
   bridge: OkDesktopBridge | null | undefined,
   surface: DockSurface,
-  state: DockSessionOrder,
+  state: AgentsDockSessionOrder,
   terminalSnapshot: OkTerminalRestartSnapshot = { tabs: [], activeOrdinal: null },
 ): void {
   if (typeof bridge?.terminal?.setDockState === 'function') {
@@ -175,7 +206,11 @@ export function writeDockSessionOrder(
     const write =
       surface === 'terminal'
         ? bridge.terminal.setDockState({ surface: 'terminal', ...sessionState, terminalSnapshot })
-        : bridge.terminal.setDockState({ surface: 'agents', ...sessionState });
+        : bridge.terminal.setDockState({
+            surface: 'agents',
+            ...sessionState,
+            ...(state.split === undefined ? {} : { split: { ...state.split } }),
+          });
     void Promise.resolve(write)
       .then((result) => {
         if (result?.ok === false) {
@@ -195,7 +230,11 @@ export function writeDockSessionOrder(
   }
   if (bridge?.terminal != null) return;
   if (surface === 'agents') {
-    const merged = mergeAgentsWebRecord({ order: state.order, activeKey: state.activeKey });
+    const merged = mergeAgentsWebRecord({
+      order: state.order,
+      activeKey: state.activeKey,
+      split: state.split ?? null,
+    });
     if (merged === null) return;
     writeWeb('agents', merged);
     return;

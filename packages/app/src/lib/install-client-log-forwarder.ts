@@ -4,9 +4,11 @@ import {
   RENDERER_LOG_MAX_ENTRIES,
   RENDERER_LOG_MAX_MESSAGE_BYTES,
   truncateLogMessage,
-} from '@inkeep/open-knowledge-core/logging/renderer-log';
-import { scrubSecrets } from '@inkeep/open-knowledge-core/logging/secret-scrub';
-import type { ClientLogEntry } from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/logging/renderer-log';
+import { scrubSecrets } from '@inkeep/openknowledge-core/logging/secret-scrub';
+import type { ClientLogEntry, ClientLogsRequest } from '@inkeep/openknowledge-core/schemas/api';
+import { hasLocalFs } from './brain-capabilities';
+import { connectLocalApi } from './local-api-client';
 
 const FORWARDER_MARKER = Symbol.for('ok.client.logForwarder');
 
@@ -25,7 +27,6 @@ type ConsoleLike = Record<ConsoleMethod, (...args: unknown[]) => void>;
 
 interface ForwarderWindowLike {
   okDesktop?: unknown;
-  fetch: typeof fetch;
   addEventListener(type: string, listener: (event: Event) => void): void;
   removeEventListener(type: string, listener: (event: Event) => void): void;
 }
@@ -41,8 +42,10 @@ export interface ClientLogForwarderHandle {
   uninstall(): void;
 }
 
+type ClientLogSubmit = (batch: ClientLogsRequest) => Promise<unknown>;
+
 export interface InstallClientLogForwarderOptions {
-  fetchImpl?: typeof fetch;
+  submit?: ClientLogSubmit;
   flushIntervalMs?: number;
   consoleObj?: ConsoleLike;
   windowObj?: ForwarderWindowLike & { [FORWARDER_MARKER]?: true };
@@ -58,6 +61,24 @@ function stringifyArg(arg: unknown): string {
   } catch {
     return String(arg);
   }
+}
+
+function localServerSubmit(): ClientLogSubmit {
+  let connected: ReturnType<typeof connectLocalApi> | undefined;
+  const connect = () => {
+    const attempt = connectLocalApi({ validation: 'except-outputs', keepalive: true });
+    connected = attempt;
+    attempt.catch(() => {
+      if (connected === attempt) connected = undefined;
+    });
+    return attempt;
+  };
+  connect();
+  return async (batch) => {
+    const api = await (connected ?? connect());
+    if (api === undefined) throw new Error('No local server receives client logs here.');
+    return api.clientLogs.submit(batch);
+  };
 }
 
 function estimateEntryBytes(entry: ClientLogEntry): number {
@@ -92,7 +113,7 @@ export function installClientLogForwarder(
         ? (document as ForwarderDocumentLike)
         : null;
   const flushIntervalMs = options.flushIntervalMs ?? DEFAULT_FLUSH_INTERVAL_MS;
-  const doFetch = options.fetchImpl ?? win.fetch.bind(win);
+  const submit = options.submit ?? localServerSubmit();
   const now = options.now ?? Date.now;
 
   const queue: ClientLogEntry[] = [];
@@ -114,25 +135,22 @@ export function installClientLogForwarder(
       timer = null;
     }
     if (queue.length === 0) return;
+    if (!hasLocalFs()) {
+      queue.length = 0;
+      pendingBytes = 0;
+      droppedSinceLastFlush = 0;
+      return;
+    }
     const entries = queue.splice(0, RENDERER_LOG_MAX_ENTRIES);
     pendingBytes = 0;
     const droppedAtSend = droppedSinceLastFlush;
     inForward = true;
     try {
-      void doFetch('/api/client-logs', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        keepalive: true,
-        body: JSON.stringify(
-          droppedAtSend > 0 ? { entries, droppedSinceLastFlush: droppedAtSend } : { entries },
-        ),
-      }).then(
-        (res) => {
-          if (res.ok) {
-            droppedSinceLastFlush = Math.max(0, droppedSinceLastFlush - droppedAtSend);
-          } else {
-            droppedSinceLastFlush += entries.length;
-          }
+      void submit(
+        droppedAtSend > 0 ? { entries, droppedSinceLastFlush: droppedAtSend } : { entries },
+      ).then(
+        () => {
+          droppedSinceLastFlush = Math.max(0, droppedSinceLastFlush - droppedAtSend);
         },
         () => {
           droppedSinceLastFlush += entries.length;
@@ -183,7 +201,7 @@ export function installClientLogForwarder(
       enqueue({
         level,
         message,
-        ts: now(),
+        loggedAt: new Date(now()).toISOString(),
         ...(structured?.event ? { event: structured.event } : {}),
         ...(fields ? { fields } : {}),
       });

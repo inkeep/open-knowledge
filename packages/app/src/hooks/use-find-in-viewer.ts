@@ -6,7 +6,6 @@ export function useFindInViewer(rootRef: RefObject<HTMLElement | null>): {
   setFindOpen: (open: boolean) => void;
 } {
   const [findOpen, setFindOpen] = useState(false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: rootRef is a stable ref
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'f') return;
@@ -21,6 +20,6 @@ export function useFindInViewer(rootRef: RefObject<HTMLElement | null>): {
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, []);
+  }, [rootRef]);
   return { findOpen, setFindOpen };
 }

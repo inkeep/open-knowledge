@@ -1,15 +1,18 @@
 /**
  * Post-fix target: warmSwitchMs < 100 AND README content continuity preserved during the transition
- * (precedent #18 G2 — verified by Playwright E2E tests `docs-open.e2e.ts` which aren't re-run here,
+ * (precedent #activity-suspense-use-promise G2 — verified by Playwright E2E tests `docs-open.e2e.ts` which aren't re-run here,
  * just not regressed).
  */
 
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const SMALL_DOC = process.env.OK_PERF_SMALL_DOC ?? 'README';
-const BIG_DOC = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc';
+const SMALL_DOC_PATH = process.env.OK_PERF_SMALL_DOC ?? 'README.md';
+const SMALL_DOC = pageNameOf(SMALL_DOC_PATH);
+const BIG_DOC_PATH = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc.md';
+const BIG_DOC = pageNameOf(BIG_DOC_PATH);
 
 const WAIT_CONTENT_MS = 90_000;
 
@@ -60,7 +63,7 @@ export default defineScenario({
 
     await installLongtaskObserver(page);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(SMALL_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(SMALL_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -72,7 +75,7 @@ export default defineScenario({
       return;
     }
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(BIG_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(BIG_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });

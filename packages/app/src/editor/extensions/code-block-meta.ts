@@ -1,3 +1,5 @@
+import { codeFenceTitle } from '@inkeep/openknowledge-core/markdown/code-fence';
+
 const TOKEN_RE = /(?:"[^"]*"|'[^']*'|[^\s"'])+/g;
 
 export function splitMetaTokens(meta: string | null | undefined): string[] {
@@ -81,15 +83,10 @@ export function parsePreviewWidth(meta: string | null | undefined): string | nul
   return parseLengthToken(meta, 'w');
 }
 
-const TITLE_RE = /\btitle=(?:"([^"]*)"|'([^']*)'|(\S+))/;
-
 const TITLE_RE_GLOBAL = /\btitle=(?:"[^"]*"|'[^']*'|\S*)/g;
 
 export function getMetaTitle(meta: string | null | undefined): string | null {
-  if (!meta) return null;
-  const m = meta.match(TITLE_RE);
-  if (!m) return null;
-  return m[1] ?? m[2] ?? m[3] ?? null;
+  return codeFenceTitle(meta);
 }
 
 export function setMetaTitle(meta: string | null | undefined, value: string | null): string | null {

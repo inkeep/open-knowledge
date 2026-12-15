@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint directly, outside Turbo. */
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -168,7 +167,7 @@ function ghJson(args) {
 }
 
 function main() {
-  const repo = process.env.GITHUB_REPOSITORY || 'inkeep/open-knowledge';
+  const repo = process.env.GITHUB_REPOSITORY || 'inkeep/openknowledge';
   let history = [];
   try {
     const listed = ghJson(RUN_LIST_ARGS);

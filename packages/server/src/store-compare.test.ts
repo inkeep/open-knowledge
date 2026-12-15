@@ -12,12 +12,10 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ObservedFileRead } from './fs-traced.ts';
 import {
-  classifyIntakeAgainstReceipt,
   compareDiskBeforeReplace,
   isTransientReadError,
   observationOf,
   readObservedText,
-  receiptIntakeSkipOf,
   restatFile,
 } from './store-compare.ts';
 import { contentHash } from './version-hash.ts';
@@ -243,75 +241,5 @@ describe('restatFile', () => {
     expect(outcome.kind).toBe('failed');
     if (outcome.kind !== 'failed') return;
     expect((outcome.error as NodeJS.ErrnoException).code).toBe('ENAMETOOLONG');
-  });
-});
-
-describe('receiptIntakeSkipOf', () => {
-  test('maps every decision to its counter key or to no skip', () => {
-    expect(receiptIntakeSkipOf('own-write')).toBe('echo');
-    expect(receiptIntakeSkipOf('superseded')).toBe('superseded');
-    expect(receiptIntakeSkipOf('outside')).toBeNull();
-  });
-});
-
-describe('classifyIntakeAgainstReceipt', () => {
-  const receiptHash = contentHash('newest own write\n');
-
-  test('an event carrying the receipt bytes is our own write', () => {
-    expect(
-      classifyIntakeAgainstReceipt({
-        receiptHash,
-        eventHash: receiptHash,
-        isRecentOwnWrite: true,
-        readDiskHash: () => {
-          throw new Error('no read needed');
-        },
-      }),
-    ).toBe('own-write');
-  });
-
-  test('an older own write delivered after a newer one is superseded when disk holds the newer one', () => {
-    expect(
-      classifyIntakeAgainstReceipt({
-        receiptHash,
-        eventHash: contentHash('older own write\n'),
-        isRecentOwnWrite: true,
-        readDiskHash: () => receiptHash,
-      }),
-    ).toBe('superseded');
-  });
-
-  test('an older own write that is on disk again is an outside change', () => {
-    const older = contentHash('older own write\n');
-    expect(
-      classifyIntakeAgainstReceipt({
-        receiptHash,
-        eventHash: older,
-        isRecentOwnWrite: true,
-        readDiskHash: () => older,
-      }),
-    ).toBe('outside');
-  });
-
-  test('bytes we never wrote are an outside change', () => {
-    expect(
-      classifyIntakeAgainstReceipt({
-        receiptHash,
-        eventHash: contentHash('outside\n'),
-        isRecentOwnWrite: false,
-        readDiskHash: () => receiptHash,
-      }),
-    ).toBe('outside');
-  });
-
-  test('without a receipt every event is an outside change', () => {
-    expect(
-      classifyIntakeAgainstReceipt({
-        receiptHash: undefined,
-        eventHash: receiptHash,
-        isRecentOwnWrite: true,
-        readDiskHash: () => receiptHash,
-      }),
-    ).toBe('outside');
   });
 });

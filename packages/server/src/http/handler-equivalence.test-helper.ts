@@ -3,15 +3,15 @@ import { type Node, Project, SyntaxKind, ts } from 'ts-morph';
 export type NormalizedSyntax = readonly [kind: string, value: string | readonly NormalizedSyntax[]];
 
 function sourceFile(source: string) {
-  const project = new Project({
+  const brain = new Project({
     useInMemoryFileSystem: true,
     skipFileDependencyResolution: true,
     skipLoadingLibFiles: true,
     skipAddingFilesFromTsConfig: true,
     compilerOptions: { noLib: true },
   });
-  const file = project.createSourceFile('handler.ts', source);
-  if (project.getProgram().getSyntacticDiagnostics(file).length > 0) {
+  const file = brain.createSourceFile('handler.ts', source);
+  if (brain.getProgram().getSyntacticDiagnostics(file).length > 0) {
     throw new Error('handler.ts must parse');
   }
   return file;

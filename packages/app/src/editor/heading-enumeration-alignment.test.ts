@@ -1,5 +1,5 @@
 import { EditorState } from '@codemirror/state';
-import { extractHeadings } from '@inkeep/open-knowledge-server';
+import { extractHeadings } from '@inkeep/openknowledge-core/utils/heading-scan';
 import { describe, expect, test } from 'vitest';
 import { type SourceHeadingLine, sourceHeadingLines } from './source-heading-lines';
 

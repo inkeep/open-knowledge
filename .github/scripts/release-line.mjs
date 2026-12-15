@@ -30,15 +30,11 @@ export function isStableTagOf(tag, major) {
 
 export function isBetaTagOf(tag, major) {
   const parsed = parseReleaseTag(tag);
-  return parsed !== null && parsed.beta && parsed.major === major;
+  return parsed?.beta === true && parsed.major === major;
 }
 
 function isNpmDistTag(name) {
-  return (
-    typeof name === 'string' &&
-    DIST_TAG_RE.test(name) &&
-    !SEMVER_RANGE_RE.test(name)
-  );
+  return typeof name === 'string' && DIST_TAG_RE.test(name) && !SEMVER_RANGE_RE.test(name);
 }
 
 function parseReleaseLine(text, source = 'release-line.json') {
@@ -56,9 +52,7 @@ function parseReleaseLine(text, source = 'release-line.json') {
     throw new Error(`${source} has keys this reader does not know: ${unknown.join(', ')}`);
   }
   if (!Number.isSafeInteger(line.major) || line.major < 0) {
-    throw new Error(
-      `${source} major is ${JSON.stringify(line.major)}, not a non-negative integer`,
-    );
+    throw new Error(`${source} major is ${JSON.stringify(line.major)}, not a non-negative integer`);
   }
   const tags = line.npmDistTags;
   if (tags === null || typeof tags !== 'object' || Array.isArray(tags)) {
@@ -73,7 +67,9 @@ function parseReleaseLine(text, source = 'release-line.json') {
   }
   const extraChannels = Object.keys(tags).filter((key) => !CHANNELS.includes(key));
   if (extraChannels.length > 0) {
-    throw new Error(`${source} npmDistTags has channels this reader does not know: ${extraChannels.join(', ')}`);
+    throw new Error(
+      `${source} npmDistTags has channels this reader does not know: ${extraChannels.join(', ')}`,
+    );
   }
   if (tags.stable === tags.beta) {
     throw new Error(`${source} names ${tags.stable} as both the stable and the beta dist-tag`);
@@ -91,7 +87,9 @@ function readTags(args, cwd) {
 
 export function lineTagsNewestFirst({ major, cwd, read = readTags }) {
   if (!Number.isSafeInteger(major) || major < 0) {
-    throw new Error(`a release line's major must be a non-negative integer, not ${JSON.stringify(major)}`);
+    throw new Error(
+      `a release line's major must be a non-negative integer, not ${JSON.stringify(major)}`,
+    );
   }
   const tags = read(['tag', '--list', `v${major}.*`, '--sort=-version:refname'], cwd)
     .split('\n')

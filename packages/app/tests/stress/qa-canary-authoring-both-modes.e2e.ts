@@ -1,14 +1,21 @@
 /**
  * There is no client "freeze": server parseWithFallback never throws, so an invalid span renders as
- * rawMdxFallback (client cross-CRDT write paths are deleted, precedent #14).
+ * rawMdxFallback (client cross-CRDT write paths are deleted, precedent #single-writer-cross-crdt-sync).
  */
 
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expect, test, waitForActiveProviderSynced as waitForProvider } from './_helpers';
+import {
+  expect,
+  test,
+  waitForPmCaretAt,
+  waitForActiveProviderSynced as waitForProvider,
+} from './_helpers';
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
-const visualToggle = (page: Page) => page.getByRole('radio', { name: 'Visual editor' });
+const sourceToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: false });
+const visualToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: true });
 const INDENTED_STEPS = /\n[ \t]+<\/?Steps\b/;
 
 const readSource = (page: Page) =>
@@ -30,7 +37,7 @@ let docName: string;
 test.beforeEach(async ({ page, api }) => {
   docName = `qa-author-${randomUUID().slice(0, 8)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror');
 });
@@ -80,11 +87,12 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
       null,
       { timeout: 10_000 },
     );
-    await visualToggle(page).click();
+    await expect(sourceToggle(page)).toBeVisible();
     await page.waitForSelector('.ProseMirror:visible');
     const before = await structure(page);
     await page.getByText('Editable paragraph.', { exact: false }).first().click();
     await page.keyboard.press('End');
+    await waitForPmCaretAt(page, { text: 'Editable paragraph.', edge: 'end' });
     let maxFallback = before.rawFallback;
     let minWildcard = before.wildcardCm;
     for (const ch of 'NEWTEXT') {
@@ -97,15 +105,9 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
     expect(minWildcard).toBe(before.wildcardCm);
     expect(maxFallback).toBe(before.rawFallback);
     expect(after.h2).toBe(before.h2);
-    await page.waitForFunction(
-      () =>
-        window.__activeProvider?.document
-          ?.getText('source')
-          ?.toString()
-          ?.includes('Editable paragraph.NEWTEXT'),
-      null,
-      { timeout: 10_000 },
-    );
+    await expect
+      .poll(() => readSource(page), { timeout: 10_000 })
+      .toContain('Editable paragraph.NEWTEXT');
     const src = await readSource(page);
     expect(src).toContain('Editable paragraph.NEWTEXT');
     expect((src.match(/<Step>/g) ?? []).length).toBe(1);
@@ -125,7 +127,7 @@ test.describe('QA canary — authoring <Steps> across both modes', () => {
       null,
       { timeout: 10_000 },
     );
-    await visualToggle(page).click();
+    await expect(sourceToggle(page)).toBeVisible();
     await page.waitForSelector('.ProseMirror:visible');
     await page.getByText('Original step body.', { exact: false }).first().click();
     await page.keyboard.press('End');

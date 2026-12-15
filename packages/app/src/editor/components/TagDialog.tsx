@@ -1,46 +1,27 @@
-import { t } from '@lingui/core/macro';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useRef, useState } from 'react';
+import { type TagDocEntry, tagDocEntryOf } from '@/components/command-palette-tag-search';
 import {
   DialogBody,
   DialogContent,
   DialogHeader,
   Dialog as DialogRoot,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
+import { Spinner } from '@/components/ui/spinner';
 import { TAG_CLICK_EVENT, type TagClickEventDetail } from '@/editor/extensions/tag-click-plugin';
-import { hashFromDocName } from '@/lib/doc-hash';
-import { parseApiError } from '@/lib/parse-api-error';
-
-interface TagDocEntry {
-  docName: string;
-  title: string;
-  matchingTags?: string[];
-  snippet: string | null;
-}
-
-interface TagApiSuccessBody {
-  name: string;
-  docs: TagDocEntry[];
-}
+import { pushRoute } from '@/lib/app-route';
+import { hashFromDocPath } from '@/lib/doc-hash';
+import { listTaggedDocuments } from '@/lib/link-graph-client';
+import { linkIndexBuildingWaitMs } from '@/lib/link-index-building';
 
 type FetchState =
   | { kind: 'idle' }
   | { kind: 'loading' }
+  | { kind: 'building' }
   | { kind: 'ready'; docs: TagDocEntry[] }
   | { kind: 'error'; message: string };
-
-async function fetchTagDocs(value: string): Promise<TagDocEntry[]> {
-  const res = await fetch(`/api/tags/${encodeURIComponent(value)}`);
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as unknown;
-    const status = res.status;
-    const statusText = res.statusText;
-    throw new Error(parseApiError(body) ?? t`Server error: ${status} ${statusText}`);
-  }
-  const data = (await res.json()) as TagApiSuccessBody;
-  return data.docs ?? [];
-}
 
 export function TagDialog() {
   const [open, setOpen] = useState(false);
@@ -49,33 +30,47 @@ export function TagDialog() {
   const fetchSeqRef = useRef(0);
 
   useEffect(() => {
+    let retryTimer: number | undefined;
+    function load(value: string, seq: number): void {
+      listTaggedDocuments(value)
+        .then(({ items }) => {
+          if (fetchSeqRef.current !== seq) return;
+          setFetchState({ kind: 'ready', docs: items.map(tagDocEntryOf) });
+        })
+        .catch((err) => {
+          if (fetchSeqRef.current !== seq) return;
+          const buildingWaitMs = linkIndexBuildingWaitMs(err);
+          if (buildingWaitMs === undefined) {
+            setFetchState({
+              kind: 'error',
+              message: err instanceof Error ? err.message : String(err),
+            });
+            return;
+          }
+          setFetchState({ kind: 'building' });
+          retryTimer = window.setTimeout(() => load(value, seq), buildingWaitMs);
+        });
+    }
     function onTagClick(event: Event): void {
       const detail = (event as CustomEvent<TagClickEventDetail>).detail;
       if (!detail || typeof detail.value !== 'string') return;
+      window.clearTimeout(retryTimer);
       const seq = ++fetchSeqRef.current;
       setTag(detail.value);
       setOpen(true);
       setFetchState({ kind: 'loading' });
-      fetchTagDocs(detail.value)
-        .then((docs) => {
-          if (fetchSeqRef.current !== seq) return;
-          setFetchState({ kind: 'ready', docs });
-        })
-        .catch((err) => {
-          if (fetchSeqRef.current !== seq) return;
-          setFetchState({
-            kind: 'error',
-            message: err instanceof Error ? err.message : String(err),
-          });
-        });
+      load(detail.value, seq);
     }
     document.addEventListener(TAG_CLICK_EVENT, onTagClick);
-    return () => document.removeEventListener(TAG_CLICK_EVENT, onTagClick);
+    return () => {
+      window.clearTimeout(retryTimer);
+      document.removeEventListener(TAG_CLICK_EVENT, onTagClick);
+    };
   }, []);
 
-  function navigateTo(docName: string): void {
+  function navigateTo(path: DocumentPath): void {
     setOpen(false);
-    window.location.assign(hashFromDocName(docName));
+    pushRoute(hashFromDocPath(path));
   }
 
   const tagName = tag ?? '';
@@ -101,7 +96,7 @@ export function TagDialog() {
 interface TagDialogBodyProps {
   fetchState: FetchState;
   tag: string;
-  onSelectDoc: (docName: string) => void;
+  onSelectDoc: (path: DocumentPath) => void;
 }
 
 export function TagDialogBody({ fetchState, tag, onSelectDoc }: TagDialogBodyProps) {
@@ -109,6 +104,18 @@ export function TagDialogBody({ fetchState, tag, onSelectDoc }: TagDialogBodyPro
     return (
       <p className="text-muted-foreground text-sm" data-testid="tag-dialog-loading">
         <Trans>Loading</Trans>
+      </p>
+    );
+  }
+  if (fetchState.kind === 'building') {
+    return (
+      <p
+        role="status"
+        className="flex items-center gap-2 text-muted-foreground text-sm"
+        data-testid="tag-dialog-building"
+      >
+        <Spinner aria-hidden="true" className="size-3.5" />
+        <Trans>Preparing links</Trans>
       </p>
     );
   }
@@ -131,13 +138,13 @@ export function TagDialogBody({ fetchState, tag, onSelectDoc }: TagDialogBodyPro
   return (
     <ul className="flex flex-col gap-1" data-testid="tag-dialog-list">
       {fetchState.docs.map((doc) => {
-        const matches = doc.matchingTags ?? [];
+        const matches = doc.matchingTags;
         return (
           <li key={doc.docName}>
             <button
               type="button"
               className="w-full rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
-              onClick={() => onSelectDoc(doc.docName)}
+              onClick={() => onSelectDoc(doc.path)}
               data-testid="tag-dialog-row"
             >
               <span className="block truncate font-medium">{doc.title}</span>

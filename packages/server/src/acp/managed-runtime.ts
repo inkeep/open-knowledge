@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { access, constants, readdir, stat } from 'node:fs/promises';
 import { arch, platform } from 'node:os';
 import { dirname, join } from 'node:path';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { tracedMkdir, tracedRename, tracedRm } from '../fs-traced.ts';
-import type { PinoLogger } from '../logger.ts';
 import {
+  type DownloadOptions,
   type DownloadProgress,
   downloadToFileWithSha,
   extractArchive,
@@ -14,11 +14,12 @@ import {
   sanitizeSegment,
   shaForFile,
 } from './archive.ts';
-import { cleanupStaleInstallArtifacts, stagedInstall } from './staged-install.ts';
+import { envProxyFetch } from './env-proxy.ts';
+import { cleanupStaleInstallArtifacts, type InstallLog, stagedInstall } from './staged-install.ts';
 
 export type ManagedRuntimeKind = 'node' | 'uv';
 
-const PINNED_NODE_VERSION = 'v24.22.3';
+const PINNED_NODE_VERSION = 'v24.24.0';
 const PINNED_UV_VERSION = '0.11.28';
 
 const NODE_DIST_BASE = 'https://nodejs.org/dist';
@@ -76,7 +77,7 @@ export function describeRuntime(kind: ManagedRuntimeKind): RuntimeDescriptor {
 }
 
 function defaultRuntimeRoot(): string {
-  return join(okUserHomeDir(), 'runtimes');
+  return join(openKnowledgeUserHomeDir(), 'runtimes');
 }
 
 function versionOf(kind: ManagedRuntimeKind): string {
@@ -211,6 +212,7 @@ export interface EnsureRuntimeOptions {
   onProgress?: (p: DownloadProgress) => void;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  downloadTiming?: Pick<DownloadOptions, 'stallTimeoutMs' | 'retryDelayMs'>;
   beforeCommit?: () => Promise<void>;
   commitLockTimeoutMs?: number;
 }
@@ -222,9 +224,16 @@ export class RuntimeInstallError extends Error {
   }
 }
 
+export class RuntimeDownloadError extends RuntimeInstallError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'RuntimeDownloadError';
+  }
+}
+
 export async function cleanupManagedRuntimeStaging(
   kind: ManagedRuntimeKind,
-  log: PinoLogger,
+  log: InstallLog,
   root: string = defaultRuntimeRoot(),
 ): Promise<void> {
   await cleanupStaleInstallArtifacts(join(root, kind), log, '[managed-runtime]');
@@ -232,7 +241,7 @@ export async function cleanupManagedRuntimeStaging(
 
 export async function quarantineManagedRuntime(
   kind: ManagedRuntimeKind,
-  log: PinoLogger,
+  log: InstallLog,
   root: string = defaultRuntimeRoot(),
 ): Promise<boolean> {
   const versionDir = join(root, kind, sanitizeSegment(versionOf(kind)));
@@ -252,13 +261,107 @@ export async function quarantineManagedRuntime(
   return true;
 }
 
+interface SharedRuntimeInstall {
+  readonly versionDir: string;
+  readonly result: Promise<ManagedRuntime>;
+  readonly abort: AbortController;
+  readonly progressListeners: Set<(p: DownloadProgress) => void>;
+  waiters: number;
+}
+
+const sharedRuntimeInstalls = new Map<string, SharedRuntimeInstall>();
+
+function forgetSharedInstall(shared: SharedRuntimeInstall): void {
+  if (sharedRuntimeInstalls.get(shared.versionDir) === shared) {
+    sharedRuntimeInstalls.delete(shared.versionDir);
+  }
+}
+
+function startSharedInstall(
+  kind: ManagedRuntimeKind,
+  log: InstallLog,
+  root: string,
+  versionDir: string,
+  opts: EnsureRuntimeOptions,
+): SharedRuntimeInstall {
+  const abort = new AbortController();
+  const progressListeners = new Set<(p: DownloadProgress) => void>();
+  const shared: SharedRuntimeInstall = {
+    versionDir,
+    abort,
+    progressListeners,
+    waiters: 0,
+    result: installManagedRuntime(kind, log, root, versionDir, {
+      ...opts,
+      signal: abort.signal,
+      onProgress: (p) => {
+        for (const listener of progressListeners) listener(p);
+      },
+    }),
+  };
+  sharedRuntimeInstalls.set(versionDir, shared);
+  const forget = () => forgetSharedInstall(shared);
+  shared.result.then(forget, forget);
+  return shared;
+}
+
+function waitForSharedInstall(
+  kind: ManagedRuntimeKind,
+  shared: SharedRuntimeInstall,
+  signal: AbortSignal,
+): Promise<ManagedRuntime> {
+  return new Promise((resolve, reject) => {
+    const leave = () => {
+      shared.waiters -= 1;
+      if (shared.waiters > 0) {
+        reject(asRuntimeInstallError(kind, signal.reason));
+        return;
+      }
+      forgetSharedInstall(shared);
+      shared.abort.abort(signal.reason);
+    };
+    if (signal.aborted) leave();
+    else signal.addEventListener('abort', leave, { once: true });
+    shared.result.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));
+  });
+}
+
 export async function ensureManagedRuntime(
   kind: ManagedRuntimeKind,
-  log: PinoLogger,
+  log: InstallLog,
   opts: EnsureRuntimeOptions = {},
 ): Promise<ManagedRuntime> {
   const root = opts.root ?? defaultRuntimeRoot();
   const versionDir = join(root, kind, sanitizeSegment(versionOf(kind)));
+  const shared =
+    sharedRuntimeInstalls.get(versionDir) ?? startSharedInstall(kind, log, root, versionDir, opts);
+  const { onProgress, signal } = opts;
+  shared.waiters += 1;
+  if (onProgress !== undefined) shared.progressListeners.add(onProgress);
+  try {
+    return await (signal === undefined
+      ? shared.result
+      : waitForSharedInstall(kind, shared, signal));
+  } finally {
+    if (onProgress !== undefined) shared.progressListeners.delete(onProgress);
+  }
+}
+
+function asRuntimeInstallError(kind: ManagedRuntimeKind, err: unknown): RuntimeInstallError {
+  if (err instanceof RuntimeInstallError) return err;
+  return new RuntimeInstallError(
+    `installing ${kind} ${versionOf(kind)} failed: ${err instanceof Error ? err.message : String(err)}`,
+    { cause: err },
+  );
+}
+
+async function installManagedRuntime(
+  kind: ManagedRuntimeKind,
+  log: InstallLog,
+  root: string,
+  versionDir: string,
+  opts: EnsureRuntimeOptions,
+): Promise<ManagedRuntime> {
   try {
     return await stagedInstall<ManagedRuntime>({
       versionDir,
@@ -281,6 +384,7 @@ export async function ensureManagedRuntime(
           paired.abort(error);
           throw error;
         };
+        const fetchImpl = envProxyFetch(log, opts.fetchImpl);
         const [download, checksumFetch] = await Promise.allSettled([
           downloadToFileWithSha(spec.archiveUrl, archivePath, {
             signal,
@@ -298,12 +402,17 @@ export async function ensureManagedRuntime(
                 },
                 '[managed-runtime] runtime download interrupted, retrying',
               ),
-            fetchImpl: opts.fetchImpl,
+            fetchImpl,
+            ...opts.downloadTiming,
           }).catch(abortPair),
-          fetchText(spec.checksumUrl, { signal, fetchImpl: opts.fetchImpl }).catch(abortPair),
+          fetchText(spec.checksumUrl, { signal, fetchImpl }).catch(abortPair),
         ]);
         if (download.status === 'rejected' || checksumFetch.status === 'rejected') {
-          throw paired.signal.reason;
+          const reason: unknown = paired.signal.reason;
+          throw new RuntimeDownloadError(
+            `installing ${kind} ${versionOf(kind)} failed: ${reason instanceof Error ? reason.message : String(reason)}`,
+            { cause: reason },
+          );
         }
         const actualSha = download.value;
         const checksums = checksumFetch.value;
@@ -335,10 +444,6 @@ export async function ensureManagedRuntime(
       commitLockTimeoutMs: opts.commitLockTimeoutMs,
     });
   } catch (err) {
-    if (err instanceof RuntimeInstallError) throw err;
-    throw new RuntimeInstallError(
-      `installing ${kind} ${versionOf(kind)} failed: ${err instanceof Error ? err.message : String(err)}`,
-      { cause: err },
-    );
+    throw asRuntimeInstallError(kind, err);
   }
 }

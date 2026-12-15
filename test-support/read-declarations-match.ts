@@ -4,6 +4,14 @@ export type ReadDeclaration = {
 };
 
 const GLOB_PATTERNS = new Map<string, RegExp>();
+const GLOB_VARIANTS = new Map<string, readonly string[] | null>();
+
+type PreparedGlobs = {
+  readonly paths: ReadonlySet<string>;
+  readonly patterns: readonly string[];
+};
+
+const PREPARED_GLOBS = new WeakMap<readonly string[], PreparedGlobs | null>();
 
 function segmentPattern(segment: string): string {
   let pattern = '';
@@ -20,10 +28,10 @@ function globMatches(glob: string, path: string): boolean {
   if (pattern === undefined) {
     const segments = glob.split('/');
     let source = '^';
-    for (let index = 0; index < segments.length; index += 1) {
+    for (const [index, segment] of segments.entries()) {
       const last = index === segments.length - 1;
-      if (segments[index] === '**') source += last ? '.*' : '(?:[^/]+/)*';
-      else source += segmentPattern(segments[index]) + (last ? '' : '/');
+      if (segment === '**') source += last ? '.*' : '(?:[^/]+/)*';
+      else source += segmentPattern(segment) + (last ? '' : '/');
     }
     pattern = new RegExp(`${source}$`);
     GLOB_PATTERNS.set(glob, pattern);
@@ -45,23 +53,74 @@ function expandBraces(glob: string): string[] | null {
     .flatMap((option) => rest.map((tail) => glob.slice(0, open) + option + tail));
 }
 
-function matchesAny(globs: readonly string[], path: string): boolean {
-  return globs.some((glob) => {
-    const variants = expandBraces(glob);
-    if (variants === null) {
-      throw new Error(
-        `The read declaration glob ${JSON.stringify(glob)} has a nested or unterminated brace alternation.`,
-      );
+function globVariants(glob: string): readonly string[] | null {
+  let variants = GLOB_VARIANTS.get(glob);
+  if (variants === undefined) {
+    variants = expandBraces(glob);
+    GLOB_VARIANTS.set(glob, variants);
+  }
+  return variants;
+}
+
+function prepareGlobs(globs: readonly string[]): PreparedGlobs | null {
+  const paths = new Set<string>();
+  const patterns: string[] = [];
+  for (const glob of globs) {
+    const variants = globVariants(glob);
+    if (variants === null) return null;
+    for (const variant of variants) {
+      if (variant.includes('*') || variant.includes('?')) patterns.push(variant);
+      else paths.add(variant);
     }
+  }
+  return { paths, patterns };
+}
+
+function unexpandableGlob(glob: string): Error {
+  return new Error(
+    `The read declaration glob ${JSON.stringify(glob)} has a nested or unterminated brace alternation.`,
+  );
+}
+
+function matchesAny(globs: readonly string[], path: string): boolean {
+  let prepared = PREPARED_GLOBS.get(globs);
+  if (prepared === undefined && Object.isFrozen(globs)) {
+    prepared = prepareGlobs(globs);
+    PREPARED_GLOBS.set(globs, prepared);
+  }
+  if (prepared !== undefined && prepared !== null) {
+    return prepared.paths.has(path) || prepared.patterns.some((glob) => globMatches(glob, path));
+  }
+  return globs.some((glob) => {
+    const variants = globVariants(glob);
+    if (variants === null) throw unexpandableGlob(glob);
     return variants.some((variant) => globMatches(variant, path));
   });
+}
+
+export function matchingPaths(glob: string, listed: ReadonlySet<string>): string[] {
+  const prepared = prepareGlobs([glob]);
+  if (prepared === null) throw unexpandableGlob(glob);
+  const matched = [...prepared.paths].filter((path) => listed.has(path));
+  if (prepared.patterns.length === 0) return matched;
+  for (const path of listed) {
+    if (
+      !prepared.paths.has(path) &&
+      prepared.patterns.some((pattern) => globMatches(pattern, path))
+    )
+      matched.push(path);
+  }
+  return matched;
 }
 
 export function withDerivedReads(
   declaration: ReadDeclaration,
   derived: readonly string[],
 ): ReadDeclaration {
-  return { ...declaration, include: [...new Set([...declaration.include, ...derived])] };
+  return {
+    ...declaration,
+    include: Object.freeze([...new Set([...declaration.include, ...derived])]),
+  };
 }
 
 export function declares(declaration: ReadDeclaration, path: string): boolean {

@@ -1,7 +1,7 @@
 import type { Code, Paragraph, Root } from 'mdast';
 import type { Plugin } from 'unified';
-import { visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
+import { visitMdast } from './mdast-visit.ts';
 
 const INDENT_RE = /^( {4}|\t)/;
 
@@ -73,7 +73,7 @@ export const indentedCodePromoterPlugin: Plugin<[], Root> = function indentedCod
     const source = String(file.value ?? '');
     if (!source) return;
 
-    visit(tree, 'paragraph', (node, index, parent) => {
+    visitMdast(tree, 'paragraph', (node, index, parent) => {
       if (parent?.type !== 'root' || index == null) return;
       const prev = parent.children[index - 1];
       if (prev && prev.type === 'list') return;

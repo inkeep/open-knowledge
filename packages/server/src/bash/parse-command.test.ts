@@ -221,6 +221,27 @@ describe('augmentStagesWithExcludes — find', () => {
     );
     expect(stages[0].args.filter((a) => a === '-not').length).toBe(0);
   });
+
+  test('a whole-tree find lists nothing under the config dir or the retired .ok dir', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'find-excludes-'));
+    try {
+      for (const path of [
+        'notes/a.md',
+        '.openknowledge/local/b.md',
+        '.ok/templates/c.md',
+        'docs/.ok/d.md',
+      ]) {
+        mkdirSync(join(root, path, '..'), { recursive: true });
+        writeFileSync(join(root, path), 'needle\n');
+      }
+
+      const command = serializeStages(augmentStagesWithExcludes(parse('find . -name "*.md"')));
+      const { stdout } = await execBash(createBashInstance(root), command);
+      expect(stdout.trim().split('\n')).toEqual(['./notes/a.md']);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('augmentStagesWithExcludes — pass-through', () => {

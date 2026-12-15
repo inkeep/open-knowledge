@@ -78,6 +78,18 @@ describe('admitted inline forms', () => {
       '![badge](./badge.png)',
     );
   });
+
+  test.each([
+    '[outer [literal] and [inner](./real.md) tail](./ghost.md)',
+    '[[literal] and [inner](./real.md) tail](./ghost.md)',
+  ])('a link inside bracketed link text is the only link in %s', (md) => {
+    expect(
+      extractLocalTargetOccurrences(md).map((occ) => ({
+        href: occ.href,
+        source: md.slice(occ.range.start, occ.range.end),
+      })),
+    ).toEqual([{ href: './real.md', source: '[inner](./real.md)' }]);
+  });
 });
 
 describe('admitted HTML img forms', () => {

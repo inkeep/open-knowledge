@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub expression fixtures must remain literal.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -48,7 +47,7 @@ const credentialed = allJobs.filter(
   ({ workflow, job }) => credentialReasons(workflow, job).length > 0,
 );
 
-describe('credentialed jobs in public/open-knowledge/.github/workflows declare the narrowest cache-mode their cache operations need', () => {
+describe('credentialed jobs in public/openknowledge/.github/workflows declare the narrowest cache-mode their cache operations need', () => {
   test('the credentialed jobs and their modes are exactly these', () => {
     expect(
       Object.fromEntries(
@@ -78,8 +77,6 @@ describe('credentialed jobs in public/open-knowledge/.github/workflows declare t
       'select-beta-to-promote.yml#evaluate': 'read',
       'select-beta-to-promote.yml#dispatch-fast-tier-candidate': 'none',
       'select-beta-to-promote.yml#page-smoke-incident': 'write-only',
-      'share-contract-deployment-gate.yml#reader-contract': 'none',
-      'share-contract-monitor.yml#probe': 'none',
       'write-back.yml#notify': 'none',
     });
   });
@@ -114,7 +111,7 @@ describe('credentialed jobs in public/open-knowledge/.github/workflows declare t
   });
 });
 
-describe('jobs in public/open-knowledge/.github/workflows that build what ships restore nothing from the Actions cache', () => {
+describe('jobs in public/openknowledge/.github/workflows that build what ships restore nothing from the Actions cache', () => {
   test.each(SHIPS)(
     '%s declares cache-mode none, touches no cache and turns every setup cache off',
     (label) => {
@@ -125,7 +122,7 @@ describe('jobs in public/open-knowledge/.github/workflows that build what ships 
   );
 });
 
-describe('QA desktop build jobs in public/open-knowledge/.github/workflows, which can produce production-signed installers, restore nothing from the Actions cache', () => {
+describe('QA desktop build jobs in public/openknowledge/.github/workflows, which can produce production-signed installers, restore nothing from the Actions cache', () => {
   test.each(QA_BUILDS)(
     '%s declares cache-mode none, touches no cache and turns every setup cache off',
     (label) => {
@@ -324,19 +321,6 @@ describe('cache-mode sweep self-tests', () => {
     expect(kinds({ run: 'pnpm install' })).toEqual([]);
   });
 
-  test('composites are traced, and an unclassified or missing action fails the sweep', () => {
-    const composite = cacheOps([
-      { uses: './.github/composite-actions/share-contract-reader-gate' },
-    ]);
-    expect(composite.map((op) => op.kind)).toEqual(['incidental']);
-    expect(composite[0].via).toEqual(['./.github/composite-actions/share-contract-reader-gate']);
-    expect(() => cacheOps([{ uses: 'someone/cache@v1' }])).toThrow(/not classified/);
-    expect(() => cacheOps([{ uses: 'docker://alpine:3' }])).toThrow(/not classified/);
-    expect(() => cacheOps([{ uses: './.github/composite-actions/does-not-exist' }])).toThrow(
-      /no action\.yml/,
-    );
-  });
-
   const fixtureRoot = mkdtempSync(join(tmpdir(), 'cache-mode-local-actions-'));
   afterAll(() => rmSync(fixtureRoot, { recursive: true, force: true }));
   const localAction = (name, runs) => {
@@ -345,6 +329,28 @@ describe('cache-mode sweep self-tests', () => {
     writeFileSync(join(dir, 'action.yml'), JSON.stringify({ name, runs }));
     return `./.github/actions/${name}`;
   };
+
+  const setUpNodeComposite = localAction('set-up-node', {
+    using: 'composite',
+    steps: [
+      {
+        name: 'Set up Node',
+        uses: 'actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e',
+        with: { 'node-version-file': '.node-version' },
+      },
+    ],
+  });
+
+  test('composites are traced, and an unclassified or missing action fails the sweep', () => {
+    const composite = cacheOps([{ uses: setUpNodeComposite }], fixtureRoot);
+    expect(composite.map((op) => op.kind)).toEqual(['incidental']);
+    expect(composite[0].via).toEqual([setUpNodeComposite]);
+    expect(() => cacheOps([{ uses: 'someone/cache@v1' }])).toThrow(/not classified/);
+    expect(() => cacheOps([{ uses: 'docker://alpine:3' }])).toThrow(/not classified/);
+    expect(() => cacheOps([{ uses: './.github/composite-actions/does-not-exist' }])).toThrow(
+      /no action\.yml/,
+    );
+  });
 
   test('a local action that is not a composite fails the sweep, at any depth', () => {
     const node = localAction('node-action', { using: 'node20', main: 'index.js' });
@@ -469,10 +475,9 @@ describe('cache-mode sweep self-tests', () => {
       ],
       'an implicit setup-node cache in a composite under write': [
         {},
-        credentialedJob('write', lookup, save, {
-          uses: './.github/composite-actions/share-contract-reader-gate',
-        }),
-        /share-contract-reader-gate > Set up Node restore/,
+        credentialedJob('write', lookup, save, { uses: setUpNodeComposite }),
+        /set-up-node > Set up Node restore/,
+        fixtureRoot,
       ],
       'a misspelt mode': [{}, credentialedJob('read-only'), /not one of/],
       'a workflow write that the job inherits': [
@@ -486,8 +491,8 @@ describe('cache-mode sweep self-tests', () => {
         /reusable workflow/,
       ],
     };
-    for (const [form, [workflow, job, reason]] of Object.entries(refused)) {
-      expect(cacheModeProblems(workflow, job).join('\n'), form).toMatch(reason);
+    for (const [form, [workflow, job, reason, root]] of Object.entries(refused)) {
+      expect(cacheModeProblems(workflow, job, root).join('\n'), form).toMatch(reason);
     }
   });
 
@@ -607,8 +612,9 @@ describe('cache-mode sweep self-tests', () => {
       ],
       'a setup cache inside a local composite': [
         {},
-        buildJob('none', { uses: './.github/composite-actions/share-contract-reader-gate' }),
-        /share-contract-reader-gate > Set up Node/,
+        buildJob('none', { uses: setUpNodeComposite }),
+        /set-up-node > Set up Node/,
+        fixtureRoot,
       ],
       'a reusable workflow call': [
         {},
@@ -620,8 +626,8 @@ describe('cache-mode sweep self-tests', () => {
         /reusable workflow/,
       ],
     };
-    for (const [form, [workflow, job, reason]] of Object.entries(refused)) {
-      expect(restoresNothingProblems(workflow, job).join('\n'), form).toMatch(reason);
+    for (const [form, [workflow, job, reason, root]] of Object.entries(refused)) {
+      expect(restoresNothingProblems(workflow, job, root).join('\n'), form).toMatch(reason);
     }
     expect(() =>
       restoresNothingProblems({}, buildJob('none', { uses: 'someone/cache@v1' })),

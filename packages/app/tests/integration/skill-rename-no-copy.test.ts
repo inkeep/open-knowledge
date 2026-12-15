@@ -5,18 +5,23 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
-  writeFileSync,
+  symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { SkillsListSuccessSchema } from '@inkeep/open-knowledge-core';
+import { join } from 'node:path';
+import { skillBundleContentHash } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import {
+  brainApiUrl,
+  cliFetch,
+  createTestServer,
+  pollUntil,
+  type TestServer,
+} from './test-harness';
 
 let server: TestServer;
 let tmpHome: string;
-const base = () => `http://127.0.0.1:${server.port}`;
 
 const HOST_DOTDIR = { claude: '.claude', cursor: '.cursor' } as const;
 const editorDir = (editor: keyof typeof HOST_DOTDIR, name: string) =>
@@ -24,12 +29,17 @@ const editorDir = (editor: keyof typeof HOST_DOTDIR, name: string) =>
 const editorCopy = (editor: keyof typeof HOST_DOTDIR, name: string) =>
   join(editorDir(editor, name), 'SKILL.md');
 
-async function listNames(): Promise<string[]> {
-  const parsed = SkillsListSuccessSchema.safeParse(
-    await (await fetch(`${base()}/api/skills`)).json(),
-  );
-  if (!parsed.success) return [];
-  return parsed.data.skills.map((s) => s.name);
+interface ListedSkill {
+  name: string;
+  origin: { source: string } | null;
+  symlinkedHosts: string[];
+}
+
+async function listSkills(): Promise<ListedSkill[]> {
+  const listed = (await (await cliFetch(brainApiUrl(server.port, 'skills'))).json()) as {
+    items: ListedSkill[];
+  };
+  return listed.items;
 }
 
 beforeAll(async () => {
@@ -43,89 +53,77 @@ afterAll(async () => {
 
 describe('skill rename moves, never copies (PRD-7603)', () => {
   test('rename foo→bar: old name gone everywhere, new name keeps claude+cursor', async () => {
-    expect(
-      (
-        await fetch(`${base()}/api/skill`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            scope: 'project',
-            name: 'foo',
-            body: '## When\n\nDoing foo.',
-            frontmatter: { name: 'foo', description: 'Use when doing foo.' },
-          }),
-        })
-      ).status,
-    ).toBe(200);
+    const created = await cliFetch(brainApiUrl(server.port, 'skills/foo'), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        body: '## When\n\nDoing foo.',
+        frontmatter: { name: 'foo', description: 'Use when doing foo.' },
+      }),
+    });
+    expect(created.status).toBe(201);
 
-    const lockPath = join(server.contentDir, '.ok', 'skills-lock.json');
-    mkdirSync(dirname(lockPath), { recursive: true });
-    writeFileSync(
-      lockPath,
-      `${JSON.stringify(
-        {
-          schema: 1,
-          skills: {
-            foo: {
-              source: 'https://github.com/acme/skills',
-              contentHash: 'upstream-hash',
-              localHash: 'pre-rename-local-hash',
-              importedAt: '2026-07-29T12:00:00.000Z',
-            },
-          },
-        },
-        null,
-        2,
-      )}\n`,
-    );
-    expect(
-      (
-        await fetch(`${base()}/api/skill/install`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            scope: 'project',
-            name: 'foo',
-            targets: ['claude', 'cursor'],
-            linkMode: false,
-          }),
-        })
-      ).status,
-    ).toBe(200);
+    await server.changeSkillImports((records) => ({
+      ...records,
+      foo: {
+        source: 'https://github.com/acme/skills',
+        contentHash: 'upstream-hash',
+        localHash: 'pre-rename-local-hash',
+        importedAt: '2026-07-29T12:00:00.000Z',
+      },
+    }));
+    for (const editor of ['claude', 'cursor'] as const) {
+      mkdirSync(join(server.contentDir, HOST_DOTDIR[editor], 'skills'), { recursive: true });
+      symlinkSync(join('..', '..', '.agents', 'skills', 'foo'), editorDir(editor, 'foo'), 'dir');
+    }
     expect(existsSync(editorCopy('claude', 'foo'))).toBe(true);
     expect(existsSync(editorCopy('cursor', 'foo'))).toBe(true);
+    await pollUntil(
+      async () =>
+        (await listSkills()).find((skill) => skill.name === 'foo')?.symlinkedHosts.length === 2,
+      10_000,
+      100,
+      'both editor links list on the skill',
+    );
+    const renamedSkillMd = readFileSync(editorCopy('claude', 'foo'), 'utf-8').replace(
+      'name: foo',
+      'name: bar',
+    );
 
-    const rename = await fetch(`${base()}/api/skill`, {
+    const rename = await cliFetch(brainApiUrl(server.port, 'skills/foo/move'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: 'project', fromName: 'foo', toName: 'bar' }),
+      body: JSON.stringify({ toName: 'bar' }),
     });
     expect(rename.status).toBe(200);
+    const moved = (await rename.json()) as { to: string };
 
     expect(existsSync(editorCopy('claude', 'foo'))).toBe(false);
     expect(existsSync(editorCopy('cursor', 'foo'))).toBe(false);
 
     expect(existsSync(editorCopy('claude', 'bar'))).toBe(true);
     expect(existsSync(editorCopy('cursor', 'bar'))).toBe(true);
-    expect(lstatSync(editorDir('cursor', 'bar')).isSymbolicLink()).toBe(false);
+    for (const editor of ['claude', 'cursor'] as const)
+      expect(lstatSync(editorDir(editor, 'bar')).isSymbolicLink()).toBe(true);
+    for (const copy of [
+      join(server.contentDir, moved.to, 'SKILL.md'),
+      editorCopy('claude', 'bar'),
+      editorCopy('cursor', 'bar'),
+    ])
+      expect(readFileSync(copy, 'utf-8')).toMatch(/^---\nname: bar\n/);
 
-    const lock = JSON.parse(readFileSync(lockPath, 'utf-8')) as {
-      skills: Record<string, { source: string; localHash?: string }>;
-    };
-    expect(lock.skills.foo).toBeUndefined();
-    expect(lock.skills.bar?.source).toBe('https://github.com/acme/skills');
-    expect(lock.skills.bar?.localHash).not.toBe('pre-rename-local-hash');
+    const records = await server.readSkillImports();
+    expect(records.foo).toBeUndefined();
+    expect(records.bar?.source).toBe('https://github.com/acme/skills');
+    expect(records.bar?.localHash).toBe(skillBundleContentHash(renamedSkillMd, []));
 
-    const names = await listNames();
+    const listed = await listSkills();
+    const names = listed.map((skill) => skill.name);
     expect(names).toContain('bar');
     expect(names).not.toContain('foo');
     expect(names.filter((n) => n === 'bar')).toHaveLength(1);
-
-    const listed = (await fetch(`${base()}/api/skills?scope=project`).then((r) => r.json())) as {
-      skills: Array<{ name: string; origin?: { source: string } }>;
-    };
-    expect(listed.skills.find((skill) => skill.name === 'bar')?.origin?.source).toBe(
-      'https://github.com/acme/skills',
-    );
+    const bar = listed.find((skill) => skill.name === 'bar');
+    expect(bar?.origin?.source).toBe('https://github.com/acme/skills');
+    expect(bar?.symlinkedHosts).toEqual(expect.arrayContaining(['claude', 'cursor']));
   });
 });

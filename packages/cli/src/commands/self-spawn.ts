@@ -1,5 +1,8 @@
 import { existsSync } from 'node:fs';
-import { resolveHelperBundleBinary } from '@inkeep/open-knowledge-core/helper-bundle';
+import { basename, dirname, join } from 'node:path';
+import { resolveHelperBundleBinary } from '@inkeep/openknowledge-core/helper-bundle';
+import { PACKAGE_VERSION } from '../constants.ts';
+import { NPM_PACKAGE } from '../npm-package.ts';
 
 const APP_CONTENTS_MACOS_RE = /\/[^/]+\.app\/Contents\/MacOS\/[^/]+$/;
 
@@ -37,15 +40,23 @@ export function resolveSelfSpawn(deps: ResolveSelfSpawnDeps = {}): {
 
   const entry = argv[1];
   if (!entry) {
+    const spec = `${NPM_PACKAGE}@${PACKAGE_VERSION}`;
     console.warn(
-      '[self-spawn] process.argv[1] is empty — falling back to `npx -y @inkeep/open-knowledge@latest`. ' +
+      `[self-spawn] process.argv[1] is empty — falling back to \`npx -y ${spec}\`. ` +
         'This re-introduces the registry-fetch surface that re-exec was fixing. ' +
         `Observed argv: ${JSON.stringify(argv)}`,
     );
-    return { command: 'npx', prefixArgs: ['-y', '@inkeep/open-knowledge@latest'] };
+    return { command: 'npx', prefixArgs: ['-y', spec] };
   }
 
   const redirected = maybeRedirectToHelperBundle({ execPath, platform, exists });
   const command = redirected ?? execPath;
-  return { command, prefixArgs: [entry] };
+  return { command, prefixArgs: [mainCliEntry(entry, exists)] };
+}
+
+function mainCliEntry(entry: string, exists: (path: string) => boolean): string {
+  const folder = dirname(entry);
+  if (basename(entry) !== 'openknowledge.mjs' || basename(folder) !== 'project') return entry;
+  const mainCli = join(folder, '..', 'dist', 'cli.mjs');
+  return exists(mainCli) ? mainCli : entry;
 }

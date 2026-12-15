@@ -1,9 +1,16 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { Logger as PinoLoggerInstance } from 'pino';
 import pino from 'pino';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { createFileLogger, flushFileLogger, MAX_FILE_SIZE } from './file-logger.ts';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { folderModeDeniesWrites } from '../../../test-support/capabilities.test-helper.ts';
+import {
+  createFileLogger,
+  type FileLoggerOptions,
+  flushFileLogger,
+  MAX_FILE_SIZE,
+} from './file-logger.ts';
 
 const TEST_DIR = join(tmpdir(), `ok-file-logger-test-${process.pid}`);
 
@@ -12,6 +19,23 @@ afterEach(() => {
     rmSync(TEST_DIR, { recursive: true, force: true });
   } catch {}
 });
+
+function openedFileLogger(opts: FileLoggerOptions): PinoLoggerInstance {
+  const logger = createFileLogger(opts);
+  if (logger === undefined) throw new Error(`log file ${opts.filePath} did not open`);
+  return logger;
+}
+
+const permissionsDenyWrites = folderModeDeniesWrites();
+
+const noPruneTimer = (() => ({ unref() {} })) as unknown as typeof setTimeout;
+
+function readOnlyDirectory(name: string): string {
+  const dir = join(TEST_DIR, name);
+  mkdirSync(TEST_DIR, { recursive: true });
+  mkdirSync(dir, { mode: 0o500 });
+  return dir;
+}
 
 describe('file logger', () => {
   test('pino.destination writes NDJSON to file', async () => {
@@ -28,7 +52,7 @@ describe('file logger', () => {
     await expect(content).resolves.toContain('"msg":"hello"');
   });
 
-  test('project field is included in records', async () => {
+  test('brain field is included in records', async () => {
     mkdirSync(TEST_DIR, { recursive: true });
     const filePath = join(TEST_DIR, 'test-project.log');
     const dest = pino.destination({ dest: filePath, sync: true });
@@ -78,7 +102,7 @@ describe('file logger', () => {
   test('opens the destination synchronously so same-tick process.exit cannot race the open', () => {
     mkdirSync(TEST_DIR, { recursive: true });
     const filePath = join(TEST_DIR, 'sync-open.log');
-    const logger = createFileLogger({ name: 'sync-open', filePath });
+    const logger = openedFileLogger({ name: 'sync-open', filePath });
     const stream = (logger as unknown as Record<symbol, { fd: number; flushSync: () => void }>)[
       pino.symbols.streamSym
     ];
@@ -113,19 +137,66 @@ describe('file logger', () => {
   test('flushFileLogger persists a record logged immediately before exit', async () => {
     mkdirSync(TEST_DIR, { recursive: true });
     const filePath = join(TEST_DIR, 'flush.log');
-    const prev = process.env.OK_LOG_LEVEL;
-    process.env.OK_LOG_LEVEL = 'info';
+    const prev = process.env.OPENKNOWLEDGE_LOG_LEVEL;
+    process.env.OPENKNOWLEDGE_LOG_LEVEL = 'info';
     try {
-      const logger = createFileLogger({ name: 'flush', filePath });
+      const logger = openedFileLogger({ name: 'flush', filePath });
       logger.warn({ outcome: 'absent', host: 'github.com' }, '[auth] git-credential get');
       await flushFileLogger(logger);
       const content = readFileSync(filePath, 'utf8');
       expect(content).toContain('git-credential get');
       expect(content).toContain('"outcome":"absent"');
     } finally {
-      if (prev === undefined) delete process.env.OK_LOG_LEVEL;
-      else process.env.OK_LOG_LEVEL = prev;
+      if (prev === undefined) delete process.env.OPENKNOWLEDGE_LOG_LEVEL;
+      else process.env.OPENKNOWLEDGE_LOG_LEVEL = prev;
     }
+  });
+
+  test.skipIf(!permissionsDenyWrites)('a log file that cannot be opened yields no logger', () => {
+    const readOnlyDir = readOnlyDirectory('read-only');
+    expect(
+      createFileLogger({ name: 'blocked', filePath: join(readOnlyDir, 'blocked.log') }),
+    ).toBeUndefined();
+    expect(readdirSync(readOnlyDir)).toEqual([]);
+  });
+
+  test.skipIf(!permissionsDenyWrites)(
+    'a writable log file opens when the default logs folder cannot be created',
+    () => {
+      vi.stubEnv('HOME', readOnlyDirectory('read-only-home'));
+      vi.stubEnv('OPENKNOWLEDGE_LOG_LEVEL', 'info');
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      const filePath = join(TEST_DIR, 'explicit.log');
+      const logger = openedFileLogger({ name: 'explicit', filePath, _setTimeout: noPruneTimer });
+      const stream = (logger as unknown as Record<symbol, { end: () => void }>)[
+        pino.symbols.streamSym
+      ];
+      onTestFinished(() => stream.end());
+      logger.error('written');
+      expect(readFileSync(filePath, 'utf8')).toContain('written');
+    },
+  );
+
+  test.skipIf(!permissionsDenyWrites)(
+    'the default log yields no logger when its folder cannot be created',
+    () => {
+      vi.stubEnv('HOME', readOnlyDirectory('read-only-home'));
+      onTestFinished(() => {
+        vi.unstubAllEnvs();
+      });
+      expect(createFileLogger({ name: 'cli', _setTimeout: noPruneTimer })).toBeUndefined();
+    },
+  );
+
+  test('a log path through a regular file still throws', () => {
+    mkdirSync(TEST_DIR, { recursive: true });
+    const notAFolder = join(TEST_DIR, 'not-a-folder');
+    writeFileSync(notAFolder, '');
+    expect(() =>
+      createFileLogger({ name: 'blocked', filePath: join(notAFolder, 'blocked.log') }),
+    ).toThrow(expect.objectContaining({ code: expect.stringMatching(/^(ENOTDIR|EEXIST)$/) }));
   });
 
   test('flushFileLogger(undefined) resolves without throwing', async () => {
@@ -197,18 +268,18 @@ describe('logs dir per channel', () => {
     vi.resetModules();
   });
 
-  test('importing under an unsupported OK_CHANNEL does not throw', async () => {
-    vi.stubEnv('OK_CHANNEL', 'bogus');
+  test('importing under an unsupported OPENKNOWLEDGE_CHANNEL does not throw', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'bogus');
     vi.resetModules();
     const mod = await import('./file-logger.ts');
-    expect(() => mod.getLogsDir()).toThrow(/OK_CHANNEL/);
+    expect(() => mod.getLogsDir()).toThrow(/OPENKNOWLEDGE_CHANNEL/);
   });
 
-  test('Beta resolves logs under ~/.ok-beta/logs', async () => {
+  test('Beta resolves logs under ~/.openknowledge-beta/logs', async () => {
     vi.stubEnv('HOME', '/tmp/ok-logs-home');
-    vi.stubEnv('OK_CHANNEL', 'beta');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     vi.resetModules();
     const { getLogsDir } = await import('./file-logger.ts');
-    expect(getLogsDir()).toBe(join('/tmp/ok-logs-home', '.ok-beta', 'logs'));
+    expect(getLogsDir()).toBe(join('/tmp/ok-logs-home', '.openknowledge-beta', 'logs'));
   });
 });

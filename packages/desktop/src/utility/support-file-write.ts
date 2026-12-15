@@ -8,8 +8,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import type { TerminalLaunchCommand } from '@inkeep/open-knowledge-core';
-import { isPathWithinProject } from '../shared/path-containment.ts';
+import type { TerminalLaunchCommand } from '@inkeep/openknowledge-core';
+import { isPathWithinBrain } from '../shared/path-containment.ts';
 
 export const TERMINAL_SUPPORT_FILE_ESCAPE_CODE = 'ERR_TERMINAL_SUPPORT_FILE_ESCAPE';
 
@@ -57,7 +57,7 @@ export function materializeSupportFileSync(
       if (code !== 'ENOENT' && code !== 'ELOOP') throw error;
       throw refuseEscape(`directory segment ${segment} cannot be resolved`, error);
     }
-    if (!isPathWithinProject(dir, root, platform)) {
+    if (!isPathWithinBrain(dir, root, platform)) {
       throw refuseEscape(`directory segment ${segment} resolves outside the project`);
     }
   }

@@ -67,7 +67,7 @@ test.describe('editor mode-flip cross-doc bleed', () => {
     await api.seedDocs([{ name: seedAName, markdown: SEED_A_BODY }]);
     await api.createPage(`${seedBName}.md`);
 
-    await page.goto(`/#/${seedAName}`);
+    await page.goto(`/#/${seedAName}.md`);
     await page.waitForLoadState('domcontentloaded');
     await expect(page.getByText(CANARY)).toBeVisible({ timeout: 30_000 });
     await waitForActiveProviderSynced(page);
@@ -76,7 +76,7 @@ test.describe('editor mode-flip cross-doc bleed', () => {
       visibleScrollContainer(page).locator('.tiptap.ProseMirror:not(.composer-prosemirror)'),
     ).toHaveCount(1);
 
-    await page.goto(`/#/${seedBName}`);
+    await page.goto(`/#/${seedBName}.md`);
     await page.waitForFunction(
       (expected) => window.__providerPool?.getActiveDocName?.() === expected,
       seedBName,
@@ -93,13 +93,13 @@ test.describe('editor mode-flip cross-doc bleed', () => {
       { timeout: 1_000 },
     );
 
-    const sourceToggle = page.getByRole('radio', { name: 'Markdown source' });
+    const sourceToggle = page.getByRole('button', { name: 'Markdown editor', pressed: false });
     await sourceToggle.click();
     await expect(page.locator('.cm-editor').first()).toBeVisible({ timeout: 10_000 });
     await yieldFramesInPage(page);
     await yieldFramesInPage(page);
 
-    const visualToggle = page.getByRole('radio', { name: 'Visual editor' });
+    const visualToggle = page.getByRole('button', { name: 'Markdown editor', pressed: true });
     await visualToggle.click();
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').first()).toBeVisible({
       timeout: 10_000,

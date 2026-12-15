@@ -1,9 +1,12 @@
+import { join } from 'node:path';
 import {
   HELPER_BUNDLE_NAME,
   HELPER_EXECUTABLE_NAME,
   resolveHelperBundleBinary,
-} from '@inkeep/open-knowledge-core/helper-bundle';
+} from '@inkeep/openknowledge-core/helper-bundle';
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
+import { PACKAGE_VERSION } from '../constants.ts';
+import { NPM_PACKAGE } from '../npm-package.ts';
 import { maybeRedirectToHelperBundle, resolveSelfSpawn } from './self-spawn.ts';
 
 const PACKAGED_APP = '/Applications/OpenKnowledge.app';
@@ -51,7 +54,7 @@ describe('maybeRedirectToHelperBundle', () => {
   test.each([
     '/usr/local/bin/node',
     '/opt/homebrew/bin/bun',
-    '/usr/local/lib/node_modules/@inkeep/open-knowledge/dist/cli.mjs',
+    '/usr/local/lib/node_modules/@inkeep/openknowledge/dist/cli.mjs',
     '/Applications/OpenKnowledge.app/Contents/Resources/app/cli.mjs',
     '/tmp/scratch.app.backup/cli',
   ])('darwin + non-bundle execPath (%s) → null', (execPath) => {
@@ -87,10 +90,19 @@ describe('resolveSelfSpawn', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
-  it('falls back to npx -y @inkeep/open-knowledge@latest when argv[1] is empty', () => {
+  it('re-execs the main CLI from the project CLI, which refuses start on Cloud', () => {
+    const cli = '/Applications/OpenKnowledge Cloud.app/Contents/Resources/cli';
+    const argv = ['runtime', `${cli}/project/openknowledge.mjs`];
+    expect(resolveSelfSpawn({ argv, exists: () => true }).prefixArgs).toEqual([
+      join(cli, 'dist', 'cli.mjs'),
+    ]);
+    expect(resolveSelfSpawn({ argv, exists: () => false }).prefixArgs).toEqual([argv[1]]);
+  });
+
+  it('falls back to npx running this exact version of the package when argv[1] is empty', () => {
     const result = resolveSelfSpawn({ argv: ['runtime', ''] });
     expect(result.command).toBe('npx');
-    expect(result.prefixArgs).toEqual(['-y', '@inkeep/open-knowledge@latest']);
+    expect(result.prefixArgs).toEqual(['-y', `${NPM_PACKAGE}@${PACKAGE_VERSION}`]);
     expect(warnSpy).toHaveBeenCalled();
   });
 
@@ -149,7 +161,7 @@ describe('resolveSelfSpawn', () => {
   it.each([
     '/usr/local/bin/node',
     '/opt/homebrew/bin/bun',
-    '/usr/local/lib/node_modules/@inkeep/open-knowledge/dist/cli.mjs',
+    '/usr/local/lib/node_modules/@inkeep/openknowledge/dist/cli.mjs',
   ])('darwin + non-bundle execPath (%s) → command stays execPath', (execPath) => {
     const result = resolveSelfSpawn({
       execPath,

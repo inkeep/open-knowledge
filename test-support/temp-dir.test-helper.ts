@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,4 +46,17 @@ export function createSocketPathOverflowingTempDir(parent: string): string {
   }
   mkdirSync(dir, { recursive: true });
   return dir;
+}
+
+export function outsideTempDir(text: string): string;
+export function outsideTempDir(text: string | undefined): string | undefined;
+export function outsideTempDir(text: string | undefined): string | undefined {
+  const root = tmpdir();
+  const spellings = [root, realpathSync(root)].flatMap((path) => [
+    path,
+    JSON.stringify(path).slice(1, -1),
+  ]);
+  return [...new Set(spellings)]
+    .sort((a, b) => b.length - a.length)
+    .reduce((rest, spelling) => rest?.replaceAll(spelling, '<temp-dir>'), text);
 }

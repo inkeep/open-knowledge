@@ -8,13 +8,6 @@ export type JsxBlockRenderer = (node: PMNode) => RenderedJsxBlock;
 export const RENDERED_DIFF_CHANGE_SELECTOR =
   '.ok-diff-ins, .ok-diff-ins-block, [data-diff-deleted]';
 
-export function countRenderedDiffAnchors(diff: {
-  changes: readonly SpanChange[];
-  markChanges: readonly MarkChange[];
-}): number {
-  return diff.changes.length + 2 * diff.markChanges.length;
-}
-
 function fragmentHasBlock(frag: Fragment): boolean {
   let hasBlock = false;
   frag.forEach((child) => {

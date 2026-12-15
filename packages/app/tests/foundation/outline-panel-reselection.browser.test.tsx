@@ -1,43 +1,43 @@
-import type { HeadingEntry } from '@inkeep/open-knowledge-core/utils/slug';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
 import { act, cleanup, type RenderResult, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { OutlinePanel } from '@/components/OutlinePanel';
 import { PageListProvider } from '@/components/PageListContext';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
+import { queryClient } from '@/lib/data/query-client';
+import { documentItem, filePage } from '@/test-utils/file-items.test-helper';
 import { stubApiRoutes } from './api-routes.test-helper';
 import { renderWithI18n } from './render-with-i18n.test-helper';
 
 type DocName = 'alpha' | 'beta';
 
-const INITIAL_HEADINGS: HeadingEntry[] = [
-  { level: 1, text: 'Alpha launch', slug: 'alpha-launch' },
-  { level: 2, text: 'Beta section', slug: 'beta-section' },
-  { level: 3, text: 'Gamma detail', slug: 'gamma-detail' },
-];
+const FIRST_RENDER_TIMEOUT_MS = 5_000;
+
 const FRESH_HEADINGS: HeadingEntry[] = [
   { level: 1, text: 'Fresh destination', slug: 'fresh-destination' },
   { level: 2, text: 'New section', slug: 'new-section' },
 ];
-const OTHER_HEADINGS: HeadingEntry[] = [
-  { level: 1, text: 'Other document', slug: 'other-document' },
-];
 
-let client: QueryClient;
-let providers: Record<DocName, { document: Y.Doc }>;
-let headingResponses: Record<DocName, HeadingEntry[]>;
-let selection: { activeDocName: DocName; activeProvider: { document: Y.Doc } };
+type FakeProvider = { document: Y.Doc; isSynced: true; on: () => void; off: () => void };
 
-vi.mock('@/editor/DocumentContext', () => ({ useDocumentContext: () => selection }));
+let providers: Record<DocName, FakeProvider>;
+let selection: { activeDocName: DocName; activeProvider: FakeProvider };
+
+vi.mock('@/editor/DocumentContext', () => ({
+  useDocumentContext: () => selection,
+  useOptionalDocumentContext: () => selection,
+}));
+
+function syncedProvider(): FakeProvider {
+  return { document: new Y.Doc(), isSynced: true, on: () => {}, off: () => {} };
+}
 
 function outlineTree(docName: DocName) {
   return (
-    <QueryClientProvider client={client}>
-      <PageListProvider>
-        <OutlinePanel docName={docName} isSourceMode={false} />
-      </PageListProvider>
-    </QueryClientProvider>
+    <PageListProvider>
+      <OutlinePanel docName={docName} isSourceMode={false} />
+    </PageListProvider>
   );
 }
 
@@ -48,7 +48,7 @@ function outlineResult(view: RenderResult) {
       outline === null
         ? []
         : within(outline)
-            .queryAllByRole('button')
+            .queryAllByRole('button', { name: /^(?!Copy link to )/ })
             .map((button) => button.textContent),
     count: view.container.querySelector('[data-slot="panel-count"]')?.textContent,
     empty: view.queryByText('No headings yet.') !== null,
@@ -61,7 +61,6 @@ function selectDocument(view: RenderResult, docName: DocName): void {
 }
 
 async function replaceHeadings(headings: HeadingEntry[]): Promise<void> {
-  headingResponses.alpha = headings;
   const doc = providers.alpha.document;
   const source = doc.getText('source');
   await act(async () => {
@@ -79,7 +78,7 @@ async function replaceHeadings(headings: HeadingEntry[]): Promise<void> {
 async function renderThenSelectOtherDocument(): Promise<RenderResult> {
   const view = renderWithI18n(outlineTree('alpha'));
   await expect
-    .poll(() => outlineResult(view))
+    .poll(() => outlineResult(view), { timeout: FIRST_RENDER_TIMEOUT_MS })
     .toEqual({
       headings: ['Alpha launch', 'Beta section', 'Gamma detail'],
       count: '3',
@@ -99,38 +98,30 @@ async function renderThenSelectOtherDocument(): Promise<RenderResult> {
 describe('OutlinePanel document freshness', () => {
   beforeEach(() => {
     __resetPageListCacheForTests();
-    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    providers = { alpha: { document: new Y.Doc() }, beta: { document: new Y.Doc() } };
+    providers = { alpha: syncedProvider(), beta: syncedProvider() };
     providers.alpha.document
       .getText('source')
       .insert(0, '# Alpha launch\n\n## Beta section\n\n### Gamma detail');
     providers.beta.document.getText('source').insert(0, '# Other document');
     selection = { activeDocName: 'alpha', activeProvider: providers.alpha };
-    headingResponses = { alpha: INITIAL_HEADINGS, beta: OTHER_HEADINGS };
     stubApiRoutes({
-      '/api/pages': () =>
-        Response.json({
-          pages: ['alpha', 'beta'].map((docName) => ({
-            docName,
-            title: docName,
-            size: 1,
-            modified: '2026-10-11T00:00:00Z',
-          })),
-        }),
-      '/api/documents': () => Response.json({ documents: [] }),
-      '/api/page-headings': (url) => {
-        const docName = url.searchParams.get('docName');
-        if (docName !== 'alpha' && docName !== 'beta') {
-          throw new Error(`Unexpected headings document: ${docName}`);
-        }
-        return Response.json({ docName, headings: headingResponses[docName] });
-      },
+      '/v1/brains/local/files': () =>
+        Response.json(
+          filePage(
+            ['alpha', 'beta'].map((docName) =>
+              documentItem(`${docName}.md`, {
+                size: 1,
+                updatedAt: '2026-10-11T00:00:00.000Z',
+              }),
+            ),
+          ),
+        ),
     });
   });
 
   afterEach(() => {
     cleanup();
-    client.clear();
+    queryClient.clear();
     providers.alpha.document.destroy();
     providers.beta.document.destroy();
     vi.unstubAllGlobals();

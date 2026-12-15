@@ -1,4 +1,5 @@
-import type { NativeMenuLabelKey } from '@inkeep/open-knowledge-core/constants/native-menu-labels';
+import type { DesktopNotificationTextKey } from '@inkeep/openknowledge-core/constants/desktop-notification-text';
+import type { NativeMenuLabelKey } from '@inkeep/openknowledge-core/constants/native-menu-labels';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 
@@ -38,13 +39,16 @@ export const NATIVE_MENU_MESSAGES = {
   menuWindow: msg`Window`,
   menuHelp: msg`Help`,
 
-  recentProject: msg`Recent project`,
+  recentBrain: msg`Recent brain`,
   recentFiles: msg`Recent files`,
-  noRecentProjects: msg`No recent projects`,
+  noRecentBrains: msg`No recent brains`,
   noRecentFiles: msg`No recent files`,
   clearMenu: msg`Clear menu`,
+  simulateOffline: msg`Simulate Offline`,
 
   addToDictionary: msg`Add to Dictionary`,
+  spellingChangeRefused: msg`Couldn't change spell checking. Try again.`,
+  spellingChangeUnconfirmed: msg`Could not confirm the change. Check the page before trying again.`,
   disableSpellCheck: msg`Disable Spell Check`,
   enableSpellCheck: msg`Enable Spell Check`,
   lookUpWord: msg`Look Up "{word}"`,
@@ -55,10 +59,66 @@ export const NATIVE_MENU_MESSAGES = {
   openInFileManager: msg`Open in file manager`,
   openInDefaultApp: msg`Open in default app`,
   copyLink: msg`Copy link`,
+  updateQuitPostponed: msg`Quit postponed`,
+  updateRetryQuit: msg`Try quitting again`,
+  updateQuitRecoveryHeld: msg`Quitting may install a downloaded update. Cloud sync still has unsaved edits. Restore access to local storage before trying to quit again.`,
+  updateQuitDrainIncomplete: msg`Quitting may install a downloaded update. Cloud sync shutdown couldn't be verified. Open Settings → Startup and background to check its status. A newer or unverifiable process can keep quitting blocked; resolve that problem before trying again.`,
+  updateKeepOpen: msg`Keep OpenKnowledge open`,
+  updateSettingsUnreadable: msg`Automatic updates are paused until this device's settings file can be read.`,
+  updateReadyTitle: msg`Update Ready`,
+  updateReadyMessage: msg`OpenKnowledge {version} is downloaded and ready.`,
+  updateReadyDetail: msg`Quit and restart now to install it, or it installs the next time you quit OpenKnowledge.`,
+  updateReadyDetailLinux: msg`Quit and restart to install it. You'll be asked for your password to authorize the install. Quitting without restarting doesn't install it.`,
+  updateReadyQuitAndRestart: msg`Quit and Restart`,
+  updateReadyLater: msg`Later`,
+  updateInstallingDetail: msg`OpenKnowledge is already restarting to install it.`,
+  updateDownloadedTitle: msg`Update Downloaded`,
+  updateDownloadedMessage: msg`OpenKnowledge {version} was downloaded.`,
+  updateDownloadedDetail: msg`It may install the next time you quit OpenKnowledge. If it doesn't, download the latest build from {releasesUrl}.`,
+  updateDownloadedDetailLinux: msg`To install it, download the latest build from {releasesUrl}.`,
+  chooseFolder: msg`Choose folder`,
+  reimportDatabaseTitle: msg`This brain’s database isn’t on this computer`,
+  reimportDatabaseDetail: msg`OpenKnowledge keeps each brain’s documents in a database on this computer ({databasePath}), and it can’t find the one this folder was last opened with. This happens when a brain folder is copied or synced from another computer, or when that database was deleted.`,
+  reimportDatabaseRecovery: msg`Your Markdown files are unchanged. OpenKnowledge can rebuild the database from them. Anything that existed only in the missing database, such as edits that were never written to the files, can’t be recovered.`,
+  reimportDatabaseConfirm: msg`Re-import from Files`,
+  reimportDatabaseCancel: msg`Cancel`,
+  retiredHomeHeldTitle: msg`{appName} can’t finish updating yet`,
+  retiredHomeHeldDetail: msg`An earlier version of {appName} is still running, so the brains, comments and history on this computer can’t move to this version yet. Nothing was moved. Close the AI tools that use {appName}, quit every other copy of {appName}, then open {appName} again. Still running:`,
+  retiredHomeFailedDetail: msg`{appName} couldn’t move the brains, comments and history on this computer to this version ({code}). Nothing was lost. Close the AI tools that use {appName}, quit every other copy of {appName}, then open {appName} again.`,
+  ignoredConfigFolderTitle: msg`Git ignores this brain’s settings folder`,
+  ignoredConfigFolderDetail: msg`Line {line} of {gitignore} ({text}) was added by an early version of OpenKnowledge. It now hides the brain’s shared settings folder from Git. Remove that line to share the settings.`,
 } satisfies Record<NativeMenuLabelKey, MessageDescriptor>;
 
 export const MENU_LABEL_TEXT_MESSAGES: readonly MessageDescriptor[] = [
-  msg`Install for Claude Chat & Cowork (desktop app)`,
   msg`New Terminal Window`,
   msg`Uninstall OpenKnowledge`,
 ];
+
+export const DESKTOP_NOTIFICATION_MESSAGES = {
+  agentNeedsInput: msg`Agent needs input in {project}`,
+  agentFinished: msg`Agent finished in {project}`,
+  agentFailed: msg`Agent failed in {project}`,
+  agentStoppedUnanswered: msg`Agent stopped in {project}: a permission request went unanswered`,
+  agentStoppedWaiting: msg`Agent stopped waiting in {project}`,
+  mentionedYou: msg`{actors} mentioned you in {title}`,
+  repliedIn: msg`{actors} replied in {title}`,
+  addedYouTo: msg`{actors} added you to {title}`,
+  sharedWithYou: msg`{actors} shared {title} with you`,
+  invitedInvitee: msg`{actors} invited {invitee}`,
+  sentAnInvitation: msg`{actors} sent an invitation`,
+  acceptedAnInvitation: msg`{actors} accepted an invitation`,
+  joinedThroughDomain: msg`{actors} joined through the company domain`,
+  newActivityIn: msg`New activity in {title}`,
+  newNotifications: msg`{count, plural, one {# new notification} other {# new notifications}}`,
+  unreadNotifications: msg`{count, plural, one {# unread notification} other {# unread notifications}}`,
+  someone: msg`Someone`,
+  anAgent: msg`An agent`,
+  personsAgent: msg`{name}'s agent`,
+  aDocument: msg`a document`,
+  aProject: msg`a brain`,
+  aWorkspace: msg`a workspace`,
+  anInvitation: msg`an invitation`,
+  aMember: msg`a member`,
+  downloadFailed: msg`Couldn't download {name}`,
+  home: msg`Home`,
+} satisfies Record<DesktopNotificationTextKey, MessageDescriptor>;

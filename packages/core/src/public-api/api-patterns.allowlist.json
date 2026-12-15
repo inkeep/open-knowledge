@@ -1,0 +1,942 @@
+{
+  "local brains_folderSync_batches_get": {
+    "rules": ["get-has-list"],
+    "reason": "The local document lists the Folder sync operations a local server answers, and none of them lists batches: a sync client reads a batch only by the ID it got when it staged or registered it."
+  },
+  "local field[\"agents.inMenus\"][\"LocalDeviceSettings\"][\"properties/settings/properties/agents.inMenus\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `agents.inMenus` at `properties/settings/properties/agents.inMenus` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"agents.newChats\"][\"LocalMySettings\"][\"properties/settings/properties/agents.newChats\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `agents.newChats` at `properties/settings/properties/agents.newChats` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"agents.skipSetupPrompt\"][\"LocalDeviceSettings\"][\"properties/settings/properties/agents.skipSetupPrompt\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `agents.skipSetupPrompt` at `properties/settings/properties/agents.skipSetupPrompt` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"appearance.colorThemeDark\"][\"LocalMySettings\"][\"properties/settings/properties/appearance.colorThemeDark\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `appearance.colorThemeDark` at `properties/settings/properties/appearance.colorThemeDark` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"appearance.colorThemeLight\"][\"LocalMySettings\"][\"properties/settings/properties/appearance.colorThemeLight\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `appearance.colorThemeLight` at `properties/settings/properties/appearance.colorThemeLight` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"appearance.language\"][\"LocalMySettings\"][\"properties/settings/properties/appearance.language\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `appearance.language` at `properties/settings/properties/appearance.language` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"appearance.theme\"][\"LocalMySettings\"][\"properties/settings/properties/appearance.theme\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `appearance.theme` at `properties/settings/properties/appearance.theme` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"background.showIcon\"][\"LocalDeviceSettings\"][\"properties/settings/properties/background.showIcon\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `background.showIcon` at `properties/settings/properties/background.showIcon` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"blockedReason\"][\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/conflicts/items/properties/blockedReason\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `local_agents_applyIntegrations`'s reply publishes `blockedReason` at `responses/200/content/application~1json/schema/properties/conflicts/items/properties/blockedReason` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"cloudUnreachable\"][\"LocalMySettings\"][\"properties/cloudUnreachable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `cloudUnreachable` at `properties/cloudUnreachable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"configOptions\"][\"LocalMySettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/configOptions\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `configOptions` at `properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/configOptions` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"contextWindow\"][\"LocalMySettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/contextWindow\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `contextWindow` at `properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/contextWindow` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"diagnostics.record\"][\"LocalDeviceSettings\"][\"properties/settings/properties/diagnostics.record\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `diagnostics.record` at `properties/settings/properties/diagnostics.record` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"editor.previewTabs\"][\"LocalMySettings\"][\"properties/settings/properties/editor.previewTabs\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `editor.previewTabs` at `properties/settings/properties/editor.previewTabs` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"editor.wordWrap\"][\"LocalMySettings\"][\"properties/settings/properties/editor.wordWrap\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `editor.wordWrap` at `properties/settings/properties/editor.wordWrap` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"emails.subscribedToMarketing\"][\"LocalMySettings\"][\"properties/settings/properties/emails.subscribedToMarketing\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `emails.subscribedToMarketing` at `properties/settings/properties/emails.subscribedToMarketing` as optional, like every other setting of `LocalMySettings`: a reply leaves out a setting its place does not serve."
+  },
+  "local field[\"errorId\"][\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/actions/items/properties/errorId\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `local_agents_applyIntegrations`'s reply publishes `errorId` at `responses/200/content/application~1json/schema/properties/actions/items/properties/errorId` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"files.nameOrder\"][\"LocalDeviceBrainSettings\"][\"properties/settings/properties/files.nameOrder\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceBrainSettings` publishes `files.nameOrder` at `properties/settings/properties/files.nameOrder` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"files.showHidden\"][\"LocalDeviceBrainSettings\"][\"properties/settings/properties/files.showHidden\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceBrainSettings` publishes `files.showHidden` at `properties/settings/properties/files.showHidden` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"files.sortOrder\"][\"LocalDeviceBrainSettings\"][\"properties/settings/properties/files.sortOrder\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceBrainSettings` publishes `files.sortOrder` at `properties/settings/properties/files.sortOrder` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"files.sortReverse\"][\"LocalDeviceBrainSettings\"][\"properties/settings/properties/files.sortReverse\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceBrainSettings` publishes `files.sortReverse` at `properties/settings/properties/files.sortReverse` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"graph.skillNodesFullscreen\"][\"LocalDeviceSettings\"][\"properties/settings/properties/graph.skillNodesFullscreen\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `graph.skillNodesFullscreen` at `properties/settings/properties/graph.skillNodesFullscreen` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"graph.urlNodesDocked\"][\"LocalDeviceSettings\"][\"properties/settings/properties/graph.urlNodesDocked\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `graph.urlNodesDocked` at `properties/settings/properties/graph.urlNodesDocked` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"graph.urlNodesFullscreen\"][\"LocalDeviceSettings\"][\"properties/settings/properties/graph.urlNodesFullscreen\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `graph.urlNodesFullscreen` at `properties/settings/properties/graph.urlNodesFullscreen` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"item\"][\"FolderSyncUnavailableSnapshotEntry\"][\"properties/item\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `FolderSyncUnavailableSnapshotEntry` is the public document's, from the same Folder sync contract, and publishes `item` at `properties/item` as optional with no `include…` parameter or `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`."
+  },
+  "local field[\"mode\"][\"LocalMySettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/mode\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `mode` at `properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/mode` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"pathId\"][\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/actions/items/properties/pathId\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `local_agents_applyIntegrations`'s reply publishes `pathId` at `responses/200/content/application~1json/schema/properties/actions/items/properties/pathId` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"pathId\"][\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/conflicts/items/properties/pathId\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `local_agents_applyIntegrations`'s reply publishes `pathId` at `responses/200/content/application~1json/schema/properties/conflicts/items/properties/pathId` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"people\"][\"CommentMentionCandidates\"][\"properties/people\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `CommentMentionCandidates` publishes `people` at `properties/people` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"peopleComplete\"][\"CommentMentionCandidates\"][\"properties/peopleComplete\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `CommentMentionCandidates` publishes `peopleComplete` at `properties/peopleComplete` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"registryUnreachable\"][\"local_agents_catalog_get\"][\"responses/200/content/application~1json/schema/properties/registryUnreachable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `local_agents_catalog_get`'s reply publishes `registryUnreachable` at `responses/200/content/application~1json/schema/properties/registryUnreachable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"savedThemesInUse\"][\"LocalMySettings\"][\"properties/savedThemesInUse\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `savedThemesInUse` at `properties/savedThemesInUse` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"skills.dockExpanded\"][\"LocalDeviceSettings\"][\"properties/settings/properties/skills.dockExpanded\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `skills.dockExpanded` at `properties/settings/properties/skills.dockExpanded` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"skills.dockHeight\"][\"LocalDeviceSettings\"][\"properties/settings/properties/skills.dockHeight\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `skills.dockHeight` at `properties/settings/properties/skills.dockHeight` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"slides.enabled\"][\"LocalDeviceSettings\"][\"properties/settings/properties/slides.enabled\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `slides.enabled` at `properties/settings/properties/slides.enabled` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"spelling.checkWhileTyping\"][\"LocalDeviceSettings\"][\"properties/settings/properties/spelling.checkWhileTyping\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `spelling.checkWhileTyping` at `properties/settings/properties/spelling.checkWhileTyping` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"spelling.languages\"][\"LocalDeviceSettings\"][\"properties/settings/properties/spelling.languages\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `spelling.languages` at `properties/settings/properties/spelling.languages` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"summaryDigest\"][\"FolderSyncDetailedBatch\"][\"properties/summaryDigest\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `FolderSyncDetailedBatch` is the public document's, from the same Folder sync contract, and publishes `summaryDigest` at `properties/summaryDigest` as optional with no `include…` parameter or `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`."
+  },
+  "local field[\"summaryDigest\"][\"FolderSyncDetailedBatchOutput\"][\"properties/summaryDigest\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `FolderSyncDetailedBatchOutput` is the public document's, from the same Folder sync contract, and publishes `summaryDigest` at `properties/summaryDigest` as optional with no `include…` parameter or `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`."
+  },
+  "local field[\"terminal.windowsShell\"][\"LocalDeviceSettings\"][\"properties/settings/properties/terminal.windowsShell\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `terminal.windowsShell` at `properties/settings/properties/terminal.windowsShell` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"unreadable\"][\"LocalDeviceBrainSettings\"][\"properties/unreadable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceBrainSettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"unreadable\"][\"LocalDeviceSettings\"][\"properties/unreadable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"unreadable\"][\"LocalMySettings\"][\"properties/unreadable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalMySettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local field[\"updates.mode\"][\"LocalDeviceSettings\"][\"properties/settings/properties/updates.mode\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The local document's `LocalDeviceSettings` publishes `updates.mode` at `properties/settings/properties/updates.mode` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "local kind[\"FolderSyncItem\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncItem holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"FolderSyncItemGuard\"][\"properties/resource\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncItemGuard resource holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"FolderSyncItemInput\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncItemInput holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. The request body form of `FolderSyncItem`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  },
+  "local kind[\"FolderSyncReceipt\"][\"properties/item\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncReceipt item holds `kind` document | asset | symlink | folder in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"FolderSyncReferencesGuardResource\"][\"properties/target\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "The `FolderSyncReferencesGuardResource` target holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"FolderSyncReferencesGuardResourceInput\"][\"properties/target\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "The `FolderSyncReferencesGuardResourceInput` target holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. The request body form of `FolderSyncReferencesGuardResource`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  },
+  "local kind[\"FolderSyncSnapshotRename\"][\"properties/item\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncSnapshotRename item holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"FolderSyncSnapshotRenameInput\"][\"properties/item\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncSnapshotRenameInput item holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. The request body form of `FolderSyncSnapshotRename`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  },
+  "local kind[\"LocalFolderSyncPause\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "LocalFolderSyncPause holds `kind` lock_unreadable | mismatch | detached | ref_missing | repository_changed | git_removed | busy | unreadable | submodule, published open, in one schema; callers read it as a category with one shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/actions/items\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "A local_agents_applyIntegrations action is free text named `kind`, not a discriminator; the field is renamed. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"local_agents_applyIntegrations\"][\"responses/200/content/application~1json/schema/properties/conflicts/items\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "A local_agents_applyIntegrations conflict is free text named `kind`, not a discriminator; the field is renamed. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local local_brains_list": {
+    "rules": ["list-has-get"],
+    "reason": "Its inline item has no single get. The one caller that wants one brain by ID, the desktop window's open page (`LocalBrainOpenPage`), takes its name from the list the window already reads, every page of it, for the sidebar and Home, so a single get would be a second read of data the window holds, checking the brains folder as a first page does. Listed when this rule was added."
+  },
+  "local local_comments_mentionCandidates_list": {
+    "rules": ["list-items", "list-paginated", "list-limit", "list-has-get", "list-created-at"],
+    "reason": "Answers the people a comment can mention on a local brain in one reply, with no cursor or limit, computed on each read, under `candidates` and `people` rather than `items`; Cloud answers this with the brain members list. Its rows refer to people by `userId`, and no single get answers one row. Its rows, keyed by `userId`, have no `createdAt`, being computed on each read. Listed under its other rules when they were added, under `list-created-at` when it was, and under `list-items` when it was."
+  },
+  "local local_device_skills_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `BrainSkill`, the record `brains_skills_get` answers, which names the skill by the `name` in the path, with no `id`; it follows when `brains_skills_get` does."
+  },
+  "local local_docNotices_list": {
+    "rules": ["list-has-get"],
+    "reason": "Its `items` are a `oneOf` of notice kinds, which the single-get rule reports rather than evaluates, and a notice is only listed or dismissed, never read alone. Listed when this rule was added."
+  },
+  "local local_me_settings_themes_list": {
+    "rules": ["list-has-get", "list-updated-at"],
+    "reason": "Each page lists the themes that cannot be used apart, under `unusable`, and those carry an `id` that no single get answers, since `local_me_settings_themes_get` answers only the themes under `items`. Its themes have no `updatedAt`, though a `PATCH` sits below the list: this computer's theme files hold only the standard scheme fields, so nothing records when a theme changed while no account is signed in, and its `createdAt` is `null` then. Listed under `list-has-get` when it was added, and under `list-updated-at` when it was."
+  },
+  "local path:/v1/brains/{brainId}": {
+    "rules": ["path-id-has-get"],
+    "reason": "The local document holds only the brain's Folder sync operations under `/v1/brains/{brainId}`. A local server also serves `GET /v1/brains/{brainId}`, which the public document at `/v1/openapi.json` publishes."
+  },
+  "local path:/v1/brains/{brainId}/folder-sync/bindings/{bindingId}": {
+    "rules": ["path-id-has-get"],
+    "reason": "The local document's Folder sync operations serve no `GET` at `…/folder-sync/bindings/{bindingId}`: a sync client registers a binding and then works under its `bindingId` without reading the binding alone."
+  },
+  "local path:/v1/brains/{brainId}/folder-sync/bindings/{bindingId}/batches/{batchId}/operations/{operationId}": {
+    "rules": ["path-id-has-get"],
+    "reason": "The local document's Folder sync operations execute a batch operation by its ID and read it only inside its batch, so no `GET` serves that path."
+  },
+  "local path:/v1/local/device/brains/{brainKey}": {
+    "rules": ["path-id-has-get"],
+    "reason": "A brain this computer keeps has its settings under `{brainKey}`, and no `GET` reads that brain by its key; `local_brains_list` lists them. Listed when this rule was added."
+  },
+  "local record[\"accountId\"][\"LocalSignedInAccount\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`LocalSignedInAccount` names the Cloud account by `accountId`, the user ID `GET /v1/me` answers there as `userId`, which points at that account rather than naming this reply. Listed when this rule was added."
+  },
+  "local record[\"itemId\"][\"FolderSyncItem\"]": {
+    "rules": ["record-has-id"],
+    "reason": "The local document's `FolderSyncItem`, which `brains_folderSync_bindings_snapshot_get` answers, names a document or attachment by its `itemId` and has no identity of its own, so the field points at another resource."
+  },
+  "local repeated[\"schema\"][\"LocalMySettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties\"]": {
+    "rules": ["shared-components"],
+    "reason": "`LocalMySettings` repeats its new-chat setting value schema elsewhere in the local document. The `/v1/me/settings` snapshot test validates this new-chat setting schema on its own, without the document's components, so a `$ref` here would not resolve there."
+  },
+  "local repeated[\"schema\"][\"local_server_diagnostics_update\"][\"requestBody/content/application~1json/schema\"]": {
+    "rules": ["shared-components"],
+    "reason": "The request body and the reply of `local_server_diagnostics_update` both hold only `record`. They read the same now that replies are published open (2026-12-14), but they are two contract schemas and one can gain a field the other does not."
+  },
+  "local value[\"\\u002a\"][\"local_device_skills_files_update\"][\"requestBody/content/application~1json/schema/properties/ifNoneMatch\"]": {
+    "rules": ["enum-value-snake-case"],
+    "reason": "`ifNoneMatch` takes the one value `*`, the spelling HTTP's `If-None-Match` header gives \"save only when nothing is there yet\"; no `snake_case` word says it."
+  },
+  "public brains_assets_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers the file a caller holding its ID reads, named by `id`. Files have no `_list` of their own: `brains_documents_list` returns them as `kind` `asset` rows, and `assets/content?path=` (`brains_assets_content_get`) is the by-path read for files, as `documents/lookup?path=` (`brains_documents_lookup`) is for documents. Listed when the operation was added, after this rule."
+  },
+  "public brains_assets_versions_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `AssetVersion`, which names the version by `version`, with no `id`; the file is named by `assetId` in the path. Listed when this rule was added."
+  },
+  "public brains_comments_messages_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers `CommentMessage`, the record a thread lists under `messages` in `brains_comments_list` and `brains_comments_get`. A thread holds all its replies, so no `_list` answers replies apart from their thread. Listed when the operation was added, after this rule."
+  },
+  "public brains_documents_access_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `DocumentAccessEntry`, the row `brains_documents_access_list` lists, which names the person by `userId`, with no `id`. Listed when this operation was added."
+  },
+  "public brains_documents_access_list": {
+    "rules": ["list-created-at"],
+    "reason": "Lists who can open a document as `DocumentAccessEntry` rows, keyed by `userId`, which have no `createdAt`: each row is computed per person on every read from three sources, the person's brain role, their workspace membership and a direct file share, and access through a brain role has no stored time. Listed when this rule was added."
+  },
+  "public brains_documents_get": {
+    "rules": ["get-has-list"],
+    "reason": "Returns a `Document`. The files list includes documents in a `FileEntry` union. Remove this exception when the checker can match a single read to a variant of that union."
+  },
+  "public brains_documents_versions_get": {
+    "rules": ["get-has-id", "get-has-list"],
+    "reason": "Answers `DocumentVersion`, which names the version by `version`, with no `id`. It answers the document's source at that version, not a `brains_documents_versions_list` row: the version get reads the document's text at any version, including ones the history does not list, because history entries are editing periods computed on each read."
+  },
+  "public brains_documents_versions_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "The server groups edits into periods on each read. Each period names its brain and document and has startedAt and endedAt, with no stored creation time. The version get returns source at any version, including edits inside a period, so its reply differs from a list row."
+  },
+  "public brains_files_list": {
+    "rules": ["list-sort", "list-has-get"],
+    "reason": "Lists `FileEntry`, a `oneOf` of `Document`, `Asset`, `Folder` and `Symlink`, which the checker reports rather than evaluates. Each kind has its single read answering exactly its row: `brains_documents_get`, `brains_assets_get`, `brains_folders_get` and `brains_symlinks_get`. It also takes `group` and `nameOrder` beside `sortBy` and `sortOrder`, orders by a natural file-name default rather than a `defaultOrder` field, and binds its cursor to a listing snapshot with its own refusals, so it cannot follow `list-sort` yet; listed under `list-sort` when `brains_files_list` and that rule met in one tree."
+  },
+  "public brains_folderSync_batches_get": {
+    "rules": ["get-has-list"],
+    "reason": "No `_list` lists batches: the folder sync client reads a batch only by the ID it was given when it opened it. Listed when this rule was added."
+  },
+  "public brains_folders_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers `Folder`, the same object `brains_files_list` lists for a folder. `brains_files_list` lists every kind as the `FileEntry` union, told apart by `kind`; the list for one kind is `brains_files_list` with `kind`. The checker does not evaluate a `oneOf` row, so it cannot match this read to that list."
+  },
+  "public brains_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers `Brain`, a `oneOf` of `CloudBrain`, the record `brains_list` lists, and `LocalBrain`, which a local server answers for its own brain and lists nowhere, since a local server serves no `brains_list`. Listed when this rule was added."
+  },
+  "public brains_invitations_list": {
+    "rules": ["list-has-get"],
+    "reason": "Lists a brain's invitations as a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitation`, which the single-get rule reports rather than evaluates. Listed when this rule was added."
+  },
+  "public brains_links_backlinks_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Its rows are the documents that link to this one, read from the link index, not records of the list's own: each names its document by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
+  },
+  "public brains_links_forward_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Its rows are links to documents, not document records: each names the document it reaches by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
+  },
+  "public brains_links_hubs_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Its rows are link targets ranked from the link index, not records of the list's own: a row for a document names it by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
+  },
+  "public brains_links_orphans_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Its rows are documents the link index selects on each read, not records of the list's own: each names its document by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
+  },
+  "public brains_members_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `BrainMember`, the row `brains_members_list` lists, which names the member by `userId`, with no `id`. Listed when this operation was added."
+  },
+  "public brains_site_snapshots_get": {
+    "rules": ["get-has-list"],
+    "reason": "No `_list` lists snapshots: a snapshot is one build of one page, which a client reads by the `snapshotId` its publish returned, or by a page's `liveSnapshotId` or `lastSnapshotId`, to follow that build. Listed when this rule was added."
+  },
+  "public brains_skills_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `BrainSkill`, the record `brains_skills_list` lists, which names the skill by the `name` in the path, with no `id`."
+  },
+  "public brains_symlinks_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers `Symlink`, the same object `brains_files_list` lists for a link. `brains_files_list` lists every kind as the `FileEntry` union, told apart by `kind`; the list for one kind is `brains_files_list` with `kind`. The checker does not evaluate a `oneOf` row, so it cannot match this read to that list."
+  },
+  "public brains_tags_documents_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Its rows are the documents that carry the tag, read from the link index, not records of the list's own: each names its document by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
+  },
+  "public enum[\"UnknownCommentThreadTarget\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownCommentThreadTarget` names the kinds `CommentThreadTarget` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownFileReference\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownFileReference` names the kinds `FileReference` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownListedInvitation\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownListedInvitation` names the kinds `ListedInvitation` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownNotificationSubject\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownNotificationSubject` names the kinds `NotificationSubject` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownSearchItem\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownSearchItem` names the kinds `SearchItem` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public enum[\"UnknownTrashEntry\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownTrashEntry` names the kinds `TrashEntry` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
+  },
+  "public field[\"agents.newChats\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `agents.newChats` at `properties/settings/properties/agents.newChats` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"appearance.colorThemeDark\"][\"AccountSettings\"][\"properties/settings/properties/appearance.colorThemeDark\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `appearance.colorThemeDark` at `properties/settings/properties/appearance.colorThemeDark` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"appearance.colorThemeLight\"][\"AccountSettings\"][\"properties/settings/properties/appearance.colorThemeLight\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `appearance.colorThemeLight` at `properties/settings/properties/appearance.colorThemeLight` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"appearance.language\"][\"AccountSettings\"][\"properties/settings/properties/appearance.language\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `appearance.language` at `properties/settings/properties/appearance.language` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"appearance.theme\"][\"AccountSettings\"][\"properties/settings/properties/appearance.theme\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `appearance.theme` at `properties/settings/properties/appearance.theme` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"assets\"][\"brains_links_forward_list\"][\"responses/200/content/application~1json/schema/properties/assets\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_links_forward_list`'s reply publishes `assets` at `responses/200/content/application~1json/schema/properties/assets` as optional because the server sends it with the first page only, and leaves it out until it has read which files the brain holds, causes `x-openknowledge-omitted-when` has no value for: the rule names only `not_permitted`. Its description says so."
+  },
+  "public field[\"capabilities\"][\"Document\"][\"properties/capabilities\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`Document.capabilities` is what the caller can do with the document. Cloud sends it on every document read reply. Upload replies that nest a `Document` (an upload `result` of kind `document` and a create answer of kind `existing_document`) leave it out because they do not resolve capabilities, and a local server has no roles or sharing, so it leaves it out."
+  },
+  "public field[\"capabilities\"][\"ImportedDocument\"][\"properties/capabilities\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "ImportedDocument extends Document with import warnings. As on Document, Cloud sends the caller's capabilities and local servers omit them because they have no roles or sharing."
+  },
+  "public field[\"configOptions\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/configOptions\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `configOptions` at `properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/configOptions` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"content.attachmentFolderPath\"][\"BrainSettings\"][\"properties/settings/properties/content.attachmentFolderPath\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `BrainSettings` publishes `content.attachmentFolderPath` at `properties/settings/properties/content.attachmentFolderPath` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"content.attachmentFolderPath\"][\"BrainSettingsOutput\"][\"properties/settings/properties/content.attachmentFolderPath\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `BrainSettingsOutput` publishes `content.attachmentFolderPath` at `properties/settings/properties/content.attachmentFolderPath` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"contextWindow\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/contextWindow\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `contextWindow` at `properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/contextWindow` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"curl\"][\"UploadCreated\"][\"properties/curl\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `UploadCreated` publishes `curl` at `properties/curl` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"definition\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_findReplace`'s reply publishes `definition` at `responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"definition\"][\"brains_documents_content_frontmatter_patch\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_frontmatter_patch`'s reply publishes `definition` at `responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"definition\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_write`'s reply publishes `definition` at `responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"definition\"][\"brains_documents_create\"][\"responses/201/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_create`'s reply publishes `definition` at `responses/201/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/definition` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"descriptors\"][\"UploadCreated\"][\"properties/descriptors\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `UploadCreated` publishes `descriptors` at `properties/descriptors` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"duplicate\"][\"FileTransferImportBatchResult\"][\"properties/duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `FileTransferImportBatchResult` publishes `duplicate` at `properties/duplicate` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"editor.previewTabs\"][\"AccountSettings\"][\"properties/settings/properties/editor.previewTabs\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `editor.previewTabs` at `properties/settings/properties/editor.previewTabs` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"editor.wordWrap\"][\"AccountSettings\"][\"properties/settings/properties/editor.wordWrap\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `editor.wordWrap` at `properties/settings/properties/editor.wordWrap` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"emails.subscribedToMarketing\"][\"AccountSettings\"][\"properties/settings/properties/emails.subscribedToMarketing\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `emails.subscribedToMarketing` at `properties/settings/properties/emails.subscribedToMarketing` as optional, like every other setting of `AccountSettings`: a reply leaves out a setting its place does not serve."
+  },
+  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_delete\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_delete` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_duplicate` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_assets_move\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_folders_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_folders_duplicate` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"expiresAt\"][\"Asset\"][\"properties/expiresAt\"][\"brains_folders_move\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_folders_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `expiresAt` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"fallbackTarget\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_documents_content_findReplace` publishes the `fallbackTarget` of a broken link's local target as optional because the legacy filesystem MCP tools parse it with that schema. Keep this exception until those tools can accept the revised schema."
+  },
+  "public field[\"fallbackTarget\"][\"brains_documents_content_frontmatter_patch\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_documents_content_frontmatter_patch` publishes the `fallbackTarget` of a broken link's local target as optional because the legacy filesystem MCP tools parse it with that schema. Keep this exception until those tools can accept the revised schema."
+  },
+  "public field[\"fallbackTarget\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_documents_content_write` publishes the `fallbackTarget` of a broken link's local target as optional because the legacy filesystem MCP tools parse it with that schema. Keep this exception until those tools can accept the revised schema."
+  },
+  "public field[\"fallbackTarget\"][\"brains_documents_create\"][\"responses/201/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget/properties/fallbackTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_documents_create` publishes the `fallbackTarget` of a broken link's local target as optional because the legacy filesystem MCP tools parse it with that schema. Keep this exception until those tools can accept the revised schema."
+  },
+  "public field[\"item\"][\"FolderSyncUnavailableSnapshotEntry\"][\"properties/item\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `FolderSyncUnavailableSnapshotEntry` publishes `item` at `properties/item` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_delete\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_delete` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_duplicate` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_assets_move\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_assets_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_folders_duplicate\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_folders_duplicate` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"link\"][\"Asset\"][\"properties/link\"][\"brains_folders_move\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_folders_move` nests the `Asset` item exactly as `brains_assets_get` answers it without `includeDownloadLink`, so `link` is left out; an action answer makes no download link, and a caller that wants one reads the asset with `includeDownloadLink=true`."
+  },
+  "public field[\"localTarget\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_findReplace`'s reply publishes `localTarget` at `responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"localTarget\"][\"brains_documents_content_frontmatter_patch\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_frontmatter_patch`'s reply publishes `localTarget` at `responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"localTarget\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_write`'s reply publishes `localTarget` at `responses/200/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"localTarget\"][\"brains_documents_create\"][\"responses/201/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_create`'s reply publishes `localTarget` at `responses/201/content/application~1json/schema/properties/brokenLinks/items/properties/localTarget` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"mode\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/mode\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `mode` at `properties/settings/properties/agents.newChats/properties/value/additionalProperties/properties/mode` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"nextStep\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/nextStep\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_findReplace`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"nextStep\"][\"brains_documents_content_frontmatter_patch\"][\"responses/200/content/application~1json/schema/properties/nextStep\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_frontmatter_patch`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"nextStep\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/nextStep\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_write`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"nextStep\"][\"brains_documents_undo\"][\"responses/200/content/application~1json/schema/properties/nextStep\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_undo`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"nextStep\"][\"brains_documents_versions_restore\"][\"responses/200/content/application~1json/schema/properties/nextStep\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_versions_restore`'s reply publishes `nextStep` at `responses/200/content/application~1json/schema/properties/nextStep` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"outcome\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_findReplace`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"outcome\"][\"brains_documents_content_frontmatter_patch\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_frontmatter_patch`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"outcome\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_write`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"outcome\"][\"brains_documents_undo\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_undo`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"outcome\"][\"brains_documents_versions_restore\"][\"responses/200/content/application~1json/schema/properties/outcome\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_versions_restore`'s reply publishes `outcome` at `responses/200/content/application~1json/schema/properties/outcome` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"powershell\"][\"UploadCreated\"][\"properties/powershell\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `UploadCreated` publishes `powershell` at `properties/powershell` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"prefix\"][\"TextCommentTarget\"][\"properties/prefix\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `TextCommentTarget` publishes `prefix` at `properties/prefix` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"quote\"][\"TextCommentTarget\"][\"properties/quote\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `TextCommentTarget` publishes `quote` at `properties/quote` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"saved\"][\"brains_documents_content_findReplace\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_findReplace`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"saved\"][\"brains_documents_content_frontmatter_patch\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_frontmatter_patch`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"saved\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_content_write`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"saved\"][\"brains_documents_undo\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_undo`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"saved\"][\"brains_documents_versions_restore\"][\"responses/200/content/application~1json/schema/properties/saved\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `brains_documents_versions_restore`'s reply publishes `saved` at `responses/200/content/application~1json/schema/properties/saved` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"savedThemesInUse\"][\"AccountSettings\"][\"properties/savedThemesInUse\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `savedThemesInUse` at `properties/savedThemesInUse` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"suffix\"][\"TextCommentTarget\"][\"properties/suffix\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `TextCommentTarget` publishes `suffix` at `properties/suffix` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"summaryDigest\"][\"FolderSyncDetailedBatch\"][\"properties/summaryDigest\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `FolderSyncDetailedBatch` publishes `summaryDigest` at `properties/summaryDigest` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"summaryDigest\"][\"FolderSyncDetailedBatchOutput\"][\"properties/summaryDigest\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `FolderSyncDetailedBatchOutput` publishes `summaryDigest` at `properties/summaryDigest` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"unreadable\"][\"AccountSettings\"][\"properties/unreadable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `AccountSettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"unreadable\"][\"BrainSettings\"][\"properties/unreadable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `BrainSettings` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"unreadable\"][\"BrainSettingsOutput\"][\"properties/unreadable\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `BrainSettingsOutput` publishes `unreadable` at `properties/unreadable` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"usage\"][\"CloudBrain\"][\"properties/usage\"][\"brains_create\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_create` answers `CloudBrain`, whose optional `usage` an `includeUsage` parameter switches on for `brains_get` and `brains_list`; `brains_create` takes no `includeUsage` and never sends `usage`."
+  },
+  "public field[\"usage\"][\"CloudBrain\"][\"properties/usage\"][\"brains_transfer\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_transfer` answers the moved brain as `CloudBrain`, whose optional `usage` an `includeUsage` parameter switches on for `brains_get` and `brains_list`; `brains_transfer` takes no `includeUsage` and never sends `usage`."
+  },
+  "public field[\"usage\"][\"CloudBrain\"][\"properties/usage\"][\"brains_update\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`brains_update` answers a Cloud brain as `CloudBrain`, whose optional `usage` an `includeUsage` parameter switches on for `brains_get` and `brains_list`; a `PATCH` takes its fields in the body, has no `includeUsage` query and never sends `usage`."
+  },
+  "public field[\"usage\"][\"PersonalWorkspaceDetails\"][\"properties/usage\"][\"workspaces_join\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`workspaces_join` answers the `PersonalWorkspaceDetails` that `workspaces_get` reads without `includeUsage`, so `usage` is left out. Joining takes no `includeUsage` query; a caller that needs usage reads `workspaces_get` with it once `membershipState` is `applied`."
+  },
+  "public field[\"usage\"][\"PersonalWorkspaceDetails\"][\"properties/usage\"][\"workspaces_update\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`workspaces_update` answers the `PersonalWorkspaceDetails` that `workspaces_get` reads without `includeUsage`, so `usage` is left out. A `PATCH` takes its fields in the body and has no `includeUsage` query; a caller that needs usage reads `workspaces_get` with it."
+  },
+  "public field[\"usage\"][\"TeamWorkspace\"][\"properties/usage\"][\"workspaces_join\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`workspaces_join` answers the `TeamWorkspace` that `workspaces_get` reads without `includeUsage`, so `usage` is left out. Joining takes no `includeUsage` query; a caller that needs usage reads `workspaces_get` with it once `membershipState` is `applied`."
+  },
+  "public field[\"usage\"][\"TeamWorkspace\"][\"properties/usage\"][\"workspaces_update\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "`workspaces_update` answers the `TeamWorkspace` that `workspaces_get` reads without `includeUsage`, so `usage` is left out. A `PATCH` takes its fields in the body and has no `includeUsage` query; a caller that needs usage reads `workspaces_get` with it."
+  },
+  "public field[\"validation.links\"][\"BrainSettings\"][\"properties/settings/properties/validation.links\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `BrainSettings` publishes `validation.links` at `properties/settings/properties/validation.links` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public field[\"validation.links\"][\"BrainSettingsOutput\"][\"properties/settings/properties/validation.links\"]": {
+    "rules": ["reply-field-required"],
+    "reason": "The public document's `BrainSettingsOutput` publishes `validation.links` at `properties/settings/properties/validation.links` as optional; no `include…` parameter switches it and it declares no `x-openknowledge-omitted-when` cause, so a reply can leave it out rather than send `null` or `[]`. Listed when `reply-field-required` was added on 2026-12-06."
+  },
+  "public invitations_get": {
+    "rules": ["get-has-list"],
+    "reason": "Answers a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitationDetail`, and no `_list` lists that union. Listed when this rule was added."
+  },
+  "public kind[\"BrainDocumentShare\"][\"properties/person\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "BrainDocumentShare person holds `kind` member | guest in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"DocumentAccessEntry\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "DocumentAccessEntry holds `kind` member | guest in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"DocumentEditHint\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "DocumentEditHint, the item of the `hints` a document create or content write answers, holds `kind` as an open enum whose one value is `orphan`, so a client ignores a hint kind it does not know. A single schema describes all hints because the fields do not vary by kind."
+  },
+  "public kind[\"FolderSyncItem\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncItem holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"FolderSyncItemGuard\"][\"properties/resource\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncItemGuard resource holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"FolderSyncItemInput\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncItemInput holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncItem`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  },
+  "public kind[\"FolderSyncReceipt\"][\"properties/item\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncReceipt item holds `kind` document | asset | symlink | folder in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"FolderSyncReferencesGuardResource\"][\"properties/target\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "The `FolderSyncReferencesGuardResource` target holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"FolderSyncReferencesGuardResourceInput\"][\"properties/target\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "The `FolderSyncReferencesGuardResourceInput` target holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncReferencesGuardResource`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  },
+  "public kind[\"FolderSyncSnapshotRename\"][\"properties/item\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncSnapshotRename item holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public kind[\"FolderSyncSnapshotRenameInput\"][\"properties/item\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "FolderSyncSnapshotRenameInput item holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncSnapshotRename`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  },
+  "public kind[\"UnknownCommentThreadTarget\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownCommentThreadTarget` is the branch the open union `CommentThreadTarget` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownFileReference\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownFileReference` is the branch the open union `FileReference` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownListedInvitation\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownListedInvitation` is the branch the open union `ListedInvitation` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownNotificationSubject\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownNotificationSubject` is the branch the open union `NotificationSubject` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownSearchItem\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownSearchItem` is the branch the open union `SearchItem` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownTrashEntry\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownTrashEntry` is the branch the open union `TrashEntry` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"invitations_resend\"][\"requestBody/content/application~1json/schema\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "The invitations_resend request holds an optional `kind` workspace | document that filters which invitation is resent; it selects no shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "public me_invitations_list": {
+    "rules": ["list-has-get"],
+    "reason": "Lists your invitations as a `oneOf` of `ReceivedInvitation` and `ReceivedDocumentInvitation`, while `invitations_get` answers a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitationDetail`, which the single-get rule cannot match to any record. Listed when this rule was added."
+  },
+  "public me_joinableWorkspaces_list": {
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Lists workspaces you could join as `JoinableWorkspace`, and no single get answers one. An offer has no `createdAt` of its own: it is computed on every read from the domain your Google Workspace sign-in proves, the workspaces that approved it and your memberships, and is not a stored record. The workspace's own creation time is not the offer's, so the row leaves it out. Listed for `list-has-get` when that rule was added, and for `list-created-at` with PRD-15192."
+  },
+  "public me_settings_themes_list": {
+    "rules": ["list-has-get"],
+    "reason": "Each page lists the themes that cannot be used apart, under `unusable`, and those carry an `id` that no single get answers, since `me_settings_themes_get` answers such a theme `409`. Listed when this rule was added."
+  },
+  "public me_sharedDocuments_list": {
+    "rules": ["list-has-get"],
+    "reason": "Lists documents shared with you as `SharedDocument`, with no single get for one. Listed when this rule was added."
+  },
+  "public path:/v1/brains/{brainId}/folder-sync/bindings/{bindingId}": {
+    "rules": ["path-id-has-get"],
+    "reason": "No `GET` is served at `…/folder-sync/bindings/{bindingId}`: the folder sync client registers a binding with `POST …/folder-sync/bindings` and works under it by the server's `bindingId`, and neither reads one binding. Listed when this rule was added."
+  },
+  "public path:/v1/brains/{brainId}/folder-sync/bindings/{bindingId}/batches/{batchId}/operations/{operationId}": {
+    "rules": ["path-id-has-get"],
+    "reason": "A batch's operation is executed by its ID, but read only inside its batch. Listed when this rule was added."
+  },
+  "public path:/v1/brains/{brainId}/imports/{importId}": {
+    "rules": ["path-id-has-get"],
+    "reason": "No `GET` is served at `…/imports/{…}`: the importing client registers an import with `PUT` under its own `importId` and resumes it by repeating that `PUT`, which answers the next batch number, so nothing reads one import. The import routes moved here from outside `/v1`, where the brain's path had no `GET` either."
+  },
+  "public path:/v1/brains/{brainId}/imports/{importId}/batches/{batchNumber}": {
+    "rules": ["path-id-has-get"],
+    "reason": "An import's batch is sent with `PUT` by its number and never read back; the register and batch replies report the next batch number in `nextBatchNumber`. The batch route moved here from outside `/v1`, where the number was sent in the body."
+  },
+  "public path:/v1/brains/{brainId}/uploads/{uploadId}/parts/{partNumber}": {
+    "rules": ["path-id-has-get"],
+    "reason": "An upload's part is sent with `PUT` by its number and never read back; `brains_uploads_get` reports the parts received in `partsReceived`. The part route moved here from `/brains/{brainId}/api/uploads/{uploadId}/parts/{partNumber}`, which was listed for the same reason when this rule was added."
+  },
+  "public record[\"brainId\"][\"ReceivedInvitation\"][\"properties/brains/items\"]": {
+    "rules": ["record-has-id"],
+    "reason": "Each brain selection on `ReceivedInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
+  },
+  "public record[\"brainId\"][\"WorkspaceInvitation\"][\"properties/brains/items\"]": {
+    "rules": ["record-has-id"],
+    "reason": "Each brain selection on `WorkspaceInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
+  },
+  "public record[\"brainId\"][\"WorkspaceInvitationDetail\"][\"properties/brains/items\"]": {
+    "rules": ["record-has-id"],
+    "reason": "Each brain selection on `WorkspaceInvitationDetail` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
+  },
+  "public record[\"itemId\"][\"FolderSyncItem\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`FolderSyncItem` has no identity of its own: it names a document or attachment by its stable `itemId`, so the field points at another resource and keeps its name. `brains_folderSync_bindings_snapshot_get` answers it. Listed when this rule was added."
+  },
+  "public record[\"userId\"][\"BrainMember\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`BrainMember` names the person by `userId`, the ID `brains_members_get` takes, and carries no `id`. Remove this exception if the record gains its own `id`."
+  },
+  "public record[\"userId\"][\"Me\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`Me` names the signed-in account by `userId` and carries no `id`. Remove this exception if the record gains its own `id`."
+  },
+  "public record[\"userId\"][\"User\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`User` names a person by `userId` and carries no `id`. Remove this exception if the record gains its own `id`."
+  },
+  "public record[\"userId\"][\"WorkspaceMember\"]": {
+    "rules": ["record-has-id"],
+    "reason": "`WorkspaceMember` names the person by `userId`, the ID `workspaces_members_get` takes, and carries no `id`. Remove this exception if the record gains its own `id`."
+  },
+  "public repeated[\"schema\"][\"AccountSettings\"][\"properties/settings/properties/agents.newChats/properties/value/additionalProperties\"]": {
+    "rules": ["shared-components"],
+    "reason": "`AccountSettings` repeats its new-chat setting value schema elsewhere in the public document. The `/v1/me/settings` snapshot test validates this new-chat setting schema on its own, without the document's components, so a `$ref` here would not resolve there."
+  },
+  "public repeated[\"schema\"][\"BrainSettings\"][\"properties/settings\"]": {
+    "rules": ["shared-components"],
+    "reason": "`BrainSettings` repeats its `properties/settings` schema elsewhere in the public document. Registering it would move a location another rule's backlog lists by place."
+  },
+  "public repeated[\"schema\"][\"WorkspaceInvitationCreationRequest\"][\"properties/brains/items\"]": {
+    "rules": ["shared-components"],
+    "reason": "`WorkspaceInvitationCreationRequest`, the workspace branch of the `workspaces_invitations_create` request body, repeats its `brains/items` schema elsewhere in the public document. `preserveUnionRequestBodies` publishes this compact union request body from its own conversion, and the brain selection it holds has no `id` to share."
+  },
+  "public repeated[\"schema\"][\"brains_documents_content_write\"][\"responses/200/content/application~1json/schema/properties/brokenLinks\"]": {
+    "rules": ["shared-components"],
+    "reason": "`brains_documents_create` repeats its `brokenLinks` schema elsewhere in the public document. Its nested fields have no description, and the snapshot test requires every component and every property inside one to be described, so registering it waits on those descriptions."
+  },
+  "public repeated[\"schema\"][\"brains_documents_versions_restore\"][\"requestBody/content/application~1json/schema\"]": {
+    "rules": ["shared-components"],
+    "reason": "`brains_documents_versions_restore` repeats its `requestBody/content/application/json/schema` schema elsewhere in the public document. oRPC builds this request body from each operation's own input, which also holds its path parameters, so the body has no zod schema of its own to register."
+  },
+  "public repeated[\"schema\"][\"brains_links_dead_list\"][\"responses/200/content/application~1json/schema/properties/items/items/properties/sources/items\"]": {
+    "rules": ["shared-components"],
+    "reason": "`brains_links_dead_list` repeats its `sources/items` schema elsewhere in the public document. Its nested fields have no description, and the snapshot test requires every component and every property inside one to be described, so registering it waits on those descriptions."
+  },
+  "public repeated[\"schema\"][\"brains_members_add\"][\"requestBody/content/application~1json/schema/properties/members/items\"]": {
+    "rules": ["shared-components"],
+    "reason": "`brains_members_add` repeats its `members/items` schema elsewhere in the public document. Its nested fields have no description, and the snapshot test requires every component and every property inside one to be described, so registering it waits on those descriptions."
+  },
+  "public repeated[\"schema\"][\"responses:BadRequestInvalidRequestDetailsOrCommentPassageNotFoundOrAgentHeaderInvalidOrUnlistedError_796702\"][\"content/application~1json/schema\"]": {
+    "rules": ["shared-components"],
+    "reason": "`brains_comments_create` answers `400` with the same error union as the other brain changes, but its response carries its own examples, so the generator cannot share the whole response and the union schema is published twice."
+  },
+  "public repeated[\"schema\"][\"responses:InternalServerErrorFailureReferenceOrUnlistedError_4e8b0c\"][\"content/application~1json/schema\"]": {
+    "rules": ["shared-components"],
+    "reason": "The asset downloads answer `500` with this error union and also with problem details, so the generator cannot share their whole response with the other operations' `500`, and the union schema is published twice."
+  },
+  "public repeated[\"schema\"][\"responses:WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrConflictClientOutdatedRefusalOrPrincipalMismatchOrUnlistedError_451eacWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter_27e851\"][\"content/application~1json/schema\"]": {
+    "rules": ["shared-components"],
+    "reason": "Both comment conflict responses use the same error schema. Only the response for creating a thread or reply includes an example, so the generator keeps the responses separate."
+  },
+  "public single-value[\"BrainTransferEffect\"]": {
+    "rules": ["shared-components"],
+    "reason": "`BrainTransferEffect` is published as its own component for the brain transfer preview's effect values, and was so before this rule was added."
+  },
+  "public single-value[\"EmailDomain\"]": {
+    "rules": ["shared-components"],
+    "reason": "`EmailDomain` is published as its own component so its `hostname` format, length limits and examples are documented once and named in the workspace company-domain operations; a snapshot test pins it. Listed when this rule was added."
+  },
+  "public single-value[\"InvitationEmailDelivery\"]": {
+    "rules": ["shared-components"],
+    "reason": "`InvitationEmailDelivery` is published as its own component for the invitation answers' email delivery values, and was so before this rule was added."
+  },
+  "public single-value[\"MembershipState\"]": {
+    "rules": ["shared-components"],
+    "reason": "`MembershipState` is published as its own component for the workspace membership answers' `applied` and pending values, and was so before this rule was added."
+  },
+  "public single-value[\"SessionAppTrust\"]": {
+    "rules": ["shared-components"],
+    "reason": "`SessionAppTrust` is published as its own component for the session list's `first_party` and `verified` values, and was so before this rule was added."
+  },
+  "public union[\"CommentThreadTarget\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`CommentThreadTarget` is an open union: besides one branch per listed kind it has `UnknownCommentThreadTarget`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"FileReference\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`FileReference` is an open union: besides one branch per listed kind it has `UnknownFileReference`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"ListedInvitation\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`ListedInvitation` is an open union: besides one branch per listed kind it has `UnknownListedInvitation`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"NotificationSubject\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`NotificationSubject` is an open union: besides one branch per listed kind it has `UnknownNotificationSubject`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"SearchItem\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`SearchItem` is an open union: besides one branch per listed kind it has `UnknownSearchItem`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"TrashEntry\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`TrashEntry` is an open union: besides one branch per listed kind it has `UnknownTrashEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public value[\"client-outdated\"][\"ClientOutdatedRefusal\"][\"properties/reason\"]": {
+    "rules": ["enum-value-snake-case"],
+    "reason": "`client-outdated` is the `reason` the Cloud version floor has always sent, and released apps match that exact value to show Update required, so renaming it would stop them recognising the refusal. It is also the refusal's registered error name, the suffix of its `urn:openknowledge:error:client-outdated` problem type."
+  },
+  "public workspaces_companyDomains_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `WorkspaceCompanyDomain`, the record `workspaces_companyDomains_list` lists, which is named by its `domain`, with no `id`. Listed when this operation was added."
+  },
+  "public workspaces_invitations_list": {
+    "rules": ["list-has-get"],
+    "reason": "Lists a workspace's invitations as a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitation`, which the single-get rule reports rather than evaluates. Listed when this rule was added."
+  },
+  "public workspaces_members_get": {
+    "rules": ["get-has-id"],
+    "reason": "Answers `WorkspaceMember`, the row `workspaces_members_list` lists, which names the member by `userId`, with no `id`. Listed when this rule was added."
+  }
+}

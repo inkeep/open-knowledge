@@ -59,7 +59,15 @@ function probe(executable, root) {
   });
 }
 
-function main(rootArg) {
+async function linuxExecutableName() {
+  const { DESKTOP_VARIANTS, parseDesktopVariantName } = await import(
+    '../src/shared/desktop-variant.ts'
+  );
+  return DESKTOP_VARIANTS[parseDesktopVariantName(process.env.OK_DESKTOP_VARIANT)]
+    .linuxExecutableName;
+}
+
+async function main(rootArg) {
   const root = resolve(rootArg);
   let executable;
   let resources;
@@ -70,14 +78,21 @@ function main(rootArg) {
     if (app.problems.length) throw new Error(app.problems.join('; '));
     executable = app.helper;
     resources = join(apps[0], 'Contents', 'Resources');
-  } else {
-    const dir = join(root, process.platform === 'win32' ? 'win-unpacked' : 'linux-unpacked');
+  } else if (process.platform === 'win32') {
+    const dir = join(root, 'win-unpacked');
     resources = join(dir, 'resources');
-    const candidates = readdirSync(dir).filter((name) =>
-      process.platform === 'win32' ? name.endsWith('.exe') : name === 'openknowledge',
-    );
+    const candidates = readdirSync(dir).filter((name) => name.endsWith('.exe'));
     if (candidates.length !== 1) throw new Error('Expected one packaged executable');
     executable = join(dir, candidates[0]);
+  } else {
+    const dir = join(root, 'linux-unpacked');
+    resources = join(dir, 'resources');
+    const entries = readdirSync(dir);
+    const name = await linuxExecutableName();
+    if (!entries.includes(name)) {
+      throw new Error(`Expected the packaged executable ${name}, which OK_DESKTOP_VARIANT names`);
+    }
+    executable = join(dir, name);
   }
   resources = realpathSync(resources);
   for (const tree of [
@@ -106,7 +121,7 @@ function main(rootArg) {
     rmSync(fixture, { recursive: true, force: true });
   }
   console.log(
-    'Packaged keyring loads from both artifact trees; missing-binding control failed at load',
+    `Packaged keyring loads from both artifact trees through ${executable}; missing-binding control failed at load`,
   );
 }
 
@@ -117,7 +132,7 @@ if (import.meta.main) {
     process.exitCode = 2;
   } else {
     try {
-      main(root);
+      await main(root);
     } catch (error) {
       console.error(`::error::${label}: ${error instanceof Error ? error.message : String(error)}`);
       process.exitCode = 1;

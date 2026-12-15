@@ -10,6 +10,7 @@ import {
   focusEditorPane,
   hydrateEditorWorkspace,
   moveTabToPane,
+  NO_RECORDED_TAB_IDS,
   normalizeEditorWorkspace,
   parsePersistedEditorWorkspace,
   persistEditorWorkspace,
@@ -23,6 +24,7 @@ import {
   tabBucketIndexForVisibleInsertion,
   transitionEditorWorkspace,
 } from './editor-panes';
+import { folderTabId } from './editor-tabs';
 
 function docTarget(docName: string) {
   return { kind: 'doc' as const, target: docName, docName };
@@ -504,7 +506,7 @@ describe('editor pane workspace', () => {
     ).toEqual(createEmptyEditorWorkspace(() => 'pane-a'));
   });
 
-  test('projects only panes with visible tabs without deleting the saved workspace', () => {
+  test('brains only panes with visible tabs without deleting the saved workspace', () => {
     const workspace: EditorWorkspaceState = {
       panes: [
         pane('pane-files', ['file-a'], 'file-a', 25),
@@ -603,6 +605,28 @@ describe('editor pane workspace', () => {
     expect(duplicates.panes).toEqual([
       { ...pane('pane-a', ['renamed'], 'renamed', 100), activeTarget: null },
     ]);
+  });
+
+  test('opens the content root over a restored document and retains it through persistence', () => {
+    const root = folderTabId('');
+    const transition = transitionEditorWorkspace(
+      { panes: [pane('pane-a', ['elsewhere'], 'elsewhere')], focusedPaneId: 'pane-a' },
+      {
+        type: 'open-target',
+        paneId: 'pane-a',
+        tabId: root,
+        target: { kind: 'folder', target: '', folderPath: '' },
+        disposition: 'permanent',
+        consumeActiveNewTab: true,
+      },
+    );
+    expect(transition.workspace.panes[0]).toMatchObject({
+      openTabs: ['elsewhere', root],
+      activeTabId: root,
+      activeTarget: { kind: 'folder', target: '', folderPath: '' },
+    });
+    const persisted = persistEditorWorkspace(transition.workspace, NO_RECORDED_TAB_IDS);
+    expect(hydrateEditorWorkspace(persisted).panes[0].activeTabId).toBe(root);
   });
 
   test('replaces only the pane preview and reports displacement without closing history', () => {
@@ -800,7 +824,9 @@ describe('editor pane workspace', () => {
         activeTarget: folderTarget,
       },
     ]);
-    expect(parsePersistedEditorWorkspace(persistEditorWorkspace(workspace))).toEqual({
+    expect(
+      parsePersistedEditorWorkspace(persistEditorWorkspace(workspace, NO_RECORDED_TAB_IDS)),
+    ).toEqual({
       panes: workspace.panes.map(({ id, openTabs, pinnedTabIds, activeTabId, size }) => ({
         id,
         openTabs,
@@ -936,7 +962,7 @@ describe('editor pane workspace', () => {
     expect(workspace.panes[0]?.newTabIds).toEqual([]);
   });
 
-  test('routes organization commands through normalized workspace invariants', () => {
+  test('routes workspace commands through normalized workspace invariants', () => {
     let workspace: EditorWorkspaceState = {
       panes: [
         { ...pane('pane-a', ['a', 'b'], 'a', 50), previewTabId: 'b' },
@@ -1038,17 +1064,56 @@ describe('editor pane workspace', () => {
     expect(restored.focusedPaneId).toBe('pane-24');
     expect(restored.panes.reduce((sum, item) => sum + item.size, 0)).toBeCloseTo(100);
     expect(
-      persistEditorWorkspace({
-        ...restored,
-        panes: restored.panes.map((item) => ({
-          ...item,
-          previewTabId: null,
-          newTabIds: [],
-          activeNewTabId: null,
-          activeTarget: null,
-        })),
-      }),
+      persistEditorWorkspace(
+        {
+          ...restored,
+          panes: restored.panes.map((item) => ({
+            ...item,
+            previewTabId: null,
+            newTabIds: [],
+            activeNewTabId: null,
+            activeTarget: null,
+          })),
+        },
+        NO_RECORDED_TAB_IDS,
+      ),
     ).toEqual(restored);
+  });
+
+  test('a tab open in Skills Studio is saved with its pane and read back, and nothing is saved for a pane without one', () => {
+    const skill = '.agents/skills/demo/SKILL';
+    const workspace: EditorWorkspaceState = {
+      panes: [
+        pane('pane-a', [skill, 'notes/plan'], skill, 50),
+        pane('pane-b', ['notes/b'], 'notes/b', 50),
+      ],
+      focusedPaneId: 'pane-a',
+    };
+    const persisted = persistEditorWorkspace(workspace, {
+      text: new Set(),
+      studio: new Set([skill, 'closed/SKILL']),
+    });
+
+    expect(persisted.panes.map((saved) => saved.studioTabIds)).toEqual([[skill], undefined]);
+    expect(parsePersistedEditorWorkspace(JSON.parse(JSON.stringify(persisted)))).toEqual(persisted);
+  });
+
+  test('a saved Skills Studio mark for a tab the pane does not hold is dropped when read', () => {
+    const restored = parsePersistedEditorWorkspace({
+      panes: [
+        {
+          id: 'pane-a',
+          openTabs: ['notes/plan'],
+          pinnedTabIds: [],
+          studioTabIds: ['.agents/skills/demo/SKILL', 'notes/plan'],
+          activeTabId: 'notes/plan',
+          size: 100,
+        },
+      ],
+      focusedPaneId: 'pane-a',
+    });
+
+    expect(restored.panes[0]?.studioTabIds).toEqual(['notes/plan']);
   });
 
   test('does not focus an unknown pane', () => {

@@ -7,15 +7,6 @@ export type WaterfallPhase =
   | 'loadUrlResolved'
   | 'windowShown';
 
-export interface ServerBootTimings {
-  startedAt: string;
-  httpListenMs?: number;
-  seedWalkMs?: number;
-  indexesMs?: number;
-  readyMs?: number;
-  fileCount?: number;
-}
-
 export interface RendererMarks {
   pageListReadyMs: number;
   firstContentMs: number;
@@ -28,20 +19,10 @@ export interface WaterfallLogger {
 export interface WaterfallPayload {
   appReadyToBootstrapMs?: number;
   bootstrapToSpawnMs?: number;
-  spawnToLockReadyMs?: number;
-  lockReadyToWindowMs?: number;
-  windowToLoadUrlMs?: number;
-  loadUrlToShownMs?: number;
-  serverHttpListenMs?: number;
-  serverSeedWalkMs?: number;
-  serverIndexesMs?: number;
-  serverReadyMs?: number;
-  serverFileCount?: number;
   rendererPageListMs?: number;
   rendererFirstContentMs?: number;
   totalLaunchToShownMs?: number;
   totalLaunchToFirstContentMs?: number;
-  spawnToServerStartMs?: number;
   otelEnabled: boolean;
 }
 
@@ -64,15 +45,10 @@ function delta(a: number | undefined, b: number | undefined): number | undefined
 const PHASE_SPANS: ReadonlyArray<{ name: string; from: WaterfallPhase; to: WaterfallPhase }> = [
   { name: 'ok.startup.bootstrap', from: 'appReady', to: 'bootstrapDone' },
   { name: 'ok.startup.spawn', from: 'bootstrapDone', to: 'serverSpawned' },
-  { name: 'ok.startup.lock-wait', from: 'serverSpawned', to: 'serverLockReady' },
-  { name: 'ok.startup.window-create', from: 'serverLockReady', to: 'windowCreated' },
-  { name: 'ok.startup.load-url', from: 'windowCreated', to: 'loadUrlResolved' },
-  { name: 'ok.startup.show', from: 'loadUrlResolved', to: 'windowShown' },
 ];
 
 export class StartupWaterfall {
   private readonly marks = new Map<WaterfallPhase, number>();
-  private serverBoot: ServerBootTimings | undefined;
   private rendererMarks: RendererMarks | undefined;
   private emitted = false;
   otelEnabled: boolean;
@@ -110,16 +86,8 @@ export class StartupWaterfall {
     } catch {}
   }
 
-  ingestServerBoot(boot: ServerBootTimings | undefined): void {
-    if (boot) this.serverBoot = boot;
-  }
-
   ingestRendererMarks(marks: RendererMarks): void {
     this.rendererMarks = marks;
-  }
-
-  private hasBestEffortInputs(): boolean {
-    return this.serverBoot !== undefined && this.rendererMarks !== undefined;
   }
 
   get canEmit(): boolean {
@@ -127,40 +95,21 @@ export class StartupWaterfall {
   }
 
   get readyToEmit(): boolean {
-    return this.canEmit && this.hasBestEffortInputs();
+    return this.canEmit && this.rendererMarks !== undefined;
   }
 
   buildPayload(): WaterfallPayload {
     const appReady = this.marks.get('appReady');
     const bootstrapDone = this.marks.get('bootstrapDone');
     const serverSpawned = this.marks.get('serverSpawned');
-    const serverLockReady = this.marks.get('serverLockReady');
-    const windowCreated = this.marks.get('windowCreated');
-    const loadUrlResolved = this.marks.get('loadUrlResolved');
     const windowShown = this.marks.get('windowShown');
 
     const payload: WaterfallPayload = {
       appReadyToBootstrapMs: delta(appReady, bootstrapDone),
       bootstrapToSpawnMs: delta(bootstrapDone, serverSpawned),
-      spawnToLockReadyMs: delta(serverSpawned, serverLockReady),
-      lockReadyToWindowMs: delta(serverLockReady, windowCreated),
-      windowToLoadUrlMs: delta(windowCreated, loadUrlResolved),
-      loadUrlToShownMs: delta(loadUrlResolved, windowShown),
       totalLaunchToShownMs: delta(appReady, windowShown),
       otelEnabled: this.otelEnabled,
     };
-
-    if (this.serverBoot) {
-      payload.serverHttpListenMs = this.serverBoot.httpListenMs;
-      payload.serverSeedWalkMs = this.serverBoot.seedWalkMs;
-      payload.serverIndexesMs = this.serverBoot.indexesMs;
-      payload.serverReadyMs = this.serverBoot.readyMs;
-      payload.serverFileCount = this.serverBoot.fileCount;
-      const serverStartedAtMs = Date.parse(this.serverBoot.startedAt);
-      if (!Number.isNaN(serverStartedAtMs) && serverSpawned !== undefined) {
-        payload.spawnToServerStartMs = round(serverStartedAtMs - serverSpawned);
-      }
-    }
 
     if (this.rendererMarks && appReady !== undefined) {
       payload.rendererPageListMs = round(this.rendererMarks.pageListReadyMs - appReady);

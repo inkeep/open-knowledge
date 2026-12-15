@@ -11,8 +11,10 @@ import {
 import { describe, expect, test } from 'vitest';
 import { isTestOnlySourceFile } from '../../../../test-support/test-only-source-file.mjs';
 
+import { SOURCE_SCAN_ROOT } from './ipc-log-coverage.reads';
+
 const REPO_ROOT = resolve(import.meta.dirname, '../../../..');
-const MAIN_ROOT = join(REPO_ROOT, 'packages/desktop/src/main');
+const MAIN_ROOT = join(REPO_ROOT, SOURCE_SCAN_ROOT);
 
 export const IPC_LOG_ADJACENCY_MAX_STATEMENTS = 5;
 

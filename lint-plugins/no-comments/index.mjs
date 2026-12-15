@@ -1,11 +1,9 @@
-import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { classifyComment, commentBodyLines, directivesFor, isMarkerHead } from './allowlist.mjs';
 import { grammarFor } from './extractors.mjs';
 import { isFresh, sourceDigest } from './freshness.mjs';
 import {
-  entriesFromManifest,
   PrecedentManifestError,
   PrecedentRegistry,
   precedentEntriesFrom,
@@ -25,22 +23,6 @@ export * from './scope.mjs';
 export * from './tag-scope.mjs';
 
 const precedentCache = new Map();
-const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
-const PRECEDENT_MANIFEST_PATH = join(MODULE_DIR, 'precedent-numbers.generated.json');
-
-function canonicalPath(path) {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return resolve(path);
-  }
-}
-
-const MANIFEST_SUBJECT_ROOT = canonicalPath(join(MODULE_DIR, '..', '..'));
-
-function manifestDescribesRoot(repoRoot) {
-  return canonicalPath(repoRoot) === MANIFEST_SUBJECT_ROOT;
-}
 
 function readPrecedentsIfPresent(absPath) {
   try {
@@ -58,36 +40,15 @@ export function isUnvalidatedPrecedentRegistry(registry) {
   return registry instanceof UnvalidatedPrecedentRegistry;
 }
 
-export function readPrecedentManifest() {
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(PRECEDENT_MANIFEST_PATH, 'utf8'));
-  } catch (error) {
-    throw new PrecedentManifestError(
-      `could not be read or parsed as JSON (${error?.code ?? error?.message ?? 'read-failed'}).`,
-      { source: PRECEDENT_MANIFEST_PATH },
-    );
-  }
-  return entriesFromManifest(manifest, PRECEDENT_MANIFEST_PATH);
-}
-
 function unvalidatedRegistryFor(repoRoot, notify) {
   notify(
-    `no-comments: ${repoRoot} carries no PRECEDENTS.md and is not the tree the shipped ` +
-      'precedent manifest describes, so `precedent #N` citations there are admitted unvalidated. ' +
-      "Open Knowledge's numbering has no authority over another repository.",
+    `no-comments: ${repoRoot} carries no PRECEDENTS.md, so \`precedent #<name>\` citations there ` +
+      "are admitted unvalidated. OpenKnowledge's precedent list has no authority over another repository.",
   );
   return new UnvalidatedPrecedentRegistry();
 }
 
-function precedentSourcePath(repoRoot) {
-  return manifestDescribesRoot(repoRoot)
-    ? PRECEDENT_MANIFEST_PATH
-    : join(repoRoot, 'PRECEDENTS.md');
-}
-
 function readPrecedentRegistry(repoRoot, notify) {
-  if (manifestDescribesRoot(repoRoot)) return new PrecedentRegistry(readPrecedentManifest());
   const precedentsPath = join(repoRoot, 'PRECEDENTS.md');
   const markdown = readPrecedentsIfPresent(precedentsPath);
   if (markdown === null) return unvalidatedRegistryFor(repoRoot, notify);
@@ -95,7 +56,7 @@ function readPrecedentRegistry(repoRoot, notify) {
 }
 
 export function loadPrecedentRegistry(repoRoot, { notify = (line) => console.warn(line) } = {}) {
-  const digest = sourceDigest(precedentSourcePath(repoRoot));
+  const digest = sourceDigest(join(repoRoot, 'PRECEDENTS.md'));
   const cached = precedentCache.get(repoRoot);
   if (isFresh(cached, digest)) return cached.registry;
   const registry = readPrecedentRegistry(repoRoot, notify);

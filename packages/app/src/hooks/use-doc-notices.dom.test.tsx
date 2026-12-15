@@ -1,7 +1,6 @@
-import type { DocNoticeWire } from '@inkeep/open-knowledge-core/schemas/api';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { DocNoticeWire } from '@inkeep/openknowledge-core/schemas/api';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { emitBranchChanged, emitDocumentsChanged } from '@/lib/documents-events';
 import { DocNoticesProvider, useDocNotices } from './use-doc-notices';
 
 function notice(id: string, docName: string): DocNoticeWire {
@@ -9,32 +8,31 @@ function notice(id: string, docName: string): DocNoticeWire {
     id,
     docName,
     file: `${docName}.md`,
-    kind: 'both-kept',
+    kind: 'both_kept',
     kept: { duplicated: 1, restoredDeletedHere: 0, restoredDeletedOutside: 0 },
-    firstAt: '2026-10-20T12:00:00.000Z',
+    createdAt: '2026-10-20T12:00:00.000Z',
     lastAt: '2026-10-20T12:00:00.000Z',
     events: 1,
-    entries: [],
   };
 }
 
 let serverNotices: DocNoticeWire[] = [];
 let dismissStatus = 200;
-let listCalls = 0;
+let dismissCalls = 0;
 let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
   serverNotices = [];
   dismissStatus = 200;
-  listCalls = 0;
+  dismissCalls = 0;
   globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
-    const url = typeof input === 'string' ? input : input.toString();
-    if (url === '/api/doc-notices/dismiss') {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    if (path === '/v1/local/doc-notices/dismiss') {
+      dismissCalls++;
       return Promise.resolve(Response.json({ dismissed: true }, { status: dismissStatus }));
     }
-    listCalls++;
-    return Promise.resolve(Response.json({ notices: serverNotices }));
+    return Promise.resolve(Response.json({ items: serverNotices, nextCursor: null }));
   }) as never;
 });
 
@@ -48,12 +46,11 @@ function held(id: string, docName: string): DocNoticeWire {
     id,
     docName,
     file: `${docName}.md`,
-    kind: 'save-held',
-    cause: 'keeps-changing',
-    firstAt: '2026-10-20T12:00:00.000Z',
+    kind: 'save_held',
+    cause: 'keeps_changing',
+    createdAt: '2026-10-20T12:00:00.000Z',
     lastAt: '2026-10-20T12:00:00.000Z',
     events: 1,
-    entries: [],
   };
 }
 
@@ -90,22 +87,6 @@ describe('DocNoticesProvider', () => {
     expect(screen.getByTestId('notice-plan').textContent).toBe('n-plan');
   });
 
-  test('reads them again on a sync-status signal and on a branch change, not on other signals', async () => {
-    renderProbes();
-    await waitFor(() => expect(listCalls).toBe(1));
-
-    serverNotices = [notice('n-notes', 'notes')];
-    act(() => emitDocumentsChanged(['files']));
-    expect(listCalls).toBe(1);
-
-    act(() => emitDocumentsChanged(['sync-status']));
-    await waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('n-notes'));
-
-    serverNotices = [];
-    act(() => emitBranchChanged('feature'));
-    await waitFor(() => expect(screen.getByTestId('notice-notes').textContent).toBe('none'));
-  });
-
   test('a document with a held save and a kept version gets both, the held one first', async () => {
     serverNotices = [notice('n-kept', 'notes'), held('n-held', 'notes')];
     renderProbes();
@@ -117,6 +98,7 @@ describe('DocNoticesProvider', () => {
     fireEvent.click(screen.getByText('dismiss n-held'));
 
     expect(screen.getByTestId('notice-notes').textContent).toBe('n-kept');
+    await waitFor(() => expect(dismissCalls).toBe(1));
   });
 
   test('a dismissal hides only that document’s notice, and one the server refuses comes back', async () => {

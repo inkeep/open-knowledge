@@ -3,10 +3,10 @@ import { describe, expect, test } from 'vitest';
 import { expectedFuseState, targetFuses } from '../../scripts/target-fuses.mjs';
 
 describe('packaged fuse targets', () => {
-  test('keep file protocol privileges on, so the packaged renderer reaches the local API without an opaque Origin', () => {
-    expect(targetFuses[FuseV1Options.GrantFileProtocolExtraPrivileges]).toBe(true);
+  test('give pages loaded from file: no extra privileges, since every window loads from the app’s own address', () => {
+    expect(targetFuses[FuseV1Options.GrantFileProtocolExtraPrivileges]).toBe(false);
     expect(expectedFuseState(targetFuses[FuseV1Options.GrantFileProtocolExtraPrivileges])).toBe(
-      FuseState.ENABLE,
+      FuseState.DISABLE,
     );
   });
 });

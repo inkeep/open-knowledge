@@ -9,6 +9,7 @@ import { type ModuleServing, workerServingFromEnv } from './prebuilt-serving.ts'
 
 type ModuleLocator = {
   readonly moduleUrl: (source: string) => string;
+  readonly carrierUrl: (source: string) => string;
   readonly entryScriptUrl: () => string;
   readonly requestPaths: (sources: readonly string[]) => ReadonlySet<string>;
 };
@@ -75,6 +76,7 @@ function devModuleLocator(appRoot: string): ModuleLocator {
   };
   return {
     moduleUrl,
+    carrierUrl: moduleUrl,
     entryScriptUrl() {
       const sources = [
         ...readFileSync(join(appRoot, SHELL_HTML), 'utf8').matchAll(MODULE_SCRIPT),
@@ -115,17 +117,22 @@ function prebuiltModuleLocator(outputDir: string): ModuleLocator {
     }
     return `/${file}`;
   };
+  const carrierOf = (source: string) => {
+    const chunk = carriers.get(source);
+    if (chunk === undefined) {
+      throw new Error(`${source} is in no chunk of the prebuilt DEV app (${distDir})`);
+    }
+    return chunk;
+  };
   return {
     moduleUrl: chunkOf,
+    carrierUrl: (source) => `/${carrierOf(source)}`,
     entryScriptUrl: () => chunkOf(SHELL_HTML),
     requestPaths(sources) {
       const requested = new Set(sources);
       const paths = new Set<string>();
       for (const source of sources) {
-        const chunk = carriers.get(source);
-        if (chunk === undefined) {
-          throw new Error(`${source} is in no chunk of the prebuilt DEV app (${distDir})`);
-        }
+        const chunk = carrierOf(source);
         const owner = ownerOf.get(chunk);
         if (owner === undefined) {
           throw new Error(
@@ -180,6 +187,11 @@ export function servedModuleUrl(source: string): string {
 
 export function servedModuleRoute(...sources: readonly string[]): (url: URL) => boolean {
   return servedModules().moduleRoute(...sources);
+}
+
+export function servedModuleCarrierRoute(source: string): (url: URL) => boolean {
+  const path = pathnameOf(servedModules().carrierUrl(source));
+  return (url) => url.pathname === path;
 }
 
 export function servedEntryScriptRoute(): (url: URL) => boolean {

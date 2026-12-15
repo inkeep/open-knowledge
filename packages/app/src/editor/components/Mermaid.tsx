@@ -1,7 +1,7 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { PanzoomObject } from '@panzoom/panzoom';
-import type { MermaidWysiwygEditor } from '@visimer/core';
-import type { MermaidCanvasView } from '@visimer/dom';
+import type { MermaidWysiwygEditor, TextEdit } from '@visimer/core';
+import type { MermaidCanvasView, MermaidLike } from '@visimer/dom';
 import {
   AlertTriangle,
   ArrowDown,
@@ -14,18 +14,25 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/base-button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/base-dialog';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { createActivityParks, useActivityPark } from '@/lib/activity-park.tsx';
+import { chunkLoadCopy } from '@/lib/chunk-load-copy.ts';
+import { isChunkLoadError, isChunkLoadMessage } from '@/lib/chunk-load-error.ts';
+import { loadMermaid, MermaidResourceLoadError } from '@/lib/mermaid-renderer';
 import { createRetryingLoader } from '@/lib/retrying-loader.ts';
 import { cn } from '@/lib/utils.ts';
+import { useEditorTakesEdits } from '../document-access';
+import { scheduleInlineMermaid } from './inline-mermaid-admission';
+import { registerFirstLayout } from './inline-mermaid-layout';
 import { useJsxComponentHost } from './jsx-host-context.tsx';
 import { useAppColorMode } from './use-app-color-mode.ts';
 
 export interface MermaidSourceBinding {
   canEdit: boolean;
-  commitChart: (next: string) => void;
+  commitChart: (next: string, edits: readonly TextEdit[]) => string;
+  onHistoryShortcut?: (direction: 'undo' | 'redo') => void;
 }
 
 interface MermaidProps {
@@ -33,27 +40,24 @@ interface MermaidProps {
   className?: string;
   editBinding?: MermaidSourceBinding;
   onExpand?: () => void;
+  fullScreen?: boolean;
 }
 
-interface RenderState {
-  status: 'rendering' | 'ready' | 'error';
-  error: string;
-}
+type RenderState =
+  | { status: 'rendering' | 'ready' }
+  | { status: 'error'; error: string }
+  | { status: 'stale-chunk' };
 
 const MERMAID_ZOOM_MIN = 0.5;
 const MERMAID_ZOOM_MAX = 4;
 const MERMAID_ZOOM_STEP = 0.25;
+const DEFAULT_PANZOOM_VIEWPORT = { startX: 0, startY: 0, startScale: 1 };
 
 export function compensatedMaxScale(paintedWidth: number, viewBoxWidth: number): number {
   if (viewBoxWidth <= 0 || paintedWidth <= 0) return MERMAID_ZOOM_MAX;
   const displayScale = paintedWidth / viewBoxWidth;
   return Math.max(MERMAID_ZOOM_MAX, MERMAID_ZOOM_MAX / displayScale);
 }
-
-const LIGHTBOX_VIEW_BINDING: MermaidSourceBinding = {
-  canEdit: false,
-  commitChart: () => {},
-};
 
 const MERMAID_PAN_STEP = 48;
 const MERMAID_PAN_ANIMATE_MS = 200;
@@ -64,8 +68,6 @@ const buttonProps: ComponentProps<typeof Button> = {
   variant: 'secondary',
   className: 'border-border',
 };
-
-const loadMermaid = createRetryingLoader(() => import('mermaid').then((mod) => mod.default));
 
 const loadWysiwyg = createRetryingLoader(() =>
   Promise.all([import('@visimer/core'), import('@visimer/dom')]),
@@ -110,7 +112,7 @@ const MERMAID_DARK_THEME_VARIABLES = {
   activationBorderColor: '#3a3a40',
 } as const;
 
-function mermaidConfigFor(colorMode: 'light' | 'dark'): Record<string, unknown> {
+export function mermaidConfigFor(colorMode: 'light' | 'dark'): Record<string, unknown> {
   return {
     startOnLoad: false,
     securityLevel: 'strict',
@@ -136,9 +138,48 @@ const CANVAS_CONTAINED_EVENTS = [
   'keypress',
 ] as const;
 
+interface MermaidRenderInputs {
+  id: string;
+  chart: string;
+  theme: unknown;
+}
+
+function trackMermaidRenderInputs(mermaid: MermaidLike, container: HTMLElement) {
+  let theme: unknown;
+  let candidate: MermaidRenderInputs | undefined;
+  let installed: MermaidRenderInputs | undefined;
+
+  function resolveInstalledRender(id: string): MermaidRenderInputs | undefined {
+    if (candidate?.id === id) {
+      installed = candidate;
+      candidate = undefined;
+    }
+    return installed?.id === id ? installed : undefined;
+  }
+
+  const renderer: MermaidLike = {
+    initialize(config) {
+      theme = config.theme;
+      mermaid.initialize(config);
+    },
+    parse: (code, options) => mermaid.parse(code, options),
+    render(id, chart) {
+      if (id.startsWith('mw-render-')) {
+        const svg = container.querySelector('svg');
+        if (svg) resolveInstalledRender(svg.id);
+        candidate = { id, chart, theme };
+      }
+      return mermaid.render(id, chart);
+    },
+  };
+  return { renderer, resolveInstalledRender };
+}
+
 interface MermaidPanzoom {
   instance: PanzoomObject;
+  controls: PanzoomObject;
   target: SVGElement;
+  rendered: MermaidRenderInputs | undefined;
   maxScaleObserver: ResizeObserver | null;
 }
 
@@ -146,6 +187,7 @@ interface MermaidCanvas {
   editor: MermaidWysiwygEditor;
   view: MermaidCanvasView;
   colorMode: 'light' | 'dark';
+  resolveInstalledRender: (id: string) => MermaidRenderInputs | undefined;
   panzoom: MermaidPanzoom | null;
 }
 
@@ -166,16 +208,23 @@ const canvasParks = createActivityParks<HTMLElement, MermaidCanvas>({
   dispose: destroyMermaidCanvas,
 });
 
-const READY_STATE: RenderState = { status: 'ready', error: '' };
+const READY_STATE: RenderState = { status: 'ready' };
 
-export function MermaidView({ chart = '', className, editBinding, onExpand }: MermaidProps) {
+export function MermaidView({
+  chart = '',
+  className,
+  editBinding,
+  onExpand,
+  fullScreen = false,
+}: MermaidProps) {
   const { t } = useLingui();
-  const [state, setState] = useState<RenderState>({ status: 'rendering', error: '' });
+  const [state, setState] = useState<RenderState>({ status: 'rendering' });
   const [loadAttempt, setLoadAttempt] = useState(0);
   const colorMode = useAppColorMode();
   const host = useJsxComponentHost();
   const canvasPark = useActivityPark(canvasParks);
-  const canEdit = editBinding ? editBinding.canEdit : (host?.editor.isEditable ?? false);
+  const hostTakesEdits = useEditorTakesEdits(host?.editor);
+  const canEdit = editBinding ? editBinding.canEdit : hostTakesEdits;
   const canvasRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef(host);
   useLayoutEffect(() => {
@@ -200,32 +249,35 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
   const activeCanvasRef = useRef<MermaidCanvas | null>(null);
   const panzoomRef = useRef<PanzoomObject | null>(null);
   const [panzoomFailed, setPanzoomFailed] = useState(false);
+  const coldLayout = useRef<ReturnType<typeof registerFirstLayout> | null>(null);
   const loadFailedRef = useRef(false);
 
   const hasChart = Boolean(chart.trim());
+  const inline = host !== null && !fullScreen && !editBinding;
+  const shellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void loadAttempt;
     const container = canvasRef.current;
     if (!hasChart || !container) return;
     let disposed = false;
+    let finishAdmission: (() => void) | undefined;
     let canvas: MermaidCanvas | null = null;
     let hasRendered = false;
-    const keepWhenHidden = editBindingRef.current !== LIGHTBOX_VIEW_BINDING;
+    const keepWhenHidden = !fullScreen;
     const offs: Array<() => void> = [];
 
-    function commitChartSource(newChart: string): void {
+    function commitChartSource(newChart: string, edits: readonly TextEdit[]): string | undefined {
       const binding = editBindingRef.current;
       if (binding) {
-        binding.commitChart(newChart);
-        return;
+        return binding.commitChart(newChart, edits);
       }
       const h = hostRef.current;
-      if (!h) return;
+      if (!h) return undefined;
       const pos = h.getPos();
-      if (typeof pos !== 'number') return;
+      if (typeof pos !== 'number') return undefined;
       const node = h.editor.state.doc.nodeAt(pos);
-      if (node?.type.name !== 'jsxComponent') return;
+      if (node?.type.name !== 'jsxComponent') return undefined;
       const currentProps = (node.attrs.props as Record<string, unknown>) ?? {};
       try {
         h.editor.view.dispatch(
@@ -243,6 +295,18 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
     const attachPanzoom = (target: MermaidCanvas): void => {
       const svgElement = container.querySelector<SVGElement>('svg');
       const previous = target.panzoom;
+      if (previous?.target === svgElement) return;
+      const rendered = svgElement ? target.resolveInstalledRender(svgElement.id) : undefined;
+      let startViewport = DEFAULT_PANZOOM_VIEWPORT;
+      if (
+        previous?.rendered &&
+        rendered &&
+        previous.rendered.chart === rendered.chart &&
+        previous.rendered.theme === rendered.theme
+      ) {
+        const { x, y } = previous.instance.getPan();
+        startViewport = { startX: x, startY: y, startScale: previous.instance.getScale() };
+      }
       target.panzoom = null;
       panzoomRef.current = null;
       destroyPanzoom(previous);
@@ -253,19 +317,55 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
         .then((Panzoom) => {
           if (disposed || canvas !== target) return;
           if (container.querySelector('svg') !== svgElement) return;
+          if (target.panzoom?.target === svgElement) return;
           destroyPanzoom(target.panzoom);
           const instance = Panzoom(svgElement, {
+            ...DEFAULT_PANZOOM_VIEWPORT,
+            startScale: startViewport.startScale,
             canvas: true,
             cursor: 'default',
-            maxScale: MERMAID_ZOOM_MAX,
+            maxScale: Math.max(MERMAID_ZOOM_MAX, startViewport.startScale),
             minScale: MERMAID_ZOOM_MIN,
             noBind: true,
+            relative: true,
             step: MERMAID_ZOOM_STEP,
             touchAction: 'auto',
           });
-          const panzoom: MermaidPanzoom = { instance, target: svgElement, maxScaleObserver: null };
+          if (startViewport.startX !== 0 || startViewport.startY !== 0) {
+            instance.pan(startViewport.startX, startViewport.startY, {
+              animate: false,
+              force: true,
+              relative: false,
+            });
+          }
+          let nominalMaxScale = MERMAID_ZOOM_MAX;
+          const refreshMaxScale = () => {
+            instance.setOptions({ maxScale: Math.max(nominalMaxScale, instance.getScale()) });
+          };
+          function withCurrentMaxScale<Args extends unknown[], Result>(
+            zoom: (...args: Args) => Result,
+          ) {
+            return (...args: Args): Result => {
+              refreshMaxScale();
+              return zoom.apply(instance, args);
+            };
+          }
+          const controls: PanzoomObject = {
+            ...instance,
+            zoomIn: withCurrentMaxScale(instance.zoomIn),
+            zoomOut: withCurrentMaxScale(instance.zoomOut),
+            zoomWithWheel: withCurrentMaxScale(instance.zoomWithWheel),
+            reset: withCurrentMaxScale(instance.reset),
+          };
+          const panzoom: MermaidPanzoom = {
+            instance,
+            controls,
+            target: svgElement,
+            rendered,
+            maxScaleObserver: null,
+          };
           target.panzoom = panzoom;
-          panzoomRef.current = instance;
+          panzoomRef.current = controls;
           setPanzoomFailed(false);
           try {
             if (viewBox && viewBox.width > 0) {
@@ -274,9 +374,8 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
                 if (target.panzoom !== panzoom) return;
                 if (width <= 0) return;
                 try {
-                  instance.setOptions({
-                    maxScale: compensatedMaxScale(width, vbW),
-                  });
+                  nominalMaxScale = compensatedMaxScale(width, vbW);
+                  refreshMaxScale();
                 } catch (err) {
                   console.warn('[Mermaid] maxScale compensation failed:', err);
                 }
@@ -304,26 +403,36 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
     function bind(target: MermaidCanvas): void {
       canvas = target;
       activeCanvasRef.current = target;
-      panzoomRef.current = target.panzoom?.instance ?? null;
+      panzoomRef.current = target.panzoom?.controls ?? null;
       offs.push(
-        target.editor.on('change', ({ code, origin }) => {
+        target.editor.on('change', ({ code, edits, origin }) => {
           if (origin === 'external') return;
-          commitChartSource(code);
+          const committedChart = commitChartSource(code, edits);
+          if (committedChart !== undefined && committedChart !== target.editor.code) {
+            target.editor.setCode(committedChart, 'external');
+          }
         }),
         target.view.on('render', ({ ok, error }) => {
           if (disposed) return;
+          coldLayout.current?.finish(container ?? undefined);
+          finishAdmission?.();
           if (ok) {
             hasRendered = true;
             setState(READY_STATE);
             attachPanzoom(target);
-          } else if (!hasRendered) {
+          } else if (hasRendered) {
+            return;
+          } else if (error && isChunkLoadMessage(error)) {
+            console.warn('[Mermaid] diagram type failed to load:', error);
+            setState({ status: 'stale-chunk' });
+          } else {
             setState({ status: 'error', error: error ?? '' });
           }
         }),
       );
     }
 
-    if (editBindingRef.current) {
+    if (editBindingRef.current || fullScreen) {
       const onWheel = (e: WheelEvent) => {
         const pz = panzoomRef.current;
         if (!pz) return;
@@ -349,33 +458,60 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
       if ((parked.panzoom?.target ?? null) !== container.querySelector('svg'))
         attachPanzoom(parked);
     } else {
-      setState({ status: 'rendering', error: '' });
-      void loadPanzoom().catch(() => undefined);
-      Promise.all([loadMermaid(), loadWysiwyg()])
-        .then(([mermaid, [core, dom]]) => {
-          if (disposed) return;
-          const editor = new core.MermaidWysiwygEditor({ code: chartRef.current });
-          const canvasColorMode = colorModeRef.current;
-          const view = new dom.MermaidCanvasView({
-            editor,
-            container,
-            mermaid,
-            mermaidConfig: mermaidConfigFor(canvasColorMode),
-            readOnly: !canEditRef.current,
-            accentColor: 'var(--ring)',
+      setState({ status: 'rendering' });
+      const layout = inline ? registerFirstLayout(container.ownerDocument) : null;
+      coldLayout.current = layout;
+      const start = () => {
+        void loadPanzoom().catch(() => undefined);
+        Promise.all([loadMermaid(container.ownerDocument), loadWysiwyg(), layout?.prepare()])
+          .then(([mermaid, [core, dom]]) => {
+            if (disposed) return;
+            const editor = new core.MermaidWysiwygEditor({ code: chartRef.current });
+            const canvasColorMode = colorModeRef.current;
+            const { renderer, resolveInstalledRender } = trackMermaidRenderInputs(
+              layout ? layout.renderer(mermaid) : mermaid,
+              container,
+            );
+            const view = new dom.MermaidCanvasView({
+              editor,
+              container,
+              mermaid: renderer,
+              mermaidConfig: mermaidConfigFor(canvasColorMode),
+              readOnly: !canEditRef.current,
+              accentColor: 'var(--ring)',
+            });
+            bind({
+              editor,
+              view,
+              colorMode: canvasColorMode,
+              resolveInstalledRender,
+              panzoom: null,
+            });
+          })
+          .catch((err) => {
+            if (disposed) return;
+            layout?.finish();
+            finishAdmission?.();
+            loadFailedRef.current = true;
+            if (err instanceof MermaidResourceLoadError || isChunkLoadError(err)) {
+              console.warn('[Mermaid] diagram renderer failed to load:', err);
+              setState({ status: 'stale-chunk' });
+              return;
+            }
+            const msg = err instanceof Error ? err.message : String(err);
+            setState({ status: 'error', error: msg });
           });
-          bind({ editor, view, colorMode: canvasColorMode, panzoom: null });
-        })
-        .catch((err) => {
-          if (disposed) return;
-          loadFailedRef.current = true;
-          const msg = err instanceof Error ? err.message : String(err);
-          setState({ status: 'error', error: msg });
-        });
+      };
+      const shell = shellRef.current;
+      if (inline && shell) finishAdmission = scheduleInlineMermaid(shell, start);
+      else start();
     }
 
     return () => {
       disposed = true;
+      coldLayout.current?.finish();
+      coldLayout.current = null;
+      finishAdmission?.();
       for (const off of offs) off();
       activeCanvasRef.current = null;
       panzoomRef.current = null;
@@ -386,7 +522,18 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
       }
       canvasPark.park(container, canvas);
     };
-  }, [hasChart, loadAttempt, canvasPark]);
+  }, [hasChart, loadAttempt, canvasPark, fullScreen, inline]);
+
+  useLayoutEffect(() => {
+    const canvas = activeCanvasRef.current;
+    if (!canvas || !coldLayout.current?.cold) return;
+    const changed = chart !== canvas.editor.code;
+    if (changed) canvas.editor.setCode(chart, 'external');
+    if (canvas.colorMode !== colorMode) {
+      canvas.colorMode = colorMode;
+      canvas.view.setMermaidConfig(mermaidConfigFor(colorMode));
+    } else if (changed) void canvas.view.render();
+  }, [chart, colorMode]);
 
   useEffect(() => {
     const canvas = activeCanvasRef.current;
@@ -412,12 +559,34 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
   useEffect(() => {
     const container = canvasRef.current;
     if (!container || !canEdit || !hasChart) return;
-    const stop = (e: Event) => e.stopPropagation();
+    const stop = (e: Event) => {
+      if (fullScreen && e instanceof KeyboardEvent && e.type === 'keydown' && e.key === 'Escape')
+        return;
+      e.stopPropagation();
+    };
     for (const type of CANVAS_CONTAINED_EVENTS) container.addEventListener(type, stop);
     return () => {
       for (const type of CANVAS_CONTAINED_EVENTS) container.removeEventListener(type, stop);
     };
-  }, [canEdit, hasChart]);
+  }, [canEdit, hasChart, fullScreen]);
+
+  const claimsHistoryShortcuts = editBinding?.onHistoryShortcut !== undefined;
+  useEffect(() => {
+    const canvasHost = canvasRef.current?.parentElement;
+    if (!canvasHost || !claimsHistoryShortcuts || !hasChart) return;
+    const claim = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      const target = e.target;
+      if (!(target instanceof HTMLElement) || !canvasRef.current?.contains(target)) return;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      editBindingRef.current?.onHistoryShortcut?.(e.shiftKey ? 'redo' : 'undo');
+    };
+    canvasHost.addEventListener('keydown', claim, true);
+    return () => canvasHost.removeEventListener('keydown', claim, true);
+  }, [claimsHistoryShortcuts, hasChart]);
 
   if (!hasChart) {
     return (
@@ -436,21 +605,29 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
   }
 
   const showCanvas = state.status === 'ready';
+  const failed = state.status === 'error' || state.status === 'stale-chunk';
 
   return (
     <div
+      ref={shellRef}
       className={cn(
         'mermaid',
+        inline && state.status === 'rendering' && 'grid min-h-64 place-items-center',
         showCanvas &&
           'mermaid-ready flex h-full min-h-64 w-full overflow-hidden rounded-md border border-border/60 bg-background',
-        state.status === 'error' && 'mermaid-error',
+        failed && 'mermaid-error',
         state.status === 'rendering' && 'mermaid-rendering',
         className,
       )}
       data-component-type="mermaid"
       title={state.status === 'error' ? state.error : undefined}
     >
-      {state.status === 'error' && (
+      {inline && state.status === 'rendering' && (
+        <span className="text-sm text-muted-foreground" contentEditable={false}>
+          <Trans>Loading preview</Trans>
+        </span>
+      )}
+      {failed && (
         <>
           <div
             role="alert"
@@ -458,12 +635,18 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
           >
             <AlertTriangle className="size-3.5 shrink-0 mt-0.5" aria-hidden />
             <div className="min-w-0">
-              <div className="font-medium">
-                <Trans>Mermaid diagram failed to render.</Trans>
-              </div>
-              <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] opacity-90">
-                {state.error}
-              </pre>
+              {state.status === 'error' ? (
+                <>
+                  <div className="font-medium">
+                    <Trans>Mermaid diagram failed to render.</Trans>
+                  </div>
+                  <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-[11px] opacity-90">
+                    {state.error}
+                  </pre>
+                </>
+              ) : (
+                <StaleChunkNotice />
+              )}
             </div>
           </div>
           <pre className="mermaid-error-source">{chart}</pre>
@@ -491,6 +674,19 @@ export function MermaidView({ chart = '', className, editBinding, onExpand }: Me
   );
 }
 
+function StaleChunkNotice() {
+  const copy = chunkLoadCopy();
+  return (
+    <>
+      <div className="font-medium">{copy.title}</div>
+      <p className="mt-1 text-muted-foreground">{copy.summary}</p>
+      <Button size="sm" variant="outline" className="mt-2" onClick={() => window.location.reload()}>
+        <Trans>Reload</Trans>
+      </Button>
+    </>
+  );
+}
+
 export function MermaidLightbox({
   chart,
   open,
@@ -501,18 +697,22 @@ export function MermaidLightbox({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useLingui();
+  const host = useJsxComponentHost();
+  const canEdit = useEditorTakesEdits(host?.editor);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
       <DialogContent
-        className="h-[calc(100dvh-5rem)] w-[calc(100dvw-5rem)] max-w-none gap-0 p-2 pt-10 duration-200 sm:max-w-none"
+        className="h-[calc(100dvh-5rem)] w-[calc(100dvw-5rem)] max-sm:h-[calc(100dvh-2rem)] max-sm:w-[calc(100dvw-1rem)] max-w-none gap-0 p-2 pt-10 duration-200 sm:max-w-none"
         style={{ '--tw-enter-scale': '0.92', '--tw-exit-scale': '0.92' } as React.CSSProperties}
       >
         <DialogTitle className="sr-only">{t`Mermaid diagram`}</DialogTitle>
-        <span className="absolute top-2 left-3 flex h-7 items-center text-xs text-muted-foreground">
-          {t`View only`}
-        </span>
+        {canEdit ? null : (
+          <span className="absolute top-2 left-3 flex h-7 items-center text-xs text-muted-foreground">
+            {t`View only`}
+          </span>
+        )}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <MermaidView chart={chart} editBinding={LIGHTBOX_VIEW_BINDING} className="min-h-0" />
+          <MermaidView chart={chart} fullScreen className="min-h-0" />
         </div>
       </DialogContent>
     </Dialog>
@@ -558,7 +758,10 @@ export function PanzoomControls({
 
   return (
     <div
-      className="absolute right-3 bottom-3 grid grid-cols-3 gap-1"
+      className={cn(
+        'absolute right-3 bottom-3 grid grid-cols-3 gap-1',
+        onExpand && 'max-sm:pointer-coarse:flex max-sm:pointer-coarse:*:not-first:hidden',
+      )}
       data-testid={testId}
       role="toolbar"
       aria-label={labels.toolbar}
@@ -603,7 +806,7 @@ export function PanzoomControls({
         {...panButtonProps}
         title={labels.reset}
         aria-label={labels.reset}
-        onClick={() => panzoomRef.current?.reset()}
+        onClick={() => panzoomRef.current?.reset({ ...DEFAULT_PANZOOM_VIEWPORT, relative: false })}
       >
         <RefreshCcw className="size-4" aria-hidden="true" />
       </Button>

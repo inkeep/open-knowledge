@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { normalizeBridge } from '@inkeep/open-knowledge-core';
+import { normalizeBridge } from '@inkeep/openknowledge-core';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';

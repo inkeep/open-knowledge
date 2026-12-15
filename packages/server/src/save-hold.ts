@@ -1,7 +1,7 @@
-import type { DocNoticeWire } from '@inkeep/open-knowledge-core';
-import type { FileObservation } from './disk-receipts.ts';
+import type { DocNoticeWire } from '@inkeep/openknowledge-core';
+import type { FileObservation } from './file-observation.ts';
 
-export type VisibleHoldCause = Extract<DocNoticeWire, { kind: 'save-held' }>['cause'];
+export type VisibleHoldCause = Extract<DocNoticeWire, { kind: 'save_held' }>['cause'];
 
 export type SaveHold =
   | {
@@ -21,22 +21,4 @@ export function heldFor(cause: Exclude<SaveHold['cause'], 'not-utf8'>): SaveHold
 
 export function heldNotUtf8(path: string, observation: FileObservation): SaveHold {
   return { kind: 'held', cause: 'not-utf8', path, observation };
-}
-
-export function visibleHoldCause(hold: SaveHold): VisibleHoldCause | null {
-  switch (hold.cause) {
-    case 'no-history-or-backup':
-    case 'keeps-changing':
-    case 'not-utf8':
-    case 'unreadable':
-      return hold.cause;
-    case 'edits-changing':
-      return null;
-    default:
-      return assertNeverHold(hold);
-  }
-}
-
-function assertNeverHold(hold: never): never {
-  throw new Error(`unhandled save hold: ${JSON.stringify(hold)}`);
 }

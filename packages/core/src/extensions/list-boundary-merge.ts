@@ -1,7 +1,7 @@
 /**
  * At equal priority the later-registered extension's key handler runs first, which is the whole
  * delivery mechanism — no priority escalation, so suggestion-layer plugins (slash command,
- * tag/wiki-link at the 200 band, precedent #48) keep their Enter/Tab precedence untouched.
+ * tag/wiki-link at the 200 band, precedent #structural-keyboard-contract) keep their Enter/Tab precedence untouched.
  */
 
 import { Extension } from '@tiptap/core';

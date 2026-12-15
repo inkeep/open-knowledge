@@ -24,8 +24,14 @@ type LiveStatus =
   | { kind: 'unreachable' }
   | { kind: 'at-capacity' };
 let liveStatus: LiveStatus = { kind: 'loading' };
-const useLiveDocText = vi.fn((_docName: string | null, _retryToken?: number) => liveStatus);
-vi.doMock('./live-doc-pool.ts', () => ({ useLiveDocText, LIVE_DOC_POOL_MAX: 30 }));
+const useLiveDoc = vi.fn((_docName: string | null, _retryToken?: number) => ({
+  status: liveStatus,
+  awareness: null,
+}));
+vi.doMock('./live-doc-pool.ts', () => ({
+  useLiveDoc,
+  LIVE_DOC_POOL_MAX: 30,
+}));
 
 const panzoomInstance = {
   zoomIn: vi.fn(),
@@ -38,7 +44,7 @@ const panzoomInstance = {
 };
 vi.doMock('@panzoom/panzoom', () => ({ default: vi.fn(() => panzoomInstance) }));
 
-const { boardDocNameFromSrc, ExcalidrawEmbed } = await import('./ExcalidrawEmbed');
+const { ExcalidrawEmbed } = await import('./ExcalidrawEmbed');
 const { __resetSnapshotUrlPoolForTests } = await import('./snapshot-url-pool.ts');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 
@@ -65,7 +71,7 @@ describe('ExcalidrawEmbed', () => {
     exportToSvg.mockClear();
     restoreElements.mockClear();
     restoreAppState.mockClear();
-    useLiveDocText.mockClear();
+    useLiveDoc.mockClear();
     createObjectURL.mockClear();
     revokeObjectURL.mockClear();
     URL.createObjectURL = createObjectURL;
@@ -83,7 +89,7 @@ describe('ExcalidrawEmbed', () => {
     renderEmbed({ src: '/tests/board.excalidraw', title: 'Flow board' });
 
     await waitFor(() => expect(snapshotImg()).not.toBeNull());
-    expect(useLiveDocText).toHaveBeenCalledWith('tests/board.excalidraw', 0);
+    expect(useLiveDoc).toHaveBeenCalledWith('tests/board.excalidraw', 0);
     expect(restoreElements).toHaveBeenCalledWith([{ id: 'a' }], null);
     expect(exportToSvg.mock.calls.at(-1)?.[0]?.appState).toMatchObject({
       exportBackground: false,
@@ -144,7 +150,7 @@ describe('ExcalidrawEmbed', () => {
       screen.getByTestId('excalidraw-embed-retry').click();
     });
     await waitFor(() => {
-      expect(useLiveDocText).toHaveBeenLastCalledWith('tests/missing.excalidraw', 1);
+      expect(useLiveDoc).toHaveBeenLastCalledWith('tests/missing.excalidraw', 1);
     });
   });
 
@@ -195,23 +201,6 @@ describe('ExcalidrawEmbed', () => {
     renderEmbed({ src: '/tests/blank.excalidraw' });
     expect(screen.getByText('Empty board')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  test('no src renders the not-configured card, which names the next step', () => {
-    renderEmbed({});
-    expect(screen.getByText(/No board selected. Enter the path/)).not.toBeNull();
-    expect(screen.queryByText('Empty board')).toBeNull();
-    expect(screen.queryByTestId('excalidraw-embed-open')).toBeNull();
-  });
-
-  test('an at-capacity refusal shows capacity copy with no retry affordance', async () => {
-    liveStatus = { kind: 'at-capacity' };
-    renderEmbed({ src: '/tests/board.excalidraw' });
-
-    const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('Too many live references');
-    expect(alert.textContent).not.toContain('could not be reached');
-    expect(screen.queryByTestId('excalidraw-embed-retry')).toBeNull();
   });
 
   test("a failed board's error card does not follow a src change onto the next board", async () => {
@@ -332,13 +321,6 @@ describe('ExcalidrawEmbed', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  test('the open affordance is a real anchor to the board doc', async () => {
-    renderEmbed({ src: '/tests/board.excalidraw' });
-    const open = await screen.findByTestId('excalidraw-embed-open');
-    expect(open.tagName).toBe('A');
-    expect(open.getAttribute('href')).toBe('#/tests/board.excalidraw');
-  });
-
   test('an expand requested during the load window stays pending, then opens', async () => {
     liveStatus = { kind: 'loading' };
     const onExpandOpenChange = vi.fn((_open: boolean) => {});
@@ -390,47 +372,12 @@ describe('ExcalidrawEmbed', () => {
   });
 });
 
-describe('boardDocNameFromSrc', () => {
-  test('recovers the docName from relative and same-origin srcs', () => {
-    expect(boardDocNameFromSrc('/tests/board.excalidraw')).toBe('tests/board.excalidraw');
-    expect(boardDocNameFromSrc('http://localhost:5173/a/b.excalidraw')).toBe('a/b.excalidraw');
-    expect(boardDocNameFromSrc('/sp%20ace/x.excalidraw')).toBe('sp ace/x.excalidraw');
-    expect(boardDocNameFromSrc('/')).toBeNull();
-  });
-
-  test('rejects foreign origins and traversal instead of rewriting them', () => {
-    expect(boardDocNameFromSrc('https://cdn.example.com/x.excalidraw')).toBeNull();
-    expect(boardDocNameFromSrc('/%2e%2e%2f%2e%2e%2fetc/x.excalidraw')).toBeNull();
-    expect(boardDocNameFromSrc('/a/%2e%2e/b.excalidraw')).toBe('b.excalidraw');
-  });
-
+describe('a board source the resolver rejects', () => {
   test('a resolver-rejected src gets the banner but no retry button', async () => {
     liveStatus = { kind: 'unreachable' };
     renderEmbed({ src: '/notes/plain.md' });
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('could not be reached');
     expect(screen.queryByTestId('excalidraw-embed-retry')).toBeNull();
-  });
-
-  test('only .excalidraw docNames are addressable', () => {
-    expect(boardDocNameFromSrc('/notes/plain.md')).toBeNull();
-    expect(boardDocNameFromSrc('/notes/plain')).toBeNull();
-    expect(boardDocNameFromSrc('/__config__/project')).toBeNull();
-    expect(boardDocNameFromSrc('/__user__/config.yml')).toBeNull();
-    expect(boardDocNameFromSrc('/__system__')).toBeNull();
-  });
-
-  test('rejects non-http(s)/file schemes and control characters outright', () => {
-    expect(boardDocNameFromSrc('blob:http://localhost:5173/x.excalidraw')).toBeNull();
-    expect(boardDocNameFromSrc('data:image/svg+xml,<svg/>')).toBeNull();
-    expect(boardDocNameFromSrc('/a%00b.excalidraw')).toBeNull();
-    expect(boardDocNameFromSrc('/a%0ab.excalidraw')).toBeNull();
-  });
-
-  test('handles a file: document base the way client-fetch does', () => {
-    const fileBase = 'file:///Users/x/app/index.html';
-    expect(boardDocNameFromSrc('/boards/b.excalidraw', fileBase)).toBe('boards/b.excalidraw');
-    expect(boardDocNameFromSrc('https://cdn.example.com/x.excalidraw', fileBase)).toBeNull();
-    expect(boardDocNameFromSrc('file:///etc/x.excalidraw', 'http://localhost:5173/')).toBeNull();
   });
 });

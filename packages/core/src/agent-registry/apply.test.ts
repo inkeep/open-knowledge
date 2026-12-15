@@ -7,7 +7,6 @@ import type { ProbeSnapshot } from './snapshot.ts';
 import type { ApplyAction, SurfaceState } from './vocabulary.ts';
 
 const CLAUDE_PROJECT_MCP = 'claude/mcp/project/config-entry' as SatisfierId;
-const CLAUDE_PROJECT_SKILL = 'claude/skill/project/skill-bundle-copy' as SatisfierId;
 const CLAUDE_USER_MCP = 'claude/mcp/user/config-entry' as SatisfierId;
 const COPILOT_PROJECT_MCP = 'copilot/mcp/project/config-entry' as SatisfierId;
 const LM_STUDIO_USER_MCP = 'lm-studio/mcp/user/config-entry' as SatisfierId;
@@ -65,10 +64,11 @@ const WROTE: ExecutedOutcome = { action: 'written' };
 
 describe('executePlan', () => {
   test('runs an ordered plan and reports one action per step', async () => {
-    const plan = planWith([want(CLAUDE_PROJECT_SKILL)], {
+    const plan = planWith([want(CLAUDE_PROJECT_MCP), want(CLAUDE_USER_MCP)], {
       [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
+      [CLAUDE_USER_MCP]: 'absent',
     });
+    expect(plan.steps).toHaveLength(2);
     const executor = recordingExecutor(() => WROTE);
 
     const report = await executePlan(plan, executor.execute);
@@ -77,18 +77,6 @@ describe('executePlan', () => {
       plan.steps.map((step) => step.satisfierId),
     );
     expect(report.actions.every((entry) => entry.action === 'written')).toBe(true);
-  });
-
-  test('runs prerequisites before the work that needs them', async () => {
-    const plan = planWith([want(CLAUDE_PROJECT_SKILL)], {
-      [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
-    });
-    const executor = recordingExecutor(() => WROTE);
-
-    await executePlan(plan, executor.execute);
-
-    expect(executor.seen).toEqual([CLAUDE_PROJECT_MCP, CLAUDE_PROJECT_SKILL]);
   });
 
   test('carries the step identity onto its action so a row can be found again', async () => {
@@ -165,54 +153,6 @@ describe('executePlan', () => {
     expect(actionFor(report, CLAUDE_PROJECT_MCP)).toEqual({ action: 'failed' });
   });
 
-  test('work whose prerequisite failed is skipped rather than attempted', async () => {
-    const plan = planWith([want(CLAUDE_PROJECT_SKILL)], {
-      [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
-    });
-    const executor = recordingExecutor((step) =>
-      step.satisfierId === CLAUDE_PROJECT_MCP
-        ? { action: 'failed', errorId: 'write-failed' }
-        : WROTE,
-    );
-
-    const report = await executePlan(plan, executor.execute);
-
-    expect(executor.seen).toEqual([CLAUDE_PROJECT_MCP]);
-    expect(actionFor(report, CLAUDE_PROJECT_SKILL)).toEqual({
-      action: 'skipped-prerequisite',
-      errorId: 'dependency-failed',
-    });
-  });
-
-  test('a declined project config skips the project skill that depends on it', async () => {
-    const plan = planWith([want(CLAUDE_PROJECT_SKILL)], {
-      [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
-    });
-
-    const report = await executePlan(plan, (step) =>
-      step.satisfierId === CLAUDE_PROJECT_MCP
-        ? { action: 'declined', errorId: 'write-declined' }
-        : WROTE,
-    );
-
-    expect(actionFor(report, CLAUDE_PROJECT_SKILL)?.action).toBe('skipped-prerequisite');
-  });
-
-  test('a handed-off prerequisite blocks its dependent — nobody clicked yet', async () => {
-    const plan = planWith([want(CLAUDE_PROJECT_SKILL)], {
-      [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
-    });
-
-    const report = await executePlan(plan, (step) =>
-      step.satisfierId === CLAUDE_PROJECT_MCP ? { action: 'handed-off' } : WROTE,
-    );
-
-    expect(actionFor(report, CLAUDE_PROJECT_SKILL)?.action).toBe('skipped-prerequisite');
-  });
-
   test('an artifact already in the requested state is left untouched', async () => {
     const plan = planWith([want(CLAUDE_PROJECT_MCP)], { [CLAUDE_PROJECT_MCP]: 'satisfied' });
     const executor = recordingExecutor(() => WROTE);
@@ -245,7 +185,7 @@ describe('executePlan', () => {
 
     expect(executor.seen).toEqual([]);
     expect(actionFor(report, LM_STUDIO_USER_MCP)).toEqual({
-      action: 'skipped-unsupported',
+      action: 'skipped_unsupported',
       errorId: 'not-installable',
     });
   });
@@ -292,10 +232,11 @@ describe('executePlan', () => {
   });
 
   test('an async executor is awaited before the next step runs', async () => {
-    const plan = planWith([want(CLAUDE_PROJECT_SKILL)], {
+    const plan = planWith([want(CLAUDE_PROJECT_MCP), want(CLAUDE_USER_MCP)], {
       [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
+      [CLAUDE_USER_MCP]: 'absent',
     });
+    const [first, second] = plan.steps.map((step) => step.satisfierId);
     const order: string[] = [];
 
     await executePlan(plan, async (step) => {
@@ -305,12 +246,7 @@ describe('executePlan', () => {
       return WROTE;
     });
 
-    expect(order).toEqual([
-      `start:${CLAUDE_PROJECT_MCP}`,
-      `end:${CLAUDE_PROJECT_MCP}`,
-      `start:${CLAUDE_PROJECT_SKILL}`,
-      `end:${CLAUDE_PROJECT_SKILL}`,
-    ]);
+    expect(order).toEqual([`start:${first}`, `end:${first}`, `start:${second}`, `end:${second}`]);
   });
 
   test('a removal reports what it removed', async () => {

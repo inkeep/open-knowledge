@@ -1,11 +1,8 @@
 import { ChildProcess } from 'node:child_process';
-import { EventEmitter, once } from 'node:events';
+import { once } from 'node:events';
 import { setImmediate } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gracefulTerminate } from './graceful-terminate.ts';
-import { handleSlidesOpen } from './ipc/slides.ts';
-import { createSlidesDeckRegistry, type SlidesDeckWindow } from './slides-registry.ts';
-import { createSlidesWindow } from './slides-window.ts';
 import { adaptSlidevChild, signalSlidevChild } from './slidev-server.ts';
 
 const sends = vi.hoisted(() => ({
@@ -83,38 +80,6 @@ async function ownedSlidevChild() {
   return { child, adapted, release };
 }
 
-function recordingWindow() {
-  const events = new EventEmitter();
-  const window: SlidesDeckWindow = {
-    id: 1,
-    focus: () => {},
-    show: () => {},
-    on: (event, handler) => {
-      events.on(event, handler);
-    },
-    once: (event, handler) => {
-      events.once(event, handler);
-    },
-    webContents: {
-      send: () => {},
-      once: () => {},
-      on: () => {},
-      setWindowOpenHandler: () => {},
-      executeJavaScript: async () => true,
-    },
-    loadFile: async () => {},
-    loadURL: async () => {},
-  };
-  return { window, close: () => events.emit('closed') };
-}
-
-async function witnessLiveSend(owned: Awaited<ReturnType<typeof ownedSlidevChild>>) {
-  await owned.adapted.signal('SIGTERM');
-  expect(sends.records).not.toEqual([]);
-  expect(owned.adapted.isAlive()).toBe(true);
-  sends.records.length = 0;
-}
-
 describe('Slidev child lifetime', () => {
   it.each(['darwin', 'win32'] as const)('dispatches a live child stop on %s', async (platform) => {
     const owned = await ownedSlidevChild();
@@ -147,59 +112,6 @@ describe('Slidev child lifetime', () => {
       expect(sends.records).toEqual([]);
     },
   );
-
-  it('closes a shown deck after its child exits without another stop', async () => {
-    const owned = await ownedSlidevChild();
-    const view = recordingWindow();
-    const registry = createSlidesDeckRegistry();
-    const docPath = '/decks/lifetime.md';
-    expect(
-      await createSlidesWindow({
-        createWindow: () => view.window,
-        registry,
-        deck: { docPath, port: 3030, process: owned.adapted },
-        waitForRenderer: async () => ({ kind: 'rendered' }),
-      }),
-    ).toEqual({ shown: true });
-    expect(registry.get(docPath)?.window).toBe(view.window);
-    await witnessLiveSend(owned);
-    expect(await owned.release()).toEqual({ code: 0, signal: null });
-    expect(owned.adapted.isAlive()).toBe(false);
-    view.close();
-    await setImmediate();
-    expect(registry.get(docPath)).toBeUndefined();
-    expect(sends.records).toEqual([]);
-  });
-
-  it('preserves a window-open failure after child exit without another stop', async () => {
-    const owned = await ownedSlidevChild();
-    await witnessLiveSend(owned);
-    const failure = new Error('window opening failed');
-    const registry = createSlidesDeckRegistry();
-    const docPath = '/decks/lifetime.md';
-    await expect(
-      handleSlidesOpen(docPath, {
-        registry,
-        startDeps: {
-          findFreePort: async () => 3030,
-          spawnSlidev: () => owned.adapted,
-          probeReady: async () => ({ reachable: true, hasVersionMeta: true }),
-          now: () => 0,
-          delay: async () => {},
-        },
-        openWindow: async () => {
-          expect(await owned.release()).toEqual({ code: 0, signal: null });
-          expect(owned.adapted.isAlive()).toBe(false);
-          throw failure;
-        },
-        focusWindow: () => {},
-        recordOpenAttempt: () => {},
-      }),
-    ).rejects.toBe(failure);
-    await setImmediate();
-    expect(registry.getOpenInFlight(docPath)).toBeUndefined();
-    expect(sends.records).toEqual([]);
-  });
 
   it('leaves the child untouched when it exits during the final grace wait', async () => {
     const owned = await ownedSlidevChild();

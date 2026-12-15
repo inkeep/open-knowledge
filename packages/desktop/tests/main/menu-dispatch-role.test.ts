@@ -28,6 +28,7 @@ function makeDeps(overrides: Partial<MenuDispatchRoleDeps> = {}): MenuDispatchRo
     quit: vi.fn(),
     showAboutPanel: vi.fn(),
     resolveWindow: vi.fn(() => null),
+    reload: vi.fn(),
     devToolsAllowed: true,
     ...overrides,
   };
@@ -67,6 +68,19 @@ describe('applyMenuDispatchRole', () => {
     expect(webContents.undo).toHaveBeenCalledTimes(1);
     expect(webContents.setZoomLevel).toHaveBeenCalledWith(1.5);
     expect(win.setFullScreen).toHaveBeenCalledWith(true);
+  });
+
+  test('reload and forceReload ask main for that reload of the resolved window', () => {
+    const { win } = makeWindow();
+    const deps = makeDeps({ resolveWindow: vi.fn(() => win as unknown as BrowserWindow) });
+
+    applyMenuDispatchRole('reload', sender, deps);
+    applyMenuDispatchRole('forceReload', sender, deps);
+
+    expect(vi.mocked(deps.reload).mock.calls).toEqual([
+      [win, 'reload'],
+      [win, 'reload-ignoring-cache'],
+    ]);
   });
 
   test('toggleDevTools toggles dev tools when they are allowed', () => {

@@ -2,15 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { SessionUpdate, ThreadEvent } from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import type { AgentSessionManager } from '@inkeep/open-knowledge-server';
+import type { SessionUpdate, ThreadEvent } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import type { AgentSessionManager } from '@inkeep/openknowledge-server';
 import {
-  AcpPermissionStore,
   AcpRegistry,
   AcpThreadManager,
   attachAcpThreadSocket,
   getLogger,
-} from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-server';
+import { createDocExtensions } from '@inkeep/openknowledge-server/doc-extensions';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render as rtlRender, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -22,8 +23,9 @@ import { MockComposerMentionInput } from './composer-mention-input.test-helper';
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ systemProvider: null }),
+  useOptionalDocumentContext: () => ({ systemProvider: null }),
 }));
-vi.doMock('@/lib/use-workspace', () => ({ useWorkspace: () => null }));
+vi.doMock('@/lib/use-brain', () => ({ useBrain: () => null }));
 vi.doMock('@/editor/ComposerMentionInput', () => ({
   ComposerMentionInput: MockComposerMentionInput,
 }));
@@ -165,8 +167,10 @@ function makeManager(contentDir: string, localDir: string, binDir: string): AcpT
     distribution: { npx: { package: `@fake/${AGENT_ID}`, env: { PATH: binDir } } },
   };
   return new AcpThreadManager({
+    attachmentSources: 'project',
     contentDir,
     localDir,
+    projectSkillSourceDir: null,
     globalDir: null,
     registry: new AcpRegistry({
       localDir,
@@ -176,8 +180,8 @@ function makeManager(contentDir: string, localDir: string, binDir: string): AcpT
           status: 200,
         })) as unknown as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager: fakeSessionManager,
+    docExtensions: createDocExtensions(),
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
     log,
@@ -254,7 +258,16 @@ async function until(predicate: () => boolean, label: string, ms = 15_000): Prom
   }
 }
 
-const render = (ui: ReactNode) => rtlRender(ui, { wrapper: TooltipProvider });
+const render = (ui: ReactNode) => {
+  const queryClient = new QueryClient();
+  return rtlRender(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </QueryClientProvider>
+    ),
+  });
+};
 
 function ThreadHost({ threadId }: { threadId: string }): ReactNode {
   const state = useAgentThread(threadId);

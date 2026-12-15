@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { skillClusterHosts, skillDisplayName } from './skill-scope';
+import { skillClusterHosts, skillDir, skillDisplayName } from './skill-scope';
 
 describe('skillDisplayName', () => {
   test('strips the pack prefix from a pre-rename install', () => {
@@ -72,5 +72,15 @@ describe('skillClusterHosts — plugin provider', () => {
       plugin: { name: 'p', marketplace: 'm', provider: 'claude' },
     } as never);
     expect(hosts.filter((h) => h === 'claude')).toHaveLength(1);
+  });
+});
+
+describe('skillDir', () => {
+  test.each([
+    ['.agents/skills/x/SKILL.md', '.agents/skills/x'],
+    ['/p/.agents/skills/x/SKILL.md', '/p/.agents/skills/x'],
+    ['C:\\p\\.agents\\skills\\x\\SKILL.md', 'C:\\p\\.agents\\skills\\x'],
+  ])('%s is in %s', (skillMdPath, dir) => {
+    expect(skillDir(skillMdPath)).toBe(dir);
   });
 });

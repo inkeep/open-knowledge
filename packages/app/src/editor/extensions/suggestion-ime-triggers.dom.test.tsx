@@ -3,6 +3,9 @@ import type { Extensions } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
 import type { Plugin, PluginKey } from '@tiptap/pm/state';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf } from '@/lib/brain-listing.test-helper';
+import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import {
   composerMentionExtensions,
   composerMentionSuggestionKey,
@@ -12,6 +15,11 @@ import {
   type SlashCommandItem,
 } from '../composer-mention/composer-slash-command';
 import { sharedExtensions } from './shared';
+
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 interface SuggestionState {
   active: boolean;
@@ -25,29 +33,27 @@ const COMMANDS: SlashCommandItem[] = [
   { name: 'create_plan', description: 'Draft an implementation plan' },
 ];
 
-function fetchResponse(status: number, body: unknown): unknown {
-  return { ok: status >= 200 && status < 300, status, json: async () => body };
+function fetchResponse(status: number, body: unknown): Response {
+  return Response.json(body, { status });
 }
 
 function stubCorpusFetch(): void {
+  __resetDocumentListInflightForTests();
+  listBrainEntries.mockResolvedValue(
+    listingOf([
+      {
+        kind: 'document',
+        docName: 'alpha',
+        title: 'Alpha',
+        docExt: '.md',
+        size: 1,
+        modified: '2026-01-01T00:00:00.000Z',
+      },
+    ]),
+  );
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
-      if (String(input).includes('/api/pages')) {
-        return fetchResponse(200, {
-          pages: [
-            {
-              docName: 'alpha',
-              title: 'Alpha',
-              docExt: '.md',
-              size: 1,
-              modified: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-        });
-      }
-      return fetchResponse(404, {});
-    }),
+    vi.fn(async () => fetchResponse(404, {})),
   );
 }
 

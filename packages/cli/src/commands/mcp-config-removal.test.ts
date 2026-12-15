@@ -13,7 +13,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MCP_SERVER_NAME } from '@inkeep/open-knowledge-server';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import { MCP_SERVER_NAME } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { buildPiExtensionSource } from '../integrations/pi-extension.ts';
 import {
@@ -35,7 +36,7 @@ function tmp(): string {
 let ownEntry: ReturnType<typeof buildManagedServerEntry>;
 
 beforeEach(() => {
-  vi.stubEnv('OK_CHANNEL', 'stable');
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
   ownEntry = buildManagedServerEntry({ mode: 'published' });
 });
 
@@ -87,7 +88,7 @@ describe('removeOwnMcpEntry — JSON', () => {
     }
   });
 
-  test('leaves a FOREIGN server that shares the open-knowledge key untouched', () => {
+  test('leaves a FOREIGN server that shares the openknowledge key untouched', () => {
     const dir = tmp();
     try {
       const configPath = join(dir, 'config.json');
@@ -100,6 +101,121 @@ describe('removeOwnMcpEntry — JSON', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test.each([
+    [
+      'Windows v1',
+      {
+        command: 'powershell',
+        args: [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          '# ok-mcp-win-v1\n$ok = Get-Command ok.cmd -CommandType Application -ErrorAction SilentlyContinue\nif ($ok) { & $ok.Source mcp; exit $LASTEXITCODE }\nexit 127',
+        ],
+      },
+    ],
+    [
+      'Unix v1',
+      {
+        command: '/bin/sh',
+        args: [
+          '-l',
+          '-c',
+          '# ok-mcp-v1\ncommand -v npx >/dev/null 2>&1 && exec npx -y @inkeep/open-knowledge@latest mcp\nexit 127',
+        ],
+      },
+    ],
+  ])(
+    'removes an unrepaired older %s launcher entry instead of leaving it as foreign',
+    (_label, entry) => {
+      const dir = tmp();
+      try {
+        const configPath = join(dir, 'config.json');
+        writeFileSync(
+          configPath,
+          `${JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: entry } }, null, 2)}\n`,
+        );
+        const outcome = removeOwnMcpEntry(EDITOR_TARGETS.claude, dir, undefined, configPath);
+        expect(outcome.kind).toBe('removed');
+        const after = JSON.parse(readFileSync(configPath, 'utf-8'));
+        expect(after.mcpServers[MCP_SERVER_NAME]).toBeUndefined();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  describe('under Beta', () => {
+    const BETA_SERVER_NAME = DESKTOP_PRODUCTS.beta.mcpServerName;
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function removeBetaFrom(entry: Record<string, unknown>): {
+      outcome: ReturnType<typeof removeOwnMcpEntry>;
+      servers: Record<string, unknown>;
+    } {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+      const dir = tmp();
+      try {
+        const configPath = join(dir, 'config.json');
+        writeFileSync(
+          configPath,
+          `${JSON.stringify(
+            { mcpServers: { [MCP_SERVER_NAME]: ownEntry, [BETA_SERVER_NAME]: entry } },
+            null,
+            2,
+          )}\n`,
+        );
+        const outcome = removeOwnMcpEntry(EDITOR_TARGETS.claude, dir, undefined, configPath);
+        return { outcome, servers: JSON.parse(readFileSync(configPath, 'utf-8')).mcpServers };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    test.each([
+      [
+        'Windows v1',
+        {
+          command: 'powershell',
+          args: [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            "# ok-mcp-beta-win-v1\n$env:OPENKNOWLEDGE_CHANNEL = 'beta'\nexit 127",
+          ],
+        },
+      ],
+      [
+        'Unix v1',
+        {
+          command: '/bin/sh',
+          args: ['-l', '-c', '# ok-mcp-beta-v1\nexport OPENKNOWLEDGE_CHANNEL=beta\nexit 127'],
+        },
+      ],
+      [
+        'Unix v2 (0.80.0-beta.3)',
+        {
+          command: '/bin/sh',
+          args: ['-l', '-c', '# ok-mcp-beta-v2\nexport OK_CHANNEL=beta\nexit 127'],
+        },
+      ],
+    ])('removes an older %s Beta launcher entry and keeps the Stable entry', (_label, entry) => {
+      const { outcome, servers } = removeBetaFrom(entry);
+      expect(outcome.kind).toBe('removed');
+      expect(servers[BETA_SERVER_NAME]).toBeUndefined();
+      expect(servers[MCP_SERVER_NAME]).toEqual(ownEntry);
+    });
+
+    test("leaves Stable's chain under the Beta key as foreign", () => {
+      const { outcome, servers } = removeBetaFrom(ownEntry);
+      expect(outcome.kind).toBe('left-foreign');
+      expect(servers[BETA_SERVER_NAME]).toEqual(ownEntry);
+    });
   });
 
   test('not-present when the config is absent or has no OK entry', () => {
@@ -171,7 +287,7 @@ describe('removeOwnMcpEntry — JSON', () => {
     }
   });
 
-  test('removes OpenClaw’s nested entry at mcp.servers.open-knowledge (3-level path)', () => {
+  test('removes OpenClaw’s nested entry at mcp.servers.openknowledge (3-level path)', () => {
     const dir = tmp();
     try {
       const configPath = join(dir, 'openclaw.json');
@@ -313,30 +429,30 @@ describe('removeOwnMcpEntry — Pi managed extension file', () => {
   test('retains the bridge after trust cleanup fails and removes both on retry', async () => {
     const dir = tmp();
     const home = join(dir, 'home');
-    const project = join(dir, 'project');
+    const brain = join(dir, 'project');
     try {
-      const configPath = piConfigPath(project);
+      const configPath = piConfigPath(brain);
       const trustPath = join(home, '.pi', 'agent', 'trust.json');
-      mkdirSync(join(project, '.pi', 'extensions'), { recursive: true });
+      mkdirSync(join(brain, '.pi', 'extensions'), { recursive: true });
       mkdirSync(join(home, '.pi', 'agent'), { recursive: true });
       const bridge = buildPiExtensionSource();
-      expect((await ensurePiBridge(project, { mode: 'published' }, home)).trust).toBe('added');
+      expect((await ensurePiBridge(brain, { mode: 'published' }, home)).trust).toBe('added');
       writeFileSync(trustPath, '{malformed trust');
 
-      expect(() => removeOwnMcpEntry(EDITOR_TARGETS.pi, project, home, configPath)).toThrow(
+      expect(() => removeOwnMcpEntry(EDITOR_TARGETS.pi, brain, home, configPath)).toThrow(
         'bridge file was left untouched',
       );
       expect(readFileSync(configPath, 'utf8')).toBe(bridge);
       expect(readFileSync(trustPath, 'utf8')).toBe('{malformed trust');
 
-      const otherProject = join(dir, 'other-project');
-      writeFileSync(trustPath, JSON.stringify({ [project]: true, [otherProject]: true }));
-      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, project, home, configPath)).toEqual({
+      const otherBrain = join(dir, 'other-project');
+      writeFileSync(trustPath, JSON.stringify({ [brain]: true, [otherBrain]: true }));
+      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, brain, home, configPath)).toEqual({
         kind: 'removed',
         trust: 'removed',
       });
       expect(existsSync(configPath)).toBe(false);
-      expect(JSON.parse(readFileSync(trustPath, 'utf8'))).toEqual({ [otherProject]: true });
+      expect(JSON.parse(readFileSync(trustPath, 'utf8'))).toEqual({ [otherBrain]: true });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -345,14 +461,14 @@ describe('removeOwnMcpEntry — Pi managed extension file', () => {
   test('cleans a recorded grant even when its bridge was already removed', async () => {
     const dir = tmp();
     const home = join(dir, 'home');
-    const project = join(dir, 'project');
+    const brain = join(dir, 'project');
     try {
-      mkdirSync(project, { recursive: true });
-      const configPath = piConfigPath(project);
-      expect((await ensurePiBridge(project, { mode: 'published' }, home)).trust).toBe('added');
+      mkdirSync(brain, { recursive: true });
+      const configPath = piConfigPath(brain);
+      expect((await ensurePiBridge(brain, { mode: 'published' }, home)).trust).toBe('added');
       rmSync(configPath);
 
-      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, project, home, configPath)).toEqual({
+      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, brain, home, configPath)).toEqual({
         kind: 'removed',
         trust: 'removed',
       });
@@ -368,14 +484,14 @@ describe('removeOwnMcpEntry — Pi managed extension file', () => {
   test('leaves unrecorded Pi trust alone when there is no bridge to remove', () => {
     const dir = tmp();
     const home = join(dir, 'home');
-    const project = join(dir, 'project');
+    const brain = join(dir, 'project');
     try {
       const trustPath = join(home, '.pi', 'agent', 'trust.json');
       mkdirSync(join(home, '.pi', 'agent'), { recursive: true });
       const before = '{unrelated unreadable trust config';
       writeFileSync(trustPath, before);
 
-      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, project, home, piConfigPath(project))).toEqual({
+      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, brain, home, piConfigPath(brain))).toEqual({
         kind: 'not-present',
       });
       expect(readFileSync(trustPath, 'utf8')).toBe(before);
@@ -387,19 +503,19 @@ describe('removeOwnMcpEntry — Pi managed extension file', () => {
   test('keeps shared Pi trust while removing the bridge before other extensions', () => {
     const dir = tmp();
     const home = join(dir, 'home');
-    const project = join(dir, 'project');
+    const brain = join(dir, 'project');
     try {
-      const configPath = piConfigPath(project);
-      const otherPath = join(project, '.pi', 'extensions', 'other.ts');
+      const configPath = piConfigPath(brain);
+      const otherPath = join(brain, '.pi', 'extensions', 'other.ts');
       const trustPath = join(home, '.pi', 'agent', 'trust.json');
-      mkdirSync(join(project, '.pi', 'extensions'), { recursive: true });
+      mkdirSync(join(brain, '.pi', 'extensions'), { recursive: true });
       mkdirSync(join(home, '.pi', 'agent'), { recursive: true });
       writeFileSync(configPath, buildPiExtensionSource());
       writeFileSync(otherPath, 'export default function extension() {}');
-      const trust = JSON.stringify({ [project]: true });
+      const trust = JSON.stringify({ [brain]: true });
       writeFileSync(trustPath, trust);
 
-      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, project, home, configPath)).toEqual({
+      expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, brain, home, configPath)).toEqual({
         kind: 'removed',
         trust: 'kept-shared',
         trustDetail: expect.any(String),

@@ -1,210 +1,237 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer as createProxyServer } from 'node:http';
-import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { getGlobalDispatcher, ProxyAgent, setGlobalDispatcher } from 'undici';
+import type { LookupFunction } from 'node:net';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { resolveConfigPath, writeConfigPatch } from '../../config/write-config-patch.ts';
-import { SkillDestinationPolicyError } from './errors.ts';
-import { fetchWellKnownSkill, readWellKnownIndex } from './well-known.ts';
 
-const home = vi.hoisted(() => ({ value: '' }));
-vi.mock('node:os', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('node:os')>()),
-  homedir: () => home.value,
+const mocks = vi.hoisted(() => ({
+  lookup: vi.fn(),
+  agents: [] as { readonly options: { connect?: { lookup: LookupFunction } } }[],
 }));
 
-describe('website skill network admission', () => {
-  const servers: ReturnType<typeof createServer>[] = [];
-  const index = {
-    basePath: '/.well-known/agent-skills',
-    skills: [{ name: 'fixture', description: '', files: ['SKILL.md'] }],
-  };
+vi.mock('node:dns', () => ({ lookup: mocks.lookup }));
+vi.mock('undici', () => ({
+  Agent: class {
+    readonly options: { connect?: { lookup: LookupFunction } };
+    constructor(options: { connect?: { lookup: LookupFunction } }) {
+      this.options = options;
+      mocks.agents.push(this);
+    }
+  },
+}));
 
-  function trust(origins: string[]): void {
-    const file = resolveConfigPath('user', home.value, home.value);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify({ skills: { trustedPrivateOrigins: origins } }));
+import { WebsiteSkillPolicyError } from './errors.ts';
+import { fetchWebsiteSkill } from './website-fetch.ts';
+import { discoverWellKnownSkills, readWellKnownIndex } from './well-known.ts';
+
+beforeEach(() => {
+  for (const name of [
+    'NODE_USE_ENV_PROXY',
+    'NODE_OPTIONS',
+    'HTTP_PROXY',
+    'HTTPS_PROXY',
+    'http_proxy',
+    'https_proxy',
+    'NO_PROXY',
+    'no_proxy',
+    'OK_LOOPBACK_VIA_SANDBOX_PROXY',
+  ]) {
+    vi.stubEnv(name, undefined);
   }
+});
 
-  async function listener() {
-    let connections = 0;
-    const server = createServer((socket) => {
-      connections++;
-      socket.destroy();
-    });
-    servers.push(server);
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('Expected TCP listener');
-    return {
-      origin: `https://localhost:${address.port}`,
-      port: address.port,
-      get connections() {
-        return connections;
-      },
-    };
-  }
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+});
 
-  function fetchFiles(origin: string) {
-    return fetchWellKnownSkill(
-      { kind: 'well-known', origin, skill: 'fixture' },
-      { index, timeoutMs: 5000 },
+function publicDispatcher() {
+  expect(mocks.agents).toHaveLength(1);
+  return mocks.agents[0];
+}
+
+function publicLookup(): LookupFunction {
+  const lookup = publicDispatcher()?.options.connect?.lookup;
+  if (lookup === undefined) throw new Error('The website dispatcher has no lookup');
+  return lookup;
+}
+
+describe('website skill destination admission', () => {
+  test('an empty HTTPS proxy retains native HTTP proxy fallback', async () => {
+    vi.stubEnv('NODE_USE_ENV_PROXY', '1');
+    vi.stubEnv('https_proxy', '');
+    vi.stubEnv('http_proxy', 'http://proxy.invalid:8080');
+    vi.stubEnv('no_proxy', '');
+    const fetchImpl = vi.fn();
+    vi.stubGlobal('fetch', fetchImpl);
+    await expect(fetchWebsiteSkill('https://skills.example.com/file')).rejects.toThrow(
+      /environment proxy/,
     );
-  }
-  beforeEach(() => {
-    home.value = mkdtempSync(join(tmpdir(), 'skill-host-policy-'));
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
-  afterEach(async () => {
-    await Promise.all(
-      servers
-        .splice(0)
-        .map((server) => new Promise<void>((resolve) => server.close(() => resolve()))),
+
+  test('refuses to silently bypass an enabled environment proxy and names only NO_PROXY', async () => {
+    vi.stubEnv('NODE_USE_ENV_PROXY', '1');
+    vi.stubEnv('https_proxy', 'http://synthetic-user:synthetic-pass@proxy.invalid:8080');
+    vi.stubEnv('no_proxy', '');
+    const fetchImpl = vi.fn();
+    vi.stubGlobal('fetch', fetchImpl);
+    const refusal = await fetchWebsiteSkill('https://skills.example.com/file').catch(
+      (error: unknown) => error,
     );
-    rmSync(home.value, { recursive: true, force: true });
+    expect(refusal).toBeInstanceOf(WebsiteSkillPolicyError);
+    expect(refusal).toMatchObject({
+      message:
+        'Website skill imports need direct public-address access, so they cannot use the environment proxy configured where OpenKnowledge runs. Where network policy permits, NO_PROXY in that environment can exclude skills.example.com.',
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test('in an agent sandbox whose wrapper cleared NO_PROXY, the refusal points outside the sandbox instead of at NO_PROXY', async () => {
+    vi.stubEnv('NODE_USE_ENV_PROXY', '1');
+    vi.stubEnv('OK_LOOPBACK_VIA_SANDBOX_PROXY', 'codex');
+    vi.stubEnv('http_proxy', 'http://127.0.0.1:3128');
+    vi.stubEnv('NO_PROXY', '');
+    vi.stubEnv('no_proxy', '');
+    const fetchImpl = vi.fn();
+    vi.stubGlobal('fetch', fetchImpl);
+    const refusal = await fetchWebsiteSkill('https://skills.example.com/file').catch(
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(WebsiteSkillPolicyError);
+    expect((refusal as Error).message).not.toMatch(/NO_PROXY/);
+    expect((refusal as Error).message).toMatch(/outside the agent's sandbox/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test.each(['*', 'skills.example.com', '.example.com', '*.example.com', 'skills.example.com:443'])(
+    'explicit no-proxy routing still connects through public-address admission: %s',
+    async (noProxy) => {
+      vi.stubEnv('NODE_USE_ENV_PROXY', '1');
+      vi.stubEnv('https_proxy', 'http://proxy.invalid:8080');
+      vi.stubEnv('no_proxy', noProxy);
+      const fetchImpl = vi.fn().mockResolvedValue(new Response('body'));
+      vi.stubGlobal('fetch', fetchImpl);
+      await fetchWebsiteSkill('https://skills.example.com/file');
+      expect(fetchImpl).toHaveBeenCalledOnce();
+      expect(fetchImpl.mock.calls[0]?.[1]?.dispatcher).toBe(publicDispatcher());
+    },
+  );
+
+  test('a no-proxy port mismatch does not permit silently bypassing the proxy', async () => {
+    vi.stubEnv('NODE_USE_ENV_PROXY', '1');
+    vi.stubEnv('https_proxy', 'http://proxy.invalid:8080');
+    vi.stubEnv('no_proxy', 'skills.example.com:8443');
+    vi.stubGlobal('fetch', vi.fn());
+    await expect(fetchWebsiteSkill('https://skills.example.com/file')).rejects.toThrow(/proxy/);
   });
 
   test.each([
-    '127.0.0.1',
-    '2130706433',
-    '0x7f000001',
-    '[::1]',
-    '10.0.0.1',
-    '169.254.169.254',
-    '[::ffff:127.0.0.1]',
-  ])('rejects private IP spellings before fetch: %s', async (host) => {
-    await expect(readWellKnownIndex(`https://${host}`, { timeoutMs: 1000 })).rejects.toThrow(
-      /require public addresses/,
+    ['https://127.0.0.1', '127.0.0.1'],
+    ['https://127.0.0.1:4443', '127.0.0.1'],
+    ['https://[::1]', '[::1]'],
+    ['https://169.254.169.254', '169.254.169.254'],
+    ['https://10.0.0.1', '10.0.0.1'],
+  ])(
+    'refuses private literals without invoking fetch and names the host: %s',
+    async (origin, host) => {
+      const fetchImpl = vi.fn();
+      vi.stubGlobal('fetch', fetchImpl);
+      await expect(
+        fetchWebsiteSkill(`${origin}/.well-known/agent-skills/index.json`),
+      ).rejects.toMatchObject({ message: `Website skills require public addresses: ${host}` });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a private literal is refused even when every proxy setting points away from the guard', async () => {
+    vi.stubEnv('NODE_USE_ENV_PROXY', '1');
+    vi.stubEnv('https_proxy', 'http://proxy.invalid:8080');
+    vi.stubEnv('no_proxy', '*');
+    const fetchImpl = vi.fn();
+    vi.stubGlobal('fetch', fetchImpl);
+    await expect(fetchWebsiteSkill('https://10.0.0.1/file')).rejects.toBeInstanceOf(
+      WebsiteSkillPolicyError,
     );
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  test('rejects a hostname resolving to loopback before a TCP connection', async () => {
-    let connections = 0;
-    const server = createServer((socket) => {
-      connections++;
-      socket.destroy();
-    });
-    servers.push(server);
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
-    });
-    const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('Expected TCP listener');
-    await expect(
-      readWellKnownIndex(`https://localhost:${address.port}`, { timeoutMs: 1000 }),
-    ).rejects.toThrow(/require public addresses/);
-    expect(connections).toBe(0);
-  });
-
-  test('admits only the exact approved origin including its nondefault port', async () => {
-    const rig = await listener();
-    trust([`https://localhost:${rig.port === 65535 ? 65534 : rig.port + 1}`]);
-    await expect(fetchFiles(rig.origin)).rejects.toBeInstanceOf(SkillDestinationPolicyError);
-    expect(rig.connections).toBe(0);
-    trust([rig.origin]);
-    await expect(fetchFiles(rig.origin)).rejects.not.toBeInstanceOf(SkillDestinationPolicyError);
-    expect(rig.connections).toBeGreaterThan(0);
-  });
-
-  test('revoking trust blocks subsequent index and cached-index file requests without restarting', async () => {
-    const rig = await listener();
-    trust([rig.origin]);
-    await expect(fetchFiles(rig.origin)).rejects.not.toBeInstanceOf(SkillDestinationPolicyError);
-    const admitted = rig.connections;
-    expect(admitted).toBeGreaterThan(0);
-    trust([]);
-    await expect(readWellKnownIndex(rig.origin)).rejects.toBeInstanceOf(
-      SkillDestinationPolicyError,
-    );
-    await expect(fetchFiles(rig.origin)).rejects.toBeInstanceOf(SkillDestinationPolicyError);
-    expect(rig.connections).toBe(admitted);
-  });
-
-  test('admits an exact trusted IP literal and blocks it again after revocation', async () => {
-    const rig = await listener();
-    const origin = `https://127.0.0.1:${rig.port}`;
+  test('preserves the streaming response, signal and manual redirect contract', async () => {
+    const response = new Response('body');
+    const fetchImpl = vi.fn().mockResolvedValue(response);
+    vi.stubGlobal('fetch', fetchImpl);
+    const signal = new AbortController().signal;
     expect(
-      (
-        await writeConfigPatch({
-          cwd: home.value,
-          scope: 'user',
-          homedirOverride: home.value,
-          patch: { skills: { trustedPrivateOrigins: [origin] } },
-          firstWriteHeader: null,
-        })
-      ).ok,
-    ).toBe(true);
-    await expect(fetchFiles(origin)).rejects.not.toBeInstanceOf(SkillDestinationPolicyError);
-    const admitted = rig.connections;
-    expect(admitted).toBeGreaterThan(0);
-    trust([]);
-    await expect(readWellKnownIndex(origin)).rejects.toBeInstanceOf(SkillDestinationPolicyError);
-    await expect(fetchFiles(origin)).rejects.toBeInstanceOf(SkillDestinationPolicyError);
-    expect(rig.connections).toBe(admitted);
+      await fetchWebsiteSkill('https://skills.example.com/file', { signal, redirect: 'manual' }),
+    ).toBe(response);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://skills.example.com/file',
+      expect.objectContaining({ signal, redirect: 'manual', dispatcher: publicDispatcher() }),
+    );
   });
 
-  test('reports the exact origin once and explains an unreadable trust configuration', async () => {
-    const rig = await listener();
-    const file = resolveConfigPath('user', home.value, home.value);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, 'skills: [');
-    const failure = await readWellKnownIndex(rig.origin).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(SkillDestinationPolicyError);
-    if (!(failure instanceof Error)) throw new Error('Expected policy failure');
-    expect(failure.message.split(rig.origin)).toHaveLength(2);
-    expect(failure.message).toMatch(/user configuration.*errors/);
-    expect(rig.connections).toBe(0);
+  test('a request cannot replace the public-address dispatcher', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('body'));
+    vi.stubGlobal('fetch', fetchImpl);
+    const own = { dispatcher: {} } as RequestInit;
+    await fetchWebsiteSkill('https://skills.example.com/file', own);
+    expect(fetchImpl.mock.calls[0]?.[1]?.dispatcher).toBe(publicDispatcher());
   });
 
-  test('keeps the runtime proxy dispatcher for approved origins but never for revoked origins', async () => {
-    const previous = getGlobalDispatcher();
-    async function proxyListener() {
-      let tunnels = 0;
-      const server = createProxyServer();
-      server.on('connect', (_request, socket) => {
-        tunnels++;
-        socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');
-      });
-      servers.push(server);
-      await new Promise<void>((resolve, reject) => {
-        server.once('error', reject);
-        server.listen(0, '127.0.0.1', resolve);
-      });
-      const address = server.address();
-      if (address === null || typeof address === 'string')
-        throw new Error('Expected proxy listener');
-      return {
-        port: address.port,
-        get tunnels() {
-          return tunnels;
-        },
-      };
-    }
-    const control = await proxyListener();
-    const denied = await proxyListener();
-    const origin = `https://localhost:${control.port}`;
-    const controlProxy = new ProxyAgent(`http://127.0.0.1:${control.port}`);
-    const deniedProxy = new ProxyAgent(`http://127.0.0.1:${denied.port}`);
-    try {
-      setGlobalDispatcher(controlProxy);
-      trust([origin]);
-      await expect(fetchFiles(origin)).rejects.not.toBeInstanceOf(SkillDestinationPolicyError);
-      expect(control.tunnels).toBeGreaterThan(0);
-      trust([]);
-      setGlobalDispatcher(deniedProxy);
-      await expect(fetchFiles(origin)).rejects.toBeInstanceOf(SkillDestinationPolicyError);
-      expect(denied.tunnels).toBe(0);
-      trust([origin]);
-      await expect(fetchFiles(origin)).rejects.not.toBeInstanceOf(SkillDestinationPolicyError);
-      expect(denied.tunnels).toBeGreaterThan(0);
-    } finally {
-      setGlobalDispatcher(previous);
-      await Promise.all([controlProxy.destroy(), deniedProxy.destroy()]);
-    }
+  test('Node read and discovery defaults cannot fall back to unrestricted fetch', async () => {
+    const fetchImpl = vi.fn();
+    vi.stubGlobal('fetch', fetchImpl);
+    await expect(readWellKnownIndex('https://127.0.0.1')).rejects.toThrow(/public addresses/);
+    await expect(discoverWellKnownSkills('https://127.0.0.1')).rejects.toThrow(/public addresses/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test('DNS admission refusal reaches the caller once as a policy refusal', async () => {
+    mocks.lookup.mockImplementation((_hostname, _options, callback) =>
+      callback(null, [{ address: '127.0.0.1', family: 4 }]),
+    );
+    const callback = vi.fn();
+    publicLookup()('skills.example.com', { all: true }, callback);
+    const fetchImpl = vi
+      .fn()
+      .mockRejectedValue(new TypeError('fetch failed', { cause: callback.mock.calls[0]?.[0] }));
+    vi.stubGlobal('fetch', fetchImpl);
+    const refusal = await readWellKnownIndex('https://skills.example.com').catch(
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(WebsiteSkillPolicyError);
+    expect(refusal).toMatchObject({
+      message: 'Website skill host must resolve only to public addresses: skills.example.com',
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    { addresses: [{ address: '127.0.0.1', family: 4 }] },
+    {
+      addresses: [
+        { address: '8.8.8.8', family: 4 },
+        { address: '::1', family: 6 },
+      ],
+    },
+    { addresses: [{ address: '::ffff:10.0.0.1', family: 6 }] },
+    { addresses: [{ address: '169.254.169.254', family: 4 }] },
+    { addresses: [] },
+  ])('refuses every DNS answer set containing private addresses: %j', ({ addresses }) => {
+    mocks.lookup.mockImplementation((_hostname, _options, callback) => callback(null, addresses));
+    const callback = vi.fn();
+    publicLookup()('skills.example.com', { all: true }, callback);
+    expect(callback.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+    expect(mocks.lookup).toHaveBeenCalledTimes(1);
+  });
+
+  test('returns the admitted DNS answers to the connector without a second lookup', () => {
+    const addresses = [
+      { address: '8.8.8.8', family: 4 },
+      { address: '2606:4700:4700::1111', family: 6 },
+    ];
+    mocks.lookup.mockImplementation((_hostname, _options, callback) => callback(null, addresses));
+    const callback = vi.fn();
+    publicLookup()('skills.example.com', { all: true }, callback);
+    expect(callback).toHaveBeenCalledWith(null, addresses);
+    expect(mocks.lookup).toHaveBeenCalledTimes(1);
   });
 });

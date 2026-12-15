@@ -11,6 +11,7 @@ import {
   WEB_APP_HREF,
   WEB_APP_LABEL,
 } from '@/lib/download-targets';
+import { reviewedHtmlPreviews } from '@/lib/html-preview-catalogue';
 import { parseAttributeLiteral } from '@/lib/mdx-attribute-literal';
 import {
   type ComponentDisposition,
@@ -166,16 +167,11 @@ function fence(info: string, body: string): string {
 }
 
 const htmlPreview: ComponentDisposition = (node, api) => {
-  const encoded = api.attribute(node, 'code');
-  if (!encoded)
-    throw new Error('<HtmlPreview> carries its block in a `code` attribute, which is missing.');
-  const html = Buffer.from(encoded, 'base64').toString('utf8');
-  const canonical = (value: string) =>
-    value.replace(/\s+/g, '').replaceAll('-', '+').replaceAll('_', '/').replace(/=+$/, '');
-  if (canonical(Buffer.from(html, 'utf8').toString('base64')) !== canonical(encoded)) {
-    throw new Error('<HtmlPreview> `code` is not valid base64.');
-  }
-  return fence('html preview', html.replace(/\n$/, ''));
+  const id = api.attribute(node, 'id');
+  if (!id || !/^[a-f0-9]{64}$/.test(id)) throw new Error('<HtmlPreview> needs a valid preview id.');
+  const preview = reviewedHtmlPreviews().get(id);
+  if (!preview) throw new Error('<HtmlPreview> id is not in the reviewed catalogue.');
+  return fence('html preview', preview.markup.replace(/\n$/, ''));
 };
 
 const mermaid: ComponentDisposition = (node, api) => {
@@ -331,7 +327,6 @@ export const DOCS_SERIALIZER_REGISTRY: SerializerRegistry = {
   VideoPreview: 'drop',
 
   Clock: iconLabel,
-  Cloud: iconLabel,
   InlineIcon: iconLabel,
   Undo2: iconLabel,
 

@@ -1,4 +1,4 @@
-import type { McpDeclineReason } from './init.ts';
+import type { McpDeclineReason } from './mcp-config-write.ts';
 
 export type McpConfigDeclineScope = 'user' | 'project';
 

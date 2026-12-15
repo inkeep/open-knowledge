@@ -1,6 +1,7 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
 import {
+  type Announcements,
   closestCenter,
   DndContext,
   type DragEndEvent,
@@ -10,29 +11,101 @@ import {
   useSensors,
 } from '@dnd-kit/core';
 import {
+  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import type { FrontmatterValue } from '@inkeep/open-knowledge-core/frontmatter/schema';
+import type { FrontmatterValue } from '@inkeep/openknowledge-core/frontmatter/schema';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ChevronRight, GripVertical, Plus, Trash2 } from 'lucide-react';
 import { type CSSProperties, useState } from 'react';
 import { useFrontmatterBinding } from '@/components/FrontmatterBindingContext';
 import { describeError } from '@/components/frontmatter-error-utils';
 import { ObjectWidget } from '@/components/ObjectWidget';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { usePropertyMoveAnnouncer } from '@/components/PropertyMoveAnnouncer';
+import { Button } from '@/components/ui/base-button';
+import {
+  COLLAPSIBLE_CONTENT_MOTION,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
 
 type ObjectItem = { [key: string]: FrontmatterValue };
+
+interface ItemIdentity {
+  items: ReadonlyArray<ObjectItem>;
+  ids: string[];
+  next: number;
+}
+
+function placeByPrint(items: ReadonlyArray<ObjectItem>): Map<string, number | null> {
+  const places = new Map<string, number | null>();
+  items.forEach((item, index) => {
+    const print = JSON.stringify(item);
+    places.set(print, places.has(print) ? null : index);
+  });
+  return places;
+}
+
+function idByUniquePrint(identity: ItemIdentity): Map<string, string | null> {
+  const ids = new Map<string, string | null>();
+  identity.items.forEach((item, index) => {
+    const print = JSON.stringify(item);
+    ids.set(print, ids.has(print) ? null : identity.ids[index]);
+  });
+  return ids;
+}
+
+function idsFollowingContent(
+  previous: ItemIdentity,
+  items: ReadonlyArray<ObjectItem>,
+): string[] | null {
+  const oldIds = idByUniquePrint(previous);
+  const ids: string[] = [];
+  for (const item of items) {
+    const id = oldIds.get(JSON.stringify(item));
+    if (id == null) return null;
+    ids.push(id);
+  }
+  return new Set(ids).size === ids.length ? ids : null;
+}
+
+function identifyItems(
+  previous: ItemIdentity | null,
+  items: ReadonlyArray<ObjectItem>,
+): ItemIdentity {
+  if (previous && previous.ids.length === items.length) {
+    const ids = idsFollowingContent(previous, items) ?? previous.ids;
+    return { items, ids, next: previous.next };
+  }
+  const kept = new Map<number, string>();
+  if (previous) {
+    const oldIds = idByUniquePrint(previous);
+    for (const [print, index] of placeByPrint(items)) {
+      const id = oldIds.get(print);
+      if (index !== null && id != null) kept.set(index, id);
+    }
+  }
+  let next = previous?.next ?? 0;
+  const ids = items.map((_, index) => {
+    const id = kept.get(index);
+    if (id !== undefined) return id;
+    next += 1;
+    return `item-${next}`;
+  });
+  return { items, ids, next };
+}
 
 interface ArrayOfObjectsWidgetProps {
   keyName: string;
   value: ReadonlyArray<ObjectItem>;
   path: ReadonlyArray<string | number>;
   depth?: number;
+  readOnly?: boolean;
 }
 
 export function ArrayOfObjectsWidget({
@@ -40,15 +113,24 @@ export function ArrayOfObjectsWidget({
   value,
   path,
   depth = 0,
+  readOnly: viewOnly = false,
 }: ArrayOfObjectsWidgetProps) {
   const { t } = useLingui();
   const binding = useFrontmatterBinding();
   const [open, setOpen] = useState(depth === 0);
   const [itemErrors, setItemErrors] = useState<Record<number, string>>({});
   const [addError, setAddError] = useState<string | null>(null);
+  const [identity, setIdentity] = useState(() => identifyItems(null, value));
+  const { announce, clear, announcer } = usePropertyMoveAnnouncer();
+  let currentIdentity = identity;
+  if (identity.items !== value) {
+    currentIdentity = identifyItems(identity, value);
+    setIdentity(currentIdentity);
+  }
+  const itemIds = currentIdentity.ids;
 
   const triggerLabel = open ? t`Collapse ${keyName}` : t`Expand ${keyName}`;
-  const readOnly = binding === null;
+  const readOnly = viewOnly || binding === null;
 
   function pathOfItem(idx: number): ReadonlyArray<string | number> {
     return [...path, idx];
@@ -71,8 +153,15 @@ export function ArrayOfObjectsWidget({
     if (!binding) return;
     clearItemError(idx);
     const result =
-      value.length <= 1 ? binding.deletePath(path) : binding.deletePath(pathOfItem(idx));
+      value.length <= 1
+        ? binding.deletePath(path, { onlyShownItems: true })
+        : binding.deletePath(pathOfItem(idx));
     if (result.ok) {
+      setIdentity((current) => ({
+        ...current,
+        items: current.items.filter((_, at) => at !== idx),
+        ids: current.ids.filter((_, at) => at !== idx),
+      }));
       setItemErrors({});
       return;
     }
@@ -84,13 +173,20 @@ export function ArrayOfObjectsWidget({
     if (!binding) return;
     setAddError(null);
     const result = binding.patchPath(pathOfItem(value.length), {});
-    if (result.ok) return;
+    if (result.ok) {
+      setIdentity((current) => ({
+        items: [...current.items, {}],
+        ids: [...current.ids, `item-${current.next + 1}`],
+        next: current.next + 1,
+      }));
+      return;
+    }
     const message = describeError(result.error, String(value.length), t`Failed to add item`);
     setAddError(message);
   }
 
   function sortableItemId(idx: number): string {
-    return `${path.join('.')}::item::${idx}`;
+    return `${path.join('.')}::item::${itemIds[idx] ?? idx}`;
   }
 
   function handleDragEnd(event: DragEndEvent): void {
@@ -111,12 +207,50 @@ export function ArrayOfObjectsWidget({
 
     const result = binding.reorderSeqPath(path, want);
     if (result.ok) {
+      setIdentity((current) => ({
+        ...current,
+        items: arrayMove([...current.items], oldIndex, newIndex),
+        ids: arrayMove(current.ids, oldIndex, newIndex),
+      }));
       setItemErrors({});
+      const moved = { label: t`Item ${oldIndex + 1}`, position: newIndex + 1 };
+      announce(t`Moved ${moved.label} to position ${moved.position} of ${value.length}`);
       return;
     }
     const message = describeError(result.error, String(oldIndex), t`Failed to reorder`);
+    if (itemErrors[oldIndex] === message) announce(message);
     applyItemError(oldIndex, message);
   }
+
+  function dragItem(id: string | number) {
+    const index = value.findIndex((_, i) => sortableItemId(i) === String(id));
+    if (index < 0) return null;
+    return { label: t`Item ${index + 1}`, list: keyName, position: index + 1 };
+  }
+
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => {
+      const item = dragItem(active.id);
+      return item ? t`Picked up ${item.label} from ${item.list}.` : undefined;
+    },
+    onDragOver: ({ active, over }) => {
+      const item = dragItem(active.id);
+      const target = over ? dragItem(over.id) : null;
+      if (!item || !target) return undefined;
+      const destination = target.label;
+      return t`${item.label} is over ${destination}.`;
+    },
+    onDragEnd: ({ active, over }) => {
+      const item = dragItem(active.id);
+      const target = over ? dragItem(over.id) : null;
+      if (!item || (target && target.position !== item.position)) return undefined;
+      return t`${item.label} was not moved.`;
+    },
+    onDragCancel: ({ active }) => {
+      const item = dragItem(active.id);
+      return item ? t`Cancelled moving ${item.label}.` : undefined;
+    },
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -131,33 +265,42 @@ export function ArrayOfObjectsWidget({
       data-read-only={readOnly || undefined}
       className="w-full min-w-0"
     >
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="array-of-objects-widget-trigger"
-            data-key={keyName}
-            data-state-open={open ? 'true' : 'false'}
-            aria-label={triggerLabel}
-            className="h-7 w-full justify-start gap-1 px-2 font-normal hover:bg-muted"
-          >
-            <ChevronRight
-              data-expanded={open}
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-out data-[expanded=true]:rotate-90"
+      {announcer}
+      <Collapsible
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) clear();
+        }}
+      >
+        <CollapsibleTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="array-of-objects-widget-trigger"
+              data-key={keyName}
+              data-state-open={open ? 'true' : 'false'}
+              aria-label={triggerLabel}
+              className="h-7 w-full justify-start gap-1 px-2 font-normal hover:bg-muted data-panel-open:bg-muted data-panel-open:text-foreground"
             />
-            <span className="truncate text-xs text-muted-foreground">
-              {value.length === 0 ? (
-                <Trans>empty</Trans>
-              ) : (
-                <Plural value={value.length} one="# item" other="# items" />
-              )}
-            </span>
-          </Button>
+          }
+        >
+          <ChevronRight
+            data-expanded={open}
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-out data-[expanded=true]:rotate-90"
+          />
+          <span className="truncate text-xs text-muted-foreground">
+            {value.length === 0 ? (
+              <Trans>empty</Trans>
+            ) : (
+              <Plural value={value.length} one="# item" other="# items" />
+            )}
+          </span>
         </CollapsibleTrigger>
-        <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_150ms_ease-out] data-[state=closed]:animate-[collapsible-up_150ms_ease-in]">
+        <CollapsibleContent className={COLLAPSIBLE_CONTENT_MOTION}>
           <div
             data-testid="array-of-objects-widget-children"
             data-key={keyName}
@@ -167,6 +310,7 @@ export function ArrayOfObjectsWidget({
               sensors={sensors}
               collisionDetection={closestCenter}
               onDragEnd={handleDragEnd}
+              accessibility={{ announcements }}
             >
               <SortableContext
                 items={value.map((_, i) => sortableItemId(i))}
@@ -174,14 +318,14 @@ export function ArrayOfObjectsWidget({
               >
                 {value.map((item, idx) => (
                   <ArrayItemRow
-                    /* biome-ignore lint/suspicious/noArrayIndexKey: items are addressed by index across the binding path API; remount-on-reorder is correct. */
-                    key={idx}
+                    key={itemIds[idx] ?? idx}
                     sortableId={readOnly ? undefined : sortableItemId(idx)}
                     arrayKey={keyName}
                     index={idx}
                     value={item}
                     path={pathOfItem(idx)}
                     error={itemErrors[idx] ?? null}
+                    viewOnly={viewOnly}
                     onRemove={readOnly ? undefined : () => removeItem(idx)}
                   />
                 ))}
@@ -231,6 +375,7 @@ interface ArrayItemRowProps {
   value: ObjectItem;
   path: ReadonlyArray<string | number>;
   error: string | null;
+  viewOnly: boolean;
   onRemove: (() => void) | undefined;
 }
 
@@ -241,6 +386,7 @@ function ArrayItemRow({
   value,
   path,
   error,
+  viewOnly,
   onRemove,
 }: ArrayItemRowProps) {
   if (sortableId) {
@@ -252,6 +398,7 @@ function ArrayItemRow({
         value={value}
         path={path}
         error={error}
+        viewOnly={viewOnly}
         onRemove={onRemove}
       />
     );
@@ -263,6 +410,7 @@ function ArrayItemRow({
       value={value}
       path={path}
       error={error}
+      viewOnly={viewOnly}
       onRemove={onRemove}
     />
   );
@@ -275,6 +423,7 @@ function SortableItemShell({
   value,
   path,
   error,
+  viewOnly,
   onRemove,
 }: ArrayItemRowProps & { sortableId: string }) {
   const { t } = useLingui();
@@ -321,6 +470,7 @@ function SortableItemShell({
         value={value}
         path={path}
         error={error}
+        viewOnly={viewOnly}
         onRemove={onRemove}
       />
     </div>
@@ -333,6 +483,7 @@ function StaticItemShell({
   value,
   path,
   error,
+  viewOnly,
   onRemove,
 }: Omit<ArrayItemRowProps, 'sortableId'>) {
   return (
@@ -350,6 +501,7 @@ function StaticItemShell({
         value={value}
         path={path}
         error={error}
+        viewOnly={viewOnly}
         onRemove={onRemove}
       />
     </div>
@@ -363,6 +515,7 @@ function ArrayItemBody({
   value,
   path,
   error,
+  viewOnly,
   onRemove,
 }: {
   dragHandle: React.ReactNode;
@@ -371,6 +524,7 @@ function ArrayItemBody({
   value: ObjectItem;
   path: ReadonlyArray<string | number>;
   error: string | null;
+  viewOnly: boolean;
   onRemove: (() => void) | undefined;
 }) {
   const { t } = useLingui();
@@ -404,7 +558,13 @@ function ArrayItemBody({
         ) : null}
       </div>
       <div className="mt-0.5">
-        <ObjectWidget keyName={`${arrayKey}[${index}]`} value={value} path={path} depth={0} />
+        <ObjectWidget
+          keyName={`${arrayKey}[${index}]`}
+          value={value}
+          path={path}
+          depth={0}
+          readOnly={viewOnly}
+        />
       </div>
       {error ? (
         <div

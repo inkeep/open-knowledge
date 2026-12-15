@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type { ThreadServerFrame } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { ThreadServerFrame } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import type { Page } from '@playwright/test';
-import type { AgentCatalog } from '@/lib/acp/catalog';
-import { dockUnitRect, expect, test, waitForActiveProviderSynced } from './_helpers';
+import { withCleanup } from '../with-cleanup.test-helper';
+import {
+  dockUnitRect,
+  expect,
+  NAMED_THREAD_SOCKET_URL,
+  test,
+  waitForActiveProviderSynced,
+} from './_helpers';
+import { hideRegistryAgents, sendAgentThreadLaunches } from './agent-thread-launch.test-helper';
 import { startHiddenChatAgent } from './hidden-chat-transport.test-helper';
 
 async function chatWidth(page: Page): Promise<number> {
@@ -24,7 +31,7 @@ async function registerFixtureAgent(page: Page, agentId: string): Promise<void> 
 function collectBrowserThreadIds(page: Page, fixtureThreadId: string): Set<string> {
   const threadIds = new Set<string>();
   page.on('websocket', (socket) => {
-    if (!socket.url().endsWith('/collab/thread')) return;
+    if (!NAMED_THREAD_SOCKET_URL.test(socket.url())) return;
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload !== 'string') return;
       const frame = JSON.parse(payload) as ThreadServerFrame;
@@ -51,14 +58,7 @@ async function closeCreatedThreads(
   }
 }
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/acp/catalog', async (route) => {
-    const response = await route.fetch();
-    const catalog = (await response.json()) as AgentCatalog;
-    await route.fulfill({
-      response,
-      json: { ...catalog, agents: catalog.agents.filter((agent) => agent.source !== 'registry') },
-    });
-  });
+  await hideRegistryAgents(page);
 });
 test('Chat shortcut restores a hidden real thread in the same frame', async ({
   page,
@@ -70,6 +70,7 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await api.seedDocs([{ name: docName, markdown: '# Chat shortcut fixture\n' }]);
   const fixture = await startHiddenChatAgent(workerServer);
+  fixture.trackBrowserLaunches(page);
   await registerFixtureAgent(page, fixture.agentId);
   const createdThreadIds = collectBrowserThreadIds(page, fixture.threadId);
   const client = await page.context().newCDPSession(page);
@@ -80,7 +81,7 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
   });
   try {
     await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     const button = page.getByTestId('header-pane-button-agents');
     await expect(button).toBeVisible();
@@ -103,10 +104,24 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
         zIndex: '2147483647',
         pointerEvents: 'none',
       });
-      document.body.append(swatch);
-      const unit = document.querySelector('[data-dock-unit="agents"]');
-      const button = document.querySelector('[data-testid="header-pane-button-agents"]');
+      const ticker = document.createElement('div');
+      Object.assign(ticker.style, {
+        position: 'fixed',
+        left: '40px',
+        top: '0',
+        width: '8px',
+        height: '8px',
+        zIndex: '2147483647',
+        pointerEvents: 'none',
+      });
+      document.body.append(swatch, ticker);
+      const firstUnit = document.querySelector('[data-dock-unit="agents"]');
+      let unitReplaced = false;
+      let tickCount = 0;
       const sample = () => {
+        const unit = document.querySelector('[data-dock-unit="agents"]');
+        const button = document.querySelector('[data-testid="header-pane-button-agents"]');
+        if (unit !== firstUnit) unitReplaced = true;
         const wide =
           unit instanceof HTMLElement &&
           !unit.hidden &&
@@ -121,17 +136,23 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
             ? 'rgb(255, 0, 255)'
             : 'rgb(0, 0, 255)';
       };
-      const mutation = new MutationObserver(sample);
-      if (button) mutation.observe(button, { attributes: true, attributeFilter: ['aria-pressed'] });
-      if (unit) {
-        mutation.observe(unit, {
-          attributes: true,
-          attributeFilter: ['hidden', 'data-dock-unit-off', 'style'],
-        });
-      }
+      const mutation = new MutationObserver((records) => {
+        if (records.some((record) => record.target !== swatch && record.target !== ticker))
+          sample();
+      });
+      mutation.observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ['aria-pressed', 'hidden', 'data-dock-unit-off', 'style'],
+      });
       let running = true;
       const tick = () => {
         if (!running) return;
+        tickCount += 1;
+        if (tickCount % 6 === 0)
+          ticker.style.backgroundColor =
+            tickCount % 12 === 0 ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
         sample();
         requestAnimationFrame(tick);
       };
@@ -139,10 +160,12 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
       requestAnimationFrame(tick);
       Object.assign(window, {
         __qa009Samples: {
+          unitReplaced: () => unitReplaced,
           stop: () => {
             running = false;
             mutation.disconnect();
             swatch.remove();
+            ticker.remove();
           },
         },
       });
@@ -156,8 +179,17 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
     await page.keyboard.press('ControlOrMeta+Shift+j');
     await expect.poll(() => chatWidth(page)).toBeGreaterThan(250);
     await expect(button).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => frames.length).toBeGreaterThan(1);
+    const framesAfterReveal = frames.length;
+    await expect.poll(() => frames.length).toBeGreaterThan(framesAfterReveal);
     await client.send('Page.stopScreencast');
+    const unitReplaced = await page.evaluate(
+      () =>
+        (
+          window as Window & {
+            __qa009Samples?: { unitReplaced(): boolean };
+          }
+        ).__qa009Samples?.unitReplaced() ?? false,
+    );
     const samples = await page.evaluate(async (paintedFrames) => {
       const canvas = document.createElement('canvas');
       canvas.width = 1;
@@ -189,15 +221,21 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
       return painted;
     }, frames);
     expect(samples.length).toBeGreaterThan(0);
-    expect(samples.some((sample) => sample.width > 0)).toBe(true);
+    expect(
+      samples.some((sample) => sample.width > 0),
+      JSON.stringify({ frames: frames.length, unitReplaced, samples }),
+    ).toBe(true);
     expect(samples.filter((sample) => sample.pressed !== sample.width > 0)).toEqual([]);
     await expect(threadTab).toHaveCount(1);
+    await expect(
+      page.locator(`[data-session-id="${fixture.threadId}"] [data-testid="agent-thread-composer"]`),
+    ).toBeAttached();
     await threadTab.focus();
     await expect(threadTab).toBeFocused();
     await page.screenshot({ path: test.info().outputPath('chat-shortcut-restored.png') });
     await test.info().attach('chat-shortcut-observations', {
       body: JSON.stringify(
-        { docName, threadId: fixture.threadId, firstWidth, samples, pageErrors },
+        { docName, threadId: fixture.threadId, firstWidth, unitReplaced, samples, pageErrors },
         null,
         2,
       ),
@@ -211,7 +249,6 @@ test('Chat shortcut restores a hidden real thread in the same frame', async ({
 });
 
 for (const action of [
-  'send queued comments',
   'open Ask AI in a new tab',
   'reuse the active thread with Ask AI',
   'launch an agent thread',
@@ -224,11 +261,12 @@ for (const action of [
     const docName = `chat-shortcut-${randomUUID()}`;
     await api.seedDocs([{ name: docName, markdown: '# Chat reveal fixture\n' }]);
     const fixture = await startHiddenChatAgent(workerServer);
+    fixture.trackBrowserLaunches(page);
     await registerFixtureAgent(page, fixture.agentId);
     const createdThreadIds = collectBrowserThreadIds(page, fixture.threadId);
     try {
       await page.setViewportSize({ width: 1600, height: 900 });
-      await page.goto(`/#/${docName}`);
+      await page.goto(`/#/${docName}.md`);
       await waitForActiveProviderSynced(page);
       const button = page.getByTestId('header-pane-button-agents');
       const mount = page.locator('[data-agents-panel-mount]');
@@ -248,59 +286,24 @@ for (const action of [
       );
       expect(originalTabIds).toContain(fixture.threadId);
 
-      const forwardedCommentThreadId = await page.evaluate(
-        ({ action, agentId, docName }) => {
-          if (action === 'send queued comments') {
-            let forwardedThreadId: string | null = null;
-            window.addEventListener(
-              'open-knowledge:comments-send-in-thread',
-              (event) => {
-                forwardedThreadId = (event as CustomEvent<{ threadId: string }>).detail.threadId;
-              },
-              { once: true },
-            );
-            window.dispatchEvent(
-              new CustomEvent('open-knowledge:comments-send-to-open-chat', {
-                detail: { threadIds: [] },
-              }),
-            );
-            return forwardedThreadId;
-          } else if (
-            action === 'open Ask AI in a new tab' ||
-            action === 'reuse the active thread with Ask AI'
-          ) {
-            window.dispatchEvent(
-              new CustomEvent('open-knowledge:active-terminal-input', {
-                detail: {
-                  text: 'Review this document',
-                  newTab: action === 'open Ask AI in a new tab',
-                  submit: false,
-                  target: 'agents',
-                },
-              }),
-            );
-          } else {
-            window.dispatchEvent(
-              new CustomEvent('open-knowledge:agent-thread-launch', {
-                detail: {
-                  agentSource: 'custom',
-                  agentId,
-                  prompt: null,
-                  docName,
-                  titleHint: null,
-                  attachments: null,
-                },
-              }),
-            );
-          }
-          return null;
-        },
-        { action, agentId: fixture.agentId, docName },
-      );
+      if (
+        action === 'open Ask AI in a new tab' ||
+        action === 'reuse the active thread with Ask AI'
+      ) {
+        await page.evaluate((newTab) => {
+          window.dispatchEvent(
+            new CustomEvent('openknowledge:active-terminal-input', {
+              detail: { text: 'Review this document', newTab, submit: false, target: 'agents' },
+            }),
+          );
+        }, action === 'open Ask AI in a new tab');
+      } else {
+        await sendAgentThreadLaunches(page, [
+          { sender: action, agentId: fixture.agentId, docName },
+        ]);
+      }
 
-      if (action === 'send queued comments') {
-        expect(forwardedCommentThreadId).toBe(fixture.threadId);
-      } else if (action === 'open Ask AI in a new tab') {
+      if (action === 'open Ask AI in a new tab') {
         await expect
           .poll(async () => {
             const currentTabIds = await tabs.evaluateAll((elements) =>
@@ -347,3 +350,86 @@ for (const action of [
     }
   });
 }
+
+async function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`the test body took more than ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([work, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+test('two agent thread launches sent back to back each open a chat, and each sender hears its outcome once', async ({
+  page,
+  api,
+  workerServer,
+}) => {
+  const setupBudgetMs = 60_000;
+  const bodyBudgetMs = 90_000;
+  const outcomeWaitMs = 35_000;
+  const closeBudgetMs = 160_000;
+  test.setTimeout(setupBudgetMs + bodyBudgetMs + outcomeWaitMs + closeBudgetMs);
+  const docName = `launch-queue-${randomUUID()}`;
+  await api.seedDocs([{ name: docName, markdown: '# Launch queue fixture\n' }]);
+  const fixture = await startHiddenChatAgent(workerServer);
+  const createdThreadIds = collectBrowserThreadIds(page, fixture.threadId);
+  const outcomes = () =>
+    page.evaluate(() => (window as unknown as { launchOutcomes?: string[] }).launchOutcomes);
+  let launchesSent = false;
+  let bodyEnded = false;
+  const body = async (): Promise<void> => {
+    fixture.trackBrowserLaunches(page);
+    await registerFixtureAgent(page, fixture.agentId);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(`/#/${docName}.md`);
+    await waitForActiveProviderSynced(page);
+    const tabs = page.locator('[data-agents-panel-mount] [role="tab"][data-tab-id]');
+    await expect(page.locator(`[role="tab"][data-tab-id="${fixture.threadId}"]`)).toHaveCount(1);
+
+    launchesSent = true;
+    await sendAgentThreadLaunches(page, [
+      { sender: 'first', agentId: fixture.agentId, docName },
+      { sender: 'second', agentId: fixture.agentId, docName },
+    ]);
+
+    await expect.poll(async () => (await outcomes())?.[0]).toBe('first: true');
+    await expect.poll(outcomes).toEqual(['first: true', 'second: true']);
+    await expect(tabs).toHaveCount(3);
+    expect(createdThreadIds.size).toBe(2);
+  };
+  await withCleanup(
+    () =>
+      within(
+        bodyBudgetMs,
+        body().finally(() => {
+          bodyEnded = true;
+        }),
+      ),
+    [
+      async () => {
+        if (bodyEnded && !launchesSent) return;
+        try {
+          await expect
+            .poll(async () => (await outcomes())?.length ?? 0, { timeout: outcomeWaitMs })
+            .toBe(2);
+        } catch (error) {
+          try {
+            await page.close();
+          } catch (closeError) {
+            throw new AggregateError(
+              [error, closeError],
+              'the launch outcomes did not come, and the page did not close',
+              { cause: error },
+            );
+          }
+          throw error;
+        }
+      },
+      () => closeCreatedThreads(fixture, createdThreadIds),
+    ],
+  );
+});

@@ -1,7 +1,7 @@
 import { closeSync, openSync, readSync, realpathSync } from 'node:fs';
 import { DISPLAY_LOCK_CRASH_KEY } from '../shared/display-lock-crash-key.ts';
 import { asReportableAppVersion } from './crashed-app-version.ts';
-import { isPathWithinProject } from './path-containment.ts';
+import { isPathWithinBrain } from './path-containment.ts';
 
 export type MinidumpOwnership = 'ours' | 'foreign' | 'unknown';
 
@@ -201,8 +201,8 @@ export function classifyMinidumpOwnership(
   const mainModule = readMinidumpFacts(dumpPath).mainModulePath;
   if (mainModule === null) return 'unknown';
   const ours =
-    isPathWithinProject(canonicalize(mainModule), canonicalize(appBundleRoot), process.platform) ||
-    isPathWithinProject(mainModule, appBundleRoot, process.platform);
+    isPathWithinBrain(canonicalize(mainModule), canonicalize(appBundleRoot), process.platform) ||
+    isPathWithinBrain(mainModule, appBundleRoot, process.platform);
   return ours ? 'ours' : 'foreign';
 }
 

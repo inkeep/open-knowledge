@@ -1,7 +1,6 @@
-import { ROLLBACK_ORIGIN } from '@inkeep/open-knowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
-
+import { ROLLBACK_ORIGIN } from '../../../server/src/brain-history.ts';
 import { replaceRawBody } from '../../../server/src/bridge-intake.ts';
 import {
   insertLocal,

@@ -11,7 +11,10 @@ const LINEAR_UPLOAD_RE = /^https?:\/\/uploads\.linear\.app\//i;
 
 const RELEASE_VERSION_RE = /^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/;
 
-const RELEASES_URL = 'https://github.com/inkeep/open-knowledge/releases';
+const PUBLIC_MIRROR_REPOSITORY = 'inkeep/openknowledge';
+const RENAMED_REPOSITORIES = new Map([['inkeep/open-knowledge', PUBLIC_MIRROR_REPOSITORY]]);
+
+const RELEASES_URL = `https://github.com/${PUBLIC_MIRROR_REPOSITORY}/releases`;
 
 const CONTACT_EMAIL_LINE_RE = /^ {0,3}[-*+]\s+Contact email:(.*)$/i;
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})/;
@@ -152,11 +155,20 @@ export function partitionAttachments(attachmentUrls = []) {
 export function isOriginRepliableFrom(origin, selfRepo) {
   if (origin?.channel === 'discord-thread') return true;
   if (origin?.channel !== 'github-issue') return false;
-  const self = String(selfRepo ?? '')
+  const self = canonicalRepository(selfRepo);
+  if (!self) return false;
+  return self === canonicalRepository(`${origin.owner}/${origin.repo}`);
+}
+
+export function canonicalRepository(ownerRepo) {
+  const name = String(ownerRepo ?? '')
     .trim()
     .toLowerCase();
-  if (!self) return false;
-  return self === `${origin.owner}/${origin.repo}`.toLowerCase();
+  return RENAMED_REPOSITORIES.get(name) ?? name;
+}
+
+export function isPublicMirrorRepository(ownerRepo) {
+  return canonicalRepository(ownerRepo) === PUBLIC_MIRROR_REPOSITORY;
 }
 
 export function markerSuffixFor(originUrl) {
@@ -324,7 +336,7 @@ export function composeReply({
     lines.push(
       '',
       'You are getting this email because you left this address when you sent the ' +
-        'Open Knowledge team a report or feedback. Reply to reach the team.',
+        'OpenKnowledge team a report or feedback. Reply to reach the team.',
     );
   }
 
@@ -343,8 +355,8 @@ export function composeEmailSubject({
     .replace(/^v/, '');
   const subject =
     reportKind === 'feedback'
-      ? 'what you told us about Open Knowledge'
-      : `your Open Knowledge report ${identifier}`;
+      ? 'what you told us about OpenKnowledge'
+      : `your OpenKnowledge report ${identifier}`;
   if (channel === 'beta') {
     return `${correction ? 'Correction: a' : 'A'} fix for ${subject} is in beta v${v}`;
   }
@@ -366,7 +378,7 @@ function updateInstruction(originChannel, channel, version) {
   if (originChannel === 'email') {
     return channel === 'beta'
       ? `Read the notes and download the beta at ${url}`
-      : `To pick it up, get the latest Open Knowledge. The notes are at ${url}`;
+      : `To pick it up, get the latest OpenKnowledge. The notes are at ${url}`;
   }
   return `${lead} [the release page](${url}).`;
 }
@@ -374,12 +386,12 @@ function updateInstruction(originChannel, channel, version) {
 function openingLine(channel, version, originChannel) {
   if (channel === 'beta') {
     return (
-      `This fix is available in Open Knowledge beta v${version}. ` +
+      `This fix is available in OpenKnowledge beta v${version}. ` +
       `${thanks(originChannel)} It will reach the stable channel in an upcoming release, ` +
       `and we will ${originChannel === 'email' ? 'email you again' : 'follow up here'} when it does.`
     );
   }
-  return `This shipped in Open Knowledge v${version}. ${thanks(originChannel)}`;
+  return `This shipped in OpenKnowledge v${version}. ${thanks(originChannel)}`;
 }
 
 function thanks(originChannel) {

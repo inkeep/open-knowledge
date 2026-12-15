@@ -6,6 +6,7 @@ import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 import { notarize } from '@electron/notarize';
 import { createFuseFailure } from './packaging-diagnostics.mjs';
 import { resolveElectronBinary } from './resolve-electron-binary.mjs';
+import { refreshSqliteManifests } from './sign-sqlite.mjs';
 import { expectedFuseState, fuseStateName, targetFuses } from './target-fuses.mjs';
 
 function collectMissing(required) {
@@ -155,6 +156,13 @@ export default async function afterSign(context) {
   }
 
   await verifyFuses(electronBinary, targetFuses);
+
+  if (electronPlatformName === 'win32') {
+    const refreshed = refreshSqliteManifests(join(appOutDir, 'resources'), 'win32');
+    console.log(
+      `[afterSign] recorded the signed digest in ${refreshed.length} SQLite binding manifests`,
+    );
+  }
 
   if (electronPlatformName !== 'darwin') {
     console.log(

@@ -81,10 +81,9 @@ describe('create-file event bridge', () => {
     expect(received.sort()).toEqual(['a', 'b']);
   });
 
-  test('default emit delivers an empty request (initialDir + template absent)', () => {
+  test('default emit delivers an empty request (initialDir absent)', () => {
     installFakeWindow();
-    const received: Array<{ initialDir?: string; template?: { folder: string; name: string } }> =
-      [];
+    const received: Array<{ initialDir?: string }> = [];
     const off = subscribeToCreateTopLevelFile((req) => received.push(req));
 
     emitCreateTopLevelFile();
@@ -113,16 +112,5 @@ describe('create-file event bridge', () => {
     off();
 
     expect(received).toEqual([{ initialDir: 'reports', kind: 'folder' }]);
-  });
-
-  test('template payload is forwarded verbatim (folder + name)', () => {
-    installFakeWindow();
-    const received: Array<{ template?: { folder: string; name: string } }> = [];
-    const off = subscribeToCreateTopLevelFile((req) => received.push(req));
-
-    emitCreateTopLevelFile({ template: { folder: 'specs', name: 'spec' } });
-    off();
-
-    expect(received[0]?.template).toEqual({ folder: 'specs', name: 'spec' });
   });
 });

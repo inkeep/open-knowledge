@@ -1,0 +1,222 @@
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index 118f62d8..219f5e23 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -705,31 +705,6 @@ export const grepCommand: RuntimeCommand = {
+               content = await ctx.fs.readFile(filePath);
+             }
+ 
+-            // File-level preFilter: skip searchContent entirely when no needle exists in file.
+-            // Avoids content.split("\n") and all per-line work for the common zero-match case.
+-            if (preFilter && !invertMatch) {
+-              const haystack = preFilter.ignoreCase
+-                ? content.toLowerCase()
+-                : content;
+-              if (!preFilter.needles.some((n) => haystack.includes(n))) {
+-                if (countOnly) {
+-                  const countStr = showFilename ? `${file}:0` : "0";
+-                  return {
+-                    file,
+-                    result: {
+-                      output: `${countStr}\n`,
+-                      matched: false,
+-                      matchCount: 0,
+-                    },
+-                  };
+-                }
+-                return {
+-                  file,
+-                  result: { output: "", matched: false, matchCount: 0 },
+-                };
+-              }
+-            }
+-
+             const result = searchContent(content, regex, {
+               invertMatch,
+               showLineNumbers,
+diff --git a/packages/just-bash/src/commands/rg/rg-search.ts b/packages/just-bash/src/commands/rg/rg-search.ts
+index 232764c5..401044ef 100644
+--- a/packages/just-bash/src/commands/rg/rg-search.ts
++++ b/packages/just-bash/src/commands/rg/rg-search.ts
+@@ -28,6 +28,7 @@ import {
+   compileLineMatcher,
+   type LineMatcher,
+ } from "../search-engine/line-matcher.js";
++import type { PreFilter } from "../search-engine/regex.js";
+ import { FileTypeRegistry } from "./file-types.js";
+ import { GitignoreManager, loadGitignores } from "./gitignore.js";
+ import type { RgOptions } from "./rg-options.js";
+@@ -183,6 +184,7 @@ export async function executeSearch(
+   let aggregatePatternInputBytes = 0;
+   let regex: UserRegex;
+   let kResetGroup: number | undefined;
++  let preFilter: PreFilter | undefined;
+   try {
+     // Read patterns from files (-f/--file). Patterns are regex source — decode
+     // bytes to UTF-8 so unicode-class patterns work. Scan incrementally instead
+@@ -275,6 +277,9 @@ export async function executeSearch(
+       );
+       regex = regexResult.regex;
+       kResetGroup = regexResult.kResetGroup;
++      // A multiline match can span lines, so only line-mode searches skip
++      // lines and files that lack every required literal.
++      preFilter = options.multiline ? undefined : regexResult.preFilter;
+     } catch {
+       return {
+         stdout: "",
+@@ -325,6 +330,7 @@ export async function executeSearch(
+       passthru: options.passthru,
+       multiline: options.multiline,
+       kResetGroup,
++      preFilter,
+       lineMatcher,
+       maxWork: ctx.limits.maxLoopIterations,
+       maxMatches: ctx.limits.maxArrayElements,
+@@ -416,6 +422,7 @@ export async function executeSearch(
+     stderr,
+     kResetGroup,
+     lineMatcher,
++    preFilter,
+   );
+ }
+ 
+@@ -1127,6 +1134,7 @@ async function searchFiles(
+   collectedErrors: string,
+   kResetGroup: number | undefined,
+   lineMatcher: LineMatcher | undefined,
++  preFilter: PreFilter | undefined,
+ ): Promise<ExecResult> {
+   let stdout = "";
+   let anyMatch = false;
+@@ -1197,6 +1205,7 @@ async function searchFiles(
+             passthru: options.passthru,
+             multiline: options.multiline,
+             kResetGroup,
++            preFilter,
+             lineMatcher,
+             maxWork: ctx.limits.maxLoopIterations,
+             maxMatches: ctx.limits.maxArrayElements,
+diff --git a/packages/just-bash/src/commands/rg/rg.line-matcher.test.ts b/packages/just-bash/src/commands/rg/rg.line-matcher.test.ts
+index b19036a0..5402ff7d 100644
+--- a/packages/just-bash/src/commands/rg/rg.line-matcher.test.ts
++++ b/packages/just-bash/src/commands/rg/rg.line-matcher.test.ts
+@@ -82,14 +82,27 @@ describe("rg with a line matcher", () => {
+     }
+   });
+ 
+-  it("picks lines with the matcher", async () => {
++  it("picks lines with the matcher in every file that holds a literal the pattern requires", async () => {
+     const unused: string[] = [];
+     for (const command of commands) {
+       const factory = recordingLineMatcherFactory(re2LineTest);
+       await run(command, factory);
+       if (factory.matchLinesCalls === 0) unused.push(command);
+     }
+-    expect(unused).toEqual(["rg '(' /src/a.txt"]);
++    // Smart case makes `Foo` case-sensitive, and no file holds `Foo`, so the
++    // literal prefilter rules out the only file before the matcher is asked.
++    expect(unused).toEqual(["rg -S Foo /src/a.txt", "rg '(' /src/a.txt"]);
++  });
++
++  it("does not ask the matcher about a file that lacks every required literal", async () => {
++    const factory = recordingLineMatcherFactory(re2LineTest);
++    expect(await run("rg -c foo /src/c.txt", factory)).toEqual(
++      await run("rg -c foo /src/c.txt"),
++    );
++    expect(factory.matchLinesCalls).toBe(0);
++    const inverted = recordingLineMatcherFactory(re2LineTest);
++    await run("rg -v foo /src/c.txt", inverted);
++    expect(inverted.matchLinesCalls).toBe(1);
+   });
+ 
+   it("prints what it prints without one when the matcher declines", async () => {
+diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
+index 3ccc96d8..37596ee0 100644
+--- a/packages/just-bash/src/commands/search-engine/matcher.ts
++++ b/packages/just-bash/src/commands/search-engine/matcher.ts
+@@ -102,7 +102,8 @@ export interface SearchOptions {
+   kResetGroup?: number;
+   /**
+    * Optional substring fast-path: skip RE2 entirely for lines where no needle
+-   * is present. Pre-computed by buildRegex from the source pattern.
++   * is present, and for content where none is. Pre-computed by buildRegex
++   * from the source pattern. Line mode only; a multiline search ignores it.
+    */
+   preFilter?: PreFilter | null;
+   lineMatcher?: LineMatcher;
+@@ -151,6 +152,14 @@ export function searchContent(
+   content: string,
+   regex: LineRegex,
+   options: SearchOptions = {},
++): SearchResult {
++  return searchLines(content, regex, options);
++}
++
++function searchLines(
++  content: string,
++  regex: LineRegex,
++  options: SearchOptions,
+ ): SearchResult {
+   const {
+     invertMatch = false,
+@@ -195,13 +204,26 @@ export function searchContent(
+       showByteOffset,
+       replace,
+       kResetGroup,
+-      preFilter,
+       maxWork,
+       maxMatches,
+       signal,
+     });
+   }
+ 
++  // File-level preFilter: content with none of the needles has no line the
++  // regex can match, so it is searched as empty content, which prints what a
++  // searched file with no match prints in every mode. Inverted and passthru
++  // searches print lines that do not match, so they always read the content.
++  if (
++    preFilter &&
++    !invertMatch &&
++    !passthru &&
++    content !== "" &&
++    !preFilterMatches(preFilter, content)
++  ) {
++    return searchLines("", regex, options);
++  }
++
+   let work = 0;
+   const chargeWork = (amount = 1): void => {
+     if (signal?.aborted) throw new ExecutionAbortedError();
+@@ -607,7 +629,6 @@ function searchContentMultiline(
+     showByteOffset: boolean;
+     replace: string | null;
+     kResetGroup?: number;
+-    preFilter?: PreFilter | null;
+     maxWork?: number;
+     maxMatches?: number;
+     signal?: AbortSignal;
+@@ -628,7 +649,6 @@ function searchContentMultiline(
+     showByteOffset,
+     replace,
+     kResetGroup,
+-    preFilter,
+     maxWork,
+     maxMatches,
+     signal,
+@@ -646,16 +666,6 @@ function searchContentMultiline(
+     }
+   };
+ 
+-  // File-level preFilter: if no needle appears anywhere in the content, no line can match.
+-  // Only safe when not inverting — an invert-match scan must check every line.
+-  if (preFilter && !invertMatch && !preFilterMatches(preFilter, content)) {
+-    if (countOnly || countMatches) {
+-      const countStr = filename ? `${filename}:0` : "0";
+-      return { output: `${countStr}\n`, matched: false, matchCount: 0 };
+-    }
+-    return { output: "", matched: false, matchCount: 0 };
+-  }
+-
+   // Build line offset map: lineOffsets[i] = byte offset where line i starts
+   const lineOffsets: number[] = [0];
+   for (let i = 0; i < content.length; i++) {

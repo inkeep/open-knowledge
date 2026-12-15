@@ -5,7 +5,7 @@ import {
   remarkProseMirror,
 } from '@handlewithcare/remark-prosemirror';
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
-import type { Nodes as MdastNode, Root as MdastRoot } from 'mdast';
+import type { Nodes as MdastNode, Root as MdastRoot, RootContent } from 'mdast';
 import remarkFrontmatter from 'remark-frontmatter';
 import remarkGfm from 'remark-gfm';
 import remarkGithubAlerts from 'remark-github-alerts';
@@ -14,7 +14,9 @@ import remarkParse from 'remark-parse';
 import remarkStringify from 'remark-stringify';
 import { type Processor, unified } from 'unified';
 import { VFile } from 'vfile';
+import { VFileMessage } from 'vfile-message';
 
+import type { RespelledMarkup } from '../bridge/parse-equivalence.ts';
 import './mdast-augmentation.ts';
 import { restoreFromMdx } from './autolink-void-html-guard.ts';
 import { restoreBackslashEscapesPlugin } from './backslash-escape-guard.ts';
@@ -23,7 +25,11 @@ import { commentPromoterPlugin } from './comment-promoter.ts';
 import { dedentBlockJsxClose } from './dedent-block-jsx-close.ts';
 import { detailsAccordionPromoterPlugin } from './details-accordion-promoter.ts';
 import { divAlignPromoterPlugin } from './div-align-promoter.ts';
-import { materializeDocEdgeBlankRuns } from './doc-edge-blank-runs.ts';
+import {
+  isRecordableLeadingRun,
+  materializeDocEdgeBlankRuns,
+  splitDocumentHeadBom,
+} from './doc-edge-blank-runs.ts';
 import { emptyTaskItemUnmintPlugin, mintEmptyTaskItemContent } from './empty-task-item.ts';
 import { restoreEntityRefsPlugin } from './entity-ref-guard.ts';
 import { escapeProvenancePlugin } from './escape-provenance.ts';
@@ -42,13 +48,17 @@ import {
 import { mergedPostParseWalkerPlugin } from './merged-walker.ts';
 import { mermaidPromoterPlugin } from './mermaid-promoter.ts';
 import { nonRenderingContextDemotePlugin } from './non-rendering-context-demote.ts';
+import { maskNonRenderingContexts } from './non-rendering-contexts.ts';
 import { protectParserSource } from './parser-reservations.ts';
 import { positionAwareBlankLineJoin } from './position-aware-join.ts';
 import { remarkMdxAgnostic } from './remark-mdx-agnostic.ts';
+import { findRespelledMarkup } from './respelled-markup.ts';
+import { assembleMemoizedRoot, type SerializeBlockMemo } from './serialize-block-memo.ts';
 import { singleDollarMathPromoterPlugin } from './single-dollar-math-promoter.ts';
 import { stripTrailingEdge } from './strip-trailing-edge.ts';
 import { remarkTags } from './tag-to-markdown.ts';
 import { underlinePromoterPlugin } from './underline-promoter.ts';
+import { remarkUserMention } from './user-mention-micromark.ts';
 import { voidBrPromoterPlugin } from './void-br-promoter.ts';
 import { remarkWikiLink } from './wiki-link-micromark.ts';
 import { pruneZeroEmissionBlocks } from './zero-emission-blocks.ts';
@@ -65,6 +75,7 @@ interface SerializeMdOptions {
   schema: Schema;
   pmNodeHandlers: FromProseMirrorOptions<string, string>['nodeHandlers'];
   pmMarkHandlers: FromProseMirrorOptions<string, string>['markHandlers'];
+  blockMemo?: { memo: SerializeBlockMemo; freshnessDerive: boolean };
 }
 
 function ensureNonEmptyDoc(tree: MdastRoot): MdastRoot {
@@ -86,6 +97,7 @@ export const ACTIVE_MDAST_PLUGINS = [
   { name: 'remark-gfm', plugin: remarkGfm },
   { name: 'remark-math', plugin: remarkMath, options: { singleDollarTextMath: false } },
   { name: 'remark-wiki-link', plugin: remarkWikiLink },
+  { name: 'remark-user-mention', plugin: remarkUserMention },
   {
     name: 'remark-github-alerts',
     plugin: remarkGithubAlerts,
@@ -146,6 +158,7 @@ export function createSerializeProcessor(
     .use(remarkMath, { singleDollarTextMath: false })
     .use(remarkMdxAgnostic)
     .use(remarkWikiLink)
+    .use(remarkUserMention)
     .use(remarkTags)
     .use(remarkStringify, {
       bullet: '-',
@@ -158,13 +171,6 @@ export function createSerializeProcessor(
   return processor as unknown as Processor;
 }
 
-function splitDocumentHeadBom(source: string): { source: string; hadBom: boolean } {
-  return source.charCodeAt(0) === 0xfeff
-    ? { source: source.slice(1), hadBom: true }
-    : { source, hadBom: false };
-}
-
-const LEADING_BOUNDARY_SHAPE = /^\n+$/;
 const TRAILING_BOUNDARY_SHAPE = /^\n{2,}$/;
 
 function captureDocBoundary(
@@ -180,7 +186,7 @@ function captureDocBoundary(
     const firstStart = children[0]?.position?.start?.offset;
     if (typeof firstStart === 'number' && firstStart > 0) {
       const gap = source.slice(0, firstStart);
-      if (LEADING_BOUNDARY_SHAPE.test(gap)) leading = gap;
+      if (isRecordableLeadingRun(gap)) leading = gap;
     }
     const lastEnd = children[children.length - 1]?.position?.end?.offset;
     if (typeof lastEnd === 'number' && lastEnd <= source.length) {
@@ -207,7 +213,7 @@ function readDocBoundary(value: unknown): SourceDocBoundary | undefined {
   const v = value as Record<string, unknown>;
   const out: { bom?: true; leading?: string; trailing?: string } = {};
   if (v.bom === true) out.bom = true;
-  if (typeof v.leading === 'string' && LEADING_BOUNDARY_SHAPE.test(v.leading)) {
+  if (typeof v.leading === 'string' && isRecordableLeadingRun(v.leading)) {
     out.leading = v.leading;
   }
   if (typeof v.trailing === 'string' && TRAILING_BOUNDARY_SHAPE.test(v.trailing)) {
@@ -217,14 +223,7 @@ function readDocBoundary(value: unknown): SourceDocBoundary | undefined {
 }
 
 export function parseMd(rawSource: string, processor: Processor): PmNode {
-  const { source: rawAfterBom, hadBom } = splitDocumentHeadBom(rawSource);
-  const source = dedentBlockJsxClose(rawAfterBom);
-  const protected_ = protectParserSource(source);
-
-  const file = new VFile(protected_);
-  const tree = processor.parse(file);
-  file.value = source;
-  const transformed = processor.runSync(tree, file) as MdastRoot;
+  const { source, hadBom, transformed } = parseTransformedMdast(rawSource, processor);
   insertInteriorBlankRunParagraphs(transformed, source);
   const captured = captureDocBoundary(transformed, source, hadBom);
   const boundary = captured ? materializeDocEdgeBlankRuns(transformed, captured) : undefined;
@@ -241,25 +240,62 @@ export function parseMdToEditorMdast(rawSource: string, processor: Processor): M
   return parseToMdast(rawSource, processor, true);
 }
 
+function prepareParserSource(rawSource: string): {
+  source: string;
+  hadBom: boolean;
+  tokens: string;
+} {
+  const { source: rawAfterBom, hadBom } = splitDocumentHeadBom(rawSource);
+  const source = dedentBlockJsxClose(rawAfterBom);
+  const tokens = protectParserSource(source);
+  return { source, hadBom, tokens };
+}
+
+export type ParserContextLayers = readonly [protectedTokens: string, nonRenderingMask: string];
+
+export function parserContextLayers(rawSource: string): ParserContextLayers {
+  const { source, tokens } = prepareParserSource(rawSource);
+  return [tokens, maskNonRenderingContexts(source)];
+}
+
+function parseTransformedMdast(
+  rawSource: string,
+  processor: Processor,
+): { source: string; hadBom: boolean; transformed: MdastRoot } {
+  const { source, hadBom, tokens } = prepareParserSource(rawSource);
+  const file = new VFile(tokens);
+  const tree = processor.parse(file);
+  file.value = source;
+  return { source, hadBom, transformed: processor.runSync(tree, file) as MdastRoot };
+}
+
+export function readRespelledMarkup(
+  rawSource: string,
+  processor: Processor,
+): RespelledMarkup | undefined {
+  let parsed: ReturnType<typeof parseTransformedMdast>;
+  try {
+    parsed = parseTransformedMdast(rawSource, processor);
+  } catch (err) {
+    if (err instanceof VFileMessage) return undefined;
+    throw err;
+  }
+  return findRespelledMarkup(parsed.transformed, parsed.source);
+}
+
 function parseToMdast(
   rawSource: string,
   processor: Processor,
   materializeBlankRuns: boolean,
 ): MdastRoot {
-  const { source: rawAfterBom, hadBom } = splitDocumentHeadBom(rawSource);
-  const source = dedentBlockJsxClose(rawAfterBom);
-  const protected_ = protectParserSource(source);
-  const file = new VFile(protected_);
-  const tree = processor.parse(file);
-  file.value = source;
-  const transformed = processor.runSync(tree, file) as MdastRoot;
+  const { source, hadBom, transformed } = parseTransformedMdast(rawSource, processor);
   if (materializeBlankRuns) insertInteriorBlankRunParagraphs(transformed, source);
   const captured = captureDocBoundary(transformed, source, hadBom);
   if (materializeBlankRuns && captured) materializeDocEdgeBlankRuns(transformed, captured);
   return transformed;
 }
 
-export function serializeMd(doc: PmNode, processor: Processor, opts: SerializeMdOptions): string {
+function toSerializableMdast(doc: PmNode, opts: SerializeMdOptions): MdastRoot {
   const mdast: MdastRoot = fromProseMirror(doc, {
     schema: opts.schema,
     nodeHandlers: opts.pmNodeHandlers,
@@ -273,6 +309,34 @@ export function serializeMd(doc: PmNode, processor: Processor, opts: SerializeMd
   stripTrailingEdge(mdast);
 
   pruneZeroEmissionBlocks(mdast);
+
+  return mdast;
+}
+
+function toMemoizedMdast(
+  doc: PmNode,
+  processor: Processor,
+  opts: SerializeMdOptions,
+): MdastRoot | undefined {
+  const blockMemo = opts.blockMemo;
+  if (!blockMemo) return undefined;
+  if (doc.type !== opts.schema.topNodeType || opts.pmNodeHandlers?.[doc.type.name]) {
+    return undefined;
+  }
+  return assembleMemoizedRoot(
+    blockMemo.memo,
+    doc,
+    {
+      processor,
+      nodeHandlers: opts.pmNodeHandlers,
+      freshnessDerive: blockMemo.freshnessDerive,
+    },
+    (block): RootContent[] => toSerializableMdast(doc.type.create(doc.attrs, block), opts).children,
+  );
+}
+
+export function serializeMd(doc: PmNode, processor: Processor, opts: SerializeMdOptions): string {
+  const mdast = toMemoizedMdast(doc, processor, opts) ?? toSerializableMdast(doc, opts);
 
   const boundary = readDocBoundary(doc.attrs?.sourceDocBoundary);
 

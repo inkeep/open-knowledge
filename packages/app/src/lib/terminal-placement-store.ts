@@ -1,9 +1,9 @@
 import {
   normalizeTerminalPlacement,
   type TerminalPlacement,
-} from '@inkeep/open-knowledge-core/terminal-layout';
+} from '@inkeep/openknowledge-core/terminal-layout';
 
-export type { TerminalPlacement } from '@inkeep/open-knowledge-core/terminal-layout';
+export type { TerminalPlacement } from '@inkeep/openknowledge-core/terminal-layout';
 
 export const TERMINAL_PLACEMENT_KEY = 'ok-terminal-placement-v1';
 

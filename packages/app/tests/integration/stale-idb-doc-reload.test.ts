@@ -7,7 +7,8 @@ import {
   createClientPersistence,
   UNKNOWN_BRANCH_SENTINEL,
 } from '../../src/editor/client-persistence';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import { localBrainScope } from '../../src/editor/stored-names.test-helper';
 import {
   awaitFileWatcherIndexed,
   createTestServer,
@@ -42,6 +43,7 @@ function countOccurrences(haystack: string, needle: string): number {
 async function readPersistedYtext(docName: string, serverInstanceId: string): Promise<string> {
   const doc = new Y.Doc();
   const persistence = createClientPersistence({
+    storageScope: localBrainScope(),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId,
     docName,
@@ -97,7 +99,11 @@ describe('client-persisted state meets a re-seeded doc lineage (same server inst
     pool.close(docName);
 
     rmSync(filePath);
-    await pollUntil(() => getServerState(server, docName) === null, 20_000, 100);
+    await pollUntil(
+      () => getServerState(server, docName) === null && server.readLineage(docName) === undefined,
+      20_000,
+      100,
+    );
     writeFileSync(filePath, FIXTURE_V2, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 

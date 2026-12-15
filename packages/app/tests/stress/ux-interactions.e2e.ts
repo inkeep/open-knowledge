@@ -3,7 +3,6 @@ import type { Locator, Page } from '@playwright/test';
 import {
   type ApiHelpers,
   expect,
-  TOOLBAR_OVERLAP_PX,
   test,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
@@ -101,25 +100,21 @@ async function bringLinkIntoViewWithWheel(
     scroller.evaluate((element) => element.scrollTop);
 
   for (let attempt = 0; attempt < 80; attempt += 1) {
-    const state = await chip.evaluate(
-      (element, { toolbarPx, bottomMarginPx }) => {
-        const scrollContainer = element.closest<HTMLElement>(
-          '[data-testid="editor-scroll-container"]',
-        );
-        if (!scrollContainer) throw new Error('Link is outside the editor scroll container');
-        const linkRect = element.getBoundingClientRect();
-        const portRect = scrollContainer.getBoundingClientRect();
-        return {
-          delta: linkRect.top - (portRect.top + portRect.height * 0.5),
-          scrollTop: scrollContainer.scrollTop,
-          maxScrollTop: scrollContainer.scrollHeight - scrollContainer.clientHeight,
-          visible:
-            linkRect.top >= portRect.top + toolbarPx &&
-            linkRect.bottom <= portRect.bottom - bottomMarginPx,
-        };
-      },
-      { toolbarPx: TOOLBAR_OVERLAP_PX, bottomMarginPx: CHIP_HOVER_BOTTOM_MARGIN_PX },
-    );
+    const state = await chip.evaluate((element, bottomMarginPx) => {
+      const scrollContainer = element.closest<HTMLElement>(
+        '[data-testid="editor-scroll-container"]',
+      );
+      if (!scrollContainer) throw new Error('Link is outside the editor scroll container');
+      const linkRect = element.getBoundingClientRect();
+      const portRect = scrollContainer.getBoundingClientRect();
+      return {
+        delta: linkRect.top - (portRect.top + portRect.height * 0.5),
+        scrollTop: scrollContainer.scrollTop,
+        maxScrollTop: scrollContainer.scrollHeight - scrollContainer.clientHeight,
+        visible:
+          linkRect.top >= portRect.top && linkRect.bottom <= portRect.bottom - bottomMarginPx,
+      };
+    }, CHIP_HOVER_BOTTOM_MARGIN_PX);
     if (state.visible) {
       await waitForScrollToSettle(scroller);
       return;
@@ -140,9 +135,11 @@ async function bringLinkIntoViewWithWheel(
       );
     }
     await page.mouse.wheel(0, step);
-    await (step < 0
-      ? expect.poll(readScrollTop).toBeLessThan(state.scrollTop)
-      : expect.poll(readScrollTop).toBeGreaterThan(state.scrollTop));
+    if (step < 0) {
+      await expect.poll(readScrollTop).toBeLessThan(state.scrollTop);
+    } else {
+      await expect.poll(readScrollTop).toBeGreaterThan(state.scrollTop);
+    }
   }
 
   throw new Error('Could not bring the link into view with wheel input');
@@ -152,14 +149,16 @@ async function openFreshDoc(api: ApiHelpers, page: Page, label: string): Promise
   const docName = uniqueDocName(label);
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   return docName;
 }
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
-const visualToggle = (page: Page) => page.getByRole('radio', { name: 'Visual editor' });
+const sourceToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: false });
+const visualToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: true });
 
 test('source mode: real pointer click + keystrokes land in CodeMirror', async ({ page, api }) => {
   await openFreshDoc(api, page, 'source-hit-test');
@@ -178,7 +177,10 @@ test('source mode: real pointer click + keystrokes land in CodeMirror', async ({
 
 test('visual mode: real pointer click + keystrokes land in ProseMirror', async ({ page, api }) => {
   await openFreshDoc(api, page, 'visual-hit-test');
-  await expect(visualToggle(page)).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Markdown editor' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
 
   const pm = page.locator('.ProseMirror:not(.composer-prosemirror)');
   const box = await pm.boundingBox();
@@ -228,7 +230,7 @@ test('table cell-handle layer does not shift document content', async ({ page, a
 
 test('WYSIWYG→Source: typing in ProseMirror appears in CodeMirror', async ({ page, api }) => {
   await openFreshDoc(api, page, 'wysiwyg-to-source');
-  await page.locator('.ProseMirror:not(.composer-prosemirror)').click();
+  await page.locator('.ProseMirror:not(.composer-prosemirror)').click({ position: { x: 4, y: 4 } });
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toBeFocused();
   await page.keyboard.insertText('Hello from WYSIWYG');
 
@@ -283,7 +285,7 @@ test('Source→WYSIWYG: typing in CodeMirror renders in ProseMirror', async ({ p
 
 test('round-trip: edits in both modes survive toggle cycle', async ({ page, api }) => {
   await openFreshDoc(api, page, 'round-trip');
-  await page.locator('.ProseMirror:not(.composer-prosemirror)').click();
+  await page.locator('.ProseMirror:not(.composer-prosemirror)').click({ position: { x: 4, y: 4 } });
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toBeFocused();
   await page.keyboard.insertText('WYSIWYG edit');
 
@@ -327,9 +329,9 @@ test('round-trip: edits in both modes survive toggle cycle', async ({ page, api 
   expect(pmContent).toContain('Source edit');
 });
 
-test('concurrent agent write: user + agent content coexist', async ({ page, api, baseURL }) => {
+test('concurrent agent write: user + agent content coexist', async ({ page, api }) => {
   const docName = await openFreshDoc(api, page, 'concurrent-agent');
-  await page.locator('.ProseMirror:not(.composer-prosemirror)').click();
+  await page.locator('.ProseMirror:not(.composer-prosemirror)').click({ position: { x: 4, y: 4 } });
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toBeFocused();
   await page.keyboard.insertText('User typing');
 
@@ -339,12 +341,7 @@ test('concurrent agent write: user + agent content coexist', async ({ page, api,
     { timeout: 10_000 },
   );
 
-  const res = await fetch(`${baseURL}/api/agent-write-md`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ docName, markdown: '## Agent Section\n\nAgent content here.' }),
-  });
-  expect(res.ok).toBe(true);
+  await api.appendDoc(docName, '## Agent Section\n\nAgent content here.');
 
   await page.waitForFunction(
     () =>
@@ -369,7 +366,7 @@ test('sidebar folder: row click navigates to folder overview; treeitem toggles e
 }) => {
   const folderResponse = await fetch(`${workerServer.baseURL}/api/create-folder`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: 'sidebar-folder' }),
   });
   if (!folderResponse.ok && folderResponse.status !== 409) {
@@ -400,7 +397,7 @@ test('sidebar folder: row click navigates to folder overview; treeitem toggles e
   await expect(nestedFile).toBeVisible();
 
   await nestedFile.click();
-  await expect(page).toHaveURL(/#\/sidebar-folder\/nested-doc$/);
+  await expect(page).toHaveURL(/#\/sidebar-folder\/nested-doc\.md$/);
 
   await folderRow.focus();
   await folderRow.press('ArrowLeft');
@@ -481,7 +478,7 @@ test('markdown link edit dialog preserves page mode while clearing and updates t
     { name: docName, markdown: doc },
     { name: suggestionTarget, markdown: '# Target\n' },
   ]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -573,7 +570,7 @@ test('LINK-CLICK-DOC-SAME-TAB: bare click on resolved doc link routes hash to th
     { name: targetDoc, markdown: '# Beta\n\nBeta body.\n' },
     { name: sourceDoc, markdown: `# Source\n\n[Beta page](${targetDoc}.md) link.\n` },
   ]);
-  await page.goto(`/#/${sourceDoc}`);
+  await page.goto(`/#/${sourceDoc}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
@@ -635,7 +632,7 @@ test('LINK-CLICK-WIKI: bare click on resolved wiki-link routes hash to the targe
     { name: targetDoc, markdown: '# Wiki Target\n\nBody.\n' },
     { name: sourceDoc, markdown: `# Source\n\nSee [[${targetDoc}]] for details.\n` },
   ]);
-  await page.goto(`/#/${sourceDoc}`);
+  await page.goto(`/#/${sourceDoc}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 

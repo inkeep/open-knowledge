@@ -10,11 +10,13 @@ vi.doMock('@/lib/skills-api', () => ({
 }));
 
 const { SkillFileViewer } = await import('./SkillFileViewer.tsx');
+const { setBrainRuntime } = await import('@/lib/runtime-profile');
 
 describe('SkillFileViewer — scope-aware bundle-file read + render dispatch', () => {
   afterEach(() => {
     cleanup();
     loadSkillFileTextMock.mockReset();
+    setBrainRuntime(false);
   });
 
   test('global reference (.md) renders as formatted markdown (not source)', async () => {
@@ -74,7 +76,7 @@ describe('SkillFileViewer — scope-aware bundle-file read + render dispatch', (
       expect(container.querySelector('[data-skill-markdown-state="error"]')).not.toBeNull();
     });
     expect(container.querySelector('[data-skill-markdown-state="loading"]')).toBeNull();
-    expect(container.querySelector('a[href*="/api/asset"]')).toBeNull();
+    expect(container.querySelector('a[href*="/assets/download"]')).toBeNull();
   });
 
   test('a references/ bundle-path chip is decorated as a clickable skill-path link (PRD-7607 part 2)', async () => {
@@ -94,6 +96,7 @@ describe('SkillFileViewer — scope-aware bundle-file read + render dispatch', (
   });
 
   test('shows the read-only eye banner so the read-only state is visible (§8.11)', () => {
+    setBrainRuntime(true);
     loadSkillFileTextMock.mockResolvedValueOnce({ ok: true, text: 'echo hi\n' });
     const { container } = render(
       <SkillFileViewer scope="global" name="trip-log" path="scripts/run.sh" />,

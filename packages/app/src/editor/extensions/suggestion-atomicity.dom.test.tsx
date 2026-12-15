@@ -1,5 +1,5 @@
 /**
- * One-transaction pin for every non-slash `@tiptap/suggestion` surface (precedent #58): tag,
+ * One-transaction pin for every non-slash `@tiptap/suggestion` surface (precedent #one-transaction-menu-insert): tag,
  * wiki-link and the Ask-AI `@`-mention each land trigger delete and insert as one transaction.
  */
 
@@ -8,6 +8,14 @@ import type { Extensions } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
 import type { PluginKey } from '@tiptap/pm/state';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf } from '@/lib/brain-listing.test-helper';
+import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import {
+  __resetServerCapabilitiesStoreForTests,
+  setAdvertisedServerCapabilities,
+} from '@/lib/server-capabilities-store';
+import { brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 import {
   composerMentionExtensions,
   composerMentionSuggestionKey,
@@ -16,30 +24,34 @@ import { sharedExtensions } from './shared';
 import { tagSuggestionKey } from './tag-suggestion';
 import { wikiLinkSuggestionKey } from './wiki-link-suggestion';
 
-function fetchResponse(status: number, body: unknown): unknown {
-  return { ok: status >= 200 && status < 300, status, json: async () => body };
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
+
+function fetchResponse(status: number, body: unknown): Response {
+  return Response.json(body, { status });
 }
 
 function stubCorpusFetch(): void {
+  __resetDocumentListInflightForTests();
+  listBrainEntries.mockResolvedValue(
+    listingOf([
+      {
+        kind: 'document',
+        docName: 'alpha',
+        title: 'Alpha',
+        docExt: '.md',
+        size: 1,
+        modified: '2026-01-01T00:00:00.000Z',
+      },
+    ]),
+  );
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: unknown) => {
-      const url = String(input);
-      if (url.includes('/api/tags')) {
-        return fetchResponse(200, { tags: [{ name: 'alpha', count: 3, isLeaf: true }] });
-      }
-      if (url.includes('/api/pages')) {
-        return fetchResponse(200, {
-          pages: [
-            {
-              docName: 'alpha',
-              title: 'Alpha',
-              docExt: '.md',
-              size: 1,
-              modified: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-        });
+    vi.fn(async (input: RequestInfo | URL) => {
+      if (brainApiRoute(input) === 'tags') {
+        return fetchResponse(200, { items: [{ name: 'alpha', count: 3, isLeaf: true }] });
       }
       return fetchResponse(404, {});
     }),
@@ -125,7 +137,26 @@ function countNodesOfType(editor: Editor, typeName: string): number {
 describe('Suggestion-surface insertion is a single transaction', () => {
   afterEach(() => {
     cleanup();
+    __resetServerCapabilitiesStoreForTests();
     vi.unstubAllGlobals();
+  });
+
+  test('without a link graph a tag is created without querying the unavailable tag index', async () => {
+    setAdvertisedServerCapabilities({ linkGraph: false });
+    const fetch = vi.fn(async () => fetchResponse(501, { error: 'feature_disabled' }));
+    vi.stubGlobal('fetch', fetch);
+    const { editor, container } = mountEditor(sharedExtensions);
+    try {
+      editor.commands.focus('end');
+      editor.commands.insertContent('#pilot');
+      expect(await pressEnterOnceItemsLoad(editor, tagSuggestionKey)).toBe(true);
+      expect(countNodesOfType(editor, 'tag')).toBe(1);
+      expect(editor.state.doc.firstChild?.firstChild?.attrs.value).toBe('pilot');
+      expect(fetch.mock.calls).toEqual([]);
+      expect(document.body.textContent).not.toContain('Failed to load tags');
+    } finally {
+      teardown(editor, container);
+    }
   });
 
   for (const surface of SURFACES) {

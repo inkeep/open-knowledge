@@ -1,5 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useRef } from 'react';
+import { LIST_ITEM_HIGHLIGHT_CLASSES } from '@/components/ui/list-item-states';
+import { cn } from '@/lib/utils';
 import type { SlashCommandItem } from './composer-slash-command';
 
 interface ComposerSlashMenuProps {
@@ -63,11 +65,13 @@ export function ComposerSlashMenu({
                 type="button"
                 role="option"
                 aria-selected={active}
-                data-active={active}
+                data-selected={active}
                 data-testid={`composer-slash-option-${item.name}`}
-                className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left ${
-                  active ? 'bg-accent text-accent-foreground' : ''
-                }`}
+                className={cn(
+                  'flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left',
+                  active && 'bg-accent text-accent-foreground',
+                  LIST_ITEM_HIGHLIGHT_CLASSES,
+                )}
                 onMouseDown={(event) => {
                   event.preventDefault();
                   onSelect(item);

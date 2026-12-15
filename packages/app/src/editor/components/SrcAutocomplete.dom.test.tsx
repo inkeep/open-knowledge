@@ -1,6 +1,8 @@
-import { ALLOWED_IMAGE_MIME_TYPES } from '@inkeep/open-knowledge-core';
+import { ALLOWED_IMAGE_MIME_TYPES } from '@inkeep/openknowledge-core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 
 type GlobalShims = typeof globalThis & {
   ResizeObserver?: unknown;
@@ -25,19 +27,7 @@ ElementProto.releasePointerCapture ??= () => {};
 ElementProto.scrollIntoView ??= () => {};
 
 const stubAssetPaths = new Set<string>();
-const stubPageListValue = {
-  pages: new Set<string>(),
-  pagesBySlug: new Map<string, string>(),
-  pagesByBasename: new Map<string, string>(),
-  pageTitles: new Map<string, string>(),
-  pageMeta: new Map<string, unknown>(),
-  folderPaths: new Set<string>(),
-  assetPaths: stubAssetPaths,
-  loading: false,
-  error: null,
-  refetch: () => {},
-  addPage: () => {},
-};
+const stubPageListValue = pageListDouble({ assetPaths: stubAssetPaths });
 vi.doMock('@/components/PageListContext', () => ({
   usePageList: () => stubPageListValue,
   useOptionalPageList: () => stubPageListValue,
@@ -58,31 +48,6 @@ function getOptions(): HTMLButtonElement[] {
 }
 
 describe('SrcAutocomplete — open behavior', () => {
-  test('autofocus keeps the popover closed; clicking opens up to 8 source-order items', () => {
-    for (let i = 0; i < 10; i++) stubAssetPaths.add(`assets/photo-${i}.png`);
-
-    render(
-      <SrcAutocomplete
-        id="prop-src"
-        value=""
-        onChange={() => {}}
-        accept={ALLOWED_IMAGE_MIME_TYPES}
-        autoFocus
-      />,
-    );
-
-    const input = document.getElementById('prop-src') as HTMLInputElement;
-    expect(document.activeElement).toBe(input);
-    expect(getOptions()).toHaveLength(0);
-
-    fireEvent.click(input);
-
-    const options = getOptions();
-    expect(options).toHaveLength(8);
-    expect(options[0]?.textContent).toContain('photo-0.png');
-    expect(options[7]?.textContent).toContain('photo-7.png');
-  });
-
   test('click with zero matching assets → popover stays closed (no chrome flash)', () => {
     stubAssetPaths.add('docs/handbook.pdf');
 
@@ -253,26 +218,4 @@ describe('SrcAutocomplete — keyboard handling', () => {
   });
 });
 
-describe('SrcAutocomplete — popover width tracks the trigger', () => {
-  test('PopoverContent uses the Tailwind v4 implicit-var width syntax (`w-(...)`, not `w-[...]`)', () => {
-    stubAssetPaths.add('assets/photo.png');
-    render(
-      <SrcAutocomplete
-        id="prop-src"
-        value=""
-        onChange={() => {}}
-        accept={ALLOWED_IMAGE_MIME_TYPES}
-      />,
-    );
-    const input = document.getElementById('prop-src') as HTMLInputElement;
-    fireEvent.click(input);
-
-    const option = screen.getAllByTestId('suggestion-option')[0];
-    expect(option).toBeDefined();
-    const content = option?.closest('[data-slot="popover-content"]') as HTMLElement | null;
-    expect(content).not.toBeNull();
-    const classes = content?.className ?? '';
-    expect(classes).toContain('w-(--radix-popover-trigger-width)');
-    expect(classes).not.toContain('w-[--radix-popover-trigger-width]');
-  });
-});
+expectPageListDoublesToConform('useOptionalPageList', 'usePageList');

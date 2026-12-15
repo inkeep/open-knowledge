@@ -1,5 +1,6 @@
+import type { Dirent } from 'node:fs';
 import { glob } from 'node:fs/promises';
-import { basename, isAbsolute } from 'node:path';
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import {
   checkStage,
   classifyArgs,
@@ -38,7 +39,12 @@ export async function expandGlobStages(
   stages: GlobStage[],
   cwd: string,
   cap: number = GLOB_EXPANSION_CAP,
+  acceptsPath?: (relativePath: string) => boolean,
 ): Promise<ExpandResult> {
+  const relativeEntryPath = (entry: Dirent): string =>
+    relative(cwd, resolve(cwd, entry.parentPath, entry.name))
+      .split(sep)
+      .join('/');
   const expanded: Stage[] = [];
   for (const stage of stages) {
     const globs = stage.globArgIndices;
@@ -61,13 +67,16 @@ export async function expandGlobStages(
       }
       const matches: string[] = [];
       try {
-        for await (const match of glob(arg, {
+        for await (const entry of glob(arg, {
           cwd,
-          exclude: (entry: unknown) => EXCLUDED.has(basename(String(entry))),
+          withFileTypes: true,
+          exclude: (entry) =>
+            EXCLUDED.has(basename(entry.name)) || acceptsPath?.(relativeEntryPath(entry)) === false,
         })) {
-          const m = String(match);
-          if (isAbsolute(m) || m.startsWith('..')) continue;
-          matches.push(m);
+          const match = relativeEntryPath(entry);
+          if (isAbsolute(match) || match.startsWith('..')) continue;
+          if (acceptsPath?.(match) === false) continue;
+          matches.push(match);
           if (matches.length > cap) return overCap(arg, cap);
         }
       } catch (error) {

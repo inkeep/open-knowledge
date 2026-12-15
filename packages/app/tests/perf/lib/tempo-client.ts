@@ -8,12 +8,10 @@ const SPAN_NAMES = {
   mountPromise: 'ok.mount-promise',
   syncPromise: 'ok.sync-promise',
   syncHandshake: 'sync.handshake',
-  persistenceLoadDocument: 'persistence.onLoadDocument',
 } as const;
 
 export interface ServerSpanTimings {
   syncHandshakeMs: number | null;
-  persistenceLoadMs: number | null;
 }
 
 export interface ClientSpanTimings {
@@ -143,7 +141,6 @@ export function parseTempoTimings(
     kind: 'success',
     serverSpanTimings: {
       syncHandshakeMs: findSpanDurationMs(matchingSpans, SPAN_NAMES.syncHandshake),
-      persistenceLoadMs: findSpanDurationMs(matchingSpans, SPAN_NAMES.persistenceLoadDocument),
     },
     clientSpanTimings: {
       coldMountMs: findSpanDurationMs(matchingSpans, SPAN_NAMES.coldMount),

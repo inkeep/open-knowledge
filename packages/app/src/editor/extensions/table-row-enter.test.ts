@@ -1,4 +1,4 @@
-import { sharedExtensions } from '@inkeep/open-knowledge-core';
+import { sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
@@ -43,7 +43,42 @@ function caretCellRect(state: EditorState) {
   return TableMap.get(table).findCell($cell.pos - $cell.start(-1));
 }
 
+function raggedTableDoc(): PmNode {
+  const cell = (header: boolean, text: string) =>
+    (header ? schema.nodes.tableHeader : schema.nodes.tableCell).createChecked(
+      null,
+      schema.nodes.paragraph.create(null, schema.text(text)),
+    );
+  const row = (header: boolean, texts: string[]) =>
+    schema.nodes.tableRow.createChecked(
+      null,
+      texts.map((text) => cell(header, text)),
+    );
+  const table = schema.nodes.table.createChecked(null, [
+    row(true, ['a', 'b']),
+    row(false, ['c', 'd', 'e']),
+    row(false, ['f', 'g']),
+  ]);
+  return schema.nodes.doc.create(null, table);
+}
+
 describe('tableEnterDown', () => {
+  test('caret in a cell with no cell below squares the table and moves the caret into the new cell', () => {
+    const state = stateWithCaretInCell(raggedTableDoc(), 1, 2);
+
+    const tr = tableEnterDown(state);
+    expect(tr).not.toBeNull();
+    const next = state.apply(tr as NonNullable<typeof tr>);
+
+    const table = next.doc.nodeAt(0) as PmNode;
+    expect(
+      Array.from({ length: table.childCount }, (_, row) => table.child(row).childCount),
+    ).toEqual([3, 3, 3]);
+    const rect = caretCellRect(next);
+    expect(rect.top).toBe(2);
+    expect(rect.left).toBe(2);
+  });
+
   test('caret in a last-row cell appends a row and moves the caret to it', () => {
     const state = stateWithCaretInCell(makeTableDoc(3, 3), 2, 1);
 

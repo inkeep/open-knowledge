@@ -4,6 +4,7 @@ import {
   AGENT_ID_RE,
   AGENT_NAME_MAX_LEN,
   ANONYMOUS_WRITER_ID,
+  agentWriteSession,
   parseAgentBodyFields,
   resolveAgentType,
   sessionWriterId,
@@ -51,6 +52,16 @@ describe('toBroadcasterKey', () => {
   test('prefixes with agent- and is idempotent', () => {
     expect(toBroadcasterKey('claude-1')).toBe('agent-claude-1');
     expect(toBroadcasterKey('agent-claude-1')).toBe('agent-claude-1');
+  });
+});
+
+describe('agentWriteSession', () => {
+  test.each([
+    { agentId: 'restore-bot', session: 'agent-restore-bot' },
+    { agentId: 'stored-text-file-migration', session: 'agent-stored-text-file-migration' },
+    { agentId: 'claude-1', session: 'claude-1' },
+  ])('a client agent named $agentId writes in session $session', ({ agentId, session }) => {
+    expect(agentWriteSession(agentId)).toBe(session);
   });
 });
 

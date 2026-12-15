@@ -1,16 +1,103 @@
-import { readFileSync } from 'node:fs';
+import type { ResolvedNewChatSettings } from '@inkeep/openknowledge-core/acp/new-chat-settings';
 import {
+  parseThreadClientFrame,
   THREAD_REOPEN_OP_TIMEOUT_MS,
   type ThreadEvent,
   type ThreadInfo,
   type ThreadServerFrame,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { toast } from 'sonner';
-import { describe, expect, test, vi } from 'vitest';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { parseCloudServer } from '@inkeep/openknowledge-core/names';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { _resetAppliedWindowView, noteAppliedReport } from '@/lib/applied-window-report';
+import { toast, toastId } from '@/lib/toast';
 import fixture from '../../../../../test-support/fixtures/codex-legacy-warning-envelopes.json' with {
   type: 'json',
 };
-import { AgentThreadClient, ThreadChannelUnavailableError } from './thread-client';
+import {
+  AgentThreadClient,
+  getAgentThreadClient,
+  ThreadChannelUnavailableError,
+  ThreadCreateError,
+  threadInstallFailureOf,
+  threadRefusalOf,
+  threadUrlFromCollabUrl,
+} from './thread-client';
+
+const heldNewChatSettings = vi.hoisted(() =>
+  vi.fn<(agentId: string) => ResolvedNewChatSettings | null>(() => null),
+);
+const readNewChatSettings = vi.hoisted(() =>
+  vi.fn(async (_agentId: string): Promise<ResolvedNewChatSettings> => {
+    throw new Error('no saved chat settings in this test');
+  }),
+);
+vi.mock('@/lib/acp/held-new-chat-settings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/acp/held-new-chat-settings')>()),
+  heldNewChatSettings,
+  newChatSettingsFor: (agentId: string) =>
+    heldNewChatSettings(agentId) ?? readNewChatSettings(agentId).catch(() => undefined),
+}));
+
+test.each([
+  ['ws://localhost:8080/collab', 'ws://localhost:8080/collab/thread'],
+  [
+    'wss://cloud.example/projects/11111111-2222-4333-8444-555555555555/collab',
+    'wss://cloud.example/projects/11111111-2222-4333-8444-555555555555/collab/thread',
+  ],
+])('the thread socket keeps the brain base of %s', (collaborationUrl, threadUrl) => {
+  expect(threadUrlFromCollabUrl(collaborationUrl)).toBe(threadUrl);
+});
+
+function openThreadChannel(client: AgentThreadClient, record: (raw: string) => void): void {
+  let sink: (raw: string) => void = () => {};
+  let opened: OpeningSocket | null = null;
+  class OpeningSocket {
+    static OPEN = 1;
+    readyState = 0;
+    onopen: (() => void) | null = null;
+    onmessage: unknown = null;
+    onclose: unknown = null;
+    onerror: unknown = null;
+    constructor() {
+      opened = this;
+    }
+    send(raw: string): void {
+      sink(raw);
+    }
+    close(): void {
+      this.readyState = 3;
+    }
+  }
+  const previous = globalThis.WebSocket;
+  globalThis.WebSocket = OpeningSocket as unknown as typeof WebSocket;
+  try {
+    client.setUrl('ws://thread-client.test/collab/thread');
+  } finally {
+    globalThis.WebSocket = previous;
+  }
+  const socket = opened as OpeningSocket | null;
+  if (socket === null) throw new Error('the client opened no socket');
+  socket.readyState = 1;
+  socket.onopen?.();
+  sink = record;
+}
+
+test('each Home place keeps its own agent thread client', () => {
+  onTestFinished(_resetAppliedWindowView);
+  const server = parseCloudServer('https://cloud.example') ?? expect.unreachable('it parses');
+  const workspace = {
+    host: 'cloud',
+    account: { server, accountId: 'account-1' },
+    workspaceId: 'workspace-a',
+  } as const;
+  noteAppliedReport({ kind: 'home', place: { host: 'device' } });
+  const thisMacClient = getAgentThreadClient(null);
+  noteAppliedReport({ kind: 'home', place: workspace });
+  const workspaceClient = getAgentThreadClient(null);
+  expect(workspaceClient).not.toBe(thisMacClient);
+  noteAppliedReport({ kind: 'home', place: { host: 'device' } });
+  expect(getAgentThreadClient(null)).toBe(thisMacClient);
+});
 
 describe('archived history subscription failures', () => {
   const info: ThreadInfo = {
@@ -29,11 +116,7 @@ describe('archived history subscription failures', () => {
   function openHistory() {
     const client = new AgentThreadClient();
     const sent: Array<Record<string, unknown>> = [];
-    const internals = client as unknown as { ws: unknown };
-    internals.ws = {
-      readyState: 1,
-      send: (raw: string) => sent.push(JSON.parse(raw) as Record<string, unknown>),
-    };
+    openThreadChannel(client, (raw) => sent.push(JSON.parse(raw) as Record<string, unknown>));
     const frame = (value: ThreadServerFrame) => client.receiveServerFrame(JSON.stringify(value));
     frame({ op: 'threads', threads: [info] });
     client.openArchivedThread(info.threadId);
@@ -41,7 +124,7 @@ describe('archived history subscription failures', () => {
   }
 
   test('a failed subscription closes the loading tab and can be retried from history', () => {
-    const error = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+    const error = vi.spyOn(toast, 'show').mockImplementation(() => toastId('thread-client-test'));
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { client, sent, frame } = openHistory();
@@ -49,14 +132,11 @@ describe('archived history subscription failures', () => {
 
       expect(client.getOpenTabs()).toEqual([]);
       expect(client.getThread(info.threadId)?.events).toEqual([]);
-      expect(error).toHaveBeenCalledWith(
-        'Chat history could not be loaded. Try opening the chat again from Chat history.',
-      );
-      expect(warning).toHaveBeenCalledWith(
-        '[agent-threads] server error frame:',
-        'internal',
-        'internal error',
-      );
+      expect(error).toHaveBeenCalledWith({
+        title: 'Chat history could not be loaded. Try opening the chat again from Chat history.',
+        tone: 'error',
+      });
+      expect(warning).toHaveBeenCalledWith('[agent-threads] server error frame:', 'internal');
       client.openArchivedThread(info.threadId);
       expect(client.getOpenTabs()).toEqual([info]);
       expect(sent.filter((value) => value.op === 'subscribe')).toHaveLength(2);
@@ -104,7 +184,7 @@ describe('archived history subscription failures', () => {
   );
 
   test('a non-subscription error preserves a completely replayed transcript', () => {
-    const error = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+    const error = vi.spyOn(toast, 'show').mockImplementation(() => toastId('thread-client-test'));
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const { client, frame } = openHistory();
@@ -135,7 +215,7 @@ describe('AgentThreadClient store snapshots', () => {
     expect(new AgentThreadClient().getConnectionStatus()).toBe('idle');
   });
 
-  test('the thread scope publishes project retargets without treating reconnects as a new scope', () => {
+  test('the thread scope publishes brain retargets without treating reconnects as a new scope', () => {
     class FakeSocket {
       static OPEN = 1;
       readyState = 0;
@@ -162,7 +242,7 @@ describe('AgentThreadClient store snapshots', () => {
     }
   });
 
-  test('retargeting clears the previous project roster before the next socket opens', () => {
+  test('retargeting clears the previous brain roster before the next socket opens', () => {
     class FakeSocket {
       static OPEN = 1;
       static instances: FakeSocket[] = [];
@@ -198,11 +278,11 @@ describe('AgentThreadClient store snapshots', () => {
       client.setUrl('ws://project-b/collab/thread');
       expect(client.getThreads()).toEqual([]);
       expect(client.getOpenTabs()).toEqual([]);
-      const projectBSocket = FakeSocket.instances.at(-1);
-      if (projectBSocket === undefined) throw new Error('project B socket was not created');
-      projectBSocket.readyState = FakeSocket.OPEN;
+      const brainBSocket = FakeSocket.instances.at(-1);
+      if (brainBSocket === undefined) throw new Error('project B socket was not created');
+      brainBSocket.readyState = FakeSocket.OPEN;
       client.openArchivedThread(archived.threadId);
-      expect(projectBSocket.sent).toEqual([]);
+      expect(brainBSocket.sent).toEqual([]);
       expect(client.getOpenTabs()).toEqual([]);
     } finally {
       vi.unstubAllGlobals();
@@ -243,6 +323,80 @@ describe('AgentThreadClient store snapshots', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  test('a repeated same-url return keeps the replay window until the roster arrives', () => {
+    class FakeSocket {
+      static OPEN = 1;
+      readyState = 0;
+      close(): void {}
+      send(): void {}
+    }
+    vi.stubGlobal('WebSocket', FakeSocket);
+    try {
+      const client = new AgentThreadClient();
+      const frame = (value: ThreadServerFrame) => client.receiveServerFrame(JSON.stringify(value));
+      const thread: ThreadInfo = {
+        threadId: 'returning-thread',
+        agent: { id: 'a', name: 'A', source: 'custom' },
+        title: 'Returning',
+        status: 'running',
+        createdAt: 1,
+        lastActivityAt: 1,
+        modes: null,
+        configOptions: null,
+        lastSeq: 0,
+      };
+      client.setUrl('ws://project-a/collab/thread');
+      frame({ op: 'threads', threads: [thread] });
+      client.keepWhileUnfinished();
+      client.showAt('ws://project-a/collab/thread');
+      client.showAt('ws://project-a/collab/thread');
+      frame({ op: 'threads', threads: [{ ...thread, lastSeq: 2 }] });
+
+      expect(client.getThread(thread.threadId)?.replayThroughSeq).toBe(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('a saved chat opened before the returning roster waits for its own acknowledgment', () => {
+    const client = new AgentThreadClient();
+    const sent: Array<Record<string, unknown>> = [];
+    openThreadChannel(client, (raw) => sent.push(JSON.parse(raw) as Record<string, unknown>));
+    const frame = (value: ThreadServerFrame) => client.receiveServerFrame(JSON.stringify(value));
+    const running: ThreadInfo = {
+      threadId: 'running',
+      agent: { id: 'a', name: 'A', source: 'custom' },
+      title: 'Running',
+      status: 'running',
+      createdAt: 1,
+      lastActivityAt: 1,
+      modes: null,
+      configOptions: null,
+      lastSeq: 0,
+    };
+    const saved: ThreadInfo = {
+      ...running,
+      threadId: 'saved',
+      status: 'exited',
+      lastSeq: -1,
+      archived: true,
+    };
+    frame({ op: 'threads', threads: [running, saved] });
+    client.keepWhileUnfinished();
+    client.showAt('ws://thread-client.test/collab/thread');
+    client.openArchivedThread(saved.threadId);
+    expect(sent.at(-1)).toEqual({ op: 'subscribe', threadId: saved.threadId, sinceSeq: 0 });
+    frame({ op: 'threads', threads: [running, saved] });
+    expect(client.getThread(saved.threadId)?.replayThroughSeq).toBe(Number.POSITIVE_INFINITY);
+    frame({
+      op: 'subscribed',
+      threadId: saved.threadId,
+      fromSeq: 0,
+      info: { ...saved, lastSeq: 2 },
+    });
+    expect(client.getThread(saved.threadId)?.replayThroughSeq).toBe(2);
   });
 });
 
@@ -378,6 +532,36 @@ describe('initial roster attribution (agents-panel reload absorb)', () => {
       frame({ op: 'threads', threads: [info('t1'), info('t2')] });
 
       expect(client.getInitialRosterThreadIds()).toBe(roster);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test('the list is loading, then unreachable through every retry, until the first roster arrives', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', FakeSocket);
+    try {
+      const client = new AgentThreadClient();
+      const internals = client as unknown as {
+        handleFrame: (f: ThreadServerFrame) => void;
+        ws: FakeSocket | null;
+      };
+      client.setUrl('ws://session-a');
+      expect(client.getListStatus()).toBe('loading');
+
+      internals.ws?.onclose?.();
+      expect(client.getListStatus()).toBe('unreachable');
+      await vi.runAllTimersAsync();
+      expect(client.getConnectionStatus()).toBe('connecting');
+      expect(client.getListStatus()).toBe('unreachable');
+
+      internals.ws?.open();
+      internals.handleFrame.call(client, { op: 'threads', threads: [] });
+      expect(client.getListStatus()).toBe('loaded');
+
+      internals.ws?.onclose?.();
+      expect(client.getListStatus()).toBe('loaded');
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
@@ -579,16 +763,6 @@ describe('queue edit settlement', () => {
       { op: 'queue_send_now', threadId: 't1', id: 'q1' },
     ]);
   });
-
-  test('setChatGrant sends the grant and its direction', () => {
-    const { client, sent } = makeWiredClient();
-    client.setChatGrant('t1', 'read_only_shell', true);
-    client.setChatGrant('t1', 'read_only_shell', false);
-    expect(sent.filter((f) => f.op === 'set_chat_grant')).toEqual([
-      { op: 'set_chat_grant', threadId: 't1', grant: 'read_only_shell', enabled: true },
-      { op: 'set_chat_grant', threadId: 't1', grant: 'read_only_shell', enabled: false },
-    ]);
-  });
 });
 
 describe('retry and sign-in lifecycle', () => {
@@ -654,31 +828,46 @@ describe('retry and sign-in lifecycle', () => {
     await expect(pending).rejects.toMatchObject({ code: 'spawn-failed' });
   });
 
-  test('a refused context window change carries the server code to the caller', async () => {
+  test.each([
+    ['download-failed', 'download-failed'],
+    ['a-reason-from-a-newer-host', null],
+  ])(
+    'a retry the agent host could not install for %s rejects with the reason this app knows',
+    async (installReason, known) => {
+      const { client, sent, frame } = makeWiredClient();
+      const pending = client.retryThread('t1').catch((error: unknown) => error);
+      await flush();
+      const reqId = sent.find((f) => f.op === 'retry')?.reqId as string;
+
+      frame({
+        op: 'error',
+        code: 'install-failed',
+        installReason,
+        message: 'agent registry unavailable: offline',
+        reqId,
+        threadId: 't1',
+      } as ThreadServerFrame);
+      const failure = await pending;
+      expect(failure).toMatchObject({ code: 'install-failed' });
+      expect(threadInstallFailureOf(failure)).toBe(known);
+    },
+  );
+
+  test('a sign-in whose relaunch could not install rejects with the reason this app knows', async () => {
     const { client, sent, frame } = makeWiredClient();
-    const pending = client.setContextWindow('t1', 872_000);
+    const pending = client.authenticateThread('t1', 'test_login').catch((error: unknown) => error);
     await flush();
-    const reqId = sent.find((f) => f.op === 'set_context_window')?.reqId as string;
-    expect(reqId).toBeTruthy();
+    const reqId = sent.find((f) => f.op === 'authenticate')?.reqId as string;
 
     frame({
       op: 'error',
-      code: 'spawn-failed',
-      message: 'the agent failed to start',
+      code: 'install-failed',
+      installReason: 'download-failed',
+      message: 'agent registry unavailable: offline',
       reqId,
       threadId: 't1',
     });
-    await expect(pending).rejects.toMatchObject({ code: 'spawn-failed' });
-  });
-
-  test('an accepted context window change settles with the thread info', async () => {
-    const { client, sent, frame } = makeWiredClient();
-    const pending = client.setContextWindow('t1', 872_000);
-    await flush();
-    const reqId = sent.find((f) => f.op === 'set_context_window')?.reqId as string;
-
-    frame({ op: 'context_window_set', reqId, info: { ...info, contextWindow: 872_000 } });
-    await expect(pending).resolves.toMatchObject({ contextWindow: 872_000 });
+    expect(threadInstallFailureOf(await pending)).toBe('download-failed');
   });
 
   test('authenticateThread sends the method id and resolves with the signed-in info', async () => {
@@ -702,6 +891,35 @@ describe('retry and sign-in lifecycle', () => {
 
     frame({ op: 'error', code: 'not-ready', message: 'wrong account', reqId, threadId: 't1' });
     await expect(pending).rejects.toThrow(/wrong account/);
+  });
+
+  test('a refused retry and a refused sign-in carry the reason the agent host named', async () => {
+    const { client, sent, frame } = makeWiredClient();
+    const retried = client.retryThread('t1').catch((error: unknown) => error);
+    await flush();
+    const retryReq = sent.find((f) => f.op === 'retry')?.reqId as string;
+    frame({
+      op: 'error',
+      code: 'not-ready',
+      reason: 'closing',
+      message: 'the thread is closing',
+      reqId: retryReq,
+      threadId: 't1',
+    });
+    expect(threadRefusalOf(await retried)).toBe('closing');
+
+    const signedIn = client.authenticateThread('t1', 'test_login').catch((error: unknown) => error);
+    await flush();
+    const authReq = sent.find((f) => f.op === 'authenticate')?.reqId as string;
+    frame({
+      op: 'error',
+      code: 'not-ready',
+      reason: 'retrying',
+      message: 'the thread is starting over',
+      reqId: authReq,
+      threadId: 't1',
+    });
+    expect(threadRefusalOf(await signedIn)).toBe('retrying');
   });
 
   test('a sign-in cut short by the agent stopping rejects with that code', async () => {
@@ -759,21 +977,378 @@ describe('retry and sign-in lifecycle', () => {
   });
 });
 
+describe('createThread for a comment thread', () => {
+  test('a new chat carries no settings, even with ones an earlier build remembered', async () => {
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) =>
+        key === 'ok-acp-agent-settings-v1'
+          ? JSON.stringify({
+              'registry:codex-acp': {
+                config: { model: 'gpt-5.5' },
+                modeId: 'full-access',
+                contextWindow: 872_000,
+              },
+            })
+          : null,
+      setItem: () => {},
+      removeItem: () => {},
+    });
+    try {
+      const { client, sent } = connectedClient();
+      void client.createThread({ agent: { source: 'registry', id: 'codex-acp' } }).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const create = sent
+        .map((raw) => JSON.parse(raw) as Record<string, unknown>)
+        .find((frame) => frame.op === 'create');
+      expect(create).toMatchObject({
+        op: 'create',
+        agent: { source: 'registry', id: 'codex-acp' },
+      });
+      expect(create).not.toHaveProperty('settings');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("a chat started with settings another window chose sends those, not this window's held ones", async () => {
+    heldNewChatSettings.mockReturnValue({ configOptions: { model: 'gpt-4' } });
+    onTestFinished(() => {
+      heldNewChatSettings.mockReturnValue(null);
+    });
+    const client = new AgentThreadClient();
+    const sent: string[] = [];
+    openThreadChannel(client, (raw) => sent.push(raw));
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
+
+    void client
+      .createThread({
+        agent: { source: 'registry', id: 'codex-acp' },
+        newChatSettings: { configOptions: { model: 'gpt-5', fast: true }, mode: 'plan' },
+      })
+      .catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const create = sent.map((raw) => parseThreadClientFrame(raw)).find((f) => f?.op === 'create');
+    expect(create).toMatchObject({
+      op: 'create',
+      agent: { source: 'registry', id: 'codex-acp' },
+      newChatSettings: { configOptions: { model: 'gpt-5', fast: true }, mode: 'plan' },
+    });
+  });
+
+  test('a chat started with a choice of no settings sends no settings field, and does not read the saved ones', async () => {
+    readNewChatSettings.mockClear();
+    const client = new AgentThreadClient();
+    const sent: string[] = [];
+    openThreadChannel(client, (raw) => sent.push(raw));
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
+
+    const sentCreate = (): Record<string, unknown> | undefined =>
+      sent
+        .map((raw) => JSON.parse(raw) as Record<string, unknown>)
+        .find((frame) => frame.op === 'create');
+    const refused = client
+      .createThread({
+        agent: { source: 'registry', id: 'codex-acp' },
+        newChatSettings: { configOptions: {} },
+      })
+      .catch((error: unknown) => error);
+    onTestFinished(async () => {
+      client.setUrl(null);
+      expect(await refused).toBeInstanceOf(Error);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const create = sentCreate();
+    expect(create).toMatchObject({ op: 'create', agent: { source: 'registry', id: 'codex-acp' } });
+    expect(create).not.toHaveProperty('newChatSettings');
+    expect(readNewChatSettings).not.toHaveBeenCalled();
+  });
+
+  test('the create frame carries the comment thread id in a shape the server accepts', async () => {
+    const client = new AgentThreadClient();
+    const sent: string[] = [];
+    const internals = client as unknown as { handleFrame: (f: ThreadServerFrame) => void };
+    openThreadChannel(client, (raw) => sent.push(raw));
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
+
+    const pending = client.createThread({
+      agent: { source: 'registry', id: 'codex-acp' },
+      commentThreadId: 'thread-1',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const create = sent.map((raw) => parseThreadClientFrame(raw)).find((f) => f?.op === 'create');
+    expect(create).toMatchObject({
+      op: 'create',
+      agent: { source: 'registry', id: 'codex-acp' },
+      commentThreadId: 'thread-1',
+    });
+
+    internals.handleFrame.call(client, {
+      op: 'created',
+      reqId: create?.op === 'create' ? create.reqId : '',
+      info: {
+        threadId: 'chat-1',
+        agent: { id: 'codex-acp', name: 'Codex', source: 'registry' },
+        title: 'Codex',
+        status: 'spawning',
+        createdAt: 1,
+        lastActivityAt: 1,
+        lastSeq: -1,
+        commentThreadId: 'thread-1',
+      },
+    });
+    await expect(pending).resolves.toMatchObject({ commentThreadId: 'thread-1' });
+  });
+});
+
+function chatInfo(threadId: string, extra: Partial<ThreadInfo> = {}): ThreadInfo {
+  return {
+    threadId,
+    agent: { id: 'codex-acp', name: 'Codex', source: 'registry' },
+    title: 'Codex',
+    status: 'ready',
+    createdAt: 1,
+    lastActivityAt: 1,
+    lastSeq: -1,
+    ...extra,
+  };
+}
+
+function connectedClient(withHandshake = true): { client: AgentThreadClient; sent: string[] } {
+  const client = new AgentThreadClient();
+  const sent: string[] = [];
+  openThreadChannel(client, (raw) => sent.push(raw));
+  if (withHandshake) client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
+  return { client, sent };
+}
+
+describe('starting and finding chats for comments', () => {
+  test('a chat the agent host refuses at its limit fails with the capacity code', async () => {
+    const { client, sent } = connectedClient();
+    const pending = client.createThread({ agent: { source: 'registry', id: 'codex-acp' } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const create = sent.map((raw) => parseThreadClientFrame(raw)).find((f) => f?.op === 'create');
+
+    client.receiveServerFrame(
+      JSON.stringify({
+        op: 'error',
+        code: 'capacity',
+        message: 'too many threads',
+        reqId: create?.op === 'create' ? create.reqId : '',
+      }),
+    );
+
+    const failure = await pending.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ThreadCreateError);
+    expect(failure).toMatchObject({ code: 'capacity' });
+  });
+
+  test.each([
+    ['download-failed', 'download-failed'],
+    ['a-reason-from-a-newer-host', null],
+  ])(
+    'a chat the agent host could not install for %s rejects with the reason this app knows',
+    async (installReason, known) => {
+      const { client, sent } = connectedClient();
+      const pending = client.createThread({ agent: { source: 'registry', id: 'codex-acp' } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const create = sent.map((raw) => parseThreadClientFrame(raw)).find((f) => f?.op === 'create');
+
+      client.receiveServerFrame(
+        JSON.stringify({
+          op: 'error',
+          code: 'install-failed',
+          installReason,
+          message: 'agent registry unavailable: offline',
+          reqId: create?.op === 'create' ? create.reqId : '',
+        }),
+      );
+
+      const failure = await pending.catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ThreadCreateError);
+      expect(failure).toMatchObject({ code: 'install-failed' });
+      expect(threadInstallFailureOf(failure)).toBe(known);
+    },
+  );
+
+  test('listing chats waits for the agent host’s list, archived chats included', async () => {
+    const { client } = connectedClient(false);
+    const received: { threads: readonly ThreadInfo[] | null } = { threads: null };
+    const pending = client.listThreads().then((threads) => {
+      received.threads = threads;
+      return threads;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(received.threads).toBeNull();
+
+    client.receiveServerFrame(
+      JSON.stringify({
+        op: 'threads',
+        threads: [
+          chatInfo('live'),
+          chatInfo('archived', { archived: true, commentThreadId: 'thread-1' }),
+        ],
+      }),
+    );
+    expect((await pending).map((info) => [info.threadId, info.commentThreadId])).toEqual([
+      ['live', undefined],
+      ['archived', 'thread-1'],
+    ]);
+  });
+
+  test('refreshing the chat list asks the agent host again and waits for its answer', async () => {
+    const { client, sent } = connectedClient();
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [chatInfo('live')] }));
+    const received: { threads: readonly ThreadInfo[] | null } = { threads: null };
+    const pending = client.refreshThreads().then((threads) => {
+      received.threads = threads;
+      return threads;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent.map((raw) => parseThreadClientFrame(raw)?.op)).toContain('list');
+    expect(received.threads).toBeNull();
+
+    client.receiveServerFrame(
+      JSON.stringify({ op: 'threads', threads: [chatInfo('live'), chatInfo('started-elsewhere')] }),
+    );
+    expect((await pending).map((info) => info.threadId)).toEqual(['live', 'started-elsewhere']);
+  });
+
+  test('archiving a chat waits until the agent host lists it as archived', async () => {
+    const { client, sent } = connectedClient();
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [chatInfo('idle')] }));
+    let archived = false;
+    const pending = client.archiveThread('idle').then(() => {
+      archived = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent.map((raw) => parseThreadClientFrame(raw))).toContainEqual({
+      op: 'close',
+      threadId: 'idle',
+    });
+
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [chatInfo('idle')] }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(archived).toBe(false);
+
+    client.receiveServerFrame(
+      JSON.stringify({ op: 'threads', threads: [chatInfo('idle', { archived: true })] }),
+    );
+    await pending;
+
+    expect(client.getThread('idle')?.info.archived).toBe(true);
+  });
+
+  test('a prompt the agent host refuses is reported as refused with a reason this client knows, and one it takes as accepted', async () => {
+    const { client, sent } = connectedClient();
+    const answerPrompt = async (refusal: string | null, reason?: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const frames = sent.splice(0).map((raw) => parseThreadClientFrame(raw));
+      const prompt = frames.find((frame) => frame?.op === 'prompt');
+      expect(
+        frames.flatMap((frame) =>
+          frame?.op === 'prompt' || frame?.op === 'list' ? [frame.op] : [],
+        ),
+      ).toEqual(['prompt', 'list']);
+      if (refusal !== null)
+        client.receiveServerFrame(
+          JSON.stringify({
+            op: 'error',
+            code: 'not-ready',
+            ...(reason === undefined ? {} : { reason }),
+            message: refusal,
+            reqId: prompt?.op === 'prompt' ? prompt.reqId : '',
+            threadId: 'chat-1',
+          }),
+        );
+      client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [chatInfo('chat-1')] }));
+    };
+
+    const shown = vi.spyOn(toast, 'show');
+    const refused = client.promptAndConfirm('chat-1', 'use annual pricing');
+    await answerPrompt('the thread is still signing in', 'signing-in');
+    const refusedByAnOlderHost = client.promptAndConfirm('chat-1', 'use annual pricing');
+    await answerPrompt('the thread is still signing in');
+    const refusedByANewerHost = client.promptAndConfirm('chat-1', 'use annual pricing');
+    await answerPrompt('the agent host is draining', 'draining');
+    const accepted = client.promptAndConfirm('chat-1', 'use annual pricing');
+    await answerPrompt(null);
+
+    expect(await refused).toEqual({
+      kind: 'refused',
+      code: 'not-ready',
+      reason: 'signing-in',
+      message: 'the thread is still signing in',
+    });
+    expect(await refusedByAnOlderHost).toEqual({
+      kind: 'refused',
+      code: 'not-ready',
+      reason: null,
+      message: 'the thread is still signing in',
+    });
+    expect(await refusedByANewerHost).toEqual({
+      kind: 'refused',
+      code: 'not-ready',
+      reason: null,
+      message: 'the agent host is draining',
+    });
+    expect(await accepted).toEqual({ kind: 'accepted' });
+    expect(shown).not.toHaveBeenCalled();
+    shown.mockRestore();
+  });
+
+  test('a prompt whose answer never comes back is reported as unconfirmed', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = connectedClient();
+      const pending = client.promptAndConfirm('chat-1', 'use annual pricing');
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await pending).toEqual({ kind: 'unconfirmed' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('a prompt sent before the agent host ever answers is reported as not sent, and never leaves', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { client, sent } = connectedClient(false);
+    const pending = client.promptAndConfirm('chat-1', 'use annual pricing');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await pending).toEqual({ kind: 'not-sent' });
+    expect(sent.map((raw) => parseThreadClientFrame(raw)?.op)).not.toContain('prompt');
+  });
+
+  test('listing chats fails when the agent host never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = connectedClient(false);
+      const pending = client.listThreads().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await pending).toBeInstanceOf(ThreadChannelUnavailableError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('createThread channel wait', () => {
   test('a malformed created frame rejects the pending launch instead of stranding it', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const client = new AgentThreadClient();
       const sent: Array<Record<string, unknown>> = [];
-      const internals = client as unknown as { ws: unknown };
-      internals.ws = {
-        readyState: WebSocket.OPEN,
-        send: (raw: string) => sent.push(JSON.parse(raw) as Record<string, unknown>),
-      };
+      openThreadChannel(client, (raw) => sent.push(JSON.parse(raw) as Record<string, unknown>));
+      client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
       const pending = client.createThread({ agent: { source: 'custom', id: 'agent' } }, (info) => {
         if (info.threadId === '') throw new Error('empty thread');
       });
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       const reqId = sent.find((frame) => frame.op === 'create')?.reqId;
       expect(typeof reqId).toBe('string');
 
@@ -820,14 +1395,11 @@ describe('createThread channel wait', () => {
   test('a created frame with a status this build does not know still starts the thread', async () => {
     const client = new AgentThreadClient();
     const sent: Array<Record<string, unknown>> = [];
-    const internals = client as unknown as { ws: unknown };
-    internals.ws = {
-      readyState: WebSocket.OPEN,
-      send: (raw: string) => sent.push(JSON.parse(raw) as Record<string, unknown>),
-    };
+    openThreadChannel(client, (raw) => sent.push(JSON.parse(raw) as Record<string, unknown>));
+    client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
     const created = vi.fn();
     const pending = client.createThread({ agent: { source: 'custom', id: 'agent' } }, created);
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     const reqId = sent.find((frame) => frame.op === 'create')?.reqId;
 
     client.receiveServerFrame(
@@ -855,16 +1427,13 @@ describe('createThread channel wait', () => {
     try {
       const client = new AgentThreadClient();
       const sent: Array<Record<string, unknown>> = [];
-      const internals = client as unknown as { ws: unknown };
-      internals.ws = {
-        readyState: WebSocket.OPEN,
-        send: (raw: string) => sent.push(JSON.parse(raw) as Record<string, unknown>),
-      };
+      openThreadChannel(client, (raw) => sent.push(JSON.parse(raw) as Record<string, unknown>));
+      client.receiveServerFrame(JSON.stringify({ op: 'threads', threads: [] }));
       const callbackFailure = new Error('creation callback failed');
       const pending = client.createThread({ agent: { source: 'custom', id: 'agent' } }, () => {
         throw callbackFailure;
       });
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       const reqId = sent.find((frame) => frame.op === 'create')?.reqId;
       expect(typeof reqId).toBe('string');
 
@@ -919,39 +1488,6 @@ describe('createThread channel wait', () => {
   });
 });
 
-describe('store hooks return the useSyncExternalStore subscription value (React Compiler safety)', () => {
-  const source = readFileSync(new URL('./thread-client.ts', import.meta.url), 'utf8');
-
-  function hookBody(name: string): string {
-    const start = source.indexOf(`export function ${name}(`);
-    expect(start).toBeGreaterThanOrEqual(0);
-    const open = source.indexOf('{', start);
-    let depth = 0;
-    for (let i = open; i < source.length; i++) {
-      if (source[i] === '{') depth += 1;
-      else if (source[i] === '}') {
-        depth -= 1;
-        if (depth === 0) return source.slice(open, i + 1);
-      }
-    }
-    throw new Error(`unterminated body for ${name}`);
-  }
-
-  for (const hook of [
-    'useAgentThreads',
-    'useAgentThread',
-    'useAgentThreadConnection',
-    'useAgentThreadScope',
-    'useOpenAgentThreadTabs',
-  ]) {
-    test(`${hook} returns useSyncExternalStore(...) rather than discarding it`, () => {
-      const body = hookBody(hook);
-      expect(body).toContain('return useSyncExternalStore(');
-      expect(body).not.toMatch(/useSyncExternalStore\([^;]*\);\s*return\s+client\.get/);
-    });
-  }
-});
-
 describe('unread affordance (PRD-8021)', () => {
   const info: ThreadInfo = {
     threadId: 't-unread',
@@ -982,7 +1518,6 @@ describe('unread affordance (PRD-8021)', () => {
       bump: (nextInfo) =>
         internals.handleFrame.call(client, {
           op: 'info',
-          threadId: nextInfo.threadId,
           info: nextInfo,
         }),
     };
@@ -1152,10 +1687,21 @@ describe('render-model agent identity', () => {
     ts,
   });
 
-  function subscribed(agent: Parameters<typeof infoFor>[0]): AgentThreadClient {
+  function subscribed(
+    agent: (typeof fixture.agents)[keyof typeof fixture.agents],
+  ): AgentThreadClient {
+    const { source } = agent;
+    if (source !== 'registry' && source !== 'custom') {
+      throw new Error(`Unknown fixture agent source: ${source}`);
+    }
     const client = new AgentThreadClient();
     client.receiveServerFrame(
-      JSON.stringify({ op: 'subscribed', threadId: 'ident-1', fromSeq: 0, info: infoFor(agent) }),
+      JSON.stringify({
+        op: 'subscribed',
+        threadId: 'ident-1',
+        fromSeq: 0,
+        info: infoFor({ ...agent, source }),
+      }),
     );
     return client;
   }
@@ -1256,14 +1802,8 @@ describe('a refused resume keeps the archived thread open', () => {
   } {
     const client = new AgentThreadClient();
     const sent: Array<Record<string, unknown>> = [];
-    const internals = client as unknown as {
-      ws: unknown;
-      handleFrame: (f: ThreadServerFrame) => void;
-    };
-    internals.ws = {
-      readyState: 1,
-      send: (raw: string) => sent.push(JSON.parse(raw) as Record<string, unknown>),
-    };
+    const internals = client as unknown as { handleFrame: (f: ThreadServerFrame) => void };
+    openThreadChannel(client, (raw) => sent.push(JSON.parse(raw) as Record<string, unknown>));
     const frame = (f: ThreadServerFrame) => internals.handleFrame.call(client, f);
     frame({ op: 'threads', threads: [archivedInfo] });
     client.openArchivedThread('t1');
@@ -1271,6 +1811,34 @@ describe('a refused resume keeps the archived thread open', () => {
     frame({ op: 'events', threadId: 't1', fromSeq: 0, events: [ev(0), ev(1), ev(2), ev(3)] });
     return { client, sent, frame };
   }
+
+  test('a refused resume carries the reason the agent host named, and a plain failure names none', async () => {
+    const { client, sent, frame } = openedFromHistory();
+    const refused = client.resumeThread('t1').catch((error: unknown) => error);
+    await flush();
+    const first = sent.find((f) => f.op === 'resume')?.reqId as string;
+    frame({
+      op: 'error',
+      code: 'not-ready',
+      reason: 'retrying',
+      message: 'the thread is starting over — wait for the retry',
+      reqId: first,
+      threadId: 't1',
+    });
+    expect(await refused).toMatchObject({ code: 'not-ready', reason: 'retrying' });
+
+    const failed = client.resumeThread('t1').catch((error: unknown) => error);
+    await flush();
+    const second = sent.filter((f) => f.op === 'resume').at(-1)?.reqId as string;
+    frame({
+      op: 'error',
+      code: 'spawn-failed',
+      message: 'no agent',
+      reqId: second,
+      threadId: 't1',
+    });
+    expect(await failed).toMatchObject({ code: 'spawn-failed', reason: null });
+  });
 
   test('the tab and its transcript survive the server re-archiving the thread', async () => {
     const { client, sent, frame } = openedFromHistory();
@@ -1423,11 +1991,8 @@ describe('what the server says about resuming', () => {
 
   function makeClient(): { client: AgentThreadClient; frame: (f: ThreadServerFrame) => void } {
     const client = new AgentThreadClient();
-    const internals = client as unknown as {
-      ws: unknown;
-      handleFrame: (f: ThreadServerFrame) => void;
-    };
-    internals.ws = { readyState: 1, send: () => {} };
+    const internals = client as unknown as { handleFrame: (f: ThreadServerFrame) => void };
+    openThreadChannel(client, () => {});
     return { client, frame: (f) => internals.handleFrame.call(client, f) };
   }
 
@@ -1447,5 +2012,88 @@ describe('what the server says about resuming', () => {
       info: { ...archivedInfo, archived: false, status: 'ready', resumable: true },
     });
     expect(client.getThread('t1')?.info.resumable).toBe(true);
+  });
+});
+
+describe('a chat setting the agent host does not save', () => {
+  test.each([
+    ['mode', (client: AgentThreadClient) => client.setMode('chat-1', 'plan')],
+    [
+      'config option',
+      (client: AgentThreadClient) => client.setConfigOption('chat-1', 'model', 'opus'),
+    ],
+  ])('says the %s was not changed', (_kind, change) => {
+    const shown = vi.spyOn(toast, 'show').mockImplementation(() => toastId('thread-client-test'));
+    onTestFinished(() => shown.mockRestore());
+    const { client, sent } = connectedClient(false);
+    client.receiveServerFrame(
+      JSON.stringify({ op: 'threads', threads: [chatInfo('chat-1', { archived: true })] }),
+    );
+
+    change(client);
+    const frame = parseThreadClientFrame(sent.at(-1) ?? '');
+    client.receiveServerFrame(
+      JSON.stringify({
+        op: 'error',
+        code: 'not-ready',
+        message: "This chat's settings could not be saved.",
+        reqId: frame !== null && 'reqId' in frame ? frame.reqId : undefined,
+        threadId: 'chat-1',
+      }),
+    );
+
+    expect(shown).toHaveBeenCalledWith({
+      title: "Setting not changed: This chat's settings could not be saved.",
+      tone: 'error',
+    });
+  });
+});
+
+describe('a sent message the agent host refuses', () => {
+  function refusePrompt(client: AgentThreadClient, sent: string[]): void {
+    client.prompt('chat-1', 'use annual pricing');
+    const prompt = sent.map((raw) => parseThreadClientFrame(raw)).find((f) => f?.op === 'prompt');
+    client.receiveServerFrame(
+      JSON.stringify({
+        op: 'error',
+        code: 'internal',
+        message: 'x',
+        reqId: prompt?.op === 'prompt' ? prompt.reqId : '',
+      }),
+    );
+  }
+
+  function runningChatClient(): { client: AgentThreadClient; sent: string[] } {
+    const { client, sent } = connectedClient(false);
+    client.receiveServerFrame(
+      JSON.stringify({ op: 'threads', threads: [chatInfo('chat-1', { status: 'running' })] }),
+    );
+    return { client, sent };
+  }
+
+  test('in the shown brain says the message was not sent', () => {
+    const shown = vi.spyOn(toast, 'show').mockImplementation(() => toastId('thread-client-test'));
+    onTestFinished(() => shown.mockRestore());
+    const { client, sent } = runningChatClient();
+
+    refusePrompt(client, sent);
+
+    expect(shown).toHaveBeenCalledWith({ title: 'Message not sent: x', tone: 'error' });
+  });
+
+  test('in a brain the window left shows nothing and still logs the refusal code', () => {
+    const shown = vi.spyOn(toast, 'show').mockImplementation(() => toastId('thread-client-test'));
+    const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      shown.mockRestore();
+      logged.mockRestore();
+    });
+    const { client, sent } = runningChatClient();
+    client.keepWhileUnfinished();
+
+    refusePrompt(client, sent);
+
+    expect(logged).toHaveBeenCalledWith(expect.any(String), 'internal');
+    expect(shown).not.toHaveBeenCalled();
   });
 });

@@ -1,15 +1,19 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { writeDocumentAt } from '../write-document.test-helper.ts';
 import {
-  createTestClient,
+  agentWriteMdRequest,
+  cliFetch,
   createTestServer,
-  getServerState,
+  fetchBacklinks,
+  fileActionResponse,
+  fileActionsAt,
   pollUntil,
   type TestServer,
 } from './test-harness.ts';
 
-describe('skill bundle files via /api/skill-file', () => {
+describe('skill bundle files via the brain skill and document routes', () => {
   let server: TestServer;
 
   beforeEach(async () => {
@@ -20,26 +24,34 @@ describe('skill bundle files via /api/skill-file', () => {
   });
 
   const base = () => `http://127.0.0.1:${server.port}`;
+  const brain = (path: string) => `${base()}/v1/brains/local/${path}`;
+  const sendJson = (method: string, url: string, body?: unknown) =>
+    cliFetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
 
   async function putSkill(name: string, description: string, body: string): Promise<string> {
-    const res = await fetch(`${base()}/api/skill`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, scope: 'project', body, frontmatter: { name, description } }),
+    const res = await sendJson('PUT', brain(`skills/${name}`), {
+      frontmatter: { name, description },
+      body,
     });
     if (!res.ok) throw new Error(`skill PUT failed: ${res.status} ${await res.text()}`);
-    const payload = (await res.json()) as { path: string };
-    return payload.path.replace(/\/SKILL\.md$/, '');
+    const payload = (await res.json()) as { skill: { path: string } };
+    return payload.skill.path.replace(/\/SKILL\.md$/, '');
   }
 
-  async function putSkillFile(name: string, path: string, content: string) {
-    const res = await fetch(`${base()}/api/skill-file`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, scope: 'project', path, content }),
-    });
-    return res;
-  }
+  const putSkillFile = (dir: string, path: string, content: string) =>
+    writeDocumentAt(`${base()}/v1/brains/local`, `${dir}/${path}`, { content, mode: 'replace' });
+
+  const readSkillFile = (dir: string, path: string) =>
+    cliFetch(brain(`documents/content?${new URLSearchParams({ path: `${dir}/${path}` })}`));
+
+  const deleteSkillFile = async (dir: string, path: string) =>
+    fileActionResponse(
+      await fileActionsAt(server).delete({ kind: 'file', path: `${dir}/${path}` }),
+    );
 
   test('a newly created skill SKILL.md is on disk before the create response resolves', async () => {
     const dir = await putSkill('fresh', 'durable on create', '# Fresh\n');
@@ -47,88 +59,75 @@ describe('skill bundle files via /api/skill-file', () => {
     expect(existsSync(skillMd)).toBe(true);
   });
 
-  test('a project .md reference persists as a content doc and joins the link graph', async () => {
+  test('a brain .md reference persists as a content doc and joins the link graph', async () => {
     const demoDir = await putSkill('demo', 'a demo skill', '# Demo\n\nSee references.\n');
 
     const refRes = await putSkillFile(
-      'demo',
+      demoDir,
       'references/notes.md',
       '# Notes\n\nSee [[target-doc]] for context.\n',
     );
     expect(refRes.ok).toBe(true);
-    const refBody = (await refRes.json()) as { kind: string; content: boolean; path: string };
-    expect(refBody.kind).toBe('reference');
-    expect(refBody.content).toBe(true);
 
     const refFile = resolve(server.contentDir, demoDir, 'references', 'notes.md');
     await pollUntil(() => existsSync(refFile));
     expect(readFileSync(refFile, 'utf-8')).toContain('[[target-doc]]');
 
-    const target = await fetch(`${base()}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName: 'target-doc',
-        markdown: '# Target\n\nBody.\n',
-        position: 'replace',
-      }),
+    const target = await agentWriteMdRequest(base(), {
+      docName: 'target-doc',
+      markdown: '# Target\n\nBody.\n',
+      position: 'replace',
     });
     expect(target.ok).toBe(true);
 
     await pollUntil(async () => {
-      const res = await fetch(`${base()}/api/backlinks?docName=target-doc`);
-      const data = (await res.json()) as { backlinks?: Array<{ source: string }> };
+      const res = await fetchBacklinks(server.port, 'target-doc.md');
+      const data = (await res.json()) as { items?: Array<{ path: string }> };
       return (
-        Array.isArray(data.backlinks) &&
-        data.backlinks.some((b) => b.source === `${demoDir}/references/notes`)
+        Array.isArray(data.items) &&
+        data.items.some((b) => b.path === `${demoDir}/references/notes.md`)
       );
     });
   });
 
-  async function renameSkill(fromName: string, toName: string) {
-    const res = await fetch(`${base()}/api/skill`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: 'project', fromName, toName }),
-    });
-    return res;
-  }
+  const renameSkill = (fromName: string, toName: string) =>
+    sendJson('POST', brain(`skills/${fromName}/move`), { toName });
 
-  async function backlinkSources(target: string): Promise<string[]> {
-    const res = await fetch(`${base()}/api/backlinks?docName=${encodeURIComponent(target)}`);
-    const data = (await res.json()) as { backlinks?: Array<{ source: string }> };
-    return Array.isArray(data.backlinks) ? data.backlinks.map((b) => b.source) : [];
+  async function backlinkSources(targetPath: string): Promise<string[]> {
+    const res = await fetchBacklinks(server.port, targetPath);
+    const data = (await res.json()) as { items?: Array<{ path: string }> };
+    return Array.isArray(data.items) ? data.items.map((b) => b.path) : [];
   }
 
   test('a renamed skill re-indexes its moved .md references into the link graph (no rescan)', async () => {
     const demo3Dir = await putSkill('demo3', 'a demo skill', '# Demo\n\nSee references.\n');
     const demo3Root = demo3Dir.split('/').slice(0, -1).join('/');
     const refRes = await putSkillFile(
-      'demo3',
+      demo3Dir,
       'references/notes.md',
       '# Notes\n\nSee [[move-target]] for context.\n',
     );
     expect(refRes.ok).toBe(true);
 
-    const target = await fetch(`${base()}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName: 'move-target', markdown: '# Target\n', position: 'replace' }),
+    const target = await agentWriteMdRequest(base(), {
+      docName: 'move-target',
+      markdown: '# Target\n',
+      position: 'replace',
     });
     expect(target.ok).toBe(true);
 
     await pollUntil(async () =>
-      (await backlinkSources('move-target')).includes(`${demo3Dir}/references/notes`),
+      (await backlinkSources('move-target.md')).includes(`${demo3Dir}/references/notes.md`),
     );
 
     const moved = await renameSkill('demo3', 'demo3-renamed');
     expect(moved.ok).toBe(true);
 
-    const expectedRef = `${demo3Root}/demo3-renamed/references/notes`;
+    const expectedRef = `${demo3Root}/demo3-renamed/references/notes.md`;
     let lastSources: string[] = [];
     try {
       await pollUntil(async () => {
-        lastSources = await backlinkSources('move-target');
+        lastSources = await backlinkSources('move-target.md');
         return lastSources.includes(expectedRef);
       }, 20_000);
     } catch (err) {
@@ -141,50 +140,21 @@ describe('skill bundle files via /api/skill-file', () => {
 ${String(err)}`,
       );
     }
-    const sources = await backlinkSources('move-target');
-    expect(sources).not.toContain(`${demo3Dir}/references/notes`);
+    const sources = await backlinkSources('move-target.md');
+    expect(sources).toContain(expectedRef);
+    expect(sources).not.toContain(`${demo3Dir}/references/notes.md`);
   }, 20000);
 
   test('a script round-trips through the universal per-file read (no native cat)', async () => {
-    await putSkill('runner', 'runs things', '# Runner\n');
+    const runnerDir = await putSkill('runner', 'runs things', '# Runner\n');
     const scriptText = '#!/usr/bin/env bash\nset -euo pipefail\necho "hello from a skill script"\n';
-    const put = await putSkillFile('runner', 'scripts/run.sh', scriptText);
-    expect(put.ok).toBe(true);
-    const putBody = (await put.json()) as { kind: string; content: boolean };
-    expect(putBody.kind).toBe('script');
-    expect(putBody.content).toBe(false);
-
-    const params = new URLSearchParams({
-      name: 'runner',
-      scope: 'project',
-      path: 'scripts/run.sh',
-    });
-    const get = await fetch(`${base()}/api/skill-file?${params.toString()}`);
-    expect(get.ok).toBe(true);
-    const got = (await get.json()) as { path: string; kind: string; text: string };
-    expect(got.kind).toBe('script');
-    expect(got.text).toBe(scriptText);
-  });
-
-  test('a .mdx reference opens when requested as .md (extension-less node fallback)', async () => {
-    const mdxDir = await putSkill('mdxskill', 'has an mdx ref', '# Mdx\n');
-    const put = await putSkillFile('mdxskill', 'references/guide.mdx', '# Guide\n\nMDX body.\n');
+    const put = await putSkillFile(runnerDir, 'scripts/run.sh', scriptText);
     expect(put.ok).toBe(true);
 
-    const onDisk = resolve(server.contentDir, mdxDir, 'references', 'guide.mdx');
-    await pollUntil(() => existsSync(onDisk));
-
-    const params = new URLSearchParams({
-      name: 'mdxskill',
-      scope: 'project',
-      path: 'references/guide.md',
-    });
-    const get = await fetch(`${base()}/api/skill-file?${params.toString()}`);
+    const get = await readSkillFile(runnerDir, 'scripts/run.sh');
     expect(get.ok).toBe(true);
-    const got = (await get.json()) as { path: string; kind: string; text: string };
-    expect(got.text).toContain('MDX body.');
-    expect(got.path).toBe('references/guide.mdx');
-    expect(got.kind).toBe('reference');
+    const got = (await get.json()) as { content: string };
+    expect(got.content).toBe(scriptText);
   });
 
   test('a bundle file outside references/scripts (root config.yaml) is readable', async () => {
@@ -193,117 +163,71 @@ ${String(err)}`,
     await pollUntil(() => existsSync(dir));
     const yaml = 'version: 1\nname: cfgskill\n';
     writeFileSync(resolve(dir, 'config.yaml'), yaml);
+    await pollUntil(async () => {
+      const read = await readSkillFile(cfgDir, 'config.yaml');
+      return read.ok && ((await read.json()) as { content: string }).content === yaml;
+    }, 15_000);
 
-    const get = await fetch(
-      `${base()}/api/skill-file?name=cfgskill&scope=project&path=config.yaml`,
-    );
+    const get = await readSkillFile(cfgDir, 'config.yaml');
     expect(get.ok).toBe(true);
-    const got = (await get.json()) as { path: string; kind: string; text: string };
-    expect(got.text).toBe(yaml);
-    expect(got.path).toBe('config.yaml');
+    const got = (await get.json()) as { content: string };
+    expect(got.content).toBe(yaml);
 
-    const empty = await fetch(`${base()}/api/skill-file?name=cfgskill&scope=project&path=`);
-    expect(empty.status).toBe(400);
-    const escaping = await fetch(
-      `${base()}/api/skill-file?name=cfgskill&scope=project&path=${encodeURIComponent('../../etc/passwd')}`,
-    );
+    const escaping = await readSkillFile(cfgDir, '../../etc/passwd');
     expect(escaping.status).toBe(400);
   });
 
   test('DELETE removes an in-place bundle file from the REAL dir (not a store no-op)', async () => {
     const dirRel = await putSkill('del-target', 'delete pin', '# Body\n');
-    expect(dirRel.startsWith('.ok/skills/')).toBe(false);
-    expect((await putSkillFile('del-target', 'references/gone.md', '# Gone\n')).status).toBe(200);
+    expect(dirRel.startsWith('.openknowledge/skills/')).toBe(false);
+    expect((await putSkillFile(dirRel, 'references/gone.md', '# Gone\n')).status).toBe(200);
     const abs = resolve(server.contentDir, dirRel, 'references', 'gone.md');
     expect(existsSync(abs)).toBe(true);
 
-    const del = await fetch(
-      `${base()}/api/skill-file?name=del-target&scope=project&path=${encodeURIComponent('references/gone.md')}`,
-      { method: 'DELETE' },
-    );
+    const del = await deleteSkillFile(dirRel, 'references/gone.md');
     expect(del.status).toBe(200);
-    const payload = (await del.json()) as { existed: boolean };
-    expect(payload.existed).toBe(true);
     expect(existsSync(abs)).toBe(false);
-  });
-
-  test('DELETE of an absent path leaves a same-stem sibling doc intact', async () => {
-    const dirRel = await putSkill('stem-clash', 'stem pin', '# Body\n');
-    expect((await putSkillFile('stem-clash', 'references/notes.mdx', '# Notes\n')).status).toBe(
-      200,
-    );
-    const survivor = resolve(server.contentDir, dirRel, 'references', 'notes.mdx');
-    expect(existsSync(survivor)).toBe(true);
-
-    const docName = `${dirRel}/references/notes`;
-    const client = await createTestClient(server.port, docName);
-    await pollUntil(() => getServerState(server, docName) !== null);
-
-    const del = await fetch(
-      `${base()}/api/skill-file?name=stem-clash&scope=project&path=${encodeURIComponent('references/notes.md')}`,
-      { method: 'DELETE' },
-    );
-    expect(del.status).toBe(200);
-    expect(((await del.json()) as { existed: boolean }).existed).toBe(false);
-
-    const state = getServerState(server, docName);
-    expect(state).not.toBeNull();
-    expect(state?.connectionCount).toBeGreaterThan(0);
-    expect(
-      server.instance.hocuspocus.documents.get(docName)?.getMap('lifecycle').get('status'),
-    ).toBeUndefined();
-    expect(existsSync(survivor)).toBe(true);
-
-    await client.cleanup();
   });
 
   test('rename moves an in-place .md reference (disk + doc identity), never overwrites', async () => {
     const dirRel = await putSkill('rename-target', 'rename pin', '# Body\n');
-    expect((await putSkillFile('rename-target', 'references/old.md', '# Old\n')).status).toBe(200);
-    expect((await putSkillFile('rename-target', 'references/taken.md', '# Taken\n')).status).toBe(
-      200,
-    );
+    expect((await putSkillFile(dirRel, 'references/old.md', '# Old\n')).status).toBe(200);
+    expect((await putSkillFile(dirRel, 'references/taken.md', '# Taken\n')).status).toBe(200);
 
+    const actions = fileActionsAt(server);
     const rename = (from: string, to: string) =>
-      fetch(`${base()}/api/skill-file/rename`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'rename-target', scope: 'project', from, to }),
-      });
+      actions.move({ kind: 'file', fromPath: `${dirRel}/${from}`, toPath: `${dirRel}/${to}` });
+    const before = await actions.locate('file', `${dirRel}/references/old.md`);
 
-    expect((await rename('references/old.md', 'references/taken.md')).status).toBe(400);
+    expect((await rename('references/old.md', 'references/taken.md')).status).toBe(409);
 
     const res = await rename('references/old.md', 'references/deep/new.md');
     expect(res.status).toBe(200);
-    const payload = (await res.json()) as {
-      fromDocName?: string;
-      toDocName?: string;
-    };
-    expect(payload.fromDocName).toBe(`${dirRel}/references/old`);
-    expect(payload.toDocName).toBe(`${dirRel}/references/deep/new`);
+    expect(before).toMatchObject({ segment: 'documents' });
+    expect(res.body.document).toMatchObject({
+      id: before?.id,
+      path: `${dirRel}/references/deep/new.md`,
+    });
     expect(existsSync(resolve(server.contentDir, dirRel, 'references', 'old.md'))).toBe(false);
     expect(
       readFileSync(resolve(server.contentDir, dirRel, 'references', 'deep', 'new.md'), 'utf-8'),
     ).toContain('# Old');
   });
 
-  test('PUT writes root files + custom dirs; SKILL.md stays protected', async () => {
+  test('a write reaches root files and custom dirs of the bundle', async () => {
     const dirRel = await putSkill('any-path', 'wide surface', '# Body\n');
-    expect((await putSkillFile('any-path', 'NOTES.md', '# Root note\n')).status).toBe(200);
-    expect((await putSkillFile('any-path', 'assets/tokens/colors.json', '{}\n')).status).toBe(200);
+    expect((await putSkillFile(dirRel, 'NOTES.md', '# Root note\n')).status).toBe(200);
+    expect((await putSkillFile(dirRel, 'assets/tokens/colors.json', '{}\n')).status).toBe(200);
     expect(existsSync(resolve(server.contentDir, dirRel, 'NOTES.md'))).toBe(true);
     expect(existsSync(resolve(server.contentDir, dirRel, 'assets', 'tokens', 'colors.json'))).toBe(
       true,
     );
-    expect((await putSkillFile('any-path', 'SKILL.md', '# hijack\n')).status).toBe(400);
   });
 
-  test('rejects an escaping path and a file write into a non-existent skill', async () => {
-    await putSkill('demo2', 'd', '# D\n');
-    const escaping = await putSkillFile('demo2', 'references/../../escape.md', 'x');
+  test('rejects a write whose path escapes the skill folder', async () => {
+    const dir = await putSkill('demo2', 'd', '# D\n');
+    const escaping = await putSkillFile(dir, 'references/../../escape.md', 'x');
     expect(escaping.status).toBe(400);
-
-    const ghost = await putSkillFile('ghost-skill', 'references/x.md', 'x');
-    expect(ghost.status).toBe(404);
+    expect(existsSync(resolve(server.contentDir, '.agents', 'skills', 'escape.md'))).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ export type SkillsShCatalogSource =
 
 export interface SkillsShSkillLinks {
   sourceKind: SkillsShCatalogSource['kind'];
-  skillsUrl: string;
+  listingUrl: string;
   sourceUrl: string;
 }
 
@@ -33,7 +33,7 @@ export function skillsShSkillLinks(source: string, skillId: string): SkillsShSki
     const repo = encodeURIComponent(parsed.repo);
     return {
       sourceKind: 'github',
-      skillsUrl: `https://www.skills.sh/${owner}/${repo}/${encodedSkill}`,
+      listingUrl: `https://www.skills.sh/${owner}/${repo}/${encodedSkill}`,
       sourceUrl: `https://github.com/${owner}/${repo}`,
     };
   }
@@ -41,7 +41,7 @@ export function skillsShSkillLinks(source: string, skillId: string): SkillsShSki
   const hostname = encodeURIComponent(parsed.hostname);
   return {
     sourceKind: 'site',
-    skillsUrl: `https://www.skills.sh/site/${hostname}/${encodedSkill}`,
+    listingUrl: `https://www.skills.sh/site/${hostname}/${encodedSkill}`,
     sourceUrl: `https://${parsed.hostname}`,
   };
 }

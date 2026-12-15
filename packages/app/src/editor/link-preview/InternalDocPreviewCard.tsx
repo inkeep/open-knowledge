@@ -1,37 +1,32 @@
-import { t } from '@lingui/core/macro';
+import { i18n } from '@lingui/core';
 import { Plural, Trans } from '@lingui/react/macro';
 import { Clock3, FolderOpen, Link2 } from 'lucide-react';
 import { useState } from 'react';
+import { TooltipContent } from '@/components/ui/base-tooltip';
+import { timeAgo } from '@/lib/time-display';
 import type { InternalDocPreview } from './internal-doc-preview.ts';
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
-const WEEK_MS = 7 * DAY_MS;
-const MONTH_MS = 30 * DAY_MS;
-const YEAR_MS = 365 * DAY_MS;
-
 function formatEditedAgo(iso: string, now: number): string | null {
-  const then = Date.parse(iso);
-  if (Number.isNaN(then)) return null;
-  const diff = Math.max(0, now - then);
-  if (diff < MINUTE_MS) return t`just now`;
-  if (diff < HOUR_MS) return t`${Math.floor(diff / MINUTE_MS)}m ago`;
-  if (diff < DAY_MS) return t`${Math.floor(diff / HOUR_MS)}h ago`;
-  if (diff < WEEK_MS) return t`${Math.floor(diff / DAY_MS)}d ago`;
-  if (diff < MONTH_MS) return t`${Math.floor(diff / WEEK_MS)}w ago`;
-  if (diff < YEAR_MS) return t`${Math.floor(diff / MONTH_MS)}mo ago`;
-  return t`${Math.floor(diff / YEAR_MS)}y ago`;
+  return timeAgo(iso, i18n.locale, now);
 }
 
-export function InternalDocPreviewCard({ preview }: { preview: InternalDocPreview }) {
+export function InternalDocPreviewCard({
+  preview,
+  standalone = false,
+}: {
+  preview: Omit<InternalDocPreview, 'docName'>;
+  standalone?: boolean;
+}) {
   const [now] = useState(() => Date.now());
   const editedAgo = preview.lastEditedAt ? formatEditedAgo(preview.lastEditedAt, now) : null;
   const hasTags = preview.tags !== undefined && preview.tags.length > 0;
   const hasMeta = editedAgo !== null || preview.backlinkCount !== undefined;
 
   return (
-    <div data-slot="internal-doc-preview-card" className="mt-2.5 border-t border-border/70 pt-2.5">
+    <div
+      data-slot="internal-doc-preview-card"
+      className={standalone ? '' : 'mt-2.5 border-t border-border/70 pt-2.5'}
+    >
       <div
         data-slot="internal-doc-preview-title"
         className="truncate text-sm font-medium text-foreground"
@@ -100,5 +95,21 @@ export function InternalDocPreviewCard({ preview }: { preview: InternalDocPrevie
         </div>
       ) : null}
     </div>
+  );
+}
+
+export function InternalDocPreviewTooltipContent({
+  preview,
+}: {
+  preview: Omit<InternalDocPreview, 'docName'>;
+}) {
+  return (
+    <TooltipContent
+      sideOffset={6}
+      arrow={false}
+      className="w-80 max-w-[90vw] border bg-popover p-3 text-popover-foreground shadow-md"
+    >
+      <InternalDocPreviewCard preview={preview} standalone />
+    </TooltipContent>
   );
 }

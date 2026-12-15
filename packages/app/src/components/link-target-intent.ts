@@ -1,19 +1,23 @@
 import { hashFromSkillFile } from '@/lib/doc-hash';
 import { docNameToDialogSeed } from '@/lib/doc-paths';
-import { type ResolvedNavigationTarget, resolveNavigationTarget } from './navigation-targets';
+import {
+  addressNameForNavigationTarget,
+  type ResolvedNavigationTarget,
+  resolveNavigationTarget,
+  type SkillFileNavigationTarget,
+} from './navigation-targets';
 
 type NavigableTarget = Extract<
   ResolvedNavigationTarget,
   { kind: 'doc' | 'folder-index' | 'folder' | 'large-file' }
 >;
-type SkillFileTarget = Extract<ResolvedNavigationTarget, { kind: 'skill-file' }>;
 type MissingTarget = Extract<ResolvedNavigationTarget, { kind: 'missing' }>;
 
 type LinkTargetIntent =
   | {
       kind: 'navigate';
       displayState: 'resolved' | 'folder';
-      resolvedTarget: NavigableTarget | SkillFileTarget;
+      resolvedTarget: NavigableTarget | SkillFileNavigationTarget;
       hashDocName: string;
       hash: string | null;
     }
@@ -26,7 +30,7 @@ type LinkTargetIntent =
     };
 
 function skillFileNavigate(
-  target: SkillFileTarget,
+  target: SkillFileNavigationTarget,
 ): Extract<LinkTargetIntent, { kind: 'navigate' }> {
   return {
     kind: 'navigate',
@@ -75,7 +79,7 @@ export function resolveLinkTargetIntent(
       kind: 'navigate',
       displayState: resolvedTarget.kind === 'folder' ? 'folder' : 'resolved',
       resolvedTarget,
-      hashDocName: resolvedTarget.target,
+      hashDocName: addressNameForNavigationTarget(resolvedTarget),
       hash: null,
     };
   }
@@ -94,7 +98,7 @@ export function resolveLinkTargetIntent(
       kind: 'navigate',
       displayState: resolvedFallback.kind === 'folder' ? 'folder' : 'resolved',
       resolvedTarget: resolvedFallback,
-      hashDocName: resolvedFallback.target,
+      hashDocName: addressNameForNavigationTarget(resolvedFallback),
       hash: null,
     };
   }

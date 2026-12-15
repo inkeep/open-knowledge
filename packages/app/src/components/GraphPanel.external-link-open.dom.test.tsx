@@ -1,9 +1,13 @@
 import * as actualLinguiMacro from '@lingui/react/macro';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { createQueryClient } from '@/lib/data/query-client';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 
 vi.doMock('@lingui/core/macro', () => ({
@@ -24,18 +28,11 @@ vi.doMock('next-themes', () => ({
 }));
 
 vi.doMock('@/components/PageListContext', () => ({
-  usePageList: () => ({
-    assetPaths: new Set<string>(),
-    error: null,
-    folderPaths: new Set<string>(),
-    loading: false,
-    pages: new Set<string>(['docs/Active']),
-    pagesBySlug: new Map<string, string>(),
-    pageMeta: new Map(),
-    pageTitles: new Map([['docs/Active', 'Active']]),
-    refetch: () => {},
-    addPage: () => {},
-  }),
+  usePageList: () =>
+    pageListDouble({
+      pages: new Set(['docs/Active']),
+      pageTitles: new Map([['docs/Active', 'Active']]),
+    }),
 }));
 
 type ExternalSelection = { kind: 'external'; id: string; label: string; url: string };
@@ -78,9 +75,11 @@ describe('GraphPanel — external "Open link" routes to the OS browser', () => {
   async function expandAndSelectExternal() {
     const { GraphPanel } = await import('./GraphPanel');
     render(
-      <TooltipProvider>
-        <GraphPanel activeDocName="docs/Active" />
-      </TooltipProvider>,
+      <QueryClientProvider client={createQueryClient()}>
+        <TooltipProvider>
+          <GraphPanel activeDocName="docs/Active" />
+        </TooltipProvider>
+      </QueryClientProvider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Expand graph' }));
     act(() => {
@@ -103,7 +102,7 @@ describe('GraphPanel — external "Open link" routes to the OS browser', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open link' }));
 
     expect(openExternal).toHaveBeenCalledTimes(1);
-    expect(openExternal).toHaveBeenCalledWith(EXTERNAL_URL);
+    expect(openExternal).toHaveBeenCalledWith(EXTERNAL_URL, { newWindow: true });
     expect(openSpy).not.toHaveBeenCalled();
   });
 
@@ -118,3 +117,5 @@ describe('GraphPanel — external "Open link" routes to the OS browser', () => {
     expect(openSpy).toHaveBeenCalledWith(EXTERNAL_URL, '_blank', 'noopener,noreferrer');
   });
 });
+
+expectPageListDoublesToConform('usePageList');

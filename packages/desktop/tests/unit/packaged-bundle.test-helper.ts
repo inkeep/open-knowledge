@@ -1,21 +1,35 @@
-export const LIBRARY_NATIVE = 'app.asar.unpacked/node_modules/@inkeep/open-knowledge/dist/native';
+export const LIBRARY_NATIVE = 'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/native';
+export const PACKAGE_NATIVE = 'app.asar.unpacked/node_modules/@inkeep/openknowledge-native-config';
 export const SOUND_ASAR: readonly string[] = [
   'package.json',
   'out/main/index.js',
-  'node_modules/@inkeep/open-knowledge-server/dist/index.mjs',
-  'node_modules/@inkeep/open-knowledge-core/dist/index.mjs',
+  'out/main/utility/brain-file-admission.js',
+  'node_modules/@inkeep/openknowledge-server/dist/index.mjs',
+  'node_modules/@inkeep/openknowledge-core/dist/index.mjs',
+  'node_modules/@inkeep/openknowledge-local-brain/dist/brain-file-admission.mjs',
 ];
 export const SOUND_DISK: readonly string[] = [
   'LICENSE',
   'THIRD_PARTY_NOTICES.md',
+  `${PACKAGE_NATIVE}/index.js`,
+  `${PACKAGE_NATIVE}/package.json`,
+  `${PACKAGE_NATIVE}/native-config.linux-x64-gnu.node`,
   'app/index.html',
+  'app/uninstall.html',
   'cli/dist/cli.mjs',
+  'cli/dist/imported-folder-check-worker.mjs',
   'cli/dist/native/index.js',
   'cli/dist/native/native-config.linux-x64-gnu.node',
-  'cli/node_modules/@inkeep/open-knowledge-native-config/index.js',
-  'app.asar.unpacked/node_modules/@inkeep/open-knowledge/dist/index.mjs',
+  'cli/node_modules/@inkeep/openknowledge-native-config/index.js',
+  'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/index.mjs',
   `${LIBRARY_NATIVE}/index.js`,
   `${LIBRARY_NATIVE}/native-config.darwin-arm64.node`,
   'app.asar.unpacked/node_modules/@napi-rs/keyring/index.js',
   'locales/en/messages.json',
+  'slidev-runner/native-preview.mjs',
+  'slidev-runner/slidev-path.mjs',
+  'slidev-runner/verify.mjs',
+  'slidev-plugin/package.json',
+  'slidev-plugin/package-lock.json',
+  'slidev-plugin/payload.mjs',
 ];

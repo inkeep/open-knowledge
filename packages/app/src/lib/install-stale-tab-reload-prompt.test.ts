@@ -1,32 +1,40 @@
-import * as actualSonner from 'sonner';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
+import { i18n } from '@/lib/i18n';
+import type { Notice, ToastId } from '@/lib/toast';
+import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
 
-const toastLoading = vi.fn((_msg: string, _opts?: unknown) => 'loading-id');
-const toastError = vi.fn((_msg: string, _opts?: unknown) => 'error-id');
-const toastDismiss = vi.fn((_id?: unknown) => {});
-const toastCustom = vi.fn((_render: (id: unknown) => unknown, _opts?: unknown) => 'custom-id');
-vi.doMock('sonner', () => ({
-  ...actualSonner,
-  toast: Object.assign(
-    vi.fn(() => {}),
-    {
-      loading: toastLoading,
-      error: toastError,
-      dismiss: toastDismiss,
-      custom: toastCustom,
+const toastLoading = vi.fn<(notice: Notice) => void>();
+const toastError = vi.fn<(notice: Notice) => void>();
+const toastDismiss = vi.fn<(id: ToastId) => void>();
+
+vi.doMock(import('@/lib/toast'), async (load) => {
+  const actual = await load();
+  return {
+    ...actual,
+    toast: {
+      ...actual.toast,
+      show(notice) {
+        if (notice.tone === 'error') toastError(notice);
+        if (notice.lifetime?.kind === 'loading') toastLoading(notice);
+        return actual.toast.show({ ...notice, id: actual.toastId('loading-id') });
+      },
+      clear(id) {
+        toastDismiss(id);
+        actual.toast.clear(id);
+      },
     },
-  ),
-}));
+  };
+});
 
 type PromptModule = typeof import('@/lib/install-stale-tab-reload-prompt');
 type SavedWorkResult = import('@/lib/install-stale-tab-reload-prompt').SavedWorkResult;
 type StoreModule = typeof import('@/lib/server-version-store');
 let installStaleTabReloadPrompt: PromptModule['installStaleTabReloadPrompt'];
 let staleTabReloadBody: PromptModule['staleTabReloadBody'];
-let staleTabReloadRefusal: PromptModule['staleTabReloadRefusal'];
 let waitForSavedWork: PromptModule['waitForSavedWork'];
-let STALE_TAB_RELOAD_TOAST_ID: PromptModule['STALE_TAB_RELOAD_TOAST_ID'];
+let staleTabReloadPrompt: PromptModule['staleTabReloadPrompt'];
+let DeviceSaveError: PromptModule['DeviceSaveError'];
 let watchForSavedWork: PromptModule['watchForSavedWork'];
 let observeServerVersion: StoreModule['observeServerVersion'];
 let resetStore: StoreModule['__resetServerVersionStoreForTests'];
@@ -34,31 +42,47 @@ beforeAll(async () => {
   ({
     installStaleTabReloadPrompt,
     staleTabReloadBody,
-    staleTabReloadRefusal,
     waitForSavedWork,
-    STALE_TAB_RELOAD_TOAST_ID,
+    staleTabReloadPrompt,
     watchForSavedWork,
+    DeviceSaveError,
   } = await import('@/lib/install-stale-tab-reload-prompt'));
   ({ observeServerVersion, __resetServerVersionStoreForTests: resetStore } = await import(
     '@/lib/server-version-store'
   ));
 });
 
-type PromptNode = {
-  props: {
-    body: string;
-    detail: string;
-    actionLabel: string;
-    dismissLabel: string;
-    onAction: () => void;
-    onDismiss: () => void;
-  };
-};
+type PromptState = NonNullable<ReturnType<PromptModule['staleTabReloadPrompt']['getSnapshot']>>;
 
-function renderLastPrompt(): PromptNode {
-  const render = toastCustom.mock.calls.at(-1)?.[0] as (id: unknown) => PromptNode;
-  return render(STALE_TAB_RELOAD_TOAST_ID);
+interface RenderedPrompt {
+  readonly body: string;
+  readonly detail: string | undefined;
+  readonly actionLabel: string;
+  readonly onAction: () => void;
+  readonly onDismiss: () => void;
 }
+
+function renderLastPrompt(): { props: RenderedPrompt } {
+  const prompt = staleTabReloadPrompt.getSnapshot();
+  if (prompt === null) throw new Error('no reload prompt is showing');
+  return {
+    props: {
+      body: i18n._(prompt.body),
+      detail:
+        prompt.detail === undefined
+          ? undefined
+          : 'id' in prompt.detail
+            ? i18n._(prompt.detail)
+            : renderedMessageText(prompt.detail),
+      actionLabel: i18n._(prompt.action.label),
+      onAction: prompt.onAction,
+      onDismiss: prompt.onDismiss,
+    },
+  };
+}
+
+let shownPrompts: PromptState[] = [];
+let stopRecordingPrompts = () => {};
 
 const loadedFrom = { runtimeVersion: '0.83.1', protocolVersion: 2 };
 const upgraded = { runtimeVersion: '0.83.2', protocolVersion: 2 };
@@ -67,12 +91,13 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
 let cleanups: Array<() => void> = [];
 type InstallOptions = Parameters<typeof installStaleTabReloadPrompt>[0];
 function install(
-  opts: Omit<InstallOptions, 'docNamesToOpen' | 'watchForSavedWork'> &
-    Partial<Pick<InstallOptions, 'docNamesToOpen' | 'watchForSavedWork'>>,
+  opts: Omit<InstallOptions, 'docNamesToOpen' | 'watchForSavedWork' | 'unsavedWorkReport'> &
+    Partial<Pick<InstallOptions, 'docNamesToOpen' | 'watchForSavedWork' | 'unsavedWorkReport'>>,
 ) {
   const cleanup = installStaleTabReloadPrompt({
     docNamesToOpen: () => [],
     watchForSavedWork: () => () => {},
+    unsavedWorkReport: () => ({ sources: [], docNames: [] }),
     ...opts,
   });
   if (cleanup) cleanups.push(cleanup);
@@ -83,12 +108,18 @@ beforeEach(() => {
   toastLoading.mockClear();
   toastError.mockClear();
   toastDismiss.mockClear();
-  toastCustom.mockClear();
+  shownPrompts = [];
+  stopRecordingPrompts = staleTabReloadPrompt.subscribe(() => {
+    const prompt = staleTabReloadPrompt.getSnapshot();
+    if (prompt !== null && prompt.busy !== true) shownPrompts.push(prompt);
+  });
 });
 
 afterEach(() => {
   for (const cleanup of cleanups) cleanup();
   cleanups = [];
+  staleTabReloadPrompt.getSnapshot()?.onDismiss();
+  stopRecordingPrompts();
   resetStore();
 });
 
@@ -105,8 +136,11 @@ function workSource(opts: {
   const notify = () => {
     for (const cb of listeners) cb();
   };
+  const resyncUnsavedWork = vi.fn();
   return {
+    resyncUnsavedWork,
     source: {
+      resyncUnsavedWork,
       awaitMismatchSettled: () => opts.settled ?? Promise.resolve(),
       isMismatchRecycleInFlight: () => recycleInFlight,
       hasUnsavedWork: () => unsynced || pendingReplay,
@@ -136,11 +170,15 @@ function workSource(opts: {
 const PROMPT_DETAIL =
   'Reload this tab to bring it up to date. Your edits are saved before it reloads.';
 const UNSAVED_REFUSAL =
-  "Some edits haven't reached the server yet, so the tab didn't reload. Your edits are still here.";
+  "Some edits haven't reached the server yet, so the tab didn't reload. Your edits are still here. Check your connection, then try again.";
 const RECONNECTING_REFUSAL =
   "This tab is still reconnecting to OpenKnowledge, so it didn't reload. Try again in a moment.";
 const UNCONFIRMED_REFUSAL =
   "This tab couldn't confirm that your edits are saved, so it didn't reload. Your edits are still here.";
+const NOT_KEPT_ON_DEVICE_REFUSAL =
+  "This tab couldn't keep your edits on this device, so it didn't reload. Copy any edits you want to keep, then reload the page.";
+const UNREADABLE_RECORD_REFUSAL =
+  "This tab can't check yet whether some edits are saved, so it didn't reload. It keeps checking, and this message changes once no edits are waiting.";
 
 function refusalWatch() {
   let onSaved: (() => void) | null = null;
@@ -186,7 +224,7 @@ describe('stale tab reload prompt', () => {
     observeServerVersion(upgraded);
 
     expect(cleanup).toBeUndefined();
-    expect(toastCustom).not.toHaveBeenCalled();
+    expect(shownPrompts).toHaveLength(0);
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -198,15 +236,11 @@ describe('stale tab reload prompt', () => {
     });
 
     observeServerVersion(loadedFrom);
-    expect(toastCustom).not.toHaveBeenCalled();
+    expect(shownPrompts).toHaveLength(0);
 
     observeServerVersion(upgraded);
 
-    expect(toastCustom).toHaveBeenCalledTimes(1);
-    expect(toastCustom.mock.calls[0]?.[1]).toMatchObject({
-      id: STALE_TAB_RELOAD_TOAST_ID,
-      duration: Number.POSITIVE_INFINITY,
-    });
+    expect(shownPrompts).toHaveLength(1);
     const node = renderLastPrompt();
     expect(node.props.body).toBe(
       'OpenKnowledge on this computer is now v0.83.2, but this tab is still running v0.83.1.',
@@ -225,7 +259,7 @@ describe('stale tab reload prompt', () => {
     observeServerVersion(loadedFrom);
     observeServerVersion({ ...loadedFrom });
 
-    expect(toastCustom).not.toHaveBeenCalled();
+    expect(shownPrompts).toHaveLength(0);
   });
 
   test('Reload waits for unsaved edits to reach the server before reloading', async () => {
@@ -237,8 +271,10 @@ describe('stale tab reload prompt', () => {
 
     renderLastPrompt().props.onAction();
     await flush();
+    renderLastPrompt().props.onAction();
+    await flush();
 
-    expect(toastDismiss).toHaveBeenCalledWith(STALE_TAB_RELOAD_TOAST_ID);
+    expect(staleTabReloadPrompt.getSnapshot()).not.toBeNull();
     expect(toastLoading).toHaveBeenCalledTimes(1);
     expect(reload).not.toHaveBeenCalled();
 
@@ -248,13 +284,43 @@ describe('stale tab reload prompt', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  test('while edits are saving the prompt is busy, and Dismiss or another Reload changes nothing', async () => {
+    const { promise: saving, resolve: finishSaving } = Promise.withResolvers<SavedWorkResult>();
+    const waitForSavedWork = vi.fn(() => saving);
+    const reload = vi.fn();
+    install({ bridge: undefined, waitForSavedWork, reload });
+    observeServerVersion(loadedFrom);
+    observeServerVersion(upgraded);
+
+    renderLastPrompt().props.onAction();
+    await flush();
+    expect(staleTabReloadPrompt.getSnapshot()?.busy).toBe(true);
+    renderLastPrompt().props.onDismiss();
+    renderLastPrompt().props.onAction();
+    await flush();
+
+    expect(staleTabReloadPrompt.getSnapshot()?.busy).toBe(true);
+    expect(waitForSavedWork).toHaveBeenCalledTimes(1);
+
+    finishSaving('unsaved');
+    await flush();
+
+    expect(staleTabReloadPrompt.getSnapshot()?.busy).toBe(false);
+    expect(renderLastPrompt().props.detail).toBe(UNSAVED_REFUSAL);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   test('a withheld reload puts its reason inside the prompt that comes back', async () => {
+    const { toast } = await import('@/lib/toast');
+    const control = toast.show({ title: 'Save refused', tone: 'error' });
+    expect(toastError.mock.lastCall?.[0].title).toBe('Save refused');
+    toast.clear(control);
+    toastError.mockClear();
     const { reload, watch } = await refuse('unsaved');
 
     expect(reload).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
-    expect(toastCustom).toHaveBeenCalledTimes(2);
-    expect(toastCustom.mock.calls[1]?.[1]).toMatchObject({ id: STALE_TAB_RELOAD_TOAST_ID });
+    expect(shownPrompts).toHaveLength(2);
     const node = renderLastPrompt();
     expect(node.props.body).toBe(
       'OpenKnowledge on this computer is now v0.83.2, but this tab is still running v0.83.1.',
@@ -275,6 +341,7 @@ describe('stale tab reload prompt', () => {
       const reload = vi.fn();
       install({
         bridge: undefined,
+        docNamesToOpen: () => ['notes'],
         waitForSavedWork: () => Promise.reject(new TypeError('recovery threw')),
         reload,
       });
@@ -285,15 +352,55 @@ describe('stale tab reload prompt', () => {
       await flush();
 
       expect(reload).not.toHaveBeenCalled();
-      expect(toastDismiss).toHaveBeenCalledWith('loading-id');
+      expect(toastDismiss).toHaveBeenCalledWith('toast:loading-id');
       expect(renderLastPrompt().props.detail).toBe(UNCONFIRMED_REFUSAL);
       const logged = warn.mock.calls.map((call) => JSON.parse(String(call[0])));
       expect(logged).toContainEqual({
         event: 'ok-stale-tab-reload-withheld',
         reason: 'unconfirmed',
-        docsToOpenCount: 0,
+        docsToOpenCount: 1,
+        sources: [],
+        docNames: [],
         errorName: 'TypeError',
         errorMessage: 'recovery threw',
+      });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('edits that cannot be kept on this device withhold the reload and say what to do', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const watch = refusalWatch();
+      const reload = vi.fn();
+      install({
+        bridge: undefined,
+        docNamesToOpen: () => ['notes'],
+        waitForSavedWork: () =>
+          Promise.reject(new DeviceSaveError('Error: Pending edits do not have local persistence')),
+        watchForSavedWork: watch.watchForSavedWork,
+        reload,
+      });
+      observeServerVersion(loadedFrom);
+      observeServerVersion(upgraded);
+
+      renderLastPrompt().props.onAction();
+      await flush();
+
+      expect(reload).not.toHaveBeenCalled();
+      expect(renderLastPrompt().props.detail).toBe(NOT_KEPT_ON_DEVICE_REFUSAL);
+      expect(renderLastPrompt().props.actionLabel).toBe('Try again');
+      expect(watch.started()).toBe(false);
+      const logged = warn.mock.calls.map((call) => JSON.parse(String(call[0])));
+      expect(logged).toContainEqual({
+        event: 'ok-stale-tab-reload-withheld',
+        reason: 'not-kept-on-device',
+        docsToOpenCount: 1,
+        sources: [],
+        docNames: [],
+        errorName: 'DeviceSaveError',
+        errorMessage: 'Error: Pending edits do not have local persistence',
       });
     } finally {
       warn.mockRestore();
@@ -318,6 +425,7 @@ describe('stale tab reload prompt', () => {
       await flush();
 
       expect(renderLastPrompt().props.detail).toBe(UNCONFIRMED_REFUSAL);
+      expect(renderLastPrompt().props.actionLabel).toBe('Reload');
       expect(work.listenerCount()).toBe(0);
     } finally {
       warn.mockRestore();
@@ -327,20 +435,69 @@ describe('stale tab reload prompt', () => {
   test('a withheld reload names the unopened documents holding unsaved edits', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      await refuse('unsaved', { docNamesToOpen: () => ['notes', 'plans/q4'] });
+      await refuse('unsaved', {
+        docNamesToOpen: () => ['notes', 'plans/q4'],
+        unsavedWorkReport: () => ({
+          sources: ['pending-sync', 'unacknowledged'],
+          docNames: ['notes', 'plans/q4', 'today'],
+        }),
+      });
 
       expect(renderLastPrompt().props.detail).toBe(
-        'Some edits haven\'t reached the server yet, so the tab didn\'t reload. Open "notes" and "plans/q4" to save them, then reload.',
+        "Some edits haven't reached the server yet, so the tab didn't reload. Open notes and plans/q4 to save them, then reload.",
       );
       const logged = warn.mock.calls.map((call) => JSON.parse(String(call[0])));
       expect(logged).toContainEqual({
         event: 'ok-stale-tab-reload-withheld',
         reason: 'unsaved',
         docsToOpenCount: 2,
+        sources: ['pending-sync', 'unacknowledged'],
+        docNames: ['notes', 'plans/q4', 'today'],
       });
     } finally {
       warn.mockRestore();
     }
+  });
+
+  test('a reload held only by edits whose record this tab cannot read says it keeps checking, and comes back once they are saved', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { watch } = await refuse('unsaved', {
+        unsavedWorkReport: () => ({ sources: ['unreadable-record'], docNames: ['notes'] }),
+      });
+
+      expect(renderLastPrompt().props.detail).toBe(UNREADABLE_RECORD_REFUSAL);
+      expect(renderLastPrompt().props.actionLabel).toBe('Reload');
+      expect(watch.started()).toBe(true);
+      watch.saved();
+      expect(renderLastPrompt().props.detail).toBe(PROMPT_DETAIL);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('a reload held by this tab’s own edits as well keeps the usual reason', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await refuse('unsaved', {
+        unsavedWorkReport: () => ({
+          sources: ['unacknowledged', 'unreadable-record'],
+          docNames: ['notes'],
+        }),
+      });
+
+      expect(renderLastPrompt().props.detail).toBe(UNSAVED_REFUSAL);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test('caps a long list of documents in the withheld reload prompt', async () => {
+    await refuse('unsaved', { docNamesToOpen: () => ['a', 'b', 'c', 'd', 'e'] });
+
+    expect(renderLastPrompt().props.detail).toBe(
+      "Some edits haven't reached the server yet, so the tab didn't reload. Open a, b, and 3 others to save them, then reload.",
+    );
   });
 
   test('the reason goes back to the usual prompt once the edits are saved', async () => {
@@ -348,7 +505,7 @@ describe('stale tab reload prompt', () => {
 
     watch.saved();
 
-    expect(toastCustom).toHaveBeenCalledTimes(3);
+    expect(shownPrompts).toHaveLength(3);
     expect(renderLastPrompt().props.detail).toBe(PROMPT_DETAIL);
   });
 
@@ -358,7 +515,7 @@ describe('stale tab reload prompt', () => {
     renderLastPrompt().props.onDismiss();
 
     expect(watch.stop).toHaveBeenCalledTimes(1);
-    expect(toastDismiss).toHaveBeenCalledWith(STALE_TAB_RELOAD_TOAST_ID);
+    expect(staleTabReloadPrompt.getSnapshot()).toBeNull();
   });
 
   test('the server returning to the loaded version withdraws a withheld reload', async () => {
@@ -368,7 +525,7 @@ describe('stale tab reload prompt', () => {
     observeServerVersion(loadedFrom);
 
     expect(watch.stop).toHaveBeenCalledTimes(1);
-    expect(toastDismiss).toHaveBeenCalledWith(STALE_TAB_RELOAD_TOAST_ID);
+    expect(staleTabReloadPrompt.getSnapshot()).toBeNull();
   });
 
   test('clicking Reload again stops watching the previous refusal', async () => {
@@ -397,7 +554,7 @@ describe('stale tab reload prompt', () => {
     finishSaving('unsaved');
     await flush();
 
-    expect(toastCustom).toHaveBeenCalledTimes(1);
+    expect(shownPrompts).toHaveLength(1);
     expect(watch.started()).toBe(false);
   });
 
@@ -409,7 +566,7 @@ describe('stale tab reload prompt', () => {
 
     renderLastPrompt().props.onDismiss();
 
-    expect(toastDismiss).toHaveBeenCalledWith(STALE_TAB_RELOAD_TOAST_ID);
+    expect(staleTabReloadPrompt.getSnapshot()).toBeNull();
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -425,19 +582,19 @@ describe('stale tab reload prompt', () => {
 
     observeServerVersion(loadedFrom);
 
-    expect(toastDismiss).toHaveBeenCalledWith(STALE_TAB_RELOAD_TOAST_ID);
+    expect(staleTabReloadPrompt.getSnapshot()).toBeNull();
   });
 
   test('teardown stops prompting and stops watching a withheld reload', async () => {
     const { watch } = await refuse('unsaved');
     for (const cleanup of cleanups) cleanup();
     cleanups = [];
-    toastCustom.mockClear();
+    shownPrompts = [];
 
     observeServerVersion({ runtimeVersion: '0.83.3', protocolVersion: 2 });
 
     expect(watch.stop).toHaveBeenCalledTimes(1);
-    expect(toastCustom).not.toHaveBeenCalled();
+    expect(shownPrompts).toHaveLength(0);
   });
 });
 
@@ -449,24 +606,6 @@ describe('stale tab reload copy', () => {
     });
     expect(body).toBe(
       'OpenKnowledge on this computer changed to a different build, but this tab is still running the old one.',
-    );
-  });
-
-  test('each refusal reason has its own sentence', () => {
-    expect(staleTabReloadRefusal('unsaved', [])).toBe(UNSAVED_REFUSAL);
-    expect(staleTabReloadRefusal('reconnecting', ['notes'])).toBe(RECONNECTING_REFUSAL);
-    expect(staleTabReloadRefusal('unconfirmed', ['notes'])).toBe(UNCONFIRMED_REFUSAL);
-  });
-
-  test('names the documents to open, quoted', () => {
-    expect(staleTabReloadRefusal('unsaved', ['notes', 'plans/q4'])).toBe(
-      'Some edits haven\'t reached the server yet, so the tab didn\'t reload. Open "notes" and "plans/q4" to save them, then reload.',
-    );
-  });
-
-  test('caps a long list of documents to open', () => {
-    expect(staleTabReloadRefusal('unsaved', ['a', 'b', 'c', 'd', 'e'])).toBe(
-      'Some edits haven\'t reached the server yet, so the tab didn\'t reload. Open "a", "b", and 3 others to save them, then reload.',
     );
   });
 });
@@ -488,6 +627,24 @@ describe('waitForSavedWork', () => {
 
     await expect(result).resolves.toBe('saved');
     expect(work.listenerCount()).toBe(0);
+  });
+
+  test('asks the source to send its unsaved work again before waiting for it', async () => {
+    const work = workSource({ unsynced: true });
+
+    const result = waitForSavedWork(work.source, 1000);
+    await flush();
+    expect(work.resyncUnsavedWork).toHaveBeenCalledTimes(1);
+    work.finishSync();
+
+    await expect(result).resolves.toBe('saved');
+  });
+
+  test('sends nothing again when nothing is unsaved', async () => {
+    const work = workSource({ unsynced: false });
+
+    await expect(waitForSavedWork(work.source, 1000)).resolves.toBe('saved');
+    expect(work.resyncUnsavedWork).not.toHaveBeenCalled();
   });
 
   test('waits for an edit buffered across the restart to replay', async () => {

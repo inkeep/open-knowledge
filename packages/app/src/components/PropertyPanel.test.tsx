@@ -2,6 +2,7 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, test } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { markReadOnlyDocumentProvider } from '@/editor/read-only-document';
 import { PropertyProvider } from './PropertyContext';
 import { PropertyPanel } from './PropertyPanel';
 
@@ -462,4 +463,25 @@ describe('PropertyPanel error rendering', () => {
     expect(html).toContain('data-testid="property-row"');
     expect(html).toContain('data-key="title"');
   });
+});
+
+test('a file view reader sees list items as chips with no add or remove controls', () => {
+  const provider = makeProvider('shared');
+  seedYTextFm(provider, '---\ntags: [alpha, beta]\ncounts: [1, 2]\n---\n');
+  markReadOnlyDocumentProvider(provider);
+  const html = renderPanel(provider);
+  expect(html).toContain('data-testid="property-panel"');
+  expect(html.match(/data-testid="list-chip"/g)).toHaveLength(4);
+  expect(html).toContain('#alpha');
+  expect(html).not.toContain('&quot;alpha&quot;');
+  expect(html).not.toContain('data-testid="list-chip-input"');
+  expect(html).not.toContain('aria-label="Remove alpha"');
+  expect(html).not.toContain('data-testid="add-property-trigger"');
+});
+
+test('a file view reader of frontmatter that does not parse sees no properties panel', () => {
+  const provider = makeProvider('shared-malformed');
+  seedYTextFm(provider, '---\n: : : invalid\n---\n');
+  markReadOnlyDocumentProvider(provider);
+  expect(renderPanel(provider)).toBe('');
 });

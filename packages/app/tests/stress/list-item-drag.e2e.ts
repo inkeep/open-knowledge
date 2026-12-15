@@ -6,6 +6,25 @@ import { expect, test } from './_helpers';
 
 const EDITOR = '.ProseMirror:not(.composer-prosemirror)';
 
+test('Tab indents a grip-selected list item with its children', async ({ page, api }) => {
+  const name = `list-indent-${randomUUID()}`;
+  await api.seedDocs([{ name, markdown: '- Previous\n- Target\n  - Child\n- Following\n' }]);
+  await page.goto(`/#/${name}.md`);
+
+  const editor = page.locator(EDITOR);
+  const topItems = editor.locator(':scope > ul > li');
+  await expect(topItems).toHaveText(['Previous', 'TargetChild', 'Following']);
+  await editor.getByText('Target', { exact: true }).hover();
+  await page.getByRole('button', { name: 'Select list item', exact: true }).click();
+  await expect(topItems.nth(1)).toHaveClass(/ProseMirror-selectednode/);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('Tab');
+
+  await expect(topItems).toHaveText(['PreviousTargetChild', 'Following']);
+  const target = topItems.first().getByRole('listitem').filter({ hasText: 'Target' });
+  await expect(target.getByRole('listitem')).toHaveText('Child');
+});
+
 test('third-level items keep their target for dragging and keyboard reordering', async ({
   page,
   api,
@@ -16,7 +35,7 @@ test('third-level items keep their target for dragging and keyboard reordering',
     docName,
     '- Root\n  - Middle\n    - Deep first\n    - Deep second\n  - Uncle\n- End\n',
   );
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const deep = page.locator(`${EDITOR} li`).filter({ hasText: /^Deep (first|second)$/ });
   await expect(deep).toHaveText(['Deep first', 'Deep second']);
   expect(
@@ -51,7 +70,7 @@ for (const [kind, markdown] of [
     const docName = `list-reach-${randomUUID()}`;
     await api.createPage(`${docName}.md`);
     await api.replaceDoc(docName, markdown);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const child = page.locator(`${EDITOR} li`).filter({ hasText: /^Child$/ });
     await child.hover();
     const grip = page.locator('.ok-drag-grip:visible');
@@ -96,7 +115,7 @@ test('nested handle is dismissed after a document update and returns on hover', 
   const docName = `list-hover-update-${randomUUID()}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '- Parent\n  - Child\n  - Sibling\n- Following\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const child = page.locator(`${EDITOR} li`).filter({ hasText: /^Child$/ });
   await child.hover();
   const grip = page.locator('.ok-drag-grip:visible');
@@ -124,7 +143,7 @@ test('handle appears again over the same item after cancelling a drag', async ({
   const docName = `list-reappear-${randomUUID()}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '- Alpha\n- Beta\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const item = page.locator(`${EDITOR} > ul > li`).first();
   await item.hover();
   const grip = page.locator('.ok-drag-grip:visible');
@@ -152,7 +171,7 @@ test('list handles share a gutter outside bullets, numbers, and checkboxes', asy
     docName,
     '- Bullet one\n- Bullet two\n\nBetween lists\n\n99. Number one\n100. Number two\n\nBetween lists again\n\n- [ ] Task one\n- [x] Task two\n',
   );
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const lists = page.locator(`${EDITOR} > :is(ul, ol)`);
   await expect(lists).toHaveCount(3);
   const rightEdges: number[] = [];
@@ -206,12 +225,12 @@ for (const [kind, markdown] of [
     const docName = `list-drag-${randomUUID()}`;
     await api.createPage(`${docName}.md`);
     await api.replaceDoc(docName, markdown);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const items = page.locator(`${EDITOR} > :is(ul, ol) > li`);
     await expect(items).toHaveCount(3);
     const peer = kind === 'ordered' ? await page.context().newPage() : null;
     if (peer) {
-      await peer.goto(`/#/${docName}`);
+      await peer.goto(`/#/${docName}.md`);
       await expect(peer.locator(`${EDITOR} > ol > li`)).toHaveText(['Alpha', 'Beta', 'Gamma']);
     }
     await dragItem(page, items.nth(2), items.nth(1), 'before');
@@ -237,7 +256,7 @@ test('move an ordered item outside its list and undo once', async ({ page, api }
   const docName = `list-outside-${randomUUID()}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '1. Alpha\n2. Beta\n3. Gamma\n\nSeparator\n\nEnd\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const editor = page.locator(EDITOR);
   const items = editor.locator(':scope > ol > li');
   await expect(items).toHaveCount(3);
@@ -254,7 +273,7 @@ test('move the selected whole list as one block', async ({ page, api }) => {
   const docName = `list-whole-${randomUUID()}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '- Alpha\n- Beta\n- Gamma\n\nSeparator\n\nEnd\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const editor = page.locator(EDITOR);
   const items = editor.locator(':scope > ul > li');
   await expect(items).toHaveCount(3);
@@ -277,12 +296,13 @@ test('drag a selected subset of list items together', async ({ page, api }) => {
   const docName = `list-selection-${randomUUID()}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '- Alpha\n- Beta\n- Gamma\n- Delta\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const items = page.locator(`${EDITOR} > ul > li`);
   await expect(items).toHaveCount(4);
   await page.evaluate(() => {
     const editor = window.__activeEditor;
     if (!editor) throw new Error('Editor unavailable');
+    editor.view.focus();
     let from = 0;
     let to = 0;
     editor.state.doc.descendants((node, pos) => {
@@ -315,12 +335,13 @@ for (const [kind, ending] of [
       docName,
       kind === 'list' ? '- Alpha\n- Beta\n- Gamma\n- Delta\n' : 'Alpha\n\nBeta\n\nGamma\n\nDelta\n',
     );
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const blocks = page.locator(kind === 'list' ? `${EDITOR} > ul > li` : `${EDITOR} > p`);
     await expect(blocks).toHaveText(['Alpha', 'Beta', 'Gamma', 'Delta']);
     const selection = await page.evaluate((list) => {
       const editor = window.__activeEditor;
       if (!editor) throw new Error('Editor unavailable');
+      editor.view.focus();
       let from = 0;
       let to = 0;
       editor.state.doc.descendants((node, pos) => {
@@ -372,7 +393,7 @@ test('drag a nested item independently and keep the plus control adding below th
   const docName = `list-nested-${randomUUID()}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, '- Alpha\n  - Child\n  - Sibling\n- Beta\n- Gamma\n');
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const editor = page.locator(EDITOR);
   const topItems = editor.locator(':scope > ul > li');
   await expect(topItems).toHaveCount(3);
@@ -396,7 +417,7 @@ for (const handle of ['item', 'paragraph'] as const) {
     const docName = `list-mixed-${randomUUID()}`;
     await api.createPage(`${docName}.md`);
     await api.replaceDoc(docName, '- Alpha\n- Beta\n- Gamma\n\nIncluded\n\nGap\n\nEnd\n');
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const editor = page.locator(EDITOR);
     const items = editor.locator(':scope > ul > li');
     await expect(items).toHaveCount(3);
@@ -434,7 +455,7 @@ test('move nested items and following blocks without moving unselected parent te
     docName,
     '- Parent\n  - Child\n  - Sibling\n- Outer\n\nIncluded\n\nGap\n\nEnd\n',
   );
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   const editor = page.locator(EDITOR);
   const child = editor.locator('li').filter({ hasText: /^Child$/ });
   await expect(child).toBeVisible();
@@ -473,7 +494,7 @@ test.describe('Spanish selection announcements', () => {
       docName,
       '- Alpha\n- Beta\n\n<Callout type="note">\n\nInside\n\n</Callout>\n\nOutside\n',
     );
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
     const editor = page.locator(EDITOR);
     const status = page

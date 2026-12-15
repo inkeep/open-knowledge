@@ -1,0 +1,34 @@
+{
+  "local LocalDeviceBrainSettings.settings[*].canChange": {
+    "rules": ["capability-outside-capabilities"],
+    "reason": "Per-setting flag on every setting of the settings this computer keeps for one brain, accepted once for the reply: whether a change to that one setting, sent the way the read was sent, would be admitted. A setting added here needs no entry; moving the flag is a separate change."
+  },
+  "local LocalDeviceSettings.settings[*].canChange": {
+    "rules": ["capability-outside-capabilities"],
+    "reason": "Per-setting flag on every setting of this computer's device settings reply, accepted once for the reply: whether a change to that one setting, sent the way the read was sent, would be admitted. A setting added here needs no entry; moving the flag is a separate change."
+  },
+  "local LocalMySettings.settings[*].canChange": {
+    "rules": ["capability-outside-capabilities"],
+    "reason": "Per-setting flag on every setting of the local server's settings reply, accepted once for the reply: whether a change to that one setting, sent the way the read was sent, would be admitted. A setting added here needs no entry; moving the flag is a separate change."
+  },
+  "public AccountSettings.settings[*].canChange": {
+    "rules": ["capability-outside-capabilities"],
+    "reason": "Per-setting flag on every setting of the account settings reply, accepted once for the reply: whether a change to that one setting, sent the way the read was sent, would be admitted. A setting added here needs no entry; moving the flag is a separate change."
+  },
+  "public BrainSettings.settings[*].canChange": {
+    "rules": ["capability-outside-capabilities"],
+    "reason": "Per-setting flag on every setting of the brain settings read, accepted once for the reply: whether a change to that one setting, sent the way the read was sent, would be admitted. A setting added here needs no entry; moving the flag is a separate change."
+  },
+  "public BrainSettingsOutput.settings[*].canChange": {
+    "rules": ["capability-outside-capabilities"],
+    "reason": "Per-setting flag on every setting of the reply to a brain settings change, accepted once for the reply: whether a further change to that one setting would be admitted. A setting added here needs no entry; moving the flag is a separate change."
+  },
+  "public Document.capabilities": {
+    "rules": ["capability-optional"],
+    "reason": "What the caller can do with the document. Cloud sends it on every document read and write; the `document` an upload answer nests leaves it out, and a local server has no roles or sharing, so it leaves it out rather than report capabilities nothing grants."
+  },
+  "public ImportedDocument.capabilities": {
+    "rules": ["capability-optional"],
+    "reason": "ImportedDocument inherits Document.capabilities. Cloud returns the caller's actions on import. The same operation on a local server has no roles or sharing and omits the field."
+  }
+}

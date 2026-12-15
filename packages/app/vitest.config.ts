@@ -2,9 +2,12 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
+import svgr from 'vite-plugin-svgr';
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
-import { okVitestBase } from '../../test-support/vitest.base';
-import { RENDERER_DEDUPE } from './vite.dedupe';
+import { okVitestBase, withSharedWorkers } from '../../test-support/vitest.base.ts';
+import { mermaidLayoutPlugin } from './src/build/mermaid-layout-plugin.ts';
+import { RENDERER_DEDUPE } from './vite.dedupe.ts';
+import { APP_SVGR_OPTIONS } from './vite.svgr.ts';
 
 // `@lingui/{react,core}/macro` only run under the build's Babel macro pass; a
 // plain transpile leaves the specifiers pointing at modules that throw
@@ -18,11 +21,17 @@ import { RENDERER_DEDUPE } from './vite.dedupe';
 const linguiMacroShim = fileURLToPath(new URL('./tests/lingui-macro-shim.tsx', import.meta.url));
 const srcDir = fileURLToPath(new URL('./src/', import.meta.url));
 
-// Global per-test IDB reset, ported from the bun `[test] preload`. Installs
-// `fake-indexeddb` and wipes every `ok-ydoc:` database after each test so
-// shared doc names do not hydrate from prior-test state.
 const idbPreloadPath = fileURLToPath(
   new URL('./tests/integration/idb-preload.ts', import.meta.url),
+);
+const brainScopeResetSetup = fileURLToPath(
+  new URL('./tests/foundation/brain-scope-reset.setup.ts', import.meta.url),
+);
+const animationFrameSetup = fileURLToPath(
+  new URL('./tests/foundation/animation-frame.setup.ts', import.meta.url),
+);
+const keyedFileChangeRetriesSetup = fileURLToPath(
+  new URL('./tests/foundation/keyed-file-change-retries.setup.ts', import.meta.url),
 );
 const serverAuthorityRegistrySetup = fileURLToPath(
   new URL('../../test-support/server-authority-registry.setup.ts', import.meta.url),
@@ -38,7 +47,7 @@ const browserCacheRoot =
 export const appVitestConfig = {
   ...okVitestBase,
   publicDir: false,
-  plugins: [...okVitestBase.plugins, react()],
+  plugins: [mermaidLayoutPlugin(), ...okVitestBase.plugins, react(), svgr(APP_SVGR_OPTIONS)],
   resolve: {
     ...okVitestBase.resolve,
     alias: [
@@ -63,9 +72,30 @@ export const appVitestConfig = {
       'public/excalidraw-assets/**',
       '.excalidraw-assets-staging-*',
     ],
-    setupFiles: [...okVitestBase.test.setupFiles, idbPreloadPath, serverAuthorityRegistrySetup],
-    globalSetup: [fileURLToPath(new URL('./scripts/compile-i18n-catalogs.ts', import.meta.url))],
+    setupFiles: [
+      ...okVitestBase.test.setupFiles,
+      idbPreloadPath,
+      animationFrameSetup,
+      brainScopeResetSetup,
+      keyedFileChangeRetriesSetup,
+      serverAuthorityRegistrySetup,
+    ],
+    globalSetup: [
+      ...okVitestBase.test.globalSetup,
+      fileURLToPath(new URL('./scripts/compile-i18n-catalogs.ts', import.meta.url)),
+    ],
   },
 } satisfies ViteUserConfig;
 
-export default defineConfig(appVitestConfig);
+export const APP_ISOLATED_TEST_FILES: readonly string[] = [
+  'src/lib/asset-link.unanswered-read.test.ts',
+  'src/lib/collaboration-liveness.test.ts',
+];
+
+export default defineConfig(
+  withSharedWorkers(appVitestConfig, {
+    root: new URL('./', import.meta.url),
+    pool: 'forks',
+    isolated: APP_ISOLATED_TEST_FILES,
+  }),
+);

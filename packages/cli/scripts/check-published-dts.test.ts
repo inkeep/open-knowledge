@@ -307,7 +307,7 @@ describe('published surface fences', () => {
 
   it('fails a published file that still references a sibling workspace package', () => {
     const surface = readPublishedSurface(
-      `import type { Doc } from '@inkeep/open-knowledge-core';\n${exportStatement(BASELINE.exportedSymbols)}\n`,
+      `import type { Doc } from '@inkeep/openknowledge-core';\n${exportStatement(BASELINE.exportedSymbols)}\n`,
     );
 
     expect(surface.inkeepLines).toHaveLength(1);
@@ -362,7 +362,7 @@ describe('triple-slash directives are dependencies, not prose', () => {
 
   it('still drops an ordinary line comment from both views', () => {
     const surface = readPublishedSurface(
-      '// see @inkeep/open-knowledge-core for any of this\ndeclare const a: string;\nexport { A };\n',
+      '// see @inkeep/openknowledge-core for any of this\ndeclare const a: string;\nexport { A };\n',
     );
 
     expect(surface.inkeepLines).toEqual([]);
@@ -391,6 +391,21 @@ describe('the any/unknown ceilings count types, not prose', () => {
     );
 
     expect(checkSurface(widened, BASELINE).join(' ')).toContain('`unknown` occurs');
+  });
+
+  it('admits the two reviewed Zod validation inputs but refuses a third unreviewed unknown', () => {
+    const declaration = withExport(
+      `${'type Prior = unknown;\n'.repeat(132)}
+interface ZodValidation {
+  validate(data: unknown): data is string;
+  validateAsync(data: unknown): Promise<boolean>;
+}`,
+    );
+    expect(checkSurface(readPublishedSurface(declaration), BASELINE)).toEqual([]);
+    const widened = readPublishedSurface(`${declaration}\ndeclare const unreviewed: unknown;`);
+    expect(checkSurface(widened, BASELINE).join(' ')).toContain(
+      '`unknown` occurs 135 times outside comments and string literals, above the reviewed ceiling of 134',
+    );
   });
 
   it('still counts a type that widened to any, so prose churn cannot mask it', () => {

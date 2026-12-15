@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ClientPersistenceProvider } from './client-persistence';
-import { ProviderPool } from './provider-pool';
+import { ProviderPool } from './provider-pool.test-helper';
+
+vi.mock('./recovered-edits-notice', () => ({
+  showRecoveredEdit: vi.fn(),
+  showRecoveryFailure: vi.fn(),
+}));
 
 type OpenEntry = NonNullable<ReturnType<ProviderPool['open']>>;
 
@@ -54,32 +59,14 @@ describe('ProviderPool background flush-on-hide', () => {
     expect(entry.provider.unsyncedChanges).toBeGreaterThan(0);
 
     const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
-    const flushSpy = vi.spyOn(persistence, 'flushFullState').mockResolvedValue(undefined);
+    const flushSpy = vi
+      .spyOn(persistence, 'flushFullState')
+      .mockResolvedValue('loaded-into-document');
 
     pool.flushOnHide();
 
     expect(forceSyncSpy).toHaveBeenCalledTimes(1);
     expect(flushSpy).toHaveBeenCalledTimes(1);
-  });
-
-  it('is inert when the kill-switch is off (no force-sync, no IDB commit)', async () => {
-    pool = new ProviderPool(3, DUMMY_WS);
-    pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
-    const persistence = await awaitPersistence(entry);
-    entry.provider.document.getText('source').insert(0, 'pending edit');
-    expect(entry.provider.unsyncedChanges).toBeGreaterThan(0);
-
-    const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
-    const flushSpy = vi.spyOn(persistence, 'flushFullState').mockResolvedValue(undefined);
-
-    pool.setFlushOnHideEnabled(false);
-    pool.flushOnHide();
-
-    expect(forceSyncSpy).not.toHaveBeenCalled();
-    expect(flushSpy).not.toHaveBeenCalled();
   });
 
   it('skips docs with no pending delta', () => {
@@ -95,17 +82,58 @@ describe('ProviderPool background flush-on-hide', () => {
     expect(forceSyncSpy).not.toHaveBeenCalled();
   });
 
-  it('resyncOnVisible re-runs the sync handshake for active docs', () => {
+  it('resyncOnVisible re-runs the sync handshake for active docs', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const docName = uniqueDocName();
     const entry = openEntry(pool, docName);
     pool.setActive(docName);
+    await waitFor(() => entry.provider.isAttached);
     entry.provider.emit('synced', { state: true });
     const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
 
     pool.resyncOnVisible();
 
     expect(forceSyncSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('resyncOnVisible leaves a detached doc with no pending work', async () => {
+    pool = new ProviderPool(3, DUMMY_WS);
+    const docName = uniqueDocName();
+    const entry = openEntry(pool, docName);
+    pool.setActive(docName);
+    await waitFor(() => entry.provider.isAttached);
+    entry.provider.emit('synced', { state: true });
+    pool.session.detach(entry.provider);
+    expect(entry.provider.isAttached).toBe(false);
+    expect(entry.provider.unsyncedChanges).toBe(0);
+
+    pool.resyncOnVisible();
+
+    expect(entry.provider.unsyncedChanges).toBe(0);
+    expect(pool.hasAnyUnsyncedWork()).toBe(false);
+  });
+
+  it('flushOnHide commits IDB for a detached doc without resetting its unsynced count', async () => {
+    pool = new ProviderPool(3, DUMMY_WS);
+    pool.setExpectedServerInstanceId(TEST_SERVER_INSTANCE_ID);
+    const docName = uniqueDocName();
+    const entry = openEntry(pool, docName);
+    pool.setActive(docName);
+    const persistence = await awaitPersistence(entry);
+    await waitFor(() => entry.provider.isAttached);
+    entry.provider.document.getText('source').insert(0, 'first');
+    entry.provider.document.getText('source').insert(0, 'second');
+    pool.session.detach(entry.provider);
+    const pending = entry.provider.unsyncedChanges;
+    expect(pending).toBeGreaterThan(1);
+    const flushSpy = vi
+      .spyOn(persistence, 'flushFullState')
+      .mockResolvedValue('loaded-into-document');
+
+    pool.flushOnHide();
+
+    expect(entry.provider.unsyncedChanges).toBe(pending);
+    expect(flushSpy).toHaveBeenCalledTimes(1);
   });
 
   it('resyncOnVisible skips a disconnected doc rather than latching it dirty', () => {
@@ -122,20 +150,6 @@ describe('ProviderPool background flush-on-hide', () => {
 
     expect(entry.provider.unsyncedChanges).toBe(0);
     expect(pool.hasAnyUnsyncedWork()).toBe(false);
-  });
-
-  it('resyncOnVisible is inert when the kill-switch is off', () => {
-    pool = new ProviderPool(3, DUMMY_WS);
-    const docName = uniqueDocName();
-    const entry = openEntry(pool, docName);
-    pool.setActive(docName);
-    entry.provider.emit('synced', { state: true });
-    const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
-
-    pool.setFlushOnHideEnabled(false);
-    pool.resyncOnVisible();
-
-    expect(forceSyncSpy).not.toHaveBeenCalled();
   });
 
   it('emits a structured recovery event when the unload IDB flush rejects (never silent)', async () => {
@@ -178,7 +192,9 @@ describe('ProviderPool background flush-on-hide', () => {
     entry.provider.document.getText('source').insert(0, 'pending edit');
 
     const forceSyncSpy = vi.spyOn(entry.provider, 'forceSync').mockImplementation(() => {});
-    const flushSpy = vi.spyOn(persistence, 'flushFullState').mockResolvedValue(undefined);
+    const flushSpy = vi
+      .spyOn(persistence, 'flushFullState')
+      .mockResolvedValue('loaded-into-document');
 
     pool.flushOnHide();
     expect(forceSyncSpy).toHaveBeenCalledTimes(1);

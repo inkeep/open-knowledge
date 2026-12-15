@@ -5,7 +5,7 @@ import { createHandler } from '../../src/shared/ipc-handler.ts';
 import { createInvoker } from '../../src/shared/ipc-invoke.ts';
 
 const POSIX: NodeJS.Platform = 'linux';
-const PROJECT = '/tmp/ok-asset-ipc-test-project';
+const BRAIN = '/tmp/ok-asset-ipc-test-project';
 
 function createInMemoryIpcPair(): { ipcMain: IpcMain; ipcRenderer: IpcRenderer } {
   type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
@@ -52,12 +52,12 @@ describe("'ok:shell:open-asset' round-trip", () => {
   test('happy path: renderer invoke → main handler → shell.openPath fires; result has ok:true', async () => {
     const { handle, invoke } = setupRig();
     const openPath = vi.fn(async (_: string) => '');
-    const canonical = `${PROJECT}/notes/meeting.pdf`;
+    const canonical = `${BRAIN}/notes/meeting.pdf`;
 
     handle('ok:shell:open-asset', async (_event, relPath) =>
       openAssetSafely(
         {
-          projectPath: PROJECT,
+          projectPath: BRAIN,
           platform: POSIX,
           openPath,
           resolveCanonical: makeResolver([canonical]),
@@ -79,7 +79,7 @@ describe("'ok:shell:open-asset' round-trip", () => {
     handle('ok:shell:open-asset', async (_event, relPath) =>
       openAssetSafely(
         {
-          projectPath: PROJECT,
+          projectPath: BRAIN,
           platform: POSIX,
           openPath,
           resolveCanonical: (p) => p,
@@ -97,12 +97,12 @@ describe("'ok:shell:open-asset' round-trip", () => {
   test('executable extension rejected across the IPC boundary', async () => {
     const { handle, invoke } = setupRig();
     const openPath = vi.fn(async (_: string) => '');
-    const canonical = `${PROJECT}/notes/setup.sh`;
+    const canonical = `${BRAIN}/notes/setup.sh`;
 
     handle('ok:shell:open-asset', async (_event, relPath) =>
       openAssetSafely(
         {
-          projectPath: PROJECT,
+          projectPath: BRAIN,
           platform: POSIX,
           openPath,
           resolveCanonical: makeResolver([canonical]),
@@ -124,7 +124,7 @@ describe("'ok:shell:open-asset' round-trip", () => {
     handle('ok:shell:open-asset', async (_event, relPath) =>
       openAssetSafely(
         {
-          projectPath: PROJECT,
+          projectPath: BRAIN,
           platform: POSIX,
           openPath,
           resolveCanonical: makeResolver([]),
@@ -143,12 +143,12 @@ describe("'ok:shell:reveal-asset' round-trip", () => {
   test('happy path: shell.showItemInFolder fires on canonical path', async () => {
     const { handle, invoke } = setupRig();
     const showItemInFolder = vi.fn((_: string) => {});
-    const canonical = `${PROJECT}/notes/meeting.pdf`;
+    const canonical = `${BRAIN}/notes/meeting.pdf`;
 
     handle('ok:shell:reveal-asset', async (_event, relPath) =>
       revealAssetSafely(
         {
-          projectPath: PROJECT,
+          projectPath: BRAIN,
           platform: POSIX,
           showItemInFolder,
           resolveCanonical: makeResolver([canonical]),
@@ -166,12 +166,12 @@ describe("'ok:shell:reveal-asset' round-trip", () => {
   test('reveal on an executable is allowed (content handler is not dispatched)', async () => {
     const { handle, invoke } = setupRig();
     const showItemInFolder = vi.fn((_: string) => {});
-    const canonical = `${PROJECT}/notes/setup.sh`;
+    const canonical = `${BRAIN}/notes/setup.sh`;
 
     handle('ok:shell:reveal-asset', async (_event, relPath) =>
       revealAssetSafely(
         {
-          projectPath: PROJECT,
+          projectPath: BRAIN,
           platform: POSIX,
           showItemInFolder,
           resolveCanonical: makeResolver([canonical]),
@@ -184,20 +184,5 @@ describe("'ok:shell:reveal-asset' round-trip", () => {
     const result = await invoke('ok:shell:reveal-asset', 'notes/setup.sh');
     expect(result).toEqual({ ok: true });
     expect(showItemInFolder).toHaveBeenCalledWith(canonical);
-  });
-});
-
-describe("'ok:shell:show-asset-menu' placeholder holds until Commit 5", () => {
-  test('invoke resolves undefined; real native-menu construction arrives at Commit 5', async () => {
-    const { handle, invoke } = setupRig();
-
-    handle('ok:shell:show-asset-menu', async (_event, _params) => undefined);
-
-    const result = await invoke('ok:shell:show-asset-menu', {
-      relPath: 'notes/meeting.pdf',
-      title: 'meeting.pdf',
-      kind: 'asset',
-    });
-    expect(result).toBeUndefined();
   });
 });

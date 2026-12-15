@@ -1,4 +1,4 @@
-import { withSpanSync } from '@inkeep/open-knowledge-server';
+import { withSpanSync } from '@inkeep/openknowledge-server';
 
 function platformAttributes(): { 'ok.platform': NodeJS.Platform } {
   return { 'ok.platform': process.platform };

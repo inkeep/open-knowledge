@@ -1,32 +1,25 @@
-import type { ServerResponse } from 'node:http';
-import type { AgentSessionCapacityError } from '../agent-sessions.ts';
 import { REFUSAL_OUTCOMES } from '../agent-write-outcome.ts';
-import { errorResponse } from './error-response.ts';
+import type { BrainProblem } from '../brain-responses.ts';
 
-export const AGENT_SESSION_CAPACITY_TYPE = 'urn:ok:error:too-many-agent-sessions';
+export const AGENT_SESSION_CAPACITY_TYPE = 'urn:openknowledge:error:too-many-agent-sessions';
 export const AGENT_SESSION_CAPACITY_TITLE = 'Too many agent sessions.';
-export const AGENT_SESSION_CAPACITY_DETAIL =
-  'The server is at its agent session limit, so this write was not applied and is safe to retry.';
-const AGENT_SESSION_CAPACITY_RETRY_AFTER_SECONDS = 10;
+export const AGENT_SESSION_CAPACITY_RETRY_AFTER_SECONDS = 10;
+export const AGENT_SESSION_CAPACITY_DETAIL = `The server is at its agent session limit, so the requested content was not written. It is safe to retry after ${AGENT_SESSION_CAPACITY_RETRY_AFTER_SECONDS} seconds.`;
 
-export const AGENT_SESSION_CAPACITY_EXTENSIONS = {
-  committed: false,
-  retryAfterSeconds: AGENT_SESSION_CAPACITY_RETRY_AFTER_SECONDS,
-} as const;
-
-export function respondAgentSessionCapacity(
-  res: ServerResponse,
-  error: AgentSessionCapacityError,
-  handler: string,
-): void {
-  errorResponse(res, 503, AGENT_SESSION_CAPACITY_TYPE, AGENT_SESSION_CAPACITY_TITLE, {
-    handler,
-    cause: error,
-    detail: AGENT_SESSION_CAPACITY_DETAIL,
-    extensions: {
-      ...AGENT_SESSION_CAPACITY_EXTENSIONS,
-      ...REFUSAL_OUTCOMES['urn:ok:error:too-many-agent-sessions'],
+export function agentSessionCapacityProblem(): BrainProblem {
+  return {
+    status: 503,
+    type: AGENT_SESSION_CAPACITY_TYPE,
+    title: AGENT_SESSION_CAPACITY_TITLE,
+    options: {
+      detail: AGENT_SESSION_CAPACITY_DETAIL,
+      extensions: { ...REFUSAL_OUTCOMES[AGENT_SESSION_CAPACITY_TYPE] },
+      extraHeaders: { 'Retry-After': String(AGENT_SESSION_CAPACITY_RETRY_AFTER_SECONDS) },
     },
-    extraHeaders: { 'Retry-After': String(AGENT_SESSION_CAPACITY_RETRY_AFTER_SECONDS) },
-  });
+  };
+}
+
+export function agentSessionCapacityWithoutCommitClaim(): BrainProblem {
+  const problem = agentSessionCapacityProblem();
+  return { ...problem, options: { ...problem.options, extensions: {} } };
 }

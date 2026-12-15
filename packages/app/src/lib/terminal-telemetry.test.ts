@@ -1,6 +1,6 @@
 import { type Tracer, trace } from '@opentelemetry/api';
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest';
-import { recordShellConsentGranted, recordTerminalOpened } from './terminal-telemetry';
+import { recordTerminalOpened } from './terminal-telemetry';
 
 const spanNames: string[] = [];
 let startSpanThrows = false;
@@ -30,21 +30,11 @@ describe('renderer terminal telemetry — span names', () => {
     recordTerminalOpened();
     expect(spanNames).toEqual(['ok.desktop.terminalOpened']);
   });
-
-  test('recordShellConsentGranted starts ok.desktop.shellConsentGranted', () => {
-    recordShellConsentGranted();
-    expect(spanNames).toEqual(['ok.desktop.shellConsentGranted']);
-  });
 });
 
 describe('renderer terminal telemetry — SDK fault isolation', () => {
   test('a startSpan throw does not escape recordTerminalOpened', () => {
     startSpanThrows = true;
     expect(() => recordTerminalOpened()).not.toThrow();
-  });
-
-  test('a startSpan throw does not escape recordShellConsentGranted', () => {
-    startSpanThrows = true;
-    expect(() => recordShellConsentGranted()).not.toThrow();
   });
 });

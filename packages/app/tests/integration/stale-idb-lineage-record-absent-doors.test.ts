@@ -7,7 +7,12 @@ import {
   createClientPersistence,
   UNKNOWN_BRANCH_SENTINEL,
 } from '../../src/editor/client-persistence';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import {
+  installWebStorageInNode,
+  localBrainScope,
+  TEST_LOCAL_BRAIN_ID,
+} from '../../src/editor/stored-names.test-helper';
 import {
   awaitFileWatcherIndexed,
   createTestServer,
@@ -35,7 +40,7 @@ Stable paragraph: shared marker LINEAGE-ALPHA.
 Paragraph with marker LINEAGE-V2-ONLY introduced by the rewrite.
 `;
 
-const ENVELOPE_KEY = 'ok-doc-lineage-epochs';
+const ENVELOPE_KEY = `ok@local/${TEST_LOCAL_BRAIN_ID}:doc-lineage-epochs-v1`;
 
 const HYDRATION_WINDOW_MS = 5_000;
 
@@ -61,6 +66,7 @@ async function settleHydrationWindow(read: () => string, doneEarly?: () => boole
 async function readPersistedYtext(docName: string, serverInstanceId: string): Promise<string> {
   const doc = new Y.Doc();
   const persistence = createClientPersistence({
+    storageScope: localBrainScope(),
     branch: UNKNOWN_BRANCH_SENTINEL,
     serverInstanceId,
     docName,
@@ -73,23 +79,6 @@ async function readPersistedYtext(docName: string, serverInstanceId: string): Pr
     await persistence.destroy();
     doc.destroy();
   }
-}
-
-function makeStubStorage(): {
-  stub: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-  store: Map<string, string>;
-} {
-  const store = new Map<string, string>();
-  const stub = {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      store.set(k, v);
-    },
-    removeItem: (k: string) => {
-      store.delete(k);
-    },
-  };
-  return { stub, store };
 }
 
 function captureLineageMismatchWarns(): {
@@ -125,10 +114,9 @@ async function stageStaleRowsAndReseed(opts: {
   server: Awaited<ReturnType<typeof createTestServer>>;
   docName: string;
   filePath: string;
-  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 }): Promise<void> {
-  const { server, docName, filePath, storage } = opts;
-  const poolA = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, { storage });
+  const { server, docName, filePath } = opts;
+  const poolA = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
   const serverInstanceId = await seedPoolServerInstanceId(server, poolA);
   poolA.open(docName);
   poolA.setActive(docName);
@@ -148,7 +136,11 @@ async function stageStaleRowsAndReseed(opts: {
   poolA.dispose();
 
   rmSync(filePath);
-  await pollUntil(() => getServerState(server, docName) === null, 20_000, 100);
+  await pollUntil(
+    () => getServerState(server, docName) === null && server.readLineage(docName) === undefined,
+    20_000,
+    100,
+  );
   writeFileSync(filePath, FIXTURE_V2, 'utf-8');
   await awaitFileWatcherIndexed(server, docName);
 }
@@ -186,16 +178,14 @@ describe('client-persisted state meets a re-seeded doc lineage (boot-window fres
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
-    const { stub: sharedStorage, store } = makeStubStorage();
-    await stageStaleRowsAndReseed({ server, docName, filePath, storage: sharedStorage });
+    installWebStorageInNode();
+    await stageStaleRowsAndReseed({ server, docName, filePath });
 
-    const envelopeRaw = store.get(ENVELOPE_KEY) ?? null;
+    const envelopeRaw = globalThis.localStorage.getItem(ENVELOPE_KEY);
     expect(envelopeRaw).not.toBeNull();
     expect(envelopeRaw as string).toContain(docName);
 
-    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
-      storage: sharedStorage,
-    });
+    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => poolB.dispose());
     poolB.open(docName);
     poolB.setActive(docName);
@@ -229,13 +219,10 @@ describe('client-persisted state meets a re-seeded doc lineage (record-absent pr
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
-    const { stub: storageA } = makeStubStorage();
-    await stageStaleRowsAndReseed({ server, docName, filePath, storage: storageA });
+    await stageStaleRowsAndReseed({ server, docName, filePath });
+    globalThis.localStorage.clear();
 
-    const { stub: emptyStorage } = makeStubStorage();
-    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
-      storage: emptyStorage,
-    });
+    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => poolB.dispose());
     await seedPoolServerInstanceId(server, poolB);
     poolB.open(docName);
@@ -263,15 +250,12 @@ describe('refusing dead-lineage state is observable (boot-window fresh-pool door
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
-    const { stub: sharedStorage } = makeStubStorage();
-    await stageStaleRowsAndReseed({ server, docName, filePath, storage: sharedStorage });
+    await stageStaleRowsAndReseed({ server, docName, filePath });
 
     const capture = captureLineageMismatchWarns();
     cleanups.push(capture.restore);
 
-    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
-      storage: sharedStorage,
-    });
+    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => poolB.dispose());
     poolB.open(docName);
     poolB.setActive(docName);
@@ -303,16 +287,13 @@ describe('refusing dead-lineage state is observable (record-absent profile door)
     writeFileSync(filePath, FIXTURE_V1, 'utf-8');
     await awaitFileWatcherIndexed(server, docName);
 
-    const { stub: storageA } = makeStubStorage();
-    await stageStaleRowsAndReseed({ server, docName, filePath, storage: storageA });
+    await stageStaleRowsAndReseed({ server, docName, filePath });
+    globalThis.localStorage.clear();
 
     const capture = captureLineageMismatchWarns();
     cleanups.push(capture.restore);
 
-    const { stub: emptyStorage } = makeStubStorage();
-    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`, {
-      storage: emptyStorage,
-    });
+    const poolB = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => poolB.dispose());
     await seedPoolServerInstanceId(server, poolB);
     poolB.open(docName);

@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { EDITOR_BUBBLE_MENU_KEY } from '../../src/editor/bubble-menu/bubble-menu-key';
 import {
@@ -15,13 +13,12 @@ import {
 
 const WYSIWYG = '.ProseMirror:not(.composer-prosemirror)';
 const SCROLLER = '[data-testid="editor-scroll-container"]';
-const TOOLBAR = '[data-testid="editor-toolbar"]';
 const BUBBLE_BAR = 'bubble-menu-bar';
 const COMMENT_COMPOSER = 'comment-composer';
 
 const REGION_TOLERANCE_PX = 8;
 
-const SELECTION_TOP_INSET_PX = 20;
+const SELECTION_TOP_INSET_PX = -36;
 
 const SELECTION_ABOVE_PANE_INSET_PX = -120;
 
@@ -48,18 +45,12 @@ async function readSurfaceGeometry(page: Page, testId: string): Promise<SurfaceG
 
 async function readFloatingSurfaceGeometry(page: Page, selector: string): Promise<SurfaceGeometry> {
   return page.evaluate(
-    ({ surfaceSel, scrollerSel, toolbarSel }) => {
+    ({ surfaceSel, scrollerSel }) => {
       const scroller = Array.from(document.querySelectorAll(scrollerSel)).find(
         (element): element is HTMLElement =>
           element instanceof HTMLElement && element.getClientRects().length > 0,
       );
-      const toolbar = Array.from(document.querySelectorAll(toolbarSel)).find(
-        (element): element is HTMLElement =>
-          element instanceof HTMLElement && element.getClientRects().length > 0,
-      );
-      if (!scroller || !toolbar) {
-        throw new Error(`missing chrome: scroller=${!!scroller} toolbar=${!!toolbar}`);
-      }
+      if (!scroller) throw new Error('The editor scroll container is missing');
       const scrollerBox = scroller.getBoundingClientRect();
       const readPx = (value: string): number => {
         const parsed = Number.parseFloat(value);
@@ -68,7 +59,7 @@ async function readFloatingSurfaceGeometry(page: Page, selector: string): Promis
       const overlayBandPx =
         readPx(getComputedStyle(scroller).getPropertyValue('--ask-composer-height')) +
         readPx(document.documentElement.style.getPropertyValue('--conflict-footer-height'));
-      const regionTop = toolbar.getBoundingClientRect().bottom;
+      const regionTop = scrollerBox.top;
       const regionBottom = scrollerBox.bottom - overlayBandPx;
       const region = {
         regionTop,
@@ -96,7 +87,7 @@ async function readFloatingSurfaceGeometry(page: Page, selector: string): Promis
         ...region,
       };
     },
-    { surfaceSel: selector, scrollerSel: SCROLLER, toolbarSel: TOOLBAR },
+    { surfaceSel: selector, scrollerSel: SCROLLER },
   );
 }
 
@@ -126,7 +117,7 @@ async function openTallDoc(page: Page, api: ApiHelpers, prefix: string): Promise
   const docName = `${prefix}-${randomUUID().slice(0, 8)}`;
   const { markdown } = generateTallDoc({ blockCount: 300 });
   await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
   return docName;
@@ -406,9 +397,11 @@ function expectPluginAgreesWithLoop(
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/acp/catalog', (route) => route.fulfill({ json: acpCatalogBody([]) }));
+  await page.route('**/v1/local/agents/catalog', (route) =>
+    route.fulfill({ json: acpCatalogBody([]) }),
+  );
 });
-test('bubble bar stays in the pane when a tall selection scrolls behind the toolbar', async ({
+test('bubble bar stays in the pane when a tall selection scrolls above the scrollport', async ({
   page,
   api,
 }) => {
@@ -447,7 +440,7 @@ test('bubble bar stays in the pane when the plugin repositions it on a transacti
   expectPluginAgreesWithLoop(fromLoop, geometry, 'bubble bar above a tall selection');
 });
 
-test('comment composer stays in the pane when a tall selection scrolls behind the toolbar', async ({
+test('comment composer stays in the pane when a tall selection scrolls above the scrollport', async ({
   page,
   api,
 }) => {
@@ -467,7 +460,7 @@ test('comment composer stays in the pane when a tall selection scrolls behind th
   expectInsideVisibleRegion(geometry, 'comment composer');
 });
 
-test('bubble bar hides when a short selection scrolls fully behind the toolbar', async ({
+test('bubble bar hides when a short selection scrolls fully above the scrollport', async ({
   page,
   api,
 }) => {
@@ -492,7 +485,7 @@ test('bubble bar hides when a short selection scrolls fully behind the toolbar',
   ).toBe(false);
 });
 
-test('comment composer stays put when its captured passage scrolls behind the toolbar', async ({
+test('comment composer stays put when its captured passage scrolls above the scrollport', async ({
   page,
   api,
 }) => {
@@ -895,7 +888,6 @@ test('comment composer stays inside a pane narrower than the card', async ({ pag
 
 const SLASH_PICKER = '[data-suggestion-popup="slash-command"]';
 const SUGGESTION_POPUP = SLASH_PICKER;
-const LINT_CALLOUT = '.ok-lint-tooltip';
 
 const SUGGESTION_MAX_HEIGHT_FRACTION = 0.4;
 
@@ -976,7 +968,6 @@ const PICKERS = [
     trigger: ' [[',
     selector: '[data-suggestion-popup="wiki-link-suggestion"]',
   },
-  { label: 'tag', trigger: ' #', selector: '[data-suggestion-popup="tag-suggestion"]' },
 ] as const;
 
 async function openPicker(page: Page, selector: string, trigger = ' /'): Promise<void> {
@@ -1143,173 +1134,4 @@ test('suggestion picker stays inside the pane when the caret sits mid-pane', asy
   ).toBeLessThan(ceiling);
 
   expectInsideVisibleRegion(geometry, 'suggestion picker');
-});
-
-test.describe('markdown-lint hover callout', () => {
-  const LINT_PARAGRAPH =
-    'A wrapping paragraph with\ta hard tab in the middle of it, long enough that it spans ' +
-    'more than one visual line in the editor so a pointer can rest anywhere along its width.';
-
-  test.beforeEach(({ workerServer }) => {
-    mkdirSync(join(workerServer.contentDir, '.ok'), { recursive: true });
-    writeFileSync(
-      join(workerServer.contentDir, '.ok', 'config.yml'),
-      'contentRules:\n  markdownlint:\n    enabled: true\n',
-      'utf-8',
-    );
-  });
-
-  test.afterAll(({ workerServer }) => {
-    writeFileSync(join(workerServer.contentDir, '.ok', 'config.yml'), '', 'utf-8');
-  });
-
-  async function openLintDoc(page: Page, api: ApiHelpers, prefix: string): Promise<void> {
-    const docName = `${prefix}-${randomUUID().slice(0, 8)}`;
-    const body = Array.from(
-      { length: 60 },
-      (_, index) => `Block ${index} — ${LINT_PARAGRAPH}`,
-    ).join('\n\n');
-    await api.seedDocs([{ name: docName, markdown: body }]);
-    await page.goto(`/#/${docName}`);
-    await waitForActiveProviderSynced(page);
-    await expect(page.locator(WYSIWYG).first()).toBeVisible();
-    await expect(page.locator(`${WYSIWYG} .ok-lint-block`).first()).toBeVisible({
-      timeout: 20_000,
-    });
-  }
-
-  async function scrollLintBlockTo(
-    page: Page,
-    targetTop: number,
-  ): Promise<{ top: number; bottom: number; left: number; right: number }> {
-    let residual = Number.NaN;
-    for (let attempt = 0; attempt < 12; attempt++) {
-      residual = await page.evaluate(
-        ({ target, scrollerSel, wysiwygSel }) => {
-          const scroller = Array.from(document.querySelectorAll(scrollerSel)).find(
-            (element): element is HTMLElement =>
-              element instanceof HTMLElement && element.getClientRects().length > 0,
-          );
-          if (!scroller) throw new Error('scrollLintBlockTo: no painted scrollport');
-          const blocks = Array.from(
-            document.querySelectorAll<HTMLElement>(`${wysiwygSel} .ok-lint-block`),
-          );
-          if (blocks.length === 0) throw new Error('scrollLintBlockTo: no lint blocks painted');
-          const nearest = blocks.reduce((best, block) =>
-            Math.abs(block.getBoundingClientRect().top - target) <
-            Math.abs(best.getBoundingClientRect().top - target)
-              ? block
-              : best,
-          );
-          const delta = nearest.getBoundingClientRect().top - target;
-          scroller.scrollTop += delta;
-          return delta;
-        },
-        { target: targetTop, scrollerSel: SCROLLER, wysiwygSel: WYSIWYG },
-      );
-      if (Math.abs(residual) < 2) break;
-      await nextLayoutFrame(page);
-    }
-    await waitForScrollSettled(page);
-    return page.evaluate(
-      ({ target, wysiwygSel }) => {
-        const blocks = Array.from(
-          document.querySelectorAll<HTMLElement>(`${wysiwygSel} .ok-lint-block`),
-        );
-        const nearest = blocks.reduce((best, block) =>
-          Math.abs(block.getBoundingClientRect().top - target) <
-          Math.abs(best.getBoundingClientRect().top - target)
-            ? block
-            : best,
-        );
-        const box = nearest.getBoundingClientRect();
-        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right };
-      },
-      { target: targetTop, wysiwygSel: WYSIWYG },
-    );
-  }
-
-  async function waitForScrollSettled(page: Page): Promise<void> {
-    let previous: number | null = null;
-    await expect
-      .poll(
-        async () => {
-          const current = await page.evaluate((scrollerSel) => {
-            const scroller = Array.from(document.querySelectorAll(scrollerSel)).find(
-              (element): element is HTMLElement =>
-                element instanceof HTMLElement && element.getClientRects().length > 0,
-            );
-            return scroller ? scroller.scrollTop : Number.NaN;
-          }, SCROLLER);
-          const settled = previous !== null && Math.abs(current - previous) < 0.5;
-          previous = current;
-          return settled;
-        },
-        { timeout: 10_000, intervals: [200, 200, 400] },
-      )
-      .toBe(true);
-  }
-
-  async function hoverLintBlock(page: Page, x: number, y: number): Promise<void> {
-    await page.mouse.move(x, y);
-    await expect(page.locator(`${LINT_CALLOUT}:visible`)).not.toHaveCount(0);
-    await expect
-      .poll(async () => {
-        const geometry = await readFloatingSurfaceGeometry(page, LINT_CALLOUT);
-        return geometry.top !== 0 || geometry.left !== 0;
-      })
-      .toBe(true);
-    await waitForFloatingSurfaceSettled(page, LINT_CALLOUT);
-  }
-
-  test('hover callout stays inside the pane when its line rests below the toolbar band', async ({
-    page,
-    api,
-  }) => {
-    await openLintDoc(page, api, 'clip-lint-y');
-    const region = await readFloatingSurfaceGeometry(page, LINT_CALLOUT);
-    const block = await scrollLintBlockTo(page, region.regionTop + 4);
-    await hoverLintBlock(page, block.left + 40, block.top + 8);
-
-    const geometry = await readFloatingSurfaceGeometry(page, LINT_CALLOUT);
-    expect(geometry.present, 'hover callout still mounted').toBe(true);
-    expect(geometry.visible, 'hover callout must be on screen for containment to be tested').toBe(
-      true,
-    );
-    expect(
-      block.top - geometry.regionTop,
-      `the hovered line must sit within one callout height (${geometry.bottom - geometry.top}px) ` +
-        `of the visible region's top (${geometry.regionTop}) for the clamp to be under test`,
-    ).toBeLessThan(geometry.bottom - geometry.top);
-
-    expectInsideVisibleRegion(geometry, 'hover callout');
-  });
-
-  test('hover callout stays inside the pane when hovered near the column right edge', async ({
-    page,
-    api,
-  }) => {
-    await openLintDoc(page, api, 'clip-lint-x');
-    const region = await readFloatingSurfaceGeometry(page, LINT_CALLOUT);
-    const block = await scrollLintBlockTo(page, (region.regionTop + region.regionBottom) / 2);
-    const pointerX = block.right - 8;
-    await hoverLintBlock(page, pointerX, block.top + 8);
-
-    const geometry = await readFloatingSurfaceGeometry(page, LINT_CALLOUT);
-    expect(geometry.present, 'hover callout still mounted').toBe(true);
-    expect(geometry.visible, 'hover callout must be on screen for containment to be tested').toBe(
-      true,
-    );
-    expect(
-      pointerX,
-      `the pointer must rest inside the pane (${geometry.regionLeft}–${geometry.regionRight})`,
-    ).toBeLessThan(geometry.regionRight);
-    expect(
-      pointerX + (geometry.right - geometry.left),
-      `the callout must overhang the pane's right edge (${geometry.regionRight}) for the clamp ` +
-        'to be under test',
-    ).toBeGreaterThan(geometry.regionRight);
-
-    expectInsideVisibleRegionHorizontally(geometry, 'hover callout');
-  });
 });

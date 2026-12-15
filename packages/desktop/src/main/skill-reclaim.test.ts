@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,7 +12,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
+import { discoverySkillBaseHash } from '../../../cli/src/integrations/discovery-skill-index.ts';
 import { reconcileUserGlobalSkillBundles } from './skill-reclaim.ts';
+
+const RETIRED_COPY_SOURCE =
+  '---\nname: open-knowledge\nmetadata:\n  openknowledge-channel: cloud\n---\n# old\n';
+const RENDERED_RETIRED_COPY = RETIRED_COPY_SOURCE.replace(
+  'metadata:\n',
+  `metadata:\n  openknowledge-base-hash: ${discoverySkillBaseHash(RETIRED_COPY_SOURCE)}\n`,
+);
 
 const EXE = '/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge';
 
@@ -27,10 +36,18 @@ afterEach(() => {
   }
 });
 
+const OPENKNOWLEDGE_SKILL_MD = (body: string) =>
+  `---\nname: openknowledge\nmetadata:\n  openknowledge-channel: cloud\n---\n# ${body}\n`;
+
+function seedSkill(dir: string, text: string): void {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'SKILL.md'), text);
+}
+
 function setupBundle(): string {
   const bundle = mkdtempSync(join(tmpdir(), 'ok-skill-bundle-'));
   cleanupPaths.push(bundle);
-  writeFileSync(join(bundle, 'SKILL.md'), '---\nname: open-knowledge\n---\n# v-new\n');
+  writeFileSync(join(bundle, 'SKILL.md'), OPENKNOWLEDGE_SKILL_MD('v-new'));
   writeFileSync(join(bundle, 'extra.md'), 'extra-new');
   return bundle;
 }
@@ -70,14 +87,14 @@ interface FakeDeps {
   }): Promise<void>;
   readBundleDecision(home: string, bundleName: string): Promise<boolean | null>;
   writeBundleDecision(home: string, bundleName: string, enabled: boolean): Promise<void>;
-  removeBundleFromDisk(bundleId: string): void;
+  removeBundleFromDisk(bundleId: string): readonly string[];
   stateWrites: Array<{ home: string; version: string }>;
   events: CapturedEvent[];
   decisionWrites: Array<{ bundleName: string; enabled: boolean }>;
   removals: string[];
 }
 
-const DISCOVERY_ONLY_BUNDLES = [{ id: 'discovery', name: 'open-knowledge-discovery' }] as const;
+const DISCOVERY_ONLY_BUNDLES = [{ id: 'discovery', name: 'openknowledge' }] as const;
 
 function makeDeps(opts: {
   bundle: string;
@@ -91,7 +108,6 @@ function makeDeps(opts: {
   const events: CapturedEvent[] = [];
   const decisionWrites: Array<{ bundleName: string; enabled: boolean }> = [];
   const removals: string[] = [];
-  const reports: Array<{ skills: string[]; scope?: string }> = [];
   const decisionFor = (bundleName: string): boolean | null => {
     const d = opts.bundleDecision;
     if (d === undefined) return true;
@@ -127,15 +143,12 @@ function makeDeps(opts: {
     },
     removeBundleFromDisk: (bundleId) => {
       removals.push(bundleId);
-    },
-    reportInstalled: (skillNames: readonly string[], scope?: string) => {
-      reports.push({ skills: [...skillNames], scope });
+      return [];
     },
     stateWrites,
     events,
     decisionWrites,
     removals,
-    reports,
   };
 }
 
@@ -148,7 +161,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
       isPackaged: true,
       platform: 'linux',
       executablePath: '/tmp/.mount_okXYZ/openknowledge',
-      env: { APPIMAGE: '/home/u/OK.AppImage' },
+      env: { APPIMAGE: '/home/u/OK.AppImage', APPDIR: '/tmp/.mount_okXYZ' },
       deps,
     });
     expect(r.status).toBe('skipped');
@@ -157,7 +170,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
 
   test('linux deb install reaches done through the install-shape gate', async () => {
     const home = makeHome();
-    mkdirSync(join(home, '.agents'), { recursive: true });
+    mkdirSync(join(home, '.claude'), { recursive: true });
     const bundle = setupBundle();
     const deps = makeDeps({ bundle, version: '1.0.0' });
     const r = await reconcileUserGlobalSkillBundles({
@@ -168,9 +181,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
       deps,
     });
     expect(r.status).toBe('done');
-    expect(
-      existsSync(join(home, '.agents', 'skills', 'open-knowledge-discovery', 'SKILL.md')),
-    ).toBe(true);
+    expect(existsSync(join(home, '.claude', 'skills', 'openknowledge', 'SKILL.md'))).toBe(true);
   });
 
   test('launch repair does not create an absent .agents host', async () => {
@@ -184,7 +195,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
       executablePath: EXE,
       deps,
     });
-    const central = join(home, '.agents', 'skills', 'open-knowledge-discovery', 'SKILL.md');
+    const central = join(home, '.agents', 'skills', 'openknowledge', 'SKILL.md');
     expect(existsSync(central)).toBe(false);
     expect(existsSync(join(home, '.agents'))).toBe(false);
   });
@@ -202,17 +213,18 @@ describe('reconcileUserGlobalSkillBundles', () => {
       deps,
     });
 
-    expect(
-      existsSync(join(home, '.pi', 'agent', 'skills', 'open-knowledge-discovery', 'SKILL.md')),
-    ).toBe(true);
+    expect(existsSync(join(home, '.pi', 'agent', 'skills', 'openknowledge', 'SKILL.md'))).toBe(
+      true,
+    );
     expect(existsSync(join(home, '.agents'))).toBe(false);
   });
 
   test('grandfathers a bundle installed only in a concrete Pi root', async () => {
     const home = makeHome();
-    const skillDir = join(home, '.pi', 'agent', 'skills', 'open-knowledge-discovery');
-    mkdirSync(skillDir, { recursive: true });
-    writeFileSync(join(skillDir, 'SKILL.md'), '# existing');
+    seedSkill(
+      join(home, '.pi', 'agent', 'skills', 'openknowledge'),
+      OPENKNOWLEDGE_SKILL_MD('existing'),
+    );
     const bundle = setupBundle();
     const deps = makeDeps({ bundle, version: '0.5.0-beta.41', bundleDecision: null });
     await reconcileUserGlobalSkillBundles({
@@ -223,22 +235,19 @@ describe('reconcileUserGlobalSkillBundles', () => {
       deps,
     });
 
-    expect(deps.decisionWrites).toEqual([
-      { bundleName: 'open-knowledge-discovery', enabled: true },
-    ]);
+    expect(deps.decisionWrites).toEqual([{ bundleName: 'openknowledge', enabled: true }]);
     expect(existsSync(join(home, '.agents'))).toBe(false);
   });
 
-  test('installs every user-global bundle (discovery + write-skill) into central + per-host', async () => {
+  test('installs every user-global bundle (discovery + write-skill) for a detected tool', async () => {
     const home = makeHome();
     const bundle = setupBundle();
-    mkdirSync(join(home, '.agents'), { recursive: true });
     mkdirSync(join(home, '.claude', 'skills'), { recursive: true });
     const deps = {
       ...makeDeps({ bundle, version: '1.0.0' }),
       userGlobalBundles: [
-        { id: 'discovery', name: 'open-knowledge-discovery' },
-        { id: 'write-skill', name: 'open-knowledge-write-skill' },
+        { id: 'discovery', name: 'openknowledge' },
+        { id: 'write-skill', name: 'openknowledge-write-skill' },
       ],
     };
     const r = await reconcileUserGlobalSkillBundles({
@@ -249,8 +258,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
       deps,
     });
     expect(r.status).toBe('done');
-    for (const name of ['open-knowledge-discovery', 'open-knowledge-write-skill']) {
-      expect(existsSync(join(home, '.agents', 'skills', name, 'SKILL.md'))).toBe(true);
+    for (const name of ['openknowledge', 'openknowledge-write-skill']) {
       expect(existsSync(join(home, '.claude', 'skills', name, 'SKILL.md'))).toBe(true);
     }
     const installed = deps.events.filter((e) => e.outcome === 'installed').map((e) => e.bundle);
@@ -258,12 +266,11 @@ describe('reconcileUserGlobalSkillBundles', () => {
     expect(deps.stateWrites).toEqual([{ home, version: '1.0.0' }]);
   });
 
-  test('seed-if-absent: existing central store is left untouched (no overwrite)', async () => {
+  test('seed-if-absent: an existing copy OpenKnowledge wrote is left untouched (no overwrite)', async () => {
     const home = makeHome();
     const bundle = setupBundle();
-    const central = join(home, '.agents', 'skills', 'open-knowledge-discovery');
-    mkdirSync(central, { recursive: true });
-    writeFileSync(join(central, 'SKILL.md'), '---\nname: open-knowledge\n---\n# v-old\n');
+    const central = join(home, '.claude', 'skills', 'openknowledge');
+    seedSkill(central, OPENKNOWLEDGE_SKILL_MD('v-old'));
     writeFileSync(join(central, 'orphan.md'), 'stale');
     const deps = makeDeps({ bundle, version: '0.5.0-beta.41' });
     const r = await reconcileUserGlobalSkillBundles({
@@ -278,11 +285,11 @@ describe('reconcileUserGlobalSkillBundles', () => {
     expect(existsSync(join(central, 'orphan.md'))).toBe(true);
     expect(existsSync(join(central, 'extra.md'))).toBe(false);
     if (r.status === 'done') {
-      expect(r.entries.find((e) => e.kind === 'central')?.status).toBe('skipped-present');
+      expect(r.entries.find((e) => e.editorId === 'claude')?.status).toBe('skipped-present');
     }
   });
 
-  test('per-host write happens only when the host dir exists; missing host is skipped-host-absent', async () => {
+  test('only a tool whose home folder exists gets a copy; a missing tool gets no entry and no folder', async () => {
     const home = makeHome();
     mkdirSync(join(home, '.claude'), { recursive: true });
     const bundle = setupBundle();
@@ -299,99 +306,15 @@ describe('reconcileUserGlobalSkillBundles', () => {
       const claude = r.entries.find((e) => e.kind === 'host' && e.editorId === 'claude');
       const cursor = r.entries.find((e) => e.kind === 'host' && e.editorId === 'cursor');
       expect(claude?.status).toBe('written');
-      expect(cursor?.status).toBe('skipped-host-absent');
+      expect(cursor).toBeUndefined();
     }
-    expect(
-      existsSync(join(home, '.claude', 'skills', 'open-knowledge-discovery', 'SKILL.md')),
-    ).toBe(true);
-    expect(existsSync(join(home, '.cursor', 'skills', 'open-knowledge-discovery'))).toBe(false);
-  });
-
-  test('codex installs to its own .codex host dir, distinct from the .agents central store', async () => {
-    const home = makeHome();
-    mkdirSync(join(home, '.agents'), { recursive: true });
-    mkdirSync(join(home, '.codex'), { recursive: true });
-    const bundle = setupBundle();
-    const deps = makeDeps({ bundle, version: '1.2.3' });
-    const events: Array<Record<string, unknown>> = [];
-    const r = await reconcileUserGlobalSkillBundles({
-      home,
-      isPackaged: true,
-      platform: 'darwin',
-      executablePath: EXE,
-      deps,
-      logger: {
-        event: (e) => events.push(e),
-        warn: () => {},
-      },
-    });
-    expect(r.status).toBe('done');
-    if (r.status === 'done') {
-      const central = r.entries.find((e) => e.kind === 'central');
-      expect(central?.status).toBe('written');
-      expect(central?.path).toContain(join('.agents', 'skills'));
-      const codex = r.entries.find((e) => e.kind === 'host' && e.editorId === 'codex');
-      expect(codex?.status).toBe('written');
-      expect(codex?.path).toContain(join('.codex', 'skills'));
-      expect(codex?.path).not.toBe(central?.path);
-    }
-    expect(events.filter((e) => e.event === 'user-skill-reclaim-central-written')).toHaveLength(1);
-    expect(
-      events.filter((e) => e.event === 'user-skill-reclaim-host-written' && e.editorId === 'codex'),
-    ).toHaveLength(1);
-  });
-
-  test('seed-if-absent: existing per-host SKILL.md is left untouched (no force-write)', async () => {
-    const home = makeHome();
-    const dest = join(home, '.claude', 'skills', 'open-knowledge-discovery');
-    mkdirSync(dest, { recursive: true });
-    writeFileSync(join(dest, 'SKILL.md'), '---\nname: open-knowledge\n---\n# v-old\n');
-    const bundle = setupBundle();
-    const deps = makeDeps({ bundle, version: '1.2.3' });
-    const r = await reconcileUserGlobalSkillBundles({
-      home,
-      isPackaged: true,
-      platform: 'darwin',
-      executablePath: EXE,
-      deps,
-    });
-    expect(r.status).toBe('done');
-    if (r.status === 'done') {
-      const claude = r.entries.find((e) => e.kind === 'host' && e.editorId === 'claude');
-      expect(claude?.status).toBe('skipped-present');
-    }
-    expect(readFileSync(join(dest, 'SKILL.md'), 'utf8')).toContain('v-old');
-  });
-
-  test('pre-split open-knowledge dirs are removed at every host before the discovery bundle lands', async () => {
-    const home = makeHome();
-    const legacyHosts = ['.claude', '.cursor', '.agents'] as const;
-    for (const hostDir of legacyHosts) {
-      const legacy = join(home, hostDir, 'skills', 'open-knowledge');
-      mkdirSync(legacy, { recursive: true });
-      writeFileSync(join(legacy, 'SKILL.md'), '---\nname: open-knowledge\n---\n# legacy\n');
-    }
-    const bundle = setupBundle();
-    const deps = makeDeps({ bundle, version: '1.2.3' });
-    const r = await reconcileUserGlobalSkillBundles({
-      home,
-      isPackaged: true,
-      platform: 'darwin',
-      executablePath: EXE,
-      deps,
-    });
-    expect(r.status).toBe('done');
-    for (const hostDir of legacyHosts) {
-      expect(existsSync(join(home, hostDir, 'skills', 'open-knowledge'))).toBe(false);
-      expect(
-        existsSync(join(home, hostDir, 'skills', 'open-knowledge-discovery', 'SKILL.md')),
-      ).toBe(true);
-    }
+    expect(existsSync(join(home, '.claude', 'skills', 'openknowledge', 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(home, '.cursor'))).toBe(false);
   });
 
   test('every write failing → JSONL records outcome:failed reason:all-targets-failed', async () => {
     const home = makeHome();
-    mkdirSync(join(home, '.agents'), { recursive: true });
+    mkdirSync(join(home, '.claude'), { recursive: true });
     const deps = makeDeps({ bundle: setupBundle(), version: '3.2.1' });
     const r = await reconcileUserGlobalSkillBundles({
       home,
@@ -402,6 +325,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
       fs: {
         existsSync: (path) => existsSync(path),
         isDirectory: () => false,
+        lstatSync,
         readdirSync: () => [],
         readFileSync: () => Buffer.from(''),
         writeFileSync: () => {
@@ -427,11 +351,11 @@ describe('reconcileUserGlobalSkillBundles', () => {
     const deps = {
       ...makeDeps({ bundle, version: '4.5.6' }),
       userGlobalBundles: [
-        { id: 'discovery', name: 'open-knowledge-discovery' },
-        { id: 'write-skill', name: 'open-knowledge-write-skill' },
+        { id: 'discovery', name: 'openknowledge' },
+        { id: 'write-skill', name: 'openknowledge-write-skill' },
       ],
     };
-    const failingBundleDir = 'open-knowledge-write-skill';
+    const failingBundleDir = 'openknowledge-write-skill';
     const r = await reconcileUserGlobalSkillBundles({
       home,
       isPackaged: true,
@@ -447,6 +371,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
             return false;
           }
         },
+        lstatSync,
         readdirSync: (path) => readdirSync(path),
         readFileSync: (path) => readFileSync(path),
         writeFileSync: (path, content) => {
@@ -463,9 +388,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
     });
 
     expect(r.status).toBe('done');
-    expect(
-      existsSync(join(home, '.claude', 'skills', 'open-knowledge-discovery', 'SKILL.md')),
-    ).toBe(true);
+    expect(existsSync(join(home, '.claude', 'skills', 'openknowledge', 'SKILL.md'))).toBe(true);
     const writeSkillEvents = deps.events.filter((e) => e.bundle === 'write-skill');
     expect(writeSkillEvents).toHaveLength(1);
     expect(writeSkillEvents[0]?.outcome).toBe('failed');
@@ -509,7 +432,7 @@ describe('reconcileUserGlobalSkillBundles', () => {
 
   test('writeTargetVersion failure → JSONL outcome:failed (not installed) so event log matches state file', async () => {
     const home = makeHome();
-    mkdirSync(join(home, '.agents'), { recursive: true });
+    mkdirSync(join(home, '.claude'), { recursive: true });
     const deps = makeDeps({
       bundle: setupBundle(),
       version: '1.2.3',
@@ -534,12 +457,10 @@ describe('reconcileUserGlobalSkillBundles', () => {
 });
 
 describe('reconcileUserGlobalSkillBundles — per-bundle opt-in gate', () => {
-  const DISCOVERY_DIR = ['.agents', 'skills', 'open-knowledge-discovery'] as const;
+  const DISCOVERY_DIR = ['.claude', 'skills', 'openknowledge'] as const;
 
-  function seedCentral(home: string): void {
-    const dir = join(home, ...DISCOVERY_DIR);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'SKILL.md'), 'preexisting');
+  function seedInstalled(home: string): void {
+    seedSkill(join(home, ...DISCOVERY_DIR), OPENKNOWLEDGE_SKILL_MD('preexisting'));
   }
 
   test('FR1: fresh machine (no decision, nothing on disk) installs nothing', async () => {
@@ -560,7 +481,7 @@ describe('reconcileUserGlobalSkillBundles — per-bundle opt-in gate', () => {
 
   test('D3b: declining an installed bundle removes it and does not re-install', async () => {
     const home = makeHome();
-    seedCentral(home);
+    seedInstalled(home);
     const deps = makeDeps({ bundle: setupBundle(), bundleDecision: false });
     const r = await reconcileUserGlobalSkillBundles({
       home,
@@ -577,7 +498,7 @@ describe('reconcileUserGlobalSkillBundles — per-bundle opt-in gate', () => {
 
   test('FR4: grandfather — installed with no decision is kept + records enabled', async () => {
     const home = makeHome();
-    seedCentral(home);
+    seedInstalled(home);
     const deps = makeDeps({ bundle: setupBundle(), version: '1.0.0', bundleDecision: null });
     const r = await reconcileUserGlobalSkillBundles({
       home,
@@ -588,31 +509,77 @@ describe('reconcileUserGlobalSkillBundles — per-bundle opt-in gate', () => {
     });
     expect(r.status).toBe('done');
     expect(existsSync(join(home, ...DISCOVERY_DIR, 'SKILL.md'))).toBe(true);
-    expect(deps.decisionWrites).toEqual([
-      { bundleName: 'open-knowledge-discovery', enabled: true },
-    ]);
+    expect(deps.decisionWrites).toEqual([{ bundleName: 'openknowledge', enabled: true }]);
     expect(deps.removals).toEqual([]);
+  });
+
+  test('an upgrade replaces the copy written under the retired name and keeps an unstamped one', async () => {
+    const home = makeHome();
+    const retired = join(home, '.claude', 'skills', 'open-knowledge');
+    seedSkill(retired, RENDERED_RETIRED_COPY);
+    const teamSkill = join(home, '.agents', 'skills', 'open-knowledge');
+    seedSkill(teamSkill, '---\nname: open-knowledge\ndescription: team\n---\n# ours\n');
+    const deps = makeDeps({ bundle: setupBundle(), version: '1.0.0', bundleDecision: null });
+
+    const r = await reconcileUserGlobalSkillBundles({
+      home,
+      isPackaged: true,
+      platform: 'darwin',
+      executablePath: EXE,
+      env: {},
+      deps,
+    });
+
+    expect(r.status).toBe('done');
+    expect(existsSync(join(home, ...DISCOVERY_DIR, 'SKILL.md'))).toBe(true);
+    expect(existsSync(retired)).toBe(false);
+    expect(readFileSync(join(teamSkill, 'SKILL.md'), 'utf8')).toContain('# ours');
+    expect(deps.decisionWrites).toEqual([{ bundleName: 'openknowledge', enabled: true }]);
+  });
+
+  test('a failed preference read during the rename installs nothing and records no choice', async () => {
+    const home = makeHome();
+    const retired = join(home, '.claude', 'skills', 'open-knowledge');
+    seedSkill(retired, RENDERED_RETIRED_COPY);
+    const deps = {
+      ...makeDeps({ bundle: setupBundle(), version: '1.0.0' }),
+      readBundleDecision: async () => {
+        throw new Error('state file busy');
+      },
+    };
+
+    await reconcileUserGlobalSkillBundles({
+      home,
+      isPackaged: true,
+      platform: 'darwin',
+      executablePath: EXE,
+      env: {},
+      deps,
+    });
+
+    expect(deps.decisionWrites).toEqual([]);
+    expect(existsSync(join(home, ...DISCOVERY_DIR, 'SKILL.md'))).toBe(false);
+    expect(existsSync(join(retired, 'SKILL.md'))).toBe(true);
   });
 
   test('mixed decision: declined bundle is removed while the enabled bundle installs', async () => {
     const home = makeHome();
-    {
-      const dir = join(home, '.agents', 'skills', 'open-knowledge-write-skill');
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'SKILL.md'), 'preexisting');
-    }
+    seedSkill(
+      join(home, '.claude', 'skills', 'openknowledge-write-skill'),
+      OPENKNOWLEDGE_SKILL_MD('preexisting'),
+    );
     const deps = {
       ...makeDeps({
         bundle: setupBundle(),
         version: '1.0.0',
         bundleDecision: {
-          'open-knowledge-discovery': true,
-          'open-knowledge-write-skill': false,
+          openknowledge: true,
+          'openknowledge-write-skill': false,
         },
       }),
       userGlobalBundles: [
-        { id: 'discovery', name: 'open-knowledge-discovery' },
-        { id: 'write-skill', name: 'open-knowledge-write-skill' },
+        { id: 'discovery', name: 'openknowledge' },
+        { id: 'write-skill', name: 'openknowledge-write-skill' },
       ],
     };
     const r = await reconcileUserGlobalSkillBundles({
@@ -626,41 +593,14 @@ describe('reconcileUserGlobalSkillBundles — per-bundle opt-in gate', () => {
     expect(deps.removals).toEqual(['write-skill']);
     const installed = deps.events.filter((e) => e.outcome === 'installed').map((e) => e.bundle);
     expect(installed).toEqual(['discovery']);
-    expect(deps.reports).toEqual([{ skills: ['open-knowledge-discovery'], scope: undefined }]);
-  });
-
-  test('a launch that installs nothing new reports nothing', async () => {
-    const home = makeHome();
-    for (const name of ['open-knowledge-discovery', 'open-knowledge-write-skill']) {
-      const dir = join(home, '.agents', 'skills', name);
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, 'SKILL.md'), 'preexisting');
-    }
-    const deps = {
-      ...makeDeps({ bundle: setupBundle(), version: '1.0.0' }),
-      userGlobalBundles: [
-        { id: 'discovery', name: 'open-knowledge-discovery' },
-        { id: 'write-skill', name: 'open-knowledge-write-skill' },
-      ],
-    };
-
-    await reconcileUserGlobalSkillBundles({
-      home,
-      isPackaged: true,
-      platform: 'darwin',
-      executablePath: EXE,
-      deps,
-    });
-
-    expect(deps.reports).toEqual([]);
   });
 });
 
 describe('seed: false', () => {
-  test('reconciles only: no bundle is written and no state is recorded', async () => {
+  test('without consent nothing is installed or recorded', async () => {
     const home = makeHome();
-    const bundle = setupBundle();
-    const deps = makeDeps({ bundle, version: '1.0.0' });
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    const deps = makeDeps({ bundle: setupBundle(), version: '1.0.0' });
     const r = await reconcileUserGlobalSkillBundles({
       home,
       isPackaged: true,
@@ -670,34 +610,17 @@ describe('seed: false', () => {
       seed: false,
     });
     expect(r.status).toBe('skipped');
-    if (r.status === 'skipped') expect(r.reason).toBe('reconcile-only');
-    expect(existsSync(join(home, '.claude', 'skills', 'open-knowledge-discovery'))).toBe(false);
+    if (r.status === 'skipped') expect(r.reason).toBe('consent-required');
+    expect(existsSync(join(home, '.claude', 'skills'))).toBe(false);
     expect(deps.stateWrites).toEqual([]);
+    expect(deps.events).toEqual([]);
+    expect(deps.decisionWrites).toEqual([]);
   });
 
-  test('reconcile-only still removes the legacy open-knowledge user skill folder', async () => {
+  test('without consent an existing openknowledge folder is neither removed nor replaced, even when declined', async () => {
     const home = makeHome();
-    const legacy = join(home, '.claude', 'skills', 'open-knowledge');
-    mkdirSync(legacy, { recursive: true });
-    writeFileSync(join(legacy, 'SKILL.md'), 'legacy');
-    const deps = makeDeps({ bundle: setupBundle(), version: '1.0.0' });
-    const r = await reconcileUserGlobalSkillBundles({
-      home,
-      isPackaged: true,
-      platform: 'darwin',
-      executablePath: EXE,
-      deps,
-      seed: false,
-    });
-    expect(r.status).toBe('skipped');
-    expect(existsSync(legacy)).toBe(false);
-  });
-
-  test('reconcile-only still removes a bundle the user declined', async () => {
-    const home = makeHome();
-    const dir = join(home, '.agents', 'skills', 'open-knowledge-discovery');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'SKILL.md'), 'preexisting');
+    const dir = join(home, '.claude', 'skills', 'openknowledge');
+    seedSkill(dir, OPENKNOWLEDGE_SKILL_MD('preexisting'));
     const deps = makeDeps({ bundle: setupBundle(), bundleDecision: false });
     const r = await reconcileUserGlobalSkillBundles({
       home,
@@ -708,7 +631,8 @@ describe('seed: false', () => {
       seed: false,
     });
     expect(r.status).toBe('skipped');
-    expect(deps.removals).toEqual(['discovery']);
-    expect(deps.stateWrites).toEqual([]);
+    if (r.status === 'skipped') expect(r.reason).toBe('consent-required');
+    expect(deps.removals).toEqual([]);
+    expect(readFileSync(join(dir, 'SKILL.md'), 'utf8')).toBe(OPENKNOWLEDGE_SKILL_MD('preexisting'));
   });
 });

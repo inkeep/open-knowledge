@@ -1,16 +1,16 @@
+import { brainCapabilities } from '../public-api/capabilities.ts';
 import type {
   PrincipalSuccess,
   ProblemDetails,
   ProblemType,
   ServerInfoSuccess,
   UploadAssetSuccess,
-  UploadRequest,
 } from './api/index.ts';
 
-const _validProblemType: ProblemType = 'urn:ok:error:malformed-upload';
+const _validProblemType: ProblemType = 'urn:openknowledge:error:malformed-upload';
 void _validProblemType;
 
-// @ts-expect-error -- ProblemType is the URN form `urn:ok:error:<kebab>`, not bare kebab.
+// @ts-expect-error -- ProblemType is the URN form `urn:openknowledge:error:<kebab>`, not bare kebab.
 const _bareKebab: ProblemType = 'malformed-upload';
 void _bareKebab;
 
@@ -23,7 +23,7 @@ const _freeFormString: ProblemType = 'something-else';
 void _freeFormString;
 
 const _validProblem: ProblemDetails = {
-  type: 'urn:ok:error:malformed-upload',
+  type: 'urn:openknowledge:error:malformed-upload',
   title: 'The uploaded multipart payload is malformed.',
   status: 400,
 };
@@ -31,20 +31,20 @@ void _validProblem;
 
 // @ts-expect-error -- title is required.
 const _missingTitle: ProblemDetails = {
-  type: 'urn:ok:error:malformed-upload',
+  type: 'urn:openknowledge:error:malformed-upload',
   status: 400,
 };
 void _missingTitle;
 
 // @ts-expect-error -- status is required.
 const _missingStatus: ProblemDetails = {
-  type: 'urn:ok:error:malformed-upload',
+  type: 'urn:openknowledge:error:malformed-upload',
   title: 'oops',
 };
 void _missingStatus;
 
 const _widenedType: ProblemDetails = {
-  // @ts-expect-error -- type must be ProblemType, not arbitrary string.
+  // @ts-expect-error -- type must be a problem type URN, not an arbitrary string.
   type: 'arbitrary-string',
   title: 'oops',
   status: 400,
@@ -61,42 +61,21 @@ void _missingSrc;
 const _validHasSrc: UploadAssetSuccess = { src: 'foo.png' };
 void _validHasSrc;
 
-const _validRequest: UploadRequest = {
-  parentDocName: 'notes/index',
-  placement: 'configured-attachments',
-};
-void _validRequest;
-
-const _withAgentIdentity: UploadRequest = {
-  parentDocName: 'notes/index',
-  placement: 'parent-dir',
-  agentId: 'claude-1',
-  agentName: 'Claude',
-};
-void _withAgentIdentity;
-
-// @ts-expect-error -- parentDocName is required.
-const _missingParent: UploadRequest = { agentId: 'claude-1' };
-void _missingParent;
-
 const _validPrincipal: PrincipalSuccess = {
+  capabilities: brainCapabilities({ kind: 'role', role: 'owner', workspaceReadOnly: false })
+    .capabilities,
   id: 'principal-abc',
+  displayName: 'Miles',
+  displayEmail: '',
   display_name: 'Miles',
   display_email: '',
-  source: 'git-config',
-  created_at: '2026-04-27T00:00:00Z',
+  source: 'git_config',
+  createdAt: '2026-04-27T00:00:00Z',
 };
 void _validPrincipal;
 
-const _invalidSource: PrincipalSuccess = {
-  id: 'p-1',
-  display_name: 'Miles',
-  display_email: '',
-  // @ts-expect-error -- source is a closed enum, 'ldap' not in union.
-  source: 'ldap',
-  created_at: '2026-04-27T00:00:00Z',
-};
-void _invalidSource;
+const _answeredUnknownSource: PrincipalSuccess = { ..._validPrincipal, source: 'ldap' };
+void _answeredUnknownSource;
 
 const _validServerInfo: ServerInfoSuccess = {
   serverInstanceId: 'a1b2c3',

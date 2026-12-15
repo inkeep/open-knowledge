@@ -7,7 +7,7 @@ import {
   setTomlConfigEngineForTesting,
 } from '../native/toml-config-engine.ts';
 import { EDITOR_TARGETS, type EditorMcpTarget } from './editors.ts';
-import { writeEditorMcpConfig } from './init.ts';
+import { writeEditorMcpConfig } from './mcp-config-write.ts';
 
 const unix = process.platform !== 'win32';
 const dirs: string[] = [];
@@ -59,7 +59,7 @@ describe('symlink write-through on the harness write path', () => {
     const after = readFileSync(target, 'utf-8');
     expect(after).toContain('// dotfiles-managed cursor config');
     expect(after).toContain('"existing"');
-    expect(after).toContain('open-knowledge');
+    expect(after).toContain('openknowledge');
   });
 
   it.skipIf(!unix)(
@@ -93,7 +93,7 @@ describe('symlink write-through on the harness write path', () => {
       const after = readFileSync(target, 'utf-8');
       expect(after).toContain('# dotfiles-managed codex config');
       expect(after).toContain('command = "other-cmd"  # keep');
-      expect(after).toContain('[mcp_servers.open-knowledge]');
+      expect(after).toContain('[mcp_servers.openknowledge]');
     },
   );
 
@@ -108,6 +108,6 @@ describe('symlink write-through on the harness write path', () => {
     expect(result.action).toBe('written');
 
     expect(lstatSync(config).isSymbolicLink()).toBe(false);
-    expect(readFileSync(config, 'utf-8')).toContain('open-knowledge');
+    expect(readFileSync(config, 'utf-8')).toContain('openknowledge');
   });
 });

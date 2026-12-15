@@ -1,10 +1,14 @@
 // oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-import type { SkillsListEntry } from '@inkeep/open-knowledge-core/schemas/api';
+
+import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useState } from 'react';
-import { toast } from 'sonner';
-import { useManagedArtifactRetarget } from '@/components/ManagedArtifactProperties';
-import { Button } from '@/components/ui/button';
+import {
+  useManagedArtifactRetarget,
+  useSkillFileTabRetarget,
+} from '@/components/ManagedArtifactProperties';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogContent,
@@ -12,11 +16,14 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
+import { Label } from '@/components/ui/base-label';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { isValidBundleFilePath } from '@/lib/skill-bundle-paths';
+import { skillCopyHost } from '@/lib/skill-scope';
 import { renameSkillFile } from '@/lib/skills-api';
+import { toast } from '@/lib/toast';
+import { useFileWriteKey } from '@/lib/use-file-write-key';
 
 export interface SkillFileRenameTarget {
   skill: SkillsListEntry;
@@ -32,8 +39,10 @@ export function SkillFileRenameDialog({
 }) {
   const { t } = useLingui();
   const retarget = useManagedArtifactRetarget();
+  const retargetSkillFiles = useSkillFileTabRetarget();
   const inputId = useId();
   const [path, setPath] = useState('');
+  const write = useFileWriteKey();
   const [saving, setSaving] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-seed only when the target changes, not on every keystroke.
@@ -50,22 +59,45 @@ export function SkillFileRenameDialog({
 
   async function submit() {
     if (!target || !canSave) return;
+    const fileAttempt = target.skill.scope === 'project' ? write.begin(target, trimmed) : undefined;
+    if (fileAttempt === null) {
+      onOpenChange(false);
+      return;
+    }
     setSaving(true);
+    const host = target.skill.scope === 'project' ? skillCopyHost(target.skill) : undefined;
     const result = await renameSkillFile({
       scope: target.skill.scope,
+      ...(fileAttempt === undefined ? {} : { fileAttempt }),
       name: target.skill.name,
+      ...(host === undefined ? {} : { host }),
       from: target.filePath,
       to: trimmed,
     });
     setSaving(false);
+    if (fileAttempt !== undefined) write.settleSkillWrite(fileAttempt, result);
     if (!result.ok) {
-      toast.error(t`Rename failed: ${result.error}`);
+      toast.show({ title: t`Rename failed: ${result.error}`, tone: 'error' });
       return;
     }
     if (result.fromDocName !== undefined && result.toDocName !== undefined) {
       retarget(result.fromDocName, result.toDocName);
     }
-    toast.success(t`Renamed to ${result.to}`);
+    retargetSkillFiles(
+      {
+        scope: target.skill.scope,
+        name: target.skill.name,
+        path: target.filePath,
+        ...(host === undefined ? {} : { host }),
+      },
+      { name: target.skill.name, path: result.to },
+    );
+    const path = (
+      <code className="font-mono" translate="no">
+        {escapeNameForDisplay(result.to)}
+      </code>
+    );
+    toast.show({ title: <Trans>Renamed to {path}</Trans>, tone: 'success' });
     onOpenChange(false);
   }
 

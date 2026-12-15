@@ -1,4 +1,4 @@
-import type { SkillSearchResult, SkillsListEntry } from '@inkeep/open-knowledge-core';
+import type { SkillSearchResult, SkillsListEntry } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { findImportedSkill } from './use-skill-directory';
 
@@ -55,6 +55,57 @@ describe('findImportedSkill', () => {
   test('does not match an unrelated name sharing the prefix', () => {
     const decoy = entry('find-skills-extra', 'vercel-labs/skills');
     expect(findImportedSkill([decoy], result())).toBeNull();
+  });
+
+  test('matches write-skill added from the older OpenKnowledge skills repository', () => {
+    const hit = entry('open-knowledge-write-skill', 'inkeep/open-knowledge-skills');
+    const card = result({
+      name: 'open-knowledge-write-skill',
+      source: 'inkeep/openknowledge-plugins',
+    });
+    expect(findImportedSkill([hit], card)).toBe(hit);
+  });
+
+  test('matches write-skill from the plugins repository against an older-repository listing', () => {
+    const hit = entry('open-knowledge-write-skill', 'inkeep/openknowledge-plugins');
+    const card = result({
+      name: 'open-knowledge-write-skill',
+      source: 'inkeep/open-knowledge-skills',
+    });
+    expect(findImportedSkill([hit], card)).toBe(hit);
+  });
+
+  test('matches write-skill added under the plugins repository name from before the openknowledge rename', () => {
+    const hit = entry('open-knowledge-write-skill', 'inkeep/open-knowledge-plugins');
+    const card = result({
+      name: 'open-knowledge-write-skill',
+      source: 'inkeep/openknowledge-plugins',
+    });
+    expect(findImportedSkill([hit], card)).toBe(hit);
+  });
+
+  test('does not match write-skill from an unrelated repository', () => {
+    const other = entry('open-knowledge-write-skill', 'someone-else/skills');
+    const card = result({
+      name: 'open-knowledge-write-skill',
+      source: 'inkeep/openknowledge-plugins',
+    });
+    expect(findImportedSkill([other], card)).toBeNull();
+  });
+
+  test.each(['openknowledge', 'open-knowledge', 'openknowledge-write-skill'])(
+    'matches the built-in %s skill against the older repository card',
+    (name) => {
+      const builtin = entry(name, 'inkeep/openknowledge-plugins');
+      const card = result({ name, source: 'inkeep/open-knowledge-skills' });
+      expect(findImportedSkill([builtin], card)).toBe(builtin);
+    },
+  );
+
+  test('does not treat the two OpenKnowledge repositories as one source for another skill', () => {
+    const other = entry('knowledge-base', 'inkeep/open-knowledge-skills');
+    const card = result({ name: 'knowledge-base', source: 'inkeep/openknowledge-plugins' });
+    expect(findImportedSkill([other], card)).toBeNull();
   });
 
   test('returns null against an empty list', () => {

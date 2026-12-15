@@ -228,7 +228,7 @@ describe('applyExtensionBadges — extension badge injection', () => {
   });
 
   test('dotfiles remain readable when the sidebar shows all files', () => {
-    for (const filename of ['.gitignore', '.DS_Store', '.okignore']) {
+    for (const filename of ['.gitignore', '.DS_Store', '.prettierrc']) {
       const root = document.createElement('div');
       root.appendChild(buildPierreRow({ path: filename, filename, includeAction: true }));
 
@@ -352,12 +352,12 @@ describe('applyExtensionBadges — extension badge injection', () => {
     const root = document.createElement('div');
     const row = document.createElement('div');
     row.setAttribute('data-type', 'item');
-    row.setAttribute('data-item-path', 'public/open-knowledge/docs/');
+    row.setAttribute('data-item-path', 'public/openknowledge/docs/');
     const content = document.createElement('div');
     content.setAttribute('data-item-section', 'content');
     const flattened = document.createElement('div');
     flattened.setAttribute('data-item-flattened-subitems', '');
-    for (const seg of ['public', 'open-knowledge', 'docs']) {
+    for (const seg of ['public', 'openknowledge', 'docs']) {
       const sub = document.createElement('span');
       sub.setAttribute('data-item-flattened-subitem', seg);
       sub.textContent = seg;

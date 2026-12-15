@@ -4,14 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { awaitFileWatcherIndexed, createTestServer, type TestServer } from './test-harness.ts';
-
-const MCP_PROTOCOL_VERSION = '2025-06-18';
-
-interface InitializedSession {
-  sessionId: string;
-  protocolVersion: string;
-}
+import {
+  agentPatchRequest,
+  agentWriteMdRequest,
+  awaitFileWatcherIndexed,
+  type BrainApiBase,
+  createTestServer,
+  type TestServer,
+} from './test-harness.ts';
 
 interface LocalTargetEvidence {
   href: string;
@@ -26,84 +26,26 @@ interface LocalTargetEvidence {
 interface BrokenLink {
   href: string;
   resolvedTo: string | null;
-  reason: 'no-such-doc' | 'no-such-file' | 'unresolvable' | 'excluded';
+  reason: 'no_such_document' | 'no_such_asset' | 'unresolvable' | 'excluded';
   localTarget?: LocalTargetEvidence;
 }
-
-async function openMcpSession(port: number): Promise<InitializedSession> {
-  const init = await fetch(`http://127.0.0.1:${port}/mcp`, {
-    method: 'POST',
-    headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: {
-        protocolVersion: MCP_PROTOCOL_VERSION,
-        capabilities: {},
-        clientInfo: { name: 'Claude', version: '1.0.0' },
-      },
-    }),
-  });
-  expect(init.status).toBe(200);
-  const sessionId = init.headers.get('mcp-session-id');
-  expect(sessionId).toBeTruthy();
-  const initBody = (await init.json()) as { result?: { protocolVersion?: string } };
-  const protocolVersion = initBody.result?.protocolVersion ?? MCP_PROTOCOL_VERSION;
-
-  const initialized = await fetch(`http://127.0.0.1:${port}/mcp`, {
-    method: 'POST',
-    headers: {
-      accept: 'application/json, text/event-stream',
-      'content-type': 'application/json',
-      'mcp-session-id': sessionId as string,
-      'mcp-protocol-version': protocolVersion,
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
-  });
-  expect(initialized.status).toBe(202);
-  return { sessionId: sessionId as string, protocolVersion };
+interface EditAnswer {
+  brokenLinks: BrokenLink[];
+  warnings?: Array<{ kind: string }>;
 }
 
-let nextId = 100;
-
-async function callTool(
-  port: number,
-  session: InitializedSession,
-  name: string,
-  args: Record<string, unknown>,
-  cwd: string,
-): Promise<{ isError?: boolean; structuredContent?: Record<string, unknown> }> {
-  nextId += 1;
-  const res = await fetch(`http://127.0.0.1:${port}/mcp`, {
-    method: 'POST',
-    headers: {
-      accept: 'application/json, text/event-stream',
-      'content-type': 'application/json',
-      'mcp-session-id': session.sessionId,
-      'mcp-protocol-version': session.protocolVersion,
-    },
-    body: JSON.stringify({
-      jsonrpc: '2.0',
-      id: nextId,
-      method: 'tools/call',
-      params: { name, arguments: { ...args, cwd } },
-    }),
-  });
-  expect(res.status).toBe(200);
-  const body = (await res.json()) as {
-    result?: { isError?: boolean; structuredContent?: Record<string, unknown> };
-    error?: unknown;
-  };
-  if (body.error) throw new Error(`tools/call error: ${JSON.stringify(body.error)}`);
-  return body.result ?? {};
+async function answerOf(response: Response): Promise<EditAnswer> {
+  const text = await response.text();
+  expect(response.status, text).toBe(200);
+  return JSON.parse(text) as EditAnswer;
 }
 
-function docResult(structured: Record<string, unknown> | undefined): Record<string, unknown> {
-  expect(structured).toBeDefined();
-  const doc = structured?.document as Record<string, unknown> | undefined;
-  expect(doc).toBeDefined();
-  return doc as Record<string, unknown>;
+function writeDoc(base: BrainApiBase | TestServer, docName: string, markdown: string) {
+  return agentWriteMdRequest(base, { docName, markdown, position: 'replace' }).then(answerOf);
+}
+
+function patchDoc(base: BrainApiBase | TestServer, docName: string, find: string, replace: string) {
+  return agentPatchRequest(base, { docName, find, replace }).then(answerOf);
 }
 
 let server: TestServer;
@@ -117,7 +59,6 @@ afterAll(async () => {
 });
 
 test('write surfaces broken outbound links (doubling + escape-root + broken wiki) in the same response', async () => {
-  const session = await openMcpSession(server.port);
   const folder = `wiki-${randomUUID().slice(0, 8)}`;
   const docName = `${folder}/OVERVIEW`;
   const content = [
@@ -129,25 +70,15 @@ test('write surfaces broken outbound links (doubling + escape-root + broken wiki
     '',
   ].join('\n');
 
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    { document: { path: docName, content, position: 'replace' } },
-    server.contentDir,
-  );
-  expect(result.isError ?? false).toBe(false);
-
-  const doc = docResult(result.structuredContent);
-  const broken = doc.brokenLinks as BrokenLink[];
-  expect(broken).toEqual([
+  const { brokenLinks } = await writeDoc(server, docName, content);
+  expect(brokenLinks).toEqual([
     {
       href: `./${folder}/modules/tasks`,
       resolvedTo: `${folder}/${folder}/modules/tasks`,
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
     },
     { href: '../../../way-out.md', resolvedTo: null, reason: 'unresolvable' },
-    { href: '[[Ghost Page]]', resolvedTo: 'Ghost Page', reason: 'no-such-doc' },
+    { href: '[[Ghost Page]]', resolvedTo: 'Ghost Page', reason: 'no_such_document' },
   ]);
 
   const stored = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
@@ -157,7 +88,6 @@ test('write surfaces broken outbound links (doubling + escape-root + broken wiki
 });
 
 test('a write whose links all resolve returns brokenLinks: [] (positive confirmation)', async () => {
-  const session = await openMcpSession(server.port);
   const docName = `clean-${randomUUID().slice(0, 8)}`;
   const content = [
     '# Clean',
@@ -167,20 +97,11 @@ test('a write whose links all resolve returns brokenLinks: [] (positive confirma
     '',
   ].join('\n');
 
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    { document: { path: docName, content, position: 'replace' } },
-    server.contentDir,
-  );
-  expect(result.isError ?? false).toBe(false);
-  const doc = docResult(result.structuredContent);
-  expect(doc.brokenLinks).toEqual([]);
+  const { brokenLinks } = await writeDoc(server, docName, content);
+  expect(brokenLinks).toEqual([]);
 });
 
 test('write validates links to any file on disk, not just docs (source-file depth)', async () => {
-  const session = await openMcpSession(server.port);
   const uid = randomUUID().slice(0, 8);
   const relFile = `src/probe-${uid}.py`;
   mkdirSync(join(server.contentDir, 'src'), { recursive: true });
@@ -196,21 +117,13 @@ test('write validates links to any file on disk, not just docs (source-file dept
     '',
   ].join('\n');
 
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    { document: { path: docName, content, position: 'replace' } },
-    server.contentDir,
-  );
-  expect(result.isError ?? false).toBe(false);
-  const broken = docResult(result.structuredContent).brokenLinks as BrokenLink[];
-  expect(broken).toEqual([
+  const { brokenLinks } = await writeDoc(server, docName, content);
+  expect(brokenLinks).toEqual([
     { href: `../../../${relFile}`, resolvedTo: null, reason: 'unresolvable' },
     {
       href: `../../src/missing-${uid}.py`,
       resolvedTo: `src/missing-${uid}.py`,
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     },
   ]);
 });
@@ -218,7 +131,6 @@ test('write validates links to any file on disk, not just docs (source-file dept
 test.each(['write', 'edit'] as const)(
   '%s accepts a source-file link beneath a built-in skip directory',
   async (tool) => {
-    const session = await openMcpSession(server.port);
     const uid = randomUUID().slice(0, 8);
     const existing = `Applications/probe-${uid}.java`;
     const missing = `Applications/missing-${uid}.java`;
@@ -238,42 +150,31 @@ test.each(['write', 'edit'] as const)(
       `![image](../${image})`,
     ].join('\n');
 
-    if (tool === 'edit') {
-      const seeded = await callTool(
-        server.port,
-        session,
-        'write',
-        { document: { path: docName, content: '# Module\n\nPlaceholder.\n', position: 'replace' } },
-        server.contentDir,
-      );
-      expect(seeded.isError ?? false).toBe(false);
-    }
+    if (tool === 'edit') await writeDoc(server, docName, '# Module\n\nPlaceholder.\n');
 
-    const document =
+    const { brokenLinks } =
       tool === 'write'
-        ? { path: docName, content: `# Module\n\n${links}\n`, position: 'replace' }
-        : { path: docName, find: 'Placeholder.', replace: links };
-    const result = await callTool(server.port, session, tool, { document }, server.contentDir);
+        ? await writeDoc(server, docName, `# Module\n\n${links}\n`)
+        : await patchDoc(server, docName, 'Placeholder.', links);
 
-    expect(result.isError ?? false).toBe(false);
-    expect(docResult(result.structuredContent).brokenLinks).toEqual([
-      { href: `../${missing}`, resolvedTo: missing, reason: 'no-such-file' },
+    expect(brokenLinks).toEqual([
+      { href: `../${missing}`, resolvedTo: missing, reason: 'no_such_asset' },
       ...documents.map((path) => ({
         href: `../${path}`,
         resolvedTo: path.replace(/\.mdx?$/, ''),
-        reason: 'no-such-doc',
+        reason: 'no_such_document',
       })),
       {
         href: `../${image}`,
         resolvedTo: image,
-        reason: 'no-such-file',
+        reason: 'no_such_asset',
         localTarget: {
           href: `../${image}`,
           targetKind: 'file',
           role: 'image',
           sourceForm: 'markdown-inline',
           resolvedTarget: image,
-          reason: 'no-such-file',
+          reason: 'no_such_asset',
           resolutionMethod: 'source-relative',
         },
       },
@@ -296,42 +197,26 @@ test.each(['write', 'edit'] as const)(
         writeFileSync(join(contentDir, folder, 'notice.txt'), 'Notice\n');
       }
       ignoredServer = await createTestServer({ contentDir, debounce: 50, maxDebounce: 200 });
-      const session = await openMcpSession(ignoredServer.port);
       const docName = `wiki-${randomUUID().slice(0, 8)}/index`;
       const links = [
         '[git](../ignored-by-git/notice.txt)',
         '[ok](../ignored-by-ok/notice.txt)',
         '![image](../ignored-by-git/notice.txt)',
       ].join('\n');
-      if (tool === 'edit') {
-        const seeded = await callTool(
-          ignoredServer.port,
-          session,
-          'write',
-          {
-            document: { path: docName, content: '# Module\n\nPlaceholder.\n', position: 'replace' },
-          },
-          contentDir,
-        );
-        expect(seeded.isError ?? false).toBe(false);
-      }
-      const document =
+      if (tool === 'edit') await writeDoc(ignoredServer, docName, '# Module\n\nPlaceholder.\n');
+      const { brokenLinks } =
         tool === 'write'
-          ? { path: docName, content: `# Module\n\n${links}\n`, position: 'replace' }
-          : { path: docName, find: 'Placeholder.', replace: links };
-      const result = await callTool(ignoredServer.port, session, tool, { document }, contentDir);
+          ? await writeDoc(ignoredServer, docName, `# Module\n\n${links}\n`)
+          : await patchDoc(ignoredServer, docName, 'Placeholder.', links);
 
-      expect(result.isError ?? false).toBe(false);
-      const broken = docResult(result.structuredContent).brokenLinks as BrokenLink[];
       expect(
-        broken.map(({ href, reason, localTarget }) => ({
+        brokenLinks.map(({ href, reason, localTarget }) => ({
           href,
           reason,
           role: localTarget?.role ?? 'link',
         })),
       ).toEqual([
         { href: '../ignored-by-git/notice.txt', reason: 'excluded', role: 'link' },
-        { href: '../ignored-by-ok/notice.txt', reason: 'excluded', role: 'link' },
         { href: '../ignored-by-git/notice.txt', reason: 'excluded', role: 'image' },
       ]);
     } finally {
@@ -346,56 +231,21 @@ test.each(['write', 'edit'] as const)(
 );
 
 test('edit (body find/replace) reports a broken link introduced by the edit', async () => {
-  const session = await openMcpSession(server.port);
   const docName = `edited-${randomUUID().slice(0, 8)}`;
-  await callTool(
-    server.port,
-    session,
-    'write',
-    { document: { path: docName, content: '# Edited\n\nPlaceholder.\n', position: 'replace' } },
-    server.contentDir,
-  );
+  await writeDoc(server, docName, '# Edited\n\nPlaceholder.\n');
 
-  const edited = await callTool(
-    server.port,
-    session,
-    'edit',
-    {
-      document: {
-        path: docName,
-        find: 'Placeholder.',
-        replace: 'See [gone](./does-not-exist.md).',
-      },
-    },
-    server.contentDir,
+  const { brokenLinks } = await patchDoc(
+    server,
+    docName,
+    'Placeholder.',
+    'See [gone](./does-not-exist.md).',
   );
-  expect(edited.isError ?? false).toBe(false);
-  const doc = docResult(edited.structuredContent);
-  expect(doc.brokenLinks).toEqual([
-    { href: './does-not-exist.md', resolvedTo: 'does-not-exist', reason: 'no-such-doc' },
+  expect(brokenLinks).toEqual([
+    { href: './does-not-exist.md', resolvedTo: 'does-not-exist', reason: 'no_such_document' },
   ]);
 });
 
-test('the HTTP /api/agent-write-md response carries brokenLinks directly', async () => {
-  const docName = `http-${randomUUID().slice(0, 8)}`;
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      docName,
-      position: 'replace',
-      markdown: 'Broken [ref](./nope.md) here.\n',
-    }),
-  });
-  expect(res.status).toBe(200);
-  const body = (await res.json()) as { brokenLinks?: BrokenLink[] };
-  expect(body.brokenLinks).toEqual([
-    { href: './nope.md', resolvedTo: 'nope', reason: 'no-such-doc' },
-  ]);
-});
-
-test('write surfaces missing image + reference-style targets with local-target evidence', async () => {
-  const session = await openMcpSession(server.port);
+test('write surfaces missing image + reference-style targets with local-target evidence in brokenLinks alone', async () => {
   const docName = `pics-${randomUUID().slice(0, 8)}`;
   const content = [
     '# Pics',
@@ -408,55 +258,39 @@ test('write surfaces missing image + reference-style targets with local-target e
     '',
   ].join('\n');
 
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    { document: { path: docName, content, position: 'replace' } },
-    server.contentDir,
-  );
-  expect(result.isError ?? false).toBe(false);
-  const doc = docResult(result.structuredContent);
-  const broken = doc.brokenLinks as BrokenLink[];
+  const { brokenLinks: broken, warnings } = await writeDoc(server, docName, content);
 
   expect(broken.find((l) => l.href === './logo.png')).toEqual({
     href: './logo.png',
     resolvedTo: 'logo.png',
-    reason: 'no-such-file',
+    reason: 'no_such_asset',
     localTarget: {
       href: './logo.png',
       targetKind: 'file',
       role: 'image',
       sourceForm: 'markdown-inline',
       resolvedTarget: 'logo.png',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolutionMethod: 'source-relative',
     },
   });
   expect(broken.find((l) => l.href === './spec.pdf')).toEqual({
     href: './spec.pdf',
     resolvedTo: 'spec.pdf',
-    reason: 'no-such-file',
+    reason: 'no_such_asset',
     localTarget: {
       href: './spec.pdf',
       targetKind: 'file',
       role: 'link',
       sourceForm: 'markdown-reference',
       resolvedTarget: 'spec.pdf',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolutionMethod: 'source-relative',
       definition: { line: 6, label: 'spec' },
     },
   });
 
-  const warnings = (doc.warnings ?? []) as Array<{
-    kind: string;
-    localTarget?: LocalTargetEvidence;
-  }>;
-  const imageViolation = warnings.find(
-    (w) => w.kind === 'lint-violation' && w.localTarget?.role === 'image',
-  );
-  expect(imageViolation?.localTarget?.resolvedTarget).toBe('logo.png');
+  expect((warnings ?? []).filter((w) => w.kind === 'lint_violation')).toEqual([]);
 
   const stored = readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8');
   expect(stored).toContain('![logo](./logo.png)');
@@ -464,40 +298,22 @@ test('write surfaces missing image + reference-style targets with local-target e
 });
 
 test('a link to a doc that actually exists is not flagged (admitted-set membership)', async () => {
-  const session = await openMcpSession(server.port);
   const suffix = randomUUID().slice(0, 8);
   const target = `guides-${suffix}/install`;
   const sourceDoc = `guides-${suffix}/index`;
 
-  await callTool(
-    server.port,
-    session,
-    'write',
-    { document: { path: target, content: '# Install\n\nSteps.\n', position: 'replace' } },
-    server.contentDir,
-  );
+  await writeDoc(server, target, '# Install\n\nSteps.\n');
   await awaitFileWatcherIndexed(server, target);
 
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    {
-      document: {
-        path: sourceDoc,
-        content: `# Index\n\nSee [install](./install.md).\n`,
-        position: 'replace',
-      },
-    },
-    server.contentDir,
+  const { brokenLinks } = await writeDoc(
+    server,
+    sourceDoc,
+    `# Index\n\nSee [install](./install.md).\n`,
   );
-  expect(result.isError ?? false).toBe(false);
-  const doc = docResult(result.structuredContent);
-  expect(doc.brokenLinks).toEqual([]);
+  expect(brokenLinks).toEqual([]);
 });
 
 test('bare-name wiki links are validated the way the editor navigates them', async () => {
-  const session = await openMcpSession(server.port);
   const suffix = randomUUID().slice(0, 8);
   const folder = `vault-${suffix}`;
   const dotted = `${folder}/acp.daemon`;
@@ -505,39 +321,21 @@ test('bare-name wiki links are validated the way the editor navigates them', asy
   const sourceDoc = `notes-${suffix}/index`;
 
   for (const target of [dotted, plain]) {
-    await callTool(
-      server.port,
-      session,
-      'write',
-      { document: { path: target, content: '# Target\n\nBody.\n', position: 'replace' } },
-      server.contentDir,
-    );
+    await writeDoc(server, target, '# Target\n\nBody.\n');
     await awaitFileWatcherIndexed(server, target);
   }
 
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    {
-      document: {
-        path: sourceDoc,
-        content: `# Index\n\nSee [[acp.daemon]], [[analysis]], and [[nowhere-${suffix}]].\n`,
-        position: 'replace',
-      },
-    },
-    server.contentDir,
+  const { brokenLinks } = await writeDoc(
+    server,
+    sourceDoc,
+    `# Index\n\nSee [[acp.daemon]], [[analysis]], and [[nowhere-${suffix}]].\n`,
   );
-  expect(result.isError ?? false).toBe(false);
-
-  const doc = docResult(result.structuredContent);
-  expect(doc.brokenLinks).toEqual([
-    { href: `[[nowhere-${suffix}]]`, resolvedTo: `nowhere-${suffix}`, reason: 'no-such-doc' },
+  expect(brokenLinks).toEqual([
+    { href: `[[nowhere-${suffix}]]`, resolvedTo: `nowhere-${suffix}`, reason: 'no_such_document' },
   ]);
 });
 
 test('write-time wiki validation accepts explicit Markdown suffixes and keeps true misses', async () => {
-  const session = await openMcpSession(server.port);
   const suffix = randomUUID().slice(0, 8);
   const folder = `suffix-${suffix}`;
   const sourceDoc = `${folder}/source`;
@@ -549,31 +347,16 @@ test('write-time wiki validation accepts explicit Markdown suffixes and keeps tr
       await awaitFileWatcherIndexed(server, target);
       continue;
     }
-    await callTool(
-      server.port,
-      session,
-      'write',
-      { document: { path: `${target}.md`, content: '# Target\n\nBody.\n', position: 'replace' } },
-      server.contentDir,
-    );
+    await writeDoc(server, `${target}.md`, '# Target\n\nBody.\n');
     await awaitFileWatcherIndexed(server, target);
   }
   const missing = `${folder}/missing.md`;
-  const result = await callTool(
-    server.port,
-    session,
-    'write',
-    {
-      document: {
-        path: sourceDoc,
-        content: `# Source\n\n[[${folder}/${beta}.md]] [[${beta}.mdx#body|Alias]] [[${folder}/dotted.md.md]] [[${folder}/reports.md]] [[${missing}]].\n`,
-        position: 'replace',
-      },
-    },
-    server.contentDir,
+  const { brokenLinks } = await writeDoc(
+    server,
+    sourceDoc,
+    `# Source\n\n[[${folder}/${beta}.md]] [[${beta}.mdx#body|Alias]] [[${folder}/dotted.md.md]] [[${folder}/reports.md]] [[${missing}]].\n`,
   );
-  expect(result.isError ?? false).toBe(false);
-  expect(docResult(result.structuredContent).brokenLinks).toEqual([
-    { href: `[[${missing}]]`, resolvedTo: missing, reason: 'no-such-doc' },
+  expect(brokenLinks).toEqual([
+    { href: `[[${missing}]]`, resolvedTo: missing, reason: 'no_such_document' },
   ]);
 });

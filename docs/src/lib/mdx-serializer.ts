@@ -61,11 +61,14 @@ const FOLDER_INDEX = /(^|\/)index$/;
 
 const NON_PROSE_TYPES = new Set(['mdxjsEsm', 'mdxFlowExpression', 'mdxTextExpression']);
 
+const CUSTOM_HEADING_ID = /\s*\[#[^\]]+]\s*$/;
+
 export function serializeMdx(source: string, options: SerializeMdxOptions): SerializedMdx {
   const { frontmatter, body } = splitFrontmatter(source);
   const base = new URL(options.pageUrl);
 
   const tree = processor.parse(body);
+  stripCustomHeadingIds(tree);
   absolutiseUrls(tree, base);
   try {
     tree.children = transformChildren(tree, options.registry, base);
@@ -190,6 +193,13 @@ function splitFrontmatter(source: string): { frontmatter: Record<string, unknown
     );
   }
   return { frontmatter: parsed as Record<string, unknown>, body: source.slice(match[0].length) };
+}
+
+function stripCustomHeadingIds(tree: Root): void {
+  visit(tree, 'heading', (heading) => {
+    const last = heading.children.at(-1);
+    if (last?.type === 'text') last.value = last.value.replace(CUSTOM_HEADING_ID, '');
+  });
 }
 
 function absolutiseUrls(tree: Root, base: URL): void {

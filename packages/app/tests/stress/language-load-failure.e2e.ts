@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, servedModuleRoute, servedModuleUrl, test } from './_helpers';
+import { expect, servedModuleRoute, test } from './_helpers';
 
 const REQUESTED = 'es';
 
@@ -39,24 +39,5 @@ test.describe('a locale catalog that cannot be fetched', () => {
 
     await expect(page.locator('html')).toHaveAttribute('lang', REQUESTED);
     await expect(reloadAction(page)).toBeHidden();
-  });
-
-  test('retrying in place would not have worked, which is why it reloads', async ({ page }) => {
-    const withheld = await withholdCatalog(page);
-    await page.goto('/');
-    await expect(reloadAction(page)).toBeVisible();
-    await withheld.release();
-
-    const outcome = await page.evaluate(async (url) => {
-      const refetched = await fetch(url);
-      try {
-        await import(url);
-        return { refetched: refetched.status, reimported: 'resolved' };
-      } catch {
-        return { refetched: refetched.status, reimported: 'rejected' };
-      }
-    }, servedModuleUrl(CATALOG_SOURCE));
-
-    expect(outcome).toEqual({ refetched: 200, reimported: 'rejected' });
   });
 });

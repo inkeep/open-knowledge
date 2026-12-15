@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { okProjectLogsDir } from '@inkeep/open-knowledge-core/server';
+import { okBrainLogsDir, okEarlierProjectLogsDir } from '@inkeep/openknowledge-core/server';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { collectBundle, SECRET_SCRUB_EXTENSIONS } from './bundle.ts';
 import { CONTENT_SUBDIRS_MASKED } from './bundle-redact.ts';
@@ -20,6 +21,7 @@ describe('staged-content coverage', () => {
     process: 'masked',
     'diagnostic-reports': 'masked',
     state: 'masked-separately',
+    earlier: 'masked-separately',
     legacy: 'masked-separately',
     extra: 'raw-bytes-by-design',
   } as const;
@@ -75,16 +77,19 @@ describe('staged-content coverage', () => {
     tmpDirs.push(home);
     vi.stubEnv('HOME', home);
     vi.stubEnv('USERPROFILE', home);
-    const currentDir = okProjectLogsDir(contentDir);
+    const currentDir = okBrainLogsDir(contentDir);
     mkdirSync(currentDir, { recursive: true });
+    const earlierDir = okEarlierProjectLogsDir(contentDir);
+    mkdirSync(earlierDir, { recursive: true });
     const diagnosticFamilies = [
-      ['server-current.jsonl', join(contentDir, '.ok', 'local', 'logs')],
-      ['spans-current.jsonl', join(contentDir, '.ok', 'local', 'telemetry')],
-      ['last-spawn-error.log', join(contentDir, '.ok', 'local')],
+      ['server-current.jsonl', join(contentDir, '.openknowledge', 'local', 'logs')],
+      ['spans-current.jsonl', join(contentDir, '.openknowledge', 'local', 'telemetry')],
+      ['last-spawn-error.log', join(contentDir, '.openknowledge', 'local')],
     ] as const;
     for (const [filename, legacyDir] of diagnosticFamilies) {
       mkdirSync(legacyDir, { recursive: true });
       writeFileSync(join(currentDir, filename), '{"source":"current"}\n');
+      writeFileSync(join(earlierDir, filename), '{"source":"earlier"}\n');
       writeFileSync(join(legacyDir, filename), '{"source":"legacy"}\n');
     }
 
@@ -106,6 +111,7 @@ describe('staged-content coverage', () => {
     writeFileSync(extraPath, Buffer.from([0x4d, 0x44, 0x4d, 0x50, 0x00, 0x01]));
 
     const collected = await collectBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       contentDir,
       processDir,
       extraFiles: [{ sourcePath: extraPath }],
@@ -118,9 +124,9 @@ describe('staged-content coverage', () => {
         windowDays: 7,
       },
       deps: {
-        fetchAgentPresence: async () => null,
-        fetchAgentEffects: async () => null,
-        fetchWatcherRecent: async () => null,
+        fetchAgentPresence: async () => ({ kind: 'unreachable' }),
+        fetchAgentEffects: async () => ({ kind: 'unreachable' }),
+        fetchWatcherRecent: async () => ({ kind: 'unreachable' }),
         readShadowHead: () => null,
         readCheckpointRefs: () => null,
         now: () => new Date('2026-05-28T14:22:01.000Z'),
@@ -138,6 +144,7 @@ describe('staged-content coverage', () => {
       expect(produced).toContain('diagnostic-reports');
       expect(produced).toContain('process');
       expect(produced).toContain('extra');
+      expect(produced).toContain('earlier');
       expect(produced).toContain('legacy');
       for (const dir of produced) {
         expect(Object.keys(TOP_LEVEL), `staged directory "${dir}" is undeclared`).toContain(dir);

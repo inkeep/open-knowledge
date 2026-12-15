@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import { okVitestBase } from '../../vitest.base';
+import { okVitestBase } from '../../vitest.base.ts';
 
 export default defineConfig({
   ...okVitestBase,

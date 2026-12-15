@@ -1,24 +1,15 @@
-import { realpathSync } from 'node:fs';
-import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
-import type { ApiHelpers, DesktopHeaderHost, WorkerServer } from './_helpers';
+import type { ApiHelpers } from './_helpers';
 import {
   dockUnitRect,
   expect,
   headerPaneButton,
-  openDesktopHeader,
-  presetTerminalPlacement,
   stubAgentCatalog,
-  terminalPaneCard,
   test,
+  threadRosterDelivered,
   waitForActiveProviderSynced,
 } from './_helpers';
-import {
-  installHandoffMocks,
-  readCapturedHandoff,
-  readDockStateRequests,
-  releaseHeldDockState,
-} from './fixtures/handoff-mocks';
+import { withHiddenChatAgent } from './hidden-chat-transport.test-helper';
 
 type Pane = 'agents' | 'terminal';
 type PaneState = 'shown' | 'hidden';
@@ -110,7 +101,7 @@ async function openWeb(page: Page, api: ApiHelpers, slug: string): Promise<strin
   const name = await seedDoc(api, slug);
   await stubAgentCatalog(page);
   await page.setViewportSize({ width: 1600, height: 900 });
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(headerPaneButton(page, 'agents')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
   await expect(headerPaneButton(page, 'terminal')).toHaveCount(0);
@@ -119,29 +110,12 @@ async function openWeb(page: Page, api: ApiHelpers, slug: string): Promise<strin
   return name;
 }
 
-async function openDesktop(
-  page: Page,
-  api: ApiHelpers,
-  workerServer: WorkerServer,
-  slug: string,
-  {
-    viewport = { width: 1600, height: 900 },
-    host = {},
-  }: { viewport?: { width: number; height: number }; host?: DesktopHeaderHost } = {},
-): Promise<string> {
-  const name = await seedDoc(api, slug);
-  await stubAgentCatalog(page);
-  await page.setViewportSize(viewport);
-  await openDesktopHeader(page, workerServer, name, host);
-  await expect(headerPaneButton(page, 'terminal')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
-  await expectPane(page, 'agents', 'hidden');
-  await expectPane(page, 'terminal', 'hidden');
-  await focusDocument(page);
-  return name;
-}
-
 async function runPalette(page: Page, query: string, commandId: string): Promise<void> {
   await focusDocument(page);
+  await runPaletteFromFocus(page, query, commandId);
+}
+
+async function runPaletteFromFocus(page: Page, query: string, commandId: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+k');
   const input = page.locator('[data-slot="command-input"]');
   await expect(input).toBeFocused();
@@ -152,18 +126,22 @@ async function runPalette(page: Page, query: string, commandId: string): Promise
   await expect(page.locator('[data-slot="command-list"]')).toBeHidden();
 }
 
-async function openThread(page: Page, title: string): Promise<void> {
+async function openThread(page: Page, title: string, threadId?: string): Promise<void> {
   await page.waitForFunction(() => Boolean(window.__acpThreadHarness), null, {
     timeout: BOOT_TIMEOUT_MS,
   });
-  await page.evaluate((threadTitle) => {
-    const harness = window.__acpThreadHarness;
-    if (harness === undefined) throw new Error('ACP thread harness is not installed');
-    harness.openThread({
-      agent: { id: 'header-pane-agent', name: 'Header Pane Agent', source: 'registry' },
-      title: threadTitle,
-    });
-  }, title);
+  await page.evaluate(
+    ({ threadTitle, id }) => {
+      const harness = window.__acpThreadHarness;
+      if (harness === undefined) throw new Error('ACP thread harness is not installed');
+      harness.openThread({
+        agent: { id: 'header-pane-agent', name: 'Header Pane Agent', source: 'registry' },
+        title: threadTitle,
+        ...(id === undefined ? {} : { threadId: id }),
+      });
+    },
+    { threadTitle: title, id: threadId },
+  );
 }
 
 function viewportOf(page: Page): { width: number; height: number } {
@@ -183,12 +161,6 @@ interface ToggleLook {
   readonly boxShadow: string;
 }
 
-interface ChromiumButton {
-  readonly role: unknown;
-  readonly internalRole: unknown;
-  readonly pressed: unknown;
-}
-
 interface DividerPaint {
   readonly width: number;
   readonly height: number;
@@ -196,21 +168,6 @@ interface DividerPaint {
   readonly backdrop: Rgb;
   readonly fill: readonly [number, number, number, number];
 }
-
-const SHORTCUT_PLATFORMS = [
-  {
-    platform: 'darwin',
-    navigatorPlatform: 'MacIntel',
-    agents: { glyph: '⌘ L', spoken: 'Command L' },
-    terminal: { glyph: '⌘ J', spoken: 'Command J' },
-  },
-  {
-    platform: 'linux',
-    navigatorPlatform: 'Linux x86_64',
-    agents: { glyph: 'Ctrl L', spoken: 'Control L' },
-    terminal: { glyph: 'Ctrl J', spoken: 'Control J' },
-  },
-] as const;
 
 function contrastRatio(first: Rgb, second: Rgb): number {
   const luminance = (color: Rgb) => {
@@ -312,73 +269,20 @@ async function readDividerPaint(page: Page): Promise<DividerPaint> {
   return { width: box.width, height: box.height, line, backdrop, fill };
 }
 
-async function readChromiumHeaderButton(page: Page, name: string): Promise<ChromiumButton> {
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    const { result } = await cdp.send('Runtime.evaluate', {
-      expression: "document.querySelector('header[data-app-header]')",
-    });
-    if (result.objectId === undefined) throw new Error('the app header is missing');
-    const { nodes } = await cdp.send('Accessibility.queryAXTree', {
-      objectId: result.objectId,
-      accessibleName: name,
-      role: 'button',
-    });
-    expect(nodes, `one "${name}" button in Chromium's header tree`).toHaveLength(1);
-    const node = nodes[0];
-    return {
-      role: node?.role?.value,
-      internalRole: node?.chromeRole?.value,
-      pressed: node?.properties?.find((property) => property.name === 'pressed')?.value.value,
-    };
-  } finally {
-    await cdp.detach();
-  }
-}
-
-function resourcesButton(page: Page): Locator {
-  return page
-    .locator('header[data-app-header]')
-    .getByRole('button', { name: 'Resources', exact: true });
-}
-
-async function tabFromResourcesTo(page: Page, pane: Pane | 'editor'): Promise<void> {
-  const tooltipBubbles = page.locator('[data-slot="tooltip-content"]');
-  await page.evaluate(() => {
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  });
-  await expect(tooltipBubbles).toHaveCount(0);
-  await resourcesButton(page).focus();
-  await expect(resourcesButton(page)).toBeFocused();
-  await expect(tooltipBubbles).toHaveCount(1);
-  const stepsAfterResources = { editor: 1, agents: 2, terminal: 3 } as const;
-  for (let step = 0; step < stepsAfterResources[pane]; step += 1) {
-    await page.keyboard.press('Tab');
-  }
-  await expect(headerPaneButton(page, pane)).toBeFocused();
-}
-
-async function expectFocusTooltip(
-  page: Page,
-  pane: Pane,
-  name: string,
-  shortcut: { readonly glyph: string; readonly spoken: string },
-): Promise<void> {
-  const button = headerPaneButton(page, pane);
-  await expect(button).toHaveAttribute('aria-describedby', /.+/);
-  const tooltipId = await button.getAttribute('aria-describedby');
-  const tooltip = page.getByRole('tooltip').and(page.locator(`[id="${tooltipId}"]`));
-  await expect(tooltip).toHaveText(`${name} ${shortcut.glyph}`);
-  const bubble = page.locator('[data-slot="tooltip-content"]').filter({ has: tooltip });
-  await expect(bubble).toBeVisible();
-  await expect(bubble.locator(':scope > kbd')).toHaveText(shortcut.glyph);
-  await expect(bubble.locator(':scope > kbd')).toHaveAttribute('aria-label', shortcut.spoken);
-  await expect(button).toHaveAccessibleDescription(`${name} ${shortcut.spoken}`);
-}
-
 async function movePointerOffHeader(page: Page): Promise<void> {
   const { width, height } = viewportOf(page);
   await page.mouse.move(width / 2, height - 40);
+}
+
+async function expectHoverBackground(page: Page, button: Locator, name: string): Promise<void> {
+  await movePointerOffHeader(page);
+  const off = await readToggleLook(button);
+  await button.hover();
+  const hovered = await readToggleLook(button);
+  expect(
+    contrastRatio(hovered.background, off.background),
+    `${name} hover against the header`,
+  ).toBeGreaterThanOrEqual(1.03);
 }
 
 test.setTimeout(180_000);
@@ -396,22 +300,15 @@ test.describe('the Agents button follows every chat show/hide path on the web', 
     await expectPane(page, 'agents', 'hidden');
   });
 
-  test('a wide palette Editor reveal remains selected when narrowing', async ({ page, api }) => {
+  test('a wide palette command that acts in Editor leaves it selected when narrowing', async ({
+    page,
+    api,
+  }) => {
     await openWeb(page, api, 'narrow-palette-editor');
     await clickPaneButton(page, 'agents', 'shown');
-    await runPalette(page, 'editor', 'toggle-editor');
-    await expect(page.locator('[data-pane="editor"]')).toBeHidden();
-    await expectPane(page, 'agents', 'shown');
+    await waitForFocusInPane(page, 'agents');
     await headerPaneButton(page, 'agents').focus();
-    await expect(headerPaneButton(page, 'agents')).toBeFocused();
-    await page.keyboard.press('ControlOrMeta+k');
-    const input = page.locator('[data-slot="command-input"]');
-    await expect(input).toBeFocused();
-    await input.fill('editor');
-    const showEditor = page.getByTestId('command-palette-toggle-editor');
-    await expect(showEditor).toContainText('Show Editor');
-    await showEditor.click();
-    await expect(page.locator('[data-pane="editor"]')).toBeVisible();
+    await runPaletteFromFocus(page, 'expand', 'expand-all-tree');
     await page.setViewportSize({ width: 767, height: 800 });
     await expect(page.locator('[data-pane="editor"]')).toBeVisible();
     await expectPane(page, 'agents', 'hidden');
@@ -455,12 +352,8 @@ test.describe('the Agents button follows every chat show/hide path on the web', 
 
   test('Shift+Cmd/Ctrl+J reveals chat and leaves an open chat open', async ({ page, api }) => {
     await openWeb(page, api, 'new-session');
-    const agentSettings = page.getByTestId('settings-dialog');
     await page.keyboard.press('ControlOrMeta+Shift+j');
     await expectPaneKeepingFocus(page, 'agents', 'shown');
-    await expect(agentSettings).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(agentSettings).toBeHidden();
     await focusDocument(page);
     await page.keyboard.press('ControlOrMeta+Shift+j');
     await expectPaneKeepingFocus(page, 'agents', 'shown');
@@ -469,17 +362,52 @@ test.describe('the Agents button follows every chat show/hide path on the web', 
   test('a new live thread reveals chat, and closing the last tab hides it', async ({
     page,
     api,
+    workerServer,
   }) => {
+    const roster = threadRosterDelivered(page);
     await openWeb(page, api, 'auto-reveal');
-    await openThread(page, 'First header thread');
-    await expectPane(page, 'agents', 'shown');
-    await openThread(page, 'Second header thread');
-    await expectPane(page, 'agents', 'shown');
-    await expect(page.locator(AGENTS_MOUNT).getByRole('tab')).toHaveCount(2);
-    await page.getByRole('button', { name: 'Close Second header thread' }).click();
-    await expectPane(page, 'agents', 'shown');
-    await page.getByRole('button', { name: 'Close First header thread' }).click();
-    await expectPane(page, 'agents', 'hidden');
+    await roster;
+    await withHiddenChatAgent(workerServer, async (chatAgent) => {
+      await chatAgent.renameThread(chatAgent.threadId, 'First header thread');
+      await openThread(page, 'First header thread', chatAgent.threadId);
+      try {
+        await expectPane(page, 'agents', 'shown');
+      } catch (error) {
+        const pane = await page
+          .evaluate(() => {
+            const unit = document.querySelector('[data-dock-unit="agents"]');
+            const rect = unit?.getBoundingClientRect();
+            return {
+              present: unit !== null,
+              off: unit?.hasAttribute('data-dock-unit-off') ?? null,
+              hidden: unit instanceof HTMLElement ? unit.hidden : null,
+              rect:
+                rect === undefined
+                  ? null
+                  : { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+              pressed:
+                document
+                  .querySelector('[data-testid="header-pane-button-agents"]')
+                  ?.getAttribute('aria-pressed') ?? null,
+            };
+          })
+          .catch((readError: unknown) => ({ readError: String(readError) }));
+        test.info().annotations.push({
+          type: 'agents-pane-at-reveal-failure',
+          description: JSON.stringify(pane),
+        });
+        throw error;
+      }
+      const secondThreadId = await chatAgent.createThread();
+      await chatAgent.renameThread(secondThreadId, 'Second header thread');
+      await openThread(page, 'Second header thread', secondThreadId);
+      await expectPane(page, 'agents', 'shown');
+      await expect(page.locator(AGENTS_MOUNT).getByRole('tab')).toHaveCount(2);
+      await page.getByRole('button', { name: 'Close Second header thread' }).click();
+      await expectPane(page, 'agents', 'shown');
+      await page.getByRole('button', { name: 'Close First header thread' }).click();
+      await expectPane(page, 'agents', 'hidden');
+    });
   });
 
   test('closing the last narrow chat thread does not reopen it with the wide layout', async ({
@@ -498,36 +426,6 @@ test.describe('the Agents button follows every chat show/hide path on the web', 
     await expectPane(page, 'agents', 'hidden');
   });
 
-  test('sending a comment to the open chat reveals chat', async ({ page, api }) => {
-    const name = await openWeb(page, api, 'comment-send');
-    const created = await page.request.post('/api/comments', {
-      data: { docName: name, quote: 'brown fox', body: 'Is the fox really brown?' },
-    });
-    expect(created.ok()).toBe(true);
-    await openThread(page, 'Comment destination thread');
-    await expectPane(page, 'agents', 'shown');
-    await clickPaneButton(page, 'agents', 'hidden');
-
-    await page.getByRole('tab', { name: 'Comments' }).click();
-    const comments = page.locator('#panel-comments');
-    await expect(comments.getByTestId('thread-comment-body')).toHaveText(
-      'Is the fox really brown?',
-      { timeout: BOOT_TIMEOUT_MS },
-    );
-    const queued = page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === '/api/comment' &&
-        (response.request().postData() ?? '').includes('"queue"'),
-    );
-    await comments.getByRole('checkbox', { name: 'Send this comment' }).click();
-    expect((await queued).ok()).toBe(true);
-    await expect(comments.getByRole('checkbox', { name: "Don't send this comment" })).toBeVisible({
-      timeout: BOOT_TIMEOUT_MS,
-    });
-    await comments.getByRole('button', { name: 'Send to chat' }).click();
-    await expectPane(page, 'agents', 'shown');
-  });
-
   test('a web reload keeps the button matching chat', async ({ page, api }) => {
     await openWeb(page, api, 'reload');
     await clickPaneButton(page, 'agents', 'shown');
@@ -541,457 +439,7 @@ test.describe('the Agents button follows every chat show/hide path on the web', 
   });
 });
 
-test.describe('the Terminal button follows every terminal show/hide path on the mocked desktop', () => {
-  test('narrowing keeps Terminal hidden after a wide keyboard Hide', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'narrow-keyboard-terminal-hide');
-    await page.keyboard.press('Control+Backquote');
-    await expectPaneKeepingFocus(page, 'terminal', 'shown');
-    await waitForFocusInPane(page, 'terminal');
-    await page.keyboard.press('Control+Backquote');
-    await expectPaneKeepingFocus(page, 'terminal', 'hidden');
-    await page.setViewportSize({ width: 767, height: 800 });
-    await expect(page.locator('[data-pane="editor"]')).toBeVisible();
-    await expectPane(page, 'terminal', 'hidden');
-  });
-
-  test('narrowing an Editor-only workspace keeps a hidden Terminal hidden', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'editor-only-narrow');
-    await clickPaneButton(page, 'terminal', 'shown');
-    await clickPaneButton(page, 'terminal', 'hidden');
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-    await page.setViewportSize({ width: 767, height: 800 });
-    await expect(page.locator('[data-pane="editor"]')).toBeVisible();
-    await expectPane(page, 'terminal', 'hidden');
-    await expectPane(page, 'agents', 'hidden');
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await expect(page.locator('[data-pane="editor"]')).toBeVisible();
-    await expectPane(page, 'terminal', 'hidden');
-  });
-
-  test('a narrow terminal visit does not add Terminal to the restored wide layout', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await presetTerminalPlacement(page, 'bottom');
-    await openDesktop(page, api, workerServer, 'narrow-terminal-visit', {
-      viewport: { width: 769, height: 800 },
-    });
-    await clickPaneButton(page, 'agents', 'shown');
-    await page.setViewportSize({ width: 767, height: 800 });
-    await expect(page.locator('[data-pane="editor"]')).toBeHidden();
-    await expectPane(page, 'agents', 'shown');
-
-    await headerPaneButton(page, 'terminal').click();
-    await expectPane(page, 'terminal', 'shown');
-    await expect(page.locator('[data-pane="editor"]')).toBeHidden();
-    await expect(page.locator('[data-pane="agents"]')).toBeHidden();
-    await expect(page.locator('[data-pane="terminal"][data-placement="bottom"]')).toBeVisible();
-
-    await page.setViewportSize({ width: 769, height: 800 });
-    await expect(page.locator('[data-pane="editor"]')).toBeVisible();
-    await expectPane(page, 'agents', 'shown');
-    await expectPane(page, 'terminal', 'hidden');
-    await expect(page.locator(TERMINAL_CARD)).toHaveAttribute('data-placement', 'bottom');
-    await page.setViewportSize({ width: 767, height: 800 });
-    await expectPane(page, 'terminal', 'shown');
-    await expect(page.locator('[data-pane="editor"]')).toBeHidden();
-  });
-
-  test('palette Show Terminal and Hide Terminal', async ({ page, api, workerServer }) => {
-    await openDesktop(page, api, workerServer, 'palette-terminal');
-    await runPalette(page, 'terminal', 'toggle-terminal');
-    await expectPane(page, 'terminal', 'shown');
-    await runPalette(page, 'terminal', 'toggle-terminal');
-    await expectPane(page, 'terminal', 'hidden');
-  });
-
-  test('palette New Terminal shows the terminal and Kill Terminal on the last session hides it', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'new-kill');
-    await runPalette(page, 'new terminal', 'new-terminal');
-    await expectPane(page, 'terminal', 'shown');
-    await runPalette(page, 'new terminal', 'new-terminal');
-    await expectPane(page, 'terminal', 'shown');
-    const sessions = page.getByRole('tab', { name: /^Terminal/ });
-    await expect(sessions).toHaveCount(2);
-    await runPalette(page, 'kill terminal', 'kill-terminal');
-    await expect(sessions).toHaveCount(1);
-    await expectPane(page, 'terminal', 'shown');
-    await runPalette(page, 'kill terminal', 'kill-terminal');
-    await expectPane(page, 'terminal', 'hidden');
-  });
-
-  test('Ctrl+` shows and hides the terminal', async ({ page, api, workerServer }) => {
-    await openDesktop(page, api, workerServer, 'ctrl-backquote');
-    await page.keyboard.press('Control+Backquote');
-    await expectPaneKeepingFocus(page, 'terminal', 'shown');
-    await waitForFocusInPane(page, 'terminal');
-    await page.keyboard.press('Control+Backquote');
-    await expectPaneKeepingFocus(page, 'terminal', 'hidden');
-  });
-
-  for (const placement of ['bottom', 'right'] as const) {
-    test(`closing the last tab hides a ${placement} terminal`, async ({
-      page,
-      api,
-      workerServer,
-    }) => {
-      await presetTerminalPlacement(page, placement);
-      await openDesktop(page, api, workerServer, `last-tab-${placement}`);
-      await clickPaneButton(page, 'terminal', 'shown');
-      await page.getByRole('button', { name: /^Close Terminal/ }).click();
-      await expectPane(page, 'terminal', 'hidden');
-    });
-  }
-
-  test('a terminal launch from Open with AI shows the terminal and keeps it shown', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    const name = await openDesktop(page, api, workerServer, 'launch');
-    const docRow = page
-      .locator('[data-slot="sidebar-container"]')
-      .getByRole('treeitem', { name: `${name}.md`, exact: true });
-    for (const before of ['hidden', 'shown'] as const) {
-      await expectPane(page, 'terminal', before);
-      await docRow.click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Open with AI' }).click();
-      await page.getByTestId('file-tree-open-in-terminal-claude').click();
-      await expectPane(page, 'terminal', 'shown');
-      await waitForFocusInPane(page, 'terminal');
-    }
-  });
-
-  test('a narrow file action selects Terminal and preserves the wide layout', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    const name = await openDesktop(page, api, workerServer, 'narrow-file-terminal-launch', {
-      viewport: { width: 767, height: 800 },
-    });
-    await page.locator('[data-sidebar="trigger"]').click();
-    const docRow = page
-      .locator('[data-slot="sidebar-container"]')
-      .getByRole('treeitem', { name: `${name}.md`, exact: true });
-    await docRow.click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Open with AI' }).click();
-    await page.getByTestId('file-tree-open-in-terminal-claude').click();
-
-    await expectPane(page, 'terminal', 'shown');
-    await expect
-      .poll(async () => (await readCapturedHandoff(page)).terminalCreateCalls.length)
-      .toBe(1);
-    const [terminalLaunch] = (await readCapturedHandoff(page)).terminalCreateCalls;
-    expect(terminalLaunch?.launchCli).toBe('claude');
-    expect(JSON.stringify(terminalLaunch?.launchCommand)).toContain(name);
-    await expect(page.locator('[data-pane="editor"]')).toBeHidden();
-    await expect(page.locator('[data-pane="agents"]')).toBeHidden();
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'false');
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'false');
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await expect(page.locator('[data-pane="editor"]')).toBeVisible();
-    await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-    await expectPane(page, 'terminal', 'hidden');
-  });
-
-  test('moving an open terminal between bottom and right keeps the button on', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await presetTerminalPlacement(page, 'bottom');
-    await openDesktop(page, api, workerServer, 'move');
-    await clickPaneButton(page, 'terminal', 'shown');
-    await waitForFocusInPane(page, 'terminal');
-    await expect(page.locator(terminalPaneCard('bottom'))).toBeVisible();
-    await runPalette(page, 'move terminal', 'move-terminal');
-    await expect(page.locator(terminalPaneCard('right'))).toBeVisible();
-    await expect(page.locator(terminalPaneCard('bottom'))).toHaveCount(0);
-    await expectPane(page, 'terminal', 'shown');
-    await runPalette(page, 'move terminal', 'move-terminal');
-    await expect(page.locator(terminalPaneCard('bottom'))).toBeVisible();
-    await expect(page.locator(terminalPaneCard('right'))).toHaveCount(0);
-    await expectPane(page, 'terminal', 'shown');
-  });
-});
-
-test.describe('the Agents button on the mocked desktop', () => {
-  test('the palette and the Agents button toggle chat and keep the button in step', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'desktop-agents');
-    await runPalette(page, 'agents', 'toggle-agent-panel');
-    await expectPane(page, 'agents', 'shown');
-    await clickPaneButton(page, 'agents', 'hidden');
-    await runPalette(page, 'agents', 'toggle-agent-panel');
-    await expectPane(page, 'agents', 'shown');
-    await runPalette(page, 'agents', 'toggle-agent-panel');
-    await expectPane(page, 'agents', 'hidden');
-    await expectPane(page, 'terminal', 'hidden');
-  });
-
-  test('Files yields so right Terminal and Chat remain open with a usable Editor', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await presetTerminalPlacement(page, 'right');
-    await openDesktop(page, api, workerServer, 'fit-rule', {
-      viewport: { width: 1100, height: 800 },
-    });
-    await clickPaneButton(page, 'terminal', 'shown');
-    await headerPaneButton(page, 'agents').click();
-    await expectPaneKeepingFocus(page, 'terminal', 'shown');
-    await expectPane(page, 'agents', 'shown');
-    await expect(page.locator('[data-sidebar="trigger"]')).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
-    await expect
-      .poll(() =>
-        page
-          .locator('[data-editor-workspace-column]')
-          .evaluate((element) => element.getBoundingClientRect().width),
-      )
-      .toBeGreaterThanOrEqual(300);
-  });
-
-  test('information yields while a right Terminal stays open when Chat opens', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await presetTerminalPlacement(page, 'right');
-    await openDesktop(page, api, workerServer, 'info-fit-rule', {
-      viewport: { width: 1128, height: 800 },
-    });
-    const filesTrigger = page.locator('[data-sidebar="trigger"]');
-    await filesTrigger.click();
-    await expect(filesTrigger).toHaveAttribute('aria-expanded', 'false');
-    await page.locator('[data-doc-panel-toggle]').click();
-    await expect(page.locator('#doc-panel')).toBeVisible();
-    await clickPaneButton(page, 'terminal', 'shown');
-    await headerPaneButton(page, 'agents').click();
-    await expectPaneKeepingFocus(page, 'terminal', 'shown');
-    await expectPane(page, 'agents', 'shown');
-    await expect(page.locator('#doc-panel')).not.toBeVisible();
-    await expect
-      .poll(() =>
-        page
-          .locator('[data-editor-workspace-column]')
-          .evaluate((element) => element.getBoundingClientRect().width),
-      )
-      .toBeGreaterThanOrEqual(300);
-  });
-});
-
-test('narrow Terminal Hide returns to Editor without opening Terminal in the wide layout', async ({
-  page,
-  api,
-  workerServer,
-}) => {
-  await openDesktop(page, api, workerServer, 'narrow-terminal-hide', {
-    viewport: { width: 767, height: 800 },
-  });
-  await headerPaneButton(page, 'terminal').click();
-  await expectPane(page, 'terminal', 'shown');
-  await page.keyboard.press('ControlOrMeta+k');
-  const input = page.locator('[data-slot="command-input"]');
-  await input.fill('terminal');
-  const toggle = page.getByTestId('command-palette-toggle-terminal');
-  await expect(toggle).toContainText('Hide Terminal');
-  await toggle.click();
-
-  await expectPane(page, 'terminal', 'hidden');
-  await expect(headerPaneButton(page, 'editor')).toHaveAttribute('aria-pressed', 'true');
-  await page.setViewportSize({ width: 1600, height: 900 });
-  await expectPane(page, 'terminal', 'hidden');
-});
-
-test.describe('the pane buttons during the desktop restore wait', () => {
-  test('both buttons read off and stay clickable while the saved layout loads, and a click survives the restore', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    const name = await seedDoc(api, 'restore-wait');
-    await stubAgentCatalog(page);
-    await page.setViewportSize({ width: 1600, height: 900 });
-    const restoreTimeouts: string[] = [];
-    page.on('console', (message) => {
-      if (message.text().includes('dock-state restore exceeded')) {
-        restoreTimeouts.push(message.text());
-      }
-    });
-    let contentDir = workerServer.contentDir;
-    try {
-      contentDir = realpathSync(contentDir);
-    } catch {}
-    await installHandoffMocks(page, {
-      host: 'electron',
-      install: { claude: false, codex: false, cursor: false },
-      workerBaseURL: workerServer.baseURL,
-      workerContentDir: contentDir,
-      heldDockState: { terminalVisible: true, agentPanelVisible: false },
-    });
-    await page.goto(`/#/${name}`);
-
-    const agents = headerPaneButton(page, 'agents');
-    const terminal = headerPaneButton(page, 'terminal');
-    await expect(agents).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
-    await expect.poll(() => readDockStateRequests(page)).toBeGreaterThan(0);
-    await expect(agents).toHaveAttribute('aria-pressed', 'false');
-    await expect(terminal).toHaveAttribute('aria-pressed', 'false');
-    await expect(agents).toBeEnabled();
-    await expect(terminal).toBeEnabled();
-
-    await agents.click();
-    await expect(agents).toHaveAttribute('aria-pressed', 'true');
-    await releaseHeldDockState(page);
-
-    await expectPane(page, 'terminal', 'shown');
-    await expectPane(page, 'agents', 'shown');
-    expect(restoreTimeouts).toEqual([]);
-  });
-
-  test('a narrow user selection survives a late desktop dock restore', async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    const name = await seedDoc(api, 'narrow-restore-wait');
-    await stubAgentCatalog(page);
-    await page.setViewportSize({ width: 767, height: 800 });
-    let contentDir = workerServer.contentDir;
-    try {
-      contentDir = realpathSync(contentDir);
-    } catch {}
-    await installHandoffMocks(page, {
-      host: 'electron',
-      install: { claude: false, codex: false, cursor: false },
-      workerBaseURL: workerServer.baseURL,
-      workerContentDir: contentDir,
-      heldDockState: { terminalVisible: true, agentPanelVisible: false },
-    });
-    await page.goto(`/#/${name}`);
-    await expect.poll(() => readDockStateRequests(page)).toBeGreaterThan(0);
-
-    await headerPaneButton(page, 'agents').click();
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'true');
-    await releaseHeldDockState(page);
-
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'true');
-    await expect(headerPaneButton(page, 'terminal')).toHaveAttribute('aria-pressed', 'false');
-    await page.setViewportSize({ width: 769, height: 800 });
-    await expect(headerPaneButton(page, 'terminal')).toHaveAttribute('aria-pressed', 'true');
-    await expect(headerPaneButton(page, 'agents')).toHaveAttribute('aria-pressed', 'false');
-  });
-});
-
 test.describe('the pane buttons for keyboard, screen-reader and high-contrast users on the mocked desktop', () => {
-  for (const shortcuts of SHORTCUT_PLATFORMS) {
-    test(`Tab from Resources reaches Editor, Agents then Terminal, 28px targets whose focus tooltip names the ${shortcuts.platform} shortcut in both states`, async ({
-      page,
-      api,
-      workerServer,
-    }) => {
-      await page.addInitScript((platform) => {
-        Object.defineProperty(navigator, 'platform', { get: () => platform, configurable: true });
-      }, shortcuts.navigatorPlatform);
-      await openDesktop(page, api, workerServer, `keyboard-${shortcuts.platform}`, {
-        host: { platform: shortcuts.platform },
-      });
-
-      await tabFromResourcesTo(page, 'editor');
-      await page.keyboard.press('Tab');
-      await expect(headerPaneButton(page, 'agents')).toBeFocused();
-      await page.keyboard.press('Tab');
-      await expect(headerPaneButton(page, 'terminal')).toBeFocused();
-      for (const pane of ['editor', 'agents', 'terminal'] as const) {
-        const box = await headerPaneButton(page, pane).boundingBox();
-        expect(box, `${pane} button bounds`).toMatchObject({ width: 28, height: 28 });
-      }
-
-      const names = { agents: 'Agents', terminal: 'Terminal' } as const;
-      for (const pane of ['agents', 'terminal'] as const) {
-        await tabFromResourcesTo(page, pane);
-        await expect(headerPaneButton(page, pane)).toHaveAttribute('aria-pressed', 'false');
-        await expectFocusTooltip(page, pane, names[pane], shortcuts[pane]);
-        await page.keyboard.press('Enter');
-        await expectPaneKeepingFocus(page, pane, 'shown');
-        await waitForFocusInPane(page, pane);
-        await tabFromResourcesTo(page, pane);
-        await expect(headerPaneButton(page, pane)).toHaveAttribute('aria-pressed', 'true');
-        await expectFocusTooltip(page, pane, names[pane], shortcuts[pane]);
-      }
-    });
-  }
-
-  test("the Panels group and Chromium's accessibility tree expose three toggle buttons whose pressed state follows the panes", async ({
-    page,
-    api,
-    workerServer,
-  }) => {
-    await openDesktop(page, api, workerServer, 'ax-tree');
-    const group = page.getByRole('group', { name: 'Panels', exact: true });
-    await expect(group).toMatchAriaSnapshot(`
-      - group "Panels":
-        - button "Editor" [pressed]
-        - button "Agents" [pressed=false]
-        - button "Terminal" [pressed=false]
-    `);
-    const plainButton = await readChromiumHeaderButton(page, 'Resources');
-    expect(plainButton.role).toBe('button');
-    expect(plainButton.pressed).toBeUndefined();
-    const agentsBefore = await readChromiumHeaderButton(page, 'Agents');
-    expect(agentsBefore.role).toBe('button');
-    expect(agentsBefore.internalRole).not.toEqual(plainButton.internalRole);
-    expect(agentsBefore.pressed).toBe('false');
-    expect(await readChromiumHeaderButton(page, 'Terminal')).toEqual(agentsBefore);
-
-    await clickPaneButton(page, 'agents', 'shown');
-    await expect(group).toMatchAriaSnapshot(`
-      - group "Panels":
-        - button "Editor" [pressed]
-        - button "Agents" [pressed]
-        - button "Terminal" [pressed=false]
-    `);
-    expect(await readChromiumHeaderButton(page, 'Agents')).toEqual({
-      ...agentsBefore,
-      pressed: 'true',
-    });
-    expect(await readChromiumHeaderButton(page, 'Terminal')).toEqual(agentsBefore);
-
-    await clickPaneButton(page, 'terminal', 'shown');
-    expect(await readChromiumHeaderButton(page, 'Terminal')).toEqual({
-      ...agentsBefore,
-      pressed: 'true',
-    });
-    await clickPaneButton(page, 'agents', 'hidden');
-    expect(await readChromiumHeaderButton(page, 'Agents')).toEqual(agentsBefore);
-
-    const accessibility = await new AxeBuilder({ page })
-      .include('[data-testid="header-pane-buttons"]')
-      .analyze();
-    expect(accessibility.violations).toEqual([]);
-  });
-
   for (const theme of ['light', 'dark'] as const) {
     test(`on differs from off in icon and background and never looks like a hovered off button in the ${theme} theme`, async ({
       page,
@@ -1026,23 +474,23 @@ test.describe('the pane buttons for keyboard, screen-reader and high-contrast us
       await page.addInitScript((value) => window.localStorage.setItem('ok-theme-v1', value), theme);
       await openWeb(page, api, `hover-${theme}`);
       await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`));
-      const buttons = page.locator(
-        'header[data-app-header] [data-variant^="ghost"]:not([aria-pressed="true"]):has(svg):visible',
+      const header = page.locator('header[data-app-header]');
+      const search = header.getByRole('button', { name: /^Search(\s|$)/ });
+      await expect(search).toBeVisible();
+      await expect(search).toHaveText(/\S/);
+      const plainButtons = header.locator(
+        '[data-variant^="ghost"]:not([aria-pressed="true"]):has(svg):visible',
       );
-      const count = await buttons.count();
-      expect(count, 'header buttons to hover').toBeGreaterThanOrEqual(3);
-      for (let index = 0; index < count; index += 1) {
-        const button = buttons.nth(index);
+      const buttons = await plainButtons.or(search).all();
+      expect(buttons.length, 'header buttons to hover').toBeGreaterThanOrEqual(3);
+      for (const button of buttons) {
         const name = (await button.getAttribute('aria-label')) ?? (await button.innerText());
-        await movePointerOffHeader(page);
-        const off = await readToggleLook(button);
-        await button.hover();
-        const hovered = await readToggleLook(button);
-        expect(
-          contrastRatio(hovered.background, off.background),
-          `${name} hover against the header`,
-        ).toBeGreaterThanOrEqual(1.03);
+        await expectHoverBackground(page, button, name);
       }
+
+      await page.setViewportSize({ width: 200, height: 800 });
+      await expect(search).toHaveText('');
+      await expectHoverBackground(page, search, 'Search icon');
     });
   }
 
@@ -1335,58 +783,53 @@ test.describe('the pane buttons match their panes in every frame', () => {
 
     await expectEveryFrameMatches(page, ['agents']);
   });
+});
 
-  for (const placement of ['bottom', 'right'] as const) {
-    test(`${placement} terminal: header show and hide, a one-click bring-back and a header hide`, async ({
-      page,
-      api,
-      workerServer,
-    }) => {
-      await presetTerminalPlacement(page, placement);
-      await openDesktop(page, api, workerServer, `frames-${placement}`);
-      await startFrameSampler(page);
+test.describe('the Agents button on a phone', () => {
+  test.use({ hasTouch: true, isMobile: true });
 
-      await clickPaneButton(page, 'terminal', 'shown');
-      await waitForFocusInPane(page, 'terminal');
-      const preferredExtent = await paneExtentPx(page, 'terminal');
-      await clickPaneButton(page, 'terminal', 'hidden');
-      await bringBackWithOneClick(page, 'terminal', preferredExtent);
-      await clickPaneButton(page, 'terminal', 'hidden');
+  test('is the only pane button, and one tap shows Agents and the next tap shows the editor again', async ({
+    page,
+    api,
+  }) => {
+    await openWeb(page, api, 'phone-toggle');
+    await page.setViewportSize({ width: 440, height: 763 });
+    const agents = headerPaneButton(page, 'agents');
+    await expect(headerPaneButton(page, 'editor')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Panels', exact: true })).not.toHaveAttribute(
+      'data-pane-switcher',
+    );
+    await expect(agents).toHaveAttribute('aria-pressed', 'false');
+    await expect(agents).toHaveText('');
 
-      await expectEveryFrameMatches(page, ['terminal']);
-    });
-  }
+    await agents.tap();
+    await expect(agents).toHaveAttribute('aria-pressed', 'true');
+    await expectPane(page, 'agents', 'shown');
 
-  test('a saved layout restored late shows both panes with their buttons in the same frames', async ({
+    await agents.tap();
+    await expect(agents).toHaveAttribute('aria-pressed', 'false');
+    await expectPane(page, 'agents', 'hidden');
+    await expect(page.locator('.tiptap-editor .ProseMirror').first()).toBeVisible();
+  });
+
+  test('on a phone a chat that hides the page takes the focus, and closing it brings the focus back into the page', async ({
     page,
     api,
     workerServer,
   }) => {
-    const name = await seedDoc(api, 'frames-restore');
-    await stubAgentCatalog(page);
-    await page.setViewportSize({ width: 1600, height: 900 });
-    let contentDir = workerServer.contentDir;
-    try {
-      contentDir = realpathSync(contentDir);
-    } catch {}
-    await installHandoffMocks(page, {
-      host: 'electron',
-      install: { claude: false, codex: false, cursor: false },
-      workerBaseURL: workerServer.baseURL,
-      workerContentDir: contentDir,
-      heldDockState: { terminalVisible: true, agentPanelVisible: true },
+    const roster = threadRosterDelivered(page);
+    await openWeb(page, api, 'phone-close-focus');
+    await roster;
+    await page.setViewportSize({ width: 440, height: 763 });
+    await focusDocument(page);
+    await withHiddenChatAgent(workerServer, async (chatAgent) => {
+      await chatAgent.renameThread(chatAgent.threadId, 'Phone focus thread');
+      await openThread(page, 'Phone focus thread', chatAgent.threadId);
+      await expectPane(page, 'agents', 'shown');
+      await waitForFocusInPane(page, 'agents');
+      await page.getByRole('button', { name: 'Close Phone focus thread' }).tap();
+      await expectPane(page, 'agents', 'hidden');
+      await expect(page.locator('[data-editor-region]').filter({ visible: true })).toBeFocused();
     });
-    await page.goto(`/#/${name}`);
-    await expect(headerPaneButton(page, 'terminal')).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
-    await expect.poll(() => readDockStateRequests(page)).toBeGreaterThan(0);
-    await expectPane(page, 'agents', 'hidden');
-    await expectPane(page, 'terminal', 'hidden');
-    await startFrameSampler(page);
-
-    await releaseHeldDockState(page);
-    await expectPane(page, 'terminal', 'shown');
-    await expectPane(page, 'agents', 'shown');
-
-    await expectEveryFrameMatches(page, ['agents', 'terminal']);
   });
 });

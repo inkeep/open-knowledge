@@ -39,13 +39,13 @@ describe('Tier-3 substrate-additive contract — package.json + vitest config in
     expect(testDomScript).toContain('vitest.dom.config.ts');
   });
 
-  test('dom project runs the jsdom environment with the per-project jsdom setup file', () => {
+  test('dom brain runs the jsdom environment with the per-brain jsdom setup file', () => {
     expect(appDomVitestConfig.test.environment).toBe('jsdom');
     const setupFiles = appDomVitestConfig.test.setupFiles as string[];
     expect(setupFiles.some((path) => path.endsWith('tests/dom/jsdom-preload.ts'))).toBe(true);
   });
 
-  test('dom project pins the development export condition (parity with the unit tier)', () => {
+  test('dom brain pins the development export condition (parity with the unit tier)', () => {
     expect(appDomVitestConfig.ssr.resolve.conditions).toContain('development');
   });
 
@@ -53,7 +53,7 @@ describe('Tier-3 substrate-additive contract — package.json + vitest config in
     expect(appDomVitestConfig.test.include).toEqual(['**/*.dom.test.ts?(x)']);
   });
 
-  test('dom project sets isolate:true for a fresh per-file module registry', () => {
+  test('dom brain sets isolate:true for a fresh per-file module registry', () => {
     expect(appDomVitestConfig.test.isolate).toBe(true);
   });
 });

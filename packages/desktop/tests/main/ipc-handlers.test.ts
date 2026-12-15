@@ -1,16 +1,17 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import {
   detectProtocol,
   extractTrashDetail,
-  isPathWithinProject,
+  isPathWithinBrain,
+  moveItemToTrash,
   recordHandoff,
   STATS_FILE_NAME,
   showItemInFolder,
-  spawnCursor,
-  trashItem,
+  trashBoundFolder,
+  trashBrainFolder,
   validateSpawnPath,
 } from '../../src/main/ipc-handlers.ts';
 import type { HandoffStatsLine } from '../../src/shared/ipc-channels.ts';
@@ -183,6 +184,66 @@ describe('detectProtocol', () => {
     expect(result).toEqual({ installed: false });
   });
 
+  test('macOS shares pending detections through fallback and refreshes after settlement', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const registration = Promise.withResolvers<{ name: string; path: string } | null>();
+    const fallback = Promise.withResolvers<boolean>();
+    const fallbackStarted = Promise.withResolvers<void>();
+    let codexInfo = registration.promise;
+    const lookupUrls: string[] = [];
+    const fallbackSchemes: string[] = [];
+    const deps = {
+      platform: 'darwin' as const,
+      getApplicationInfoForProtocol: (url: string) => {
+        lookupUrls.push(url);
+        return url === 'codex://'
+          ? codexInfo
+          : Promise.resolve({ name: 'Cursor', path: '/Applications/Cursor.app' });
+      },
+      runMacOsProbe: (scheme: string) => {
+        fallbackSchemes.push(scheme);
+        fallbackStarted.resolve();
+        return fallback.promise;
+      },
+    };
+    onTestFinished(() => {
+      registration.resolve(null);
+      fallback.resolve(false);
+    });
+
+    const first = detectProtocol({ ...deps }, 'codex');
+    const duringLookup = detectProtocol({ ...deps }, 'codex');
+    const otherScheme = detectProtocol({ ...deps }, 'cursor');
+    registration.resolve(null);
+    const enteredFallback = await Promise.race([
+      fallbackStarted.promise.then(() => true),
+      first.then(() => false),
+    ]);
+    const duringFallback = detectProtocol({ ...deps }, 'codex');
+    fallback.resolve(true);
+    const results = await Promise.all([first, duringLookup, duringFallback, otherScheme]);
+
+    codexInfo = Promise.resolve({ name: 'Codex', path: '/Applications/Codex.app' });
+    const refreshed = await detectProtocol({ ...deps }, 'codex');
+
+    expect(enteredFallback).toBe(true);
+    expect(results).toEqual([
+      { installed: true },
+      { installed: true },
+      { installed: true },
+      { installed: true, displayName: 'Cursor' },
+    ]);
+    expect(refreshed).toEqual({ installed: true, displayName: 'Codex' });
+    expect(lookupUrls.toSorted()).toEqual(['codex://', 'codex://', 'cursor://']);
+    expect(fallbackSchemes).toEqual(['codex']);
+  });
+
   test('macOS fallback: skipped for schemes not in INSTALLED_AGENTS_SCHEMES', async () => {
     let probeCalled = false;
     const result = await detectProtocol(
@@ -206,6 +267,7 @@ describe('detectProtocol', () => {
       {
         platform: 'win32',
         getApplicationInfoForProtocol: async () => ({ name: '', path: '' }),
+        runWindowsProbe: async () => false,
         runMacOsProbe: async () => {
           probeCalled = true;
           return true;
@@ -229,6 +291,56 @@ describe('detectProtocol', () => {
     );
     expect(result).toEqual({ installed: false });
   });
+
+  for (const { name, platform, expected, cancelled } of [
+    {
+      name: 'uses the known-agent fallback and cancels the lookup when macOS lookup setup spends part of the deadline',
+      platform: 'darwin',
+      expected: { installed: true },
+      cancelled: true,
+    },
+    {
+      name: 'keeps the registered Windows handler when lookup setup spends part of the deadline',
+      platform: 'win32',
+      expected: { installed: true, displayName: 'Example Editor' },
+      cancelled: false,
+    },
+  ] as const) {
+    test(name, async ({ onTestFinished }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const timeoutMs = 2000;
+      let answeredUrl: string | undefined;
+      let lookupSignal: AbortSignal | undefined;
+      const result = detectProtocol(
+        {
+          platform,
+          timeoutMs,
+          getApplicationInfoForProtocol: (url, signal) => {
+            lookupSignal = signal;
+            vi.advanceTimersByTime(timeoutMs - 1);
+            return new Promise((resolve) => {
+              setTimeout(() => {
+                answeredUrl = url;
+                resolve({ name: 'Example Editor', path: '/Applications/Example Editor.app' });
+              }, 2);
+            });
+          },
+          runMacOsProbe: async (scheme) => scheme === 'codex',
+          runWindowsProbe: async (scheme) => scheme === 'codex',
+        },
+        'codex',
+      );
+      await vi.advanceTimersByTimeAsync(1);
+      expect(answeredUrl).toBeUndefined();
+      expect(lookupSignal?.aborted).toBe(cancelled);
+      await vi.runAllTimersAsync();
+      expect(answeredUrl).toBe('codex://');
+      expect(await result).toEqual(expected);
+    });
+  }
 
   test('Linux path calls xdg-mime runner and returns installed:true on non-empty stdout', async () => {
     let calledScheme: string | null = null;
@@ -331,85 +443,83 @@ describe('validateSpawnPath', () => {
   });
 });
 
-describe('isPathWithinProject — Review M5 confined-path check', () => {
+describe('isPathWithinBrain — Review M5 confined-path check', () => {
   test('accepts identical paths (projectPath == userPath)', () => {
-    expect(isPathWithinProject('/Users/x/project', '/Users/x/project', 'darwin')).toBe(true);
+    expect(isPathWithinBrain('/Users/x/project', '/Users/x/project', 'darwin')).toBe(true);
   });
 
   test('accepts sub-paths strictly under projectPath', () => {
-    expect(isPathWithinProject('/Users/x/project/specs/foo', '/Users/x/project', 'darwin')).toBe(
+    expect(isPathWithinBrain('/Users/x/project/specs/foo', '/Users/x/project', 'darwin')).toBe(
       true,
     );
   });
 
-  test('rejects sibling paths (sharing common parent but not under project)', () => {
-    expect(isPathWithinProject('/Users/x/project-other', '/Users/x/project', 'darwin')).toBe(false);
+  test('rejects sibling paths (sharing common parent but not under brain)', () => {
+    expect(isPathWithinBrain('/Users/x/project-other', '/Users/x/project', 'darwin')).toBe(false);
   });
 
   test('rejects parent-traversal escape (..)', () => {
-    expect(isPathWithinProject('/Users/x/other', '/Users/x/project', 'darwin')).toBe(false);
-    expect(isPathWithinProject('/etc/passwd', '/Users/x/project', 'linux')).toBe(false);
+    expect(isPathWithinBrain('/Users/x/other', '/Users/x/project', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/etc/passwd', '/Users/x/project', 'linux')).toBe(false);
   });
 
   test('rejects when userPath is the home dir (a compromised renderer could name .ssh)', () => {
-    expect(isPathWithinProject('/Users/x/.ssh', '/Users/x/project', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/Users/x/.ssh', '/Users/x/project', 'darwin')).toBe(false);
   });
 
   test('rejects when either path is invalid (relative / empty / null-byte)', () => {
-    expect(isPathWithinProject('relative', '/Users/x/project', 'darwin')).toBe(false);
-    expect(isPathWithinProject('/Users/x/project/sub', '', 'darwin')).toBe(false);
-    expect(isPathWithinProject('/Users/x\0', '/Users/x/project', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('relative', '/Users/x/project', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/Users/x/project/sub', '', 'darwin')).toBe(false);
+    expect(isPathWithinBrain('/Users/x\0', '/Users/x/project', 'darwin')).toBe(false);
   });
 
   test('Windows: rejects cross-drive paths', () => {
-    expect(isPathWithinProject('D:\\other', 'C:\\Users\\x\\project', 'win32')).toBe(false);
+    expect(isPathWithinBrain('D:\\other', 'C:\\Users\\x\\project', 'win32')).toBe(false);
   });
 
   test('Windows: accepts same-drive subpaths', () => {
     expect(
-      isPathWithinProject('C:\\Users\\x\\project\\specs', 'C:\\Users\\x\\project', 'win32'),
+      isPathWithinBrain('C:\\Users\\x\\project\\specs', 'C:\\Users\\x\\project', 'win32'),
     ).toBe(true);
   });
 
   test('Windows: matches drive root case-insensitively', () => {
-    expect(
-      isPathWithinProject('c:\\Users\\x\\project\\sub', 'C:\\Users\\x\\project', 'win32'),
-    ).toBe(true);
+    expect(isPathWithinBrain('c:\\Users\\x\\project\\sub', 'C:\\Users\\x\\project', 'win32')).toBe(
+      true,
+    );
   });
 
   test('Windows: rejects UNC userPath when projectPath is on a local drive', () => {
-    expect(isPathWithinProject('\\\\evil\\share\\secret.txt', 'C:\\projects\\foo', 'win32')).toBe(
+    expect(isPathWithinBrain('\\\\evil\\share\\secret.txt', 'C:\\projects\\foo', 'win32')).toBe(
       false,
     );
   });
 
   test('Windows: rejects local-drive userPath when projectPath is a UNC share', () => {
-    expect(isPathWithinProject('C:\\projects\\foo', '\\\\trusted\\share\\proj', 'win32')).toBe(
-      false,
-    );
+    expect(isPathWithinBrain('C:\\projects\\foo', '\\\\trusted\\share\\proj', 'win32')).toBe(false);
   });
 
   test('Windows: rejects cross-server UNC paths', () => {
     expect(
-      isPathWithinProject('\\\\evil\\share\\secret.txt', '\\\\trusted\\share\\proj', 'win32'),
+      isPathWithinBrain('\\\\evil\\share\\secret.txt', '\\\\trusted\\share\\proj', 'win32'),
     ).toBe(false);
   });
 
   test('Windows: rejects same-server-different-share UNC paths', () => {
-    expect(isPathWithinProject('\\\\srv\\evil\\foo', '\\\\srv\\proj\\base', 'win32')).toBe(false);
+    expect(isPathWithinBrain('\\\\srv\\evil\\foo', '\\\\srv\\proj\\base', 'win32')).toBe(false);
   });
 
   test('Windows: accepts subpath within the same UNC share', () => {
     expect(
-      isPathWithinProject('\\\\srv\\proj\\base\\specs\\foo.md', '\\\\srv\\proj\\base', 'win32'),
+      isPathWithinBrain('\\\\srv\\proj\\base\\specs\\foo.md', '\\\\srv\\proj\\base', 'win32'),
     ).toBe(true);
   });
 
   test('Windows: rejects device / extended-length namespace prefixes (cross-root)', () => {
-    expect(isPathWithinProject('\\\\?\\C:\\Windows\\System32', 'C:\\projects\\foo', 'win32')).toBe(
+    expect(isPathWithinBrain('\\\\?\\C:\\Windows\\System32', 'C:\\projects\\foo', 'win32')).toBe(
       false,
     );
-    expect(isPathWithinProject('\\\\.\\C:\\Windows\\System32', 'C:\\projects\\foo', 'win32')).toBe(
+    expect(isPathWithinBrain('\\\\.\\C:\\Windows\\System32', 'C:\\projects\\foo', 'win32')).toBe(
       false,
     );
   });
@@ -429,309 +539,10 @@ describe('isPathWithinProject — Review M5 confined-path check', () => {
       rmSync(root, { recursive: true, force: true });
     });
 
-    test('allows symlinked path inside project (lexical-only contract)', () => {
+    test('allows symlinked path inside brain (lexical-only contract)', () => {
       const lexicalIn = join(root, 'proj', 'link.md');
-      expect(isPathWithinProject(lexicalIn, join(root, 'proj'), process.platform)).toBe(true);
+      expect(isPathWithinBrain(lexicalIn, join(root, 'proj'), process.platform)).toBe(true);
     });
-  });
-});
-
-describe('spawnCursor', () => {
-  test('on Windows, a path the launcher script cannot receive as written fails the launch without spawning', async () => {
-    let spawnCalls = 0;
-    const result = await spawnCursor(
-      {
-        platform: 'win32',
-        projectPath: 'C:\\Users\\x\\project',
-        getApplicationInfoForProtocol: async () => ({ name: '', path: '' }),
-        resolveCursorBinary: async () =>
-          'C:\\Users\\x\\AppData\\Local\\Programs\\cursor\\resources\\app\\bin\\cursor.cmd',
-        spawn: async () => {
-          spawnCalls++;
-          return { ok: true };
-        },
-      },
-      'C:\\Users\\x\\project\\two\nlines',
-    );
-    expect(result).toEqual({ ok: false, reason: 'spawn-error' });
-    expect(spawnCalls).toBe(0);
-  });
-
-  test('rejects invalid path without calling resolve / spawn', async () => {
-    let resolveCalls = 0;
-    let spawnCalls = 0;
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        getApplicationInfoForProtocol: async () => {
-          resolveCalls++;
-          return { name: '', path: '' };
-        },
-        resolveCursorBinary: async () => {
-          resolveCalls++;
-          return null;
-        },
-        spawn: async () => {
-          spawnCalls++;
-          return { ok: true };
-        },
-      },
-      './relative',
-    );
-    expect(result).toEqual({ ok: false, reason: 'invalid-path' });
-    expect(resolveCalls).toBe(0);
-    expect(spawnCalls).toBe(0);
-  });
-
-  test('rejects out-of-scope path when projectPath is bound (Review M5)', async () => {
-    let resolveCalls = 0;
-    let spawnCalls = 0;
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        projectPath: '/Users/x/project',
-        getApplicationInfoForProtocol: async () => {
-          resolveCalls++;
-          return { name: 'Cursor', path: '/Applications/Cursor.app' };
-        },
-        resolveCursorBinary: async () => {
-          resolveCalls++;
-          return '/usr/local/bin/cursor';
-        },
-        spawn: async () => {
-          spawnCalls++;
-          return { ok: true };
-        },
-      },
-      '/Users/x/.ssh',
-    );
-    expect(result).toEqual({ ok: false, reason: 'invalid-path' });
-    expect(resolveCalls).toBe(0);
-    expect(spawnCalls).toBe(0);
-  });
-
-  test('accepts in-scope subpath when projectPath is bound', async () => {
-    let spawnedArgs: ReadonlyArray<string> | null = null;
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        projectPath: '/Users/x/project',
-        resolveCursorBinary: async () =>
-          '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
-        getApplicationInfoForProtocol: async () => {
-          throw new Error('protocol must not be consulted when CLI resolver succeeds');
-        },
-        spawn: async (_exec, args) => {
-          spawnedArgs = args;
-          return { ok: true };
-        },
-      },
-      '/Users/x/project',
-    );
-    expect(result).toEqual({ ok: true });
-    expect(spawnedArgs).toEqual(['/Users/x/project']);
-  });
-
-  test('skips scope check when projectPath is not supplied (e.g. Navigator-invoked)', async () => {
-    let spawnCalled = false;
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        resolveCursorBinary: async () =>
-          '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
-        getApplicationInfoForProtocol: async () => {
-          throw new Error('protocol must not be consulted when CLI resolver succeeds');
-        },
-        spawn: async () => {
-          spawnCalled = true;
-          return { ok: true };
-        },
-      },
-      '/Users/x/any-path',
-    );
-    expect(result).toEqual({ ok: true });
-    expect(spawnCalled).toBe(true);
-  });
-
-  test('prefers Cursor CLI resolver over Electron protocol path for reliable folder opens', async () => {
-    let spawnedExec: string | null = null;
-    let spawnedArgs: ReadonlyArray<string> | null = null;
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        getApplicationInfoForProtocol: async () => {
-          throw new Error('protocol must not be consulted when CLI resolver succeeds');
-        },
-        resolveCursorBinary: async () =>
-          '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
-        spawn: async (exec, args) => {
-          spawnedExec = exec;
-          spawnedArgs = args;
-          return { ok: true };
-        },
-      },
-      '/Users/x/project',
-    );
-    expect(result).toEqual({ ok: true });
-    expect(spawnedExec).toBe('/Applications/Cursor.app/Contents/Resources/app/bin/cursor');
-    expect(spawnedArgs).toEqual(['/Users/x/project']);
-  });
-
-  test('falls back to Electron bundle path via `/usr/bin/open -a <bundle>` when CLI resolver fails', async () => {
-    let spawnedExec: string | null = null;
-    let spawnedArgs: ReadonlyArray<string> | null = null;
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        getApplicationInfoForProtocol: async () => ({
-          name: 'Cursor',
-          path: '/Applications/Cursor.app',
-        }),
-        resolveCursorBinary: async () => null,
-        spawn: async (exec, args) => {
-          spawnedExec = exec;
-          spawnedArgs = args;
-          return { ok: true };
-        },
-      },
-      '/Users/x/project',
-    );
-    expect(result).toEqual({ ok: true });
-    expect(spawnedExec).toBe('/usr/bin/open');
-    expect(spawnedArgs).toEqual(['-a', '/Applications/Cursor.app', '/Users/x/project']);
-  });
-
-  test('darwin bundle path with trailing slash is normalized before routing through `open -a`', async () => {
-    let spawnedArgs: ReadonlyArray<string> | null = null;
-    await spawnCursor(
-      {
-        platform: 'darwin',
-        getApplicationInfoForProtocol: async () => ({
-          name: 'Cursor',
-          path: '/Applications/Cursor.app/',
-        }),
-        resolveCursorBinary: async () => null,
-        spawn: async (_exec, args) => {
-          spawnedArgs = args;
-          return { ok: true };
-        },
-      },
-      '/Users/x/project',
-    );
-    expect(spawnedArgs).toEqual(['-a', '/Applications/Cursor.app', '/Users/x/project']);
-  });
-
-  test('falls back to Electron protocol path when CLI resolver fails', async () => {
-    const result = await spawnCursor(
-      {
-        platform: 'linux',
-        getApplicationInfoForProtocol: async () => ({ name: 'Cursor', path: '/opt/Cursor/cursor' }),
-        resolveCursorBinary: async () => null,
-        spawn: async (exec, args) => {
-          expect(exec).toBe('/opt/Cursor/cursor');
-          expect(args).toEqual(['/home/x/project']);
-          return { ok: true };
-        },
-      },
-      '/home/x/project',
-    );
-    expect(result).toEqual({ ok: true });
-  });
-
-  test('falls back to Electron protocol handler when CLI resolver throws', async () => {
-    const result = await spawnCursor(
-      {
-        platform: 'linux',
-        getApplicationInfoForProtocol: async () => ({ name: 'Cursor', path: '/opt/Cursor/cursor' }),
-        resolveCursorBinary: async () => {
-          throw new Error('EACCES: permission denied');
-        },
-        spawn: async (exec, args) => {
-          expect(exec).toBe('/opt/Cursor/cursor');
-          expect(args).toEqual(['/home/x/project']);
-          return { ok: true };
-        },
-      },
-      '/home/x/project',
-    );
-    expect(result).toEqual({ ok: true });
-  });
-
-  test('returns not-installed when both resolvers fail', async () => {
-    const result = await spawnCursor(
-      {
-        platform: 'linux',
-        getApplicationInfoForProtocol: async () => {
-          throw new Error('unavailable');
-        },
-        resolveCursorBinary: async () => null,
-        spawn: async () => {
-          throw new Error('should not be called');
-        },
-      },
-      '/home/x/project',
-    );
-    expect(result).toEqual({ ok: false, reason: 'not-installed' });
-  });
-
-  test('returns the spawn outcome verbatim when spawn fails', async () => {
-    const result = await spawnCursor(
-      {
-        platform: 'darwin',
-        getApplicationInfoForProtocol: async () => ({
-          name: 'Cursor',
-          path: '/Applications/Cursor.app/Contents/MacOS/Cursor',
-        }),
-        resolveCursorBinary: async () =>
-          '/Applications/Cursor.app/Contents/Resources/app/bin/cursor',
-        spawn: async () => ({ ok: false, reason: 'timeout' }),
-      },
-      '/Users/x/project',
-    );
-    expect(result).toEqual({ ok: false, reason: 'timeout' });
-  });
-
-  test('forwards the spawn timeout dep', async () => {
-    let seenTimeout: number | null = null;
-    await spawnCursor(
-      {
-        platform: 'linux',
-        getApplicationInfoForProtocol: async () => ({ name: 'C', path: '/c' }),
-        resolveCursorBinary: async () => '/usr/bin/cursor',
-        spawn: async (_exec, _args, t) => {
-          seenTimeout = t;
-          return { ok: true };
-        },
-        spawnTimeoutMs: 1234,
-      },
-      '/home/x/project',
-    );
-    expect(seenTimeout).toBe(1234);
-  });
-
-  test('on Windows, starts a .cmd Cursor command line with verbatim arguments and a direct executable without them', async () => {
-    const seen: Array<{ exec: string; windowsVerbatimArguments: boolean }> = [];
-    for (const binary of [
-      'C:\\Users\\x\\AppData\\Local\\Programs\\cursor\\resources\\app\\bin\\cursor.cmd',
-      'C:\\Users\\x\\AppData\\Local\\Programs\\cursor\\Cursor.exe',
-    ]) {
-      const result = await spawnCursor(
-        {
-          platform: 'win32',
-          getApplicationInfoForProtocol: async () => ({ name: '', path: '' }),
-          resolveCursorBinary: async () => binary,
-          spawn: async (exec, _args, _timeoutMs, { windowsVerbatimArguments }) => {
-            seen.push({ exec, windowsVerbatimArguments });
-            return { ok: true };
-          },
-        },
-        'C:\\Users\\x\\project',
-      );
-      expect(result).toEqual({ ok: true });
-    }
-    expect(seen).toHaveLength(2);
-    expect(seen[0]?.exec.toLowerCase().endsWith('cmd.exe')).toBe(true);
-    expect(seen.map((call) => call.windowsVerbatimArguments)).toEqual([true, false]);
   });
 });
 
@@ -761,7 +572,7 @@ describe('recordHandoff', () => {
   };
 
   const sampleLine: HandoffStatsLine = {
-    target: 'claude-cowork',
+    target: 'claude-code',
     host: 'electron',
     outcome: 'ok',
     ts: '2026-04-22T01:55:00.000Z',
@@ -785,12 +596,12 @@ describe('recordHandoff', () => {
     ]);
   });
 
-  test('writes to ~/.ok/stats.jsonl with mkdir(parent) called first', async () => {
+  test('writes to ~/.openknowledge/stats.jsonl with mkdir(parent) called first', async () => {
     const { calls, deps } = makeStubs();
     await recordHandoff(deps, sampleLine);
-    expect(calls.mkdir).toEqual(['/Users/test/.ok']);
+    expect(calls.mkdir).toEqual([join('/Users/test', '.openknowledge')]);
     expect(calls.appendFile).toHaveLength(1);
-    expect(calls.appendFile[0]?.path).toBe('/Users/test/.ok/stats.jsonl');
+    expect(calls.appendFile[0]?.path).toBe(join('/Users/test', '.openknowledge', 'stats.jsonl'));
     expect(STATS_FILE_NAME).toBe('stats.jsonl');
   });
 
@@ -870,7 +681,7 @@ describe('recordHandoff', () => {
 });
 
 describe('showItemInFolder', () => {
-  test('reveals path within project (POSIX)', () => {
+  test('reveals path within brain (POSIX)', () => {
     const calls: string[] = [];
     const result = showItemInFolder(
       {
@@ -884,7 +695,7 @@ describe('showItemInFolder', () => {
     expect(calls).toEqual(['/Users/me/proj/specs/foo.md']);
   });
 
-  test('reveals project root itself', () => {
+  test('reveals brain root itself', () => {
     const calls: string[] = [];
     const result = showItemInFolder(
       {
@@ -898,7 +709,7 @@ describe('showItemInFolder', () => {
     expect(calls).toEqual(['/Users/me/proj']);
   });
 
-  test('refuses path outside project (parent escape) with reason "out-of-project"', () => {
+  test('refuses path outside brain (parent escape) with reason "out-of-project"', () => {
     const calls: string[] = [];
     const result = showItemInFolder(
       {
@@ -940,7 +751,7 @@ describe('showItemInFolder', () => {
     expect(calls).toEqual([]);
   });
 
-  test('refuses every path when projectPath is undefined (Navigator window) with reason "no-project-bound"', () => {
+  test('refuses every path when no admission rule is bound (Navigator window) with reason "no-project-bound"', () => {
     const calls: string[] = [];
     const result = showItemInFolder(
       {
@@ -954,7 +765,7 @@ describe('showItemInFolder', () => {
     expect(calls).toEqual([]);
   });
 
-  test('Windows: reveals path within project', () => {
+  test('Windows: reveals path within brain', () => {
     const calls: string[] = [];
     const result = showItemInFolder(
       {
@@ -1027,14 +838,19 @@ describe('extractTrashDetail', () => {
   });
 });
 
-describe('trashItem', () => {
+function admitWithin(brain: string | undefined) {
+  return brain === undefined
+    ? undefined
+    : (resolved: string) => isPathWithinBrain(resolved, brain, 'darwin');
+}
+
+describe('moveItemToTrash', () => {
   test('success: realpath canonicalizes, containment passes, shell.trashItem resolves', async () => {
     const trashCalls: string[] = [];
     const realpathCalls: string[] = [];
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => {
           realpathCalls.push(p);
           return p;
@@ -1044,18 +860,18 @@ describe('trashItem', () => {
         },
       },
       '/Users/me/proj/notes/foo.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({ ok: true });
     expect(realpathCalls).toEqual(['/Users/me/proj/notes/foo.md']);
     expect(trashCalls).toEqual(['/Users/me/proj/notes/foo.md']);
   });
 
-  test('success: realpath dereferences a symlink that resolves back inside project', async () => {
+  test('success: realpath dereferences a symlink that resolves back inside brain', async () => {
     const trashCalls: string[] = [];
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => {
           if (p === '/Users/me/proj/link.md') return '/Users/me/proj/real.md';
           return p;
@@ -1065,23 +881,24 @@ describe('trashItem', () => {
         },
       },
       '/Users/me/proj/link.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({ ok: true });
     expect(trashCalls).toEqual(['/Users/me/proj/real.md']);
   });
 
-  test('path-escape: realpath dereferences a symlink that escapes project root', async () => {
+  test('path-escape: realpath dereferences a symlink that escapes brain root', async () => {
     let trashCalled = false;
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (_p) => '/etc/passwd',
         trashItem: async () => {
           trashCalled = true;
         },
       },
       '/Users/me/proj/notes/passwd-link',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({ ok: false, reason: 'path-escape' });
     expect(trashCalled).toBe(false);
@@ -1090,10 +907,9 @@ describe('trashItem', () => {
   test('path-escape: refuses non-absolute input (validateSpawnPath fails)', async () => {
     let trashCalled = false;
     let realpathCalled = false;
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: () => {
           realpathCalled = true;
           return '/should/not/be/called';
@@ -1103,6 +919,7 @@ describe('trashItem', () => {
         },
       },
       'relative/foo.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({
       ok: false,
@@ -1114,16 +931,16 @@ describe('trashItem', () => {
   });
 
   test('path-escape: refuses null-byte input', async () => {
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: async () => {
           throw new Error('should not be called');
         },
       },
       '/Users/me/proj/foo\0.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({
       ok: false,
@@ -1132,18 +949,18 @@ describe('trashItem', () => {
     });
   });
 
-  test('path-escape: refuses every path when projectPath is undefined (Navigator window)', async () => {
+  test('path-escape: refuses every path when no admission rule is bound (Navigator window)', async () => {
     let trashCalled = false;
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: undefined,
         realpath: (p) => p,
         trashItem: async () => {
           trashCalled = true;
         },
       },
       '/Users/me/proj/foo.md',
+      admitWithin(undefined),
     );
     expect(result).toEqual({
       ok: false,
@@ -1155,16 +972,16 @@ describe('trashItem', () => {
 
   test('path-escape: lexical-only containment refuses parent-escape input even before realpath', async () => {
     let trashCalled = false;
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: async () => {
           trashCalled = true;
         },
       },
       '/Users/me/other/secrets.txt',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({ ok: false, reason: 'path-escape' });
     expect(trashCalled).toBe(false);
@@ -1172,10 +989,9 @@ describe('trashItem', () => {
 
   test('not-found: realpath throws ENOENT (file removed between probe and click)', async () => {
     let trashCalled = false;
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: () => {
           throw makeErrnoError(
             'ENOENT',
@@ -1187,6 +1003,7 @@ describe('trashItem', () => {
         },
       },
       '/Users/me/proj/gone.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result.ok).toBe(false);
     expect(result).toMatchObject({
@@ -1198,16 +1015,16 @@ describe('trashItem', () => {
   });
 
   test('not-found: surfaces from shell.trashItem ENOENT (race window after realpath success)', async () => {
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: async () => {
           throw makeErrnoError('ENOENT', 'ENOENT during trash');
         },
       },
       '/Users/me/proj/disappeared.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toMatchObject({
       ok: false,
@@ -1217,16 +1034,16 @@ describe('trashItem', () => {
   });
 
   test('permission-denied: shell.trashItem throws EPERM (locked file)', async () => {
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: async () => {
           throw makeErrnoError('EPERM', 'EPERM: operation not permitted');
         },
       },
       '/Users/me/proj/locked.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({
       ok: false,
@@ -1236,16 +1053,16 @@ describe('trashItem', () => {
   });
 
   test('permission-denied: shell.trashItem throws EACCES (read-only filesystem)', async () => {
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: async () => {
           throw makeErrnoError('EACCES', 'EACCES: permission denied');
         },
       },
       '/Users/me/proj/ro.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({
       ok: false,
@@ -1255,10 +1072,9 @@ describe('trashItem', () => {
   });
 
   test('system-error: shell.trashItem throws a non-ENOENT/EPERM/EACCES error (catch-all)', async () => {
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: async () => {
           throw makeNsError(
@@ -1268,6 +1084,7 @@ describe('trashItem', () => {
         },
       },
       '/Users/me/proj/file-on-tmpfs.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({
       ok: false,
@@ -1277,19 +1094,116 @@ describe('trashItem', () => {
   });
 
   test('system-error: surfaces from non-Error thrown values via String() coercion', async () => {
-    const result = await trashItem(
+    const result = await moveItemToTrash(
       {
         platform: 'darwin',
-        projectPath: '/Users/me/proj',
         realpath: (p) => p,
         trashItem: () => Promise.reject('unexpected string throw'),
       },
       '/Users/me/proj/foo.md',
+      admitWithin('/Users/me/proj'),
     );
     expect(result).toEqual({
       ok: false,
       reason: 'system-error',
       detail: 'unexpected string throw',
     });
+  });
+});
+
+describe.each([
+  ['a linked folder', trashBoundFolder],
+  ["a brain's folder", trashBrainFolder],
+])('moving %s to the Trash', (subject, trashFolder) => {
+  const folderRulesPlatform: NodeJS.Platform = process.platform === 'win32' ? 'win32' : 'darwin';
+  let root: string;
+  let home: string;
+
+  beforeAll(() => {
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ok-trash-bound-folder-')));
+    home = join(root, 'people', 'someone');
+    for (const dir of [
+      join(home, 'notes'),
+      join(root, 'drive'),
+      join(root, 'mounts', 'USB'),
+      join(root, 'Applications', 'Notes.app', 'Contents'),
+    ])
+      mkdirSync(dir, { recursive: true });
+  });
+
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const removeLinkedFolder = async (folder: string) => {
+    const trashed: string[] = [];
+    const result = await trashFolder(
+      {
+        platform: folderRulesPlatform,
+        realpath: (path) => realpathSync(path),
+        trashItem: async (path) => {
+          trashed.push(path);
+        },
+        location: {
+          homeDir: home,
+          isFilesystemRoot: (dir) => dir === join(root, 'drive'),
+          isVolumeRoot: (dir) => dir === join(root, 'mounts', 'USB'),
+        },
+      },
+      folder,
+      () => true,
+    );
+    return { result, trashed };
+  };
+
+  const neverTrashed = async (_label: string, folderOf: () => string) => {
+    const { result, trashed } = await removeLinkedFolder(folderOf());
+
+    expect(result).toEqual({ ok: false, reason: 'permission-denied', detail: expect.any(String) });
+    expect(trashed).toEqual([]);
+  };
+
+  test.each([
+    ['the home folder', () => home],
+    ['the top of a drive', () => join(root, 'drive')],
+    ['a system folder', () => join(root, 'people')],
+    ['the top of a mounted volume', () => join(root, 'mounts', 'USB')],
+  ])(`${subject} at %s is never moved to the Trash`, neverTrashed);
+
+  test.skipIf(process.platform === 'win32').each([
+    ['an app', () => join(root, 'Applications', 'Notes.app')],
+    ['a folder inside an app', () => join(root, 'Applications', 'Notes.app', 'Contents')],
+  ])(`${subject} at %s is never moved to the Trash`, neverTrashed);
+
+  test(`${subject} at an ordinary place still goes to the Trash`, async () => {
+    const { result, trashed } = await removeLinkedFolder(join(home, 'notes'));
+
+    expect(result).toEqual({ ok: true });
+    expect(trashed).toEqual([join(home, 'notes')]);
+  });
+
+  test(`${subject} that disappears before its place is checked is not moved to the Trash`, async () => {
+    const vanishing = join(root, 'vanishing');
+    mkdirSync(vanishing);
+    const trashed: string[] = [];
+
+    const result = await trashFolder(
+      {
+        platform: folderRulesPlatform,
+        realpath: (path) => realpathSync(path),
+        trashItem: async (path) => {
+          trashed.push(path);
+        },
+        location: { homeDir: home },
+      },
+      vanishing,
+      () => {
+        rmSync(vanishing, { recursive: true, force: true });
+        return true;
+      },
+    );
+
+    expect(result).toEqual({ ok: false, reason: 'not-found', detail: expect.any(String) });
+    expect(trashed).toEqual([]);
   });
 });

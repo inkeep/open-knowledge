@@ -276,9 +276,14 @@ describe('wiring arms', () => {
       const configured = new Map(
         extensions
           .filter((extension) =>
-            ['link', 'wikiLink', 'jsxComponent', 'jsxInline', 'imageReference'].includes(
-              extension.name,
-            ),
+            [
+              'link',
+              'wikiLink',
+              'jsxComponent',
+              'jsxInline',
+              'imageReference',
+              'sidebarDropInsert',
+            ].includes(extension.name),
           )
           .map((extension) => [
             extension.name,
@@ -293,8 +298,13 @@ describe('wiring arms', () => {
           ['jsxComponent', docName],
           ['jsxInline', docName],
           ['imageReference', docName],
+          ['sidebarDropInsert', docName],
         ]),
       );
+      expect(extensions.some((extension) => extension.name === 'collaborationCursor')).toBe(true);
+      expect(
+        extensions.some((extension) => extension.name === 'crossModeCollaborationCursor'),
+      ).toBe(false);
     } finally {
       cleanup();
     }

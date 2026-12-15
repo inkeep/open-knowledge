@@ -1,7 +1,7 @@
 import { findChildren } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 
 interface HastTextNode {
   type: 'text';
@@ -28,6 +28,8 @@ export interface LowlightLike {
   registered?(name: string): boolean;
 }
 
+const REHIGHLIGHT_META = 'rehighlight';
+
 function parseNodes(
   nodes: HastNode[],
   classes: string[] = [],
@@ -46,17 +48,23 @@ function getDecorations(opts: {
   name: string;
   lowlight: LowlightLike;
   defaultLanguage: string | null;
+  resolveLanguage: (language: string) => string;
+  onUnsupported: (language: string) => void;
 }): DecorationSet {
-  const { doc, name, lowlight, defaultLanguage } = opts;
+  const { doc, name, lowlight, defaultLanguage, resolveLanguage, onUnsupported } = opts;
   const decorations: Decoration[] = [];
   const registeredLanguages = lowlight.listLanguages();
 
   findChildren(doc, (node) => node.type.name === name).forEach((block) => {
     let from = block.pos + 1;
-    const lang = (block.node.attrs.language || defaultLanguage) as string | null;
-    if (!lang) return;
+    const attr = (block.node.attrs.language || defaultLanguage) as string | null;
+    if (!attr) return;
+    const lang = resolveLanguage(attr);
     const supported = registeredLanguages.includes(lang) || (lowlight.registered?.(lang) ?? false);
-    if (!supported) return;
+    if (!supported) {
+      onUnsupported(lang);
+      return;
+    }
     let tree: LowlightTree;
     try {
       tree = lowlight.highlight(lang, block.node.textContent);
@@ -84,13 +92,47 @@ export function LowlightPlugin(opts: {
   name: string;
   lowlight: LowlightLike;
   defaultLanguage: string | null;
+  resolveLanguage: (language: string) => string;
+  loadGrammar: (language: string) => Promise<boolean> | null;
 }): Plugin {
-  const { name, lowlight, defaultLanguage } = opts;
+  const { name, lowlight, defaultLanguage, resolveLanguage, loadGrammar } = opts;
+  const key = new PluginKey<DecorationSet>('codeBlockLowlight');
+  const loading = new Set<string>();
+  let liveView: EditorView | null = null;
+
+  const rehighlight = () => {
+    liveView?.dispatch(liveView.state.tr.setMeta(key, REHIGHLIGHT_META));
+  };
+
+  const requestGrammar = (language: string) => {
+    if (loading.has(language)) return;
+    const load = loadGrammar(language);
+    if (load === null) return;
+    loading.add(language);
+    void load.then((registered) => {
+      loading.delete(language);
+      if (registered) rehighlight();
+    });
+  };
+
+  const decorate = (doc: PmNode) =>
+    getDecorations({
+      doc,
+      name,
+      lowlight,
+      defaultLanguage,
+      resolveLanguage,
+      onUnsupported: requestGrammar,
+    });
+
   const lowlightPlugin: Plugin = new Plugin({
-    key: new PluginKey('codeBlockLowlight'),
+    key: key,
     state: {
-      init: (_config, { doc }) => getDecorations({ doc, name, lowlight, defaultLanguage }),
+      init: (_config, { doc }) => decorate(doc),
       apply: (transaction, decorationSet, oldState, newState) => {
+        if (transaction.getMeta(key) === REHIGHLIGHT_META) {
+          return decorate(transaction.doc);
+        }
         if (!transaction.docChanged) {
           return decorationSet.map(transaction.mapping, transaction.doc);
         }
@@ -111,7 +153,7 @@ export function LowlightPlugin(opts: {
             );
           })
         ) {
-          return getDecorations({ doc: transaction.doc, name, lowlight, defaultLanguage });
+          return decorate(transaction.doc);
         }
         return decorationSet.map(transaction.mapping, transaction.doc);
       },
@@ -120,6 +162,14 @@ export function LowlightPlugin(opts: {
       decorations(state) {
         return lowlightPlugin.getState(state);
       },
+    },
+    view(editorView) {
+      liveView = editorView;
+      return {
+        destroy() {
+          liveView = null;
+        },
+      };
     },
   });
   return lowlightPlugin;

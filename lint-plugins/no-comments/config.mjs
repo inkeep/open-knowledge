@@ -4,10 +4,6 @@ import { extractComments } from './extract.mjs';
 
 export const SCOPE_CONFIG_FILENAME = 'no-comments.config.jsonc';
 
-const SCOPE_CONFIG_SCHEMA_PATH = 'lint-plugins/no-comments/no-comments.config.schema.json';
-
-export const SUPPORTED_CONFIG_MAJOR = 1;
-
 export class ScopeConfigError extends Error {
   constructor({ configPath, key, detail }) {
     super(`${configPath}: ${key ? `${key}: ` : ''}${detail}`);
@@ -24,8 +20,8 @@ export class ScopeConfigMissingError extends Error {
       `scope-config: NOT FOUND at ${root}. The predicate reads its scope from a ${SCOPE_CONFIG_FILENAME} ` +
         'at the root it is pointed at; enumerating a tree with none would silently apply another ' +
         "repository's scope to it. " +
-        `Write one at ${configPath}: it validates against ${SCOPE_CONFIG_SCHEMA_PATH} beside this ` +
-        `predicate, whose own ${SCOPE_CONFIG_FILENAME} is a working example.`,
+        `Write one at ${configPath}; the predicate's own ${SCOPE_CONFIG_FILENAME} is a working ` +
+        'example.',
     );
     this.name = 'ScopeConfigMissingError';
     this.root = root;
@@ -136,40 +132,9 @@ function splitTopLevel(body) {
   return members;
 }
 
-const CONFIG_KEYS = new Set(['$schema', 'version', 'families', 'units', 'exclude']);
-const FAMILY_KEYS = new Set(['extensions', 'extractor']);
-const UNIT_KEYS = new Set(['id', 'family', 'roots', 'files', 'allowEmpty']);
 const DIRECTORY_SHAPED_EXCLUDE = /^\*\*\/([^/*]+)\/\*\*$/;
 
 const REPOSITORY_ROOT = '.';
-
-const ABSOLUTE_PATH = /^(?:[/\\]|[A-Za-z]:[/\\])/;
-
-function canonicalizeConfigPath(value, key, fail) {
-  if (ABSOLUTE_PATH.test(value)) {
-    fail(
-      key,
-      `is the absolute path ${JSON.stringify(value)}. Every path here is relative to the root the ` +
-        'predicate is pointed at, and an absolute one names a location that root does not own. ' +
-        'Normalizing it would have to guess which prefix to drop, and guessing wrong moves a whole ' +
-        'unit somewhere nobody declared, so an absolute path is refused rather than rewritten.',
-    );
-  }
-  let path = value.replace(/\/{2,}/g, '/');
-  while (path.startsWith('./')) path = path.slice(2);
-  path = path.replace(/\/+$/, '');
-  if (path === '' || path === REPOSITORY_ROOT) return REPOSITORY_ROOT;
-  if (path.split('/').includes('..')) {
-    fail(
-      key,
-      `walks out of the root with a .. segment (${JSON.stringify(value)}). Discovery only ever ` +
-        'descends from the root, so a path that leaves it can never name a member; resolving the ' +
-        '.. would silently retarget the unit at a tree this config does not govern, so it is ' +
-        'refused rather than rewritten.',
-    );
-  }
-  return path;
-}
 
 export function parseScopeConfig(text, { configPath }) {
   const fail = (key, detail) => {
@@ -184,32 +149,18 @@ export function parseScopeConfig(text, { configPath }) {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     fail(undefined, 'must be a JSON object');
   }
-  if (!Number.isInteger(raw.version)) {
-    fail('version', 'must be an integer naming the schema major this file is written against');
-  }
-  if (raw.version !== SUPPORTED_CONFIG_MAJOR) {
-    fail(
-      'version',
-      `declares schema major ${raw.version}; this predicate reads major ${SUPPORTED_CONFIG_MAJOR}. ` +
-        'Upgrade the predicate rather than loading a shape it cannot represent.',
-    );
-  }
-
-  const unknownKeys = Object.keys(raw).filter((key) => !CONFIG_KEYS.has(key));
-  const families = readFamilies(raw.families, fail, unknownKeys);
+  const families = readFamilies(raw.families, fail);
   const exclude = readGlobList(raw.exclude, 'exclude', fail);
-  const units = readUnits(raw.units, families, fail, unknownKeys);
+  const units = readUnits(raw.units, families, fail);
 
   const include = units.flatMap((unit) => unit.include);
 
   return {
-    version: raw.version,
     configPath,
     families,
     units,
     exclude,
     include,
-    unknownKeys,
     walkRoots: [
       ...new Set(
         units
@@ -252,7 +203,7 @@ function literalPrefix(root) {
   return literal.length === 0 ? REPOSITORY_ROOT : literal.join('/');
 }
 
-function readFamilies(value, fail, unknownKeys) {
+function readFamilies(value, fail) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     fail('families', 'must be an object mapping a family id to its extensions and extractor');
   }
@@ -277,17 +228,12 @@ function readFamilies(value, fail, unknownKeys) {
     if (typeof family.extractor !== 'string' || family.extractor === '') {
       fail(`families.${id}.extractor`, 'must name the extractor that reads this grammar family');
     }
-    unknownKeys.push(
-      ...Object.keys(family)
-        .filter((key) => !FAMILY_KEYS.has(key))
-        .map((key) => `families.${id}.${key}`),
-    );
     families[id] = { id, extensions: [...extensions], extractor: family.extractor };
   }
   return families;
 }
 
-function readUnits(value, families, fail, unknownKeys) {
+function readUnits(value, families, fail) {
   if (!Array.isArray(value) || value.length === 0) {
     fail('units', 'must be an array carrying at least one unit');
   }
@@ -321,11 +267,6 @@ function readUnits(value, families, fail, unknownKeys) {
     if (unit.allowEmpty !== undefined && typeof unit.allowEmpty !== 'boolean') {
       fail(`${at}.allowEmpty`, 'must be a boolean');
     }
-    unknownKeys.push(
-      ...Object.keys(unit)
-        .filter((key) => !UNIT_KEYS.has(key))
-        .map((key) => `${at}.${key}`),
-    );
     return {
       id: unit.id,
       family: unit.family,
@@ -389,9 +330,7 @@ function readGlobList(
   } catch (error) {
     fail(key, error.message);
   }
-  return expanded.flatMap((members, index) =>
-    members.map((member) => canonicalizeConfigPath(member, `${key}[${index}]`, fail)),
-  );
+  return expanded.flat();
 }
 
 export function loadScopeConfig(

@@ -1,9 +1,17 @@
-export const PUBLIC_RELEASES_URL = 'https://github.com/inkeep/open-knowledge/releases';
+import { PUBLIC_RELEASES_URL } from '@inkeep/openknowledge-core/cloud-constants';
+import { desktopDownloadUrl } from '@inkeep/openknowledge-core/constants/product';
+import { type DesktopVariantIdentity, usesLegacyBetaInstallers } from './desktop-variant.ts';
 
-export function releasesPageUrl(_variant: { readonly name: string }): string {
-  return PUBLIC_RELEASES_URL;
+export { PUBLIC_RELEASES_URL };
+
+export function releaseUrlFor(version: string): string {
+  return `${PUBLIC_RELEASES_URL}/tag/v${encodeURIComponent(version)}`;
 }
 
-export function releaseUrlFor(version: string, releasesUrl = PUBLIC_RELEASES_URL): string {
-  return `${releasesUrl}/tag/v${encodeURIComponent(version)}`;
+export function manualDownloadUrl(
+  variant: Pick<DesktopVariantIdentity, 'name' | 'feedChannel'>,
+  platform: string,
+): string {
+  const installer = usesLegacyBetaInstallers(variant) ? 'legacy-beta' : variant.name;
+  return desktopDownloadUrl(installer, platform);
 }

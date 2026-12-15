@@ -5,16 +5,13 @@ import { resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createContentFilter } from './content-filter.ts';
 import type { DiskEvent, FileIndexEntry, FolderIndexEntry } from './file-watcher';
+import { classifyEvents, handleRawEvents, lastKnownHash, writeTracker } from './file-watcher';
+import { getLogger } from './logger.ts';
 import {
-  classifyEvents,
   getWatcherDecisionRingSnapshot,
-  handleRawEvents,
-  lastKnownHash,
   logWatcherDropSummary,
   resetWatcherDecisionDiagnostics,
-  writeTracker,
-} from './file-watcher';
-import { getLogger } from './logger.ts';
+} from './watcher-decisions';
 
 let tmpDir: string;
 let contentDir: string;
@@ -166,7 +163,7 @@ describe('watcher decision ring', () => {
 });
 
 describe('watcher drop summary', () => {
-  test('emits only when drops accrued, with per-reason totals, then resets the window', async () => {
+  test('emits only when drops or overflow events accrued, with per-reason totals, then resets the window', async () => {
     const infoSpy = vi.spyOn(getLogger('file-watcher'), 'info');
     try {
       logWatcherDropSummary();

@@ -1,4 +1,4 @@
-import type { LanguageMetadata } from '@inkeep/open-knowledge';
+import type { LanguageMetadata } from '@inkeep/openknowledge';
 import {
   AUTO_DETECTABLE_LOCALES,
   asBcp47Tag,
@@ -8,60 +8,17 @@ import {
   SUPPORTED_LOCALES,
   type SupportedLocale,
   toBcp47Tags,
-} from '@inkeep/open-knowledge-core';
-import type { OkThemeSource } from '@inkeep/open-knowledge-core/desktop-bridge';
-import {
-  LOCALE_OVERRIDE_ENV_VAR,
-  readConfigSafely,
-  resolveConfigPath,
-} from '@inkeep/open-knowledge-core/server';
-import { getLogger } from './desktop-logger.ts';
+} from '@inkeep/openknowledge-core';
+import { LOCALE_OVERRIDE_ENV_VAR } from '@inkeep/openknowledge-core/server';
 
 export interface DesktopLocaleDeps {
-  readonly homedir: string;
   readonly preferredSystemLanguages: () => readonly string[];
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-export interface StoredUserPreferences {
-  readonly language: LanguagePreference;
-  readonly theme: OkThemeSource;
-}
-
-export function readStoredUserPreferences(
-  homedir: string,
-  warn: (message: string) => void = () => {},
-): StoredUserPreferences {
-  const absPath = resolveConfigPath('user', homedir, homedir);
-  const result = readConfigSafely({ absPath, sideline: false, warn });
-  return {
-    language: result.value.appearance?.language ?? 'system',
-    theme: result.value.appearance?.theme ?? 'system',
-  };
-}
-
-export function readStoredLanguagePreference(
-  homedir: string,
-  warn: (message: string) => void = () => {},
-): LanguagePreference {
-  return readStoredUserPreferences(homedir, warn).language;
-}
-
-export function resolveDesktopLocale(deps: DesktopLocaleDeps): SupportedLocale {
-  const storedPreference = readStoredLanguagePreference(deps.homedir, (message) =>
-    getLogger('boot-locale').warn({ message }, 'user config unreadable; menus fall back to system'),
-  );
-  const override = deps.env[LOCALE_OVERRIDE_ENV_VAR];
-  return resolveDesktopLocaleFrom({
-    storedPreference,
-    override,
-    preferredSystemLanguages: deps.preferredSystemLanguages(),
-  });
-}
-
 export function resolveDesktopLocaleForPushed(
   preference: LanguagePreference,
-  deps: Omit<DesktopLocaleDeps, 'homedir'>,
+  deps: DesktopLocaleDeps,
 ): SupportedLocale {
   return resolveDesktopLocaleFrom({
     storedPreference: preference,
@@ -91,16 +48,9 @@ export function resolveDesktopLocaleFrom(inputs: DesktopLocaleInputs): Supported
 }
 
 export function describeDesktopLanguage(
-  deps: DesktopLocaleDeps & { readonly pushedPreference: LanguagePreference | null },
+  deps: DesktopLocaleDeps & { readonly preference: LanguagePreference },
 ): LanguageMetadata {
-  const storedPreference =
-    deps.pushedPreference ??
-    readStoredLanguagePreference(deps.homedir, (message) =>
-      getLogger('boot-locale').warn(
-        { message },
-        'user config unreadable; bug report records the system fallback',
-      ),
-    );
+  const storedPreference = deps.preference;
   const preferredSystemLanguages = deps.preferredSystemLanguages();
   const { locale, source } = resolveDesktopLocaleResolution({
     storedPreference,

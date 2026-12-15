@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
-import { useState } from 'react';
-import { ReportBugMenuTrigger } from '@/components/ReportBugMenuTrigger';
+import { useEffect, useState } from 'react';
+import { readSessionAgainOnSignals } from '@/cloud-web/desktop-window/start-desktop-window';
+import { ShellAccountSettings } from '@/cloud-web/ShellAccountSettings';
 import { useInstalledClis } from '@/hooks/use-installed-clis';
-import { ConfigProvider } from '@/lib/config-provider';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import { SessionsHost } from './SessionsHost';
 import { useLiveXtermTheme } from './use-live-xterm-theme';
@@ -12,16 +13,8 @@ interface TerminalWindowAppProps {
 }
 
 export function TerminalWindowApp({ bridge }: TerminalWindowAppProps) {
-  const collabUrl = bridge.config.collabUrl ? bridge.config.collabUrl : null;
-  return (
-    <ConfigProvider collabUrl={collabUrl} collabTerminal={collabUrl === null}>
-      <TerminalWindowBody bridge={bridge} />
-      <ReportBugMenuTrigger systemWide={collabUrl === null} />
-    </ConfigProvider>
-  );
-}
-
-function TerminalWindowBody({ bridge }: TerminalWindowAppProps) {
+  const queries = useQueryClient();
+  useEffect(() => readSessionAgainOnSignals(queries), [queries]);
   const { resolvedTheme } = useTheme();
   const xtermTheme = useLiveXtermTheme(resolvedTheme);
   const installedClis = useInstalledClis();
@@ -29,6 +22,7 @@ function TerminalWindowBody({ bridge }: TerminalWindowAppProps) {
 
   return (
     <>
+      <ShellAccountSettings>{null}</ShellAccountSettings>
       <div
         ref={setContainer}
         className="flex h-screen min-h-0 flex-col"

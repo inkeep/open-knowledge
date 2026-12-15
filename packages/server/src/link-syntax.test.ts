@@ -1,5 +1,6 @@
+import type { Link } from 'mdast';
 import { describe, expect, test } from 'vitest';
-import { extractLocalAssetHrefs } from './asset-references.ts';
+import { extractLocalAssetHrefs } from './asset-reference-paths.ts';
 import {
   extractMarkdownLinksFromMarkdown,
   extractWikiLinksFromMarkdown,
@@ -14,7 +15,12 @@ import {
   readReferenceDefinition,
   readWikiLinkAt,
 } from './link-syntax.ts';
-import { rewriteWikiLinksForDocumentRename } from './managed-rename-rewrite.ts';
+import { extractLocalTargetOccurrences } from './local-target-occurrences.ts';
+import {
+  rewriteMarkdownLinksForDocumentRename,
+  rewriteWikiLinksForDocumentRename,
+} from './managed-rename-rewrite.ts';
+import { mdManager } from './md-manager.ts';
 
 describe('readWikiLinkAt', () => {
   test('plain target', () => {
@@ -166,8 +172,11 @@ describe('readMarkdownLinkAt', () => {
     });
   });
 
-  test('strict label stops at the first ]', () => {
-    expect(readMarkdownLinkAt('[a [b] c](./x.md)', 0)).toBeNull();
+  test('accepts balanced brackets in link text and rejects an unmatched close', () => {
+    expect(readMarkdownLinkAt('[a [b] c](./x.md)', 0)).toMatchObject({
+      label: 'a [b] c',
+      href: './x.md',
+    });
     expect(readMarkdownLinkAt('[a]b](./x.md)', 0)).toBeNull();
   });
 
@@ -198,6 +207,92 @@ describe('matchWikiLinks', () => {
 });
 
 describe('matchMarkdownLinks', () => {
+  test('recognizes only complete balanced inline destinations with nested and escaped parentheses', () => {
+    const link = String.raw`[guide](./Shelf(Part(A\)B))/Guide.md "notes")`;
+    const line = `[unfinished](Shelf(Part(A)) and ${link} here`;
+    expect(
+      matchMarkdownLinks(line, { nestedBracketLabels: true }).map(
+        ({ hrefRaw, href, start, end, titleSuffix }) => ({
+          hrefRaw,
+          href,
+          source: line.slice(start, end),
+          titleSuffix,
+        }),
+      ),
+    ).toEqual([
+      {
+        hrefRaw: String.raw`./Shelf(Part(A\)B))/Guide.md`,
+        href: './Shelf(Part(A)B))/Guide.md',
+        source: link,
+        titleSuffix: ' "notes"',
+      },
+    ]);
+  });
+
+  test('reads a bare destination only as deep as the Markdown parser nests its parentheses', () => {
+    const parserDestinationNestingLimit = 32;
+    const lineNestedTo = (depth: number) => `[a](x${'('.repeat(depth)}y${')'.repeat(depth)})`;
+    const parserHrefs = (line: string) =>
+      mdManager
+        .parseToMdast(line)
+        .children.flatMap((block) => (block.type === 'paragraph' ? block.children : []))
+        .filter((node): node is Link => node.type === 'link')
+        .map((node) => node.url);
+    const atLimit = lineNestedTo(parserDestinationNestingLimit);
+    const pastLimit = lineNestedTo(parserDestinationNestingLimit + 1);
+    expect({
+      atLimit: parserHrefs(atLimit).length,
+      pastLimit: parserHrefs(pastLimit).length,
+    }).toEqual({
+      atLimit: 1,
+      pastLimit: 0,
+    });
+    expect({
+      atLimit: matchMarkdownLinks(atLimit).map(({ href }) => href),
+      pastLimit: matchMarkdownLinks(pastLimit).map(({ href }) => href),
+    }).toEqual({ atLimit: parserHrefs(atLimit), pastLimit: parserHrefs(pastLimit) });
+  });
+
+  test('ends a bare destination at a nonbreaking space and reads a title after it', () => {
+    expect(
+      matchMarkdownLinks('[link](/url\u00a0"title")').map(({ href, titleSuffix }) => [
+        href,
+        titleSuffix,
+      ]),
+    ).toEqual([['/url', '\u00a0"title"']]);
+  });
+
+  test('reads no bare destination that holds a nonbreaking space', () => {
+    expect(matchMarkdownLinks('[Board](\u00a0Board.md)')).toEqual([]);
+    expect(matchMarkdownLinks('[Manual](\u00a0./Manual.md#[Board](./My\u00a0Board.md))')).toEqual(
+      [],
+    );
+  });
+
+  test('reads a title after one line ending and none after a blank line', () => {
+    expect(matchMarkdownLinks('[a](./b.md\n  "t")').map(({ href }) => href)).toEqual(['./b.md']);
+    expect(matchMarkdownLinks('[a](./b.md\n\n"[c](./d.md)")').map(({ href }) => href)).toEqual([
+      './d.md',
+    ]);
+  });
+
+  test.each([
+    ['[a](./x.md\n  (t))', '\n  (t)'],
+    ['[a](./x.md \n(t))', ' \n(t)'],
+  ])('reads a parenthesized title after one line ending in %j', (line, titleSuffix) => {
+    expect(matchMarkdownLinks(line)).toEqual([
+      {
+        image: false,
+        label: 'a',
+        hrefRaw: './x.md',
+        href: './x.md',
+        titleSuffix,
+        start: 0,
+        end: line.length,
+      },
+    ]);
+  });
+
   test('finds links and images across a line', () => {
     expect(
       matchMarkdownLinks('[a](./x.md) and ![b](./y.png)').map((m) => [m.href, m.image]),
@@ -225,7 +320,31 @@ describe('matchMarkdownLinks', () => {
     expect(
       matchMarkdownLinks('[a [b] c](./x.md)', { nestedBracketLabels: true }).map((m) => m.href),
     ).toEqual(['./x.md']);
-    expect(matchMarkdownLinks('[a [b] c](./x.md)').map((m) => m.href)).toEqual([]);
+    expect(matchMarkdownLinks('[a [b] c](./x.md)').map((m) => [m.label, m.href])).toEqual([
+      ['a [b] c', './x.md'],
+    ]);
+  });
+});
+
+describe('escaped brackets in a markdown link label', () => {
+  test.each([
+    ['strict', {}],
+    ['nested', { nestedBracketLabels: true }],
+  ])('%s scan keeps escaped closing brackets as label bytes', (_mode, options) => {
+    expect(
+      matchMarkdownLinks(String.raw`see [a\]\]b](a%5D%5Db.md) here`, options).map((m) => [
+        m.label,
+        m.hrefRaw,
+        m.start,
+      ]),
+    ).toEqual([[String.raw`a\]\]b`, 'a%5D%5Db.md', 4]]);
+  });
+
+  test('a backslash-escaped closing bracket cannot end the label', () => {
+    expect(matchMarkdownLinks(String.raw`[a\](x.md)`)).toEqual([]);
+    expect(matchMarkdownLinks(String.raw`[a\\](x.md)`).map((m) => m.label)).toEqual([
+      String.raw`a\\`,
+    ]);
   });
 });
 
@@ -381,6 +500,59 @@ describe('readHtmlImgAt / matchHtmlImgs', () => {
 });
 
 describe('cross-consumer divergence ledger', () => {
+  test.each([
+    ['[Guide [draft]](Guide.md)', '[draft]: Draft.md', '[draft]', 'Draft', 'Guide'],
+    ['[[draft] Guide](Other.md)', '[draft]: Draft.md', '[draft]', 'Draft', 'Other'],
+    ['[Release [v1][beta]](Release.md)', '[beta]: Draft.md', '[v1][beta]', 'Draft', 'Release'],
+    ['[Guide [draft](Draft.md)](Guide.md)', '', '[draft](Draft.md)', 'Draft', 'Guide'],
+  ])('the inner link wins in %s', (line, definition, use, target, outer) => {
+    const markdown = definition ? `${line}\n\n${definition}` : line;
+    expect
+      .soft(extractMarkdownLinksFromMarkdown(markdown, 'Index').map((link) => link.target))
+      .toEqual([target]);
+    expect
+      .soft(
+        extractLocalTargetOccurrences(markdown).map(({ href, range }) => [
+          href,
+          markdown.slice(range.start, range.end),
+        ]),
+      )
+      .toEqual([[`${target}.md`, use]]);
+    expect
+      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', outer, 'Moved').markdown)
+      .toBe(markdown);
+    expect
+      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', target, 'Moved').markdown)
+      .toBe(markdown.replace(`${target}.md`, 'Moved.md'));
+  });
+
+  test.each([
+    ['[Guide [draft]](Guide.md)', ''],
+    ['[[draft] Guide](Guide.md)', ''],
+    ['[Release [v1][beta]](Guide.md)', ''],
+    ['[Release [v1][beta]](Guide.md)', '[v1]: Draft.md'],
+    ['[Guide [draft]](Guide.md)', '```md\n[draft]: Draft.md\n```'],
+  ])('unresolved brackets belong to the outer link in %s with "%s"', (line, definition) => {
+    const markdown = definition ? `${line}\n\n${definition}` : line;
+    expect
+      .soft(extractMarkdownLinksFromMarkdown(markdown, 'Index').map((link) => link.target))
+      .toEqual(['Guide']);
+    expect
+      .soft(
+        extractLocalTargetOccurrences(markdown).map(({ href, range }) => [
+          href,
+          markdown.slice(range.start, range.end),
+        ]),
+      )
+      .toEqual([['Guide.md', line]]);
+    expect
+      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', 'Guide', 'Moved').markdown)
+      .toBe(markdown.replace('Guide.md', 'Moved.md'));
+    expect
+      .soft(rewriteMarkdownLinksForDocumentRename(markdown, 'Index', 'Draft', 'Moved').markdown)
+      .toBe(markdown);
+  });
+
   test('paren and apostrophe titles: asset extraction now agrees with the backlink indexer', () => {
     for (const md of ['[doc](./t.pdf (title))', '[doc](./t.pdf "it\'s here")']) {
       expect(extractLocalAssetHrefs(md)).toEqual(['./t.pdf']);

@@ -1,4 +1,4 @@
-import { type ExecFileException, execFile } from 'node:child_process';
+import { type ExecFileException, execFile, spawnSync } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, win32 } from 'node:path';
@@ -6,8 +6,8 @@ import {
   DESKTOP_PRODUCTS,
   desktopWindowsExecutableName,
   PACKAGED_DESKTOP_PRODUCT_NAMES,
-} from '@inkeep/open-knowledge-core';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+} from '@inkeep/openknowledge-core';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import {
   DIAGNOSTIC_REPORT_WINDOW_DAYS,
   isOwnedProcessName,
@@ -53,7 +53,7 @@ interface JournalEvidenceEvent {
   kind: 'journal';
   at: string;
   origin: 'kernel' | 'systemd-oomd' | 'chromium';
-  action: 'oom-invoked' | 'oom-kill' | 'oomd-kill' | 'display-connection-lost';
+  action: 'oom-invoked' | 'oom-kill' | 'oomd-kill' | 'oomd-mark' | 'display-connection-lost';
   pid: number | null;
   processName: string | null;
   unit: string | null;
@@ -105,6 +105,8 @@ export interface CommandResult {
 
 type RunCommand = (command: string, args: string[]) => Promise<CommandResult>;
 
+export type RunCommandSync = (command: string, args: string[], timeoutMs: number) => CommandResult;
+
 export interface OsTerminationEvidenceDeps {
   platform?: NodeJS.Platform;
   now?: () => Date;
@@ -112,6 +114,10 @@ export interface OsTerminationEvidenceDeps {
   systemRoot?: string;
   desktopLogsDir?: string;
   runCommand?: RunCommand;
+}
+
+function commandEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, SYSTEMD_LOG_LEVEL: 'info', SYSTEMD_LOG_TARGET: 'console' };
 }
 
 export function createRunCommand(
@@ -128,6 +134,7 @@ export function createRunCommand(
             timeout: options.timeoutMs ?? COMMAND_TIMEOUT_MS,
             maxBuffer: options.maxBuffer ?? COMMAND_MAX_BUFFER,
             windowsHide: true,
+            env: commandEnv(),
           },
           (error: ExecFileException | null, stdout, stderr) => {
             resolvePromise({ ...describeExit(error), stdout, stderr });
@@ -143,6 +150,37 @@ export function createRunCommand(
         });
       }
     });
+}
+
+export function createRunCommandSync(options: { maxBuffer?: number } = {}): RunCommandSync {
+  return (command, args, timeoutMs) => {
+    try {
+      const result = spawnSync(command, args, {
+        encoding: 'utf8',
+        timeout: timeoutMs,
+        maxBuffer: options.maxBuffer ?? COMMAND_MAX_BUFFER,
+        windowsHide: true,
+        env: commandEnv(),
+      });
+      const output = { stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+      if (result.error !== undefined) {
+        const code = (result.error as NodeJS.ErrnoException).code;
+        return { status: null, ...output, errorCode: code ?? 'spawn-failed' };
+      }
+      if (result.status === null && result.signal !== null) {
+        return { status: null, ...output, signal: result.signal };
+      }
+      return { status: result.status, ...output };
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      return {
+        status: null,
+        stdout: '',
+        stderr: '',
+        errorCode: typeof code === 'string' ? code : 'spawn-failed',
+      };
+    }
+  };
 }
 
 function describeExit(
@@ -327,10 +365,11 @@ const PRIORITY_ORDER_KILL_REASONS = new Set([
 export interface ProcessTerminationQuery {
   pid: number;
   fromMs: number;
+  lastWitnessedMs: number;
   toMs: number;
 }
 
-export type ProcessTerminationLookup =
+type JetsamKillLookup =
   | {
       outcome: 'killed';
       source: Extract<OsTerminationSource, 'macos-jetsam'>;
@@ -357,10 +396,12 @@ export type ProcessTerminationLookup =
     }
   | { outcome: 'unavailable'; unavailableReason: string };
 
+export type ProcessTerminationLookup = JetsamKillLookup | LinuxJournalKillLookup;
+
 export function findJetsamKillSync(
-  query: ProcessTerminationQuery,
+  query: Pick<ProcessTerminationQuery, 'pid' | 'fromMs' | 'toMs'>,
   dir: string = MACOS_SYSTEM_DIAGNOSTIC_REPORTS_DIR,
-): ProcessTerminationLookup {
+): JetsamKillLookup {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -444,27 +485,34 @@ export function findJetsamKillSync(
   return { outcome: 'inconclusive', reportsRead, unreadable, unparseable, skippedNewerOverCap };
 }
 
-export const LINUX_JOURNAL_GREP = 'Out of memory|oom-kill|Killed process|Killed /|memory pressure';
+export const LINUX_JOURNAL_GREP =
+  'Out of memory|oom-kill|Killed process|Killed /|memory pressure|Marked \\S+ for killing';
 
-const LINUX_JOURNAL_ARGS: readonly string[] = [
-  '--no-pager',
-  '--output=short-iso-precise',
-  '--since=-7d',
+const LINUX_JOURNAL_FILTER: readonly string[] = [
   `--grep=${LINUX_JOURNAL_GREP}`,
   '_TRANSPORT=kernel',
   '+',
   '_SYSTEMD_UNIT=systemd-oomd.service',
 ];
 
+const LINUX_JOURNAL_ARGS: readonly string[] = [
+  '--no-pager',
+  '--output=short-iso-precise',
+  '--since=-7d',
+  ...LINUX_JOURNAL_FILTER,
+];
+
 export const LINUX_DISPLAY_FATAL_GREP =
   'Fatal Wayland communication error|Wayland protocol error|X IO error|Missing X server';
+
+const LINUX_USER_JOURNAL_FILTER: readonly string[] = [`--grep=${LINUX_DISPLAY_FATAL_GREP}`];
 
 const LINUX_USER_JOURNAL_ARGS: readonly string[] = [
   '--user',
   '--no-pager',
   '--output=short-iso-precise',
   '--since=-7d',
-  `--grep=${LINUX_DISPLAY_FATAL_GREP}`,
+  ...LINUX_USER_JOURNAL_FILTER,
 ];
 
 const JOURNAL_LINE = /^(\S+) \S+ ([^:\s[]+)(?:\[\d+\])?: (.*)$/;
@@ -511,12 +559,12 @@ function parseJournalMessage(
   message: string,
 ): Omit<JournalEvidenceEvent, 'kind' | 'at'> | null {
   if (origin === 'systemd-oomd') {
-    const killed = /^Killed (\S+)/.exec(message);
-    if (killed === null) return null;
-    const leaf = killed[1]?.split('/').pop() ?? '';
+    const notice = /^(?:Killed (\S+)|Marked (\S+) for killing)/.exec(message);
+    if (notice === null) return null;
+    const leaf = (notice[1] ?? notice[2])?.split('/').pop() ?? '';
     return {
       origin: 'systemd-oomd',
-      action: 'oomd-kill',
+      action: notice[1] !== undefined ? 'oomd-kill' : 'oomd-mark',
       pid: null,
       processName: null,
       unit: OWNED_NAME.test(leaf) ? leaf : null,
@@ -683,7 +731,12 @@ async function attributeDisplayFatalLines(
 }
 
 function journalRead(result: CommandResult): boolean {
+  if (/No journal files were found/i.test(result.stderr)) return false;
   return result.status === 0 || (result.status === 1 && /^-- No entries --$/m.test(result.stdout));
+}
+
+function journalHidOtherUsers(result: CommandResult): boolean {
+  return /not seeing messages from other users/i.test(`${result.stdout}\n${result.stderr}`);
 }
 
 async function collectLinuxJournal(
@@ -700,15 +753,15 @@ async function collectLinuxJournal(
     run('journalctl', [...LINUX_USER_JOURNAL_ARGS]),
   ]);
   const failures: string[] = [];
+  const incomplete: string[] = [];
   if (journalRead(system)) {
     const parsed = parseJournalOutput(system.stdout);
     evidence.droppedOverCap += Math.max(0, parsed.events.length - MAX_EVENTS);
     evidence.events.push(...parsed.events.slice(-MAX_EVENTS));
     evidence.foreignIgnored += parsed.foreignIgnored;
     evidence.unparseable += parsed.unparseable;
-    if (/not seeing messages from other users/i.test(`${system.stdout}\n${system.stderr}`)) {
-      evidence.restrictedToCurrentUser = true;
-    }
+    if (journalHidOtherUsers(system)) evidence.restrictedToCurrentUser = true;
+    if (journalSkippedFiles(system)) incomplete.push('system journal: skipped files');
   } else {
     failures.push(`system journal: ${describeFailure(system)}`);
   }
@@ -719,14 +772,213 @@ async function collectLinuxJournal(
     evidence.foreignIgnored += parsed.foreignIgnored;
     evidence.unparseable += parsed.unparseable;
     if (parsed.unattributed !== null) failures.push(`user journal: ${parsed.unattributed}`);
+    if (journalSkippedFiles(user)) incomplete.push('user journal: skipped files');
   } else {
     failures.push(`user journal: ${describeFailure(user)}`);
   }
   if (failures.length === 2) return unavailable(evidence, failures.join('; '));
-  if (failures.length === 1) {
-    return { ...evidence, outcome: 'partial', unavailableReason: failures.join('; ') };
+  const reasons = [...failures, ...incomplete];
+  if (reasons.length > 0) {
+    return { ...evidence, outcome: 'partial', unavailableReason: reasons.join('; ') };
   }
   return settle(evidence);
+}
+
+const BOOT_JOURNAL_BUDGET_MS = 2_000;
+
+const BOOT_JOURNAL_SLACK_MS = 1_000;
+
+const BOOT_JOURNAL_LOOKAHEAD_MS = 5 * 60_000;
+
+interface JournalSearchWindow {
+  since: string;
+  until: string;
+}
+
+type LinuxJournalSource = Extract<OsTerminationSource, 'linux-journal'>;
+
+type JournalKill = { at: string } & (
+  | { action: Extract<JournalEvidenceEvent['action'], 'oom-kill'>; trigger: null }
+  | {
+      action: Extract<JournalEvidenceEvent['action'], 'display-connection-lost'>;
+      trigger: Extract<JournalEvidenceEvent['trigger'], 'wayland' | 'x11'>;
+    }
+);
+
+type LinuxJournalKillLookup =
+  | ({ outcome: 'killed'; source: LinuxJournalSource; searched: JournalSearchWindow } & JournalKill)
+  | { outcome: 'not-killed'; source: LinuxJournalSource; searched: JournalSearchWindow }
+  | {
+      outcome: 'inconclusive';
+      source: LinuxJournalSource;
+      searched: JournalSearchWindow;
+      reasons: string[];
+    }
+  | {
+      outcome: 'unavailable';
+      source: LinuxJournalSource;
+      searched: JournalSearchWindow;
+      unavailableReason: string;
+    };
+
+interface OomdNotices {
+  ownedUnits: string[];
+  otherUnits: number;
+}
+
+interface SystemJournalSearch {
+  kill: JournalKill | null;
+  unparseable: number;
+  oomdKills: OomdNotices;
+  oomdMarks: OomdNotices;
+}
+
+function searchSystemJournal(stdout: string, pid: number): SystemJournalSearch {
+  const search: SystemJournalSearch = {
+    kill: null,
+    unparseable: 0,
+    oomdKills: { ownedUnits: [], otherUnits: 0 },
+    oomdMarks: { ownedUnits: [], otherUnits: 0 },
+  };
+  for (const line of stdout.split('\n')) {
+    if (line.trim() === '' || line.startsWith('-- ')) continue;
+    const match = JOURNAL_LINE.exec(line);
+    if (match === null) {
+      search.unparseable += 1;
+      continue;
+    }
+    const [, at = '', origin = '', message = ''] = match;
+    const parsed = parseJournalMessage(origin, message);
+    if (parsed === null) {
+      if (OWNED_NAME.test(message)) search.unparseable += 1;
+      continue;
+    }
+    if (parsed.action === 'oomd-kill' || parsed.action === 'oomd-mark') {
+      const notices = parsed.action === 'oomd-kill' ? search.oomdKills : search.oomdMarks;
+      if (parsed.unit === null) {
+        notices.otherUnits += 1;
+      } else if (!notices.ownedUnits.includes(parsed.unit)) {
+        notices.ownedUnits.push(parsed.unit);
+      }
+      continue;
+    }
+    if (parsed.action === 'oom-kill' && parsed.pid === pid) {
+      search.kill = { at, action: 'oom-kill', trigger: null };
+      return search;
+    }
+  }
+  return search;
+}
+
+function journalSkippedFiles(result: CommandResult): boolean {
+  return /ignoring file|is truncated|corrupt/i.test(result.stderr);
+}
+
+export function findLinuxJournalKillSync(
+  query: Pick<ProcessTerminationQuery, 'pid' | 'lastWitnessedMs' | 'toMs'>,
+  run: RunCommandSync = createRunCommandSync(),
+  now: () => number = () => performance.now(),
+): LinuxJournalKillLookup {
+  const sinceS = Math.floor((query.lastWitnessedMs - BOOT_JOURNAL_SLACK_MS) / 1000);
+  const untilS = Math.ceil(
+    Math.min(query.toMs, query.lastWitnessedMs + BOOT_JOURNAL_LOOKAHEAD_MS) / 1000,
+  );
+  const searched = {
+    since: new Date(sinceS * 1000).toISOString(),
+    until: new Date(untilS * 1000).toISOString(),
+  };
+  const source = 'linux-journal';
+  if (query.lastWitnessedMs - BOOT_JOURNAL_SLACK_MS > query.toMs) {
+    return {
+      outcome: 'unavailable',
+      source,
+      searched,
+      unavailableReason: "the previous session's last sign of life is dated after this launch",
+    };
+  }
+  const window = [`--since=@${sinceS}`, `--until=@${untilS}`];
+  const deadlineMs = now() + BOOT_JOURNAL_BUDGET_MS;
+  const reasons: string[] = [];
+  let journalsRead = 0;
+
+  const system = run(
+    'journalctl',
+    ['--no-pager', '--output=short-iso-precise', ...window, ...LINUX_JOURNAL_FILTER],
+    BOOT_JOURNAL_BUDGET_MS,
+  );
+  if (journalRead(system)) {
+    journalsRead += 1;
+    const found = searchSystemJournal(system.stdout, query.pid);
+    if (found.kill !== null) return { outcome: 'killed', source, searched, ...found.kill };
+    for (const [notices, verb] of [
+      [found.oomdKills, 'killed'],
+      [found.oomdMarks, 'marked for killing'],
+    ] as const) {
+      if (notices.ownedUnits.length > 0) {
+        reasons.push(
+          `system journal: systemd-oomd ${verb} this app's unit ${notices.ownedUnits.join(', ')}, which may have held this process`,
+        );
+      }
+      if (notices.otherUnits > 0) {
+        reasons.push(
+          `system journal: systemd-oomd ${verb} ${notices.otherUnits} other unit(s), which may have held this process`,
+        );
+      }
+    }
+    if (found.unparseable > 0) {
+      reasons.push(`system journal: ${found.unparseable} unparseable line(s)`);
+    }
+    if (journalHidOtherUsers(system)) {
+      reasons.push('system journal: kernel and other users’ messages hidden from this user');
+    }
+    if (journalSkippedFiles(system)) reasons.push('system journal: skipped files');
+  } else {
+    reasons.push(`system journal: ${describeFailure(system)}`);
+  }
+
+  const userTimeoutMs = Math.floor(deadlineMs - now());
+  if (userTimeoutMs < 1) {
+    reasons.push(`user journal: not read, the ${BOOT_JOURNAL_BUDGET_MS} ms budget was spent`);
+  } else {
+    const user = run(
+      'journalctl',
+      [
+        '--user',
+        '--no-pager',
+        '--output=short-iso-precise',
+        ...window,
+        ...LINUX_USER_JOURNAL_FILTER,
+      ],
+      userTimeoutMs,
+    );
+    if (journalRead(user)) {
+      journalsRead += 1;
+      const parsed = parseDisplayFatalOutput(user.stdout);
+      const line = parsed.lines.find((l) => l.pid === query.pid);
+      if (line !== undefined) {
+        return {
+          outcome: 'killed',
+          source,
+          searched,
+          at: line.at,
+          action: 'display-connection-lost',
+          trigger: /Wayland/.test(line.detail) ? 'wayland' : 'x11',
+        };
+      }
+      if (parsed.unparseable > 0) {
+        reasons.push(`user journal: ${parsed.unparseable} unparseable line(s)`);
+      }
+      if (journalSkippedFiles(user)) reasons.push('user journal: skipped files');
+    } else {
+      reasons.push(`user journal: ${describeFailure(user)}`);
+    }
+  }
+
+  if (journalsRead === 0) {
+    return { outcome: 'unavailable', source, searched, unavailableReason: reasons.join('; ') };
+  }
+  if (reasons.length > 0) return { outcome: 'inconclusive', source, searched, reasons };
+  return { outcome: 'not-killed', source, searched };
 }
 
 const WINDOWS_SYSTEM_PROVIDERS: Record<number, string> = {
@@ -867,7 +1119,11 @@ export async function collectOsTerminationEvidence(
     case 'darwin':
       return collectMacosJetsam(deps.macosReportsDir ?? MACOS_SYSTEM_DIAGNOSTIC_REPORTS_DIR, now);
     case 'linux':
-      return collectLinuxJournal(run, now, deps.desktopLogsDir ?? join(okUserHomeDir(), 'logs'));
+      return collectLinuxJournal(
+        run,
+        now,
+        deps.desktopLogsDir ?? join(openKnowledgeUserHomeDir(), 'logs'),
+      );
     case 'win32':
       return collectWindowsEventLog(run, deps.systemRoot ?? process.env.SystemRoot);
     default:

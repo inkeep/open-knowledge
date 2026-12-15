@@ -111,8 +111,8 @@ interface WorkerInternals {
   TimeoutManagerError: new (...args: never[]) => Error;
 }
 
-// UPSTREAM(@playwright/test@1.63.0): a worker fixture's setup and teardown draw down one shared slot object
-const PLAYWRIGHT_WORKER_INTERNALS_VERIFIED_AT = '1.63.0';
+// UPSTREAM(@playwright/test@1.65.0): a worker fixture's setup and teardown draw down one shared slot object
+const PLAYWRIGHT_WORKER_INTERNALS_VERIFIED_AT = '1.65.0';
 
 const WORKER_BUNDLE_PATH = 'lib/worker/workerProcessEntry.js';
 const WORKER_BUNDLE_MODULE = `playwright/${WORKER_BUNDLE_PATH}`;
@@ -1527,7 +1527,7 @@ interface BudgetWiringSite {
   requires: BudgetRequirement;
 }
 
-/* precedent #42: the load-bearing half of this call-site rule matches a reserve key found in
+/* precedent #lint-rules-are-oxlint-plugins: the load-bearing half of this call-site rule matches a reserve key found in
    source against the value of a runtime-imported WORKER_SERVER_BUDGET_RESERVES, which an oxlint
    visitor cannot reach, so the smallest alternative that keeps one enforcement path is this scan. */
 const BUDGET_WIRING_SITES: readonly BudgetWiringSite[] = [
@@ -3864,14 +3864,32 @@ function onlyOneInClientBundle<T>(found: readonly T[], what: string): T {
 
 function bundledClient(bundle: SourceFile) {
   const classes = bundle.getDescendantsOfKind(SyntaxKind.ClassExpression);
-  const assignedTo = (binding: string): ClassExpression =>
-    onlyOneInClientBundle(
-      classes.filter(
-        (candidate) =>
-          candidate.getParentIfKind(SyntaxKind.BinaryExpression)?.getLeft().getText() === binding,
-      ),
-      `the class assigned to ${binding}`,
+  const classesAssignedTo = (binding: string): ClassExpression[] =>
+    classes.filter(
+      (candidate) =>
+        candidate.getParentIfKind(SyntaxKind.BinaryExpression)?.getLeft().getText() === binding,
     );
+  const aliasAssignments = bundle
+    .getDescendantsOfKind(SyntaxKind.BinaryExpression)
+    .filter(
+      (assignment) =>
+        assignment.getOperatorToken().getKind() === SyntaxKind.EqualsToken &&
+        assignment.getRight().getKind() === SyntaxKind.Identifier,
+    );
+  const assignedTo = (binding: string): ClassExpression => {
+    const direct = classesAssignedTo(binding);
+    if (direct.length > 0) return onlyOneInClientBundle(direct, `the class assigned to ${binding}`);
+    const alias = onlyOneInClientBundle(
+      aliasAssignments.filter((assignment) => assignment.getLeft().getText() === binding),
+      `the class assigned to ${binding}, directly or through one alias`,
+    )
+      .getRight()
+      .getText();
+    return onlyOneInClientBundle(
+      classesAssignedTo(alias),
+      `the class assigned to ${alias}, which ${binding} aliases`,
+    );
+  };
   const constructedIn = (scope: Node | undefined, what: string): ClassExpression =>
     assignedTo(
       locatedInClientBundle(
@@ -3897,8 +3915,29 @@ function bundledClient(bundle: SourceFile) {
       typeDispatch?.getProperty(type),
       `the class the client connection constructs for a ${type}`,
     );
+  const commaOperands = (expression: Node): Node[] => {
+    const sequence = expression.asKind(SyntaxKind.BinaryExpression);
+    return sequence?.getOperatorToken().getKind() === SyntaxKind.CommaToken
+      ? [...commaOperands(sequence.getLeft()), ...commaOperands(sequence.getRight())]
+      : [expression];
+  };
+  const baseClassBinding = (declaration: ClassExpression): string | undefined => {
+    const heritage = declaration.getExtends()?.getExpression();
+    const decoratorLowering = heritage?.asKind(SyntaxKind.ParenthesizedExpression)?.getExpression();
+    if (decoratorLowering === undefined) return heritage?.getText();
+    const steps = commaOperands(decoratorLowering);
+    const evaluatesTo = steps.at(-1);
+    const baseTempAssignment = steps
+      .map((step) => step.asKind(SyntaxKind.BinaryExpression))
+      .find(
+        (assignment) =>
+          assignment?.getOperatorToken().getKind() === SyntaxKind.EqualsToken &&
+          (assignment === evaluatesTo || assignment.getLeft().getText() === evaluatesTo?.getText()),
+      );
+    return (baseTempAssignment?.getRight() ?? decoratorLowering).getText();
+  };
   const prototypeMethods = (declaration: ClassExpression): ReadonlySet<string> => {
-    const base = declaration.getExtends()?.getExpression().getText();
+    const base = baseClassBinding(declaration);
     return new Set([
       ...declaration.getInstanceMethods().map((method) => method.getName()),
       ...(base === undefined ? [] : prototypeMethods(assignedTo(base))),

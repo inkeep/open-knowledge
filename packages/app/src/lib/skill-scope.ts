@@ -1,16 +1,16 @@
 import {
   EDITOR_PROJECT_SKILL_ROOT,
   EDITOR_USER_SKILL_ROOT,
-} from '@inkeep/open-knowledge-core/constants/editors';
-import {
-  AGENTS_SKILLS_ROOT,
-  PACK_SKILL_PREFIX,
-} from '@inkeep/open-knowledge-core/constants/skills';
-import type { SkillScope, SkillsListEntry } from '@inkeep/open-knowledge-core/schemas/api';
-import { SkillUserTargetEditorSchema } from '@inkeep/open-knowledge-core/skill-targets/schema';
+} from '@inkeep/openknowledge-core/constants/editors';
+import { AGENTS_SKILLS_ROOT, PACK_SKILL_PREFIX } from '@inkeep/openknowledge-core/constants/skills';
+import type { SkillScope, SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { SkillUserTargetEditorSchema } from '@inkeep/openknowledge-core/skill-targets/schema';
+import { locateServedSkillPath } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 
-export function customPlacementRoot(placement: { path: string }): string {
+function customPlacementRoot(placement: { path: string }): string {
   return placement.path.split('/').slice(0, -1).join('/');
 }
 
@@ -23,6 +23,10 @@ export function skillNameSetsByScope(
     project: new Set(skills.filter((s) => s.scope === 'project').map((s) => s.name)),
     global: new Set(skills.filter((s) => s.scope === 'global').map((s) => s.name)),
   };
+}
+
+export function isBrainBehaviorSkill(skill: SkillsListEntry): boolean {
+  return skill.managed === true && skill.scope === 'project';
 }
 
 export function skillDisplayName(name: string): string {
@@ -39,25 +43,30 @@ export function tildeHomePath(abs: string): string {
 }
 
 export function skillDir(skillMdPath: string): string {
-  const i = skillMdPath.lastIndexOf('/');
+  const i = Math.max(skillMdPath.lastIndexOf('/'), skillMdPath.lastIndexOf('\\'));
   return i > 0 ? skillMdPath.slice(0, i) : skillMdPath;
 }
 
+export const skillScopeLabel = { project: msg`Brain`, global: msg`Global` } satisfies Record<
+  SkillScope,
+  MessageDescriptor
+>;
+
 export function useSkillScopeLabels(): Record<SkillScope, string> {
   const { t } = useLingui();
-  return { project: t`Project`, global: t`Global` };
+  return { project: t(skillScopeLabel.project), global: t(skillScopeLabel.global) };
 }
 
 export function useSkillScopeDescriptions(): Record<SkillScope, string> {
   const { t } = useLingui();
   return {
-    project: t`Lives in this project (wherever the skill's folder is) and is shared with collaborators through git.`,
-    global: t`Available in every project on this machine. Not shared through git.`,
+    project: t`Lives in this brain and is available to everyone who opens it.`,
+    global: t`Available in every brain on this machine. Not shared through git.`,
   };
 }
 
 const PLUGIN_PROVIDER_RE = /\/\.([a-z][a-z-]*)\/plugins\/(?:cache|marketplaces)\/[^/]+\/([^/]+)\//;
-export function pluginCoverageOf(
+function pluginCoverageOf(
   skill: (Pick<SkillsListEntry, 'plugin' | 'origin'> & Partial<SkillsListEntry>) | undefined,
 ): { editor: string; plugin: string } | null {
   if (skill?.plugin) return { editor: skill.plugin.provider, plugin: skill.plugin.name };
@@ -80,14 +89,6 @@ export function skillHostRootDir(host: string, scope: SkillScope): string {
   return scope === 'global' ? `~/${rel}` : rel;
 }
 
-export function aliasSubscribersOf(
-  aliases: Record<string, string> | undefined,
-  rootRel: string,
-): string[] {
-  if (!aliases || rootRel === '') return [];
-  return Object.keys(aliases).filter((h) => aliases[h] === rootRel);
-}
-
 function skillAliasViewers(
   entry: Pick<SkillsListEntry, 'scope' | 'path' | 'hosts' | 'hostAliases' | 'customPlacements'>,
 ): string[] {
@@ -104,6 +105,20 @@ function skillAliasViewers(
   return Object.entries(aliases)
     .filter(([h, target]) => !hostSet.has(h) && occupiedRoots.has(target))
     .map(([h]) => h);
+}
+
+export function skillEntryFor(
+  listed: readonly SkillsListEntry[] | undefined,
+  scope: SkillScope,
+  name: string,
+  path?: string,
+): SkillsListEntry | undefined {
+  const exact = listed?.find(
+    (s) => s.scope === scope && s.name === name && (path === undefined || s.path === path),
+  );
+  if (exact !== undefined) return exact;
+  const byName = listed?.filter((s) => s.scope === scope && s.name === name);
+  return byName?.length === 1 ? byName[0] : undefined;
 }
 
 export function skillEntryDirs(
@@ -142,4 +157,35 @@ export function skillClusterHosts(
     ...editors.filter((e) => hosts.includes(e) || viewers.includes(e) || e === pluginProvider),
     ...(skill.customPlacements ?? []).map((cp) => customPlacementRoot(cp)),
   ];
+}
+
+export function skillFolderRoots(skill: SkillsListEntry): string[] {
+  const providerOnly = pluginCoverageOf(skill)?.editor;
+  const viewers = skillAliasViewers(skill);
+  return [
+    ...new Set(
+      skillClusterHosts(skill)
+        .filter(
+          (host) => host !== providerOnly || skill.hosts.includes(host) || viewers.includes(host),
+        )
+        .map((host) => skillHostRootDir(host, skill.scope)),
+    ),
+  ];
+}
+
+export function isGlobalSkillFork(
+  skill: Pick<SkillsListEntry, 'scope' | 'hostQualifier'>,
+): boolean {
+  return skill.scope === 'global' && skill.hostQualifier !== undefined;
+}
+
+export function skillCopyHost(
+  skill: Pick<SkillsListEntry, 'scope' | 'path' | 'hostQualifier' | 'conflictHosts'>,
+): string | undefined {
+  return (
+    skill.hostQualifier ??
+    (skill.scope === 'project' && skill.conflictHosts?.length
+      ? locateServedSkillPath(skill.path)?.host
+      : undefined)
+  );
 }

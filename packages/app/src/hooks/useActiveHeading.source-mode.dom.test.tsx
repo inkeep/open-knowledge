@@ -1,5 +1,6 @@
 import { Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import { extractHeadings } from '@inkeep/openknowledge-core/utils/heading-scan';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
@@ -11,12 +12,13 @@ import { useActiveHeading } from './useActiveHeading';
 
 const DOC_NAME = 'source-mode-guard-doc';
 const SOURCE_LINES = ['# Alpha', '', 'Prose.', '', '## Beta', '', '## Gamma'];
-const SLUGS = ['alpha', 'beta', 'gamma'];
+const HEADINGS = extractHeadings(SOURCE_LINES.join('\n'));
 
 const MID_Y = window.innerHeight / 2;
 
 function stubView(): EditorView {
   return {
+    dom: document.createElement('div'),
     state: { doc: Text.of(SOURCE_LINES) },
     documentTop: window.innerHeight,
     scaleY: 1,
@@ -36,6 +38,7 @@ function geometryStub(documentTop: number, screenTops: readonly number[]): Edito
   });
 
   return {
+    dom: document.createElement('div'),
     state: { doc },
     documentTop,
     scaleY: SCALE_Y,
@@ -44,14 +47,6 @@ function geometryStub(documentTop: number, screenTops: readonly number[]): Edito
       return { from: pos, to: pos, top, height: BLOCK_HEIGHT, bottom: top + BLOCK_HEIGHT };
     },
   } as unknown as EditorView;
-}
-
-function mountHeading(slug: string, top: number): void {
-  const el = document.createElement('h2');
-  el.id = slug;
-  el.textContent = slug;
-  el.getBoundingClientRect = () => ({ top, height: 30, bottom: top + 30 }) as DOMRect;
-  document.body.append(el);
 }
 
 afterEach(() => {
@@ -64,14 +59,14 @@ afterEach(() => {
 describe('useActiveHeading (source mode)', () => {
   test('reports no active heading while no view is registered for the document', () => {
     const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }),
     );
 
     expect(result.current).toBeUndefined();
   });
 
   test('reports no active heading when no document name is supplied', () => {
-    const { result } = renderHook(() => useActiveHeading(SLUGS, { isSourceMode: true }));
+    const { result } = renderHook(() => useActiveHeading(HEADINGS, { isSourceMode: true }));
 
     expect(result.current).toBeUndefined();
   });
@@ -88,7 +83,7 @@ describe('useActiveHeading (source mode)', () => {
 
   test('picks up a view registered after the hook rendered', async () => {
     const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }),
     );
     expect(result.current).toBeUndefined();
 
@@ -105,7 +100,7 @@ describe('useActiveHeading (source mode)', () => {
     registerFullPageCmView(DOC_NAME, stubView(), 'sourceEditor');
 
     const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }),
     );
 
     expect(result.current).toBe('alpha');
@@ -115,7 +110,7 @@ describe('useActiveHeading (source mode)', () => {
     const view = stubView();
     registerFullPageCmView(DOC_NAME, view, 'sourceEditor');
     const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }),
     );
     expect(result.current).toBe('alpha');
 
@@ -136,7 +131,7 @@ describe('useActiveHeading (source mode)', () => {
     );
 
     const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }),
     );
 
     expect(result.current).toBe('beta');
@@ -150,37 +145,9 @@ describe('useActiveHeading (source mode)', () => {
     );
 
     const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: true, docName: DOC_NAME }),
+      useActiveHeading(HEADINGS, { isSourceMode: true, docName: DOC_NAME }),
     );
 
     expect(result.current).toBe('gamma');
-  });
-
-  test('resolves heading elements in WYSIWYG mode even while a source view is registered', () => {
-    registerFullPageCmView(
-      DOC_NAME,
-      geometryStub(-2 * MID_Y, [-2 * MID_Y, -0.1 * MID_Y, 0.5 * MID_Y]),
-      'sourceEditor',
-    );
-    mountHeading('alpha', MID_Y - 10);
-    mountHeading('beta', MID_Y + 600);
-    mountHeading('gamma', MID_Y + 900);
-
-    const { result } = renderHook(() =>
-      useActiveHeading(SLUGS, { isSourceMode: false, docName: DOC_NAME }),
-    );
-
-    expect(result.current).toBe('alpha');
-  });
-
-  test('still resolves heading elements in WYSIWYG mode with an empty registry', () => {
-    mountHeading('alpha', MID_Y - 10);
-    mountHeading('beta', MID_Y + 600);
-
-    const { result } = renderHook(() =>
-      useActiveHeading(['alpha', 'beta'], { isSourceMode: false, docName: DOC_NAME }),
-    );
-
-    expect(result.current).toBe('alpha');
   });
 });

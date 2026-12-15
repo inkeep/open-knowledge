@@ -2,12 +2,13 @@ import {
   clampToCodeUnits,
   mapControlCharactersToSpace,
   stripInvisibleCharacters,
-} from '@inkeep/open-knowledge-core/bug-report-sidecar/note-content';
+} from '@inkeep/openknowledge-core/bug-report-sidecar/note-content';
 
-const SUPPORT_EMAIL = 'support@inkeep.com';
+export const SUPPORT_EMAIL = 'support@inkeep.com';
 
-export function supportMailtoUrl(subject: string): string {
-  return `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
+export function supportMailtoUrl(subject: string, body?: string): string {
+  const query = `subject=${encodeURIComponent(subject)}`;
+  return `mailto:${SUPPORT_EMAIL}?${body === undefined ? query : `${query}&body=${encodeURIComponent(body)}`}`;
 }
 
 export function zipBasename(zipPath: string): string {

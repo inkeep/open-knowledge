@@ -1,10 +1,23 @@
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: Turbo passes GITHUB_* and TURBO_HASH to a task without hashing them, and npm_lifecycle_event is the task's own script, so none of them belongs in a task key. */
+/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: The run evidence controls belong to the invoking process and do not change the task key. */
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import type { Plugin } from 'vitest/config';
-import type { Reporter, TestCase, VitestPluginContext } from 'vitest/node';
-import { executed, sumAcrossFiles, tallyVitestRun, type VitestFileTally } from './vitest-run-tally';
+import { experimental_getRunnerTask, type Reporter, type TestCase, type TestModule, type VitestPluginContext } from 'vitest/node';
+import { testRunProvenance } from './test-run-provenance.ts';
+import {
+  executed,
+  sumAcrossFiles,
+  tallyVitestRun,
+  type VitestFileTally,
+} from './vitest-run-tally.ts';
 
 export const VITEST_RUN_EVIDENCE_OWNER_ENV = 'OK_VITEST_RUN_EVIDENCE_OWNER';
 
@@ -81,14 +94,13 @@ function runEvidenceFiles(root: string, script: string | null): RunEvidenceFiles
   };
 }
 
-function writeProvenance(files: RunEvidenceFiles, identity: RunIdentity): void {
+function writeProvenance(files: RunEvidenceFiles, identity: RunIdentity, nativeRunner: boolean, unfiltered: boolean, projects: string[]): void {
   const provenance = {
     report: files.report,
+    unfiltered,
+    projects,
     ...identity,
-    turboHash: process.env.TURBO_HASH ?? null,
-    runId: process.env.GITHUB_RUN_ID ?? null,
-    runAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    job: process.env.GITHUB_JOB ?? null,
+    ...testRunProvenance(nativeRunner ? process.platform : null),
   };
   mkdirSync(files.directory, { recursive: true });
   writeFileSync(
@@ -103,13 +115,29 @@ function evidenceReporter(
   evidence: RunEvidenceFiles,
 ): Reporter {
   const started = new WeakSet<TestCase>();
+  let allCasesSelected = false;
   return {
+    onTestRunStart(specifications) {
+      allCasesSelected = !vitest.getGlobalTestNamePattern() && !vitest.config.tagsFilter?.length &&
+        specifications.every((spec) => !spec.testNamePattern && !spec.testLines?.length &&
+          !spec.testTagsFilter?.length && !spec.testIds && !spec.testNames);
+    },
     onTestCaseReady(testCase) {
       started.add(testCase);
     },
-    onTestRunEnd(testModules) {
+    onTestRunEnd(testModules, errors, reason) {
       const identity = runIdentity(vitest, script);
-      writeProvenance(evidence, identity);
+      const nativeRunner = testModules.every(
+        ({ project }) =>
+          !project.isBrowserEnabled() &&
+          ['forks', 'threads', 'vmForks', 'vmThreads'].includes(project.config.pool),
+      );
+      const unfiltered = allCasesSelected && reason !== 'interrupted' && errors.length === 0 &&
+        testModules.every((module) => {
+          const task = experimental_getRunnerTask(module);
+          return task.type === 'suite' && 'containsOnly' in task && task.containsOnly === false;
+        });
+      writeProvenance(evidence, identity, nativeRunner, unfiltered, [...new Set(testModules.map(({ project }) => project.name))]);
       if (process.env.GITHUB_ACTIONS !== 'true') return;
       const { root, testNamePattern } = vitest.config;
       const files = tallyVitestRun(testModules, root, started);
@@ -125,8 +153,39 @@ export function vitestRunEvidence(): Plugin {
   return {
     name: 'ok:vitest-run-evidence',
     configureVitest({ vitest }) {
+      const eventPath = process.env.OK_TEST_WATCHDOG_FILE_EVENTS;
+      delete process.env.OK_TEST_WATCHDOG_FILE_EVENTS;
       if (process.env[VITEST_RUN_EVIDENCE_OWNER_ENV] !== undefined) return;
       process.env[VITEST_RUN_EVIDENCE_OWNER_ENV] = String(process.pid);
+      if (eventPath) {
+        let writable = true;
+        const reportFile = (event: '+' | '-', file: TestModule) => {
+          if (!writable) return;
+          const name = file.project.name
+            ? `${file.project.name}: ${file.relativeModuleId}`
+            : file.relativeModuleId;
+          try {
+            appendFileSync(eventPath, `${event}${name.replace(/[\r\n]/g, encodeURIComponent)}\n`, {
+              mode: 0o600,
+            });
+          } catch (error) {
+            writable = false;
+            let removal = '';
+            try {
+              rmSync(eventPath, { force: true });
+            } catch (removeError) {
+              removal = `; could not remove the incomplete journal: ${removeError}`;
+            }
+            vitest.logger.warn(
+              `\n[ok-test-file:unavailable] ${JSON.stringify(eventPath)}\nCould not record Vitest file activity: ${error}${removal}`,
+            );
+          }
+        };
+        vitest.config.reporters.push({
+          onTestModuleQueued: (file) => reportFile('+', file),
+          onTestModuleEnd: (file) => reportFile('-', file),
+        });
+      }
       const script = process.env.npm_lifecycle_event || null;
       if (script === null && process.env.GITHUB_ACTIONS !== 'true') return;
       const evidence = runEvidenceFiles(vitest.config.root, script);

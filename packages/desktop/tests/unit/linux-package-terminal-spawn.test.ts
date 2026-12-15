@@ -199,7 +199,7 @@ async function failureReport(
 async function expectHangReported(
   probeTest: ProbeTest,
   scratch: string,
-  signal: AbortSignal,
+  { signal, expect }: Pick<TestContext, 'signal' | 'expect'>,
   env: Record<string, string> = {},
 ): Promise<void> {
   const stdout = `probe-stdout-${randomUUID()}`;
@@ -304,33 +304,39 @@ describe.skipIf(packageDir === null)('packaged Linux terminal', () => {
   });
 });
 
-describe.skipIf(packageDir !== null)('node-pty probe failure report', () => {
+describe.skipIf(packageDir !== null).concurrent('node-pty probe failure report', () => {
   test.skipIf(process.platform === 'win32')(
     'names the timeout and attaches the output so far when the probe hangs',
-    async ({ signal, onTestFinished }) => {
-      await expectHangReported(LOCAL_PROBE_TEST, scratchDirectory(onTestFinished), signal);
+    async ({ signal, expect, onTestFinished }) => {
+      await expectHangReported(LOCAL_PROBE_TEST, scratchDirectory(onTestFinished), {
+        signal,
+        expect,
+      });
     },
     Number.POSITIVE_INFINITY,
   );
 
   test.skipIf(process.platform !== 'linux')(
     'names the timeout and attaches the output so far when the packaged probe hangs',
-    async ({ signal, onTestFinished }) => {
+    async ({ signal, expect, onTestFinished }) => {
       const scratch = scratchDirectory(onTestFinished);
       const packageRoot = join(scratch, 'package');
       mkdirSync(packageRoot);
       const variant = DESKTOP_VARIANTS[parseDesktopVariantName(process.env.OK_DESKTOP_VARIANT)];
       symlinkSync(process.execPath, join(packageRoot, variant.linuxExecutableName));
-      await expectHangReported(PACKAGED_PROBE_TEST, scratch, signal, {
-        OK_LINUX_PACKAGE_DIR: packageRoot,
-      });
+      await expectHangReported(
+        PACKAGED_PROBE_TEST,
+        scratch,
+        { signal, expect },
+        { OK_LINUX_PACKAGE_DIR: packageRoot },
+      );
     },
     Number.POSITIVE_INFINITY,
   );
 
   test.skipIf(process.platform === 'win32')(
     'names the error a failed node-pty load threw',
-    async ({ signal, onTestFinished }) => {
+    async ({ signal, expect, onTestFinished }) => {
       const env = faultEnvironment(scratchDirectory(onTestFinished), FAIL_NATIVE_LOADS);
       const direct = spawnSync(
         process.execPath,

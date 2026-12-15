@@ -1,12 +1,18 @@
 import type { AgentId, IntegrationPiece, PathId, SatisfierId, SatisfierScope } from './ids.ts';
-import type { IntentDesire, IntentPlan, PlanConflict, PlannedStep } from './intents.ts';
-import { APPLY_ACTIONS, type ApplyAction, type SatisfierKind } from './vocabulary.ts';
+import type { IntentPlan, PlanConflict, PlannedStep } from './intents.ts';
+import {
+  APPLY_ACTIONS,
+  type ApplyAction,
+  type IntentDesire,
+  type SatisfierKind,
+} from './vocabulary.ts';
 
 export const APPLY_ERROR_IDS = [
   'not-installable',
   'no-writer',
   'surface-missing',
   'foreign-artifact',
+  'kept-changed-copy',
   'write-declined',
   'write-failed',
   'executor-threw',
@@ -46,7 +52,7 @@ const SETTLED_ACTIONS: readonly ApplyAction[] = [
   'overwritten',
   'removed',
   'unchanged',
-  'no-op',
+  'no_op',
 ];
 
 const APPLY_ACTION_VALUES = new Set<string>(APPLY_ACTIONS);
@@ -85,9 +91,9 @@ function describe(step: PlannedStep, outcome: ExecutedOutcome): AppliedStep {
 async function runStep(execute: StepExecutor, step: PlannedStep): Promise<ExecutedOutcome> {
   if (step.alreadyInDesiredState) return { action: 'unchanged' };
   if (step.installability === 'not-installable') {
-    return { action: 'skipped-unsupported', errorId: 'not-installable' };
+    return { action: 'skipped_unsupported', errorId: 'not-installable' };
   }
-  if (step.installability === 'user-completes') return { action: 'handed-off' };
+  if (step.installability === 'user-completes') return { action: 'handed_off' };
 
   let raw: unknown;
   try {
@@ -116,7 +122,7 @@ export async function executePlan(
     if (planned.dependsOn.some((id) => unsettled.has(id))) {
       unsettled.add(planned.satisfierId);
       actions.push(
-        describe(planned, { action: 'skipped-prerequisite', errorId: 'dependency-failed' }),
+        describe(planned, { action: 'skipped_prerequisite', errorId: 'dependency-failed' }),
       );
       continue;
     }

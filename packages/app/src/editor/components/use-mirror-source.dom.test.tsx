@@ -10,7 +10,7 @@ class FakeProvider {
   name: string;
   private syncedListeners: SyncedListener[] = [];
 
-  constructor(opts: { url: string; name: string; document: Y.Doc }) {
+  constructor(opts: { name: string; document: Y.Doc }) {
     this.document = opts.document;
     this.name = opts.name;
     FakeProvider.instances.push(this);
@@ -27,10 +27,20 @@ class FakeProvider {
   destroy() {}
 }
 
-vi.doMock('@hocuspocus/provider', () => ({ HocuspocusProvider: FakeProvider }));
-vi.doMock('@/lib/use-collab-url', () => ({
-  useCollabUrl: () => ({ collabUrl: 'ws://test/collab' }),
+const session = {
+  id: 'test-session',
+  createProvider: (configuration: { name: string; document: Y.Doc }) =>
+    new FakeProvider(configuration),
+} as unknown as import('@/lib/collaboration-session').CollaborationSession;
+vi.doMock('@/lib/collaboration-session-context', () => ({
+  useCollaborationSession: () => session,
 }));
+vi.doMock('@/lib/managed-collaboration-provider', () => ({
+  createCollaborationProvider: (configuration: { name: string; document: Y.Doc }) =>
+    new FakeProvider(configuration),
+  manageCollaborationProvider: () => ({ suspended: false, dispose: () => {} }),
+}));
+vi.doMock('@hocuspocus/provider', () => ({ HocuspocusProvider: FakeProvider }));
 
 const { acquireLiveDocProvider, disposeLiveDocPool, LIVE_DOC_POOL_MAX } = await import(
   './live-doc-pool.ts'
@@ -85,23 +95,12 @@ describe('useMirrorSource', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       for (let i = 0; i < LIVE_DOC_POOL_MAX; i++) {
-        const acquired = acquireLiveDocProvider('ws://test/collab', `fill-${i}`);
+        const acquired = acquireLiveDocProvider(`fill-${i}`, session);
         expect(acquired.ok).toBe(true);
       }
 
       const { result } = renderHook(() => useMirrorSource('one-more-doc', 'intro'));
       expect(result.current).toEqual({ kind: 'at-capacity' });
-    } finally {
-      warn.mockRestore();
-    }
-  });
-
-  test('an inadmissible docName maps to source-removed', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-      const { result } = renderHook(() => useMirrorSource('__config__/project', 'intro'));
-      expect(result.current).toEqual({ kind: 'source-removed' });
-      expect(FakeProvider.instances.length).toBe(0);
     } finally {
       warn.mockRestore();
     }

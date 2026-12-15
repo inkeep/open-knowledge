@@ -1,12 +1,123 @@
+import type { Actor, User, WriterCredit } from '../public-api/schemas.ts';
 import type { Identity } from '../types/identity';
 import { randomUUID } from './random-uuid.ts';
 
+export const FILE_SYSTEM_WRITER_ID = 'file-system';
+
+export const GIT_UPSTREAM_WRITER_ID = 'git-upstream';
+
+export const OK_GENERATOR_WRITER_ID = 'ok-generator';
+
+export const SERVICE_WRITER_ID = 'openknowledge-service';
+
+export const PRINCIPAL_UNATTRIBUTED_WRITER_ID = 'principal-unattributed';
+
+export const PRINCIPAL_ANONYMOUS_WRITER_ID = 'principal-anonymous';
+
+export const GIT_AUTHOR_WRITER_PREFIX = 'git-author-';
+
+export function isAgentWriterId(id: string): boolean {
+  return id.startsWith('agent-');
+}
+
 export const SYSTEM_WRITER_DISPLAY_NAMES = {
   fileSystem: 'File System',
-  gitUpstream: 'Git (upstream)',
   service: 'OpenKnowledge (service)',
-  generator: 'OpenKnowledge (generated)',
 } as const;
+
+const SYSTEM_WRITER_IDS: ReadonlySet<string> = new Set([
+  FILE_SYSTEM_WRITER_ID,
+  PRINCIPAL_UNATTRIBUTED_WRITER_ID,
+  PRINCIPAL_ANONYMOUS_WRITER_ID,
+  SERVICE_WRITER_ID,
+  OK_GENERATOR_WRITER_ID,
+]);
+
+export function isSystemWriterId(writerId: string): boolean {
+  return writerId.startsWith(GIT_AUTHOR_WRITER_PREFIX) || SYSTEM_WRITER_IDS.has(writerId);
+}
+
+export const SERVICE_ACTOR_NAME = 'OpenKnowledge';
+
+export const GENERIC_AGENT_NAME = 'Agent';
+
+export interface AttributedWrite {
+  readonly principalId: string;
+  readonly actorClientId: string | null;
+  readonly actorConnectionType: string | null;
+  readonly actorSessionName: string | null;
+}
+
+export type StoredCredit =
+  | { readonly kind: 'attributed'; readonly write: AttributedWrite }
+  | { readonly kind: 'unknown' };
+
+export interface CreditLookups {
+  readonly personOf: (userId: string) => User | undefined;
+  readonly clientNameOf?: (clientId: string) => string | undefined;
+}
+
+export const UNKNOWN_CREDIT: WriterCredit = { createdBy: null, actor: null };
+
+function serviceCredit(): WriterCredit {
+  return { createdBy: null, actor: { name: SERVICE_ACTOR_NAME } };
+}
+
+const DIRECT_CONNECTION_TYPES: ReadonlySet<string> = new Set(['browser', 'desktop', 'folder_sync']);
+
+const AGENT_CONNECTION_TYPES: ReadonlySet<string> = new Set([
+  'cloud_mcp',
+  'hosted_mcp',
+  'local_mcp',
+  'desktop_acp_cli',
+  'desktop_acp_mcp',
+  'desktop_terminal_cli',
+  'desktop_terminal_mcp',
+]);
+
+export function presentCredit(stored: StoredCredit, lookups: CreditLookups): WriterCredit {
+  switch (stored.kind) {
+    case 'attributed':
+      return presentAttributedWrite(stored.write, lookups);
+    case 'unknown':
+      return UNKNOWN_CREDIT;
+  }
+}
+
+function presentAttributedWrite(write: AttributedWrite, lookups: CreditLookups): WriterCredit {
+  if (write.actorConnectionType === 'system' || write.principalId === SERVICE_WRITER_ID)
+    return serviceCredit();
+  return { createdBy: userOf(write.principalId, lookups), actor: actorOf(write, lookups) };
+}
+
+function actorOf(write: AttributedWrite, { clientNameOf }: CreditLookups): Actor | null {
+  const type = write.actorConnectionType;
+  if (type !== null && DIRECT_CONNECTION_TYPES.has(type)) return null;
+  if (type !== null && AGENT_CONNECTION_TYPES.has(type)) {
+    const clientName =
+      write.actorClientId === null ? undefined : clientNameOf?.(write.actorClientId);
+    return { name: write.actorSessionName ?? clientName ?? GENERIC_AGENT_NAME };
+  }
+  return write.actorSessionName === null ? null : { name: write.actorSessionName };
+}
+
+function userOf(userId: string, { personOf }: CreditLookups): User {
+  return personOf(userId) ?? { userId, name: '', image: null, email: '' };
+}
+
+export interface GroupedWrite extends AttributedWrite {
+  readonly actorSessionId: string | null;
+}
+
+const NO_PEOPLE: CreditLookups = { personOf: () => undefined };
+
+export function writeGroupKey(write: GroupedWrite): string {
+  const { createdBy, actor } = presentCredit({ kind: 'attributed', write }, NO_PEOPLE);
+  const person = createdBy?.userId ?? null;
+  return write.actorSessionId === null
+    ? JSON.stringify([person, 'actor', actor?.name ?? null])
+    : JSON.stringify([person, 'session', write.actorSessionId]);
+}
 
 export const AGENT_COLORS = [
   '#D97757',
@@ -34,14 +145,40 @@ export const AGENT_ICON_COLORS_DARK: Record<string, string> = {
 };
 
 export const HUMAN_COLORS = [
-  '#f0ece3',
-  '#fff5e1',
-  '#f9e1db',
-  '#f5def7',
-  '#ece2fb',
-  '#dce8fa',
-  '#DBF3FB',
+  '#E5DDD1',
+  '#EDDDAF',
+  '#FFD2C7',
+  '#F8D1E9',
+  '#E4D6FF',
+  '#C8E0FF',
+  '#B7E7F7',
 ] as const;
+
+export type HumanColor = (typeof HUMAN_COLORS)[number];
+
+const HUMAN_CARET_COLORS = {
+  '#E5DDD1': '#725936',
+  '#EDDDAF': '#725B00',
+  '#FFD2C7': '#8D4636',
+  '#F8D1E9': '#82456F',
+  '#E4D6FF': '#674F8D',
+  '#C8E0FF': '#385E95',
+  '#B7E7F7': '#006A84',
+} as const satisfies Record<HumanColor, string>;
+
+function isHumanColor(color: string): color is HumanColor {
+  return Object.hasOwn(HUMAN_CARET_COLORS, color);
+}
+
+export function asHumanColor(color: string): HumanColor | undefined {
+  const key = color.toUpperCase();
+  return isHumanColor(key) ? key : undefined;
+}
+
+export function humanCaretColor(color: string): string {
+  const human = asHumanColor(color);
+  return human ? HUMAN_CARET_COLORS[human] : color;
+}
 
 export function colorFromSeed(seed: string, palette: readonly string[] = AGENT_COLORS): string {
   let hash = 0;
@@ -91,9 +228,12 @@ export function formatPresenceLabel(name: string): string {
   return segments.map((seg) => seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase()).join(' ');
 }
 
-const ICON_MAP: Record<string, string> = {
+const ICON_MAP = {
   'claude-code': 'claude',
   'claude-ai': 'claude',
+  'Anthropic/ClaudeAI': 'claude',
+  'Anthropic/Toolbox': 'claude',
+  Cursor: 'cursor',
   cursor: 'cursor',
   'cursor-vscode': 'cursor',
   cascade: 'windsurf',
@@ -104,12 +244,13 @@ const ICON_MAP: Record<string, string> = {
   'claude-acp': 'claude',
   'codex-acp': 'openai',
   'github-copilot-cli': 'github',
-};
+} as const satisfies Record<string, string>;
 
-export function iconFromClientName(name?: string): string {
+export type PresenceIcon = (typeof ICON_MAP)[keyof typeof ICON_MAP] | 'bot';
+
+export function iconFromClientName(name?: string): PresenceIcon {
   if (!name) return 'bot';
-  const exact = ICON_MAP[name];
-  if (exact) return exact;
+  if (Object.hasOwn(ICON_MAP, name)) return ICON_MAP[name as keyof typeof ICON_MAP];
   if (name.startsWith('local-agent-mode-')) return 'claude';
   return 'bot';
 }
@@ -129,40 +270,15 @@ export function displayNameFromClientName(name?: string): string {
   return BRAND_NAME[iconFromClientName(trimmed)] ?? trimmed;
 }
 
-function hexToHsl(hex: string): [number, number, number] {
-  const r = parseInt(hex.slice(1, 3), 16) / 255;
-  const g = parseInt(hex.slice(3, 5), 16) / 255;
-  const b = parseInt(hex.slice(5, 7), 16) / 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l * 100];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h: number;
-  if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
-  else if (max === g) h = ((b - r) / d + 2) / 6;
-  else h = ((r - g) / d + 4) / 6;
-  return [h * 360, s * 100, l * 100];
-}
-
-function hslToHex(h: number, s: number, l: number): string {
-  const sn = s / 100;
-  const ln = l / 100;
-  const a = sn * Math.min(ln, 1 - ln);
-  const f = (n: number) => {
-    const k = (n + h / 30) % 12;
-    const c = ln - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-    return Math.round(255 * c)
-      .toString(16)
-      .padStart(2, '0');
-  };
-  return `#${f(0)}${f(8)}${f(4)}`;
-}
-
 export function deriveIconColor(hex: string): string {
-  const [h] = hexToHsl(hex);
-  return hslToHex(h, 45, 32);
+  const channels = [hex.slice(1, 3), hex.slice(3, 5), hex.slice(5, 7)].map(
+    (channel) => parseInt(channel, 16) / 255,
+  );
+  const linear = channels.map((channel) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4,
+  );
+  const luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  return luminance > 0.179 ? '#1b1912' : '#ffffff';
 }
 
 const ADJECTIVES = [

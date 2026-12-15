@@ -75,16 +75,16 @@ describe('instrumentIndexRebuild', () => {
   });
 
   test('warm backlink reconciliation reports source-link reuse', async () => {
-    const projectDir = mkdtempSync(join(tmpdir(), 'ok-backlink-rehydrate-span-'));
-    const contentDir = join(projectDir, 'content');
+    const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlink-rehydrate-span-'));
+    const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir);
     try {
       writeFileSync(join(contentDir, 'source.md'), '[[target]]');
       writeFileSync(join(contentDir, 'target.md'), '# Target');
-      const index = new BacklinkIndex({ projectDir, contentDir });
+      const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
       await index.saveToDisk();
-      const reloaded = new BacklinkIndex({ projectDir, contentDir });
+      const reloaded = new BacklinkIndex({ projectDir: brainDir, contentDir });
       expect(await reloaded.loadFromDisk()).toBe(true);
       expect(await reloaded.reconcileWithDisk()).toMatchObject({ updated: 0, changedDocs: [] });
       const span = exporter
@@ -99,7 +99,7 @@ describe('instrumentIndexRebuild', () => {
         'index.updated': 0,
       });
     } finally {
-      rmSync(projectDir, { recursive: true, force: true });
+      rmSync(brainDir, { recursive: true, force: true });
     }
   });
 

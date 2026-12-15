@@ -1,16 +1,16 @@
-import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/open-knowledge-core';
+import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/openknowledge-core';
 import { Editor, type JSONContent } from '@tiptap/core';
 import { Fragment, type Node as ProseMirrorNode, Slice } from '@tiptap/pm/model';
 import { dropPoint, ReplaceAroundStep } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import * as actualSonner from 'sonner';
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { installDomGlobals } from '../walk-currency-test-harness';
 import { CellInsertionGate } from './cell-insertion-gate';
 
-vi.doMock('sonner', () => ({ ...actualSonner, toast: { error: vi.fn(() => {}) } }));
-
-const mdManager = new MarkdownManager({ extensions: coreExtensions });
+const mdManager = new MarkdownManager({
+  extensions: coreExtensions,
+  unknownComponents: 'source',
+});
 
 let createHandlePaste: typeof import('../clipboard/handle-paste').createHandlePaste;
 

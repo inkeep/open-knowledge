@@ -19,6 +19,12 @@ export const MARKETING_MARKDOWN_PAGES: readonly MarketingMarkdownPage[] = [
     description: 'Direct installer URLs for every macOS, Windows, and Linux build.',
   },
   {
+    path: '/pricing.md',
+    section: 'Product',
+    name: 'Pricing',
+    description: 'Every Cloud plan with its price and limits, and how to sign up.',
+  },
+  {
     path: '/team.md',
     section: 'Product',
     name: 'Team',

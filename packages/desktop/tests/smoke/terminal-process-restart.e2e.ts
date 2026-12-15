@@ -2,9 +2,10 @@ import type { ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
 import {
   type CrashDumpVerdict,
   type CrashDumpWatch,
@@ -23,6 +24,7 @@ import {
 } from './_helpers/dock-workspace';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
 import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   PTY_PLATFORM_SKIP_REASON,
@@ -36,6 +38,7 @@ import {
   settleBudget,
 } from './_helpers/settled-reading';
 import { expect, test } from './_helpers/smoke-test';
+import { waitForShellsFirstOutput } from './_helpers/terminal-ready';
 import {
   seedTerminalShellProfiles,
   terminalSmokeEnvironment,
@@ -64,36 +67,19 @@ interface RestartSeed {
 
 function seedRestartProfile(): RestartSeed {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), 'ok-terminal-restart-home-')));
-  const projectDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-terminal-restart-project-')));
-  mkdirSync(join(projectDir, '.ok', 'local'), { recursive: true });
-  writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(projectDir, '.ok', 'local', 'config.yml'), 'terminal:\n  enabled: true\n');
-  writeFileSync(join(projectDir, 'start.md'), '# Terminal restart\n');
+  const brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-terminal-restart-project-')));
+  writeFileSync(join(brainDir, 'start.md'), '# Terminal restart\n');
   seedTerminalShellProfiles(tmpHome, { posixRestrictPath: true });
   const userDataDir = userDataDirFor(tmpHome);
   mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [
-        { path: projectDir, name: 'Terminal restart', lastOpenedAt: new Date().toISOString() },
-      ],
-      lastOpenedProject: projectDir,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-    }),
-  );
-  return { tmpHome, userDataDir, projectDir };
+  return { tmpHome, userDataDir, projectDir: brainDir };
 }
 
 async function launchRestartProfile(seed: RestartSeed): Promise<ElectronApplication> {
-  const deepLink = `openknowledge://open?project=${encodeURIComponent(seed.projectDir)}&doc=start`;
   return electron.launch(
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${seed.userDataDir}`, deepLink],
+      args: [`--user-data-dir=${seed.userDataDir}`],
       env: {
         ...process.env,
         ...terminalSmokeEnvironment(seed.tmpHome, {
@@ -101,14 +87,17 @@ async function launchRestartProfile(seed: RestartSeed): Promise<ElectronApplicat
           pinPosixZsh: true,
         }),
         OK_DESKTOP_E2E_SMOKE: '1',
-        OK_RECLAIM_DISABLE: '1',
+        OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
+        ...pickedFoldersEnv(seed.projectDir),
       },
     }),
   );
 }
 
-async function findEditorWindow(app: ElectronApplication): Promise<Page> {
-  return waitForWindowByMode(app, 'editor');
+async function showBrain(app: ElectronApplication, seed: RestartSeed): Promise<Page> {
+  const page = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(page, seed.projectDir, storedDocumentPath('start.md'));
+  return page;
 }
 
 async function setWindowSize(
@@ -284,8 +273,7 @@ test.describe('terminal process restart', () => {
     captureStderrFor(firstApp, { home: seed.tmpHome });
     const firstProcess = firstApp.process();
     const firstDumps = await watchCrashDumps(firstApp);
-    const firstPage = await findEditorWindow(firstApp);
-    await configureDesktopGitRepositories(firstPage, seed.projectDir);
+    const firstPage = await showBrain(firstApp, seed);
     await setWindowSize(firstApp, firstPage, 1900, 900);
     await openTerminal(firstPage);
     const [firstTabId] = await terminalTabIds(firstPage);
@@ -296,6 +284,7 @@ test.describe('terminal process restart', () => {
     await arrangeTabsInRightTerminal(firstPage, firstTabId, secondTabId);
     const retainedShare = await widenRightTerminalThenReload(firstPage);
     await expectArrangedTabs(firstPage);
+    await waitForShellsFirstOutput(firstPage, 2);
     const firstQuitDumps = await quitAndCollectCrashDumps(firstApp, firstProcess, firstDumps);
     expect.soft(firstQuitDumps.lines, firstQuitDumps.headline).toEqual([]);
 
@@ -304,7 +293,7 @@ test.describe('terminal process restart', () => {
       home: seed.tmpHome,
       cleanupDirs: [seed.tmpHome, seed.projectDir],
     });
-    const secondPage = await findEditorWindow(secondApp);
+    const secondPage = await showBrain(secondApp, seed);
     await setWindowSize(secondApp, secondPage, 1900, 900);
     await expect(secondPage.locator(TERMINAL_CARD)).toHaveAttribute('data-placement', 'right', {
       timeout: 25_000,
@@ -344,8 +333,7 @@ test.describe('terminal process restart', () => {
       const appProcess = app.process();
       const dumps = await watchCrashDumps(app);
       // WARN: mirrors the first process of the restart test above
-      const page = await findEditorWindow(app);
-      await configureDesktopGitRepositories(page, seed.projectDir);
+      const page = await showBrain(app, seed);
       await setWindowSize(app, page, 1900, 900);
       await openTerminal(page);
       const [firstTabId] = await terminalTabIds(page);

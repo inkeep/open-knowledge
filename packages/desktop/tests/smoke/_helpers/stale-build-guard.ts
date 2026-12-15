@@ -14,7 +14,7 @@ export interface BuildArtifactCheck {
 
 export const BUILD_COMMAND = 'pnpm run build:desktop';
 
-export const CLI_BUILD_COMMAND = 'pnpm --filter @inkeep/open-knowledge run build';
+export const CLI_BUILD_COMMAND = 'pnpm --filter @inkeep/openknowledge run build';
 
 const CHECKS: BuildArtifactCheck[] = [
   {
@@ -42,7 +42,6 @@ const CHECKS: BuildArtifactCheck[] = [
       resolve(DESKTOP_PKG, 'src/main/uninstall-window.ts'),
       resolve(DESKTOP_PKG, 'src/main/desktop-uninstall-handoff.ts'),
       resolve(DESKTOP_PKG, 'src/main/desktop-uninstall-result.ts'),
-      resolve(DESKTOP_PKG, 'src/main/consent-dialog.ts'),
       resolve(DESKTOP_PKG, 'src/main/folder-admission.ts'),
       resolve(DESKTOP_PKG, 'src/main/fs-walk-budget.ts'),
     ],
@@ -63,12 +62,12 @@ const CHECKS: BuildArtifactCheck[] = [
     srcs: [resolve(DESKTOP_PKG, 'src/utility/server-entry.ts')],
   },
   {
-    name: '@inkeep/open-knowledge CLI',
+    name: '@inkeep/openknowledge CLI',
     out: resolve(DESKTOP_PKG, '..', 'cli', 'dist', 'index.mjs'),
     srcs: [],
   },
   {
-    name: '@inkeep/open-knowledge CLI executable',
+    name: '@inkeep/openknowledge CLI executable',
     out: resolve(DESKTOP_PKG, '..', 'cli', 'dist', 'cli.mjs'),
     srcs: [
       resolve(DESKTOP_PKG, '..', 'cli', 'src', 'bin.ts'),
@@ -126,7 +125,7 @@ export function formatMissingArtifacts(missing: readonly { name: string; out: st
     '',
     ...missing.map((m) => `  ${m.name}: ${m.out}`),
     '',
-    `Run \`${BUILD_COMMAND}\` from public/open-knowledge before running smoke tests.`,
+    `Run \`${BUILD_COMMAND}\` from public/openknowledge before running smoke tests.`,
     ...(cli ? [`The CLI artifact comes from \`${CLI_BUILD_COMMAND}\`.`] : []),
     '',
     'Why this is a hard failure and not a skip: without these, the app never reaches',
@@ -141,7 +140,7 @@ export function formatStaleArtifacts(stale: readonly string[]): string {
     '',
     ...stale,
     '',
-    `Run \`${BUILD_COMMAND}\` from public/open-knowledge before re-running smoke tests.`,
+    `Run \`${BUILD_COMMAND}\` from public/openknowledge before re-running smoke tests.`,
     '',
     'Why this matters: the smoke harness launches `out/main/index.js` directly.',
     'If `out/` is older than `src/`, tests run against a phantom version of the app',

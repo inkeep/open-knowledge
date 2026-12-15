@@ -96,6 +96,24 @@ describe('unverified binary approval', () => {
     expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
   });
 
+  test.each(['escape', 'cancel'] as const)(
+    'dismisses an offline request locally on %s',
+    async (action) => {
+      Socket.last.readyState = 3;
+      renderWithI18n(<BinaryConsentPrompt item={item()} threadId="thread" actionable />);
+      expect(screen.getByRole('alertdialog')).toBeTruthy();
+      if (action === 'escape') await userEvent.keyboard('{Escape}');
+      else await userEvent.click(page.getByRole('button', { name: 'Not now', exact: true }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByText('Not approved')).toBeTruthy();
+      expect(
+        Socket.last.sent
+          .map((frame) => JSON.parse(frame))
+          .filter((frame) => frame.op === 'binary_consent_response'),
+      ).toEqual([]);
+    },
+  );
+
   test('keeps abandoned approvals closed after the thread becomes live again', () => {
     const model = buildThreadRenderModel(
       [request, { kind: 'status', status: 'spawning', ts: 2 }],
@@ -168,7 +186,7 @@ describe('unverified binary approval', () => {
     expect(screen.getByText('evil.example', { exact: true })).toBeTruthy();
   });
 
-  test('keeps a submitted approval when Escape is pressed before a server echo', async () => {
+  test('closes a submitted approval and ignores later Escape before a server echo', async () => {
     renderWithI18n(<BinaryConsentPrompt item={item()} threadId="thread" actionable />);
     await userEvent.click(
       page.getByRole('button', { name: 'Trust source and continue', exact: true }),

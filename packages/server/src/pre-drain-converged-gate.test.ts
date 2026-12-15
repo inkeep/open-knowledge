@@ -49,7 +49,7 @@ describe('pre-drain already-converged gate', () => {
     const rig = createBridgeRaceRig({ docName: 'converged-gate-live.md' });
     try {
       const componentBase =
-        '## Guide\n\n<Steps>\n\n<Step>\n\nStep one bod\n\n</Step>\n\n</Steps>\n\nTail paragraph.\n';
+        '## Guide\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n\nTail paragraph.\n';
       rig.editFragment(componentBase);
       rig.settle(1);
 

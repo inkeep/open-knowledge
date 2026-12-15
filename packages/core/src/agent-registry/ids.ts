@@ -23,7 +23,6 @@ export const AcpHarnessCliIdSchema = z.enum(ACP_HARNESS_CLI_IDS);
 export type AcpHarnessCliId = z.infer<typeof AcpHarnessCliIdSchema>;
 
 export const HANDOFF_TARGET_IDS = [
-  'claude-cowork',
   'claude-code',
   'codex',
   'cursor',
@@ -36,7 +35,7 @@ export const HANDOFF_TARGET_IDS = [
 ] as const satisfies readonly HandoffTarget[];
 export const HandoffTargetIdSchema = z.enum(HANDOFF_TARGET_IDS);
 
-export const INTEGRATION_PIECES = ['mcp', 'skill'] as const;
+export const INTEGRATION_PIECES = ['mcp', 'skill', 'cli'] as const;
 export const IntegrationPieceSchema = z.enum(INTEGRATION_PIECES);
 export type IntegrationPiece = z.infer<typeof IntegrationPieceSchema>;
 

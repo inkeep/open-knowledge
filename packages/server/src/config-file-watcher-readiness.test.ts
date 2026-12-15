@@ -1,8 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
   delivered,
   type ForkedWatcherProcess,
@@ -21,7 +31,6 @@ interface ConfigReadinessCase {
 }
 
 const CASES: ConfigReadinessCase[] = [
-  { watcher: 'startConfigFileWatcher', entry: 'config', scenario: 'create', change: 'creation' },
   { watcher: 'startConfigFileWatcher', entry: 'config', scenario: 'edit', change: 'edit' },
   {
     watcher: 'startMultiPathConfigFileWatcher',
@@ -71,13 +80,116 @@ describe.skipIf(process.platform === 'win32')(
       rmSync(root, { recursive: true, force: true });
     });
 
+    test.each([
+      { state: 'held', releaseBeforeClose: false },
+      { state: 'released', releaseBeforeClose: true },
+    ])(
+      'reclaims a forked watcher with its filesystem worker $state',
+      async ({ releaseBeforeClose }) => {
+        const barrier = join(root, 'threadpool-barrier');
+        const stalls: unknown[] = [];
+        const writer = openSync(barrier, 'r+');
+        let released = false;
+        const releaseWriter = () => {
+          if (released) return;
+          released = true;
+          closeSync(writer);
+        };
+        onTestFinished(async () => {
+          vi.useRealTimers();
+          releaseWriter();
+          await harness?.close();
+        });
+        const run = forkWatcherProcess(
+          { mode: 'contract', entry: 'config', watch: [barrier] },
+          {
+            onCloseStall: (diagnostic) => stalls.push(diagnostic),
+            modulePath: fileURLToPath(
+              new URL('./blocked-watcher-process.test-helper.ts', import.meta.url),
+            ),
+          },
+        );
+        harness = run;
+        await run.until(
+          'the FIFO read to be queued and, on Linux, blocked in the kernel',
+          (reports) => {
+            const queued = reportOf(reports, 'native-read-queued');
+            if (queued === undefined) return false;
+            if (process.platform !== 'linux') return true;
+            const pid = queued.pid;
+            return readdirSync(`/proc/${pid}/task`).some((tid) => {
+              try {
+                return /\b(?:anon_)?pipe_read\b/.test(
+                  readFileSync(`/proc/${pid}/task/${tid}/wchan`, 'utf8'),
+                );
+              } catch (error) {
+                if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+                  return false;
+                throw error;
+              }
+            });
+          },
+        );
+        expect(reportOf(run.reports(), 'native-read-queued')).toBeDefined();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        if (releaseBeforeClose) releaseWriter();
+        const closed = run.close().then(
+          () => null,
+          (error: unknown) => ({ error }),
+        );
+        if (!releaseBeforeClose) vi.runOnlyPendingTimers();
+        await expect(
+          run.until(
+            'the owned watcher to terminate before releasing its FIFO',
+            () => run.exitStatus() !== undefined,
+          ),
+        ).resolves.toBeUndefined();
+        expect(await closed).toBeNull();
+        vi.runOnlyPendingTimers();
+        expect(stalls).toEqual(
+          releaseBeforeClose
+            ? []
+            : [
+                expect.objectContaining({
+                  killed: false,
+                  watch: [barrier],
+                  observations: expect.arrayContaining([
+                    expect.objectContaining({
+                      source:
+                        process.platform === 'linux'
+                          ? expect.stringMatching(/^task\/\d+\/wchan$/)
+                          : 'ps',
+                      value:
+                        process.platform === 'linux'
+                          ? expect.stringMatching(/\b(?:anon_)?pipe_read\b/)
+                          : expect.stringMatching(/\bS\b/),
+                    }),
+                    expect.objectContaining({
+                      source:
+                        process.platform === 'linux' ? expect.stringMatching(/^task\//) : 'ps',
+                      value: expect.stringMatching(/State:\s+S|\bS\b/),
+                    }),
+                    expect.objectContaining({
+                      source:
+                        process.platform === 'linux' ? expect.stringMatching(/^fd\//) : 'lsof',
+                      value: expect.stringContaining(barrier),
+                    }),
+                  ]),
+                }),
+              ],
+        );
+      },
+    );
+
     async function changeTheFile({ entry, scenario }: ConfigReadinessCase, timing: MutationTiming) {
-      const project = join(root, 'project');
+      const brain = join(root, 'project');
       const target =
-        entry === 'config' ? join(project, '.ok', 'config.yml') : join(project, '.okignore');
-      const watch = entry === 'config' ? [target] : [target, join(project, '.gitignore')];
+        entry === 'config'
+          ? join(brain, '.openknowledge', 'config.yml')
+          : join(brain, 'patterns.txt');
+      const watch = entry === 'config' ? [target] : [target, join(brain, '.gitignore')];
       mkdirSync(dirname(target), { recursive: true });
-      if (entry === 'multi-config') writeFileSync(join(project, '.gitignore'), 'dist/\n', 'utf-8');
+      if (entry === 'multi-config') writeFileSync(join(brain, '.gitignore'), 'dist/\n', 'utf-8');
       if (scenario === 'edit') writeFileSync(target, INITIAL, 'utf-8');
       const run = forkWatcherProcess({
         mode: 'readiness',

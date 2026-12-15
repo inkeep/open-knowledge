@@ -1,4 +1,4 @@
-import { COMMAND_IDENTITIES } from '@inkeep/open-knowledge-core';
+import { COMMAND_IDENTITIES } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import type { PaletteCommandContext } from '@/components/command-palette-commands';
 import { PALETTE_COMMANDS } from '@/components/command-palette-commands';
@@ -27,6 +27,18 @@ describe('agents-panel label tracks selection, not just visibility', () => {
     expect(
       agentPanelRow?.label(contextWith({ agentPanelVisible: false, hasEditorSelection: true })),
     ).toBe('Ask AI About Selection');
+  });
+
+  test('the row is offered only where agent chats run, so a single-file window has neither label', () => {
+    const offeredWhere = (agentChatsHosted: boolean) =>
+      agentPanelRow?.available({
+        bridge: null,
+        viewMenuState: { hasEditorSelection: true },
+        localFsServed: true,
+        agentChatsHosted,
+      } as unknown as PaletteCommandContext);
+    expect(offeredWhere(true)).toBe(true);
+    expect(offeredWhere(false)).toBe(false);
   });
 
   test('the override is declared on the shared registry, so the native menu reads it too', () => {

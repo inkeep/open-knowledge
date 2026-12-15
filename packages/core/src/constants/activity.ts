@@ -10,21 +10,40 @@ export const ACTIVITY_TTL_MS = 30_000;
 export function evictStaleEntries(activityMap: Y.Map<unknown>): void {
   const now = Date.now();
   for (const [key, value] of activityMap.entries()) {
-    const entry = value as AgentFlashEntry;
-    if (entry.timestamp && now - entry.timestamp > ACTIVITY_TTL_MS) {
+    const timestamp = usableTimestamp(value);
+    if (timestamp !== undefined && now - timestamp > ACTIVITY_TTL_MS) {
       activityMap.delete(key);
     }
   }
 }
 
+function usableTimestamp(value: unknown): number | undefined {
+  if (typeof value !== 'object' || value === null || !('timestamp' in value)) return undefined;
+  return typeof value.timestamp === 'number' && value.timestamp ? value.timestamp : undefined;
+}
+
 export function hasNewEntries(activityMap: Y.Map<unknown>, since: number): boolean {
+  const now = Date.now();
   for (const [, value] of activityMap.entries()) {
-    const entry = value as AgentFlashEntry;
-    if (entry.timestamp && entry.timestamp > since) {
+    const timestamp = usableTimestamp(value);
+    if (timestamp !== undefined && timestamp > since && now - timestamp <= ACTIVITY_TTL_MS) {
       return true;
     }
   }
   return false;
+}
+
+export function latestActivityEntry(
+  activityMap: Y.Map<unknown>,
+): Partial<AgentFlashEntry> | undefined {
+  let latest: { entry: Partial<AgentFlashEntry>; timestamp: number } | undefined;
+  for (const [, value] of activityMap.entries()) {
+    const timestamp = usableTimestamp(value);
+    if (timestamp !== undefined && (!latest || timestamp > latest.timestamp)) {
+      latest = { entry: value as Partial<AgentFlashEntry>, timestamp };
+    }
+  }
+  return latest?.entry;
 }
 
 export function changedBlockRange(

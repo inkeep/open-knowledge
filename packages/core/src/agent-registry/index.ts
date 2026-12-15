@@ -19,6 +19,15 @@ export {
   getCapabilityRecord,
 } from './capabilities.ts';
 export {
+  CONNECTION_STATUSES,
+  type ConnectionPresence,
+  type ConnectionStatus,
+  type ConnectionStatusInput,
+  cliRouteConnected,
+  deriveConnectionStatus,
+  resolveConnectionPresence,
+} from './connection-status.ts';
+export {
   type BuildConnectionsViewInput,
   buildConnectionsView,
   type ConnectionCell,
@@ -31,6 +40,7 @@ export {
   ACP_AGENT_HARNESS_CLI_MAP,
   ACP_FEATURED_AGENT_IDS,
   ACP_VERIFIED_POSTURE_MAP,
+  acpRegistryAgentName,
   agentIdForAcpAgent,
   agentIdForHandoffTarget,
   agentIdForTerminalCli,
@@ -106,17 +116,7 @@ export {
   satisfierId,
 } from './ids.ts';
 export {
-  INSTALL_CHOICE_STATUSES,
-  type InstallChoice,
-  type InstallChoiceContext,
-  type InstallChoiceStatus,
-  type InstallChoices,
-  listInstallChoices,
-} from './install-choices.ts';
-export {
   type ApplyIntent,
-  INTENT_DESIRES,
-  type IntentDesire,
   type IntentPlan,
   PLAN_CONFLICT_KINDS,
   PLAN_STEP_ORIGINS,
@@ -127,6 +127,7 @@ export {
   planIntents,
 } from './intents.ts';
 export {
+  agentCliCommandPathId,
   CENTRAL_SKILL_STORE_PATH_ID,
   EDITOR_PATH_KINDS,
   type EditorPathKind,
@@ -163,7 +164,9 @@ export {
   planProbes,
 } from './probe-contract.ts';
 export {
+  type AssessCliReadinessInput,
   type AssessReadinessInput,
+  assessCliReadiness,
   assessReadiness,
   isRegisteredAgent,
   MET_CONFIDENCES,
@@ -244,6 +247,8 @@ export {
   EXCEPTION_LEVELS,
   type ExceptionLevel,
   ExceptionLevelSchema,
+  INTENT_DESIRES,
+  type IntentDesire,
   isKnownSurfaceState,
   KNOWN_SURFACE_STATES,
   type KnownSurfaceState,

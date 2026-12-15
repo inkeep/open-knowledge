@@ -14,7 +14,7 @@ const MAIN: BuildArtifactCheck = {
 };
 
 const CLI: BuildArtifactCheck = {
-  name: '@inkeep/open-knowledge CLI',
+  name: '@inkeep/openknowledge CLI',
   out: '/pkg/../cli/dist/index.mjs',
   srcs: [],
 };
@@ -100,15 +100,15 @@ describe('runBuildGuard', () => {
         smokeEnabled: true,
         packagedOverride: undefined,
       }),
-    ).toThrow(/@inkeep\/open-knowledge CLI/);
+    ).toThrow(/@inkeep\/openknowledge CLI/);
   });
 
   it('names the CLI build command only when the CLI artifact is the missing one', () => {
     expect(formatMissingArtifacts([{ name: CLI.name, out: CLI.out }])).toContain(
-      'pnpm --filter @inkeep/open-knowledge run build',
+      'pnpm --filter @inkeep/openknowledge run build',
     );
     expect(formatMissingArtifacts([{ name: 'main', out: MAIN.out }])).not.toContain(
-      'pnpm --filter @inkeep/open-knowledge run build',
+      'pnpm --filter @inkeep/openknowledge run build',
     );
   });
 
@@ -187,7 +187,7 @@ describe('the real CHECKS list, not an injected one', () => {
     const cli = verdict.missing.find((m) => m.name.includes('CLI'));
     expect(cli?.out).toMatch(/cli[/\\]dist[/\\]index\.mjs$/);
     const cliExecutable = verdict.missing.find(
-      (m) => m.name === '@inkeep/open-knowledge CLI executable',
+      (m) => m.name === '@inkeep/openknowledge CLI executable',
     );
     expect(cliExecutable?.out).toMatch(/cli[/\\]dist[/\\]cli\.mjs$/);
     expect(verdict.missing.map((m) => m.name)).toEqual([
@@ -197,8 +197,8 @@ describe('the real CHECKS list, not an injected one', () => {
       'preload',
       'renderer',
       'utility server entry',
-      '@inkeep/open-knowledge CLI',
-      '@inkeep/open-knowledge CLI executable',
+      '@inkeep/openknowledge CLI',
+      '@inkeep/openknowledge CLI executable',
     ]);
   });
 });
@@ -213,6 +213,8 @@ it.each([
   ],
   ['src/main/uninstall-window.ts', ['app main', 'uninstall result window']],
   ['src/main/desktop-uninstall-handoff.ts', ['app main']],
+  ['cli/src/bin.ts', ['@inkeep/openknowledge CLI executable']],
+  ['cli/src/cli.ts', ['@inkeep/openknowledge CLI executable']],
 ] as const)('guards the entry emitted for %s', (source, artifacts) => {
   const verdict = evaluateBuild({
     exists: () => true,

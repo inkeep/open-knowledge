@@ -1,23 +1,11 @@
-import type { CreateNewBannerKind } from '@inkeep/open-knowledge-core';
-import { withSpanSync } from '@inkeep/open-knowledge-server';
+import type { CreateNewBannerKind } from '@inkeep/openknowledge-core';
+import { withSpanSync } from '@inkeep/openknowledge-server';
 import type { EntryPoint } from '../shared/entry-point.ts';
-import type { HandoffOutcome } from './share-handoff.ts';
-
-export type OnboardingFlowKind =
-  | 'managed-promote'
-  | 'managed-promote-cancelled'
-  | 'managed-direct'
-  | 'fresh-default'
-  | 'fresh-customized'
-  | 'create-new-default'
-  | 'create-new-customized'
-  | 'cancel';
+import type { NewBrainFlowKind } from './brain-opening/new-brain-folder.ts';
 
 interface OnboardingTelemetryAttributes {
-  flowKind: OnboardingFlowKind;
+  flowKind: NewBrainFlowKind;
   entryPoint: EntryPoint;
-  gitInitRequested: boolean;
-  contentDirChanged: boolean;
   warningsCount: number;
   failedCount?: number;
 }
@@ -37,20 +25,6 @@ export function recordCreateNewBannerShown(banner: CreateNewBannerKind): void {
   );
 }
 
-export type FirstRunHandoffOutcome = HandoffOutcome;
-
-export function recordFirstRunShareHandoff(outcome: FirstRunHandoffOutcome): void {
-  withSpanSync(
-    'ok.desktop.firstRunShareHandoff',
-    {
-      attributes: {
-        'ok.desktop.handoff_outcome': outcome,
-      },
-    },
-    () => undefined,
-  );
-}
-
 export function recordOnboardingFlow(attrs: OnboardingTelemetryAttributes): void {
   withSpanSync(
     'ok.desktop.onboardingConsent',
@@ -58,8 +32,6 @@ export function recordOnboardingFlow(attrs: OnboardingTelemetryAttributes): void
       attributes: {
         'ok.desktop.flow_kind': attrs.flowKind,
         'ok.desktop.entry_point': attrs.entryPoint,
-        'ok.desktop.git_init_requested': attrs.gitInitRequested,
-        'ok.desktop.content_dir_changed': attrs.contentDirChanged,
         'ok.desktop.warnings_count': Math.min(
           Math.max(0, Math.trunc(attrs.warningsCount)),
           WARNINGS_COUNT_CAP,

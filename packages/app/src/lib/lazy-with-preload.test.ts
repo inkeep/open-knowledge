@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import { describe, expect, test } from 'vitest';
-import { lazyWithPreload } from './lazy-with-preload';
+import { lazyModule, lazyWithPreload } from './lazy-with-preload';
 
 const FakeComponent: ComponentType<{ label: string }> = () => null;
 
@@ -96,5 +96,35 @@ describe('lazyWithPreload', () => {
     expect(repeat1).toBe(promise);
     expect(repeat2).toBe(promise);
     expect(callCount).toBe(1);
+  });
+});
+
+describe('lazyModule', () => {
+  test('loads once for every caller and hands out the value once it settles', async () => {
+    let calls = 0;
+    const view = lazyModule(() => {
+      calls += 1;
+      return Promise.resolve(FakeComponent);
+    });
+
+    const first = view.load();
+    const second = view.load();
+    expect(view.loaded()).toBeUndefined();
+    await expect(first).resolves.toBe(FakeComponent);
+
+    expect(second).toBe(first);
+    expect(view.loaded()).toBe(FakeComponent);
+    expect(calls).toBe(1);
+  });
+
+  test('a load that fails leaves nothing loaded, and the next load tries again', async () => {
+    const answers = [Promise.reject(new Error('chunk missing')), Promise.resolve(FakeComponent)];
+    const view = lazyModule(() => answers.shift() ?? Promise.reject(new Error('no answer left')));
+
+    await expect(view.load()).rejects.toThrow('chunk missing');
+    expect(view.loaded()).toBeUndefined();
+
+    await expect(view.load()).resolves.toBe(FakeComponent);
+    expect(view.loaded()).toBe(FakeComponent);
   });
 });

@@ -1,4 +1,4 @@
-import { execFileSync as unboundedExecFileSync, spawnSync } from 'node:child_process';
+import { spawnSync, execFileSync as unboundedExecFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';

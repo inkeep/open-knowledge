@@ -33,9 +33,9 @@ const RULE = 'no-app-core-barrel-import';
 const CODE = `ok(${RULE})`;
 const FIXTURE = `lint-plugins/ok-rules/__fixtures__/${RULE}.fixture.tsx`;
 const README = 'lint-plugins/ok-rules/README.md';
-const BARE_IMPORT = "import { sharedExtensions } from '@inkeep/open-knowledge-core';\n";
+const BARE_IMPORT = "import { sharedExtensions } from '@inkeep/openknowledge-core';\n";
 const SUBPATH_IMPORT =
-  "import { sharedExtensions } from '@inkeep/open-knowledge-core/extensions/shared';\n";
+  "import { sharedExtensions } from '@inkeep/openknowledge-core/extensions/shared';\n";
 const PRODUCTION_SHAPED = [
   'packages/app/src/App.tsx',
   'packages/app/src/server/hocuspocus-plugin.ts',
@@ -116,7 +116,7 @@ describe(`${RULE} oxlint rule`, () => {
     for (const fire of fires) {
       const [line, column] = fire.position.split(':').map(Number);
       expect(lines[line - 1].slice(column - 1)).toMatch(
-        /^['`]@inkeep\/open-knowledge-core(?:[?#][^'`]*)?['`]/,
+        /^['`]@inkeep\/openknowledge-core(?:[?#][^'`]*)?['`]/,
       );
       expect(fire.message).toContain('Import each binding from the core subpath');
       expect(fire.message).toMatch(/https?:\/\/[^\s]+/);
@@ -158,7 +158,7 @@ describe(`${RULE} oxlint rule`, () => {
     for (const path of [
       'packages/app/tests/integration/audit-barrier.test-helper.ts',
       'packages/app/tests/stress/_helpers/fixtures.ts',
-      'packages/server/src/lint/audit.ts',
+      'packages/server/src/write-advisory-links.ts',
       'packages/desktop/src/main/index.ts',
       'docs/src/components/docs-sidebar-item.ts',
       'lint-plugins/ok-rules/__fixtures__/no-uninstall-forbidden-import.fixture.tsx',
@@ -181,7 +181,7 @@ describe(`${RULE} oxlint rule`, () => {
       'ImportDeclaration',
     );
     expect(visitorsFor('packages/app/src/components/HelpPopover.dom.test.tsx')).toEqual([]);
-    expect(visitorsFor('packages/server/src/lint/audit.ts')).toEqual([]);
+    expect(visitorsFor('packages/server/src/write-advisory-links.ts')).toEqual([]);
   });
 
   test('a copy of the repository lint configuration rejects a planted app import and accepts its subpath form', () => {

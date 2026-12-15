@@ -313,28 +313,6 @@
   opacity: 0.9;
 }
 
-/* AA-compliant primary button: darker accent bg, white text, ~6.5:1 contrast.
-   Used on the splash route where the Download CTA must meet WCAG AA. */
-.slide-btn-primary {
-  background-color: var(--slide-accent-strong);
-  color: #fff;
-}
-
-.slide-btn-primary:hover {
-  opacity: 0.92;
-}
-
-.slide-btn-primary:active {
-  transform: scale(0.97);
-}
-
-.dark .slide-btn-primary {
-  /* Dark mode: --slide-accent-strong is LIGHT (#93c5fd) — pair with dark
-     text (--slide-bg = #0c0c0c) for ~10.9:1 contrast. Using --slide-text
-     (#f0f0ee, near-white) on this background fails AA at ~1.6:1. */
-  color: var(--slide-bg);
-}
-
 .slide-btn-outline {
   border: 1px solid var(--slide-border);
   color: var(--slide-text);

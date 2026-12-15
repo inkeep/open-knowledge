@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'vitest';
+import type { Brain } from './brain-paths';
 import {
   buildSendToAiInputForActiveTarget,
   resolveActiveTargetAbsPath,
   resolveActiveTargetRelativePath,
 } from './file-menu-target-resolvers';
-import type { Workspace } from './workspace-paths';
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Brain = {
   contentDir: '/Users/test/project',
   pathSeparator: '/',
 };
@@ -54,7 +54,7 @@ describe('resolveActiveTargetAbsPath', () => {
     ).toBe('/Users/test/project/reports');
   });
 
-  test('null scope (project) returns contentDir verbatim', () => {
+  test('null scope (brain) returns contentDir verbatim', () => {
     expect(resolveActiveTargetAbsPath(null, WORKSPACE)).toBe('/Users/test/project');
   });
 
@@ -127,7 +127,7 @@ describe('resolveActiveTargetRelativePath', () => {
 });
 
 describe('buildSendToAiInputForActiveTarget', () => {
-  test('null scope (project) returns project-scoped handoff input', () => {
+  test('null scope (brain) returns brain-scoped handoff input', () => {
     const input = buildSendToAiInputForActiveTarget(null, WORKSPACE);
     expect(input).not.toBeNull();
     expect(input?.docContext).toBeNull();
@@ -135,7 +135,7 @@ describe('buildSendToAiInputForActiveTarget', () => {
     expect(input?.docPath).toBe('');
   });
 
-  test('folder scope returns folder-scoped handoff input with contentDir projectDir + relative path', () => {
+  test('folder scope returns folder-scoped handoff input with contentDir brainDir + relative path', () => {
     const input = buildSendToAiInputForActiveTarget(
       { kind: 'folder', target: 'reports', folderPath: 'reports' },
       WORKSPACE,

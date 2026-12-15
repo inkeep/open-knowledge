@@ -1,6 +1,5 @@
-import { DEFAULT_TELEMETRY_ATTRIBUTE_DENYLIST } from '@inkeep/open-knowledge-core/server';
-import type { Attributes, Meter, Span, SpanOptions, Tracer } from '@opentelemetry/api';
-import { context, metrics, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
+import type { Meter, Tracer } from '@opentelemetry/api';
+import { context, metrics, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http';
@@ -10,18 +9,32 @@ import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk
 import {
   BasicTracerProvider,
   BatchSpanProcessor,
-  SimpleSpanProcessor,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
-import { getLogger } from './logger.ts';
+import { TELEMETRY_ATTRIBUTE_DENYLIST } from './local-sink-resolver.ts';
+import { getLogger, type PinoLogger } from './logger.ts';
+import { shutdownHooks } from './telemetry-api.ts';
 import { FileSpanExporter, ScrubbingSpanProcessor } from './telemetry-file-sink.ts';
+import { initLogsPipeline, shutdownLogsPipeline } from './telemetry-logs.ts';
 
-const TRACER_NAME = 'open-knowledge-server';
+export { createOtelLogStream } from './telemetry-logs.ts';
+
+const TRACER_NAME = 'openknowledge-server';
+
+interface FileSink {
+  readonly processor: BatchSpanProcessor;
+  readonly exporter: FileSpanExporter;
+}
+
+const FILE_SINK_FLUSH_DELAY_MS = 1_000;
+const FILE_SINK_SPANS_PER_LINE = 128;
+const FILE_SINK_EXPORT_TIMEOUT_MS = 30_000;
+const FILE_SINK_QUEUE_LIMIT = Number.POSITIVE_INFINITY;
 
 let tracerProvider: BasicTracerProvider | null = null;
 let meterProvider: MeterProvider | null = null;
-let fileSpanExporter: FileSpanExporter | null = null;
+let fileSink: FileSink | null = null;
 
 function noopResult(): { tracer: Tracer; meter: Meter } {
   return {
@@ -32,12 +45,14 @@ function noopResult(): { tracer: Tracer; meter: Meter } {
 
 export interface LocalSinkOptions {
   projectDir: string;
+  home?: string;
   spansMaxBytes: number;
   attributeDenylist: readonly string[];
 }
 
 export interface InitTelemetryOptions {
   localSink?: LocalSinkOptions;
+  recordingSession?: () => number | undefined;
 }
 
 export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer; meter: Meter } {
@@ -54,7 +69,7 @@ export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer
 
   try {
     const resource = resourceFromAttributes({
-      [ATTR_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME || 'open-knowledge-server',
+      [ATTR_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME || 'openknowledge-server',
       [ATTR_SERVICE_VERSION]: process.env.OTEL_SERVICE_VERSION || '0.2.0',
     });
 
@@ -62,15 +77,42 @@ export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer
     context.setGlobalContextManager(contextManager);
 
     const spanProcessors: SpanProcessor[] = [];
-    const attributeDenylist =
-      opts.localSink?.attributeDenylist ?? DEFAULT_TELEMETRY_ATTRIBUTE_DENYLIST;
+    const attributeDenylist = opts.localSink?.attributeDenylist ?? TELEMETRY_ATTRIBUTE_DENYLIST;
     spanProcessors.push(new ScrubbingSpanProcessor({ attributeDenylist }));
     if (fileSinkEnabled && opts.localSink !== undefined) {
-      fileSpanExporter = new FileSpanExporter({
+      const exporter = new FileSpanExporter({
         projectDir: opts.localSink.projectDir,
+        home: opts.localSink.home,
         maxBytes: opts.localSink.spansMaxBytes,
       });
-      spanProcessors.push(new SimpleSpanProcessor(fileSpanExporter));
+      const processor = new BatchSpanProcessor(exporter, {
+        scheduledDelayMillis: FILE_SINK_FLUSH_DELAY_MS,
+        maxExportBatchSize: FILE_SINK_SPANS_PER_LINE,
+        maxQueueSize: FILE_SINK_QUEUE_LIMIT,
+        exportTimeoutMillis: FILE_SINK_EXPORT_TIMEOUT_MS,
+      });
+      fileSink = { processor, exporter };
+      const currentSession = opts.recordingSession;
+      const startedIn = new WeakMap<object, number>();
+      spanProcessors.push(
+        currentSession
+          ? {
+              onStart: (span, parent) => {
+                const session = currentSession();
+                if (session !== undefined) {
+                  startedIn.set(span, session);
+                  processor.onStart(span, parent);
+                }
+              },
+              onEnd: (span) => {
+                const session = currentSession();
+                if (session !== undefined && startedIn.get(span) === session) processor.onEnd(span);
+              },
+              forceFlush: () => processor.forceFlush(),
+              shutdown: () => processor.shutdown(),
+            }
+          : processor,
+      );
     }
     if (pushEnabled) {
       spanProcessors.push(new BatchSpanProcessor(new OTLPTraceExporter()));
@@ -98,13 +140,16 @@ export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer
         readers: [new PeriodicExportingMetricReader({ exporter: metricExporter })],
       });
       metrics.setGlobalMeterProvider(mp);
+      initLogsPipeline();
     }
     meterProvider = mp;
 
     const log = getLogger('telemetry');
     log.info(
       {
-        file_sink_enabled: fileSinkEnabled,
+        file_sink_enabled:
+          fileSinkEnabled &&
+          (opts.recordingSession === undefined || opts.recordingSession() !== undefined),
         otlp_push_enabled: pushEnabled,
         otlp_endpoint: pushEnabled
           ? process.env.OTEL_EXPORTER_OTLP_ENDPOINT || 'http://localhost:4318'
@@ -124,7 +169,7 @@ export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer
     } else {
       log.error({ err: e }, 'failed to initialize OpenTelemetry — falling back to no-op');
       meterProvider = null;
-      fileSpanExporter = null;
+      fileSink = null;
     }
   }
 
@@ -133,10 +178,35 @@ export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer
 
 const SHUTDOWN_TIMEOUT_MS = 5_000;
 
-const shutdownHooks = new Set<() => void>();
+async function flushFileSink(sink: FileSink | null, log: PinoLogger): Promise<void> {
+  if (sink === null) return;
+  await sink.processor.forceFlush().catch((e: unknown) => {
+    log.warn({ err: e }, 'telemetry file-sink flush failed');
+  });
+  await sink.exporter.forceFlush();
+}
 
-export function onTelemetryShutdown(hook: () => void): void {
-  shutdownHooks.add(hook);
+async function settlesWithinShutdownTimeout(work: Promise<unknown>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = await Promise.race([
+    work.then(() => false),
+    new Promise<boolean>((resolve) => {
+      timer = setTimeout(() => resolve(true), SHUTDOWN_TIMEOUT_MS);
+      timer.unref?.();
+    }),
+  ]);
+  clearTimeout(timer);
+  return !timedOut;
+}
+
+export async function flushLocalSpanFile(): Promise<void> {
+  const log = getLogger('telemetry');
+  if (!(await settlesWithinShutdownTimeout(flushFileSink(fileSink, log)))) {
+    log.warn(
+      {},
+      `local span file flush timed out after ${SHUTDOWN_TIMEOUT_MS}ms; recent spans may be lost`,
+    );
+  }
 }
 
 export async function shutdownTelemetry(): Promise<void> {
@@ -149,11 +219,7 @@ export async function shutdownTelemetry(): Promise<void> {
     }
   }
   if (!tracerProvider && !meterProvider) return;
-  const fileFlush = fileSpanExporter
-    ? fileSpanExporter.forceFlush().catch((e: unknown) => {
-        log.warn({ err: e }, 'telemetry file-sink flush failed during shutdown');
-      })
-    : Promise.resolve();
+  const fileFlush = flushFileSink(fileSink, log);
   const shutdownPromise = fileFlush.then(() =>
     Promise.all([
       tracerProvider?.shutdown().catch((e: unknown) => {
@@ -162,87 +228,25 @@ export async function shutdownTelemetry(): Promise<void> {
       meterProvider?.shutdown().catch((e: unknown) => {
         log.warn({ err: e }, 'meter provider shutdown failed');
       }),
+      shutdownLogsPipeline(),
     ]),
   );
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = await Promise.race([
-    shutdownPromise.then(() => {
-      if (timer !== undefined) clearTimeout(timer);
-      return false;
-    }),
-    new Promise<boolean>((resolve) => {
-      timer = setTimeout(() => resolve(true), SHUTDOWN_TIMEOUT_MS);
-      timer.unref?.();
-    }),
-  ]);
-  if (timedOut) {
+  if (!(await settlesWithinShutdownTimeout(shutdownPromise))) {
     log.warn({}, `telemetry shutdown timed out after ${SHUTDOWN_TIMEOUT_MS}ms — data may be lost`);
   }
   tracerProvider = null;
   meterProvider = null;
-  fileSpanExporter = null;
+  fileSink = null;
   trace.disable();
   metrics.disable();
   context.disable();
 }
 
-export function getTracer(): Tracer {
-  return trace.getTracer(TRACER_NAME);
-}
-
-export function getMeter(): Meter {
-  return metrics.getMeter(TRACER_NAME);
-}
-
-export async function withSpan<T>(
-  name: string,
-  options: SpanOptions | undefined,
-  fn: (span: Span) => Promise<T> | T,
-): Promise<T> {
-  const tracer = getTracer();
-  return tracer.startActiveSpan(name, options ?? {}, async (span) => {
-    try {
-      const result = await fn(span);
-      if (span.isRecording()) {
-      }
-      return result;
-    } catch (err) {
-      span.recordException(err as Error);
-      span.setStatus({
-        code: SpanStatusCode.ERROR,
-        message: err instanceof Error ? err.message : String(err),
-      });
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
-}
-
-export function withSpanSync<T>(
-  name: string,
-  options: SpanOptions | undefined,
-  fn: (span: Span) => T,
-): T {
-  const tracer = getTracer();
-  return tracer.startActiveSpan(name, options ?? {}, (span) => {
-    try {
-      const result = fn(span);
-      return result;
-    } catch (err) {
-      span.recordException(err as Error);
-      span.setStatus({
-        code: SpanStatusCode.ERROR,
-        message: err instanceof Error ? err.message : String(err),
-      });
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
-}
-
-export function setActiveSpanAttributes(attrs: Attributes): void {
-  const span = trace.getSpan(context.active());
-  if (span) span.setAttributes(attrs);
-}
+export {
+  getMeter,
+  getTracer,
+  onTelemetryShutdown,
+  setActiveSpanAttributes,
+  withSpan,
+  withSpanSync,
+} from './telemetry-api.ts';

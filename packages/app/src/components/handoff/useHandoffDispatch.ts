@@ -1,7 +1,9 @@
-import type { AttachmentPart } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { isCloudBrainRoot } from '@inkeep/openknowledge-core/cloud-brain-url';
 import {
   type AssembleHandoffPromptInput,
   assembleHandoffPrompt,
+  type BrainReadRoute,
   type ComposeSelection,
   type CreateScenario,
   composeAskPrompt,
@@ -13,6 +15,7 @@ import {
   composeSkillPrompt,
   composeTerminalBareLaunchPrompt,
   composeThreadBareLaunchPrompt,
+  composeThreadCreatePrompt,
   type DocContext,
   type HandoffOutcome,
   type HandoffPayload,
@@ -25,17 +28,13 @@ import {
   type TargetData,
   TERMINAL_CLIS,
   type TerminalCli,
+  withBrainName,
   withSkillPointer,
-} from '@inkeep/open-knowledge-core/handoff';
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/handoff';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import { brainPathPrefix } from '@inkeep/openknowledge-core/utils/asset-href';
 import { t } from '@lingui/core/macro';
-import { toast as sonnerToast } from 'sonner';
-import { useConfigContext } from '@/lib/config-context';
-import {
-  type EnsureCoworkSkillOutcome,
-  ensureCoworkSkillInstalledWithDefaults,
-  reinstallCoworkSkill,
-} from '@/lib/handoff/cowork-skill-install';
+import { type Brain, docNameToRelativePath, joinBrainPath } from '@/lib/brain-paths';
 import { dispatchHandoff as defaultDispatchHandoff } from '@/lib/handoff/dispatch';
 import { openExternal as defaultOpenExternal } from '@/lib/handoff/open-external';
 import { KNOWN_TARGETS } from '@/lib/handoff/targets';
@@ -44,10 +43,12 @@ import {
   type HandoffHost,
   type HandoffStatsLine,
 } from '@/lib/handoff/telemetry';
-import { docNameToRelativePath, joinWorkspacePath, type Workspace } from '@/lib/workspace-paths';
+import { toast } from '@/lib/toast';
 import { useExternalHandoffGate } from './ExternalHandoffGate';
-import { requestAgentThreadLaunch } from './thread-launch-events';
+import { type AgentThreadLaunchDetail, requestAgentThreadLaunch } from './thread-launch-events';
 import '@/lib/desktop-bridge-types';
+import { getCloudBrain } from '@/lib/brain-capabilities';
+import { getBrainScope, getShownBrain } from '@/lib/brain-scope';
 
 interface SelectionContext {
   readonly relativePath: string;
@@ -92,13 +93,15 @@ export interface HandoffDispatchInput {
   readonly createMentions?: readonly string[];
   readonly instruction?: string;
   readonly attachments?: readonly AttachmentPart[];
+  readonly attachmentDraftId?: string;
   readonly projectDir: string;
   readonly docPath: string;
+  readonly brainName?: string;
 }
 
 export function buildHandoffInput(args: {
   readonly docName: string | null;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
 }): HandoffDispatchInput | null {
   if (!args.docName || !args.workspace) return null;
   const relativePath = docNameToRelativePath(args.docName);
@@ -106,12 +109,12 @@ export function buildHandoffInput(args: {
   return {
     docContext: { relativePath },
     projectDir: contentDir,
-    docPath: joinWorkspacePath(contentDir, relativePath, pathSeparator),
+    docPath: joinBrainPath(contentDir, relativePath, pathSeparator),
   };
 }
 
-export function buildProjectScopedHandoffInput(args: {
-  readonly workspace: Workspace | null;
+export function buildBrainScopedHandoffInput(args: {
+  readonly workspace: Brain | null;
 }): HandoffDispatchInput | null {
   if (!args.workspace?.contentDir) return null;
   return {
@@ -121,14 +124,34 @@ export function buildProjectScopedHandoffInput(args: {
   };
 }
 
-export function buildCreateHandoffInput(args: {
-  readonly workspace: Workspace | null;
+function composerBrain(workspace: Brain | null): Brain | null {
+  if (workspace?.contentDir) return workspace;
+  const desktop = typeof window === 'undefined' ? undefined : window.okDesktop;
+  if (desktop === undefined) return null;
+  if (getCloudBrain() === null && getShownBrain() !== null) return null;
+  return { contentDir: '', pathSeparator: desktop.platform === 'win32' ? '\\' : '/' };
+}
+
+function cloudBrainField(workspace: Brain): { readonly brainName?: string } {
+  if (workspace.contentDir !== '') return {};
+  const [scope, name] =
+    brainPathPrefix(getBrainScope().brainPath ?? '')
+      ?.split('/')
+      .slice(1) ?? [];
+  return scope === undefined || name === undefined || isCloudBrainRoot(scope)
+    ? {}
+    : { brainName: `${scope}/${name}` };
+}
+
+interface CreateHandoffRequest {
   readonly description: string;
   readonly scenario: CreateScenario;
   readonly mentions: readonly string[];
   readonly attachments?: readonly AttachmentPart[];
-}): HandoffDispatchInput | null {
-  if (!args.workspace?.contentDir) return null;
+  readonly attachmentDraftId?: string;
+}
+
+export function buildThreadLaunchInput(args: CreateHandoffRequest): HandoffDispatchInput {
   return {
     docContext: null,
     createDescription: args.description,
@@ -137,8 +160,21 @@ export function buildCreateHandoffInput(args: {
     ...(args.attachments !== undefined && args.attachments.length > 0
       ? { attachments: args.attachments }
       : {}),
-    projectDir: args.workspace.contentDir,
+    ...(args.attachmentDraftId === undefined ? {} : { attachmentDraftId: args.attachmentDraftId }),
+    projectDir: '',
     docPath: '',
+  };
+}
+
+export function buildCreateHandoffInput(
+  args: CreateHandoffRequest & { readonly workspace: Brain | null },
+): HandoffDispatchInput | null {
+  const workspace = composerBrain(args.workspace);
+  if (workspace === null) return null;
+  return {
+    ...buildThreadLaunchInput(args),
+    projectDir: workspace.contentDir,
+    ...cloudBrainField(workspace),
   };
 }
 
@@ -148,7 +184,7 @@ export function openInstallUrl(target: TargetData): Promise<void> {
 
 export function buildFolderHandoffInput(args: {
   readonly folderRelativePath: string;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
 }): HandoffDispatchInput | null {
   if (!args.workspace?.contentDir) return null;
   if (!args.folderRelativePath) return null;
@@ -162,7 +198,7 @@ export function buildFolderHandoffInput(args: {
 
 export function buildSelectionHandoffInput(args: {
   readonly docName: string | null;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
   readonly instruction: string;
   readonly selectionMarkdown: string;
 }): HandoffDispatchInput | null {
@@ -178,14 +214,14 @@ export function buildSelectionHandoffInput(args: {
       selectionMarkdown: args.selectionMarkdown,
     },
     projectDir: contentDir,
-    docPath: joinWorkspacePath(contentDir, relativePath, pathSeparator),
+    docPath: joinBrainPath(contentDir, relativePath, pathSeparator),
   };
 }
 
 export function buildSkillHandoffInput(args: {
   readonly skillName: string;
   readonly scope: SkillScope;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
 }): HandoffDispatchInput | null {
   if (!args.workspace?.contentDir || !args.skillName) return null;
   return {
@@ -198,7 +234,7 @@ export function buildSkillHandoffInput(args: {
 
 export function buildAskHandoffInput(args: {
   readonly docName: string | null;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
   readonly instruction: string;
 }): HandoffDispatchInput | null {
   if (!args.docName || !args.workspace) return null;
@@ -211,7 +247,7 @@ export function buildAskHandoffInput(args: {
       instruction: args.instruction,
     },
     projectDir: contentDir,
-    docPath: joinWorkspacePath(contentDir, relativePath, pathSeparator),
+    docPath: joinBrainPath(contentDir, relativePath, pathSeparator),
   };
 }
 
@@ -219,14 +255,19 @@ export function buildComposerHandoffInput(args: {
   readonly docName: string | null;
   readonly docRelativePath?: string;
   readonly folderRelativePath?: string;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
   readonly instruction: string;
   readonly mentions: readonly string[];
   readonly selection?: ComposeSelection;
   readonly attachments?: readonly AttachmentPart[];
+  readonly attachmentDraftId?: string;
 }): HandoffDispatchInput | null {
-  if (!args.workspace?.contentDir) return null;
-  const { contentDir, pathSeparator } = args.workspace;
+  const workspace = composerBrain(args.workspace);
+  if (workspace === null) return null;
+  const { contentDir, pathSeparator } = workspace;
+  const brainField = cloudBrainField(workspace);
+  const draftField =
+    args.attachmentDraftId === undefined ? {} : { attachmentDraftId: args.attachmentDraftId };
   const attachmentsField =
     args.attachments !== undefined && args.attachments.length > 0
       ? { attachments: args.attachments }
@@ -245,8 +286,10 @@ export function buildComposerHandoffInput(args: {
       docContext: null,
       compose,
       ...attachmentsField,
+      ...draftField,
       projectDir: contentDir,
-      docPath: joinWorkspacePath(contentDir, relativePath, pathSeparator),
+      docPath: joinBrainPath(contentDir, relativePath, pathSeparator),
+      ...brainField,
     };
   }
   if (args.folderRelativePath) {
@@ -259,8 +302,10 @@ export function buildComposerHandoffInput(args: {
         mentions: args.mentions,
       },
       ...attachmentsField,
+      ...draftField,
       projectDir: contentDir,
       docPath: '',
+      ...brainField,
     };
   }
   return {
@@ -271,14 +316,16 @@ export function buildComposerHandoffInput(args: {
       mentions: args.mentions,
     },
     ...attachmentsField,
+    ...draftField,
     projectDir: contentDir,
     docPath: '',
+    ...brainField,
   };
 }
 
 export function buildSelectionOrDocHandoffInput(args: {
   readonly docName: string | null;
-  readonly workspace: Workspace | null;
+  readonly workspace: Brain | null;
   readonly instruction: string;
   readonly selectionMarkdown: string;
 }): HandoffDispatchInput | null {
@@ -302,8 +349,6 @@ export interface HandoffDispatchDeps {
   readonly now: () => Date;
   readonly isElectronHost: () => boolean;
   readonly getDisplayName: (target: HandoffTarget) => string;
-  readonly ensureCoworkSkillInstalled: () => Promise<EnsureCoworkSkillOutcome>;
-  readonly autoOpen: boolean;
 }
 
 export const MAX_DISPATCH_ATTEMPTS = 3;
@@ -344,8 +389,8 @@ function buildStatsLine(
 function composeContextToAssembleInput(
   compose: ComposeContext,
   target: HandoffTarget,
-  autoOpen: boolean,
   transport: PromptTransport,
+  route: BrainReadRoute | undefined,
 ): AssembleHandoffPromptInput {
   if (compose.scope === 'doc') {
     const base = {
@@ -354,8 +399,8 @@ function composeContextToAssembleInput(
       instruction: compose.instruction,
       mentions: compose.mentions,
       target,
-      autoOpen,
       transport,
+      ...(route === undefined ? {} : { route }),
     };
     return compose.selection !== undefined ? { ...base, selection: compose.selection } : base;
   }
@@ -366,7 +411,6 @@ function composeContextToAssembleInput(
       instruction: compose.instruction,
       mentions: compose.mentions,
       target,
-      autoOpen,
       transport,
     };
   }
@@ -375,7 +419,6 @@ function composeContextToAssembleInput(
     instruction: compose.instruction,
     mentions: compose.mentions,
     target,
-    autoOpen,
     transport,
   };
 }
@@ -383,47 +426,51 @@ function composeContextToAssembleInput(
 export function selectScopedPrompt(
   input: HandoffDispatchInput,
   target: HandoffTarget,
-  autoOpen: boolean,
   transport: PromptTransport,
+  route?: BrainReadRoute,
 ): string {
   if (input.compose) {
     return assembleHandoffPrompt(
-      composeContextToAssembleInput(input.compose, target, autoOpen, transport),
+      composeContextToAssembleInput(input.compose, target, transport, route),
     );
   }
   if (input.selection) {
-    return composeSelectionPrompt({ ...input.selection, target, transport });
-  }
-  if (input.skill) {
-    return composeSkillPrompt(input.skill.name, input.skill.scope, autoOpen);
-  }
-  if (input.ask) {
-    return composeAskPrompt(
-      input.ask.relativePath,
-      input.ask.instruction,
-      autoOpen,
+    return composeSelectionPrompt({
+      ...input.selection,
       target,
       transport,
-    );
+      ...(route === undefined ? {} : { route }),
+    });
+  }
+  if (input.skill) {
+    return composeSkillPrompt(input.skill.name, input.skill.scope, route);
+  }
+  if (input.ask) {
+    return composeAskPrompt(input.ask.relativePath, input.ask.instruction, target, transport);
   }
   const directive =
     input.docContext !== null
-      ? composeFilePrompt(input.docContext.relativePath, autoOpen, input.instruction, transport)
+      ? composeFilePrompt(input.docContext.relativePath, input.instruction, transport)
       : input.folderRelativePath
-        ? composeFolderPrompt(input.folderRelativePath, autoOpen, input.instruction, transport)
+        ? composeFolderPrompt(input.folderRelativePath, input.instruction, transport)
         : input.createDescription !== undefined
           ? composeCreatePrompt(
               input.createDescription,
-              autoOpen,
               input.createScenario ?? 'new-project',
               input.createMentions ?? [],
               transport,
             )
-          : composeEmptySpacePrompt(autoOpen, input.instruction, transport);
-  return withSkillPointer(directive);
+          : composeEmptySpacePrompt(input.instruction, transport);
+  return withSkillPointer(directive, route);
 }
 
-export function composeTerminalLaunchPrompt(input: HandoffDispatchInput, cli: TerminalCli): string {
+export function composeTerminalLaunchPrompt(
+  input: HandoffDispatchInput,
+  cli: TerminalCli,
+  route?: BrainReadRoute,
+): string {
+  if (input.createScenario === 'home' && input.createDescription !== undefined)
+    return composeThreadCreatePrompt(input.createDescription, input.createMentions ?? []);
   const hasInstruction = typeof input.instruction === 'string' && input.instruction.trim() !== '';
   if (
     input.compose !== undefined ||
@@ -431,20 +478,17 @@ export function composeTerminalLaunchPrompt(input: HandoffDispatchInput, cli: Te
     input.skill !== undefined ||
     hasInstruction
   ) {
-    return `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, TERMINAL_CLIS[cli].handoffTarget, false, 'terminal')}`;
+    return `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, TERMINAL_CLIS[cli].handoffTarget, 'terminal', route)}`;
   }
-  return composeTerminalBareLaunchPrompt(input.docContext?.relativePath ?? null);
+  return composeTerminalBareLaunchPrompt(input.docContext?.relativePath ?? null, route);
 }
 
 function composeThreadLaunchPrompt(input: HandoffDispatchInput): string {
+  if (input.createDescription !== undefined)
+    return composeThreadCreatePrompt(input.createDescription, input.createMentions ?? []);
   const hasInstruction = typeof input.instruction === 'string' && input.instruction.trim() !== '';
-  if (
-    input.compose !== undefined ||
-    input.createDescription !== undefined ||
-    input.skill !== undefined ||
-    hasInstruction
-  ) {
-    return `${OK_THREAD_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', false, 'terminal')}`;
+  if (input.compose !== undefined || input.skill !== undefined || hasInstruction) {
+    return `${OK_THREAD_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', 'terminal')}`;
   }
   return composeThreadBareLaunchPrompt(input.docContext?.relativePath ?? null);
 }
@@ -473,15 +517,23 @@ export function startAgentThreadForInput(
   input: HandoffDispatchInput,
   opts?: {
     agent?: { source: 'registry' | 'custom'; id: string };
+    onSettled?: (started: boolean | 'forwarded', message?: string) => void;
+    clickedAt?: number;
+    entryPoint?: AgentThreadLaunchDetail['entryPoint'];
   },
 ): void {
   requestAgentThreadLaunch({
-    agentSource: opts?.agent?.source ?? 'registry',
-    agentId: opts?.agent?.id ?? '',
+    agent: opts?.agent ?? null,
     prompt: composeThreadLaunchPrompt(input),
     docName: docNameFromInput(input),
     titleHint: threadTitleHintFromInput(input),
     attachments: input.attachments ?? null,
+    ...(opts?.onSettled === undefined ? {} : { onSettled: opts.onSettled }),
+    ...(opts?.clickedAt === undefined ? {} : { clickedAt: opts.clickedAt }),
+    ...(opts?.entryPoint === undefined ? {} : { entryPoint: opts.entryPoint }),
+    ...(input.attachmentDraftId === undefined
+      ? {}
+      : { attachmentDraftId: input.attachmentDraftId }),
   });
 }
 
@@ -491,34 +543,14 @@ export async function runHandoffDispatch(
   deps: HandoffDispatchDeps,
   attempt = 1,
   retryDispatch?: (nextAttempt: number) => Promise<HandoffOutcome>,
+  failureShownBy: 'toast' | 'caller' = 'toast',
 ): Promise<HandoffOutcome> {
-  if (target === 'claude-cowork' && attempt === 1) {
-    let installOutcome: EnsureCoworkSkillOutcome;
-    try {
-      installOutcome = await deps.ensureCoworkSkillInstalled();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      deps.toast.error(t`Couldn't install OpenKnowledge skill — ${message}`);
-      return { ok: false, reason: 'dispatch-error', detail: `install-error: ${message}` };
-    }
-    if (installOutcome.kind === 'installed-now') {
-      deps.toast.success(
-        t`OpenKnowledge skill saved. Upload it in Claude Desktop, then click Cowork again.`,
-      );
-      return { ok: true };
-    }
-    if (installOutcome.kind === 'install-failed') {
-      const message = installOutcome.message ?? installOutcome.reason;
-      deps.toast.error(t`Couldn't install OpenKnowledge skill — ${message}`);
-      return { ok: false, reason: 'dispatch-error', detail: `install-failed: ${message}` };
-    }
-  }
-
+  const scoped = selectScopedPrompt(input, target, 'url');
   const payload: HandoffPayload = {
     target,
     projectDir: input.projectDir,
     docPath: input.docPath,
-    prompt: selectScopedPrompt(input, target, deps.autoOpen, 'url'),
+    prompt: input.brainName === undefined ? scoped : withBrainName(input.brainName, scoped),
   };
 
   const outcome = await deps.dispatchHandoff(payload);
@@ -534,7 +566,7 @@ export async function runHandoffDispatch(
   const displayName = deps.getDisplayName(target);
   if (outcome.ok) {
     deps.toast.success(successToastMessage(displayName));
-  } else {
+  } else if (failureShownBy === 'toast') {
     const label = retryActionLabel(attempt);
     const message = errorToastMessage(displayName, attempt);
     if (label !== null) {
@@ -579,17 +611,22 @@ export function defaultHandoffDispatchDeps(): HandoffDispatchDeps {
     recordHandoff: defaultRecordHandoff,
     toast: {
       success: (message: string) => {
-        sonnerToast.success(message);
+        toast.show({ title: message, tone: 'success' });
       },
       error: (message: string, options?: { action?: ToastAction }) => {
-        sonnerToast.error(message, options ? { action: options.action } : undefined);
+        const action = options?.action;
+        toast.show({
+          title: message,
+          tone: 'error',
+          actions: action && {
+            main: { kind: 'retry', label: action.label, onSelect: action.onClick },
+          },
+        });
       },
     },
     now: () => new Date(),
     isElectronHost: () => isElectronHostDefault(),
     getDisplayName: getDisplayNameDefault,
-    ensureCoworkSkillInstalled: ensureCoworkSkillInstalledWithDefaults,
-    autoOpen: true,
   };
 }
 
@@ -599,18 +636,16 @@ interface UseHandoffDispatchResult {
     input: HandoffDispatchInput,
     options: HandoffDispatchOptions,
   ) => Promise<HandoffOutcome>;
-  reinstallCoworkSkill: () => Promise<EnsureCoworkSkillOutcome>;
 }
 
 export interface HandoffDispatchOptions {
   readonly installState: InstallState;
   readonly restoreFocus?: () => void;
+  readonly failureShownBy?: 'toast' | 'caller';
 }
 
 export function useHandoffDispatch(): UseHandoffDispatchResult {
-  const { merged } = useConfigContext();
   const gate = useExternalHandoffGate();
-  const autoOpen = merged?.appearance?.preview?.autoOpen ?? true;
   const dispatchAttempt = (
     target: HandoffTarget,
     input: HandoffDispatchInput,
@@ -623,14 +658,14 @@ export function useHandoffDispatch(): UseHandoffDispatchResult {
         runHandoffDispatch(
           target,
           input,
-          { ...defaultHandoffDispatchDeps(), autoOpen },
+          defaultHandoffDispatchDeps(),
           attempt,
           (nextAttempt) => dispatchAttempt(target, input, nextAttempt, options),
+          options.failureShownBy,
         ),
       { ...options, projectDir: input.projectDir },
     );
   return {
     dispatch: (target, input, options) => dispatchAttempt(target, input, 1, options),
-    reinstallCoworkSkill,
   };
 }

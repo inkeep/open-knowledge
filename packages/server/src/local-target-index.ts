@@ -1,4 +1,4 @@
-import { type Dirent, existsSync, statSync } from 'node:fs';
+import { type Dirent, existsSync, realpathSync, statSync } from 'node:fs';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import {
@@ -12,10 +12,10 @@ import {
   identityKey,
   leafKey,
   type MutableTargetNamespace,
-  resolveAssetProjectPath,
+  resolveAssetBrainPath,
   toWikiLinkSlug,
   wikiAssetPathKey,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { isLinkIndexExcludedDoc } from './cc1-broadcast.ts';
 import type { ContentFilter } from './content-filter.ts';
 import { resolveDirectoryRoot } from './directory-root.ts';
@@ -120,7 +120,11 @@ export function isExcludedFileOnDisk(
   const candidate = resolve(contentDir, contentRootRelativePath);
   if (!isWithinDir(candidate, contentDir)) return false;
   try {
-    return statSync(candidate).isFile();
+    const canonicalCandidate = realpathSync(candidate);
+    return (
+      isWithinDir(canonicalCandidate, realpathSync(contentDir)) &&
+      statSync(canonicalCandidate).isFile()
+    );
   } catch {
     return false;
   }
@@ -143,7 +147,7 @@ function assessmentTargetDeps(
     const classified = classifyMarkdownHref(assessment.occurrence.href, sourceDocName);
     if (classified?.kind === 'doc') {
       docs.push(classified.docName);
-      const filePath = resolveAssetProjectPath(assessment.occurrence.href, sourceDocName, {
+      const filePath = resolveAssetBrainPath(assessment.occurrence.href, sourceDocName, {
         literal: false,
       });
       if (filePath === classified.docName) files.push(filePath);
@@ -332,8 +336,8 @@ export class LocalTargetIndex {
     return projectableAssessments(this.sourceAssessments.get(docName) ?? []);
   }
 
-  getAssessmentsForSources(sourceDocNames?: readonly string[]): LocalTargetSourceAssessments[] {
-    const filter = sourceDocNames && sourceDocNames.length > 0 ? new Set(sourceDocNames) : null;
+  getAssessmentsForSources(sourceNames?: readonly string[]): LocalTargetSourceAssessments[] {
+    const filter = sourceNames && sourceNames.length > 0 ? new Set(sourceNames) : null;
     const out: LocalTargetSourceAssessments[] = [];
     for (const [source, stored] of this.sourceAssessments) {
       if (filter && !filter.has(source)) continue;

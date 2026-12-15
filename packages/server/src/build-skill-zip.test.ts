@@ -1,12 +1,10 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, posix, win32 } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { __testing, resolveBundledSkillDir } from './build-skill-zip.ts';
+import { resolveBundledSkillDir } from './build-skill-zip.ts';
 
-const { computeWrapperFolderName, toPosixZipPath } = __testing;
-
-function desktopSkillDir(appsRoot: string, which: 'discovery' | 'project'): string {
+function desktopSkillDir(appsRoot: string, which: 'discovery' | 'write-skill'): string {
   return join(
     appsRoot,
     'OpenKnowledge.app',
@@ -20,55 +18,6 @@ function desktopSkillDir(appsRoot: string, which: 'discovery' | 'project'): stri
   );
 }
 
-describe('computeWrapperFolderName', () => {
-  test('POSIX: returns last segment', () => {
-    expect(computeWrapperFolderName('/usr/local/lib/skills/open-knowledge', posix.basename)).toBe(
-      'open-knowledge',
-    );
-  });
-
-  test('POSIX: handles trailing slash', () => {
-    expect(computeWrapperFolderName('/usr/local/lib/skills/open-knowledge/', posix.basename)).toBe(
-      'open-knowledge',
-    );
-  });
-
-  test('Windows: backslash-separated absolute path returns last segment', () => {
-    expect(
-      computeWrapperFolderName(
-        'C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@inkeep\\open-knowledge\\dist\\assets\\skills\\open-knowledge',
-        win32.basename,
-      ),
-    ).toBe('open-knowledge');
-  });
-
-  test('Windows: forward-slash absolute path returns last segment (UNC, mixed)', () => {
-    expect(computeWrapperFolderName('C:/foo/bar/open-knowledge', win32.basename)).toBe(
-      'open-knowledge',
-    );
-  });
-
-  test('falls back to "open-knowledge" when basename is empty', () => {
-    expect(computeWrapperFolderName('', posix.basename)).toBe('open-knowledge');
-  });
-});
-
-describe('toPosixZipPath', () => {
-  test('POSIX: passes through unchanged', () => {
-    expect(toPosixZipPath('SKILL.md', '/')).toBe('SKILL.md');
-    expect(toPosixZipPath('subdir/file.txt', '/')).toBe('subdir/file.txt');
-  });
-
-  test('Windows: rewrites backslashes to forward slashes', () => {
-    expect(toPosixZipPath('subdir\\file.txt', '\\')).toBe('subdir/file.txt');
-    expect(toPosixZipPath('a\\b\\c\\d.md', '\\')).toBe('a/b/c/d.md');
-  });
-
-  test('flat file name has no separators to rewrite', () => {
-    expect(toPosixZipPath('SKILL.md', '\\')).toBe('SKILL.md');
-  });
-});
-
 describe('resolveBundledSkillDir', () => {
   test('resolves the discovery bundle to an existing dir containing SKILL.md', () => {
     const dir = resolveBundledSkillDir('discovery', { checkDesktop: false });
@@ -76,15 +25,15 @@ describe('resolveBundledSkillDir', () => {
     expect(existsSync(join(dir, 'SKILL.md'))).toBe(true);
   });
 
-  test('resolves the project bundle to an existing dir containing SKILL.md', () => {
-    const dir = resolveBundledSkillDir('project', { checkDesktop: false });
-    expect(dir.endsWith('project')).toBe(true);
+  test('resolves the write-skill bundle to an existing dir containing SKILL.md', () => {
+    const dir = resolveBundledSkillDir('write-skill', { checkDesktop: false });
+    expect(dir.endsWith('write-skill')).toBe(true);
     expect(existsSync(join(dir, 'SKILL.md'))).toBe(true);
   });
 
-  test('discovery and project resolve to siblings under one skills/ root (AC4)', () => {
+  test('discovery and write-skill resolve to siblings under one skills/ root (AC4)', () => {
     const d = resolveBundledSkillDir('discovery', { checkDesktop: false });
-    const p = resolveBundledSkillDir('project', { checkDesktop: false });
+    const p = resolveBundledSkillDir('write-skill', { checkDesktop: false });
     expect(dirname(d)).toBe(dirname(p));
   });
 
@@ -104,17 +53,17 @@ describe('resolveBundledSkillDir', () => {
     }
   });
 
-  test('the Desktop probe resolves the project bundle too', () => {
+  test('the Desktop probe resolves the write-skill bundle too', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-resolver-'));
     try {
-      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'project'), { recursive: true });
-      const dir = resolveBundledSkillDir('project', {
+      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'write-skill'), { recursive: true });
+      const dir = resolveBundledSkillDir('write-skill', {
         home,
         platform: 'darwin',
         checkDesktop: true,
       });
       expect(dir).toContain('OpenKnowledge.app');
-      expect(dir.endsWith('project')).toBe(true);
+      expect(dir.endsWith('write-skill')).toBe(true);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -123,8 +72,8 @@ describe('resolveBundledSkillDir', () => {
   test('checkDesktop:false skips the Desktop probe', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-resolver-'));
     try {
-      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'project'), { recursive: true });
-      const dir = resolveBundledSkillDir('project', {
+      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'write-skill'), { recursive: true });
+      const dir = resolveBundledSkillDir('write-skill', {
         home,
         platform: 'darwin',
         checkDesktop: false,
@@ -138,8 +87,8 @@ describe('resolveBundledSkillDir', () => {
   test('non-darwin platforms skip the Desktop probe even with checkDesktop on', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-resolver-'));
     try {
-      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'project'), { recursive: true });
-      const dir = resolveBundledSkillDir('project', {
+      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'write-skill'), { recursive: true });
+      const dir = resolveBundledSkillDir('write-skill', {
         home,
         platform: 'linux',
         checkDesktop: true,
@@ -153,8 +102,8 @@ describe('resolveBundledSkillDir', () => {
   test('default (checkDesktop omitted) skips the Desktop probe on darwin', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-resolver-'));
     try {
-      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'project'), { recursive: true });
-      const dir = resolveBundledSkillDir('project', {
+      mkdirSync(desktopSkillDir(join(home, 'Applications'), 'write-skill'), { recursive: true });
+      const dir = resolveBundledSkillDir('write-skill', {
         home,
         platform: 'darwin',
       });

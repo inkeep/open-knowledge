@@ -89,6 +89,116 @@ describe('Tooltip runtime contracts', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('Tooltip body');
   });
 
+  function touchTap(target: HTMLElement) {
+    const browserTouchTapSequence = [
+      () =>
+        target.dispatchEvent(
+          new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }),
+        ),
+      () =>
+        target.dispatchEvent(
+          new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
+        ),
+      () => target.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'touch' })),
+      () => target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })),
+      () => target.focus(),
+      () => target.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })),
+      () => target.click(),
+    ];
+    for (const step of browserTouchTapSequence) act(step);
+  }
+
+  async function renderTouchTarget() {
+    const { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } = await import('./tooltip');
+    const user = userEvent.setup();
+    const appearances: string[] = [];
+    const collect = (records: MutationRecord[]) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes])) {
+        if (!(node instanceof Element)) continue;
+        const content =
+          node.closest('[data-slot="tooltip-content"]') ??
+          node.querySelector('[data-slot="tooltip-content"]');
+        if (content) appearances.push(content.textContent ?? '');
+      }
+    };
+    const observer = new MutationObserver(collect);
+    observer.observe(document.body, { childList: true, subtree: true });
+    render(
+      <TooltipProvider>
+        <button type="button">Elsewhere</button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button type="button">Target</button>
+          </TooltipTrigger>
+          <TooltipContent>Tooltip body</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>,
+    );
+    const target = screen.getByRole('button', { name: 'Target' });
+    return {
+      user,
+      target,
+      shown: () => appearances,
+      stop: () => {
+        collect(observer.takeRecords());
+        observer.disconnect();
+      },
+    };
+  }
+
+  test('a touch tap activates the trigger without flashing its tooltip', async () => {
+    const { target, shown, stop } = await renderTouchTarget();
+    let clicks = 0;
+    target.addEventListener('click', () => {
+      clicks += 1;
+    });
+
+    touchTap(target);
+    touchTap(target);
+    stop();
+
+    expect(clicks).toBe(2);
+    expect(document.activeElement).toBe(target);
+    expect(shown()).toEqual([]);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  test('a stationary synthetic mouse move after a touch tap does not open the tooltip, a real one does', async () => {
+    const { target, shown, stop } = await renderTouchTarget();
+    const mouseMove = (movementX: number) =>
+      act(() => {
+        target.dispatchEvent(
+          new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse', movementX }),
+        );
+      });
+
+    const settle = () =>
+      act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+    touchTap(target);
+    mouseMove(0);
+    await settle();
+    expect(shown()).toEqual([]);
+
+    mouseMove(4);
+    await settle();
+    stop();
+    expect(screen.getByRole('tooltip').textContent).toBe('Tooltip body');
+  });
+
+  test('keyboard focus after a touch tap still opens the tooltip', async () => {
+    const { user, target, stop } = await renderTouchTarget();
+
+    touchTap(screen.getByRole('button', { name: 'Elsewhere' }));
+    await user.tab();
+    stop();
+
+    expect(document.activeElement).toBe(target);
+    expect(screen.getByRole('tooltip').textContent).toBe('Tooltip body');
+  });
+
   test('Escape dismisses an open tooltip', async () => {
     const { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } = await import('./tooltip');
     const user = userEvent.setup();

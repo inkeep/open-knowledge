@@ -1,10 +1,13 @@
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const DOC_A = process.env.OK_PERF_DOC_A ?? 'README';
-const DOC_B = process.env.OK_PERF_DOC_B ?? 'AGENTS';
-const EVICT_DOCS_DEFAULT = ['perf-fixtures/medium-doc', 'perf-fixtures/big-doc'];
+const DOC_A_PATH = process.env.OK_PERF_DOC_A ?? 'README.md';
+const DOC_A = pageNameOf(DOC_A_PATH);
+const DOC_B_PATH = process.env.OK_PERF_DOC_B ?? 'AGENTS.md';
+const DOC_B = pageNameOf(DOC_B_PATH);
+const EVICT_DOCS_DEFAULT = ['perf-fixtures/medium-doc.md', 'perf-fixtures/big-doc.md'];
 const EVICT_DOCS = (process.env.OK_PERF_EVICT_DOCS ?? EVICT_DOCS_DEFAULT.join(','))
   .split(',')
   .map((s) => s.trim())
@@ -44,7 +47,7 @@ export default defineScenario({
 
     await installLongtaskObserver(page);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(DOC_A)}`, {
+    await page.goto(`${opts.target}/${pageHash(DOC_A_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -55,7 +58,7 @@ export default defineScenario({
       ctx.recordMetric('warmSwitchCachedMs', -1);
       return;
     }
-    await page.goto(`${opts.target}/#/${encodeURIComponent(DOC_B)}`, {
+    await page.goto(`${opts.target}/${pageHash(DOC_B_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -67,8 +70,9 @@ export default defineScenario({
       return;
     }
 
-    for (const other of EVICT_DOCS) {
-      await page.goto(`${opts.target}/#/${encodeURIComponent(other)}`, {
+    for (const otherPath of EVICT_DOCS) {
+      const other = pageNameOf(otherPath);
+      await page.goto(`${opts.target}/${pageHash(otherPath)}`, {
         waitUntil: 'domcontentloaded',
         timeout: 60_000,
       });
@@ -80,7 +84,7 @@ export default defineScenario({
     }
 
     const t0 = Date.now();
-    await page.goto(`${opts.target}/#/${encodeURIComponent(DOC_A)}`, {
+    await page.goto(`${opts.target}/${pageHash(DOC_A_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });

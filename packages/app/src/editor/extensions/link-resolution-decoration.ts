@@ -1,6 +1,6 @@
 /**
  * Decorates tracked link marks with caller-computed attributes, refreshed whenever the
- * module-level page-list cache changes. Precedent #9's add-only schema is preserved: the
+ * module-level page-list cache changes. Precedent #schema-is-add-only's add-only schema is preserved: the
  * resolution state lives in decoration attrs, never in a mark attr.
  */
 
@@ -33,8 +33,21 @@ interface LinkResolutionDecorationOptions {
   computeAttrs: LinkResolutionAttrsComputer;
 }
 
+function linkReachesArrowFragmentAfter(doc: PmNode, pos: number): boolean {
+  const $pos = doc.resolve(pos);
+  const { nodeBefore, parent } = $pos;
+  if (nodeBefore === null) return false;
+  const linkMarks = nodeBefore.marks.filter((mark) => mark.type.name === 'link');
+  for (let index = $pos.index(); index < parent.childCount; index++) {
+    const node = parent.child(index);
+    if (!linkMarks.some((mark) => mark.isInSet(node.marks))) return false;
+    if (node.type.name !== 'hardBreak') return true;
+  }
+  return false;
+}
+
 /**
- * Precedent #9 add-only schema invariant preserved — no mark schema attributes added; the merge
+ * Precedent #schema-is-add-only add-only schema invariant preserved — no mark schema attributes added; the merge
  * stays at the decoration-attr layer.
  */
 export function computeLinkResolutionDecorations(
@@ -52,6 +65,13 @@ export function computeLinkResolutionDecorations(
     const attrs: Record<string, string> = { [MARK_ID_DATA_ATTR]: info.id };
     if (userAttrs !== null) {
       Object.assign(attrs, userAttrs);
+    }
+    if (
+      info.markType === 'link' &&
+      attrs['data-resolution-state'] === 'external' &&
+      linkReachesArrowFragmentAfter(doc, info.to)
+    ) {
+      attrs['data-link-continues'] = 'true';
     }
     decos.push(Decoration.inline(info.from, info.to, attrs));
   }

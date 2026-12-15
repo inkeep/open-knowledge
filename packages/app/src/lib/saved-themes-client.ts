@@ -1,111 +1,129 @@
+import type { LocalSettingsThemeList } from '@inkeep/openknowledge-core/local-api';
 import {
-  type ProblemDetails,
-  ProblemDetailsSchema,
-  SavedThemeDeleteSuccessSchema,
-  type SavedThemeListEntry,
-  type SavedThemeSaveRequest,
-  SavedThemeSaveRequestSchema,
-  SavedThemeSaveSuccessSchema,
-  type SavedThemeScheme,
-  SavedThemeSchemeSchema,
-  SavedThemesListSuccessSchema,
-  SavedThemeUpdateRequestSchema,
-  SavedThemeUpdateSuccessSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import type { Base16Scheme } from '@inkeep/open-knowledge-core/theme/base16';
-import { parseSavedThemeId } from '@inkeep/open-knowledge-core/theme/theme-plugins';
+  classifyPublicApiError,
+  decodeRefusal,
+  GENERIC_REFUSAL,
+} from '@inkeep/openknowledge-core/public-api';
+import type { SavedThemeScheme } from '@inkeep/openknowledge-core/schemas/api';
+import type { Base16Scheme } from '@inkeep/openknowledge-core/theme/base16';
+import { SETTINGS_THEME_SCHEMA_VERSION } from '@inkeep/openknowledge-core/user-settings-api';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   createContext,
   createElement,
   type ReactNode,
   use,
   useEffect,
+  useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from 'react';
-import { base16ToTokens, COLOR_THEMES, type ColorTheme } from '@/lib/color-themes';
-import { useServerInstanceId } from '@/lib/server-instance-store';
+import {
+  base16ToTokens,
+  COLOR_THEMES,
+  type ColorTheme,
+  savedThemeScheme,
+} from '@/lib/color-themes';
+import {
+  type PersonalThemeLibrary,
+  usePersonalConnection,
+} from '@/settings/root/personal-connection';
+import {
+  PersonalSettingsSignedOut,
+  ThemeListIncomplete,
+} from './data/clients/personal-settings-client';
+import { SIGNED_IN_SESSION_KEY } from './data/query-roots';
+import { readAgain } from './data/read-again';
+import { publicApiCall, publicApiFailureReason } from './public-api-failure';
+import type { SettingsResult } from './settings-request';
+import { INITIAL_THEME_TOOLS, themeToolsReducer } from './theme-tools-state';
 
-interface SavedThemeWarning {
-  filename: string;
-  id?: string;
-  code: string;
-  conflictingFilenames?: string[];
-}
+const THEME_CALLS = {
+  list: publicApiCall((api) => api.me.settings.themes.list),
+  create: publicApiCall((api) => api.me.settings.themes.create),
+  update: publicApiCall((api) => api.me.settings.themes.update),
+  delete: publicApiCall((api) => api.me.settings.themes.delete),
+};
 
-export interface SavedThemesData {
+type SavedThemeWarning = LocalSettingsThemeList['unusable'][number];
+
+interface SavedThemesData {
   themes: readonly ColorTheme[];
   warnings: readonly SavedThemeWarning[];
-  truncated: boolean;
 }
 
-export interface SavedThemesFetchResult extends SavedThemesData {
-  authoritative: boolean;
-}
-
-interface SavedThemesContextValue extends SavedThemesData {
+interface SavedThemesClientValue extends SavedThemesData {
+  canSaveThemes: boolean;
   loaded: boolean;
   loadError: boolean;
   refresh: () => Promise<boolean>;
+  createTheme: (input: { name: string; scheme: SavedThemeScheme }) => Promise<SaveSavedThemeResult>;
   updateTheme: (input: { id: string; scheme: Base16Scheme }) => Promise<UpdateSavedThemeResult>;
   deleteTheme: (id: string) => Promise<DeleteSavedThemeResult>;
-  restoreTheme: (input: {
-    id: string;
-    name: string;
-    stem?: string;
-    scheme: SavedThemeScheme;
-    extension?: '.yaml' | '.yml';
-  }) => Promise<SaveSavedThemeResult>;
-  editingThemeId: string;
   themeIncarnations: Readonly<Record<string, number>>;
+}
+
+export interface SavedThemeEditorValue {
+  editingThemeId: string | null;
   themeEditorOpen: boolean;
   themeEditorOpenNonce: number;
   selectThemeToEdit: (id: string | null) => void;
+  colorThemesOpen: boolean;
+  setColorThemesOpen: (open: boolean) => void;
+  leaveColorThemes: () => void;
 }
-
-type SavedThemesRequest = (path: string, init?: RequestInit) => Promise<Response>;
-
-interface FetchSavedThemesOptions {
-  request?: SavedThemesRequest;
-  signal?: AbortSignal;
-}
-
-interface SavedThemeMutationOptions {
-  request?: SavedThemesRequest;
-}
-
-type SavedThemeNameDetail = 'empty' | 'too-long' | 'invalid-chars';
 
 export type SaveSavedThemeResult =
-  | { ok: true; id: string; filename: string }
-  | { ok: false; reason: 'name-taken' }
-  | { ok: false; reason: 'name-invalid'; detail?: SavedThemeNameDetail }
-  | { ok: false; reason: 'unexpected' };
+  | { ok: true; id: string }
+  | {
+      ok: false;
+      reason: 'name-taken' | 'name-invalid' | 'limit-reached' | 'unexpected' | 'superseded';
+    };
 
 export type UpdateSavedThemeResult =
-  | { ok: true; id: string; filename: string }
-  | { ok: false; reason: 'not-found' | 'unexpected' };
+  | { ok: true; id: string }
+  | { ok: false; reason: 'not-found' | 'unexpected' | 'superseded' };
 
-export type DeleteSavedThemeResult =
-  | { ok: true; existed: true; filename: string; scheme: SavedThemeScheme }
+type DeleteSavedThemeResult =
+  | {
+      ok: true;
+      existed: true;
+      scheme: SavedThemeScheme;
+      restore: () => Promise<SaveSavedThemeResult>;
+    }
   | { ok: true; existed: false }
-  | { ok: false; reason: 'unexpected' };
+  | { ok: false; reason: 'unexpected' | 'superseded' };
 
-type UsableSavedTheme = Extract<SavedThemeListEntry, { ok: true }>;
+const SUPERSEDED = { ok: false, reason: 'superseded' } as const;
 
-function emptySavedThemes(authoritative: boolean): SavedThemesFetchResult {
-  return { authoritative, themes: COLOR_THEMES, warnings: [], truncated: false };
+interface SavedThemesSnapshot extends SavedThemesData {
+  etags: ReadonlyMap<string, string>;
+  schemes: ReadonlyMap<string, SavedThemeScheme>;
 }
 
-function savedThemeToColorTheme(entry: UsableSavedTheme): ColorTheme {
-  const { scheme } = entry;
-  return {
-    id: entry.id,
-    label: scheme.name,
-    kind: scheme.variant,
-    scheme,
-    toTokens: () => base16ToTokens(scheme),
-  };
+const EMPTY_SNAPSHOT: SavedThemesSnapshot = {
+  themes: COLOR_THEMES,
+  warnings: [],
+  etags: new Map(),
+  schemes: new Map(),
+};
+
+type SavedThemesOwner = PersonalThemeLibrary | null;
+
+interface MountedSavedThemesOwner {
+  readonly client: SavedThemesOwner;
+}
+
+interface OwnedSnapshot {
+  readonly owner: SavedThemesOwner;
+  readonly snapshot: SavedThemesSnapshot;
+}
+
+interface LoadState {
+  readonly owner: SavedThemesOwner;
+  readonly loaded: boolean;
+  readonly loadError: boolean;
 }
 
 function savedThemeSchemeToColorTheme(id: string, scheme: Base16Scheme): ColorTheme {
@@ -118,192 +136,124 @@ function savedThemeSchemeToColorTheme(id: string, scheme: Base16Scheme): ColorTh
   };
 }
 
+export function savedThemesSnapshot(
+  list: Pick<LocalSettingsThemeList, 'items' | 'unusable'>,
+): SavedThemesSnapshot {
+  const schemes = new Map(list.items.map((item) => [item.id, savedThemeScheme(item.scheme)]));
+  const saved = [...schemes].map(([id, scheme]) => savedThemeSchemeToColorTheme(id, scheme));
+  return {
+    themes: saved.length === 0 ? COLOR_THEMES : [...COLOR_THEMES, ...saved],
+    warnings: list.unusable,
+    etags: new Map(list.items.map((item) => [item.id, item.etag])),
+    schemes,
+  };
+}
+
+function withThemesReadThrough(
+  previous: SavedThemesSnapshot,
+  read: Pick<LocalSettingsThemeList, 'items' | 'unusable'>,
+): SavedThemesSnapshot {
+  const fresh = savedThemesSnapshot(read);
+  const readIds = new Set([...read.items, ...read.unusable].map(({ id }) => id));
+  const unread = (id: string) => !readIds.has(id);
+  const keptIds = new Set([...previous.schemes.keys()].filter(unread));
+  const keptThemes = previous.themes.filter(({ id }) => keptIds.has(id));
+  const themes = [...fresh.themes, ...keptThemes];
+  return {
+    themes: keptThemes.length === 0 ? fresh.themes : themes,
+    warnings: [...fresh.warnings, ...previous.warnings.filter(({ id }) => unread(id))],
+    etags: new Map([...fresh.etags, ...[...previous.etags].filter(([id]) => keptIds.has(id))]),
+    schemes: new Map([
+      ...fresh.schemes,
+      ...[...previous.schemes].filter(([id]) => keptIds.has(id)),
+    ]),
+  };
+}
+
 function warnSavedThemeRequestFailure(
-  action: 'list' | 'save' | 'update' | 'delete',
-  result: 'http-error' | 'request-error',
-  details: { status?: number; error?: unknown } = {},
+  action: 'list' | 'create' | 'update' | 'delete',
+  reason: string,
+  status: number | null,
 ): void {
   console.warn(
     JSON.stringify({
       event: 'ok-saved-theme-request-failed',
       action,
-      result,
-      ...(details.status === undefined ? {} : { status: details.status }),
-      ...(details.error === undefined
-        ? {}
-        : { errorName: details.error instanceof Error ? details.error.name : 'UnknownError' }),
+      reason,
+      ...(status === null ? {} : { status }),
     }),
   );
 }
 
-export async function fetchSavedThemes(
-  options: FetchSavedThemesOptions = {},
-): Promise<SavedThemesFetchResult> {
-  const request = options.request ?? globalThis.fetch;
-  try {
-    const response = await request('/api/saved-themes', { signal: options.signal });
-    if (!response.ok) {
-      warnSavedThemeRequestFailure('list', 'http-error', { status: response.status });
-      return emptySavedThemes(false);
-    }
-
-    const parsed = SavedThemesListSuccessSchema.safeParse(await response.json());
-    if (!parsed.success) {
-      console.warn('[themes] saved-themes response failed schema validation', parsed.error.issues);
-      return emptySavedThemes(false);
-    }
-
-    const savedThemes: ColorTheme[] = [];
-    const warnings: SavedThemeWarning[] = [];
-    for (const entry of parsed.data.themes) {
-      if (entry.ok) savedThemes.push(savedThemeToColorTheme(entry));
-      else {
-        warnings.push({
-          filename: entry.filename,
-          id: entry.id,
-          code: entry.code,
-          ...(entry.conflictingFilenames
-            ? { conflictingFilenames: entry.conflictingFilenames }
-            : {}),
-        });
-      }
-    }
-
-    return {
-      authoritative: true,
-      themes: savedThemes.length === 0 ? COLOR_THEMES : [...COLOR_THEMES, ...savedThemes],
-      warnings,
-      truncated: parsed.data.truncated,
-    };
-  } catch (error) {
-    if (options.signal?.aborted) return emptySavedThemes(false);
-    warnSavedThemeRequestFailure('list', 'request-error', { error });
-    return emptySavedThemes(false);
-  }
-}
-
-function nameDetail(problem: ProblemDetails): SavedThemeNameDetail | undefined {
-  switch (problem.detail) {
-    case 'empty':
-    case 'too-long':
-    case 'invalid-chars':
-      return problem.detail;
-    default:
-      return undefined;
-  }
-}
-
-export async function saveSavedTheme(
-  input: SavedThemeSaveRequest,
-  options: SavedThemeMutationOptions = {},
-): Promise<SaveSavedThemeResult> {
-  const payload = SavedThemeSaveRequestSchema.safeParse(input);
-  if (!payload.success) return { ok: false, reason: 'unexpected' };
-
-  const request = options.request ?? globalThis.fetch;
-  try {
-    const response = await request('/api/saved-theme', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload.data),
-    });
-    const body = (await response.json().catch(() => null)) as unknown;
-    if (response.ok) {
-      const success = SavedThemeSaveSuccessSchema.safeParse(body);
-      return success.success ? { ok: true, ...success.data } : { ok: false, reason: 'unexpected' };
-    }
-
-    const problem = ProblemDetailsSchema.safeParse(body);
-    if (!problem.success) return { ok: false, reason: 'unexpected' };
-    if (problem.data.type === 'urn:ok:error:theme-name-taken') {
-      return { ok: false, reason: 'name-taken' };
-    }
-    if (problem.data.type === 'urn:ok:error:theme-name-invalid') {
-      const detail = nameDetail(problem.data);
-      return detail
-        ? { ok: false, reason: 'name-invalid', detail }
-        : { ok: false, reason: 'name-invalid' };
-    }
-    return { ok: false, reason: 'unexpected' };
-  } catch (error) {
-    warnSavedThemeRequestFailure('save', 'request-error', { error });
-    return { ok: false, reason: 'unexpected' };
-  }
-}
-
-export async function updateSavedTheme(
-  input: { id: string; scheme: Base16Scheme },
-  options: SavedThemeMutationOptions = {},
-): Promise<UpdateSavedThemeResult> {
-  const payload = SavedThemeUpdateRequestSchema.safeParse(input);
-  if (!payload.success) return { ok: false, reason: 'unexpected' };
-
-  const request = options.request ?? globalThis.fetch;
-  try {
-    const response = await request('/api/saved-theme', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload.data),
-    });
-    const body = (await response.json().catch(() => null)) as unknown;
-    if (response.ok) {
-      const success = SavedThemeUpdateSuccessSchema.safeParse(body);
-      return success.success ? { ok: true, ...success.data } : { ok: false, reason: 'unexpected' };
-    }
-    const problem = ProblemDetailsSchema.safeParse(body);
-    return problem.success && problem.data.type === 'urn:ok:error:not-found'
-      ? { ok: false, reason: 'not-found' }
-      : { ok: false, reason: 'unexpected' };
-  } catch (error) {
-    warnSavedThemeRequestFailure('update', 'request-error', { error });
-    return { ok: false, reason: 'unexpected' };
-  }
-}
-
-export async function deleteSavedTheme(
-  id: string,
-  options: SavedThemeMutationOptions = {},
-): Promise<DeleteSavedThemeResult> {
-  if (!parseSavedThemeId(id).ok) return { ok: false, reason: 'unexpected' };
-
-  const request = options.request ?? globalThis.fetch;
-  try {
-    const query = new URLSearchParams({ id });
-    const response = await request(`/api/saved-theme?${query}`, { method: 'DELETE' });
-    const body = (await response.json().catch(() => null)) as unknown;
-    if (!response.ok) return { ok: false, reason: 'unexpected' };
-
-    const success = SavedThemeDeleteSuccessSchema.safeParse(body);
-    if (!success.success) return { ok: false, reason: 'unexpected' };
-    if (!success.data.existed) return { ok: true, existed: false };
-    const scheme = SavedThemeSchemeSchema.safeParse(success.data.scheme);
-    return scheme.success
-      ? {
-          ok: true,
-          existed: true,
-          filename: success.data.filename,
-          scheme: scheme.data,
-        }
-      : { ok: false, reason: 'unexpected' };
-  } catch (error) {
-    warnSavedThemeRequestFailure('delete', 'request-error', { error });
-    return { ok: false, reason: 'unexpected' };
-  }
-}
-
-const SavedThemesContext = createContext<SavedThemesContextValue | null>(null);
+const SavedThemesClientContext = createContext<SavedThemesClientValue | null>(null);
+const SavedThemeEditorContext = createContext<SavedThemeEditorValue | null>(null);
 
 export function SavedThemesProvider({ children }: { children: ReactNode }) {
-  const serverInstanceId = useServerInstanceId();
-  const [data, setData] = useState<SavedThemesData>(() => emptySavedThemes(false));
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [editingThemeId, setEditingThemeId] = useState('custom');
-  const [themeEditorOpen, setThemeEditorOpen] = useState(false);
-  const [themeEditorOpenNonce, setThemeEditorOpenNonce] = useState(0);
+  const { themeLibrary } = usePersonalConnection();
+  return createElement(
+    SavedThemesClient,
+    { owner: themeLibrary },
+    createElement(SavedThemeEditor, null, children),
+  );
+}
+
+function SavedThemesClient({ children, owner }: { children?: ReactNode; owner: SavedThemesOwner }) {
+  const queries = useQueryClient();
+  const ownerRef = useRef<MountedSavedThemesOwner | null>(null);
+  const requestTheme = async <Value>(
+    requestOwner: MountedSavedThemesOwner,
+    action: keyof typeof THEME_CALLS,
+    run: () => Promise<Value>,
+  ): Promise<SettingsResult<Value>> => {
+    try {
+      return { ok: true, snapshot: await run() };
+    } catch (error) {
+      if (error instanceof PersonalSettingsSignedOut) {
+        if (error.rereadSession && requestOwner === ownerRef.current)
+          await readAgain(queries, { queryKey: SIGNED_IN_SESSION_KEY, refetchType: 'all' });
+        return {
+          ok: false,
+          reason: 'unauthenticated',
+          status: 401,
+          problem: null,
+          refusedForAnotherAccount: true,
+        };
+      }
+      const failure = classifyPublicApiError(error);
+      const refusal = failure.defined ? decodeRefusal(failure.data) : GENERIC_REFUSAL;
+      return {
+        ok: false,
+        reason: publicApiFailureReason(
+          failure,
+          new Map([['precondition-failed', 'conflict'] as const]),
+          THEME_CALLS[action],
+        ),
+        status: failure.status ?? null,
+        problem: null,
+        ...(refusal.reason === null ? {} : { refusal }),
+      };
+    }
+  };
+  const [data, setData] = useState<OwnedSnapshot>({ owner, snapshot: EMPTY_SNAPSHOT });
+  const [load, setLoad] = useState<LoadState>({ owner, loaded: false, loadError: false });
   const themeIncarnationsRef = useRef<Record<string, number>>({});
   const [themeIncarnations, setThemeIncarnations] = useState<Readonly<Record<string, number>>>({});
   const mutationVersionRef = useRef(0);
+  const dataRef = useRef(data);
+  const snapshotOf = (requestOwner: SavedThemesOwner): SavedThemesSnapshot =>
+    dataRef.current.owner === requestOwner ? dataRef.current.snapshot : EMPTY_SNAPSHOT;
+  const commitData = (requestOwner: SavedThemesOwner, next: SavedThemesSnapshot) => {
+    const owned = { owner: requestOwner, snapshot: next };
+    dataRef.current = owned;
+    setData(owned);
+  };
+  const commitLoad = (requestOwner: SavedThemesOwner, loaded: boolean, loadError: boolean) => {
+    setLoad((current) => ({
+      owner: requestOwner,
+      loaded: loaded || (current.owner === requestOwner && current.loaded),
+      loadError,
+    }));
+  };
   const [requestManager] = useState(() => {
     let generation = 0;
     let inFlight: Promise<boolean> | null = null;
@@ -327,21 +277,44 @@ export function SavedThemesProvider({ children }: { children: ReactNode }) {
         let latestResponseAuthoritative = false;
         do {
           trailingRequested = false;
+          const requestOwner = ownerRef.current;
+          if (requestOwner === null) return false;
+          const { client } = requestOwner;
+          if (client === null) {
+            commitData(client, EMPTY_SNAPSHOT);
+            commitLoad(client, true, false);
+            return true;
+          }
           const requestVersion = mutationVersionRef.current;
           const controller = new AbortController();
           activeController = controller;
-          const { authoritative, ...next } = await fetchSavedThemes({
-            signal: controller.signal,
+          let incomplete: ThemeListIncomplete | undefined;
+          const result = await requestTheme(requestOwner, 'list', async () => {
+            try {
+              return await client.listThemes(controller.signal);
+            } catch (error) {
+              if (!(error instanceof ThemeListIncomplete)) throw error;
+              incomplete = error;
+              throw error.cause;
+            }
           });
-          if (requestGeneration !== generation) return false;
-          latestResponseAuthoritative = authoritative;
-          if (authoritative) {
+          if (requestGeneration !== generation || requestOwner !== ownerRef.current) return false;
+          if (
+            incomplete !== undefined &&
+            !controller.signal.aborted &&
+            requestVersion === mutationVersionRef.current
+          )
+            commitData(client, withThemesReadThrough(snapshotOf(client), incomplete.read));
+          const next = result.ok ? savedThemesSnapshot(result.snapshot) : null;
+          if (!result.ok && !controller.signal.aborted)
+            warnSavedThemeRequestFailure('list', result.reason, result.status);
+          latestResponseAuthoritative = next !== null;
+          if (next !== null) {
             clearRetryTimer();
-            if (requestVersion === mutationVersionRef.current) setData(next);
-            setLoaded(true);
-            setLoadError(false);
+            if (requestVersion === mutationVersionRef.current) commitData(client, next);
+            commitLoad(client, true, false);
           } else {
-            setLoadError(true);
+            commitLoad(client, false, true);
           }
         } while (trailingRequested);
         return latestResponseAuthoritative;
@@ -400,103 +373,230 @@ export function SavedThemesProvider({ children }: { children: ReactNode }) {
       });
       return result;
     };
-    const upsertTheme = (id: string, scheme: Base16Scheme, filename?: string) => {
+    const upsertTheme = (
+      requestOwner: SavedThemesOwner,
+      id: string,
+      scheme: SavedThemeScheme,
+      etag: string,
+    ) => {
       mutationVersionRef.current += 1;
+      const current = snapshotOf(requestOwner);
       const nextTheme = savedThemeSchemeToColorTheme(id, scheme);
-      setData((current) => ({
-        ...current,
+      commitData(requestOwner, {
         themes: current.themes.some((theme) => theme.id === id)
           ? current.themes.map((theme) => (theme.id === id ? nextTheme : theme))
           : [...current.themes, nextTheme],
-        warnings: current.warnings.filter(
-          (warning) =>
-            warning.id !== id && (filename === undefined || warning.filename !== filename),
-        ),
-      }));
+        warnings: current.warnings.filter((warning) => warning.id !== id),
+        etags: new Map(current.etags).set(id, etag),
+        schemes: new Map(current.schemes).set(id, scheme),
+      });
     };
-    return {
-      updateTheme: (input: { id: string; scheme: Base16Scheme }) =>
-        enqueue(input.id, async () => {
-          const result = await updateSavedTheme(input);
-          if (result.ok) upsertTheme(input.id, input.scheme, result.filename);
-          return result;
-        }),
-      deleteTheme: (id: string) =>
-        enqueue(id, async () => {
-          const result = await deleteSavedTheme(id);
+    const removeTheme = (requestOwner: SavedThemesOwner, id: string) => {
+      const nextIncarnations = {
+        ...themeIncarnationsRef.current,
+        [id]: (themeIncarnationsRef.current[id] ?? 0) + 1,
+      };
+      themeIncarnationsRef.current = nextIncarnations;
+      setThemeIncarnations(nextIncarnations);
+      mutationVersionRef.current += 1;
+      const current = snapshotOf(requestOwner);
+      const without = <V>(map: ReadonlyMap<string, V>) => {
+        const next = new Map(map);
+        next.delete(id);
+        return next;
+      };
+      commitData(requestOwner, {
+        themes: current.themes.filter((theme) => theme.id !== id),
+        warnings: current.warnings.filter((warning) => warning.id !== id),
+        etags: without(current.etags),
+        schemes: without(current.schemes),
+      });
+    };
+    const freshEtag = async (
+      requestOwner: SavedThemesOwner,
+      id: string,
+    ): Promise<string | undefined> => {
+      await refresh();
+      return snapshotOf(requestOwner).etags.get(id);
+    };
+    const ownerEnded = (requestOwner: MountedSavedThemesOwner) => requestOwner !== ownerRef.current;
+    const superseded = (requestOwner: MountedSavedThemesOwner, result: SettingsResult<unknown>) =>
+      ownerEnded(requestOwner) || (!result.ok && result.refusedForAnotherAccount === true);
+    const createTheme = (
+      requestOwner: MountedSavedThemesOwner | null,
+      input: { name: string; scheme: SavedThemeScheme },
+    ) =>
+      enqueue(`create:${input.name}`, async (): Promise<SaveSavedThemeResult> => {
+        if (requestOwner === null || ownerEnded(requestOwner)) return SUPERSEDED;
+        const { client } = requestOwner;
+        if (client === null) return { ok: false, reason: 'unexpected' };
+        const result = await requestTheme(requestOwner, 'create', () =>
+          client.createTheme({ ...input, schemaVersion: SETTINGS_THEME_SCHEMA_VERSION }),
+        );
+        if (superseded(requestOwner, result)) return SUPERSEDED;
+        if (result.ok) {
+          upsertTheme(
+            client,
+            result.snapshot.id,
+            savedThemeScheme(result.snapshot.scheme),
+            result.snapshot.etag,
+          );
+          return { ok: true, id: result.snapshot.id };
+        }
+        warnSavedThemeRequestFailure('create', result.reason, result.status);
+        if (result.status === 409)
+          return result.refusal?.reason === 'account_limit'
+            ? { ok: false, reason: 'limit-reached' }
+            : { ok: false, reason: 'name-taken' };
+        if (result.status === 400) return { ok: false, reason: 'name-invalid' };
+        return { ok: false, reason: 'unexpected' };
+      });
+    const updateTheme = (
+      requestOwner: MountedSavedThemesOwner | null,
+      input: { id: string; scheme: Base16Scheme },
+    ) =>
+      enqueue(input.id, async (): Promise<UpdateSavedThemeResult> => {
+        if (requestOwner === null || ownerEnded(requestOwner)) return SUPERSEDED;
+        const { client } = requestOwner;
+        if (client === null) return { ok: false, reason: 'unexpected' };
+        let etag = snapshotOf(client).etags.get(input.id) ?? (await freshEtag(client, input.id));
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          if (ownerEnded(requestOwner)) return SUPERSEDED;
+          if (etag === undefined) return { ok: false, reason: 'not-found' };
+          const ifMatch = etag;
+          const result = await requestTheme(requestOwner, 'update', () =>
+            client.updateTheme({
+              schemaVersion: SETTINGS_THEME_SCHEMA_VERSION,
+              themeId: input.id,
+              scheme: { ...input.scheme },
+              ifMatch,
+            }),
+          );
+          if (superseded(requestOwner, result)) return SUPERSEDED;
           if (result.ok) {
-            const nextIncarnations = {
-              ...themeIncarnationsRef.current,
-              [id]: (themeIncarnationsRef.current[id] ?? 0) + 1,
-            };
-            themeIncarnationsRef.current = nextIncarnations;
-            setThemeIncarnations(nextIncarnations);
-            mutationVersionRef.current += 1;
-            setData((current) => ({
-              ...current,
-              themes: current.themes.filter((theme) => theme.id !== id),
-              warnings: current.warnings.filter((warning) => warning.id !== id),
-            }));
+            upsertTheme(
+              client,
+              input.id,
+              savedThemeScheme(result.snapshot.scheme),
+              result.snapshot.etag,
+            );
+            return { ok: true, id: input.id };
           }
-          return result;
-        }),
-      restoreTheme: (input: {
-        id: string;
-        name: string;
-        stem?: string;
-        scheme: SavedThemeScheme;
-        extension?: '.yaml' | '.yml';
-      }) =>
-        enqueue(input.id, async () => {
-          const result = await saveSavedTheme({
-            name: input.name,
-            stem: input.stem,
-            scheme: input.scheme,
-            extension: input.extension,
-          });
-          if (result.ok) upsertTheme(result.id, input.scheme, result.filename);
-          return result;
-        }),
+          if (result.status === 404) return { ok: false, reason: 'not-found' };
+          if (result.reason !== 'conflict') {
+            warnSavedThemeRequestFailure('update', result.reason, result.status);
+            return { ok: false, reason: 'unexpected' };
+          }
+          etag = await freshEtag(client, input.id);
+        }
+        return ownerEnded(requestOwner) ? SUPERSEDED : { ok: false, reason: 'unexpected' };
+      });
+    const deleteTheme = (requestOwner: MountedSavedThemesOwner | null, id: string) =>
+      enqueue(id, async (): Promise<DeleteSavedThemeResult> => {
+        if (requestOwner === null || ownerEnded(requestOwner)) return SUPERSEDED;
+        const { client } = requestOwner;
+        if (client === null) return { ok: false, reason: 'unexpected' };
+        const { schemes, etags } = snapshotOf(client);
+        const scheme = schemes.get(id);
+        const etag = etags.get(id);
+        if (scheme === undefined || etag === undefined) return { ok: true, existed: false };
+        const result = await requestTheme(requestOwner, 'delete', () =>
+          client.deleteTheme({ params: { themeId: id }, query: { ifMatch: etag } }),
+        );
+        if (superseded(requestOwner, result)) return SUPERSEDED;
+        if (result.ok) {
+          removeTheme(client, id);
+          return {
+            ok: true,
+            existed: true,
+            scheme,
+            restore: () => createTheme(requestOwner, { name: scheme.name, scheme }),
+          };
+        }
+        if (result.status === 404) {
+          removeTheme(client, id);
+          return { ok: true, existed: false };
+        }
+        warnSavedThemeRequestFailure('delete', result.reason, result.status);
+        return { ok: false, reason: 'unexpected' };
+      });
+    return {
+      createTheme: (input: { name: string; scheme: SavedThemeScheme }) =>
+        createTheme(ownerRef.current, input),
+      updateTheme: (input: { id: string; scheme: Base16Scheme }) =>
+        updateTheme(ownerRef.current, input),
+      deleteTheme: (id: string) => deleteTheme(ownerRef.current, id),
     };
   });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new server epoch invalidates in-flight work and restarts startup recovery.
+  useLayoutEffect(() => {
+    ownerRef.current = { client: owner };
+    return () => {
+      ownerRef.current = null;
+    };
+  }, [owner]);
   useEffect(() => {
-    return requestManager.startAutomaticRetry();
-  }, [requestManager, serverInstanceId]);
-
-  function selectThemeToEdit(id: string | null) {
-    if (id === null) {
-      setThemeEditorOpen(false);
+    if (owner === null) {
+      void requestManager.refresh();
       return;
     }
-    setEditingThemeId(id);
-    setThemeEditorOpen(true);
-    setThemeEditorOpenNonce((nonce) => nonce + 1);
-  }
+    return requestManager.startAutomaticRetry();
+  }, [requestManager, owner]);
 
+  const snapshot = data.owner === owner ? data.snapshot : EMPTY_SNAPSHOT;
+  const loaded = load.owner === owner && load.loaded;
+  const loadError = load.owner === owner && load.loadError;
   return createElement(
-    SavedThemesContext,
+    SavedThemesClientContext,
     {
       value: {
-        ...data,
+        canSaveThemes: owner !== null,
+        themes: snapshot.themes,
+        warnings: snapshot.warnings,
         loaded,
         loadError,
         refresh,
         ...mutations,
-        editingThemeId,
         themeIncarnations,
-        themeEditorOpen,
-        themeEditorOpenNonce,
-        selectThemeToEdit,
       },
     },
     children,
   );
 }
 
-export function useSavedThemes(): SavedThemesContextValue {
-  const context = use(SavedThemesContext);
-  if (!context) throw new Error('useSavedThemes must be used within <SavedThemesProvider />');
-  return context;
+function SavedThemeEditor({ children }: { children?: ReactNode }) {
+  const [state, dispatch] = useReducer(themeToolsReducer, INITIAL_THEME_TOOLS);
+  const value: SavedThemeEditorValue = {
+    editingThemeId: state.editingThemeId,
+    themeEditorOpen: state.editorOpen,
+    themeEditorOpenNonce: state.editorOpenNonce,
+    selectThemeToEdit: (id) =>
+      dispatch(id === null ? { type: 'close-editor' } : { type: 'edit', id }),
+    colorThemesOpen: state.expanded,
+    setColorThemesOpen: (open) => dispatch({ type: open ? 'expand' : 'collapse' }),
+    leaveColorThemes: () => dispatch({ type: 'surface-left' }),
+  };
+  return createElement(SavedThemeEditorContext, { value }, children);
+}
+
+export function useSavedThemesClient(): SavedThemesClientValue {
+  const client = use(SavedThemesClientContext);
+  if (!client) throw new Error('useSavedThemesClient must be used within <SavedThemesProvider />');
+  return client;
+}
+
+export function useSavedThemes(): SavedThemesClientValue & SavedThemeEditorValue {
+  const client = use(SavedThemesClientContext);
+  const editor = use(SavedThemeEditorContext);
+  if (!client || !editor)
+    throw new Error('useSavedThemes must be used within <SavedThemesProvider />');
+  return { ...client, ...editor };
+}
+
+export function useOptionalSavedThemesClient(): SavedThemesClientValue | null {
+  return use(SavedThemesClientContext);
+}
+
+export function useOptionalSavedThemeEditor(): SavedThemeEditorValue | null {
+  return use(SavedThemeEditorContext);
 }

@@ -1,5 +1,5 @@
 /**
- * Precedent #9 (add-only schema) is preserved — all identity lives in PluginState, never in mark
+ * Precedent #schema-is-add-only (add-only schema) is preserved — all identity lives in PluginState, never in mark
  * attrs.
  */
 
@@ -23,6 +23,8 @@ interface MarkPrimaryActionContext {
   editor: Editor;
   nodeId: string;
   newTab: boolean;
+  newWindow?: boolean;
+  repeat: boolean;
 }
 
 type MarkPrimaryActionHandler = (ctx: MarkPrimaryActionContext) => boolean | undefined;
@@ -70,7 +72,14 @@ export function buildMarkBridgeHandlers(params: {
             }),
         },
         handlePrimary: handlePrimary
-          ? (ctx) => handlePrimary({ editor, nodeId: ctx.nodeId, newTab: ctx.newTab })
+          ? (ctx) =>
+              handlePrimary({
+                editor,
+                nodeId: ctx.nodeId,
+                newTab: ctx.newTab,
+                newWindow: ctx.newWindow,
+                repeat: ctx.repeat,
+              })
           : undefined,
       });
     },

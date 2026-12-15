@@ -1,7 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { derivedReads, deriveReadClosure } from './read-declarations-closure';
+import {
+  derivedReads,
+  deriveReadClosure,
+  type ReadClosures,
+  readClosures,
+} from './read-declarations-closure';
 import { declares } from './read-declarations-match';
 import { createTempDirFactory } from './temp-dir.test-helper';
 
@@ -90,6 +95,31 @@ describe('what a declared root loads, derived from its module graph', () => {
       'packages/app/src/lib/y.ts',
       'packages/app/tests/start.ts',
     ]);
+  });
+
+  test("roots derived one after another through one session each get their own package's file for a path alias two tsconfigs map differently", () => {
+    const packageConfig = '{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }\n';
+    const files = {
+      'packages/app/tsconfig.json': packageConfig,
+      'packages/app/tests/start.ts': "import { x } from '@/lib/x.ts';\nexport const seen = x;\n",
+      'packages/app/src/lib/x.ts': 'export const x = 1;\n',
+      'docs/tsconfig.json': packageConfig,
+      'docs/tests/start.ts': "import { x } from '@/lib/x.ts';\nexport const seen = x;\n",
+      'docs/src/lib/x.ts': 'export const x = 2;\n',
+    };
+    const root = tree(files);
+    const listed = new Set(Object.keys(files));
+    const session = (): ReadClosures => readClosures(root, listed, (glob) => [glob]);
+    const app = ['packages/app/src/lib/x.ts', 'packages/app/tests/start.ts'];
+    const docs = ['docs/src/lib/x.ts', 'docs/tests/start.ts'];
+
+    const appFirst = session();
+    expect(appFirst(['packages/app/tests/start.ts'])).toEqual(app);
+    expect(appFirst(['docs/tests/start.ts'])).toEqual(docs);
+
+    const docsFirst = session();
+    expect(docsFirst(['docs/tests/start.ts'])).toEqual(docs);
+    expect(docsFirst(['packages/app/tests/start.ts'])).toEqual(app);
   });
 
   test('a tsconfig above the tree does not govern a root inside it', () => {

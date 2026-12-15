@@ -1,14 +1,11 @@
 import type { Stats } from 'node:fs';
 import type { ServerResponse } from 'node:http';
-import { createAppShellPolicies } from '@inkeep/open-knowledge-core/server';
-import { getLogger } from '../logger.ts';
+import { createAppShellPolicies } from '@inkeep/openknowledge-core/server';
 
 export function createShellHeaderSetter(distDir: string) {
-  const policyFor = createAppShellPolicies(distDir, ({ err, root, file }, message) =>
-    getLogger('shell-csp').warn({ err, root, file }, message),
-  );
-  return (res: ServerResponse, _pathname: string, stats: Stats, file: string): void => {
-    const policy = policyFor({ file, stats });
+  const policyFor = createAppShellPolicies(distDir);
+  return (res: ServerResponse, _pathname: string, _stats: Stats, file: string): void => {
+    const policy = policyFor(file);
     if (policy !== undefined) res.setHeader('Content-Security-Policy', policy);
   };
 }

@@ -51,7 +51,7 @@ describe('CommandPalette.runWithToast (IPC rejection → toast feedback)', () =>
     expect(toastApi.error).not.toHaveBeenCalled();
   });
 
-  test('falls back to module sonner toast when toastApi is omitted', async () => {
+  test('falls back to module toast API when toastApi is omitted', async () => {
     await expect(runWithToast(() => Promise.resolve(), 'fallback')).resolves.toBeUndefined();
   });
 });

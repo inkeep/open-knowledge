@@ -1,4 +1,4 @@
-import { SUPPORTED_LOCALES, type SupportedLocale } from '@inkeep/open-knowledge-core/i18n/locales';
+import { SUPPORTED_LOCALES, type SupportedLocale } from '@inkeep/openknowledge-core/i18n/locales';
 
 export const EXCALIDRAW_FALLBACK_LANG_CODE = 'en';
 
@@ -16,6 +16,7 @@ const EXCALIDRAW_LANG_CODE_BY_LOCALE = {
   ur: null,
   ko: 'ko-KR',
   pl: 'pl-PL',
+  ru: 'ru-RU',
 } as const satisfies Record<SupportedLocale, string | null>;
 
 export const BOARD_FALLBACK_LOCALES = SUPPORTED_LOCALES.filter(

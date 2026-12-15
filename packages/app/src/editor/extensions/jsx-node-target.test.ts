@@ -1,4 +1,4 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { describe, expect, test } from 'vitest';
 import { isSameJsxElement, resolveJsxNodeTarget } from './jsx-node-target';

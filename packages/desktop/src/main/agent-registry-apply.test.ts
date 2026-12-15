@@ -10,18 +10,18 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { HostSnapshot, SurfaceState } from '@inkeep/open-knowledge-core';
+import type {
+  ApplyReport,
+  HostSnapshot,
+  PlannedStep,
+  SurfaceState,
+} from '@inkeep/openknowledge-core';
 import type { IpcMainInvokeEvent } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
 import { EDITOR_TARGETS } from '../../../cli/src/commands/editors.ts';
-import { classifyExistingMcpEntry, writeEditorMcpConfig } from '../../../cli/src/commands/init.ts';
 import { removeOwnMcpEntry } from '../../../cli/src/commands/mcp-config-removal.ts';
 import { ensurePiBridge } from '../../../cli/src/commands/pi-acp-bridge.ts';
 import { collectCliHostSnapshot } from '../../../cli/src/integrations/registry-probes.ts';
-import {
-  removeProjectSkill,
-  writeProjectSkill,
-} from '../../../cli/src/integrations/write-project-skill.ts';
 import type {
   AgentIntegrationsApplyRequest,
   AgentIntegrationsApplyResult,
@@ -31,28 +31,138 @@ import {
   type AgentRegistryWriterSurfaces,
   applyIntents,
   createAgentIntegrationsApplyDelegate,
+  createDesktopStepExecutor,
 } from './agent-registry-apply.ts';
-import { checkAndRepairProjectMcpOnProjectOpen } from './project-mcp-reclaim.ts';
 
-const PROJECT = '/proj';
+const BRAIN = '/proj';
 const EVENT = { sender: { id: 1 } } as unknown as IpcMainInvokeEvent;
 
 const CLAUDE_USER_MCP = 'claude/mcp/user/config-entry';
 const CLAUDE_PROJECT_MCP = 'claude/mcp/project/config-entry';
-const CLAUDE_PROJECT_SKILL = 'claude/skill/project/skill-bundle-copy';
 const CLAUDE_USER_SKILL = 'claude/skill/user/skill-bundle-copy';
-const CODEX_PROJECT_SKILL = 'codex/skill/project/skill-bundle-copy';
 const CODEX_PROJECT_MCP = 'codex/mcp/project/config-entry';
 const COPILOT_PROJECT_MCP = 'copilot/mcp/project/config-entry';
 const PI_PROJECT_MCP = 'pi/mcp/project/managed-file';
+
+test('desktop CLI command dispatch has no MCP or skill fallback', async () => {
+  const surfaces = makeSurfaces();
+  const step = {
+    satisfierId: 'claude/cli/user/cli-route',
+    agentId: 'claude',
+    piece: 'cli',
+    scope: 'user',
+    kind: 'cli-route',
+    pathId: 'agent-cli-command:claude',
+    desired: 'present',
+  } as PlannedStep;
+  const options = { surfaces, projectDir: BRAIN, logger: { warn: vi.fn() } };
+  expect(await createDesktopStepExecutor(options)(step)).toEqual({
+    action: 'skipped_unsupported',
+    errorId: 'no-writer',
+  });
+  expect(surfaces.calls.userWrites).toEqual([]);
+  expect(surfaces.calls.userSkillWrites).toEqual([]);
+  const calls: string[] = [];
+  expect(
+    await createDesktopStepExecutor({
+      ...options,
+      surfaces: {
+        ...surfaces,
+        cliCommand: (agent) => {
+          calls.push(agent);
+          return { action: 'written' };
+        },
+      },
+    })(step),
+  ).toEqual({ action: 'written' });
+  expect(calls).toEqual(['claude']);
+  expect(
+    await createDesktopStepExecutor({
+      ...options,
+      surfaces: {
+        ...surfaces,
+        cliCommand: () => {
+          throw new Error('CLI writer must not handle an MCP path');
+        },
+      },
+    })({ ...step, pathId: 'editor-user-config:claude' }),
+  ).toEqual({ action: 'skipped_unsupported', errorId: 'no-writer' });
+});
+
+test('a project skill step has no writer', async () => {
+  const execute = createDesktopStepExecutor({
+    surfaces: makeSurfaces(),
+    projectDir: BRAIN,
+    logger: { warn: vi.fn() },
+  });
+  for (const desired of ['present', 'absent'] as const) {
+    expect(
+      await execute({
+        satisfierId: 'codex/skill/project/skill-bundle-copy',
+        agentId: 'codex',
+        piece: 'skill',
+        scope: 'project',
+        kind: 'skill-bundle-copy',
+        pathId: 'editor-project-skill-root:codex',
+        desired,
+      } as PlannedStep),
+    ).toEqual({ action: 'skipped_unsupported', errorId: 'no-writer' });
+  }
+});
+
+test('a user skill copy the tool already reads applies as a no-op', async () => {
+  const surfaces = makeSurfaces({ userSkillWriteAction: 'skipped-present' });
+  const step = {
+    satisfierId: 'codex/skill/user/skill-bundle-copy',
+    agentId: 'codex',
+    piece: 'skill',
+    scope: 'user',
+    kind: 'skill-bundle-copy',
+    pathId: 'editor-user-skill-root:codex',
+    desired: 'present',
+  } as PlannedStep;
+  const execute = createDesktopStepExecutor({
+    surfaces,
+    projectDir: BRAIN,
+    logger: { warn: vi.fn() },
+  });
+  expect(await execute(step)).toEqual({ action: 'no_op' });
+  expect(surfaces.calls.userSkillWrites).toEqual(['codex']);
+});
+
+test.each([
+  ['user', 'editor-user-skill-root:codex', 'present'],
+  ['user', 'editor-user-skill-root:codex', 'absent'],
+] as const)(
+  'a %s skill folder at %s that OpenKnowledge did not write reads as foreign when set %s',
+  async (scope, pathId, desired) => {
+    const surfaces = makeSurfaces({
+      userSkillWriteAction: 'skipped-foreign',
+      userSkillRemoveAction: 'skipped-foreign',
+    });
+    const step = {
+      satisfierId: `codex/skill/${scope}/skill-bundle-copy`,
+      agentId: 'codex',
+      piece: 'skill',
+      scope,
+      kind: 'skill-bundle-copy',
+      pathId,
+      desired,
+    } as PlannedStep;
+    const execute = createDesktopStepExecutor({
+      surfaces,
+      projectDir: BRAIN,
+      logger: { warn: vi.fn() },
+    });
+    expect(await execute(step)).toEqual({ action: 'skipped_foreign', errorId: 'foreign-artifact' });
+  },
+);
 
 interface Calls {
   userWrites: McpWiringEditorId[];
   userRemovals: McpWiringEditorId[];
   projectWrites: Array<{ id: McpWiringEditorId; path: string }>;
   projectRemovals: Array<{ id: McpWiringEditorId; path: string }>;
-  skillWrites: McpWiringEditorId[];
-  skillRemovals: McpWiringEditorId[];
   userSkillWrites: McpWiringEditorId[];
   userSkillRemovals: McpWiringEditorId[];
   userSkillDecisions: boolean[];
@@ -66,10 +176,20 @@ interface SurfaceOverrides {
   projectWriteThrows?: boolean;
   userRemoveError?: unknown;
   projectRemoveError?: unknown;
-  skillWriteAction?: 'written' | 'overwritten' | 'skipped-unsupported' | 'failed';
-  userSkillWriteAction?: 'written' | 'overwritten' | 'skipped-unsupported' | 'failed';
+  userSkillWriteAction?:
+    | 'written'
+    | 'overwritten'
+    | 'skipped-unsupported'
+    | 'skipped-present'
+    | 'skipped-foreign'
+    | 'failed';
   userSkillPresentAnywhere?: boolean;
-  userSkillRemoveAction?: 'removed' | 'not-present' | 'skipped-unsupported' | 'failed';
+  userSkillRemoveAction?:
+    | 'removed'
+    | 'not-present'
+    | 'skipped-unsupported'
+    | 'skipped-foreign'
+    | 'failed';
   projectConfigFor?: McpWiringEditorId[];
 }
 
@@ -81,8 +201,6 @@ function makeSurfaces(
     userRemovals: [],
     projectWrites: [],
     projectRemovals: [],
-    skillWrites: [],
-    skillRemovals: [],
     userSkillWrites: [],
     userSkillRemovals: [],
     userSkillDecisions: [],
@@ -121,31 +239,22 @@ function makeSurfaces(
       },
     },
     project: {
-      projectConfigPath: (id, projectDir) =>
-        withProjectConfig.has(id) ? `${projectDir}/${id}.config` : null,
-      writeProjectMcpConfig: ({ id, projectPath }) => {
+      projectConfigPath: (id, brainDir) =>
+        withProjectConfig.has(id) ? `${brainDir}/${id}.config` : null,
+      writeProjectMcpConfig: ({ id, projectPath: brainPath }) => {
         if (overrides.projectWriteThrows) throw new Error('exploded');
-        calls.projectWrites.push({ id, path: projectPath });
+        calls.projectWrites.push({ id, path: brainPath });
         const action = overrides.projectWriteAction ?? 'written';
         if (action === 'failed') return { action: 'failed', error: 'disk full' };
         if (action === 'declined') return { action: 'declined', reason: 'unparseable' };
         return { action };
       },
-      removeProjectMcpEntry: (id, _projectDir, projectPath) => {
-        calls.projectRemovals.push({ id, path: projectPath });
+      removeProjectMcpEntry: (id, _brainDir, brainPath) => {
+        calls.projectRemovals.push({ id, path: brainPath });
         if (overrides.projectRemoveError !== undefined) throw overrides.projectRemoveError;
         return { kind: overrides.projectRemoveKind ?? 'removed' } as ReturnType<
           AgentRegistryWriterSurfaces['project']['removeProjectMcpEntry']
         >;
-      },
-      writeProjectSkill: (id) => {
-        calls.skillWrites.push(id);
-        const action = overrides.skillWriteAction ?? 'written';
-        return action === 'failed' ? { action: 'failed', error: 'nope' } : { action };
-      },
-      removeProjectSkill: (id) => {
-        calls.skillRemovals.push(id);
-        return { action: 'removed' };
       },
     },
   };
@@ -173,11 +282,11 @@ async function apply(
   surfaces: AgentRegistryWriterSurfaces,
   intents: AgentIntegrationsApplyRequest['intents'],
   states: Record<string, SurfaceState>,
-  projectDir: string | null = PROJECT,
+  brainDir: string | null = BRAIN,
 ) {
   return applyIntents(
     { intents },
-    { surfaces, projectDir, snapshot: async () => snapshotWith(states) },
+    { surfaces, projectDir: brainDir, snapshot: async () => snapshotWith(states) },
   );
 }
 
@@ -190,96 +299,39 @@ function actionFor(
 
 function piFixture() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-desktop-pi-removal-')));
-  const projectDir = join(root, 'project');
+  const brainDir = join(root, 'project');
   const home = join(root, 'home');
-  mkdirSync(projectDir);
+  mkdirSync(brainDir);
   mkdirSync(home);
-  const bridgePath = join(projectDir, '.pi', 'extensions', 'open-knowledge.ts');
+  const bridgePath = join(brainDir, '.pi', 'extensions', 'openknowledge.ts');
   const trustPath = join(home, '.pi', 'agent', 'trust.json');
   const surfaces = makeSurfaces();
   surfaces.project.projectConfigPath = (id, cwd) =>
     EDITOR_TARGETS[id].projectConfigPath?.(cwd) ?? null;
   surfaces.project.removeProjectMcpEntry = (id, cwd, path) =>
     removeOwnMcpEntry(EDITOR_TARGETS[id], cwd, home, path, {});
-  return { root, projectDir, home, bridgePath, trustPath, surfaces };
-}
-
-function projectSkillFixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-desktop-project-skill-reopen-')));
-  const projectDir = join(root, 'project');
-  const home = join(root, 'home');
-  mkdirSync(projectDir);
-  mkdirSync(home);
-  const skillPaths = {
-    claude: join(projectDir, '.claude', 'skills', 'open-knowledge', 'SKILL.md'),
-    codex: join(projectDir, '.codex', 'skills', 'open-knowledge', 'SKILL.md'),
-  };
-  const surfaces = makeSurfaces();
-  surfaces.project.projectConfigPath = (id, cwd) =>
-    EDITOR_TARGETS[id].projectConfigPath?.(cwd) ?? null;
-  surfaces.project.writeProjectMcpConfig = ({ id, projectDir: cwd, projectPath }) => {
-    const result = writeEditorMcpConfig(
-      EDITOR_TARGETS[id],
-      cwd,
-      { mode: 'published', skipAvailabilityCheck: true, replaceEntry: true },
-      home,
-      projectPath,
-    );
-    if (result.action === 'written' || result.action === 'overwritten') return result;
-    if (result.action === 'declined') return { action: 'declined', reason: result.declineReason };
-    return { action: 'failed', error: result.error };
-  };
-  surfaces.project.writeProjectSkill = (id, cwd) =>
-    writeProjectSkill(EDITOR_TARGETS[id], cwd, { home });
-  surfaces.project.removeProjectSkill = (id, cwd) => removeProjectSkill(EDITOR_TARGETS[id], cwd);
-
-  async function reopen() {
-    return checkAndRepairProjectMcpOnProjectOpen({
-      projectDir,
-      executablePath: '/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge',
-      isPackaged: true,
-      platform: 'darwin',
-      env: {},
-      logger: { event: vi.fn() },
-      cli: {
-        editorTargets: EDITOR_TARGETS,
-        allEditorIds: ['claude', 'codex'],
-        classifyExistingProjectMcpConfig: (id, cwd, path) =>
-          classifyExistingMcpEntry(EDITOR_TARGETS[id], cwd, home, path),
-        writeProjectMcpConfig: ({ editorId, projectDir: cwd, projectPath, pruneOnly }) => {
-          const result = writeEditorMcpConfig(
-            EDITOR_TARGETS[editorId],
-            cwd,
-            {
-              mode: 'published',
-              skipAvailabilityCheck: true,
-              ...(pruneOnly === true ? { pruneOnly: true } : {}),
-            },
-            home,
-            projectPath,
-          );
-          if (result.action === 'failed') return { action: 'failed', error: result.error };
-          if (result.action === 'declined') {
-            return { action: 'declined', reason: result.declineReason };
-          }
-          return { action: result.action === 'skipped-flag' ? 'unchanged' : 'overwritten' };
-        },
-      },
-    });
-  }
-
-  return {
-    root,
-    projectDir,
-    home,
-    surfaces,
-    skillPaths,
-    reopen,
-    snapshot: () => collectCliHostSnapshot({ cwd: projectDir, home }),
-  };
+  return { root, projectDir: brainDir, home, bridgePath, trustPath, surfaces };
 }
 
 describe('applyIntents on the desktop host', () => {
+  test('a read with no intents takes one snapshot', async () => {
+    let taken = 0;
+    const { snapshot } = await applyIntents(
+      { intents: [] },
+      {
+        surfaces: makeSurfaces(),
+        projectDir: BRAIN,
+        snapshot: async () => {
+          taken += 1;
+          return snapshotWith({ [CLAUDE_PROJECT_MCP]: 'satisfied' });
+        },
+      },
+    );
+
+    expect(taken).toBe(1);
+    expect(snapshot).toEqual(snapshotWith({ [CLAUDE_PROJECT_MCP]: 'satisfied' }));
+  });
+
   test('a project MCP intent runs the project MCP writer', async () => {
     const surfaces = makeSurfaces();
 
@@ -288,7 +340,7 @@ describe('applyIntents on the desktop host', () => {
     });
 
     expect(surfaces.calls.projectWrites).toEqual([
-      { id: 'claude', path: `${PROJECT}/claude.config` },
+      { id: 'claude', path: `${BRAIN}/claude.config` },
     ]);
     expect(actionFor(report, CLAUDE_PROJECT_MCP)?.action).toBe('written');
   });
@@ -313,25 +365,8 @@ describe('applyIntents on the desktop host', () => {
     });
 
     expect(surfaces.calls.projectWrites).toEqual([
-      { id: 'claude', path: `${PROJECT}/claude.config` },
-      { id: 'claude', path: `${PROJECT}/claude.config` },
-    ]);
-  });
-
-  test('a prerequisite is written before the skill that needs it', async () => {
-    const surfaces = makeSurfaces();
-
-    const { report } = await apply(surfaces, [want(CLAUDE_PROJECT_SKILL)], {
-      [CLAUDE_PROJECT_MCP]: 'absent',
-      [CLAUDE_PROJECT_SKILL]: 'absent',
-    });
-
-    expect(surfaces.calls.projectWrites).toHaveLength(1);
-    expect(surfaces.calls.skillWrites).toEqual(['claude']);
-    expect(actionFor(report, CLAUDE_PROJECT_MCP)?.origin).toBeUndefined();
-    expect(report.actions.map((entry) => entry.satisfierId)).toEqual([
-      CLAUDE_PROJECT_MCP,
-      CLAUDE_PROJECT_SKILL,
+      { id: 'claude', path: `${BRAIN}/claude.config` },
+      { id: 'claude', path: `${BRAIN}/claude.config` },
     ]);
   });
 
@@ -379,7 +414,7 @@ describe('applyIntents on the desktop host', () => {
         { intents: [drop(satisfier), want(CODEX_PROJECT_MCP)] },
         {
           surfaces,
-          projectDir: PROJECT,
+          projectDir: BRAIN,
           logger: { warn },
           snapshot: async () =>
             snapshotWith({ [satisfier]: 'satisfied', [CODEX_PROJECT_MCP]: 'absent' }),
@@ -395,7 +430,7 @@ describe('applyIntents on the desktop host', () => {
         channel: 'ok:integrations:dispatch',
         editor: 'claude',
         scope,
-        ...(scope === 'project' ? { path: `${PROJECT}/claude.config` } : {}),
+        ...(scope === 'project' ? { path: `${BRAIN}/claude.config` } : {}),
         reason,
       });
     },
@@ -404,9 +439,9 @@ describe('applyIntents on the desktop host', () => {
   test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'logs an inaccessible recorded Pi trust store when the bridge disappears after probing',
     async () => {
-      const { root, projectDir, home, bridgePath, trustPath, surfaces } = piFixture();
+      const { root, projectDir: brainDir, home, bridgePath, trustPath, surfaces } = piFixture();
       try {
-        expect((await ensurePiBridge(projectDir, { mode: 'published' }, home, {})).ok).toBe(true);
+        expect((await ensurePiBridge(brainDir, { mode: 'published' }, home, {})).ok).toBe(true);
         const before = readFileSync(trustPath, 'utf8');
         chmodSync(trustPath, 0o000);
         const remove = surfaces.project.removeProjectMcpEntry;
@@ -420,9 +455,9 @@ describe('applyIntents on the desktop host', () => {
           { intents: [drop(PI_PROJECT_MCP)] },
           {
             surfaces,
-            projectDir,
+            projectDir: brainDir,
             logger: { warn },
-            snapshot: () => collectCliHostSnapshot({ cwd: projectDir, home }),
+            snapshot: () => collectCliHostSnapshot({ cwd: brainDir, home }),
           },
         );
 
@@ -442,7 +477,7 @@ describe('applyIntents on the desktop host', () => {
         chmodSync(trustPath, 0o600);
         expect(readFileSync(trustPath, 'utf8')).toBe(before);
         expect(existsSync(bridgePath)).toBe(false);
-        expect(existsSync(join(home, '.ok', 'pi-trust'))).toBe(true);
+        expect(existsSync(join(home, '.openknowledge', 'pi-trust'))).toBe(true);
         expect(snapshot.probes.satisfiers[PI_PROJECT_MCP]?.state).toBe('absent');
       } finally {
         if (existsSync(trustPath)) chmodSync(trustPath, 0o600);
@@ -454,14 +489,14 @@ describe('applyIntents on the desktop host', () => {
   test.each(['kept-shared', 'kept-unowned'] as const)(
     'logs the reason for a successful Pi removal with %s trust',
     async (trust) => {
-      const { root, projectDir, home, bridgePath, trustPath, surfaces } = piFixture();
+      const { root, projectDir: brainDir, home, bridgePath, trustPath, surfaces } = piFixture();
       try {
         if (trust === 'kept-unowned') {
           mkdirSync(dirname(trustPath), { recursive: true });
-          writeFileSync(trustPath, JSON.stringify({ [projectDir]: true }));
+          writeFileSync(trustPath, JSON.stringify({ [brainDir]: true }));
         }
-        expect((await ensurePiBridge(projectDir, { mode: 'published' }, home, {})).ok).toBe(true);
-        if (trust === 'kept-shared') mkdirSync(join(projectDir, '.pi', 'prompts'));
+        expect((await ensurePiBridge(brainDir, { mode: 'published' }, home, {})).ok).toBe(true);
+        if (trust === 'kept-shared') mkdirSync(join(brainDir, '.pi', 'prompts'));
         const before = readFileSync(trustPath, 'utf8');
         const warn = vi.fn();
 
@@ -469,9 +504,9 @@ describe('applyIntents on the desktop host', () => {
           { intents: [drop(PI_PROJECT_MCP)] },
           {
             surfaces,
-            projectDir,
+            projectDir: brainDir,
             logger: { warn },
-            snapshot: () => collectCliHostSnapshot({ cwd: projectDir, home }),
+            snapshot: () => collectCliHostSnapshot({ cwd: brainDir, home }),
           },
         );
 
@@ -486,7 +521,9 @@ describe('applyIntents on the desktop host', () => {
           }),
         );
         if (trust === 'kept-shared') {
-          expect(warn.mock.calls[0]?.[1].trustDetail).toContain(join(projectDir, '.pi', 'prompts'));
+          expect(warn.mock.calls[0]?.[1].trustDetail).toContain(
+            JSON.stringify(join(brainDir, '.pi', 'prompts')),
+          );
         }
         expect(existsSync(bridgePath)).toBe(false);
         expect(readFileSync(trustPath, 'utf8')).toBe(before);
@@ -516,7 +553,7 @@ describe('applyIntents on the desktop host', () => {
     });
 
     expect(actionFor(report, CLAUDE_PROJECT_MCP)).toMatchObject({
-      action: 'skipped-foreign',
+      action: 'skipped_foreign',
       errorId: 'foreign-artifact',
     });
   });
@@ -528,7 +565,7 @@ describe('applyIntents on the desktop host', () => {
       [CLAUDE_USER_MCP]: 'satisfied',
     });
 
-    expect(actionFor(report, CLAUDE_USER_MCP)?.action).toBe('no-op');
+    expect(actionFor(report, CLAUDE_USER_MCP)?.action).toBe('no_op');
   });
 
   test('an editor with no project surface here reports a missing surface', async () => {
@@ -539,7 +576,7 @@ describe('applyIntents on the desktop host', () => {
     });
 
     expect(actionFor(report, CODEX_PROJECT_MCP)).toMatchObject({
-      action: 'skipped-missing',
+      action: 'skipped_missing',
       errorId: 'surface-missing',
     });
     expect(surfaces.calls.projectWrites).toEqual([]);
@@ -555,7 +592,7 @@ describe('applyIntents on the desktop host', () => {
       null,
     );
 
-    expect(actionFor(report, CLAUDE_PROJECT_MCP)?.action).toBe('skipped-missing');
+    expect(actionFor(report, CLAUDE_PROJECT_MCP)?.action).toBe('skipped_missing');
     expect(surfaces.calls.projectWrites).toEqual([]);
   });
 
@@ -568,7 +605,6 @@ describe('applyIntents on the desktop host', () => {
 
     expect(actionFor(report, CLAUDE_USER_SKILL)).toMatchObject({ action: 'written' });
     expect(surfaces.calls.userSkillWrites).toEqual(['claude']);
-    expect(surfaces.calls.skillWrites).toEqual([]);
   });
 
   test('a landed user-skill install records the decision the launch reclaim reads', async () => {
@@ -607,139 +643,6 @@ describe('applyIntents on the desktop host', () => {
       errorId: 'write-failed',
     });
     expect(surfaces.calls.userSkillDecisions).toEqual([]);
-  });
-
-  test('a unanimous project-skill OFF batch stays OFF after the project-open sweep', async () => {
-    const fixture = projectSkillFixture();
-    try {
-      const installed = await applyIntents(
-        {
-          intents: [
-            want(CLAUDE_PROJECT_MCP),
-            want(CODEX_PROJECT_MCP),
-            want(CLAUDE_PROJECT_SKILL),
-            want(CODEX_PROJECT_SKILL),
-          ],
-        },
-        fixture,
-      );
-      expect(installed.report.actions.every((action) => action.action === 'written')).toBe(true);
-      expect(existsSync(fixture.skillPaths.claude)).toBe(true);
-      expect(existsSync(fixture.skillPaths.codex)).toBe(true);
-
-      const removed = await applyIntents(
-        { intents: [drop(CLAUDE_PROJECT_SKILL), drop(CODEX_PROJECT_SKILL)] },
-        fixture,
-      );
-      expect(actionFor(removed.report, CLAUDE_PROJECT_SKILL)?.action).toBe('removed');
-      expect(actionFor(removed.report, CODEX_PROJECT_SKILL)?.action).toBe('removed');
-      expect(existsSync(dirname(fixture.skillPaths.claude))).toBe(false);
-      expect(existsSync(dirname(fixture.skillPaths.codex))).toBe(false);
-
-      expect(await fixture.reopen()).toMatchObject({
-        status: 'done',
-        perEditor: [
-          { editor: 'claude', status: 'healthy-current' },
-          { editor: 'codex', status: 'healthy-current' },
-        ],
-      });
-      expect(existsSync(dirname(fixture.skillPaths.claude))).toBe(false);
-      expect(existsSync(dirname(fixture.skillPaths.codex))).toBe(false);
-      const after = await fixture.snapshot();
-      expect(after.probes.satisfiers[CLAUDE_PROJECT_SKILL]?.state).toBe('absent');
-      expect(after.probes.satisfiers[CODEX_PROJECT_SKILL]?.state).toBe('absent');
-      expect(after.probes.satisfiers[CLAUDE_PROJECT_MCP]?.state).toBe('satisfied');
-      expect(after.probes.satisfiers[CODEX_PROJECT_MCP]?.state).toBe('satisfied');
-    } finally {
-      rmSync(fixture.root, { recursive: true, force: true });
-    }
-  });
-
-  test('a disagreeing project-skill batch keeps each choice after the project-open sweep', async () => {
-    const fixture = projectSkillFixture();
-    try {
-      await applyIntents(
-        {
-          intents: [want(CLAUDE_PROJECT_MCP), want(CODEX_PROJECT_MCP), want(CODEX_PROJECT_SKILL)],
-        },
-        fixture,
-      );
-      expect(existsSync(fixture.skillPaths.claude)).toBe(false);
-      expect(existsSync(fixture.skillPaths.codex)).toBe(true);
-
-      const changed = await applyIntents(
-        { intents: [want(CLAUDE_PROJECT_SKILL), drop(CODEX_PROJECT_SKILL)] },
-        fixture,
-      );
-      expect(actionFor(changed.report, CLAUDE_PROJECT_SKILL)?.action).toBe('written');
-      expect(actionFor(changed.report, CODEX_PROJECT_SKILL)?.action).toBe('removed');
-      const claudeSkill = readFileSync(fixture.skillPaths.claude, 'utf8');
-      expect(existsSync(dirname(fixture.skillPaths.codex))).toBe(false);
-      writeFileSync(
-        join(fixture.projectDir, '.mcp.json'),
-        JSON.stringify({
-          mcpServers: {
-            'open-knowledge': {
-              command: '/bin/sh',
-              args: ['-l', '-c', '# ok-mcp-v1\nexit 127'],
-            },
-          },
-        }),
-      );
-
-      expect(await fixture.reopen()).toMatchObject({
-        status: 'done',
-        perEditor: [
-          { editor: 'claude', status: 'reclaimed' },
-          { editor: 'codex', status: 'healthy-current' },
-        ],
-      });
-      expect(readFileSync(fixture.skillPaths.claude, 'utf8')).toBe(claudeSkill);
-      expect(existsSync(dirname(fixture.skillPaths.codex))).toBe(false);
-      const after = await fixture.snapshot();
-      expect(after.probes.satisfiers[CLAUDE_PROJECT_SKILL]?.state).toBe('satisfied');
-      expect(after.probes.satisfiers[CODEX_PROJECT_SKILL]?.state).toBe('absent');
-      expect(after.probes.satisfiers[CLAUDE_PROJECT_MCP]?.state).toBe('satisfied');
-      expect(after.probes.satisfiers[CODEX_PROJECT_MCP]?.state).toBe('satisfied');
-    } finally {
-      rmSync(fixture.root, { recursive: true, force: true });
-    }
-  });
-
-  test('a batch with no project-skill row preserves skill presence after the project-open sweep', async () => {
-    const fixture = projectSkillFixture();
-    try {
-      await applyIntents(
-        { intents: [want(CODEX_PROJECT_MCP), want(CODEX_PROJECT_SKILL)] },
-        fixture,
-      );
-      expect(existsSync(fixture.skillPaths.claude)).toBe(false);
-      const codexSkill = readFileSync(fixture.skillPaths.codex, 'utf8');
-
-      const changed = await applyIntents({ intents: [want(CLAUDE_PROJECT_MCP)] }, fixture);
-      expect(changed.report.actions).toMatchObject([
-        { satisfierId: CLAUDE_PROJECT_MCP, action: 'written' },
-      ]);
-      expect(existsSync(dirname(fixture.skillPaths.claude))).toBe(false);
-      expect(readFileSync(fixture.skillPaths.codex, 'utf8')).toBe(codexSkill);
-
-      expect(await fixture.reopen()).toMatchObject({
-        status: 'done',
-        perEditor: [
-          { editor: 'claude', status: 'healthy-current' },
-          { editor: 'codex', status: 'healthy-current' },
-        ],
-      });
-      expect(existsSync(dirname(fixture.skillPaths.claude))).toBe(false);
-      expect(readFileSync(fixture.skillPaths.codex, 'utf8')).toBe(codexSkill);
-      const after = await fixture.snapshot();
-      expect(after.probes.satisfiers[CLAUDE_PROJECT_SKILL]?.state).toBe('absent');
-      expect(after.probes.satisfiers[CODEX_PROJECT_SKILL]?.state).toBe('satisfied');
-      expect(after.probes.satisfiers[CLAUDE_PROJECT_MCP]?.state).toBe('satisfied');
-      expect(after.probes.satisfiers[CODEX_PROJECT_MCP]?.state).toBe('satisfied');
-    } finally {
-      rmSync(fixture.root, { recursive: true, force: true });
-    }
   });
 
   test('re-running the same Save touches nothing the second time', async () => {
@@ -789,14 +692,18 @@ function delegateFor(
     devBuild?: boolean;
     projectDir?: string | null;
     states?: Record<string, SurfaceState>;
-    snapshot?: () => Promise<HostSnapshot>;
+    snapshot?: (brainDir: string | null, brainStore: boolean) => Promise<HostSnapshot>;
+    observeReport?: (report: ApplyReport) => void;
+    hasProjectStore?: boolean;
   } = {},
 ) {
   const delegate = createAgentIntegrationsApplyDelegate({
     available: opts.available ?? true,
     devBuild: opts.devBuild,
+    observeReport: opts.observeReport,
     surfaces,
-    resolveProjectDir: () => (opts.projectDir === undefined ? PROJECT : opts.projectDir),
+    resolveProjectDir: () => (opts.projectDir === undefined ? BRAIN : opts.projectDir),
+    hasBrainStore: () => opts.hasProjectStore === true,
     snapshot: opts.snapshot ?? (async () => snapshotWith(opts.states ?? {})),
   });
   return (request: AgentIntegrationsApplyRequest): Promise<AgentIntegrationsApplyResult> =>
@@ -826,6 +733,20 @@ describe('the batch arm of the AI-tools channel', () => {
     expect(result.snapshot.probes.satisfiers[CLAUDE_PROJECT_MCP]).toEqual({ state: 'absent' });
   });
 
+  test('every applied report reaches the report observer, removals included', async () => {
+    const surfaces = makeSurfaces();
+    const reports: ApplyReport[] = [];
+    const apply = delegateFor(surfaces, {
+      states: { [CLAUDE_PROJECT_MCP]: 'satisfied' },
+      observeReport: (report) => reports.push(report),
+    });
+
+    const result = await apply({ intents: [drop(CLAUDE_PROJECT_MCP)] });
+
+    expect(result.report.actions.map((action) => action.action)).toEqual(['removed']);
+    expect(reports).toEqual([result.report]);
+  });
+
   test('an unavailable build refuses to write anything', async () => {
     const surfaces = makeSurfaces();
     const apply = delegateFor(surfaces, {
@@ -848,6 +769,25 @@ describe('the batch arm of the AI-tools channel', () => {
 
     expect(result).toMatchObject({ ok: false, unavailable: true, devBuild: true });
     expect(surfaces.calls.projectWrites).toEqual([]);
+  });
+
+  test('the snapshot is read from the project store only for a window whose project has no folder here', async () => {
+    const scopesSeen = async (brainDir: string | null | undefined, hasBrainStore: boolean) => {
+      const seen = new Set<string>();
+      await delegateFor(makeSurfaces(), {
+        projectDir: brainDir,
+        hasProjectStore: hasBrainStore,
+        snapshot: async (dir, brainStore) => {
+          seen.add(`${dir}:${brainStore}`);
+          return snapshotWith({});
+        },
+      })({ intents: [] });
+      return [...seen];
+    };
+
+    expect(await scopesSeen(null, true)).toEqual(['null:true']);
+    expect(await scopesSeen(null, false)).toEqual(['null:false']);
+    expect(await scopesSeen(undefined, true)).toEqual([`${BRAIN}:false`]);
   });
 
   test('a snapshot that cannot be taken claims nothing rather than guessing', async () => {

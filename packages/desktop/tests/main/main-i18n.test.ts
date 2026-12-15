@@ -1,7 +1,11 @@
-import { join } from 'node:path';
-import { MENU_LABELS, NATIVE_MENU_LABELS } from '@inkeep/open-knowledge-core';
+import { join, resolve } from 'node:path';
+import {
+  DESKTOP_NOTIFICATION_TEXT,
+  MENU_LABELS,
+  NATIVE_MENU_LABELS,
+} from '@inkeep/openknowledge-core';
 import { generateMessageId } from '@lingui/message-utils/generateMessageId';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import {
   createMenuTranslator,
   loadCompiledCatalog,
@@ -47,6 +51,12 @@ describe('createMenuTranslator', () => {
     expect(rendered).not.toBe('Quit OpenKnowledge');
   });
 
+  test('looks up a message under its context, so a context-only entry translates only with it', () => {
+    const translate = createMenuTranslator(REAL_CATALOG_DIR, 'es');
+    expect(translate('Viewer', undefined, 'access role')).toBe('Lector');
+    expect(translate('Viewer')).toBe('Viewer');
+  });
+
   test('renders the English source for a message the catalog does not carry', () => {
     const translate = createMenuTranslator(REAL_CATALOG_DIR, 'es');
     expect(translate('Zzz not a real menu label')).toBe('Zzz not a real menu label');
@@ -58,18 +68,57 @@ describe('createMenuTranslator', () => {
     expect(translate('Quit {appName}', { appName: 'OpenKnowledge' })).toBe('Quit OpenKnowledge');
   });
 
+  test('chooses the plural form the locale needs for a count', () => {
+    const polish = createMenuTranslator(REAL_CATALOG_DIR, 'pl');
+    expect(polish(DESKTOP_NOTIFICATION_TEXT.newNotifications, { count: 4 })).toBe(
+      '4 nowe powiadomienia',
+    );
+    expect(polish(DESKTOP_NOTIFICATION_TEXT.newNotifications, { count: 5 })).toBe(
+      '5 nowych powiadomień',
+    );
+    const english = createMenuTranslator(REAL_CATALOG_DIR, 'en');
+    expect(english(DESKTOP_NOTIFICATION_TEXT.newNotifications, { count: 1 })).toBe(
+      '1 new notification',
+    );
+  });
+
+  test('a production build that cannot read its catalog still fills placeholders and plurals', () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const translate = createMenuTranslator(join(REAL_CATALOG_DIR, 'nope'), 'es');
+      expect(translate('Quit {appName}', { appName: 'OpenKnowledge' })).toBe('Quit OpenKnowledge');
+      expect(translate(DESKTOP_NOTIFICATION_TEXT.newNotifications, { count: 4 })).toBe(
+        '4 new notifications',
+      );
+    } finally {
+      warn.mockRestore();
+      process.env.NODE_ENV = previous;
+    }
+  });
+
   test('en resolves to the same strings the English fallback produces', () => {
     const translate = createMenuTranslator(REAL_CATALOG_DIR, 'en');
-    for (const source of ['Reveal in Finder', 'Select All', 'Actual Size', 'Recent project']) {
+    for (const source of [
+      'Reveal in Finder',
+      'Select All',
+      'Actual Size',
+      NATIVE_MENU_LABELS.recentBrain,
+    ]) {
       expect(translate(source)).toBe(translateEnglish(source));
     }
     expect(translate('Hide {appName}', { appName: 'OpenKnowledge' })).toBe('Hide OpenKnowledge');
   });
 });
 
-describe('every menu string main can render resolves to a real catalog key', () => {
+describe('every menu and notification string main can render resolves to a real catalog key', () => {
   const catalog = loadCompiledCatalog(REAL_CATALOG_DIR, 'en') ?? {};
-  const sources = [...Object.values(NATIVE_MENU_LABELS), ...Object.values(MENU_LABELS)];
+  const sources = [
+    ...Object.values(NATIVE_MENU_LABELS),
+    ...Object.values(MENU_LABELS),
+    ...Object.values(DESKTOP_NOTIFICATION_TEXT),
+  ];
 
   test('the catalog was read', () => {
     expect(Object.keys(catalog).length).toBeGreaterThan(2000);
@@ -83,23 +132,25 @@ describe('every menu string main can render resolves to a real catalog key', () 
 
 describe('resolveMenuCatalogDir', () => {
   test('packaged builds read the extraResources copy', () => {
+    const resourcesPath = resolve('/Apps/OpenKnowledge.app/Contents/Resources');
     expect(
       resolveMenuCatalogDir({
         isPackaged: true,
-        resourcesPath: '/Apps/OpenKnowledge.app/Contents/Resources',
-        mainDir: '/Apps/OpenKnowledge.app/Contents/Resources/app.asar/out/main',
+        resourcesPath,
+        mainDir: join(resourcesPath, 'app.asar', 'out', 'main'),
       }),
-    ).toBe('/Apps/OpenKnowledge.app/Contents/Resources/locales');
+    ).toBe(join(resourcesPath, 'locales'));
   });
 
   test('dev builds read the app package catalogs the i18n script rewrites', () => {
+    const repoRoot = resolve('/repo');
     expect(
       resolveMenuCatalogDir({
         isPackaged: false,
         resourcesPath: '/unused',
-        mainDir: '/repo/packages/desktop/out/main',
+        mainDir: join(repoRoot, 'packages', 'desktop', 'out', 'main'),
       }),
-    ).toBe('/repo/packages/app/src/locales');
+    ).toBe(join(repoRoot, 'packages', 'app', 'src', 'locales'));
   });
 
   test('the dev path names a directory that really holds the catalogs', () => {

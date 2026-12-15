@@ -11,6 +11,14 @@ let activeRenameTimer: ReturnType<typeof setTimeout> | null = null;
 const ACTIVE_RENAME_TIMEOUT_MS = 5_000;
 
 export const FILE_TREE_RENAME_INPUT_CSS = `
+  [data-item-section="content"]:has([data-item-rename-input]) {
+    flex: 1 1 auto;
+  }
+  @media (pointer: coarse) {
+    [data-item-rename-input] {
+      font-size: 1rem;
+    }
+  }
   /* Pierre's icon decoration keys off the row's data-item-path. If the user
      deletes the extension before commit, Pierre can temporarily key the row
      by an extensionless path and swap [data-icon-token] from 'markdown' to
@@ -60,6 +68,19 @@ export function applyRenameInputAffordance(root: ParentNode): void {
   if (input.hasAttribute(RENAME_SELECTION_MARKER)) return;
   selectFilenameStem(input);
   input.setAttribute(RENAME_SELECTION_MARKER, '');
+}
+
+export function observeRenameInputAffordance(shadow: ShadowRoot): () => void {
+  const apply = () => applyRenameInputAffordance(shadow);
+  apply();
+  const observer = new MutationObserver(apply);
+  observer.observe(shadow, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['data-item-path'],
+  });
+  return () => observer.disconnect();
 }
 
 function setActiveRenameExt(ext: string): void {

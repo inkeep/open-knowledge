@@ -1,6 +1,7 @@
 import type { Nodes, Paragraph, Parent, Root, Text } from 'mdast';
 import type { MdxJsxFlowElement } from 'mdast-util-mdx';
-import { visit } from 'unist-util-visit';
+import { findHtmlAttribute } from './html-attribute.ts';
+import { visitMdastNodes } from './mdast-visit.ts';
 
 const OPENER_RE = /^<(div|center)(\s[^>]*?)?\s*>$/i;
 
@@ -8,10 +9,8 @@ const ALIGN_VALUES = new Set(['center', 'left', 'right', 'justify']);
 
 function extractAlign(rawAttrs: string | undefined): string | null {
   if (!rawAttrs) return null;
-  const m = rawAttrs.match(/\balign\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/i);
-  if (!m) return null;
-  const align = (m[1] ?? m[2] ?? m[3] ?? '').toLowerCase();
-  return ALIGN_VALUES.has(align) ? align : null;
+  const align = findHtmlAttribute(rawAttrs, 'align')?.value?.toLowerCase();
+  return align !== undefined && ALIGN_VALUES.has(align) ? align : null;
 }
 
 function isTextOnlyParagraph(node: Nodes): node is Paragraph {
@@ -97,7 +96,7 @@ function promoteInParent(parent: Parent): void {
 
 export function divAlignPromoterPlugin() {
   return (tree: Root) => {
-    visit(tree, (node) => {
+    visitMdastNodes(tree, (node) => {
       if ('children' in node && Array.isArray((node as Parent).children)) {
         promoteInParent(node as Parent);
       }

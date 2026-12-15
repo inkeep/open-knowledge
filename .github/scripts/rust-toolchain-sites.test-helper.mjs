@@ -31,7 +31,14 @@ const stepLabel = (step, index) => step.name ?? step.uses ?? `step ${index + 1}`
 
 function* stepPlaces(file, job, steps) {
   for (const [index, step] of (steps ?? []).entries()) {
-    yield { file, job, step: stepLabel(step, index), env: step.env, where: 'the step env', body: step };
+    yield {
+      file,
+      job,
+      step: stepLabel(step, index),
+      env: step.env,
+      where: 'the step env',
+      body: step,
+    };
   }
 }
 
@@ -91,7 +98,10 @@ function withoutComment(line) {
 function shellCommands(run) {
   const expressions = [];
   return run
-    .replace(/\$\{\{[\s\S]*?\}\}/g, (expression) => `\uE000${expressions.push(expression) - 1}\uE000`)
+    .replace(
+      /\$\{\{[\s\S]*?\}\}/g,
+      (expression) => `\uE000${expressions.push(expression) - 1}\uE000`,
+    )
     .split(/\r?\n/)
     .map(withoutComment)
     .join('\n')
@@ -145,7 +155,11 @@ function commandNaming(words) {
     if (!invokesRust(word)) continue;
     const rest = words.slice(index + 1).map(unquoted);
     const named =
-      toolName(word) === 'rustup' ? rustupNaming(rest) : rest[0]?.startsWith('+') ? rest[0] : undefined;
+      toolName(word) === 'rustup'
+        ? rustupNaming(rest)
+        : rest[0]?.startsWith('+')
+          ? rest[0]
+          : undefined;
     if (named !== undefined) return `names ${named}`;
   }
   return assignsVariable(words) ? 'sets RUSTUP_TOOLCHAIN' : undefined;

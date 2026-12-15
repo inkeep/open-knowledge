@@ -14,7 +14,7 @@ async function setupDoc(page: Page, api: ApiHelpers, content: string): Promise<s
   const docName = `a11y-${randomUUID().slice(0, 8)}`;
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, content);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror');
   return docName;

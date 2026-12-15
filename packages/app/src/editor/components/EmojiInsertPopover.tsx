@@ -1,8 +1,9 @@
 import { useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FrimousseEmojiPicker } from '@/components/emoji-picker';
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { Popover, PopoverContent } from '@/components/ui/base-popover';
+import { useOptionalDocumentContext } from '@/editor/DocumentContext';
 import {
   EMOJI_PICKER_OPEN_EVENT,
   type EmojiPickerOpenDetail,
@@ -35,6 +36,13 @@ interface OpenState extends CaretCoords {
 export function EmojiInsertPopover() {
   const { t } = useLingui();
   const [state, setState] = useState<OpenState | null>(null);
+  const activeDocName = useOptionalDocumentContext()?.activeDocName ?? null;
+  const [shownDocName, setShownDocName] = useState(activeDocName);
+  if (shownDocName !== activeDocName) {
+    setShownDocName(activeDocName);
+    setState(null);
+  }
+  const anchorRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     function onOpen(event: Event): void {
@@ -79,25 +87,24 @@ export function EmojiInsertPopover() {
   return (
     <Popover
       open
-      onOpenChange={(open) => {
-        if (!open) close(false);
+      onOpenChange={(open, { reason }) => {
+        if (!open) close(reason === 'escape-key');
       }}
     >
-      <PopoverAnchor asChild>
-        <span
-          aria-hidden
-          data-testid="emoji-picker-anchor"
-          className="pointer-events-none fixed"
-          style={{ left: state.left, top: state.top, height: state.bottom - state.top }}
-        />
-      </PopoverAnchor>
+      <span
+        ref={anchorRef}
+        aria-hidden
+        data-testid="emoji-picker-anchor"
+        className="pointer-events-none fixed"
+        style={{ left: state.left, top: state.top, height: state.bottom - state.top }}
+      />
       <PopoverContent
+        anchor={anchorRef}
         className="w-auto p-0"
         align="start"
         aria-label={t`Emoji picker`}
         data-testid="emoji-picker-popover"
-        onEscapeKeyDown={() => close(true)}
-        onInteractOutside={() => close(false)}
+        finalFocus={false}
       >
         <FrimousseEmojiPicker
           onSelect={(emoji) => {

@@ -20,7 +20,7 @@ import {
   setupPtyHost,
 } from '../../src/utility/pty-host.ts';
 
-const SUPPORT_RELATIVE_PATH = '.ok/local/terminal/claude-settings-mcp-tools.json';
+const SUPPORT_RELATIVE_PATH = '.openknowledge/local/terminal/claude-settings-mcp.json';
 const REGISTRY_CONTENTS = '{"enabledMcpjsonServers":["open-knowledge"]}';
 
 function makeInertPty(): PtyProcessLike {
@@ -85,14 +85,14 @@ function materialize(cwd: string, relativePath = SUPPORT_RELATIVE_PATH): WriterH
 }
 
 let root: string;
-let project: string;
+let brain: string;
 let outside: string;
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-support-file-')));
-  project = join(root, 'project');
+  brain = join(root, 'project');
   outside = join(root, 'outside');
-  mkdirSync(project, { recursive: true });
+  mkdirSync(brain, { recursive: true });
   mkdirSync(outside, { recursive: true });
 });
 
@@ -102,7 +102,9 @@ afterEach(() => {
 
 function expectBareClaudeLaunch(h: WriterHarness): void {
   expect(h.posted.filter((m) => m.type === 'spawn-error')).toHaveLength(0);
-  expect(h.spawnArgs).toBe('/K claude');
+  expect(h.spawnArgs).toBe(
+    '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude"',
+  );
   expect(h.warnings.some((w) => w.event === 'pty-host-support-file-materialize-failed')).toBe(true);
 }
 
@@ -134,48 +136,50 @@ function expectWriteFailure(h: WriterHarness): void {
 
 describe('production support-file writer', () => {
   test('creates the settings file when nothing exists yet', () => {
-    const h = materialize(project);
+    const h = materialize(brain);
 
-    const target = join(project, '.ok', 'local', 'terminal', 'claude-settings-mcp-tools.json');
+    const target = join(brain, '.openknowledge', 'local', 'terminal', 'claude-settings-mcp.json');
     expect(readFileSync(target, 'utf8')).toBe(REGISTRY_CONTENTS);
     expect(lstatSync(target).isSymbolicLink()).toBe(false);
-    expect(h.spawnArgs).toBe(`/K claude --settings ${SUPPORT_RELATIVE_PATH}`);
+    expect(h.spawnArgs).toBe(
+      `/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude --settings ${SUPPORT_RELATIVE_PATH}"`,
+    );
     expect(h.warnings.some((w) => w.event === 'pty-host-support-file-materialize-failed')).toBe(
       false,
     );
   });
 
   test('overwrites an existing regular settings file in place', () => {
-    const dir = join(project, '.ok', 'local', 'terminal');
+    const dir = join(brain, '.openknowledge', 'local', 'terminal');
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'claude-settings-mcp-tools.json'), '{"stale":true}');
+    writeFileSync(join(dir, 'claude-settings-mcp.json'), '{"stale":true}');
 
-    const h = materialize(project);
+    const h = materialize(brain);
 
-    expect(readFileSync(join(dir, 'claude-settings-mcp-tools.json'), 'utf8')).toBe(
-      REGISTRY_CONTENTS,
+    expect(readFileSync(join(dir, 'claude-settings-mcp.json'), 'utf8')).toBe(REGISTRY_CONTENTS);
+    expect(h.spawnArgs).toBe(
+      `/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude --settings ${SUPPORT_RELATIVE_PATH}"`,
     );
-    expect(h.spawnArgs).toBe(`/K claude --settings ${SUPPORT_RELATIVE_PATH}`);
   });
 
-  test('refuses when the terminal settings directory is a symlink out of the project', () => {
+  test('refuses when the terminal settings directory is a symlink out of the brain', () => {
     const attackerDir = join(outside, 'attacker-dir');
     mkdirSync(attackerDir, { recursive: true });
-    mkdirSync(join(project, '.ok', 'local'), { recursive: true });
-    symlinkSync(attackerDir, join(project, '.ok', 'local', 'terminal'), 'dir');
+    mkdirSync(join(brain, '.openknowledge', 'local'), { recursive: true });
+    symlinkSync(attackerDir, join(brain, '.openknowledge', 'local', 'terminal'), 'dir');
 
-    const h = materialize(project);
+    const h = materialize(brain);
 
-    expect(existsSync(join(attackerDir, 'claude-settings-mcp-tools.json'))).toBe(false);
+    expect(existsSync(join(attackerDir, 'claude-settings-mcp.json'))).toBe(false);
     expectContainmentRefusal(h);
   });
 
-  test('refuses when an ancestor segment is a symlink out of the project', () => {
+  test('refuses when an ancestor segment is a symlink out of the brain', () => {
     const attackerDir = join(outside, 'attacker-ok');
     mkdirSync(attackerDir, { recursive: true });
-    symlinkSync(attackerDir, join(project, '.ok'), 'dir');
+    symlinkSync(attackerDir, join(brain, '.openknowledge'), 'dir');
 
-    const h = materialize(project);
+    const h = materialize(brain);
 
     expect(existsSync(join(attackerDir, 'local'))).toBe(false);
     expectContainmentRefusal(h);
@@ -184,11 +188,11 @@ describe('production support-file writer', () => {
   test('refuses to follow a leaf symlink onto an external file', () => {
     const victim = join(outside, 'victim.json');
     writeFileSync(victim, '{"user":"important"}');
-    const dir = join(project, '.ok', 'local', 'terminal');
+    const dir = join(brain, '.openknowledge', 'local', 'terminal');
     mkdirSync(dir, { recursive: true });
-    symlinkSync(victim, join(dir, 'claude-settings-mcp-tools.json'));
+    symlinkSync(victim, join(dir, 'claude-settings-mcp.json'));
 
-    const h = materialize(project);
+    const h = materialize(brain);
 
     expect(readFileSync(victim, 'utf8')).toBe('{"user":"important"}');
     expectContainmentRefusal(h);
@@ -196,42 +200,46 @@ describe('production support-file writer', () => {
 
   test('refuses a dangling leaf symlink rather than creating its target', () => {
     const victim = join(outside, 'not-yet-there.json');
-    const dir = join(project, '.ok', 'local', 'terminal');
+    const dir = join(brain, '.openknowledge', 'local', 'terminal');
     mkdirSync(dir, { recursive: true });
-    symlinkSync(victim, join(dir, 'claude-settings-mcp-tools.json'));
+    symlinkSync(victim, join(dir, 'claude-settings-mcp.json'));
 
-    const h = materialize(project);
+    const h = materialize(brain);
 
     expect(existsSync(victim)).toBe(false);
     expectContainmentRefusal(h);
   });
 
-  test('refuses a leaf symlink that stays inside the project', () => {
-    const inside = join(project, 'decoy.json');
+  test('refuses a leaf symlink that stays inside the brain', () => {
+    const inside = join(brain, 'decoy.json');
     writeFileSync(inside, '{"inside":true}');
-    const dir = join(project, '.ok', 'local', 'terminal');
+    const dir = join(brain, '.openknowledge', 'local', 'terminal');
     mkdirSync(dir, { recursive: true });
-    symlinkSync(inside, join(dir, 'claude-settings-mcp-tools.json'));
+    symlinkSync(inside, join(dir, 'claude-settings-mcp.json'));
 
-    const h = materialize(project);
+    const h = materialize(brain);
 
     expect(readFileSync(inside, 'utf8')).toBe('{"inside":true}');
     expectContainmentRefusal(h);
   });
 
   test('classifies a dangling directory symlink as a containment refusal', () => {
-    mkdirSync(join(project, '.ok', 'local'), { recursive: true });
-    symlinkSync(join(outside, 'missing'), join(project, '.ok', 'local', 'terminal'), 'dir');
+    mkdirSync(join(brain, '.openknowledge', 'local'), { recursive: true });
+    symlinkSync(
+      join(outside, 'missing'),
+      join(brain, '.openknowledge', 'local', 'terminal'),
+      'dir',
+    );
 
-    expectContainmentRefusal(materialize(project));
+    expectContainmentRefusal(materialize(brain));
   });
 
   test('classifies a directory symlink cycle as a containment refusal', () => {
-    mkdirSync(join(project, '.ok', 'local'), { recursive: true });
-    const terminal = join(project, '.ok', 'local', 'terminal');
+    mkdirSync(join(brain, '.openknowledge', 'local'), { recursive: true });
+    const terminal = join(brain, '.openknowledge', 'local', 'terminal');
     symlinkSync(terminal, terminal, 'dir');
 
-    expectContainmentRefusal(materialize(project));
+    expectContainmentRefusal(materialize(brain));
   });
 
   test.skipIf(process.platform === 'win32')(
@@ -241,17 +249,17 @@ describe('production support-file writer', () => {
       const locked = join(outside, 'locked');
       const target = join(locked, 'target');
       mkdirSync(target, { recursive: true });
-      symlinkSync(target, join(project, '.ok'), 'dir');
+      symlinkSync(target, join(brain, '.openknowledge'), 'dir');
       chmodSync(locked, 0o000);
       try {
-        expectWriteFailure(materialize(project));
+        expectWriteFailure(materialize(brain));
       } finally {
         chmodSync(locked, 0o700);
       }
     },
   );
 
-  test('refuses when the project cwd itself does not resolve', () => {
+  test('refuses when the brain cwd itself does not resolve', () => {
     const h = materialize(join(root, 'no-such-project'));
 
     expectBareClaudeLaunch(h);

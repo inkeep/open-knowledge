@@ -5,10 +5,13 @@
     "core-concepts",
     "agentic-search",
     "cli",
+    "cloud-cli",
     "configuration",
     "mcp",
     "components",
-    "what-open-knowledge-writes",
+    "what-openknowledge-writes",
+    "local-host-upgrade",
+    "settings-folder-rename",
     "[LuHistory][Changelog](/docs/changelog)"
   ]
 }

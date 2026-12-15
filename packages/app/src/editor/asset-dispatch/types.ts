@@ -1,9 +1,10 @@
 export interface AssetClickContext {
   readonly url: string;
-  readonly projectRelPath: string;
+  readonly brainRelPath: string;
   readonly ext: string;
   readonly title: string;
   readonly forceOsDelegation: boolean;
+  readonly keepInApp?: boolean;
 }
 
 export interface AssetViewer {

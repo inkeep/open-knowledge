@@ -7,7 +7,7 @@ import {
   type UninstallFeedbackReason,
   type UninstallFeedbackResult,
   type UninstallFeedbackSubmission,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import select from '@inquirer/select';
 import { accent, dim } from '../ui/colors.ts';
 

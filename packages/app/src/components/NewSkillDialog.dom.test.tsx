@@ -1,7 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { DEFAULT_NEW_SKILL_DESCRIPTION } from '@/hooks/use-create-blank-skill';
 import { NewSkillDialog } from './NewSkillDialog';
 
 type WindowGlobals = { NodeFilter?: typeof NodeFilter };
@@ -41,22 +40,6 @@ function renderDialog(existingNames: Set<string> = new Set()) {
 describe('NewSkillDialog (PRD-7602)', () => {
   beforeEach(() => cleanup());
   afterEach(() => cleanup());
-
-  test('pre-fills first-free name + default description; one click creates a valid skill', async () => {
-    const user = userEvent.setup();
-    const { onCreate } = renderDialog(new Set(['new-skill']));
-
-    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('new-skill-2');
-    expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe(
-      DEFAULT_NEW_SKILL_DESCRIPTION,
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(onCreate).toHaveBeenCalledWith({
-      name: 'new-skill-2',
-      description: DEFAULT_NEW_SKILL_DESCRIPTION,
-    });
-  });
 
   test('a typed name and description flow through', async () => {
     const user = userEvent.setup();

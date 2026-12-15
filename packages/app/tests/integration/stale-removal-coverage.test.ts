@@ -1,9 +1,8 @@
-import { unlinkSync, writeFileSync } from 'node:fs';
 import type { Extension } from '@hocuspocus/server';
 import { afterEach, expect, test } from 'vitest';
 import { runTeardownPhases } from '../stress/_helpers/teardown-fs.ts';
 import { startDeletionScenario } from './stale-delete-recreation.test-helper.ts';
-import { startAssetAdmissionScenario } from './stale-removal-coverage.test-helper.ts';
+import { createPageRequest } from './test-harness.ts';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 const registerCleanup = (cleanup: () => Promise<void> | void) => {
@@ -14,54 +13,10 @@ afterEach(async () => {
   await runTeardownPhases(...cleanups.splice(0).reverse());
 });
 
-test('a stale native deletion preserves sibling asset admission after external recreation', async () => {
-  const scenario = await startAssetAdmissionScenario(registerCleanup);
-  expect((await scenario.snapshot()).assetAdmitted).toBe(true);
-  unlinkSync(scenario.filePath);
-  const deletion = await scenario.nextBatch('delete');
-  writeFileSync(scenario.filePath, '# Recreated Markdown\n');
-  deletion.release();
-  await deletion.completed;
-  const after = await scenario.snapshot();
-  expect(after.assetAdmitted).toBe(true);
-  expect(after).toMatchObject({ disk: '# Recreated Markdown\n', indexed: true });
-});
-
-test('deleting the last Markdown removes sibling asset admission', async () => {
-  const scenario = await startAssetAdmissionScenario(registerCleanup);
-  expect((await scenario.snapshot()).assetAdmitted).toBe(true);
-  unlinkSync(scenario.filePath);
-  const deletion = await scenario.nextBatch('delete');
-  deletion.release();
-  await deletion.completed;
-  expect(await scenario.snapshot()).toEqual({ disk: null, indexed: false, assetAdmitted: false });
-});
-
-test('an API recreation and final deletion leave sibling asset counts balanced', async () => {
-  const scenario = await startAssetAdmissionScenario(registerCleanup);
-  expect((await scenario.snapshot()).assetAdmitted).toBe(true);
-  await scenario.deleteThroughApi();
-  const oldDeletion = await scenario.nextBatch('delete');
-  await scenario.createThroughApi();
-  const recreation = await scenario.nextBatch('write');
-  oldDeletion.release();
-  await oldDeletion.completed;
-  expect((await scenario.snapshot()).assetAdmitted).toBe(true);
-  recreation.release();
-  await recreation.completed;
-  expect(await scenario.snapshot()).toEqual({ disk: '', indexed: true, assetAdmitted: true });
-
-  await scenario.deleteThroughApi();
-  const finalDeletion = await scenario.nextBatch('delete');
-  expect(finalDeletion).not.toBe(oldDeletion);
-  finalDeletion.release();
-  await finalDeletion.completed;
-  expect(await scenario.snapshot()).toEqual({ disk: null, indexed: false, assetAdmitted: false });
-});
-
 test('a recreation admitted during the final unload hook survives the older removal', async () => {
-  const scenario = await startDeletionScenario('none', registerCleanup);
-  await scenario.open();
+  const scenario = await startDeletionScenario(registerCleanup);
+  const original = await scenario.open();
+  const originalLineage = scenario.lineage();
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
   let held = false;
@@ -73,7 +28,7 @@ test('a recreation admitted during the final unload hook survives the older remo
       await release.promise;
     },
   };
-  const extensions = scenario.server.instance.hocuspocus.configuration.extensions;
+  const extensions = scenario.server.hocuspocus.configuration.extensions;
   extensions.push(extension);
   registerCleanup(() => {
     const index = extensions.indexOf(extension);
@@ -82,33 +37,69 @@ test('a recreation admitted during the final unload hook survives the older remo
   registerCleanup(() => release.resolve());
   scenario.deleteExternally();
   await reached.promise;
-  const response = await fetch(`${scenario.server.baseUrl}/api/create-page`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: `${scenario.docName}.md` }),
+
+  const committed = scenario.lineageCommitted(originalLineage);
+  const creating = createPageRequest(scenario.server.baseUrl, {
+    path: `${scenario.docName}.md`,
   });
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ docName: scenario.docName });
-  const fresh = await scenario.open();
-  expect(await scenario.snapshot(fresh)).toMatchObject({
-    disk: '',
-    residentPresent: true,
-    lifecycleStatus: null,
-    clientLifecycleStatus: null,
-    clientClosed: false,
-    removedCount: 0,
-    listed: true,
+  const replacement = await Promise.race([
+    committed,
+    creating.then((answered) => {
+      throw new Error(`create-page answered ${answered.status} before the replacement committed`);
+    }),
+  ]);
+  expect(replacement).toEqual({ docId: expect.any(String), epoch: expect.any(String) });
+  expect(replacement?.docId).not.toBe(originalLineage?.docId);
+  expect(replacement?.epoch).not.toBe(originalLineage?.epoch);
+  expect(await scenario.server.readStoredHead(scenario.docName)).toBe('');
+  expect(await scenario.readDocument()).toMatchObject({
+    content: '',
+    document: { id: replacement?.docId },
   });
 
+  const attempted = scenario.nextConnectAttempt();
+  const opening = scenario.open({ createOnStoreBacked: false });
+  await attempted;
   release.resolve();
+  const response = await creating;
+  expect(response.status).toBe(201);
+  expect(await response.json()).toMatchObject({
+    document: { id: replacement?.docId, path: `${scenario.docName}.md` },
+  });
+  const fresh = await opening;
   await scenario.finishDeletion();
+
+  expect(scenario.lineage()).toEqual(replacement);
+  expect(scenario.loadedLineages(fresh)).toEqual({ resident: replacement, client: replacement });
   expect(await scenario.snapshot(fresh)).toMatchObject({
     disk: '',
     residentPresent: true,
+    residentContent: '',
     lifecycleStatus: null,
+    clientContent: '',
     clientLifecycleStatus: null,
     clientClosed: false,
-    removedCount: 0,
     listed: true,
+    forwardLinks: [],
+  });
+  expect(await scenario.readDocument()).toMatchObject({
+    content: '',
+    document: { id: replacement?.docId },
+  });
+  expect(original.doc.getMap('lifecycle').get('status')).toBe('deleted-upstream');
+  expect(scenario.clientClosed(original)).toBe(true);
+
+  await scenario.close(fresh);
+  const reopened = await scenario.open({ createOnStoreBacked: false });
+  expect(scenario.loadedLineages(reopened).client).toEqual(
+    scenario.loadedLineages(reopened).resident,
+  );
+  expect(scenario.lineage()).toEqual(replacement);
+  expect(await scenario.snapshot(reopened)).toMatchObject({
+    disk: '',
+    residentPresent: true,
+    clientContent: '',
+    clientLifecycleStatus: null,
+    clientClosed: false,
   });
 });

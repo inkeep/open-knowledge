@@ -1,5 +1,5 @@
 /**
- * useBlockSelection — React hook that exposes `SelectionStatePlugin` state (Precedent #31) to the
+ * useBlockSelection — React hook that exposes `SelectionStatePlugin` state (Precedent #selection-as-plugin-state) to the
  * React tree.
  */
 

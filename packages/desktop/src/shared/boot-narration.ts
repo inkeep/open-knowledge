@@ -1,12 +1,14 @@
+import {
+  SPAWN_STARTUP_DEADLINE_MS,
+  SPAWN_WAIT_EXTENSION_FACTOR,
+} from '@inkeep/openknowledge-core/server';
 import type { WaterfallPhase } from '../main/startup-waterfall.ts';
+
+export { SPAWN_STARTUP_DEADLINE_MS, SPAWN_WAIT_EXTENSION_FACTOR };
 
 export const SPAWN_WAIT_HEARTBEAT_MS = 5_000;
 
-export const SPAWN_STARTUP_DEADLINE_MS = 15_000;
-
 export const UTILITY_INIT_TIMEOUT_MS = 20_000;
-
-export const SPAWN_WAIT_EXTENSION_FACTOR = 8;
 
 export function startupWaitHardCapMs(
   startupDeadlineMs: number,
@@ -29,19 +31,10 @@ export const UTILITY_WAIT_LATE_KILL_EVENT = 'desktop-utility-wait-late-kill';
 export const UTILITY_INIT_PHASES = [
   'init-received',
   'imports-resolved',
-  'project-git-ensured',
   'boot-server-started',
 ] as const;
 
 export type UtilityInitPhase = (typeof UTILITY_INIT_PHASES)[number];
-
-export const UTILITY_INIT_COUNTERS = ['uptimeMs', 'cpuUserMs', 'cpuSystemMs'] as const;
-
-export type UtilityInitCounters = Record<(typeof UTILITY_INIT_COUNTERS)[number], number>;
-
-export function isUtilityInitPhase(value: unknown): value is UtilityInitPhase {
-  return (UTILITY_INIT_PHASES as readonly unknown[]).includes(value);
-}
 
 export function utilityInitPhaseEvent(
   phase: UtilityInitPhase,
@@ -53,14 +46,13 @@ export const BOOT_HEARTBEAT_MAX_BEATS = 24;
 
 export const DESKTOP_BOOT_EVENT = 'desktop.boot';
 
-export const DESKTOP_OPEN_PROJECT_FAILED_EVENT = 'desktop-open-project-failed';
+export const DESKTOP_OPEN_BRAIN_FAILED_EVENT = 'desktop-open-project-failed';
 
 export const BOOT_HEARTBEAT_EVENTS = {
   boot: 'desktop-boot-progress',
   utilityWait: 'desktop-utility-wait-progress',
   spawnWait: 'desktop-spawn-wait-progress',
   rendererLoad: 'desktop-renderer-load-progress',
-  navigatorLoad: 'desktop-navigator-load-progress',
 } as const;
 
 export const BOOT_HEARTBEAT_ABANDONED_SUFFIX = '-abandoned';

@@ -1,23 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OK_DIR } from '@inkeep/open-knowledge-core';
+import { OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 
 describe('desktop scaffold', () => {
-  test('OK_DIR from core resolves to .ok', () => {
-    expect(OK_DIR).toBe('.ok');
+  test('OPENKNOWLEDGE_DIR from core resolves to .openknowledge', () => {
+    expect(OPENKNOWLEDGE_DIR).toBe('.openknowledge');
   });
 
-  test('server package is importable', async () => {
-    const server = await import('@inkeep/open-knowledge-server');
-    expect(typeof server.bootServer).toBe('function');
-    expect(typeof server.createServer).toBe('function');
+  test('server package and the folder host the utility boots are importable', async () => {
+    const server = await import('@inkeep/openknowledge-server');
+    const folderHost = await import('@inkeep/openknowledge-node-sqlite-host/local-folder');
+    expect(typeof server.initContent).toBe('function');
+    expect(typeof folderHost.startLocalFolderHost).toBe('function');
   });
 
   test('workspace deps resolve to the development src barrel', () => {
-    expect(import.meta.resolve('@inkeep/open-knowledge-server')).toMatch(/\/src\/index\.ts$/);
-    expect(import.meta.resolve('@inkeep/open-knowledge-core')).toMatch(/\/src\/index\.ts$/);
+    expect(import.meta.resolve('@inkeep/openknowledge-server')).toMatch(/\/src\/index\.ts$/);
+    expect(import.meta.resolve('@inkeep/openknowledge-core')).toMatch(/\/src\/index\.ts$/);
   });
 });
 

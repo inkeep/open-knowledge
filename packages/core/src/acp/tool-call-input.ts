@@ -1,8 +1,9 @@
-import { piToolNamespace } from '../constants/editors.ts';
 import {
-  MCP_SERVER_NAME,
+  HOSTED_CLOUD_MCP_SERVER_NAME,
+  LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
   OPEN_KNOWLEDGE_MCP_TOOLS,
   type OpenKnowledgeMcpTool,
+  RETIRED_IN_APP_MCP_SERVER_NAMES,
 } from '../constants/mcp.ts';
 import { DESKTOP_PRODUCTS } from '../constants/product.ts';
 
@@ -18,31 +19,30 @@ export function stringField(obj: Record<string, unknown>, key: string): string |
 }
 
 export interface UnwrappedMcpInput {
-  tool: string | null;
   args: Record<string, unknown>;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function inputArguments(input: Record<string, unknown>): Record<string, unknown> | null {
+  if (input.arguments === undefined) return input;
+  if (typeof input.arguments !== 'string') {
+    return isPlainObject(input.arguments) ? input.arguments : null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(input.arguments);
+    return isPlainObject(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 export function unwrapMcpInput(rawInput: unknown): UnwrappedMcpInput | null {
   if (typeof rawInput !== 'object' || rawInput === null) return null;
   const input = rawInput as Record<string, unknown>;
-  const tool = stringField(input, 'tool') ?? stringField(input, 'name');
-  let args: Record<string, unknown> = input;
-  if (typeof input.arguments === 'object' && input.arguments !== null) {
-    args = input.arguments as Record<string, unknown>;
-  } else if (typeof input.arguments === 'string') {
-    try {
-      const parsed: unknown = JSON.parse(input.arguments);
-      if (typeof parsed === 'object' && parsed !== null) {
-        args = parsed as Record<string, unknown>;
-      }
-    } catch {}
-  }
-  return { tool, args };
-}
-
-export interface ToolCallInput {
-  readonly title?: string | null;
-  readonly rawInput?: unknown;
+  return { args: inputArguments(input) ?? input };
 }
 
 export interface OpenKnowledgeToolCall {
@@ -50,64 +50,119 @@ export interface OpenKnowledgeToolCall {
   args: Record<string, unknown>;
 }
 
-export type OpenKnowledgeServerMatch = 'any' | 'known';
+export interface AcpToolIdentity {
+  readonly name: string;
+  readonly server: string | null;
+  readonly tool: string;
+}
+
+export interface AcpToolCallEvidence {
+  readonly _meta?: unknown;
+  readonly rawInput?: unknown;
+}
+
+export const CODEX_AGENT_ID = 'codex-acp';
+
+const MCP_TOOL_NAME_PREFIX = 'mcp__';
+
+const MCP_TOOL_NAME_SEPARATOR = '__';
 
 const OPEN_KNOWLEDGE_TOOLS: ReadonlySet<string> = new Set(OPEN_KNOWLEDGE_MCP_TOOLS);
 
-const ANY_OPEN_KNOWLEDGE_SERVER = /^(?:open[-_ ]?knowledge|ok)(?:[-_][a-z]+)*$/;
+const OPEN_KNOWLEDGE_SERVERS: ReadonlySet<string> = new Set([
+  ...Object.values(DESKTOP_PRODUCTS).flatMap((product) => [
+    product.mcpServerName,
+    ...product.retiredMcpServerNames,
+  ]),
+  LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS,
+  HOSTED_CLOUD_MCP_SERVER_NAME,
+  ...RETIRED_IN_APP_MCP_SERVER_NAMES,
+]);
 
-const KNOWN_SERVER_SUFFIXES = Object.values(DESKTOP_PRODUCTS)
-  .map((product) => product.mcpServerName.slice(MCP_SERVER_NAME.length))
-  .filter((suffix) => suffix !== '');
+function splitsBackFromName(server: string): boolean {
+  return !server.includes(MCP_TOOL_NAME_SEPARATOR) && !server.endsWith('_');
+}
 
-const KNOWN_OPEN_KNOWLEDGE_SERVER = new RegExp(
-  `^open[-_ ]?knowledge(?:${KNOWN_SERVER_SUFFIXES.join('|')})?$`,
-);
+function claudeCodeToolName(call: AcpToolCallEvidence): string | null {
+  return stringField(asRecord(asRecord(call._meta).claudeCode), 'toolName');
+}
 
-const PI_BRIDGE_NAMESPACES: ReadonlySet<string> = new Set(
-  Object.values(DESKTOP_PRODUCTS).map(piToolNamespace),
-);
+function claudeToolIdentity(toolName: string, server: string | null): AcpToolIdentity | null {
+  if (server !== null && !splitsBackFromName(server)) return null;
+  if (server === null) {
+    return toolName.startsWith(MCP_TOOL_NAME_PREFIX)
+      ? null
+      : { name: toolName, server: null, tool: toolName };
+  }
+  const prefix = `${MCP_TOOL_NAME_PREFIX}${server}${MCP_TOOL_NAME_SEPARATOR}`;
+  if (!toolName.startsWith(prefix) || toolName.length === prefix.length) return null;
+  return { name: toolName, server, tool: toolName.slice(prefix.length) };
+}
 
-const OPEN_KNOWLEDGE_TITLE =
-  /^(mcp[^a-z0-9]+)?((?:open[-_ ]?knowledge|ok)(?:-[a-z]+)*)[^a-z0-9]+([a-z_]+)$/;
+export function acpToolIdentity(
+  agentId: string | null,
+  call: AcpToolCallEvidence,
+): AcpToolIdentity | null {
+  const claudeTool = claudeCodeToolName(call);
+  if (claudeTool !== null) {
+    const mcpServer = asRecord(asRecord(asRecord(call._meta).claudeCode).mcpServer);
+    return claudeToolIdentity(claudeTool, stringField(mcpServer, 'name'));
+  }
+  if (agentId !== CODEX_AGENT_ID || shellCommandFromRawInput(call.rawInput) !== null) return null;
+  const input = asRecord(call.rawInput);
+  const server = stringField(input, 'server');
+  const tool = stringField(input, 'tool');
+  if (server === null || tool === null || !splitsBackFromName(server)) return null;
+  return {
+    name: `${MCP_TOOL_NAME_PREFIX}${server}${MCP_TOOL_NAME_SEPARATOR}${tool}`,
+    server,
+    tool,
+  };
+}
+
+const CLAUDE_MCP_TOOL_NAME = /^mcp__(.+?)__(.+)$/;
+
+export function claudeMcpToolParts(toolName: string): { server: string; tool: string } | null {
+  const [, server, tool] = CLAUDE_MCP_TOOL_NAME.exec(toolName) ?? [];
+  return server === undefined || tool === undefined ? null : { server, tool };
+}
+
+export function acpReportedToolIdentity(
+  agentId: string | null,
+  call: AcpToolCallEvidence,
+): AcpToolIdentity | null {
+  const identity = acpToolIdentity(agentId, call);
+  if (identity !== null) return identity;
+  const claudeTool = claudeCodeToolName(call);
+  if (claudeTool === null) return null;
+  const mcp = claudeMcpToolParts(claudeTool);
+  return mcp === null ? null : { name: claudeTool, ...mcp };
+}
+
+export function openKnowledgeServerTool(identity: AcpToolIdentity | null): string | null {
+  return identity?.server != null && OPEN_KNOWLEDGE_SERVERS.has(identity.server)
+    ? identity.tool
+    : null;
+}
 
 function isOpenKnowledgeTool(candidate: string | null): candidate is OpenKnowledgeMcpTool {
   return candidate !== null && OPEN_KNOWLEDGE_TOOLS.has(candidate);
 }
 
-export function identifyOpenKnowledgeToolCall(
-  call: ToolCallInput,
-  servers: OpenKnowledgeServerMatch = 'any',
-): OpenKnowledgeToolCall | null {
-  const serverPattern =
-    servers === 'known' ? KNOWN_OPEN_KNOWLEDGE_SERVER : ANY_OPEN_KNOWLEDGE_SERVER;
-  const inputServer = stringField(asRecord(call.rawInput), 'server')?.toLowerCase() ?? null;
-  if (inputServer !== null && !serverPattern.test(inputServer)) return null;
-
-  const titleMatch = OPEN_KNOWLEDGE_TITLE.exec((call.title ?? '').trim().toLowerCase());
-  const titleViaMcp = titleMatch?.[1] !== undefined;
-  const titleServer = titleMatch?.[2] ?? null;
-  const titleTool = titleMatch?.[3] ?? null;
-  const unwrapped = unwrapMcpInput(call.rawInput);
-  if (servers === 'known') {
-    if (titleServer === null) return null;
-    const knownServer = titleViaMcp
-      ? serverPattern.test(titleServer)
-      : PI_BRIDGE_NAMESPACES.has(titleServer) && inputServer === null;
-    if (!knownServer) return null;
-    if (!isOpenKnowledgeTool(titleTool)) return null;
-    const inputTool = unwrapped?.tool ?? null;
-    if (inputTool !== null && inputTool !== titleTool) return null;
-    return { tool: titleTool, args: unwrapped?.args ?? {} };
-  }
-
-  const tool = [titleTool, unwrapped?.tool ?? null].find(isOpenKnowledgeTool);
-  if (tool === undefined) return null;
-  return { tool, args: unwrapped?.args ?? {} };
+export function openKnowledgeToolName(
+  identity: AcpToolIdentity | null,
+): OpenKnowledgeMcpTool | null {
+  const tool = openKnowledgeServerTool(identity);
+  return isOpenKnowledgeTool(tool) ? tool : null;
 }
 
-export function openKnowledgeToolName(call: ToolCallInput): OpenKnowledgeMcpTool | null {
-  return identifyOpenKnowledgeToolCall(call)?.tool ?? null;
+export function identifyOpenKnowledgeToolCall(
+  identity: AcpToolIdentity | null,
+  rawInput: unknown,
+): OpenKnowledgeToolCall | null {
+  const tool = openKnowledgeToolName(identity);
+  if (tool === null) return null;
+  return { tool, args: unwrapMcpInput(rawInput)?.args ?? {} };
 }
 
 const POSIX_SHELL = /^(?:\/bin\/|\/usr\/bin\/|\/usr\/local\/bin\/)?(?:ba|da|z)?sh$/;

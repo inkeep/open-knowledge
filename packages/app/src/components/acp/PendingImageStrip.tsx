@@ -1,9 +1,13 @@
-import type { AttachmentPart } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
 import { createContext, type ReactNode, use } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import { Spinner } from '@/components/ui/spinner';
+import type { RefusedComposerAttachment } from '@/editor/use-composer-attachments';
+import { isPassageAttachment } from '@/lib/acp/passage-attachment';
+import { cn } from '@/lib/utils';
+import { PassageCard } from './PassageCard';
 
 export type ImagePreview = { readonly src: string; readonly name: string };
 
@@ -22,11 +26,17 @@ export function PendingImageStrip({
   images,
   uploads,
   onRemove,
+  refused = [],
+  onRemoveRefused,
+  imagesAccepted,
 }: {
   testIdPrefix: string;
   images: readonly AttachmentPart[];
   uploads: readonly { readonly id: string; readonly name: string; readonly mimeType: string }[];
   onRemove: (index: number) => void;
+  refused?: readonly RefusedComposerAttachment[];
+  onRemoveRefused?: (id: string) => void;
+  imagesAccepted?: boolean;
 }): ReactNode {
   const { t } = useLingui();
   const openPreview = use(ImagePreviewContext);
@@ -41,13 +51,35 @@ export function PendingImageStrip({
           image.kind === 'image' || image.kind === 'blob'
             ? `${index}:${image.name}:${image.data.slice(0, 24)}`
             : `${index}:${image.name}:${image.path}`;
+        if (isPassageAttachment(image)) {
+          return (
+            <PassageCard
+              key={key}
+              passage={image}
+              placement="composer"
+              testId={`${testIdPrefix}-pending-passage`}
+              onRemove={() => onRemove(index)}
+            />
+          );
+        }
         const src = image.kind === 'image' ? `data:${image.mimeType};base64,${image.data}` : null;
+        const showName = window.okDesktop !== undefined && src === null;
         const label =
-          image.kind === 'file' || image.kind === 'folder'
+          image.kind === 'file' ||
+          image.kind === 'folder' ||
+          image.kind === 'path' ||
+          image.kind === 'project-file'
             ? extensionLabel(image.name, '')
             : extensionLabel(image.name, image.mimeType);
         return (
-          <div key={key} className="group relative inline-flex size-14" title={image.name}>
+          <div
+            key={key}
+            className={cn(
+              'group relative inline-flex',
+              showName ? 'h-14 w-56 max-w-full min-w-0' : 'size-14',
+            )}
+            title={image.name}
+          >
             {src !== null && openPreview !== null ? (
               <Button
                 type="button"
@@ -65,7 +97,12 @@ export function PendingImageStrip({
                 />
               </Button>
             ) : (
-              <div className="inline-flex size-full items-center justify-center overflow-hidden rounded-md border border-input bg-muted">
+              <div
+                className={cn(
+                  'inline-flex size-full items-center overflow-hidden rounded-md border border-input bg-muted',
+                  showName ? 'justify-start ps-2 pe-7' : 'justify-center',
+                )}
+              >
                 {src !== null ? (
                   <img
                     src={src}
@@ -73,6 +110,10 @@ export function PendingImageStrip({
                     className="h-full w-full object-cover"
                     draggable={false}
                   />
+                ) : showName ? (
+                  <span className="min-w-0 truncate text-muted-foreground text-xs">
+                    {image.name}
+                  </span>
                 ) : (
                   <span className="text-muted-foreground text-xs uppercase">{label}</span>
                 )}
@@ -95,6 +136,39 @@ export function PendingImageStrip({
           </div>
         );
       })}
+      {imagesAccepted === false &&
+      images.some(
+        (part) =>
+          part.kind === 'image' || (part.kind === 'path' && part.attachmentKind === 'image'),
+      ) ? (
+        <p
+          role="status"
+          className="w-full text-muted-foreground text-xs"
+        >{t`This agent can't view images inline. The file path will be sent.`}</p>
+      ) : null}
+      {refused.map((part) => (
+        <div
+          key={part.id}
+          role="alert"
+          className="flex max-w-full items-center gap-2 rounded-md border border-destructive px-2 py-1"
+          data-testid={`${testIdPrefix}-refused-attachment`}
+        >
+          <span className="min-w-0 break-words text-xs">
+            <strong>{part.name}</strong>
+            <br />
+            {part.reason}
+          </span>
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            onClick={() => onRemoveRefused?.(part.id)}
+            aria-label={t`Remove ${part.name}`}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      ))}
       {uploads.map((upload) => {
         const fileName = upload.name;
         return (

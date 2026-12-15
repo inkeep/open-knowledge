@@ -8,11 +8,12 @@ import { buildSpellcheckMenuTemplate } from '../../src/main/spellcheck-menu.ts';
 function makeDeps(overrides: Partial<MenuDeps> = {}): MenuDeps {
   return {
     appName: 'OpenKnowledge',
+    spellCheckEnabled: true,
     showDevToolsMenu: true,
     terminalCapable: true,
     dialog: {} as Dialog,
     errorDialogParent: () => null,
-    openNavigator: vi.fn(),
+
     openProject: vi.fn(async () => {}),
     getRecentProjects: () => [],
     clearRecentProjects: vi.fn(),
@@ -52,7 +53,7 @@ describe('every role item carries an explicit label', () => {
     const roles = walk(buildMenuTemplate(makeDeps()))
       .map((item) => item.role)
       .filter(Boolean);
-    expect(roles.length).toBeGreaterThan(15);
+    expect(roles.length).toBeGreaterThan(13);
   });
 
   test('no item in the editable-content context menu has a role without a label', () => {
@@ -63,6 +64,7 @@ describe('every role item carries an explicit label', () => {
         selectionText: '',
         editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true },
       },
+      canChangeSpellCheck: true,
       spellCheckEnabled: true,
       canViewInSource: true,
       actions: {
@@ -92,9 +94,9 @@ describe('builders render English when no translator is injected', () => {
       'Terminal',
       'Window',
       'Help',
-      'Recent project',
+      'Recent brain',
       'Recent files',
-      'No recent projects',
+      'No recent brains',
       'No recent files',
       'Select All',
       'Actual Size',
@@ -115,6 +117,7 @@ describe('builders render English when no translator is injected', () => {
         selectionText: 'a phrase',
         editFlags: { canCut: false, canCopy: false, canPaste: false, canSelectAll: false },
       },
+      canChangeSpellCheck: true,
       spellCheckEnabled: true,
       canViewInSource: true,
       actions: {
@@ -189,6 +192,7 @@ describe('an injected translator reaches every label', () => {
         selectionText: '',
         editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true },
       },
+      canChangeSpellCheck: true,
       spellCheckEnabled: true,
       canViewInSource: true,
       translate: MARKING_TRANSLATOR,

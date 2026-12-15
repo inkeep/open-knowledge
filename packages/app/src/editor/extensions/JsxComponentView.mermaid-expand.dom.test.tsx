@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 vi.doMock('../components/live-doc-pool.ts', () => ({
   useLiveDocText: () => ({ kind: 'ready', text: '{"elements":[]}' }),
+  useLiveDoc: () => ({ status: { kind: 'ready', text: '{"elements":[]}' }, awareness: null }),
   LIVE_DOC_POOL_MAX: 30,
 }));
 vi.doMock('@excalidraw/excalidraw', () => ({

@@ -1,0 +1,925 @@
+import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
+import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+  CursorMismatchError,
+  createFileListing,
+  createListingRevisionReader,
+  type DownloadLink,
+  type FileItemOptions,
+  type FileListing,
+  type FileListingAnswer,
+  type FileListingOptions,
+  type FileListingQuery,
+  fileItemsOf,
+  InvalidListingCursorError,
+  ListingChangedError,
+} from './file-listing.ts';
+import type {
+  StoredAssetRow,
+  StoredDocumentRow,
+  StoredFileListing,
+  StoredFileRow,
+  StoredFolderRow,
+  StoredHeadStat,
+  StoredSymlinkRow,
+  StoredUploadRow,
+} from './storage/providers.ts';
+
+const CREATED = Date.UTC(2026, 0, 1);
+const EDITED = Date.UTC(2026, 5, 1);
+
+function parentOf(path: string): string | null {
+  const cut = path.lastIndexOf('/');
+  return cut < 0 ? null : `folder:${path.slice(0, cut)}`;
+}
+
+function folder(path: string, hasChildren = false): StoredFolderRow {
+  return {
+    kind: 'folder',
+    id: `folder:${path}`,
+    parentFolderId: parentOf(path),
+    path,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    hasChildren,
+  };
+}
+
+function page(path: string, executable = false): StoredDocumentRow {
+  const suffix = path.endsWith('.mdx') ? '.mdx' : path.endsWith('.md') ? '.md' : '';
+  return {
+    kind: 'document',
+    id: `doc:${path}`,
+    parentFolderId: parentOf(path),
+    path,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    docName: suffix === '' ? path : path.slice(0, -suffix.length),
+    suffix,
+    executable,
+  };
+}
+
+function asset(
+  path: string,
+  fields: Partial<Pick<StoredAssetRow, 'id' | 'size' | 'assetClass' | 'updatedAt'>> = {},
+): StoredAssetRow {
+  return {
+    kind: 'asset',
+    id: fields.id ?? `asset:${path}`,
+    parentFolderId: parentOf(path),
+    path,
+    createdAt: CREATED,
+    updatedAt: fields.updatedAt ?? CREATED,
+    state: 'complete',
+    size: fields.size ?? 10,
+    assetClass: fields.assetClass ?? 'png',
+    contentType: 'application/octet-stream',
+    sha256: `sha:${path}`,
+    etag: `etag:${path}`,
+    executable: false,
+  };
+}
+
+function upload(
+  path: string,
+  state: StoredUploadRow['state'],
+  fields: Partial<Pick<StoredUploadRow, 'id' | 'size'>> = {},
+): StoredUploadRow {
+  return {
+    kind: 'asset',
+    id: fields.id ?? `upload:${path}`,
+    parentFolderId: parentOf(path),
+    path,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    state,
+    size: fields.size ?? 4,
+    assetClass: 'png',
+  };
+}
+
+function link(path: string, linkTarget: string, resolved: StoredSymlinkRow['resolved']) {
+  return {
+    kind: 'symlink',
+    id: `link:${path}`,
+    parentFolderId: parentOf(path),
+    path,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+    linkTarget,
+    resolved,
+  } satisfies StoredSymlinkRow;
+}
+
+const QUERY: FileListingQuery = {
+  kinds: undefined,
+  folder: null,
+  recursive: false,
+  sortBy: 'name',
+  sortOrder: 'asc',
+  group: 'none',
+  nameOrder: 'natural',
+  cursor: undefined,
+  limit: 50,
+  includeTotalCount: false,
+  includeDownloadLink: false,
+  ifNoneMatch: undefined,
+};
+
+interface Store {
+  rows: readonly StoredFileRow[];
+  folderId: string | null;
+  folderRevision: number;
+  reads: number;
+  failingReads: number;
+}
+
+function storeOf(rows: readonly StoredFileRow[]): {
+  readonly store: Store;
+  readonly namespace: FileListingOptions['namespace'];
+} {
+  const store: Store = { rows, folderId: null, folderRevision: 1, reads: 0, failingReads: 0 };
+  return {
+    store,
+    namespace: {
+      listFiles: async (): Promise<StoredFileListing> => {
+        store.reads += 1;
+        if (store.failingReads > 0) {
+          store.failingReads -= 1;
+          throw new Error('the namespace read failed');
+        }
+        return {
+          rows: store.rows,
+          folderId: store.folderId,
+          folderPath: '',
+          folderRevision: store.folderRevision,
+        };
+      },
+    },
+  };
+}
+
+function listingOf(
+  rows: readonly StoredFileRow[],
+  options: Partial<Omit<FileListingOptions, 'namespace'>> = {},
+): { readonly store: Store; readonly listing: FileListing } {
+  const { store, namespace } = storeOf(rows);
+  return {
+    store,
+    listing: createFileListing({ pageExists: () => false, ...options, namespace }),
+  };
+}
+
+function pageOf(answer: FileListingAnswer) {
+  if (answer.kind !== 'page') throw new Error('expected a page, the listing answered unchanged');
+  return answer.page;
+}
+
+async function listPage(listing: FileListing, query: Partial<FileListingQuery> = {}) {
+  return pageOf(await listing.list({ ...QUERY, ...query }));
+}
+
+async function listAll(listing: FileListing, query: Partial<FileListingQuery> = {}) {
+  const items: FileEntry[] = [];
+  let cursor: string | undefined;
+  do {
+    const answered = await listPage(listing, { ...query, cursor });
+    items.push(...answered.items);
+    cursor = answered.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  return items;
+}
+
+const pathsOf = (items: readonly FileEntry[]) => items.map((item) => item.path);
+
+function itemAt(items: readonly FileEntry[], path: string): FileEntry {
+  const found = items.find((item) => item.path === path);
+  if (found === undefined) throw new Error(`nothing listed at ${path}`);
+  return found;
+}
+
+function mintingLinks() {
+  let minted = 0;
+  const downloadLinks = async (
+    assetIds: readonly string[],
+  ): Promise<ReadonlyMap<string, DownloadLink | null>> => {
+    minted += 1;
+    return new Map(
+      assetIds.map((id) => [
+        id,
+        id.endsWith('refused.png')
+          ? null
+          : {
+              link: `https://links.test/${id}?mint=${minted}`,
+              expiresAt: '2026-01-01T01:00:00.000Z',
+            },
+      ]),
+    );
+  };
+  return downloadLinks;
+}
+
+describe('fileItemsOf', () => {
+  test('a complete asset names why it is kept as a file, and an upload in progress names no reason', async () => {
+    const rows = [
+      asset('diagram.svg', { assetClass: 'svg' }),
+      asset('notes.txt', { assetClass: 'text' }),
+      asset('huge.txt', { assetClass: 'text', size: DOCUMENT_OPEN_BYTE_LIMIT + 1 }),
+      asset('limit.txt', { assetClass: 'text', size: DOCUMENT_OPEN_BYTE_LIMIT }),
+      asset('latin1.txt', { assetClass: 'generic' }),
+      asset('broken.txt', { assetClass: 'text' }),
+      asset('skill.txt', { assetClass: 'skillfile' }),
+      asset('photo.png'),
+      upload('pending.svg', 'uploading'),
+      upload('pending.txt', 'unfinished'),
+    ];
+    const options: FileItemOptions = {
+      pageExists: (pagePath) => pagePath === 'notes.txt.md',
+      failedConversionAssetIds: () => new Set(['asset:broken.txt']),
+    };
+
+    const items = await fileItemsOf(options, rows, false);
+
+    expect(
+      Object.fromEntries(
+        items.map((item) => [item.path, item.kind === 'asset' ? item.assetReason : 'not an asset']),
+      ),
+    ).toEqual({
+      'diagram.svg': 'svg',
+      'notes.txt': 'page_collision',
+      'huge.txt': 'over_edit_limit',
+      'limit.txt': 'retained_as_asset',
+      'latin1.txt': 'not_utf8',
+      'broken.txt': 'conversion_failed',
+      'skill.txt': 'retained_as_asset',
+      'photo.png': null,
+      'pending.svg': null,
+      'pending.txt': null,
+    });
+  });
+
+  test('an asset row names its upload lifecycle status with the published upload values, and no stored fields yet', async () => {
+    const items = await fileItemsOf(
+      { pageExists: () => false },
+      [
+        asset('done.png', { size: 70 }),
+        upload('going.png', 'uploading', { size: 30 }),
+        upload('stalled.png', 'unfinished', { size: 12 }),
+      ],
+      false,
+    );
+
+    expect(items).toEqual([
+      {
+        kind: 'asset',
+        id: 'asset:done.png',
+        path: 'done.png',
+        createdAt: new Date(CREATED).toISOString(),
+        updatedAt: new Date(CREATED).toISOString(),
+        size: 70,
+        contentType: 'application/octet-stream',
+        assetClass: 'png',
+        mediaKind: 'image',
+        sha256: 'sha:done.png',
+        etag: 'etag:done.png',
+        executable: false,
+        status: 'complete',
+        assetReason: null,
+      },
+      {
+        kind: 'asset',
+        id: 'upload:going.png',
+        path: 'going.png',
+        createdAt: new Date(CREATED).toISOString(),
+        updatedAt: new Date(CREATED).toISOString(),
+        size: 30,
+        contentType: null,
+        assetClass: 'png',
+        mediaKind: 'image',
+        sha256: null,
+        etag: null,
+        executable: false,
+        status: 'uploading',
+        assetReason: null,
+      },
+      {
+        kind: 'asset',
+        id: 'upload:stalled.png',
+        path: 'stalled.png',
+        createdAt: new Date(CREATED).toISOString(),
+        updatedAt: new Date(CREATED).toISOString(),
+        size: 12,
+        contentType: null,
+        assetClass: 'png',
+        mediaKind: 'image',
+        sha256: null,
+        etag: null,
+        executable: false,
+        status: 'incomplete',
+        assetReason: null,
+      },
+    ]);
+    for (const item of items) expect(item).not.toHaveProperty('state');
+  });
+
+  test('a page reads its title, size and version from its stored head, and a lagging head from the page itself', async () => {
+    const stats = new Map<string, StoredHeadStat>([
+      [
+        'guides/setup',
+        { size: 120, modifiedAt: EDITED, version: { epoch: 'e1', seq: 4 }, title: 'Setup guide' },
+      ],
+      ['lagging', { size: 5, modifiedAt: EDITED, title: 'Old title', lagging: true }],
+      ['partly', { size: 8, modifiedAt: EDITED, title: 'Stored title', lagging: true }],
+    ]);
+    const items = await fileItemsOf(
+      {
+        pageExists: () => false,
+        stats: {
+          statStoredHeads: async (names) =>
+            new Map(
+              names.flatMap((name) => {
+                const stat = stats.get(name);
+                return stat === undefined ? [] : [[name, stat] as const];
+              }),
+            ),
+        },
+        pageIdentityFallback: async (names) =>
+          new Map(
+            names.flatMap((name) =>
+              name === 'lagging' ? [[name, { title: 'Current title', size: 99 }] as const] : [],
+            ),
+          ),
+      },
+      [
+        page('guides/setup.md', true),
+        page('lagging.md'),
+        page('partly.mdx'),
+        page('unread.md'),
+        page('notes.txt'),
+      ],
+      false,
+    );
+
+    expect(items).toEqual([
+      {
+        kind: 'document',
+        id: 'doc:guides/setup.md',
+        path: 'guides/setup.md',
+        title: 'Setup guide',
+        documentType: 'markdown',
+        size: 120,
+        version: 'e1.4',
+        executable: true,
+        createdAt: new Date(CREATED).toISOString(),
+        updatedAt: new Date(EDITED).toISOString(),
+      },
+      expect.objectContaining({ path: 'lagging.md', title: 'Current title', size: 99 }),
+      expect.objectContaining({ path: 'partly.mdx', title: 'Stored title', size: 8 }),
+      {
+        kind: 'document',
+        id: 'doc:unread.md',
+        path: 'unread.md',
+        title: 'unread',
+        documentType: 'markdown',
+        size: 0,
+        version: '0.0',
+        executable: false,
+        createdAt: new Date(CREATED).toISOString(),
+        updatedAt: new Date(CREATED).toISOString(),
+      },
+      expect.objectContaining({ path: 'notes.txt', title: 'notes.txt', documentType: 'text' }),
+    ]);
+  });
+
+  test('a folder says whether it has children, and a link names what it reaches or null when broken', async () => {
+    const items = await fileItemsOf(
+      { pageExists: () => false },
+      [
+        folder('guides', true),
+        folder('empty'),
+        link('to-page', 'guides/setup.md', { kind: 'document', id: 'doc-1' }),
+        link('to-asset', 'logo.png', { kind: 'asset', id: 'asset-1' }),
+        link('to-folder', 'guides', { kind: 'folder', id: 'folder-1' }),
+        link('dangling', 'gone.md', null),
+      ],
+      false,
+    );
+
+    expect(items).toEqual([
+      expect.objectContaining({ kind: 'folder', path: 'guides', hasChildren: true }),
+      expect.objectContaining({ kind: 'folder', path: 'empty', hasChildren: false }),
+      expect.objectContaining({
+        kind: 'symlink',
+        path: 'to-page',
+        linkTarget: 'guides/setup.md',
+        resolved: { kind: 'document', documentId: 'doc-1' },
+      }),
+      expect.objectContaining({
+        path: 'to-asset',
+        resolved: { kind: 'asset', assetId: 'asset-1' },
+      }),
+      expect.objectContaining({
+        path: 'to-folder',
+        resolved: { kind: 'folder', folderId: 'folder-1' },
+      }),
+      expect.objectContaining({ path: 'dangling', linkTarget: 'gone.md', resolved: null }),
+    ]);
+  });
+
+  test('download links fill link and expiresAt for complete assets only, null when none was made', async () => {
+    const rows = [asset('logo.png'), asset('refused.png'), upload('going.png', 'uploading')];
+
+    const withLinks = await fileItemsOf(
+      { pageExists: () => false, downloadLinks: mintingLinks() },
+      rows,
+      true,
+    );
+    const withoutMinter = await fileItemsOf({ pageExists: () => false }, rows, true);
+    const notAsked = await fileItemsOf(
+      { pageExists: () => false, downloadLinks: mintingLinks() },
+      rows,
+      false,
+    );
+
+    expect(withLinks).toEqual([
+      expect.objectContaining({
+        path: 'logo.png',
+        link: 'https://links.test/asset:logo.png?mint=1',
+        expiresAt: '2026-01-01T01:00:00.000Z',
+      }),
+      expect.objectContaining({ path: 'refused.png', link: null, expiresAt: null }),
+      expect.objectContaining({ path: 'going.png', link: null, expiresAt: null }),
+    ]);
+    expect(
+      withoutMinter.map((item) => item.kind === 'asset' && [item.link, item.expiresAt]),
+    ).toEqual([
+      [null, null],
+      [null, null],
+      [null, null],
+    ]);
+    for (const item of notAsked) {
+      expect(item).not.toHaveProperty('link');
+      expect(item).not.toHaveProperty('expiresAt');
+    }
+  });
+});
+
+describe('createFileListing ordering', () => {
+  test('names compare naturally by default, upper or lower case first, or by bytes', async () => {
+    const { listing } = listingOf([
+      asset('file10.png'),
+      asset('apple.png'),
+      asset('File2.png'),
+      asset('Banana.png'),
+      asset('1st.png'),
+    ]);
+
+    expect(pathsOf(await listAll(listing))).toEqual([
+      '1st.png',
+      'apple.png',
+      'Banana.png',
+      'File2.png',
+      'file10.png',
+    ]);
+    expect(pathsOf(await listAll(listing, { nameOrder: 'upper' }))).toEqual([
+      'Banana.png',
+      'File2.png',
+      '1st.png',
+      'apple.png',
+      'file10.png',
+    ]);
+    expect(pathsOf(await listAll(listing, { nameOrder: 'lower' }))).toEqual([
+      'apple.png',
+      'file10.png',
+      '1st.png',
+      'Banana.png',
+      'File2.png',
+    ]);
+    expect(pathsOf(await listAll(listing, { nameOrder: 'unicode' }))).toEqual([
+      '1st.png',
+      'Banana.png',
+      'File2.png',
+      'apple.png',
+      'file10.png',
+    ]);
+  });
+
+  test('group puts folders first or last, and descending order reverses within each group only', async () => {
+    const { listing } = listingOf([asset('b.png'), folder('d'), asset('a.png'), folder('c')]);
+
+    expect(pathsOf(await listAll(listing, { group: 'folders' }))).toEqual([
+      'c',
+      'd',
+      'a.png',
+      'b.png',
+    ]);
+    expect(pathsOf(await listAll(listing, { group: 'files' }))).toEqual([
+      'a.png',
+      'b.png',
+      'c',
+      'd',
+    ]);
+    expect(pathsOf(await listAll(listing, { group: 'none' }))).toEqual([
+      'a.png',
+      'b.png',
+      'c',
+      'd',
+    ]);
+    expect(pathsOf(await listAll(listing, { group: 'folders', sortOrder: 'desc' }))).toEqual([
+      'd',
+      'c',
+      'b.png',
+      'a.png',
+    ]);
+    expect(pathsOf(await listAll(listing, { group: 'files', sortOrder: 'desc' }))).toEqual([
+      'b.png',
+      'a.png',
+      'd',
+      'c',
+    ]);
+    expect(pathsOf(await listAll(listing, { group: 'none', sortOrder: 'desc' }))).toEqual([
+      'd',
+      'c',
+      'b.png',
+      'a.png',
+    ]);
+  });
+
+  test('with folders first, a link sorts among the files and an unpadded digit run before a padded one', async () => {
+    const { listing } = listingOf([
+      page('file10.md'),
+      page('file02a.md'),
+      folder('Folder10'),
+      asset('asset3.png'),
+      page('file2z.md'),
+      link('alias.md', 'file2.md', null),
+      folder('Folder2'),
+      page('file2.md'),
+    ]);
+
+    expect(pathsOf(await listAll(listing, { group: 'folders' }))).toEqual([
+      'Folder2',
+      'Folder10',
+      'alias.md',
+      'asset3.png',
+      'file2.md',
+      'file2z.md',
+      'file02a.md',
+      'file10.md',
+    ]);
+  });
+
+  test('sortBy size puts entries without a size last whichever the direction', async () => {
+    const { listing } = listingOf([
+      folder('aaa'),
+      asset('big.png', { size: 300 }),
+      link('link', 'big.png', { kind: 'asset', id: 'asset:big.png' }),
+      asset('small.png', { size: 3 }),
+      upload('mid.png', 'uploading', { size: 30 }),
+    ]);
+
+    expect(pathsOf(await listAll(listing, { sortBy: 'size' }))).toEqual([
+      'small.png',
+      'mid.png',
+      'big.png',
+      'aaa',
+      'link',
+    ]);
+    expect(pathsOf(await listAll(listing, { sortBy: 'size', sortOrder: 'desc' }))).toEqual([
+      'big.png',
+      'mid.png',
+      'small.png',
+      'link',
+      'aaa',
+    ]);
+  });
+
+  test('sortBy extension and updatedAt order by that field first, then by name', async () => {
+    const { listing } = listingOf([
+      asset('b.png', { updatedAt: CREATED + 2 }),
+      asset('a.txt', { assetClass: 'text', updatedAt: CREATED + 3 }),
+      asset('c.CSV', { assetClass: 'text', updatedAt: CREATED + 1 }),
+      asset('a.png', { updatedAt: CREATED + 2 }),
+    ]);
+
+    expect(pathsOf(await listAll(listing, { sortBy: 'extension' }))).toEqual([
+      'c.CSV',
+      'a.png',
+      'b.png',
+      'a.txt',
+    ]);
+    expect(pathsOf(await listAll(listing, { sortBy: 'updatedAt' }))).toEqual([
+      'c.CSV',
+      'a.png',
+      'b.png',
+      'a.txt',
+    ]);
+    expect(pathsOf(await listAll(listing, { sortBy: 'updatedAt', sortOrder: 'desc' }))).toEqual([
+      'a.txt',
+      'b.png',
+      'a.png',
+      'c.CSV',
+    ]);
+  });
+
+  test('entries with the same name order by path, then by ID', async () => {
+    const { listing } = listingOf([
+      asset('b/same.png'),
+      asset('a/same.png', { id: 'asset-2' }),
+      upload('a/same.png', 'uploading', { id: 'asset-1' }),
+    ]);
+
+    expect(
+      (await listAll(listing, { recursive: true })).map((item) => `${item.path} ${item.id}`),
+    ).toEqual(['a/same.png asset-1', 'a/same.png asset-2', 'b/same.png asset:b/same.png']);
+  });
+
+  test('kind keeps only the kinds asked for', async () => {
+    const { listing } = listingOf([
+      folder('f'),
+      page('p.md'),
+      asset('a.png'),
+      link('l', 'p.md', { kind: 'document', id: 'doc:p.md' }),
+    ]);
+
+    expect(pathsOf(await listAll(listing, { kinds: ['asset', 'symlink'] }))).toEqual([
+      'a.png',
+      'l',
+    ]);
+  });
+});
+
+describe('createFileListing folder pages', () => {
+  test('pages continue where the last one ended, count the whole folder and carry its revision', async () => {
+    const { store, listing } = listingOf([asset('a.png'), asset('b.png'), asset('c.png')]);
+    store.folderRevision = 4;
+
+    const first = await listPage(listing, { limit: 2, includeTotalCount: true });
+    const second = await listPage(listing, {
+      limit: 2,
+      includeTotalCount: true,
+      cursor: first.nextCursor ?? undefined,
+    });
+
+    expect(first).toMatchObject({ totalCount: 3, folderRevision: '4' });
+    expect(pathsOf(first.items)).toEqual(['a.png', 'b.png']);
+    expect(second).toMatchObject({ totalCount: 3, folderRevision: '4', nextCursor: null });
+    expect(pathsOf(second.items)).toEqual(['c.png']);
+  });
+
+  test('a folder cursor answers ListingChangedError once the folder revision moved', async () => {
+    const { store, listing } = listingOf([asset('a.png'), asset('b.png')]);
+    const first = await listPage(listing, { limit: 1 });
+
+    store.folderRevision += 1;
+
+    await expect(
+      listPage(listing, { limit: 1, cursor: first.nextCursor ?? undefined }),
+    ).rejects.toThrow(ListingChangedError);
+  });
+
+  test('a folder cursor does not continue in another folder that has the same revision', async () => {
+    const { store, listing } = listingOf([asset('first/a.png'), asset('first/b.png')]);
+    store.folderId = 'folder:first';
+    store.folderRevision = 3;
+    const query = { limit: 1, folder: { path: 'link' } } as const;
+    const first = await listPage(listing, query);
+    expect(pathsOf(first.items)).toEqual(['first/a.png']);
+
+    store.rows = [asset('second/a.png'), asset('second/b.png')];
+    store.folderId = 'folder:second';
+
+    await expect(
+      listPage(listing, { ...query, cursor: first.nextCursor ?? undefined }),
+    ).rejects.toThrow(ListingChangedError);
+  });
+
+  test('a cursor sent with other filters is a mismatch, and one this server did not issue is refused', async () => {
+    const { listing } = listingOf([asset('a.png'), asset('b.png')]);
+    const first = await listPage(listing, { limit: 1 });
+
+    await expect(
+      listPage(listing, { limit: 1, sortOrder: 'desc', cursor: first.nextCursor ?? undefined }),
+    ).rejects.toThrow(CursorMismatchError);
+    await expect(listPage(listing, { cursor: 'f1.not-json' })).rejects.toThrow(
+      InvalidListingCursorError,
+    );
+    await expect(listPage(listing, { cursor: 'elsewhere' })).rejects.toThrow(
+      InvalidListingCursorError,
+    );
+  });
+});
+
+describe('createFileListing ETag', () => {
+  test('a host without a revision sends no ETag', async () => {
+    const { listing } = listingOf([asset('a.png')]);
+
+    expect((await listing.list(QUERY)).etag).toBeUndefined();
+  });
+
+  test('a first page answers unchanged while the revision and query hold, and a page once either moves', async () => {
+    let revision = '7';
+    const { listing } = listingOf([asset('a.png')], {
+      revision: createListingRevisionReader(() => revision),
+    });
+    const { etag } = await listing.list(QUERY);
+    if (etag === undefined) throw new Error('expected an ETag');
+
+    expect(await listing.list({ ...QUERY, ifNoneMatch: etag })).toEqual({
+      kind: 'unchanged',
+      etag,
+    });
+    expect(await listing.list({ ...QUERY, ifNoneMatch: `"other", W/${etag}` })).toEqual({
+      kind: 'unchanged',
+      etag,
+    });
+    expect(await listing.list({ ...QUERY, ifNoneMatch: '*' })).toMatchObject({ kind: 'unchanged' });
+    expect(await listing.list({ ...QUERY, ifNoneMatch: etag, sortOrder: 'desc' })).toMatchObject({
+      kind: 'page',
+    });
+
+    revision = '8';
+
+    const moved = await listing.list({ ...QUERY, ifNoneMatch: etag });
+    expect(moved).toMatchObject({ kind: 'page' });
+    expect(moved.etag).not.toBe(etag);
+  });
+
+  test('a late folder read cannot seed upload times for a newer revision', async () => {
+    const row = upload('moving.png', 'uploading');
+    const { store, namespace } = storeOf([row]);
+    const original = await namespace.listFiles({ folder: null, recursive: false });
+    const delayed = Promise.withResolvers<StoredFileListing>();
+    let revision = 'old';
+    const listing = createFileListing({
+      pageExists: () => false,
+      revision: createListingRevisionReader(() => revision),
+      namespace: {
+        listFiles: (input) => (revision === 'old' ? delayed.promise : namespace.listFiles(input)),
+      },
+    });
+
+    const pending = listPage(listing);
+    revision = 'new';
+    store.rows = [{ ...row, updatedAt: EDITED }];
+    const revalidation = listing.list({ ...QUERY, ifNoneMatch: '*' });
+    delayed.resolve(original);
+    const [old, unchanged] = await Promise.all([pending, revalidation]);
+    expect(old.items).toMatchObject([{ updatedAt: new Date(CREATED).toISOString() }]);
+    expect(unchanged.kind).toBe('unchanged');
+
+    const current = await listPage(listing);
+    expect(current.items).toMatchObject([{ updatedAt: new Date(EDITED).toISOString() }]);
+    store.rows = [{ ...row, updatedAt: EDITED + 1 }];
+    expect((await listPage(listing, { recursive: true })).items).toEqual(current.items);
+  });
+
+  test('a request that asks for count is never answered unchanged from a page that had none', async () => {
+    const { listing } = listingOf([asset('a.png'), asset('b.png')], {
+      revision: createListingRevisionReader(() => '7'),
+    });
+    const { etag } = await listing.list(QUERY);
+
+    const counted = await listing.list({ ...QUERY, includeTotalCount: true, ifNoneMatch: etag });
+
+    expect(counted).toMatchObject({ kind: 'page', page: { totalCount: 2 } });
+  });
+
+  test('a page with a cursor ignores If-None-Match, and a listing with download links has no ETag', async () => {
+    const { listing } = listingOf([asset('a.png'), asset('b.png')], {
+      revision: createListingRevisionReader(() => '7'),
+    });
+    const first = await listing.list({ ...QUERY, limit: 1 });
+    const cursor = pageOf(first).nextCursor ?? undefined;
+
+    expect(
+      await listing.list({ ...QUERY, limit: 1, cursor, ifNoneMatch: first.etag }),
+    ).toMatchObject({ kind: 'page' });
+    expect((await listing.list({ ...QUERY, includeDownloadLink: true })).etag).toBeUndefined();
+  });
+});
+
+describe('createFileListing whole listings on a host with a revision', () => {
+  test('one build serves every page at a revision, and a new revision reads the namespace again', async () => {
+    let revision = '1';
+    const { store, listing } = listingOf([asset('a.png'), asset('b.png')], {
+      revision: createListingRevisionReader(() => revision),
+    });
+
+    const first = await listPage(listing, { recursive: true, limit: 1 });
+    store.rows = [asset('a.png'), asset('b.png'), asset('c.png')];
+    const second = await listPage(listing, {
+      recursive: true,
+      limit: 1,
+      cursor: first.nextCursor ?? undefined,
+    });
+    const again = await listAll(listing, { recursive: true });
+
+    expect(pathsOf([...first.items, ...second.items])).toEqual(['a.png', 'b.png']);
+    expect(second.nextCursor).toBeNull();
+    expect(pathsOf(again)).toEqual(['a.png', 'b.png']);
+    expect(store.reads).toBe(1);
+
+    revision = '2';
+
+    expect(pathsOf(await listAll(listing, { recursive: true }))).toEqual([
+      'a.png',
+      'b.png',
+      'c.png',
+    ]);
+    expect(store.reads).toBe(2);
+  });
+
+  test('a whole-listing cursor answers ListingChangedError once the revision moved', async () => {
+    let revision = '1';
+    const { listing } = listingOf([asset('a.png'), asset('b.png')], {
+      revision: createListingRevisionReader(() => revision),
+    });
+    const first = await listPage(listing, { sortBy: 'size', limit: 1 });
+
+    revision = '2';
+
+    await expect(
+      listPage(listing, { sortBy: 'size', limit: 1, cursor: first.nextCursor ?? undefined }),
+    ).rejects.toThrow(ListingChangedError);
+  });
+
+  test('a build that failed is not kept, so the next request reads again', async () => {
+    const { store, listing } = listingOf([asset('a.png')], {
+      revision: createListingRevisionReader(() => '1'),
+    });
+    store.failingReads = 1;
+
+    await expect(listPage(listing, { recursive: true })).rejects.toThrow(
+      'the namespace read failed',
+    );
+    expect(pathsOf((await listPage(listing, { recursive: true })).items)).toEqual(['a.png']);
+  });
+
+  test('download links are made for every page and never kept with the shared build', async () => {
+    const { listing } = listingOf([asset('logo.png'), folder('docs')], {
+      revision: createListingRevisionReader(() => '1'),
+      downloadLinks: mintingLinks(),
+    });
+    const query = { recursive: true, includeDownloadLink: true } as const;
+
+    const first = await listPage(listing, query);
+    const second = await listPage(listing, query);
+    const plain = await listPage(listing, { recursive: true });
+
+    expect(itemAt(first.items, 'logo.png')).toMatchObject({
+      link: 'https://links.test/asset:logo.png?mint=1',
+    });
+    expect(itemAt(second.items, 'logo.png')).toMatchObject({
+      link: 'https://links.test/asset:logo.png?mint=2',
+    });
+    expect(itemAt(plain.items, 'logo.png')).not.toHaveProperty('link');
+    expect(first.folderRevision).toBeNull();
+  });
+});
+
+describe('createFileListing whole listings on a host without a revision', () => {
+  test('pages continue from the snapshot the first page took, whatever was written since', async () => {
+    const { store, listing } = listingOf([asset('a.png'), asset('b.png')]);
+    const first = await listPage(listing, { recursive: true, limit: 1 });
+
+    store.rows = [asset('0.png'), asset('a.png'), asset('b.png')];
+
+    const second = await listPage(listing, {
+      recursive: true,
+      limit: 1,
+      cursor: first.nextCursor ?? undefined,
+    });
+    expect(pathsOf(second.items)).toEqual(['b.png']);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  test('a snapshot stays held for a minute after each page and answers ListingChangedError once it expired', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { listing } = listingOf([asset('a.png'), asset('b.png'), asset('c.png')]);
+    const query = { recursive: true, limit: 1 } as const;
+
+    const first = await listPage(listing, query);
+    vi.advanceTimersByTime(50_000);
+    const second = await listPage(listing, { ...query, cursor: first.nextCursor ?? undefined });
+    vi.advanceTimersByTime(50_000);
+    const third = await listPage(listing, { ...query, cursor: second.nextCursor ?? undefined });
+    expect(pathsOf([...first.items, ...second.items, ...third.items])).toEqual([
+      'a.png',
+      'b.png',
+      'c.png',
+    ]);
+
+    const restarted = await listPage(listing, query);
+    vi.advanceTimersByTime(60_001);
+
+    await expect(
+      listPage(listing, { ...query, cursor: restarted.nextCursor ?? undefined }),
+    ).rejects.toThrow(ListingChangedError);
+  });
+});

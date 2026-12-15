@@ -183,10 +183,13 @@ export function MarketingButton({
   const isPrimaryVariant = variant === 'primary' || variant === 'primary-light';
   const ArrowIcon = iconDirection === 'down' ? ArrowDown : ArrowRight;
   const ChevronsIcon = iconDirection === 'down' ? ChevronsDown : ChevronsRight;
-  const isFileLink = typeof href === 'string' && href.split('?')[0]?.toLowerCase().endsWith('.pdf');
+  const hrefPath = typeof href === 'string' ? href.split('?')[0] : undefined;
+  const isFileLink = hrefPath?.toLowerCase().endsWith('.pdf');
   const isRedirectRoute =
-    typeof href === 'string' &&
-    (href === '/download' || href.startsWith('/download/') || href.startsWith('/updates/'));
+    hrefPath !== undefined &&
+    (hrefPath === '/download' ||
+      hrefPath.startsWith('/download/') ||
+      hrefPath.startsWith('/updates/'));
   const useRawAnchor = isFileLink || isRedirectRoute || typeof download !== 'undefined';
   const computedDownload = typeof download !== 'undefined' ? download : isFileLink ? '' : undefined;
 

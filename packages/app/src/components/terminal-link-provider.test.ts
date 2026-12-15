@@ -1,5 +1,7 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ILink, ILinkProvider } from '@xterm/xterm';
 import { describe, expect, test, vi } from 'vitest';
+import { documentIndexOf } from '@/editor/document-index';
 import type { CheckTargetExistsResult } from '@/lib/desktop-bridge-types';
 import type { PageListCacheSnapshot } from '../editor/page-list-cache';
 import {
@@ -8,7 +10,7 @@ import {
 } from './terminal-link-provider';
 import type { TerminalLinkTarget } from './terminal-links';
 
-const PROJECT = '/Users/me/project';
+const BRAIN = '/Users/me/project';
 
 function snapshot(partial: Partial<PageListCacheSnapshot> = {}): PageListCacheSnapshot {
   return { pages: new Set(), folderPaths: new Set(), pagesBySlug: new Map(), ...partial };
@@ -20,7 +22,7 @@ function makeProvider(overrides: Partial<TerminalFileLinkProviderDeps> = {}) {
     async (_kind: 'doc' | 'folder', _path: string): Promise<CheckTargetExistsResult> => 'exists',
   );
   const deps: TerminalFileLinkProviderDeps = {
-    projectPath: PROJECT,
+    brainPath: () => BRAIN,
     readLogicalLine: () => undefined,
     getSnapshot: () => null,
     checkTargetExists,
@@ -62,7 +64,7 @@ describe('createTerminalFileLinkProvider', () => {
     expect(activated[0]).toEqual({ kind: 'asset', relPath: 'data/x.csv' });
   });
 
-  test('links an out-of-project absolute path as external, without any probe', async () => {
+  test('links an out-of-brain absolute path as external, without any probe', async () => {
     const { provider, activated, checkTargetExists } = makeProvider({
       readLogicalLine: row('built /tmp/out/report.pdf'),
     });
@@ -81,7 +83,7 @@ describe('createTerminalFileLinkProvider', () => {
     expect(await provide(provider, 1)).toBeUndefined();
   });
 
-  test('does not link a relative path that escapes the project (ambiguous once cd-ed)', async () => {
+  test('does not link a relative path that escapes the brain (ambiguous once cd-ed)', async () => {
     const { provider, checkTargetExists } = makeProvider({
       readLogicalLine: row('cat ../../etc/passwd.md'),
     });
@@ -92,7 +94,14 @@ describe('createTerminalFileLinkProvider', () => {
   test('resolves known content from the snapshot without any probe', async () => {
     const { provider, checkTargetExists } = makeProvider({
       readLogicalLine: row('open guides/setup.md'),
-      getSnapshot: () => snapshot({ pages: new Set(['guides/setup']) }),
+      getSnapshot: () =>
+        snapshot({
+          pages: new Set(['guides/setup']),
+          documentIndex: documentIndexOf(
+            new Map([['guides/setup', storedDocumentPath('guides/setup.md')]]),
+            true,
+          ),
+        }),
     });
     const links = await provide(provider, 1);
     expect(links).toHaveLength(1);

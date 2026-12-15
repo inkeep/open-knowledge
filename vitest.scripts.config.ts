@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { okVitestBase } from './test-support/vitest.base';
+import { okVitestBase } from './test-support/vitest.base.ts';
 
 const serverAuthorityRegistrySetup = fileURLToPath(
   new URL('./test-support/server-authority-registry.setup.ts', import.meta.url),
@@ -21,6 +21,6 @@ export default defineConfig({
       'test-support/**/*.test.mjs',
       'tests/**/*.test.ts',
     ],
-    exclude: [...okVitestBase.test.exclude, 'plugins/**/scripts/*.test.mjs'],
+    exclude: [...okVitestBase.test.exclude, 'plugins/**/scripts/*.test.mjs', '**/tmp/**'],
   },
 });

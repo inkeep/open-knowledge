@@ -2,7 +2,6 @@ import { describe, expect, test } from 'vitest';
 import {
   AGENT_WRITE_NEXT_STEPS,
   AGENT_WRITE_OUTCOMES,
-  AgentWriteBatchResultSchema,
   AgentWriteMdSuccessSchema,
   normalizeAgentWriteOutcome,
   ProblemTypeSchema,
@@ -20,44 +19,30 @@ describe('the agent write outcome contract', () => {
     expect(AGENT_WRITE_NEXT_STEPS).toEqual(['retry', 're-read', 'none']);
   });
 
-  test('a success body and both batch arms carry the three fields', () => {
+  test('a success body carries the three fields', () => {
     const fields = { outcome: 'merged-first', saved: true, nextStep: 're-read' };
     expect(
       AgentWriteMdSuccessSchema.parse({
-        timestamp: 't',
-        subscriberCount: 0,
-        systemSubscriberCount: 0,
+        appliedAt: '2026-04-30T00:00:00.000Z',
+        detail: null,
+        summary: null,
+        warnings: [],
         brokenLinks: [],
+        brokenLinkSuppression: null,
         ...fields,
       }),
     ).toMatchObject(fields);
-    expect(
-      AgentWriteBatchResultSchema.parse({
-        status: 'written',
-        docName: 'a',
-        brokenLinks: [],
-        ...fields,
-      }),
-    ).toMatchObject(fields);
-    expect(
-      AgentWriteBatchResultSchema.parse({
-        status: 'error',
-        docName: 'a',
-        error: { type: 'urn:ok:error:save-held', title: 't' },
-        outcome: 'projection-held',
-        saved: false,
-        nextStep: 're-read',
-      }),
-    ).toMatchObject({ outcome: 'projection-held', saved: false });
   });
 
   test('a newer server may send values this build does not know without failing the parse', () => {
     expect(
       AgentWriteMdSuccessSchema.safeParse({
-        timestamp: 't',
-        subscriberCount: 0,
-        systemSubscriberCount: 0,
+        appliedAt: '2026-04-30T00:00:00.000Z',
+        detail: null,
+        summary: null,
+        warnings: [],
         brokenLinks: [],
+        brokenLinkSuppression: null,
         outcome: 'displaced',
         saved: false,
         nextStep: 'ask',
@@ -66,9 +51,11 @@ describe('the agent write outcome contract', () => {
   });
 
   test('the both-kept, write-replaced and write-dropped problem types are registered', () => {
-    expect(ProblemTypeSchema.safeParse('urn:ok:error:both-kept').success).toBe(true);
-    expect(ProblemTypeSchema.safeParse('urn:ok:error:write-replaced').success).toBe(true);
-    expect(ProblemTypeSchema.safeParse('urn:ok:error:write-dropped').success).toBe(true);
+    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:both-kept').success).toBe(true);
+    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:write-replaced').success).toBe(
+      true,
+    );
+    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:write-dropped').success).toBe(true);
   });
 });
 

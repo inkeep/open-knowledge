@@ -1,11 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extractSkillRefs, RESERVED_PROJECT_SKILL_NAME } from '@inkeep/open-knowledge-core';
+import { extractSkillRefs, RESERVED_PROJECT_SKILL_NAME } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   BUNDLE_IDS,
-  BUNDLE_SCOPE,
   BUNDLE_SKILL_NAME,
   bundleSkillMdPath,
   ONBOARDING_BUNDLE_IDS,
@@ -15,8 +14,15 @@ import {
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 describe('skill-bundles (single source of truth)', () => {
-  test('declares the three shipped bundles', () => {
-    expect([...BUNDLE_IDS].sort()).toEqual(['discovery', 'project', 'write-skill']);
+  test('declares the two shipped bundles', () => {
+    expect([...BUNDLE_IDS].sort()).toEqual(['discovery', 'write-skill']);
+  });
+
+  test('ships the built-in skills under their hyphenless names', () => {
+    expect(BUNDLE_SKILL_NAME).toEqual({
+      discovery: 'openknowledge',
+      'write-skill': 'openknowledge-write-skill',
+    });
   });
 
   test('bundleSkillMdPath derives from the id (= source dir name)', () => {
@@ -35,8 +41,8 @@ describe('skill-bundles (single source of truth)', () => {
     }
   });
 
-  test("core's RESERVED_PROJECT_SKILL_NAME stays in lock-step with BUNDLE_SKILL_NAME.project", () => {
-    expect(RESERVED_PROJECT_SKILL_NAME).toBe(BUNDLE_SKILL_NAME.project);
+  test("core's RESERVED_PROJECT_SKILL_NAME stays in lock-step with BUNDLE_SKILL_NAME.discovery", () => {
+    expect(RESERVED_PROJECT_SKILL_NAME).toBe(BUNDLE_SKILL_NAME.discovery);
   });
 
   test('user-global bundles contain no skill refs', () => {
@@ -51,12 +57,12 @@ describe('skill-bundles (single source of truth)', () => {
     expect(ONBOARDING_BUNDLE_IDS.length).toBeGreaterThan(0);
     for (const id of ONBOARDING_BUNDLE_IDS) {
       expect(USER_GLOBAL_BUNDLE_IDS).toContain(id);
-      expect(BUNDLE_SCOPE[id]).toBe('user');
     }
   });
 
-  test('write-skill is deliberately NOT an onboarding bundle', () => {
-    expect(USER_GLOBAL_BUNDLE_IDS).toContain('write-skill');
+  test('write-skill still ships but is not a bundle the app manages per computer', () => {
+    expect(BUNDLE_IDS).toContain('write-skill');
+    expect(USER_GLOBAL_BUNDLE_IDS as readonly string[]).not.toContain('write-skill');
     expect(ONBOARDING_BUNDLE_IDS as readonly string[]).not.toContain('write-skill');
   });
 

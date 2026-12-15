@@ -6,7 +6,6 @@ import {
   expect,
   generateTallDoc,
   scrollWysiwygBlockToTop,
-  TOOLBAR_OVERLAP_PX,
   test,
   waitForActiveProviderSynced,
 } from './_helpers';
@@ -17,7 +16,8 @@ const EDGE_EPSILON_PX = 3;
 const BLOCK_COUNT = 400;
 const READING_AT = 150;
 const OFFSCREEN_EDIT_AT = 320;
-const LANDING_TOLERANCE_BLOCKS = 120;
+const TALL_EDIT_FROM = 300;
+const TALL_EDIT_TO = 360;
 const SEED_STUB = 'seed';
 
 type FlashWindow = {
@@ -80,7 +80,7 @@ async function openTallDoc(
   await api.testReset(warmName);
   await watchFlash(page);
 
-  await page.goto(`/#/${warmName}`);
+  await page.goto(`/#/${warmName}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
 
@@ -93,36 +93,47 @@ async function openTallDoc(
 
   await armFlashWatch(page);
   await api.writeAsAgent(name, markdown, { agentId: 'seed-agent', agentName: 'SeedAgent' });
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
   return { markdown };
 }
 
 async function topReadableMarker(page: Page): Promise<string | null> {
+  return page.evaluate((epsilonPx) => {
+    const clip = Array.from(
+      document.querySelectorAll<HTMLElement>('[data-testid="editor-scroll-container"]'),
+    ).find((el) => el.getClientRects().length > 0);
+    if (clip === undefined) return null;
+    const clipRect = clip.getBoundingClientRect();
+    for (const w of Array.from(clip.querySelectorAll<HTMLElement>('.ok-chunk-wrapper'))) {
+      if (w.getClientRects().length === 0) continue;
+      const r = w.getBoundingClientRect();
+      if (r.bottom > clipRect.top + epsilonPx && r.top < clipRect.bottom) {
+        return (w.textContent ?? '').match(/OKBLK\d+/)?.[0] ?? null;
+      }
+    }
+    return null;
+  }, EDGE_EPSILON_PX);
+}
+
+async function markerIsReadable(page: Page, marker: string): Promise<boolean> {
   return page.evaluate(
-    ([insetPx, epsilonPx]) => {
+    ([epsilonPx, wanted]) => {
       const clip = Array.from(
         document.querySelectorAll<HTMLElement>('[data-testid="editor-scroll-container"]'),
       ).find((el) => el.getClientRects().length > 0);
-      if (clip === undefined) return null;
+      if (clip === undefined) return false;
       const clipRect = clip.getBoundingClientRect();
-      const readableTop = clipRect.top + insetPx;
-      for (const w of Array.from(clip.querySelectorAll<HTMLElement>('.ok-chunk-wrapper'))) {
-        if (w.getClientRects().length === 0) continue;
-        const r = w.getBoundingClientRect();
-        if (r.bottom > readableTop + epsilonPx && r.top < clipRect.bottom) {
-          return (w.textContent ?? '').match(/OKBLK\d+/)?.[0] ?? null;
-        }
-      }
-      return null;
+      const block = Array.from(clip.querySelectorAll<HTMLElement>('.ok-chunk-wrapper')).find(
+        (w) => (w.textContent ?? '').match(/OKBLK\d+/)?.[0] === wanted,
+      );
+      if (block === undefined) return false;
+      const r = block.getBoundingClientRect();
+      return r.bottom > clipRect.top + epsilonPx && r.top < clipRect.bottom - epsilonPx;
     },
-    [TOOLBAR_OVERLAP_PX, EDGE_EPSILON_PX] as const,
+    [EDGE_EPSILON_PX, marker] as const,
   );
-}
-
-function markerIndex(marker: string | null): number {
-  return marker === null ? Number.NaN : Number(marker.replace('OKBLK', ''));
 }
 
 async function armFlashWatch(page: Page): Promise<void> {
@@ -209,11 +220,97 @@ test('an agent write below the fold is still followed toward', async ({ page, ap
   await api.writeAsAgent(name, edited, { agentId: 'follow-probe', agentName: 'FollowProbe' });
 
   await expect
-    .poll(async () => Math.abs(markerIndex(await topReadableMarker(page)) - OFFSCREEN_EDIT_AT), {
-      message:
-        'the follow-scroll did not bring the reader near the off-screen agent write; the received value is how many blocks it missed by',
+    .poll(() => markerIsReadable(page, blockMarker(OFFSCREEN_EDIT_AT)), {
+      message: 'the follow-scroll did not bring the off-screen agent write into view',
     })
-    .toBeLessThanOrEqual(LANDING_TOLERANCE_BLOCKS);
+    .toBe(true);
+});
+
+test('with automatic following off, only the agent you follow is followed toward a write below the fold', async ({
+  page,
+  api,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('ok-acp-follow-file-v1', '0'));
+  const name = docName('followed-only');
+  const { markdown } = await openTallDoc(page, api, name);
+  await drainFlash(page, 'the document under test');
+
+  await scrollWysiwygBlockToTop(page, blockMarker(0));
+  expect(await topReadableMarker(page), 'setup did not park the reader at the top').toBe(
+    blockMarker(0),
+  );
+
+  await armFlashWatch(page);
+  const unfollowed = bumpBlock(markdown, blockMarker(OFFSCREEN_EDIT_AT));
+  await api.writeAsAgent(name, unfollowed, { agentId: 'follow-probe', agentName: 'FollowProbe' });
+  await drainFlash(page, 'the write of an agent no one follows');
+  expect(
+    await topReadableMarker(page),
+    'a write by an agent no one follows moved the reader off the top',
+  ).toBe(blockMarker(0));
+
+  await page
+    .locator('[data-slot="presence-bar"] [data-presence-badge="agent"][aria-label*="FollowProbe"]')
+    .click();
+  await expect(page.locator('[data-follow-pill]')).toContainText('FollowProbe');
+
+  const followed = bumpBlock(unfollowed, blockMarker(OFFSCREEN_EDIT_AT + 20));
+  await api.writeAsAgent(name, followed, { agentId: 'follow-probe', agentName: 'FollowProbe' });
+
+  await expect
+    .poll(() => markerIsReadable(page, blockMarker(OFFSCREEN_EDIT_AT + 20)), {
+      message: 'the write of the agent you follow did not come into view',
+    })
+    .toBe(true);
+});
+
+test('an agent that edits the page you are typing in does not start following it', async ({
+  page,
+  api,
+}) => {
+  const name = docName('typing-here');
+  const { markdown } = await openTallDoc(page, api, name);
+  await drainFlash(page, 'the document under test');
+  await page.locator(WYSIWYG).click();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.closest('.ProseMirror') !== null))
+    .toBe(true);
+
+  await armFlashWatch(page);
+  await api.writeAsAgent(name, bumpBlock(markdown, blockMarker(OFFSCREEN_EDIT_AT)), {
+    agentId: 'typing-probe',
+    agentName: 'TypingProbe',
+  });
+  await drainFlash(page, 'the write made while you type');
+
+  await expect(page.locator('[data-follow-pill]')).toHaveCount(0);
+});
+
+test('an agent write taller than the screen below the fold is followed to its start', async ({
+  page,
+  api,
+}) => {
+  const name = docName('tall');
+  const { markdown } = await openTallDoc(page, api, name);
+  await drainFlash(page, 'the document under test');
+
+  await scrollWysiwygBlockToTop(page, blockMarker(0));
+  expect(await topReadableMarker(page), 'setup did not park the reader at the top').toBe(
+    blockMarker(0),
+  );
+
+  let edited = markdown;
+  for (let index = TALL_EDIT_FROM; index <= TALL_EDIT_TO; index++) {
+    edited = bumpBlock(edited, blockMarker(index));
+  }
+  await api.writeAsAgent(name, edited, { agentId: 'follow-probe', agentName: 'FollowProbe' });
+
+  await expect
+    .poll(() => markerIsReadable(page, blockMarker(TALL_EDIT_FROM)), {
+      message:
+        'the follow-scroll did not bring the start of the tall off-screen agent write into view',
+    })
+    .toBe(true);
 });
 
 test('activating a document soon after an agent wrote below its fold follows the write', async ({
@@ -230,7 +327,7 @@ test('activating a document soon after an agent wrote below its fold follows the
   );
 
   await page.evaluate((warm) => {
-    window.location.hash = `#/${warm}`;
+    window.location.hash = `#/${warm}.md`;
   }, `${name}-warm`);
   await waitForActiveProviderSynced(page);
   await expect
@@ -240,13 +337,12 @@ test('activating a document soon after an agent wrote below its fold follows the
   const edited = bumpBlock(markdown, blockMarker(OFFSCREEN_EDIT_AT));
   await api.writeAsAgent(name, edited, { agentId: 'follow-probe', agentName: 'FollowProbe' });
   await page.evaluate((doc) => {
-    window.location.hash = `#/${doc}`;
+    window.location.hash = `#/${doc}.md`;
   }, name);
 
   await expect
-    .poll(async () => Math.abs(markerIndex(await topReadableMarker(page)) - OFFSCREEN_EDIT_AT), {
-      message:
-        'activating the document did not follow the recent off-screen agent write; the received value is how many blocks it missed by',
+    .poll(() => markerIsReadable(page, blockMarker(OFFSCREEN_EDIT_AT)), {
+      message: 'activating the document did not bring the recent off-screen agent write into view',
     })
-    .toBeLessThanOrEqual(LANDING_TOLERANCE_BLOCKS);
+    .toBe(true);
 });

@@ -98,7 +98,7 @@ async function newFileViaPalette(page: Page, newDocName: string): Promise<void> 
 async function deleteFileViaApi(baseURL: string, path: string): Promise<void> {
   const res = await fetch(`${baseURL}/api/delete-path`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'file', path }),
   });
   if (!res.ok && res.status !== 404) {
@@ -139,7 +139,7 @@ test.describe('new-file cross-doc bleed', () => {
     const seedDocName = `seed-${randomUUID()}`;
     await api.seedDocs([{ name: seedDocName, markdown: CM6_BODY }]);
 
-    await page.goto(`/#/${seedDocName}`);
+    await page.goto(`/#/${seedDocName}.md`);
     await page.waitForLoadState('domcontentloaded');
 
     await expect(page.getByText(CANARY)).toBeVisible({ timeout: 30_000 });
@@ -167,12 +167,12 @@ test.describe('new-file cross-doc bleed', () => {
       { name: docB, markdown: '# Doc B Heading\n\nDoc B body content.' },
     ]);
 
-    await page.goto(`/#/${docA}`);
+    await page.goto(`/#/${docA}.md`);
     await page.waitForLoadState('domcontentloaded');
     await expect(page.getByText(CANARY)).toBeVisible({ timeout: 30_000 });
     await waitForActiveProviderSynced(page);
 
-    await page.goto(`/#/${docB}`);
+    await page.goto(`/#/${docB}.md`);
     await expect(page.getByText('Doc B body content.')).toBeVisible({ timeout: 30_000 });
     await waitForActiveProviderSynced(page);
 
@@ -191,7 +191,7 @@ test.describe('new-file cross-doc bleed', () => {
     const reusedDocName = `reused-${randomUUID()}`;
     await api.seedDocs([{ name: reusedDocName, markdown: CM6_BODY }]);
 
-    await page.goto(`/#/${reusedDocName}`);
+    await page.goto(`/#/${reusedDocName}.md`);
     await page.waitForLoadState('domcontentloaded');
     await expect(page.getByText(CANARY)).toBeVisible({ timeout: 30_000 });
     await waitForActiveProviderSynced(page);

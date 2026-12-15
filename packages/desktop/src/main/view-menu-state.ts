@@ -2,6 +2,14 @@ import type { OkMenuAction } from '../shared/bridge-contract';
 import type { EditorViewMenuStateSnapshot } from '../shared/ipc-channels';
 import type { MenuDeps } from './menu';
 
+interface ViewMenuStateWindow {
+  readonly id: number;
+  readonly webContents: {
+    on(event: 'did-navigate', listener: () => void): unknown;
+  };
+  prependListener(event: 'closed', listener: () => void): unknown;
+}
+
 export function mergeViewMenuState(
   prev: EditorViewMenuStateSnapshot,
   partial: Partial<EditorViewMenuStateSnapshot>,
@@ -12,6 +20,24 @@ export function mergeViewMenuState(
 export class EditorViewMenuStateRegistry {
   readonly #states = new Map<number, EditorViewMenuStateSnapshot>();
   #selectedWindowId: number | null = null;
+
+  trackWindow(window: ViewMenuStateWindow, refreshMenu: () => void): void {
+    const { id } = window;
+    window.prependListener('closed', () => this.delete(id));
+    window.webContents.on('did-navigate', () => {
+      const state = this.#states.get(id);
+      if (
+        state === undefined ||
+        (state.editorMenuEnabled !== true && state.agentPanelVisible !== true)
+      )
+        return;
+      this.#states.set(
+        id,
+        mergeViewMenuState(state, { editorMenuEnabled: false, agentPanelVisible: false }),
+      );
+      refreshMenu();
+    });
+  }
 
   update(windowId: number, partial: Partial<EditorViewMenuStateSnapshot>): void {
     const previous = this.#states.get(windowId) ?? createDefaultEditorViewMenuState();
@@ -40,10 +66,9 @@ export class EditorViewMenuStateRegistry {
 
 export function createDefaultEditorViewMenuState(): EditorViewMenuStateSnapshot {
   return {
+    editorMenuEnabled: false,
     showHiddenFiles: false,
-    showOkFolders: false,
-    showOnlyMarkdownFiles: false,
-    showSkillsSection: true,
+    canChangeShowHiddenFiles: false,
     canExpandAll: true,
     canCollapseAll: true,
     sidebarVisible: true,
@@ -52,7 +77,6 @@ export function createDefaultEditorViewMenuState(): EditorViewMenuStateSnapshot 
     terminalPlacement: 'bottom',
     terminalLive: false,
     agentPanelVisible: false,
-    editorVisible: true,
     canViewInSource: false,
     hasEditorSelection: false,
   };
@@ -61,9 +85,7 @@ export function createDefaultEditorViewMenuState(): EditorViewMenuStateSnapshot 
 type ViewMenuStateDeps = Pick<
   MenuDeps,
   | 'showHiddenFilesChecked'
-  | 'showOkFoldersChecked'
-  | 'showOnlyMarkdownFilesChecked'
-  | 'showSkillsSectionChecked'
+  | 'canChangeShowHiddenFiles'
   | 'canExpandAll'
   | 'canCollapseAll'
   | 'sidebarVisible'
@@ -72,18 +94,13 @@ type ViewMenuStateDeps = Pick<
   | 'terminalPlacement'
   | 'terminalLive'
   | 'agentPanelVisible'
-  | 'editorVisible'
   | 'hasEditorSelection'
   | 'onToggleShowHiddenFiles'
-  | 'onToggleShowOkFolders'
-  | 'onToggleShowOnlyMarkdownFiles'
-  | 'onToggleShowSkillsSection'
   | 'onToggleSidebar'
   | 'onToggleDocPanel'
   | 'onToggleTerminal'
   | 'onMoveTerminal'
   | 'onToggleAgentPanel'
-  | 'onToggleEditor'
   | 'onNewTerminal'
   | 'onKillTerminal'
   | 'onExpandAll'
@@ -96,9 +113,7 @@ export function buildViewMenuStateDeps(
 ): ViewMenuStateDeps {
   return {
     showHiddenFilesChecked: state.showHiddenFiles,
-    showOkFoldersChecked: state.showOkFolders,
-    showOnlyMarkdownFilesChecked: state.showOnlyMarkdownFiles,
-    showSkillsSectionChecked: state.showSkillsSection,
+    canChangeShowHiddenFiles: state.canChangeShowHiddenFiles,
     canExpandAll: state.canExpandAll,
     canCollapseAll: state.canCollapseAll,
     sidebarVisible: state.sidebarVisible,
@@ -107,18 +122,13 @@ export function buildViewMenuStateDeps(
     terminalPlacement: state.terminalPlacement,
     terminalLive: state.terminalLive,
     agentPanelVisible: state.agentPanelVisible,
-    editorVisible: state.editorVisible,
     hasEditorSelection: state.hasEditorSelection,
     onToggleShowHiddenFiles: () => sendMenuAction('toggle-show-hidden-files'),
-    onToggleShowOkFolders: () => sendMenuAction('toggle-show-ok-folders'),
-    onToggleShowOnlyMarkdownFiles: () => sendMenuAction('toggle-show-only-markdown-files'),
-    onToggleShowSkillsSection: () => sendMenuAction('toggle-show-skills-section'),
     onToggleSidebar: () => sendMenuAction('toggle-sidebar'),
     onToggleDocPanel: () => sendMenuAction('toggle-doc-panel'),
     onToggleTerminal: () => sendMenuAction('toggle-terminal'),
     onMoveTerminal: () => sendMenuAction('move-terminal'),
     onToggleAgentPanel: () => sendMenuAction('toggle-agent-panel'),
-    onToggleEditor: () => sendMenuAction('toggle-editor'),
     onNewTerminal: () => sendMenuAction('new-terminal'),
     onKillTerminal: () => sendMenuAction('kill-terminal'),
     onExpandAll: () => sendMenuAction('expand-all-tree'),

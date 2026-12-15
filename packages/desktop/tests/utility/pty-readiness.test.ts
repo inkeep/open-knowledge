@@ -520,7 +520,7 @@ describe('real harness readiness across sequential scenarios', () => {
     const kills = result.events.filter(
       (event) => event.shell === 4 && event.event === 'kill-request',
     );
-    expect(kills.length).toBeGreaterThan(1);
+    expect(kills).toHaveLength(1);
     expect(result.lines).toContain('PASS bad shell surfaces as a spawn failure');
   });
 
@@ -1298,6 +1298,7 @@ describe('driving a real host through a shell that starts slowly', () => {
       env: { SystemRoot: 'C:\\Windows' },
       platform: 'win32',
       shellExists: () => true,
+      pathProbe: () => null,
       logger: { warn: (entry) => warnings.push(entry) },
     });
     try {
@@ -1307,7 +1308,6 @@ describe('driving a real host through a shell that starts slowly', () => {
         cwd: 'C:\\project',
         cols: 80,
         rows: 24,
-        shell: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
       });
       expect(attempts.map((options) => options.useConptyDll)).toEqual([true, false]);
       expect(warnings).toContainEqual(

@@ -1,5 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,7 +27,13 @@ import {
 } from './compute-stable-version.mjs';
 import { gitCleanEnv } from './git-clean-env.mjs';
 
-function fakeGit({ shas = {}, newestStable = '', changesets = {}, ancestor = () => false, bumps = {} } = {}) {
+function fakeGit({
+  shas = {},
+  newestStable = '',
+  changesets = {},
+  ancestor = () => false,
+  bumps = {},
+} = {}) {
   return {
     revParse: (ref) => {
       if (!(ref in shas)) throw new Error(`fakeGit: no sha for ${ref}`);
@@ -108,7 +122,12 @@ describe('computeStablePromotion', () => {
   test('bootstrap: with no prior stable, the first stable is the beta own X.Y.Z', () => {
     const git = fakeGit({ shas: { 'v0.1.0-beta.3': 'B' }, newestStable: '' });
     const r = computeStablePromotion('v0.1.0-beta.3', git);
-    expect(r).toMatchObject({ skip: false, bootstrap: true, stableVersion: '0.1.0', stableTag: 'v0.1.0' });
+    expect(r).toMatchObject({
+      skip: false,
+      bootstrap: true,
+      stableVersion: '0.1.0',
+      stableTag: 'v0.1.0',
+    });
   });
 
   test('double-digit patch/beta components bump correctly', () => {
@@ -163,7 +182,12 @@ describe('computePointReleaseVersion', () => {
   test('cherry-pick mode: one patch fix over the latest stable lands on the next patch', () => {
     const git = fakeGit({ changesets: { S: ['c0'], SYN: ['c0', 'fix1'] } });
     const r = computePointReleaseVersion(
-      { syntheticSha: 'SYN', latestStableTag: 'v0.32.0', latestStableSha: 'S', mode: 'cherry-pick' },
+      {
+        syntheticSha: 'SYN',
+        latestStableTag: 'v0.32.0',
+        latestStableSha: 'S',
+        mode: 'cherry-pick',
+      },
       git,
     );
     expect(r).toMatchObject({
@@ -206,7 +230,10 @@ describe('computePointReleaseVersion', () => {
   });
 
   test('revert mode stays a patch even when the synthetic tree gained a major changeset', () => {
-    const git = fakeGit({ changesets: { S: ['c0'], SYN: ['c0', 'stray'] }, bumps: { stray: 'major' } });
+    const git = fakeGit({
+      changesets: { S: ['c0'], SYN: ['c0', 'stray'] },
+      bumps: { stray: 'major' },
+    });
     const r = computePointReleaseVersion(
       { syntheticSha: 'SYN', latestStableTag: 'v0.32.0', latestStableSha: 'S', mode: 'revert' },
       git,
@@ -220,16 +247,31 @@ describe('computePointReleaseVersion', () => {
       bumps: { p1: 'patch', m1: 'minor' },
     });
     const r = computePointReleaseVersion(
-      { syntheticSha: 'SYN', latestStableTag: 'v0.32.4', latestStableSha: 'S', mode: 'cherry-pick' },
+      {
+        syntheticSha: 'SYN',
+        latestStableTag: 'v0.32.4',
+        latestStableSha: 'S',
+        mode: 'cherry-pick',
+      },
       git,
     );
-    expect(r).toMatchObject({ version: '0.33.0', tag: 'v0.33.0', bump: 'minor', addedIds: ['p1', 'm1'] });
+    expect(r).toMatchObject({
+      version: '0.33.0',
+      tag: 'v0.33.0',
+      bump: 'minor',
+      addedIds: ['p1', 'm1'],
+    });
   });
 
   test('removedIds reports the changesets the stable had and the synthetic tree lost', () => {
     const git = fakeGit({ changesets: { S: ['keep', 'gone'], SYN: ['keep', 'new'] } });
     const r = computePointReleaseVersion(
-      { syntheticSha: 'SYN', latestStableTag: 'v0.32.0', latestStableSha: 'S', mode: 'cherry-pick' },
+      {
+        syntheticSha: 'SYN',
+        latestStableTag: 'v0.32.0',
+        latestStableSha: 'S',
+        mode: 'cherry-pick',
+      },
       git,
     );
     expect(r.addedIds).toEqual(['new']);
@@ -239,7 +281,12 @@ describe('computePointReleaseVersion', () => {
   test('an empty added delta still yields a patch bump in cherry-pick mode', () => {
     const git = fakeGit({ changesets: { S: ['c0'], SYN: ['c0'] } });
     const r = computePointReleaseVersion(
-      { syntheticSha: 'SYN', latestStableTag: 'v0.32.0', latestStableSha: 'S', mode: 'cherry-pick' },
+      {
+        syntheticSha: 'SYN',
+        latestStableTag: 'v0.32.0',
+        latestStableSha: 'S',
+        mode: 'cherry-pick',
+      },
       git,
     );
     expect(r).toMatchObject({ version: '0.32.1', bump: 'patch', addedIds: [], removedIds: [] });
@@ -255,7 +302,12 @@ describe('computePointReleaseVersion', () => {
     ).toBe('v0.35.20');
     expect(
       computePointReleaseVersion(
-        { syntheticSha: 'SYN', latestStableTag: 'v0.9.0', latestStableSha: 'S', mode: 'cherry-pick' },
+        {
+          syntheticSha: 'SYN',
+          latestStableTag: 'v0.9.0',
+          latestStableSha: 'S',
+          mode: 'cherry-pick',
+        },
         git,
       ).tag,
     ).toBe('v0.9.1');
@@ -264,7 +316,10 @@ describe('computePointReleaseVersion', () => {
   test('a malformed or absent latest stable tag throws rather than bootstrapping', () => {
     const git = fakeGit();
     const call = (latestStableTag) =>
-      computePointReleaseVersion({ syntheticSha: 'SYN', latestStableTag, latestStableSha: 'S', mode: 'revert' }, git);
+      computePointReleaseVersion(
+        { syntheticSha: 'SYN', latestStableTag, latestStableSha: 'S', mode: 'revert' },
+        git,
+      );
     expect(() => call('')).toThrow(/vX\.Y\.Z format/);
     expect(() => call('v0.32.0-beta.4')).toThrow(/vX\.Y\.Z format/);
     expect(() => call('garbage')).toThrow(/vX\.Y\.Z format/);
@@ -297,7 +352,12 @@ describe('computePointReleaseVersion', () => {
     ).toThrow(/synthetic commit sha/);
     expect(() =>
       computePointReleaseVersion(
-        { syntheticSha: 'SYN', latestStableTag: 'v0.32.0', latestStableSha: undefined, mode: 'revert' },
+        {
+          syntheticSha: 'SYN',
+          latestStableTag: 'v0.32.0',
+          latestStableSha: undefined,
+          mode: 'revert',
+        },
         git,
       ),
     ).toThrow(/latest stable commit sha/);
@@ -306,7 +366,12 @@ describe('computePointReleaseVersion', () => {
   test('tolerates surrounding whitespace from raw git output', () => {
     const git = fakeGit({ changesets: { S: ['c0'], SYN: ['c0', 'fix'] } });
     const r = computePointReleaseVersion(
-      { syntheticSha: 'SYN\n', latestStableTag: ' v0.32.0\n', latestStableSha: ' S ', mode: 'cherry-pick' },
+      {
+        syntheticSha: 'SYN\n',
+        latestStableTag: ' v0.32.0\n',
+        latestStableSha: ' S ',
+        mode: 'cherry-pick',
+      },
       git,
     );
     expect(r.tag).toBe('v0.32.1');
@@ -337,11 +402,20 @@ function committedChangesets(files, { subtree = '' } = {}) {
   git(root, ['init', '-q', '-b', 'main']);
   configureTestGitRepository(root);
   git(root, ['add', '-A']);
-  git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'changesets']);
+  git(root, [
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '-q',
+    '-m',
+    'changesets',
+  ]);
   return root;
 }
 
-const OK = '@inkeep/open-knowledge';
+const OK = '@inkeep/openknowledge';
 const bump = (body) => `---\n${body}\n---\n\nA change.\n`;
 
 const disagreementsWithTheOldRawReader = {
@@ -369,7 +443,7 @@ describe('changesetIdsFromTreePaths', () => {
   });
 });
 
-describe('gitAt reads a commit\'s changesets the way Changesets reads the same tree', () => {
+describe("gitAt reads a commit's changesets the way Changesets reads the same tree", () => {
   test('the ids and bumps it reads at HEAD equal @changesets/read on the checkout', async () => {
     const root = committedChangesets(disagreementsWithTheOldRawReader);
     const reader = gitAt(root);
@@ -388,9 +462,12 @@ describe('gitAt reads a commit\'s changesets the way Changesets reads the same t
     });
   });
 
-  test('from a subtree checkout it reads the subtree\'s .changeset, as in the monorepo', () => {
-    const root = committedChangesets({ 'quoted.md': bump(`"${OK}": "minor"`) }, { subtree: 'public/open-knowledge' });
-    const reader = gitAt(join(root, 'public/open-knowledge'));
+  test("from a subtree checkout it reads the subtree's .changeset, as in the monorepo", () => {
+    const root = committedChangesets(
+      { 'quoted.md': bump(`"${OK}": "minor"`) },
+      { subtree: 'public/openknowledge' },
+    );
+    const reader = gitAt(join(root, 'public/openknowledge'));
     expect(reader.changesetIds('HEAD')).toEqual(['quoted']);
     expect(reader.bumpTypeOf('HEAD', 'quoted')).toBe('minor');
   });
@@ -405,20 +482,29 @@ describe('gitAt reads a commit\'s changesets the way Changesets reads the same t
 
   test('stableTags and newestStableTag read only the line major, which the tree declares unless the caller names one', () => {
     const root = committedChangesets({ 'plain.md': bump(`"${OK}": patch`) });
-    for (const tag of ['v0.89.22', 'v0.89.23', 'v0.89.24-beta.0', 'v0.90.0-cloud.3', 'v1.0.0', 'v1.0.1-beta.0'])
+    expect(gitAt(root).hasStableTags()).toBe(false);
+    for (const tag of [
+      'v0.89.22',
+      'v0.89.23',
+      'v0.89.24-beta.0',
+      'v0.90.0-cloud.3',
+      'v1.0.0',
+      'v1.0.1-beta.0',
+    ])
       git(root, ['tag', tag]);
-    expect(gitAt(root).stableTags()).toEqual(['v0.89.23', 'v0.89.22']);
-    expect(gitAt(root).newestStableTag()).toBe('v0.89.23');
-    expect(gitAt(root, { major: 1 }).stableTags()).toEqual(['v1.0.0']);
-    expect(gitAt(root, { major: 1 }).newestStableTag()).toBe('v1.0.0');
+    expect(gitAt(root).stableTags()).toEqual(['v1.0.0']);
+    expect(gitAt(root).newestStableTag()).toBe('v1.0.0');
+    expect(gitAt(root, { major: 0 }).stableTags()).toEqual(['v0.89.23', 'v0.89.22']);
+    expect(gitAt(root, { major: 0 }).newestStableTag()).toBe('v0.89.23');
     expect(gitAt(root, { major: 2 }).newestStableTag()).toBe('');
+    expect(gitAt(root, { major: 2 }).hasStableTags()).toBe(true);
   });
 
   test('newestStableTag orders by version, not by string order', () => {
     const root = committedChangesets({ 'plain.md': bump(`"${OK}": patch`) });
     for (const tag of ['v0.86.10', 'v0.86.9', 'v0.86.11-beta.0', 'v0.9.99'])
       git(root, ['tag', tag]);
-    expect(gitAt(root).newestStableTag()).toBe('v0.86.10');
+    expect(gitAt(root, { major: 0 }).newestStableTag()).toBe('v0.86.10');
   });
 
   test('newestStableTag orders by version, not by creation order', () => {
@@ -431,16 +517,32 @@ describe('gitAt reads a commit\'s changesets the way Changesets reads the same t
     for (const [tag, date] of created) {
       const res = spawnSync(
         'git',
-        ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', tag],
-        { cwd: root, env: { ...gitCleanEnv(), GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date }, encoding: 'utf8' },
+        [
+          '-c',
+          'user.name=t',
+          '-c',
+          'user.email=t@example.com',
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          tag,
+        ],
+        {
+          cwd: root,
+          env: { ...gitCleanEnv(), GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+          encoding: 'utf8',
+        },
       );
       expect(res.status, res.stderr).toBe(0);
       git(root, ['tag', tag]);
     }
     for (const key of ['creatordate', '-creatordate', 'refname', '-refname']) {
-      expect(git(root, ['tag', '--list', 'v*', `--sort=${key}`]).split('\n')[0], key).not.toBe('v0.86.10');
+      expect(git(root, ['tag', '--list', 'v*', `--sort=${key}`]).split('\n')[0], key).not.toBe(
+        'v0.86.10',
+      );
     }
-    expect(gitAt(root).newestStableTag()).toBe('v0.86.10');
+    expect(gitAt(root, { major: 0 }).newestStableTag()).toBe('v0.86.10');
   });
 
   test('a changeset Changesets cannot parse fails the read instead of counting as no bump', () => {
@@ -473,7 +575,10 @@ describe('parseBumpVerdicts', () => {
 
 describe('bump verdicts carry a read from one job to another by blob id', () => {
   test('a verdict recorded where the reader ran answers the same changeset where it cannot', () => {
-    const root = committedChangesets({ 'quoted.md': bump(`"${OK}": "minor"`), 'plain.md': bump(`"${OK}": patch`) });
+    const root = committedChangesets({
+      'quoted.md': bump(`"${OK}": "minor"`),
+      'plain.md': bump(`"${OK}": patch`),
+    });
     const verdicts = new Map();
     const reading = recordBumpVerdicts(gitAt(root), verdicts);
     expect(reading.bumpTypeOf('HEAD', 'quoted')).toBe('minor');
@@ -489,13 +594,19 @@ describe('bump verdicts carry a read from one job to another by blob id', () => 
       verdicts,
     );
     expect(noReader.bumpTypeOf('HEAD', 'quoted')).toBe('minor');
-    expect(() => noReader.bumpTypeOf('HEAD', 'plain')).toThrow(/no bump verdict for \.changeset\/plain\.md/);
+    expect(() => noReader.bumpTypeOf('HEAD', 'plain')).toThrow(
+      /no bump verdict for \.changeset\/plain\.md/,
+    );
   });
 });
 
 describe('the promote job computes the stable version with no node_modules at all', () => {
   const SCRIPTS = dirname(fileURLToPath(import.meta.url));
-  const SCRIPT_FILES = ['compute-stable-version.mjs', 'changeset-versions.mjs', 'git-clean-env.mjs'];
+  const SCRIPT_FILES = [
+    'compute-stable-version.mjs',
+    'changeset-versions.mjs',
+    'git-clean-env.mjs',
+  ];
   const LINE_FILES = ['.github/scripts/release-line.mjs', '.github/release-line.json'];
 
   function promotionFixture() {
@@ -505,7 +616,16 @@ describe('the promote job computes the stable version with no node_modules at al
       mkdirSync(join(root, '.changeset'), { recursive: true });
       writeFileSync(join(root, '.changeset', name), body);
       git(root, ['add', '-A']);
-      git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', name]);
+      git(root, [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        'commit',
+        '-q',
+        '-m',
+        name,
+      ]);
       git(root, ['tag', tagName]);
     };
     git(root, ['init', '-q', '-b', 'main']);
@@ -551,7 +671,9 @@ describe('the promote job computes the stable version with no node_modules at al
     expect(withReader.outputs.stable_tag).toBe('v0.31.0');
     expect(Object.values(JSON.parse(withReader.outputs.bump_verdicts))).toEqual(['minor']);
 
-    const withoutReader = run(isolatedScripts(), root, { BUMP_VERDICTS: withReader.outputs.bump_verdicts });
+    const withoutReader = run(isolatedScripts(), root, {
+      BUMP_VERDICTS: withReader.outputs.bump_verdicts,
+    });
     expect(withoutReader.status, withoutReader.stderr).toBe(0);
     const { bump_verdicts: recorded, ...promotion } = withReader.outputs;
     expect(recorded).not.toBe('{}');
@@ -569,14 +691,20 @@ describe('the promote job computes the stable version with no node_modules at al
     const root = promotionFixture();
     const res = run(isolatedScripts(), root, { BUMP_VERDICTS: '' });
     expect(res.status).toBe(1);
-    expect(res.stderr).toMatch(/BUMP_VERDICTS is empty: the read-bumps job wrote no bump_verdicts output/);
+    expect(res.stderr).toMatch(
+      /BUMP_VERDICTS is empty: the read-bumps job wrote no bump_verdicts output/,
+    );
     expect(res.outputs).toEqual({});
   });
 });
 
 describe('a git killed by a signal', () => {
   test.each([
-    ['runGit', "runGit(['rev-parse', 'HEAD'])", 'git rev-parse HEAD killed by signal SIGKILL: fatal: out of memory'],
+    [
+      'runGit',
+      "runGit(['rev-parse', 'HEAD'])",
+      'git rev-parse HEAD killed by signal SIGKILL: fatal: out of memory',
+    ],
     [
       'gitAt().isAncestor',
       "gitAt().isAncestor('a', 'b')",
@@ -585,8 +713,12 @@ describe('a git killed by a signal', () => {
   ])('%s names the signal and keeps the stderr', (_label, call, expected) => {
     const bin = realpathSync(mkdtempSync(join(tmpdir(), 'stable-version-killed-git-')));
     repos.push(bin);
-    writeFileSync(join(bin, 'git'), '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n', { mode: 0o755 });
-    const module = pathToFileURL(fileURLToPath(new URL('./compute-stable-version.mjs', import.meta.url))).href;
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n', {
+      mode: 0o755,
+    });
+    const module = pathToFileURL(
+      fileURLToPath(new URL('./compute-stable-version.mjs', import.meta.url)),
+    ).href;
     const res = spawnSync(
       process.execPath,
       [
@@ -594,7 +726,11 @@ describe('a git killed by a signal', () => {
         '-e',
         `const { runGit, gitAt } = await import(${JSON.stringify(module)}); try { ${call}; console.log('no error'); } catch (error) { console.log(error.message); }`,
       ],
-      { cwd: bin, encoding: 'utf8', env: { ...gitCleanEnv(), PATH: `${bin}${delimiter}${process.env.PATH}` } },
+      {
+        cwd: bin,
+        encoding: 'utf8',
+        env: { ...gitCleanEnv(), PATH: `${bin}${delimiter}${process.env.PATH}` },
+      },
     );
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout.trim()).toBe(expected);
@@ -609,7 +745,16 @@ describe('a v0 maintenance line and a v1 line in one clone', () => {
       mkdirSync(join(root, '.changeset'), { recursive: true });
       writeFileSync(join(root, '.changeset', name), body);
       git(root, ['add', '-A']);
-      git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', name]);
+      git(root, [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        'commit',
+        '-q',
+        '-m',
+        name,
+      ]);
     };
     git(root, ['init', '-q', '-b', 'main']);
     configureTestGitRepository(root);
@@ -626,7 +771,12 @@ describe('a v0 maintenance line and a v1 line in one clone', () => {
   test('a v0 beta is promoted over the newest v0 stable, not over a v1 stable', () => {
     const root = twoLines();
     const r = computeStablePromotion('v0.89.23-beta.0', gitAt(root));
-    expect(r).toMatchObject({ skip: false, stableTag: 'v0.89.23', bump: 'patch', deltaIds: ['v0-fix'] });
+    expect(r).toMatchObject({
+      skip: false,
+      stableTag: 'v0.89.23',
+      bump: 'patch',
+      deltaIds: ['v0-fix'],
+    });
   });
 
   test('a v1 beta is promoted over the newest v1 stable whatever line the tree declares', () => {
@@ -634,15 +784,29 @@ describe('a v0 maintenance line and a v1 line in one clone', () => {
     git(root, ['checkout', '-q', '--detach', 'v1.0.0']);
     writeFileSync(join(root, '.changeset', 'v1-fix.md'), bump(`"${OK}": patch`));
     git(root, ['add', '-A']);
-    git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'v1 fix']);
+    git(root, [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@example.com',
+      'commit',
+      '-q',
+      '-m',
+      'v1 fix',
+    ]);
     git(root, ['tag', 'v1.0.1-beta.0']);
     const r = computeStablePromotion('v1.0.1-beta.0', gitAt(root));
-    expect(r).toMatchObject({ skip: false, stableTag: 'v1.0.1', bump: 'patch', deltaIds: ['v1-fix'] });
+    expect(r).toMatchObject({
+      skip: false,
+      stableTag: 'v1.0.1',
+      bump: 'patch',
+      deltaIds: ['v1-fix'],
+    });
   });
 
   test('a point release is numbered over the newest stable of the line the tree declares', () => {
     const root = twoLines();
-    expect(gitAt(root).newestStableTag()).toBe('v0.89.22');
-    expect(gitAt(root, { major: 1 }).newestStableTag()).toBe('v1.0.0');
+    expect(gitAt(root).newestStableTag()).toBe('v1.0.0');
+    expect(gitAt(root, { major: 0 }).newestStableTag()).toBe('v0.89.22');
   });
 });

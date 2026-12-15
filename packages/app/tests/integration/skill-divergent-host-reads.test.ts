@@ -2,7 +2,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { createTestServer, type TestServer } from './test-harness';
+import {
+  cliFetch,
+  createTestServer,
+  fetchDocumentContent,
+  recheckLocalFiles,
+  type TestServer,
+} from './test-harness';
 
 let server: TestServer;
 const base = () => `http://127.0.0.1:${server.port}`;
@@ -23,53 +29,61 @@ beforeAll(async () => {
   writeBundle('.claude/skills', 'open-knowledge', 'claude-side', 'from-claude.md');
   writeBundle('.agents/skills', 'reviewer', 'agents-side', 'from-agents.md');
   writeBundle('.claude/skills', 'reviewer', 'claude-side', 'from-claude.md');
+  await recheckLocalFiles(server);
 }, HARNESS_BOOT_TIMEOUT_MS);
 
 afterAll(async () => {
   await server.cleanup();
 });
 
-async function skillAt(name: string, host: string) {
-  const res = await fetch(`${base()}/api/skill?scope=project&name=${name}&host=${host}`);
+interface ServedSkill {
+  path: string;
+  forks: Array<{ host: string; path: string; description: string | null }>;
+  filePaths: string[];
+  files: Array<{ path: string; text: string | null }>;
+}
+
+async function skillOf(name: string): Promise<ServedSkill> {
+  const res = await cliFetch(`${base()}/v1/brains/local/skills/${name}?includeContent=true`);
   expect(res.status).toBe(200);
-  const body = (await res.json()) as {
-    skill?: { path?: string; body?: string; files?: Array<{ path: string }> };
-  };
-  return body.skill ?? {};
+  return (await res.json()) as ServedSkill;
 }
 
-async function fileAt(name: string, host: string, path: string) {
-  return fetch(`${base()}/api/skill-file?scope=project&name=${name}&host=${host}&path=${path}`);
+async function docAt(docName: string) {
+  const res = await fetchDocumentContent(base(), `${docName}.md`);
+  return { status: res.status, content: ((await res.json()) as { content?: string }).content };
 }
 
-describe('divergent same-name skills read per host', () => {
+describe('divergent same-name skills read per copy', () => {
   for (const name of ['open-knowledge', 'reviewer']) {
-    test(`${name}: each host serves its OWN bundle, not its namesake's`, async () => {
-      const fromAgents = await skillAt(name, 'agents');
-      const fromClaude = await skillAt(name, 'claude');
+    test(`${name}: the skill serves its .agents bundle and lists the other host's copy as a fork`, async () => {
+      const skill = await skillOf(name);
 
-      expect(fromAgents.path).toContain('.agents/skills');
-      expect(fromClaude.path).toContain('.claude/skills');
-      expect(fromAgents.body).toContain('agents-side');
-      expect(fromClaude.body).toContain('claude-side');
+      expect(skill.path).toBe(`.agents/skills/${name}/SKILL.md`);
+      expect(skill.files[0]?.text).toContain('agents-side');
+      expect(skill.forks).toEqual([
+        expect.objectContaining({ host: 'claude', path: `.claude/skills/${name}/SKILL.md` }),
+      ]);
+      expect((await docAt(`.claude/skills/${name}/SKILL`)).content).toContain('claude-side');
     });
 
-    test(`${name}: bundle FILES come from the addressed host`, async () => {
-      const agentsFiles = (await skillAt(name, 'agents')).files ?? [];
-      const claudeFiles = (await skillAt(name, 'claude')).files ?? [];
+    test(`${name}: bundle FILES come from the served copy, not its namesake`, async () => {
+      const skill = await skillOf(name);
 
-      expect(agentsFiles.map((f) => f.path)).toContain('references/from-agents.md');
-      expect(agentsFiles.map((f) => f.path)).not.toContain('references/from-claude.md');
-      expect(claudeFiles.map((f) => f.path)).toContain('references/from-claude.md');
-      expect(claudeFiles.map((f) => f.path)).not.toContain('references/from-agents.md');
+      expect(skill.filePaths).toEqual(['references/from-agents.md']);
+      expect(skill.files.map((f) => f.path)).toContain('references/from-agents.md');
+      expect(skill.files.map((f) => f.path)).not.toContain('references/from-claude.md');
     });
 
-    test(`${name}: a reference file reads from the addressed host`, async () => {
-      const own = await fileAt(name, 'agents', 'references/from-agents.md');
+    test(`${name}: a reference file reads from the addressed copy`, async () => {
+      const own = await docAt(`.agents/skills/${name}/references/from-agents`);
       expect(own.status).toBe(200);
-      expect(((await own.json()) as { text: string }).text).toContain('agents-side');
+      expect(own.content).toContain('agents-side');
 
-      expect((await fileAt(name, 'agents', 'references/from-claude.md')).status).toBe(404);
+      expect((await docAt(`.agents/skills/${name}/references/from-claude`)).status).toBe(404);
+      expect((await docAt(`.claude/skills/${name}/references/from-claude`)).content).toContain(
+        'claude-side',
+      );
     });
   }
 });

@@ -2,24 +2,26 @@ import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, posix, resolve, sep, win32 } from 'node:path';
 import {
-  CHECKOUT_CLI_COMMAND,
   ALL_EDITOR_IDS as CORE_ALL_EDITOR_IDS,
   EDITOR_LABELS as CORE_EDITOR_LABELS,
   HOSTS_WITH_USER_SKILL_DIR as CORE_HOSTS_WITH_USER_SKILL_DIR,
   type EditorId as CoreEditorId,
-  currentCliCommandName,
+  piExtensionProjectPath,
+} from '@inkeep/openknowledge-core/constants/editors';
+import { mcpChainMarkerPrefix } from '@inkeep/openknowledge-core/constants/mcp-launcher';
+import {
+  CHECKOUT_CLI_COMMAND,
   currentDesktopProduct,
   currentMcpServerName,
   DESKTOP_PRODUCTS,
   type DesktopProduct,
   isDevChannel,
-  mcpChainMarkerPrefix,
   OK_CHANNEL_ENV,
   type PackagedDesktopProductName,
-  piExtensionProjectPath,
   resolveDesktopProductName,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core/constants/product';
 import { getTomlConfigEngine } from '../native/toml-config-engine.ts';
+import { NPM_PACKAGES, PRE_RENAME_NPM_PACKAGE } from '../npm-package.ts';
 
 export type EditorId = CoreEditorId;
 export const ALL_EDITOR_IDS: readonly EditorId[] = CORE_ALL_EDITOR_IDS;
@@ -32,17 +34,11 @@ const DEV_MCP_ENV = {
   OK_LOG_FILE: '/tmp/ok-mcp.log',
 } as const;
 
-function devMcpEnv(): Record<string, string> {
-  const channel = resolveDesktopProductName();
-  return channel === 'stable' ? { ...DEV_MCP_ENV } : { ...DEV_MCP_ENV, [OK_CHANNEL_ENV]: channel };
-}
-
-const UNIX_CHAIN_REVISION = 2;
-const WIN_CHAIN_REVISION = 1;
+const UNIX_CHAIN_REVISION = 7;
+const WIN_CHAIN_REVISION = 6;
+const PI_EXTENSION_REVISION = 4;
 
 const OK_MCP_CHAIN_MARKER = '# ok-mcp';
-
-const OK_PACKAGE_SPEC = '@inkeep/open-knowledge';
 
 function unixChainSentinel(product: DesktopProduct): string {
   return `${mcpChainMarkerPrefix('unix-chain', product.mcpChainTag)}${UNIX_CHAIN_REVISION}`;
@@ -52,30 +48,30 @@ function winChainSentinel(product: DesktopProduct): string {
   return `${mcpChainMarkerPrefix('windows-chain', product.mcpChainTag)}${WIN_CHAIN_REVISION}`;
 }
 
+export function unixLauncherPaths(product: DesktopProduct, home: string) {
+  const bundle = `Applications/${product.productName}.app/Contents/Resources/cli/bin/ok.sh`;
+  return {
+    user: posix.join(home, bundle),
+    system: [`/${bundle}`, `/opt/${product.productName}/resources/cli/bin/ok.sh`],
+  };
+}
+
 function buildUnixChain(name: PackagedDesktopProductName): string {
   const product = DESKTOP_PRODUCTS[name];
-  const npxSpec = `${OK_PACKAGE_SPEC}@${product.npmDistTag}`;
+  const app = product.productName;
+  const paths = unixLauncherPaths(product, '$HOME');
   const channelLine = name === 'stable' ? '' : `\nexport ${OK_CHANNEL_ENV}=${name}`;
   return `${unixChainSentinel(product)}${channelLine}
-USER_BUNDLE="$HOME/Applications/${product.productName}.app/Contents/Resources/cli/bin/ok.sh"
-[ -f "$USER_BUNDLE" ] && [ -x "$USER_BUNDLE" ] && exec "$USER_BUNDLE" mcp
-BUNDLE="/Applications/${product.productName}.app/Contents/Resources/cli/bin/ok.sh"
-[ -f "$BUNDLE" ] && [ -x "$BUNDLE" ] && exec "$BUNDLE" mcp
-DEB_BUNDLE="/opt/${product.productName}/resources/cli/bin/ok.sh"
-[ -f "$DEB_BUNDLE" ] && [ -x "$DEB_BUNDLE" ] && exec "$DEB_BUNDLE" mcp
-command -v npx >/dev/null 2>&1 && exec npx -y ${npxSpec} mcp
-for d in "$HOME/.nvm/versions/node"/*/bin "$HOME/.fnm/node-versions"/*/installation/bin "$HOME/.asdf/installs/nodejs"/*/bin /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" "$HOME/.volta/bin"; do
-  [ -f "$d/npx" ] && [ -x "$d/npx" ] && exec "$d/npx" -y ${npxSpec} mcp
-done
-echo "OpenKnowledge: install OK Desktop or Node.js 24+, then restart your editor" >&2
+ok_try() { [ -f "$1" ] && [ -x "$1" ] && exec "$1" mcp; }
+${[paths.user, ...paths.system].map((path) => `ok_try "${path}"`).join('\n')}
+CLI_ON_PATH="$(command -v ${product.cliCommandName} 2>/dev/null)" && ok_try "$CLI_ON_PATH"
+echo "OpenKnowledge: no installed ${app} can serve your brains. Install or update ${app}, then restart your editor" >&2
 exit 127`;
 }
 
 function buildWinChain(name: PackagedDesktopProductName): string {
   const product = DESKTOP_PRODUCTS[name];
-  const npxSpec = `${OK_PACKAGE_SPEC}@${product.npmDistTag}`;
-  const cmd = `${product.cliCommandNames[0]}.cmd`;
-  const installSpec = product.npmDistTag === 'latest' ? OK_PACKAGE_SPEC : npxSpec;
+  const cmd = `${product.cliCommandName}.cmd`;
   const channelLine = name === 'stable' ? '' : `\n$env:${OK_CHANNEL_ENV} = '${name}'`;
   return `${winChainSentinel(product)}${channelLine}
 if ($env:PATHEXT -notmatch 'CMD') { $env:PATHEXT = '.COM;.EXE;.BAT;.CMD;' + $env:PATHEXT }
@@ -83,10 +79,36 @@ if ($env:APPDATA) {
   $shim = Join-Path $env:APPDATA 'npm\\${cmd}'
   if (Test-Path -LiteralPath $shim -PathType Leaf) { & $shim mcp; exit $LASTEXITCODE }
 }
-$ok = Get-Command ${cmd} -CommandType Application -ErrorAction SilentlyContinue
+$cli = Get-Command ${cmd} -CommandType Application -ErrorAction SilentlyContinue
+if ($cli) { & $cli.Source mcp; exit $LASTEXITCODE }
+[Console]::Error.WriteLine('OpenKnowledge: no installed ${product.productName} can serve your brains. Install or update ${product.productName}, then restart your editor')
+exit 127`;
+}
+
+export const CHAIN_V2 = `# ok-mcp-v2
+USER_BUNDLE="$HOME/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"
+[ -f "$USER_BUNDLE" ] && [ -x "$USER_BUNDLE" ] && exec "$USER_BUNDLE" mcp
+BUNDLE="/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"
+[ -f "$BUNDLE" ] && [ -x "$BUNDLE" ] && exec "$BUNDLE" mcp
+DEB_BUNDLE="/opt/OpenKnowledge/resources/cli/bin/ok.sh"
+[ -f "$DEB_BUNDLE" ] && [ -x "$DEB_BUNDLE" ] && exec "$DEB_BUNDLE" mcp
+command -v npx >/dev/null 2>&1 && exec npx -y ${PRE_RENAME_NPM_PACKAGE}@latest mcp
+for d in "$HOME/.nvm/versions/node"/*/bin "$HOME/.fnm/node-versions"/*/installation/bin "$HOME/.asdf/installs/nodejs"/*/bin /opt/homebrew/bin /usr/local/bin "$HOME/.local/bin" "$HOME/.volta/bin"; do
+  [ -f "$d/npx" ] && [ -x "$d/npx" ] && exec "$d/npx" -y ${PRE_RENAME_NPM_PACKAGE}@latest mcp
+done
+echo "OpenKnowledge: install OK Desktop or Node.js 24+, then restart your editor" >&2
+exit 127`;
+
+export const CHAIN_WIN_V1 = `# ok-mcp-win-v1
+if ($env:PATHEXT -notmatch 'CMD') { $env:PATHEXT = '.COM;.EXE;.BAT;.CMD;' + $env:PATHEXT }
+if ($env:APPDATA) {
+  $shim = Join-Path $env:APPDATA 'npm\\ok.cmd'
+  if (Test-Path -LiteralPath $shim -PathType Leaf) { & $shim mcp; exit $LASTEXITCODE }
+}
+$ok = Get-Command ok.cmd -CommandType Application -ErrorAction SilentlyContinue
 if ($ok) { & $ok.Source mcp; exit $LASTEXITCODE }
 $npx = Get-Command npx.cmd -CommandType Application -ErrorAction SilentlyContinue
-if ($npx) { & $npx.Source -y '${npxSpec}' mcp; exit $LASTEXITCODE }
+if ($npx) { & $npx.Source -y '${PRE_RENAME_NPM_PACKAGE}@latest' mcp; exit $LASTEXITCODE }
 $dirs = @()
 if ($env:ProgramFiles) { $dirs += Join-Path $env:ProgramFiles 'nodejs' }
 if ($env:NVM_SYMLINK) { $dirs += $env:NVM_SYMLINK }
@@ -98,13 +120,12 @@ if ($env:LOCALAPPDATA) {
 if ($env:USERPROFILE) { $dirs += Join-Path $env:USERPROFILE 'scoop\\shims' }
 foreach ($d in $dirs) {
   $probe = Join-Path $d 'npx.cmd'
-  if (Test-Path -LiteralPath $probe -PathType Leaf) { & $probe -y '${npxSpec}' mcp; exit $LASTEXITCODE }
+  if (Test-Path -LiteralPath $probe -PathType Leaf) { & $probe -y '${PRE_RENAME_NPM_PACKAGE}@latest' mcp; exit $LASTEXITCODE }
 }
-[Console]::Error.WriteLine('OpenKnowledge: install Node.js 24+ (npm i -g ${installSpec}), then restart your editor')
+[Console]::Error.WriteLine('OpenKnowledge: install Node.js 24+ (npm i -g ${PRE_RENAME_NPM_PACKAGE}), then restart your editor')
 exit 127`;
-}
 
-export const DEV_CHANNEL_LAUNCHER_REFUSAL = `A dev build writes no MCP launcher for an installed OpenKnowledge channel, because that launcher runs a released CLI. Register this checkout by running \`${CHECKOUT_CLI_COMMAND} init --dev-mcp\` in the project, or set OK_CHANNEL=stable.`;
+export const DEV_CHANNEL_LAUNCHER_REFUSAL = `A dev build writes no MCP launcher for an installed OpenKnowledge channel, because that launcher runs a released CLI. To use this checkout, point your AI tool at \`${CHECKOUT_CLI_COMMAND} mcp\` with ${OK_CHANNEL_ENV}=dev in its environment, or set ${OK_CHANNEL_ENV}=stable.`;
 
 function launcherChannel(): PackagedDesktopProductName {
   const channel = resolveDesktopProductName();
@@ -114,18 +135,18 @@ function launcherChannel(): PackagedDesktopProductName {
 
 export const CHAIN_VERSION_SENTINEL = unixChainSentinel(DESKTOP_PRODUCTS.stable);
 
-export const CHAIN_V2 = buildUnixChain('stable');
+export const CHAIN_V7 = buildUnixChain('stable');
 
 export const CHAIN_WIN_VERSION_SENTINEL = winChainSentinel(DESKTOP_PRODUCTS.stable);
 
-export const CHAIN_WIN_V1 = buildWinChain('stable');
+export const CHAIN_WIN_V6 = buildWinChain('stable');
 
 export function piExtensionOwnershipMarker(product: DesktopProduct): string {
   return `// ok-pi-bridge${product.mcpChainTag}`;
 }
 
 export function piExtensionVersionSentinel(product: DesktopProduct): string {
-  return `${piExtensionOwnershipMarker(product)}-v1`;
+  return `${piExtensionOwnershipMarker(product)}-v${PI_EXTENSION_REVISION}`;
 }
 
 export function piExtensionDevHeader(product: DesktopProduct): string {
@@ -138,7 +159,7 @@ export const PI_EXTENSION_VERSION_SENTINEL = piExtensionVersionSentinel(DESKTOP_
 
 export const PI_MANAGED_FILE_ENTRY_COMMAND = 'ok-pi-managed-extension';
 
-type McpInstallMode = 'published' | 'dev';
+type McpInstallMode = 'published';
 
 export interface McpInstallOptions {
   mode?: McpInstallMode;
@@ -153,12 +174,15 @@ export function isEntryUpToDate(entry: unknown): boolean {
   if (typeof entry !== 'object' || entry === null) return false;
   const product = currentDesktopProduct();
   const e = entry as Record<string, unknown>;
+  const unixChainIsCurrent = (body: unknown) =>
+    scriptBodyOpensWithRevision(body, unixChainSentinel(product));
+  const current = { windows: winChainSentinel(product) };
 
   if (e.command === '/bin/sh') {
     if (!Array.isArray(e.args)) return false;
     if (e.args[0] !== '-l' || e.args[1] !== '-c') return false;
     const body = e.args[2];
-    return scriptBodyOpensWith(body, unixChainSentinel(product));
+    return unixChainIsCurrent(body);
   }
 
   if (e.command === 'powershell') {
@@ -167,14 +191,14 @@ export function isEntryUpToDate(entry: unknown): boolean {
       return false;
     }
     const body = e.args[3];
-    return scriptBodyOpensWith(body, winChainSentinel(product));
+    return scriptBodyOpensWithRevision(body, current.windows);
   }
 
   if (e.type === 'local' && Array.isArray(e.command)) {
     if (e.command[0] === '/bin/sh') {
       if (e.command[1] !== '-l' || e.command[2] !== '-c') return false;
       const body = e.command[3];
-      return scriptBodyOpensWith(body, unixChainSentinel(product));
+      return unixChainIsCurrent(body);
     }
     if (e.command[0] === 'powershell') {
       if (
@@ -185,7 +209,7 @@ export function isEntryUpToDate(entry: unknown): boolean {
         return false;
       }
       const body = e.command[4];
-      return scriptBodyOpensWith(body, winChainSentinel(product));
+      return scriptBodyOpensWithRevision(body, current.windows);
     }
     return false;
   }
@@ -201,9 +225,7 @@ export function isEntryUpToDate(entry: unknown): boolean {
 
 function resolveDevCliDistPath(entryPath: string = process.argv[1]): string {
   if (!entryPath) {
-    throw new Error(
-      'Cannot infer the local CLI entry for --dev-mcp because process.argv[1] is empty.',
-    );
+    throw new Error('Cannot infer the local CLI entry because process.argv[1] is empty.');
   }
 
   const resolvedEntry = resolve(entryPath);
@@ -215,7 +237,7 @@ function resolveDevCliDistPath(entryPath: string = process.argv[1]): string {
   const packagesIndex = pathParts.lastIndexOf('packages');
   if (packagesIndex === -1 || pathParts[packagesIndex + 1] !== 'cli') {
     throw new Error(
-      `Cannot infer the repo root for --dev-mcp from ${resolvedEntry}. Run the local CLI from this repo so the built dist path can be derived.`,
+      `Cannot infer the repo root from ${resolvedEntry}. Run the local CLI from this repo so the built dist path can be derived.`,
     );
   }
 
@@ -224,15 +246,13 @@ function resolveDevCliDistPath(entryPath: string = process.argv[1]): string {
   return join(repoRoot, 'packages', 'cli', 'dist', 'cli.mjs');
 }
 
-export function buildManagedServerEntry(options: McpInstallOptions = {}): Record<string, unknown> {
-  if (options.mode === 'dev') {
-    return {
-      command: DEV_MCP_SERVER_COMMAND,
-      args: [resolveDevCliDistPath(), 'mcp'],
-      env: devMcpEnv(),
-    };
-  }
+function scriptBodyOpensWithRevision(value: unknown, sentinel: string): boolean {
+  return (
+    typeof value === 'string' && value.trimStart().split(/\r?\n/, 1)[0]?.trimEnd() === sentinel
+  );
+}
 
+export function buildManagedServerEntry(options: McpInstallOptions = {}): Record<string, unknown> {
   const platformName = options.platformName ?? process.platform;
   if (platformName === 'win32') {
     return {
@@ -247,15 +267,6 @@ export function buildManagedServerEntry(options: McpInstallOptions = {}): Record
 }
 
 function buildOpenCodeEntry(options: McpInstallOptions = {}): Record<string, unknown> {
-  if (options.mode === 'dev') {
-    return {
-      type: 'local',
-      enabled: true,
-      command: [DEV_MCP_SERVER_COMMAND, resolveDevCliDistPath(), 'mcp'],
-      environment: devMcpEnv(),
-    };
-  }
-
   const platformName = options.platformName ?? process.platform;
   if (platformName === 'win32') {
     return {
@@ -348,7 +359,7 @@ function scriptBodyOpensWithMarker(value: unknown): boolean {
 function isOwnPackageSpec(value: unknown): boolean {
   return (
     typeof value === 'string' &&
-    (value === OK_PACKAGE_SPEC || value.startsWith(`${OK_PACKAGE_SPEC}@`))
+    NPM_PACKAGES.some((name) => value === name || value.startsWith(`${name}@`))
   );
 }
 
@@ -358,6 +369,30 @@ export function entryCarriesOwnChain(entry: unknown): boolean {
   const scriptFlag = argv.findIndex((token) => token === '-c' || token === '-Command');
   if (scriptFlag >= 0 && scriptBodyOpensWithMarker(argv[scriptFlag + 1])) return true;
   return argv.some(isOwnPackageSpec);
+}
+
+const OK_EXECUTABLES: ReadonlySet<string> = new Set([
+  'ok',
+  'ok.sh',
+  'ok.cmd',
+  ...Object.values(DESKTOP_PRODUCTS).flatMap((product) =>
+    [product.cliCommandName, ...product.retiredCliCommandNames].flatMap((name) => [
+      name,
+      `${name}.cmd`,
+    ]),
+  ),
+]);
+
+export function entryLaunchesOk(entry: unknown): boolean {
+  if (entryCarriesOwnChain(entry)) return true;
+  if (typeof entry !== 'object' || entry === null) return false;
+  const argv = launchArgv(entry as Record<string, unknown>);
+  return argv.some(
+    (token, index) =>
+      typeof token === 'string' &&
+      OK_EXECUTABLES.has(token.split(/[\\/]/).at(-1) ?? '') &&
+      argv[index + 1] === 'mcp',
+  );
 }
 
 export function isOwnDevEntry(entry: unknown): boolean {
@@ -382,6 +417,33 @@ export function managedEntryKeys(entry: Record<string, unknown>): readonly strin
 
 type ManagedEntry = ReturnType<NonNullable<EditorMcpTarget['buildEntry']>>;
 
+const ENV_ENTRY_KEYS: ReadonlySet<string> = new Set(['env', 'environment']);
+const OK_GENERATED_ENV_KEYS: ReadonlySet<string> = new Set(Object.keys(DEV_MCP_ENV));
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function managedEntryValue(
+  key: string,
+  existing: object | null | undefined,
+  canonical: ManagedEntry,
+): unknown {
+  const next = canonical[key];
+  if (!ENV_ENTRY_KEYS.has(key)) return next;
+  const current = isPlainRecord(existing) ? existing[key] : undefined;
+  if (!isPlainRecord(current)) return next;
+  const kept = Object.fromEntries(
+    Object.entries(current).filter(([name]) => !OK_GENERATED_ENV_KEYS.has(name)),
+  );
+  const merged = isPlainRecord(next) ? { ...kept, ...next } : kept;
+  return Object.keys(merged).length > 0 ? merged : undefined;
+}
+
+function sameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export function droppedManagedKeys(
   existing: object | null | undefined,
   canonical: ManagedEntry | null,
@@ -389,7 +451,10 @@ export function droppedManagedKeys(
   if (canonical === null || typeof existing !== 'object' || existing === null) return [];
   const e = existing as Record<string, unknown>;
   return managedEntryKeys(canonical).filter(
-    (key) => canonical[key] === undefined && e[key] !== undefined,
+    (key) =>
+      canonical[key] === undefined &&
+      e[key] !== undefined &&
+      !sameValue(managedEntryValue(key, existing, canonical), e[key]),
   );
 }
 
@@ -595,7 +660,6 @@ interface EditorMcpTargetBase {
   scope: 'project' | 'global';
   detectPath?: (cwd: string, home?: string) => string;
   projectConfigPath?: (cwd: string) => string;
-  projectSkillPath?: (cwd: string) => string;
 }
 
 interface ManagedFileEditorTarget extends EditorMcpTargetBase {
@@ -625,7 +689,13 @@ export function editorConfigPathDisplay(target: EditorMcpTarget, home: string): 
   } catch {
     return null;
   }
-  return abs.startsWith(`${home}/`) ? `~${abs.slice(home.length)}` : abs;
+  const inHome = abs.startsWith(`${home}/`) || abs.startsWith(`${home}${sep}`);
+  return inHome
+    ? `~/${abs
+        .slice(home.length + 1)
+        .split(sep)
+        .join('/')}`
+    : abs;
 }
 
 export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFileEditorTarget } = {
@@ -640,7 +710,6 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     scope: 'global',
     detectPath: (_cwd, home) => join(home ?? homedir(), '.claude'),
     projectConfigPath: (cwd) => join(cwd, '.mcp.json'),
-    projectSkillPath: (cwd) => join(cwd, '.claude', 'skills', 'open-knowledge', 'SKILL.md'),
   },
   'claude-desktop': {
     id: 'claude-desktop',
@@ -664,7 +733,6 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     scope: 'global',
     detectPath: (_cwd, home) => dirname(resolveCursorConfigPath({ home })),
     projectConfigPath: (cwd) => join(cwd, '.cursor', 'mcp.json'),
-    projectSkillPath: (cwd) => join(cwd, '.cursor', 'skills', 'open-knowledge', 'SKILL.md'),
   },
   codex: {
     id: 'codex',
@@ -677,7 +745,6 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     scope: 'global',
     detectPath: (_cwd, home) => dirname(resolveCodexConfigPath({ home })),
     projectConfigPath: (cwd) => join(cwd, '.codex', 'config.toml'),
-    projectSkillPath: (cwd) => join(cwd, '.codex', 'skills', 'open-knowledge', 'SKILL.md'),
   },
   copilot: {
     id: 'copilot',
@@ -689,7 +756,6 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     buildEntry: (_cwd, options) => buildManagedServerEntry(options),
     scope: 'global',
     detectPath: (_cwd, home) => dirname(resolveCopilotConfigPath({ home })),
-    projectSkillPath: (cwd) => join(cwd, '.github', 'skills', 'open-knowledge', 'SKILL.md'),
   },
   opencode: {
     id: 'opencode',
@@ -702,7 +768,6 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     scope: 'global',
     detectPath: (_cwd, home) => dirname(resolveOpenCodeConfigPath({ home })),
     projectConfigPath: (cwd) => join(cwd, 'opencode.json'),
-    projectSkillPath: (cwd) => join(cwd, '.opencode', 'skills', 'open-knowledge', 'SKILL.md'),
   },
   openclaw: {
     id: 'openclaw',
@@ -722,7 +787,7 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     label: EDITOR_LABELS.pi,
     configPath: () => {
       throw new Error(
-        `Pi has no user-global MCP config; OK's integration is the project-scoped bridge extension at ${piExtensionProjectPath(currentDesktopProduct())} (run \`${currentCliCommandName()} init\` in the project).`,
+        `Pi has no user-global MCP config; OpenKnowledge's integration is the brain-scoped bridge extension at ${piExtensionProjectPath(currentDesktopProduct())}.`,
       );
     },
     format: 'file',
@@ -731,7 +796,6 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     scope: 'project',
     detectPath: (_cwd, home) => resolvePiAgentDirPath({ home }),
     projectConfigPath: (cwd) => join(cwd, piExtensionProjectPath(currentDesktopProduct())),
-    projectSkillPath: (cwd) => join(cwd, '.pi', 'skills', 'open-knowledge', 'SKILL.md'),
   },
   antigravity: {
     id: 'antigravity',
@@ -770,6 +834,22 @@ export const EDITOR_TARGETS: Record<EditorId, EditorMcpTarget> & { pi: ManagedFi
     offerOnlyWhenDetected: true,
   },
 };
+
+const PI_USER_MCP_TARGET: EntryEditorTarget = {
+  id: 'pi',
+  label: EDITOR_LABELS.pi,
+  configPath: (_cwd, home) => join(resolvePiAgentDirPath({ home }), 'mcp.json'),
+  format: 'json',
+  topLevelKey: 'mcpServers',
+  serverName: () => currentMcpServerName(),
+  buildEntry: (_cwd, options) => buildManagedServerEntry(options),
+  scope: 'global',
+  detectPath: (_cwd, home) => resolvePiAgentDirPath({ home }),
+};
+
+export function userMcpTarget(id: EditorId): EditorMcpTarget {
+  return id === 'pi' ? PI_USER_MCP_TARGET : EDITOR_TARGETS[id];
+}
 
 export function resolveEditorTargets(ids: EditorId[]): EditorMcpTarget[] {
   const unknown = ids.filter((id) => !Object.hasOwn(EDITOR_TARGETS, id));

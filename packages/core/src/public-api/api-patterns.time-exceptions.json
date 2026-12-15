@@ -1,0 +1,16 @@
+{
+  "local theme files": {
+    "local local_me_settings_themes_list": ["list-updated-at"]
+  },
+  "computed on each read, not stored records": {
+    "local local_comments_mentionCandidates_list": ["list-created-at"],
+    "public brains_documents_access_list": ["list-created-at"],
+    "public brains_documents_versions_list": ["list-created-at"],
+    "public brains_links_backlinks_list": ["list-created-at"],
+    "public brains_links_forward_list": ["list-created-at"],
+    "public brains_links_hubs_list": ["list-created-at"],
+    "public brains_links_orphans_list": ["list-created-at"],
+    "public brains_tags_documents_list": ["list-created-at"],
+    "public me_joinableWorkspaces_list": ["list-created-at"]
+  }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 
-import { acquireProcessLock } from '@inkeep/open-knowledge-server';
+import type { ProcessLockHandle } from '../../../../server/src/process-lock.ts';
 
 const [, , lockDirArg, serverPortArg] = process.argv;
 
@@ -17,12 +17,16 @@ if (!Number.isFinite(serverPort)) {
   process.exit(64);
 }
 
+process.stderr.write('loading process lock\n');
+const { acquireProcessLock } = await import('../../../../server/src/process-lock.ts');
 const metadata = { port: 0, worktreeRoot: lockDirArg, startedAt: new Date().toISOString() };
 
-let serverHandle: ReturnType<typeof acquireProcessLock> | null = null;
+process.stderr.write('acquiring lock\n');
+let serverHandle: ProcessLockHandle;
 try {
   serverHandle = acquireProcessLock({ lockName: 'server', lockDir: lockDirArg, metadata });
-  serverHandle.updatePort(serverPort);
+  process.stderr.write('publishing port\n');
+  if (!serverHandle.updatePort(serverPort)) throw new Error('port update failed');
 } catch (err) {
   process.stderr.write(
     `lock-worker(${process.pid}): acquire failed: ${err instanceof Error ? err.message : String(err)}\n`,
@@ -30,15 +34,12 @@ try {
   process.exit(1);
 }
 
-const ready = JSON.stringify({ pid: process.pid, serverPort });
-process.stdout.write(`READY ${ready}\n`);
-
 let shuttingDown = false;
 function shutdown(signal: NodeJS.Signals): void {
   if (shuttingDown) return;
   shuttingDown = true;
   try {
-    serverHandle?.release();
+    serverHandle.release();
   } catch {}
   process.exit(signal === 'SIGINT' ? 130 : 0);
 }
@@ -46,5 +47,8 @@ function shutdown(signal: NodeJS.Signals): void {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-const keepAlive = setInterval(() => {}, 1 << 30);
-process.on('exit', () => clearInterval(keepAlive));
+process.stdin.once('end', () => shutdown('SIGTERM'));
+process.stdin.resume();
+
+const ready = JSON.stringify({ pid: process.pid, serverPort });
+process.stdout.write(`READY ${ready}\n`);

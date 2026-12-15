@@ -5,16 +5,41 @@ import {
   type Pair,
   parseDocument,
   type ToStringOptions,
+  visit,
   type YAMLMap,
   type YAMLSeq,
 } from 'yaml';
 import { type FrontmatterMap, FrontmatterMapSchema, FrontmatterPatchSchema } from './schema.ts';
 
-export const STRINGIFY_OPTIONS: ToStringOptions = {
+const STRINGIFY_OPTIONS: ToStringOptions = {
   defaultKeyType: 'PLAIN',
   defaultStringType: 'PLAIN',
   lineWidth: 0,
 };
+
+function writtenPadding(doc: Document, opener: '[' | '{'): boolean | undefined {
+  let padding: boolean | undefined;
+  visit(doc, {
+    Collection(_, node) {
+      const token = node.srcToken;
+      if (token?.type !== 'flow-collection' || token.start.source !== opener) return;
+      const first = token.items[0];
+      if (first === undefined) return;
+      const lead = first.start[0]?.type;
+      if (lead !== undefined && lead !== 'space') return;
+      padding = lead === 'space';
+      return visit.BREAK;
+    },
+  });
+  return padding;
+}
+
+export function stringifyFrontmatterDocument(doc: Document): string {
+  return doc.toString({
+    ...STRINGIFY_OPTIONS,
+    flowCollectionPadding: writtenPadding(doc, '[') ?? writtenPadding(doc, '{') ?? false,
+  });
+}
 
 export type ParsedFrontmatter =
   | { doc: Document; map: FrontmatterMap; parseError?: never }
@@ -26,7 +51,7 @@ export function parseFrontmatterYaml(yaml: string): ParsedFrontmatter {
   }
   let doc: Document;
   try {
-    doc = parseDocument(yaml);
+    doc = parseDocument(yaml, { keepSourceTokens: true });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { doc: new Document({}), map: null, parseError: `parse threw: ${msg}` };
@@ -63,7 +88,7 @@ export function parseFrontmatterYaml(yaml: string): ParsedFrontmatter {
 export function serializeFrontmatterMap(map: FrontmatterMap): string {
   if (Object.keys(map).length === 0) return '';
   const doc = new Document(map);
-  return doc.toString(STRINGIFY_OPTIONS);
+  return stringifyFrontmatterDocument(doc);
 }
 
 export function applyPatchToDocument(doc: Document, patch: Record<string, unknown>): string {
@@ -78,24 +103,27 @@ export function applyPatchToDocument(doc: Document, patch: Record<string, unknow
     }
     doc.set(key, buildValueNode(doc, doc.get(key, true), value));
   }
-  return doc.toString(STRINGIFY_OPTIONS);
+  return stringifyFrontmatterDocument(doc);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function keepStyle(node: YAMLSeq | YAMLMap, existing: YAMLSeq | YAMLMap): void {
+  if (existing.flow !== undefined) node.flow = existing.flow;
+  if (existing.srcToken !== undefined) node.srcToken = existing.srcToken;
+}
+
 export function buildValueNode(doc: Document, existing: unknown, data: unknown): unknown {
   if (Array.isArray(data)) {
     const node = doc.createNode(data) as YAMLSeq;
-    const flow = isSeq(existing) ? (existing as YAMLSeq).flow : undefined;
-    if (flow !== undefined) node.flow = flow;
+    if (isSeq(existing)) keepStyle(node, existing);
     return node;
   }
   if (isPlainObject(data)) {
     const node = doc.createNode(data) as YAMLMap;
-    const flow = isMap(existing) ? (existing as YAMLMap).flow : undefined;
-    if (flow !== undefined) node.flow = flow;
+    if (isMap(existing)) keepStyle(node, existing);
     return node;
   }
   return data;

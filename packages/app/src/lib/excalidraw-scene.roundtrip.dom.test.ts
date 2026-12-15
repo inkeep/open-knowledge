@@ -1,6 +1,6 @@
 import * as excalidraw from '@excalidraw/excalidraw';
 import { describe, expect, test } from 'vitest';
-import { restoreScene, serializeScene } from './excalidraw-scene.ts';
+import { readBoard, restoreScene, serializeScene } from './excalidraw-scene.ts';
 
 type Element = ExcalidrawSceneElement;
 type ExcalidrawSceneElement = ReturnType<typeof excalidraw.restoreElements>[number];
@@ -170,5 +170,51 @@ describe('a board round-trips through the real package', () => {
     const doc = JSON.parse(serializeScene(excalidraw, scene.elements, scene.appState, scene.files));
 
     expect(doc.files).toEqual(files);
+  });
+});
+
+describe('a board is read through the real package', () => {
+  function boardText(elements: unknown[]) {
+    return JSON.stringify(board(elements));
+  }
+
+  const RECTANGLE = { id: 'r', type: 'rectangle', x: 0, y: 0, width: 10, height: 10 };
+  const UNKNOWN_SHAPE = { id: 'u', type: 'hexagon', x: 0, y: 0, width: 10, height: 10 };
+
+  test('a parseable board whose only elements are an unknown type reads as unreadable', () => {
+    expect(restoreScene(excalidraw, board([UNKNOWN_SHAPE])).elements).toEqual([]);
+
+    expect(readBoard(excalidraw, boardText([UNKNOWN_SHAPE]))).toEqual({ kind: 'unreadable' });
+  });
+
+  test('a board whose only restorable shapes were erased reads as unreadable', () => {
+    const elements = [UNKNOWN_SHAPE, { ...RECTANGLE, isDeleted: true }];
+    expect(restoreScene(excalidraw, board(elements)).elements.map((element) => element.id)).toEqual(
+      ['r'],
+    );
+
+    expect(readBoard(excalidraw, boardText(elements))).toEqual({ kind: 'unreadable' });
+  });
+
+  test('the selection-only record still reads as a board', () => {
+    const reading = readBoard(excalidraw, boardText([{ id: 'selection', type: 'selection' }]));
+
+    expect(reading.kind).toBe('board');
+    expect(reading.kind === 'board' && reading.scene.elements).toEqual([]);
+  });
+
+  test('a board whose only elements were erased still reads as a board', () => {
+    const reading = readBoard(excalidraw, boardText([{ ...UNKNOWN_SHAPE, isDeleted: true }]));
+
+    expect(reading.kind).toBe('board');
+  });
+
+  test('a board that keeps one shape beside an unknown one opens with the shape it can restore', () => {
+    const reading = readBoard(excalidraw, boardText([UNKNOWN_SHAPE, RECTANGLE]));
+
+    expect(reading.kind).toBe('board');
+    expect(reading.kind === 'board' && reading.scene.elements.map((element) => element.id)).toEqual(
+      ['r'],
+    );
   });
 });

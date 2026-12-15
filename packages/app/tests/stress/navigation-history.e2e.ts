@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { createPngBuffer, expect, test } from './_helpers';
+import { readBrainListing } from '../brain-listing.test-helper';
+import {
+  createBrainSkill,
+  createPngBuffer,
+  expect,
+  serveDeviceSkills,
+  test,
+  writeBrainSkillFile,
+} from './_helpers';
+
+test.beforeEach(({ page, workerServer }) => serveDeviceSkills(page, workerServer));
 
 function sidebarTreeItem(page: Page, name: string) {
   return page
@@ -32,7 +42,6 @@ async function expectFolder(page: Page, hash: string, folderName: string): Promi
       .locator('[data-active-tab="true"]')
       .getByRole('button', { name: `${folderName}/`, exact: true }),
   ).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('button', { name: 'Share folder', exact: true })).toBeVisible();
 }
 
 async function expectAsset(page: Page, hash: string, assetName: string): Promise<void> {
@@ -89,61 +98,33 @@ test('browser history traverses every user-facing navigation target and truncate
     await expect
       .poll(
         async () => {
-          const response = await fetch(`${workerServer.baseURL}/api/documents`);
-          if (!response.ok) {
-            throw new Error(`GET /api/documents failed: ${response.status}`);
-          }
-          const body = (await response.json()) as {
-            documents?: Array<{ kind?: string; path?: string }>;
-          };
-          return body.documents?.some(
-            (entry) => entry.kind === 'asset' && entry.path === assetPath,
-          );
+          const { items } = await readBrainListing(workerServer.baseURL);
+          return items.some((entry) => entry.kind === 'asset' && entry.path === assetPath);
         },
         { timeout: 15_000 },
       )
       .toBe(true);
 
-    const skillResponse = await fetch(`${workerServer.baseURL}/api/skill`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        scope: 'project',
-        name: skillName,
-        frontmatter: {
-          name: skillName,
-          description: 'Navigation history browser coverage',
-        },
-        body: `# Navigation Skill ${id}\n`,
-      }),
-    });
-    expect(skillResponse.status).toBe(200);
-    const skillJson = (await skillResponse.json()) as { created: boolean; path: string };
+    const skillJson = await createBrainSkill(
+      workerServer.baseURL,
+      skillName,
+      `# Navigation Skill ${id}\n`,
+    );
     expect(skillJson).toMatchObject({ created: true, path: expect.stringContaining(skillName) });
-    const skillDocHash = `#/${skillJson.path.replace(/\.mdx?$/, '')}`;
+    const skillDocHash = `#/__skills__/${skillJson.path.replace(/\.mdx?$/, '')}`;
 
-    const skillFileResponse = await fetch(`${workerServer.baseURL}/api/skill-file`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        scope: 'project',
-        name: skillName,
-        path: bundlePath,
-        content: `export const marker = '${bundleMarker}';\n`,
-      }),
-    });
-    expect(skillFileResponse.status).toBe(200);
-    expect(await skillFileResponse.json()).toMatchObject({
-      created: true,
-      kind: 'script',
-      content: false,
-      path: expect.stringContaining(bundlePath),
-    });
+    const skillFile = await writeBrainSkillFile(
+      workerServer.baseURL,
+      skillName,
+      bundlePath,
+      `export const marker = '${bundleMarker}';\n`,
+    );
+    expect(skillFile).toMatchObject({ created: true, path: expect.stringContaining(bundlePath) });
 
-    const baselineHash = `#/${baselineDoc}`;
-    const secondHash = `#/${secondDoc}`;
+    const baselineHash = `#/${baselineDoc}.md`;
+    const secondHash = `#/${secondDoc}.md`;
     const folderHash = `#/${folder}/`;
-    const indexHash = `#/${indexDoc}`;
+    const indexHash = `#/${indexDoc}.md`;
     const assetHash = `#/__asset__/${assetPath}`;
     const skillFileHash = `#/__skill-file__/project/${skillName}/${bundlePath}`;
 
@@ -167,11 +148,11 @@ test('browser history traverses every user-facing navigation target and truncate
       .getByTestId('skills-dock')
       .getByRole('button', { name: 'Skills Studio', exact: true })
       .click();
-    const projectGroup = sidebar.getByText('Project', { exact: true }).first();
-    await projectGroup.waitFor({ timeout: 15_000 });
+    const brainGroup = sidebar.getByText('Brain', { exact: true }).first();
+    await brainGroup.waitFor({ timeout: 15_000 });
     const skillRow = sidebar.getByText(skillName, { exact: true }).first();
     if (!(await skillRow.isVisible())) {
-      await projectGroup.click();
+      await brainGroup.click();
     }
     await skillRow.click();
     await sidebar.getByText('scripts', { exact: true }).first().click();

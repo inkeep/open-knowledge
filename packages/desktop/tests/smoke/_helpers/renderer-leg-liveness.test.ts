@@ -3,6 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { outsideTempDir } from '../../../../../test-support/temp-dir.test-helper.ts';
 import {
   BOOT_HEARTBEAT_EVENTS,
   DESKTOP_BOOT_EVENT,
@@ -727,7 +728,9 @@ describe('renderer activity attribution in the ready-wait record', () => {
         `Last credited Page console activity: ${lastActivityAt}ms into the wait.`,
       ]),
     });
-    expect(lines.join('\n')).not.toContain('though the app kept logging boot activity');
+    expect(outsideTempDir(lines.join('\n'))).not.toContain(
+      'though the app kept logging boot activity',
+    );
   });
 
   it('leaves a wait without credited Page activity unattributed', async () => {

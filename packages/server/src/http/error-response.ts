@@ -4,21 +4,25 @@ import {
   type ProblemDetails,
   ProblemDetailsSchema,
   type ProblemType,
-  type StreamingProblemEvent,
-  StreamingProblemEventSchema,
   stripPathspecMagic,
-} from '@inkeep/open-knowledge-core';
-import { SkillDestinationPolicyError } from '@inkeep/open-knowledge-core/skills-catalog';
-import type { Counter } from '@opentelemetry/api';
-import { PrivateStateSymlinkError, SymlinkEscapeError } from '../fs-safety.ts';
-import { getLogger } from '../logger.ts';
-import { NestedProjectScopeError } from '../project-content-scope.ts';
-import {
+  WebsiteSkillPolicyError,
+} from '@inkeep/openknowledge-core';
+import type { NestedBrainScopeError } from '../brain-content-scope.ts';
+import { getLogger } from '../runtime-logger.ts';
+import type {
   ContentScopeAdmissionError,
   ServerMutationShuttingDownError,
 } from '../server-content-policy.ts';
-import { getMeter, setActiveSpanAttributes } from '../telemetry.ts';
+import { setActiveSpanAttributes } from '../telemetry-api.ts';
+import { apiErrorCounter, recordApiProblem } from './api-problem.ts';
+import { recordAnswerAfterClose } from './client-disconnect.ts';
 import { getRequestId } from './request-id.ts';
+
+export {
+  _resetApiErrorCounterForTest,
+  type ApiProblemRecordOptions,
+  recordApiProblem,
+} from './api-problem.ts';
 
 const log = (): ReturnType<typeof getLogger> => getLogger('http');
 
@@ -30,26 +34,21 @@ export type HttpErrorStatus =
   | 405
   | 408
   | 409
+  | 410
+  | 412
   | 413
   | 415
   | 422
+  | 428
   | 429
   | 500
+  | 501
   | 502
   | 503
   | 504
   | 507;
 
-let _apiErrorCounter: Counter | null = null;
-export function apiErrorCounter(): Counter {
-  _apiErrorCounter ||= getMeter().createCounter('ok.api.error.count', {
-    description: 'API error responses by problem type and handler',
-    unit: '1',
-  });
-  return _apiErrorCounter;
-}
-
-export type ErrorExtensions = Record<string, unknown> & {
+type ErrorExtensions = Record<string, unknown> & {
   [K in 'type' | 'title' | 'status' | 'instance' | 'detail']?: never;
 };
 
@@ -63,10 +62,9 @@ interface ErrorResponseOptions {
   logLevel?: 'debug' | 'warn' | 'error';
 }
 
-type StreamingErrorOptions = Pick<
-  ErrorResponseOptions,
-  'instance' | 'handler' | 'detail' | 'cause'
->;
+function causeNamed<T extends Error>(cause: unknown, name: string): cause is T {
+  return cause instanceof Error && cause.name === name;
+}
 
 export function errorResponse(
   res: ServerResponse,
@@ -75,39 +73,57 @@ export function errorResponse(
   title: string,
   options: ErrorResponseOptions = {},
 ): void {
-  if (options.cause instanceof SkillDestinationPolicyError) {
+  if (options.cause instanceof WebsiteSkillPolicyError) {
     status = 400;
-    type = 'urn:ok:error:invalid-request';
-    title = 'Website source requires explicit trust.';
-    options = { ...options, detail: options.cause.message };
+    type = 'urn:openknowledge:error:url-not-allowed';
+    title = options.cause.message;
+    options = { ...options, detail: undefined };
   }
-  if (
-    status === 500 &&
-    options.cause instanceof SymlinkEscapeError &&
-    !(options.cause instanceof PrivateStateSymlinkError)
-  ) {
+  if (status === 500 && causeNamed<Error>(options.cause, 'SymlinkEscapeError')) {
     status = 400;
-    type = 'urn:ok:error:path-escape';
+    type = 'urn:openknowledge:error:path-escape';
     title = 'Path resolves outside the content directory or contains a symlink cycle.';
     options = { ...options, detail: undefined };
   }
-  if (options.cause instanceof ServerMutationShuttingDownError) {
+  if (
+    causeNamed<ServerMutationShuttingDownError>(options.cause, 'ServerMutationShuttingDownError')
+  ) {
     status = 503;
     type = options.cause.problemType;
     title = options.cause.message;
   }
   if (
-    options.cause instanceof NestedProjectScopeError ||
-    options.cause instanceof ContentScopeAdmissionError
+    causeNamed<NestedBrainScopeError>(options.cause, 'NestedProjectScopeError') ||
+    causeNamed<ContentScopeAdmissionError>(options.cause, 'ContentScopeAdmissionError')
   ) {
     status = 403;
-    type = 'urn:ok:error:path-escape';
+    type = 'urn:openknowledge:error:path-escape';
     title = 'Path is outside this server’s content scope.';
     options = { ...options, detail: options.cause.message };
   }
   const instance = options.instance ?? `urn:uuid:${randomUUID()}`;
   setActiveSpanAttributes({ 'ok.error.instance': instance });
-
+  if (recordAnswerAfterClose(res, status)) {
+    if (status >= 500) {
+      recordApiProblem(
+        {
+          type,
+          title: stripPathspecMagic(title),
+          status,
+          instance,
+          detail: options.detail === undefined ? undefined : stripPathspecMagic(options.detail),
+        },
+        {
+          cause: options.cause,
+          ...(options.extensions ? { extensions: options.extensions } : {}),
+          handler: options.handler,
+          logLevel: options.logLevel,
+          requestId: getRequestId(res.req),
+        },
+      );
+    }
+    return;
+  }
   if (res.headersSent || res.writableEnded || res.destroyed) {
     log().error(
       {
@@ -121,7 +137,7 @@ export function errorResponse(
       'errorResponse called after headers already sent — suppressed',
     );
     apiErrorCounter().add(1, {
-      type: 'urn:ok:error:internal-server-error',
+      type: 'urn:openknowledge:error:internal',
       ...(options.handler ? { handler: options.handler } : {}),
     });
     return;
@@ -149,7 +165,7 @@ export function errorResponse(
     );
     const fallbackStatus = 500 as const;
     apiErrorCounter().add(1, {
-      type: 'urn:ok:error:internal-server-error',
+      type: 'urn:openknowledge:error:internal',
       ...(options.handler ? { handler: options.handler } : {}),
     });
     res.writeHead(fallbackStatus, {
@@ -158,7 +174,7 @@ export function errorResponse(
     });
     res.end(
       JSON.stringify({
-        type: 'urn:ok:error:internal-server-error' satisfies ProblemType,
+        type: 'urn:openknowledge:error:internal' satisfies ProblemType,
         title: 'Internal server error.',
         status: fallbackStatus,
         instance,
@@ -171,26 +187,13 @@ export function errorResponse(
     ? { ...options.extensions, ...body }
     : body;
 
-  apiErrorCounter().add(1, {
-    type,
-    ...(options.handler ? { handler: options.handler } : {}),
+  recordApiProblem(body, {
+    cause: options.cause,
+    ...(options.extensions ? { extensions: options.extensions } : {}),
+    handler: options.handler,
+    logLevel: options.logLevel,
+    requestId: getRequestId(res.req),
   });
-
-  const logLevel = options.logLevel ?? (status >= 500 ? 'error' : 'warn');
-  log()[logLevel](
-    {
-      event: 'api.error',
-      instance,
-      requestId: getRequestId(res.req),
-      type,
-      status,
-      handler: options.handler,
-      detail: options.detail,
-      err: options.cause,
-      ...(options.extensions ? { extensions: options.extensions } : {}),
-    },
-    title,
-  );
 
   let serialized: string;
   try {
@@ -209,7 +212,7 @@ export function errorResponse(
       'errorResponse wireBody is not JSON-serializable — emitting hardcoded fallback',
     );
     apiErrorCounter().add(1, {
-      type: 'urn:ok:error:internal-server-error',
+      type: 'urn:openknowledge:error:internal',
       ...(options.handler ? { handler: options.handler } : {}),
     });
     res.writeHead(500, {
@@ -218,7 +221,7 @@ export function errorResponse(
     });
     res.end(
       JSON.stringify({
-        type: 'urn:ok:error:internal-server-error' satisfies ProblemType,
+        type: 'urn:openknowledge:error:internal' satisfies ProblemType,
         title: 'Internal server error.',
         status: 500,
         instance,
@@ -232,122 +235,4 @@ export function errorResponse(
     'X-Content-Type-Options': 'nosniff',
   });
   res.end(serialized);
-}
-
-export function streamingProblemEvent(
-  status: HttpErrorStatus,
-  type: ProblemType,
-  title: string,
-  options: StreamingErrorOptions = {},
-): StreamingProblemEvent {
-  const instance = options.instance ?? `urn:uuid:${randomUUID()}`;
-  const problem: ProblemDetails = {
-    type,
-    title: stripPathspecMagic(title),
-    status,
-    instance,
-    detail: options.detail === undefined ? undefined : stripPathspecMagic(options.detail),
-  };
-  const event: StreamingProblemEvent = { type: 'error', problem };
-  const validated = StreamingProblemEventSchema.safeParse(event);
-  if (!validated.success) {
-    log().error(
-      {
-        event: 'api.streaming.malformed-envelope',
-        issues: validated.error.issues,
-        body: event,
-        handler: options.handler,
-        originalStatus: status,
-      },
-      'streamingProblemEvent produced an invalid StreamingProblemEvent — returning fallback',
-    );
-    const fallbackStatus = 500 as const;
-    apiErrorCounter().add(1, {
-      type: 'urn:ok:error:internal-server-error',
-      ...(options.handler ? { handler: options.handler } : {}),
-    });
-    return {
-      type: 'error',
-      problem: {
-        type: 'urn:ok:error:internal-server-error',
-        title: 'Internal server error.',
-        status: fallbackStatus,
-        instance,
-      },
-    };
-  }
-
-  apiErrorCounter().add(1, {
-    type,
-    ...(options.handler ? { handler: options.handler } : {}),
-  });
-
-  const logLevel = status >= 500 ? 'error' : 'warn';
-  log()[logLevel](
-    {
-      event: 'api.streaming.error',
-      instance,
-      type,
-      status,
-      handler: options.handler,
-      detail: options.detail,
-      err: options.cause,
-    },
-    title,
-  );
-
-  return event;
-}
-
-export function createStreamingErrorWriter(
-  res: ServerResponse,
-  handler: string,
-): (
-  status: HttpErrorStatus,
-  type: ProblemType,
-  title: string,
-  options?: { detail?: string; cause?: unknown },
-) => void {
-  return (status, type, title, options = {}) => {
-    if (res.writableEnded || res.destroyed) {
-      log().error(
-        {
-          event: 'api.streaming.error.suppressed',
-          requestId: getRequestId(res.req),
-          type,
-          status,
-          handler,
-          detail: options.detail,
-          err: options.cause,
-        },
-        'createStreamingErrorWriter called after writableEnded/destroyed — suppressed',
-      );
-      apiErrorCounter().add(1, {
-        type: 'urn:ok:error:internal-server-error',
-        ...(handler ? { handler } : {}),
-      });
-      return;
-    }
-    const event = streamingProblemEvent(status, type, title, { handler, ...options });
-    try {
-      res.write(`${JSON.stringify(event)}\n`);
-    } catch (writeErr) {
-      log().error(
-        {
-          event: 'api.streaming.error.write-failed',
-          requestId: getRequestId(res.req),
-          type,
-          status,
-          handler,
-          err: options.cause,
-          writeErr,
-        },
-        'createStreamingErrorWriter: res.write threw — original error preserved in log',
-      );
-    }
-  };
-}
-
-export function _resetApiErrorCounterForTest(): void {
-  _apiErrorCounter = null;
 }

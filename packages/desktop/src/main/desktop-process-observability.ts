@@ -30,6 +30,22 @@ interface ObservedWebContents {
   isCrashed(): boolean;
   isDestroyed(): boolean;
   isLoading(): boolean;
+  on(event: 'input-event', listener: (event: unknown, input: SentInput) => void): void;
+}
+
+interface SentInput {
+  readonly type: string;
+}
+
+interface InputSent {
+  mouseDowns: number;
+  keyDowns: number;
+  lastSentAt: string | null;
+}
+
+export interface LoadedContents {
+  readonly contentsId: number;
+  readonly contentsType: string;
 }
 
 type WindowLifecycleEvent =
@@ -69,6 +85,7 @@ interface WindowSample {
   visible: boolean;
   minimized: boolean;
   focused: boolean;
+  inputSent?: InputSent;
 }
 
 interface DesktopProcessSample {
@@ -112,7 +129,7 @@ export interface DesktopProcessObservabilityDeps<IntervalHandle> {
 export interface DesktopProcessObservability {
   start(): void;
   stop(): void;
-  sampleNow(trigger: 'renderer-ready'): void;
+  sampleNow(trigger: 'renderer-ready', loaded: LoadedContents): void;
   observeWindow(window: ObservedBrowserWindow): void;
   snapshotForCrash(affectedRenderer?: {
     contentsId: number;
@@ -208,12 +225,15 @@ export function createDesktopProcessObservability<IntervalHandle>(
   let interval: IntervalHandle | undefined;
   let lastSample: DesktopProcessSample | null = null;
   const lastKnownRendererPids = new WeakMap<ObservedBrowserWindow, number>();
+  const inputSent = new WeakMap<ObservedBrowserWindow, InputSent>();
 
   const inspectTrackedWindow = (
     window: ObservedBrowserWindow,
     identity?: WindowIdentity,
   ): WindowSample => {
     const details = inspectWindow(window, identity);
+    const sent = inputSent.get(window);
+    if (sent !== undefined) details.inputSent = { ...sent };
     if (details.rendererPid !== null) {
       lastKnownRendererPids.set(window, details.rendererPid);
     } else if (details.state === 'crashed' || details.state === 'destroyed') {
@@ -275,12 +295,18 @@ export function createDesktopProcessObservability<IntervalHandle>(
 
   const sample = (
     trigger: 'startup' | 'interval' | 'renderer-ready' | 'renderer-unresponsive',
+    loaded?: LoadedContents,
   ): void => {
     const captured = capture();
     if (captured === null) return;
     lastSample = captured;
     deps.logger.info(
-      { event: 'desktop-process-observability.sample', trigger, ...captured },
+      {
+        event: 'desktop-process-observability.sample',
+        trigger,
+        ...(loaded === undefined ? {} : { loaded }),
+        ...captured,
+      },
       'desktop process and window sample',
     );
   };
@@ -333,11 +359,19 @@ export function createDesktopProcessObservability<IntervalHandle>(
       deps.clearInterval(interval);
       interval = undefined;
     },
-    sampleNow(trigger) {
-      sample(trigger);
+    sampleNow(trigger, loaded) {
+      sample(trigger, loaded);
     },
     observeWindow(window) {
       const identity = readWindowIdentity(window);
+      const sent: InputSent = { mouseDowns: 0, keyDowns: 0, lastSentAt: null };
+      inputSent.set(window, sent);
+      readWebContents(window)?.on('input-event', (_event, input) => {
+        if (input.type === 'mouseDown') sent.mouseDowns += 1;
+        else if (input.type === 'rawKeyDown' || input.type === 'keyDown') sent.keyDowns += 1;
+        else return;
+        sent.lastSentAt = deps.now().toISOString();
+      });
       lifecycle(window, 'created', identity);
       window.on('show', () => lifecycle(window, 'shown', identity));
       window.on('hide', () => lifecycle(window, 'hidden', identity));

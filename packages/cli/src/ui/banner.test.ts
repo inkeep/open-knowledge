@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { renderBanner } from './banner.ts';
 
@@ -24,26 +25,6 @@ describe('renderBanner', () => {
     });
     expect(output).toContain('http://localhost:3000');
     expect(output).toContain('Local:');
-  });
-
-  test('contains network URL when provided', () => {
-    const output = renderBanner({
-      name: 'open-knowledge',
-      version: VERSION,
-      localUrl: 'http://localhost:3000',
-      networkUrl: 'http://0.0.0.0:3000',
-    });
-    expect(output).toContain('Network:');
-    expect(output).toContain('http://0.0.0.0:3000');
-  });
-
-  test('omits network line when not provided', () => {
-    const output = renderBanner({
-      name: 'open-knowledge',
-      version: VERSION,
-      localUrl: 'http://localhost:3000',
-    });
-    expect(output).not.toContain('Network:');
   });
 
   test('labels primary URL as "Editor:" and shows API URL when both are provided', () => {
@@ -134,7 +115,7 @@ describe('renderBanner', () => {
       name: 'open-knowledge',
       version: VERSION,
       localUrl: 'http://localhost:3000',
-      networkUrl: 'http://0.0.0.0:3000',
+      apiUrl: 'http://localhost:52345',
     });
     const stripped = output
       // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ANSI stripping
@@ -164,11 +145,10 @@ describe('banner NO_COLOR behavior', () => {
           name: 'open-knowledge',
           version: '0.0.1',
           localUrl: 'http://localhost:3000',
-          networkUrl: 'http://0.0.0.0:3000',
         }));
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: join(import.meta.dirname, '..', '..'),
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: undefined },
     });
     const output = result.stdout.toString();

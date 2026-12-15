@@ -1,13 +1,4 @@
-export const CHECK_NAMES = [
-  'git',
-  'bun',
-  'config-yaml',
-  'content-dir',
-  'server-lock',
-  'shadow-repo',
-  'shadow-health',
-  'macos-codesig',
-] as const;
+export const CHECK_NAMES = ['git', 'bun', 'config-yaml', 'server-lock', 'macos-codesig'] as const;
 
 export type CheckName = (typeof CHECK_NAMES)[number];
 

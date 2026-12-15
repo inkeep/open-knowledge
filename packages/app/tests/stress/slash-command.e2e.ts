@@ -13,10 +13,10 @@ import {
 } from './_helpers';
 
 async function resetEditor(_api: ApiHelpers, page: Page, docName: string) {
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
-  await page.click('.ProseMirror:not(.composer-prosemirror)');
+  await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   await page.waitForFunction(
     () => document.querySelector('.ProseMirror:not(.composer-prosemirror)')?.textContent === '',
     null,
@@ -113,7 +113,7 @@ test.describe('slash command — triggering and filtering', () => {
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
@@ -191,7 +191,7 @@ test.describe('slash command — item insertion', () => {
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
@@ -323,7 +323,7 @@ test.describe('slash command — keyboard navigation', () => {
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
@@ -447,7 +447,7 @@ test.describe('slash command — accessibility', () => {
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
@@ -596,7 +596,7 @@ test.describe('slash command — menu positioning', () => {
     page.on('pageerror', (e) => {
       throw new Error(`Uncaught page error: ${e.message}`);
     });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 

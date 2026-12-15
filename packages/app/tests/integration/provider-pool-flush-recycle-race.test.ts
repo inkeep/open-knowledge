@@ -1,11 +1,13 @@
-import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import {
-  createRestartableServer,
+  agentWriteMd,
+  createInspectableServer,
+  createPageRequest,
   pollDiskContentStable,
   pollUntil,
   seedPoolServerInstanceId,
@@ -20,10 +22,12 @@ afterEach(async () => {
 
 describe('flush-on-hide racing a mismatch recycle', () => {
   it('does not double-apply the unsynced delta (buffer-replay stays exactly-once)', async () => {
-    let server = await createRestartableServer();
+    let server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
-    const docName = 'flush-race-doc';
-    writeFileSync(join(server.contentDir, `${docName}.md`), FIXTURE, 'utf-8');
+    const docName = `flush-race-${crypto.randomUUID()}`;
+    const response = await createPageRequest(server.port, { path: `${docName}.md` });
+    expect(response.ok).toBe(true);
+    await agentWriteMd(server.port, FIXTURE, { docName, position: 'replace' });
 
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
@@ -40,6 +44,8 @@ describe('flush-on-hide racing a mismatch recycle', () => {
 
     const doc = pool.getActive()?.provider.document;
     if (!doc) throw new Error('active provider missing');
+    const epoch = doc.getMap('lifecycle').get(LINEAGE_EPOCH_KEY);
+    expect(typeof epoch).toBe('string');
     const paragraph = new Y.XmlElement('paragraph');
     const text = new Y.XmlText();
     text.applyDelta([{ insert: MARKER }]);
@@ -48,12 +54,14 @@ describe('flush-on-hide racing a mismatch recycle', () => {
     expect(pool.getActive()?.provider.unsyncedChanges).toBeGreaterThan(0);
 
     pool.flushOnHide();
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 400 });
-    cleanups.unshift(() => server.shutdown());
+    server = await server.gracefulRestartOnSamePort();
     pool.flushOnHide();
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pool.awaitMismatchSettled();
     pool.flushOnHide();
+    expect(pool.getActive()?.provider.document.getMap('lifecycle').get(LINEAGE_EPOCH_KEY)).toBe(
+      epoch,
+    );
 
     await pollUntil(
       () =>

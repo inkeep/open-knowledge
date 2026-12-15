@@ -1,6 +1,6 @@
 export const UNINSTALL_RESULT_WAIT_TIMEOUT_MS = 10 * 60_000;
 
-export interface UninstallProjectRow {
+export interface UninstallBrainRow {
   readonly path: string;
   readonly open: boolean;
   readonly recent: boolean;
@@ -27,8 +27,8 @@ export interface UninstallNoticeScreen {
 }
 
 export type UninstallScreenSpec =
-  | { readonly kind: 'picker'; readonly projects: readonly UninstallProjectRow[] }
-  | { readonly kind: 'survey' }
+  | { readonly kind: 'picker'; readonly projects: readonly UninstallBrainRow[] }
+  | { readonly kind: 'survey'; readonly accountEmail?: string }
   | { readonly kind: 'progress'; readonly awaitResult?: boolean }
   | { readonly kind: 'result'; readonly outcome: 'success' | 'failure' }
   | { readonly kind: 'notice'; readonly notice: UninstallNoticeScreen };

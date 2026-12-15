@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, readSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { cshLoginProbeArgs } from '@inkeep/openknowledge-core/handoff';
 import { tracedOpenUnlinkedSync } from '../fs-traced.ts';
 import type { PinoLogger } from '../logger.ts';
 
@@ -208,7 +209,9 @@ export function createLoginShellPathProvider(
       deps.log.debug({ shell }, '[login-shell-path] login-refusing shell; skipping probe');
       return null;
     }
-    const login = await captureShellPath(deps, shell, loginShellProbeArgs(), timeoutMs, runProbe);
+    const args =
+      cshLoginProbeArgs(shell, 'interactive-login', PROBE_SCRIPT) ?? loginShellProbeArgs();
+    const login = await captureShellPath(deps, shell, args, timeoutMs, runProbe);
     if (!SPLIT_STARTUP_SHELLS.has(base)) return login;
     const interactive = await captureShellPath(
       deps,

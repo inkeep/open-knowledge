@@ -1,12 +1,24 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   freshSlotResidue,
   parseServerResetResidue,
   serverResetResidueProblems,
 } from '../stress/_helpers/reuse/fresh-slot.ts';
+import { trackWorkerContent } from '../stress/_helpers/worker-content-guard.ts';
 
 const FIXTURE_DOCS = ['test-doc', 'sidebar-folder/nested-doc'] as const;
 
@@ -27,16 +39,17 @@ function freshSlot(): string {
   write(root, 'test-doc.md');
   write(root, 'sidebar-folder/nested-doc.md');
   mkdirSync(join(root, '.claude', 'skills'), { recursive: true });
-  mkdirSync(join(root, '.ok', 'skills'), { recursive: true });
-  write(root, '.ok/local/cache/main/backlinks.json', '{}');
-  write(root, '.ok/local/cache/tags.json', '{}');
-  write(root, '.ok/local/principal.json', '{}');
-  write(root, '.ok/local/server.lock', '{}');
-  write(root, '.ok/local/state.json', '{}');
-  write(root, '.ok/local/acp-registry-cache.json', '{}');
-  write(root, '.ok/local/stale-external-writes.json', '{}');
-  write(root, '.ok/local/receipts.jsonl', '');
-  write(root, '.ok/local/removed-docs.json', '{}');
+  mkdirSync(join(root, '.openknowledge', 'skills'), { recursive: true });
+  mkdirSync(join(root, '.openknowledge', 'threads'), { recursive: true });
+  write(root, '.openknowledge/local/.gitignore', '*\n');
+  write(root, '.openknowledge/local/cache/main/backlinks.json', '{}');
+  write(root, '.openknowledge/local/cache/tags.json', '{}');
+  write(root, '.openknowledge/local/principal.json', '{}');
+  write(root, '.openknowledge/local/server.lock', '{}');
+  write(root, '.openknowledge/local/state.json', '{}');
+  write(root, '.openknowledge/local/stale-external-writes.json', '{}');
+  write(root, '.openknowledge/local/receipts.jsonl', '');
+  write(root, '.openknowledge/local/removed-docs.json', '{}');
   write(root, '.git/HEAD', 'ref: refs/heads/main\n');
   return root;
 }
@@ -46,18 +59,142 @@ describe('a reset slot is compared with what a freshly booted server holds', () 
     expect(freshSlotResidue(freshSlot(), FIXTURE_DOCS)).toEqual([]);
   });
 
-  test('saved settings of every scope are residue', () => {
+  test('the shared agent registry cache is persistent server-owned state', async () => {
     const root = freshSlot();
-    write(root, '.ok/config.yml', 'content: {}\n');
-    write(root, '.ok/local/config.yml', 'search: {}\n');
-    write(root, '.ok/global.yml', 'appearance:\n  theme: dark\n');
-    write(root, '.ok/themes/mine.yaml', 'scheme: mine\n');
+    const tracker = trackWorkerContent(root);
+    const cacheDirectory = join(root, '.openknowledge/agents');
+    const cachePath = join(cacheDirectory, 'acp-registry-cache.json');
+    const payload = '{"agents":[]}\n';
+    const during: {
+      files: { name: string; text: string }[];
+      cacheExists: boolean;
+      workerLeftovers: string[];
+      slotResidue: readonly string[];
+    }[] = [];
+    mkdirSync(cacheDirectory);
+    await atomicWriteFile(cachePath, payload, {
+      beforeRename: () => {
+        during.push({
+          files: readdirSync(cacheDirectory).map((name) => ({
+            name,
+            text: readFileSync(join(cacheDirectory, name), 'utf8'),
+          })),
+          cacheExists: existsSync(cachePath),
+          workerLeftovers: tracker.check().leftovers,
+          slotResidue: freshSlotResidue(root, FIXTURE_DOCS),
+        });
+      },
+    });
+
+    expect(during).toEqual([
+      {
+        files: [
+          {
+            name: expect.stringMatching(/^acp-registry-cache\.json\.tmp\.[0-9a-f-]+$/),
+            text: payload,
+          },
+        ],
+        cacheExists: false,
+        workerLeftovers: [],
+        slotResidue: [],
+      },
+    ]);
+    expect(readFileSync(cachePath, 'utf8')).toBe(payload);
+    expect(tracker.check().leftovers).toEqual([]);
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([]);
+  });
+
+  test('unknown shared agent state is residue', () => {
+    const root = freshSlot();
+    const tracker = trackWorkerContent(root);
+    write(root, '.openknowledge/agents/unexpected.json', '{}\n');
+    write(root, '.openknowledge/agents/acp-registry-cache.json.tmp.kept', 'test content\n');
+    write(
+      root,
+      '.openknowledge/agents/acp-registry-cache.json.tmp.kept.tmp.00000000-0000-4000-8000-000000000000',
+      'test content\n',
+    );
 
     expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
-      '.ok/config.yml is not in a freshly booted slot',
-      '.ok/global.yml is not in a freshly booted slot',
-      '.ok/local/config.yml is not in a freshly booted slot',
-      '.ok/themes is not in a freshly booted slot',
+      '.openknowledge/agents/acp-registry-cache.json.tmp.kept is not in a freshly booted slot',
+      '.openknowledge/agents/acp-registry-cache.json.tmp.kept.tmp.00000000-0000-4000-8000-000000000000 is not in a freshly booted slot',
+      '.openknowledge/agents/unexpected.json is not in a freshly booted slot',
+    ]);
+    expect(tracker.check().leftovers).toEqual(
+      expect.arrayContaining([
+        '.openknowledge/agents/acp-registry-cache.json.tmp.kept',
+        '.openknowledge/agents/acp-registry-cache.json.tmp.kept.tmp.00000000-0000-4000-8000-000000000000',
+        '.openknowledge/agents/unexpected.json',
+      ]),
+    );
+  });
+
+  test('the legacy brain-local registry cache is residue', () => {
+    const root = freshSlot();
+    write(root, '.openknowledge/local/acp-registry-cache.json', '{}\n');
+
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
+      '.openknowledge/local/acp-registry-cache.json is not in a freshly booted slot',
+    ]);
+  });
+
+  test('saved settings of every scope are residue', () => {
+    const root = freshSlot();
+    write(root, '.openknowledge/config.yml', 'content: {}\n');
+    write(root, '.openknowledge/local/config.yml', 'search: {}\n');
+    write(root, '.openknowledge/global.yml', 'editor:\n  wordWrap: false\n');
+    write(root, '.openknowledge/themes/mine.yaml', 'scheme: mine\n');
+    write(root, '.ok/config.yml', 'content: {}\n');
+
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
+      '.ok is not in a freshly booted slot',
+      '.openknowledge/config.yml is not in a freshly booted slot',
+      '.openknowledge/global.yml is not in a freshly booted slot',
+      '.openknowledge/local/config.yml is not in a freshly booted slot',
+      '.openknowledge/themes is not in a freshly booted slot',
+    ]);
+  });
+
+  test('a saved brain settings copy is residue', () => {
+    const root = freshSlot();
+    write(
+      root,
+      '.openknowledge/local/brain-settings.yml',
+      'content:\n  attachmentFolderPath: assets\n',
+    );
+
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
+      '.openknowledge/local/brain-settings.yml is not in a freshly booted slot',
+    ]);
+  });
+
+  test('the local brain marker and runtime directory written at boot are admitted', () => {
+    const root = freshSlot();
+    write(root, '.openknowledge/local/brain.json', '{}');
+    write(root, '.openknowledge/local/test-runtime/project.sqlite', 'database');
+
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([]);
+  });
+
+  test('local runtime boot artifacts must have their expected filesystem shape', () => {
+    const root = freshSlot();
+    mkdirSync(join(root, '.openknowledge/local/brain.json'));
+    write(root, '.openknowledge/local/test-runtime', 'not a directory');
+
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
+      '.openknowledge/local/brain.json is not a file',
+      '.openknowledge/local/test-runtime is not a directory',
+    ]);
+  });
+
+  test('local runtime boot artifacts cannot be symlinks', () => {
+    const root = freshSlot();
+    symlinkSync(join(root, 'test-doc.md'), join(root, '.openknowledge/local/brain.json'));
+    symlinkSync(root, join(root, '.openknowledge/local/test-runtime'));
+
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
+      '.openknowledge/local/brain.json is not a file',
+      '.openknowledge/local/test-runtime is not a directory',
     ]);
   });
 
@@ -78,16 +215,19 @@ describe('a reset slot is compared with what a freshly booted server holds', () 
     ]);
   });
 
-  test('an installed skill and a non-empty ignore file are residue while an empty ignore file is not', () => {
+  test('an installed skill is residue', () => {
     const root = freshSlot();
-    write(root, '.okignore', '');
-    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([]);
-
-    write(root, '.okignore', 'drafts/\n');
     write(root, '.claude/skills/helper/SKILL.md', '---\nname: helper\n---\n');
     expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
       '.claude/skills/helper is not in a freshly booted slot',
-      '.okignore is not empty',
+    ]);
+  });
+
+  test('a chat thread a test leaves is residue', () => {
+    const root = freshSlot();
+    write(root, '.openknowledge/threads/6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b.meta.json', '{}');
+    expect(freshSlotResidue(root, FIXTURE_DOCS)).toEqual([
+      '.openknowledge/threads/6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b.meta.json is not in a freshly booted slot',
     ]);
   });
 

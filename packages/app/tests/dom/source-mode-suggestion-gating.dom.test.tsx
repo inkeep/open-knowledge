@@ -1,9 +1,14 @@
 import { cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { setEditorSourceMode } from '../../src/editor/extensions/editor-mode-context';
 import { sharedExtensions } from '../../src/editor/extensions/shared';
 import { getSuggestionState } from './suggestion-plugin-state.test-helper';
+
+vi.mock('../../src/lib/documents-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/documents-fetch')>()),
+  fetchDocumentListShared: async () => ({ entries: [], request: 0 }),
+}));
 
 function mountEditor(): { editor: Editor; container: HTMLDivElement } {
   const container = document.createElement('div');

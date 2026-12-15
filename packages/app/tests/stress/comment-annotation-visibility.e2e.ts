@@ -23,7 +23,7 @@ const SEED = [
 test('promoted comment annotations render visibly, not hidden', async ({ page, api }) => {
   const docName = `comment-visibility-${Date.now()}`;
   await api.seedDocs([{ name: docName, markdown: SEED }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
 
   const editor = page.locator('.tiptap-editor .ProseMirror').first();

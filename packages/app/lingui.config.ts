@@ -13,7 +13,7 @@ import { formatter } from '@lingui/format-po';
  * reaches the config enum or the picker, and a shipped build neither answers to
  * the parameter nor carries the catalog.
  *
- * `locales` is `SUPPORTED_LOCALES` from `@inkeep/open-knowledge-core` plus the
+ * `locales` is `SUPPORTED_LOCALES` from `@inkeep/openknowledge-core` plus the
  * generated `pseudo`. It is spelled out literally rather than imported: the
  * Lingui CLI loads this file through its own TS loader, before any workspace
  * build, so a cross-package import would make catalog extraction depend on
@@ -37,6 +37,7 @@ export default defineConfig({
     'ur',
     'ko',
     'pl',
+    'ru',
     'pseudo',
   ],
   pseudoLocale: 'pseudo',

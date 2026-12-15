@@ -1,17 +1,8 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
-import { type ReactNode, useEffect } from 'react';
+import * as actualLinguiMacro from '@lingui/react/macro';
+import { cleanup, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
-
-type ConsentState = { enabled: boolean | null; synced: boolean };
-type Writer = ((enabled: boolean) => { ok: true } | { ok: false; error: string }) | null;
-
-let consentState: ConsentState = { enabled: null, synced: true };
-let writerImpl: Writer = null;
-const writerCalls: boolean[] = [];
-const toastErrors: string[] = [];
-
-import * as actualLinguiMacro from '@lingui/react/macro';
 
 vi.doMock('@lingui/react/macro', () => ({
   ...actualLinguiMacro,
@@ -22,31 +13,12 @@ vi.doMock('@lingui/react/macro', () => ({
   }),
 }));
 
-vi.doMock('sonner', () => ({
-  toast: { error: (message: string) => toastErrors.push(message) },
-}));
-
-vi.doMock('@/hooks/use-terminal-enabled', () => ({
-  useTerminalConsentState: () => consentState,
-  useTerminalEnabledWriter: () => writerImpl,
-}));
-
 // biome-ignore lint/suspicious/noExplicitAny: captured mock-component props, asserted structurally
 let lastPanelProps: Record<string, any> | null = null;
-let panelRenders = 0;
-let panelMounts = 0;
-let panelUnmounts = 0;
 const mockPanelModule = () => ({
   // biome-ignore lint/suspicious/noExplicitAny: test stub
   TerminalPanel: (props: any) => {
-    panelRenders += 1;
     lastPanelProps = props;
-    useEffect(() => {
-      panelMounts += 1;
-      return () => {
-        panelUnmounts += 1;
-      };
-    }, []);
     return <span data-testid="terminal-panel" />;
   },
 });
@@ -56,50 +28,14 @@ const { TerminalGate } = await import('./TerminalGate');
 
 const bridge = {} as OkDesktopBridge;
 
-function renderGate() {
-  return render(<TerminalGate bridge={bridge} />);
-}
-
-function notice() {
-  return screen.queryByRole('region', { name: 'Terminal disabled' });
-}
-
-async function resolvePanelPayloadForSyncAssertion() {
-  consentState = { enabled: true, synced: true };
-  const warmup = renderGate();
-  await screen.findByTestId('terminal-panel');
-  warmup.unmount();
-  panelRenders = 0;
-  panelMounts = 0;
-  panelUnmounts = 0;
-}
-
 describe('TerminalGate', () => {
   beforeEach(() => {
-    consentState = { enabled: null, synced: true };
-    writerImpl = (enabled) => {
-      writerCalls.push(enabled);
-      return { ok: true };
-    };
-    writerCalls.length = 0;
-    toastErrors.length = 0;
     lastPanelProps = null;
-    panelRenders = 0;
-    panelMounts = 0;
-    panelUnmounts = 0;
   });
   afterEach(() => {
     cleanup();
-    vi.doUnmock('@/lib/lazy-with-preload');
     vi.doMock('./TerminalPanel', mockPanelModule);
     vi.resetModules();
-  });
-
-  test('default (enabled === null) mounts the terminal — available with no dialog', async () => {
-    consentState = { enabled: null, synced: true };
-    renderGate();
-    expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
-    expect(notice()).toBeNull();
   });
 
   test('forwards onClose, onTitleChange, launch, onPtyId, and adoptPtyId to the mounted terminal panel', async () => {
@@ -107,7 +43,6 @@ describe('TerminalGate', () => {
     const onTitleChange = vi.fn((_title: string) => {});
     const onPtyId = vi.fn((_ptyId: string | null) => {});
     const launch = { prompt: 'work on docs/notes', nonce: 1 };
-    consentState = { enabled: null, synced: true };
     render(
       <TerminalGate
         bridge={bridge}
@@ -126,133 +61,6 @@ describe('TerminalGate', () => {
     expect(lastPanelProps?.adoptPtyId).toBe('pty-survivor');
   });
 
-  test('enabled === true mounts the terminal', async () => {
-    consentState = { enabled: true, synced: true };
-    renderGate();
-    expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
-    expect(notice()).toBeNull();
-  });
-
-  test('enabled === false shows the not-enabled notice; no shell', () => {
-    consentState = { enabled: false, synced: true };
-    renderGate();
-    expect(screen.getByRole('region', { name: 'Terminal disabled' })).toBeTruthy();
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-  });
-
-  test('does not flash the shell before the binding syncs (cold start)', async () => {
-    await resolvePanelPayloadForSyncAssertion();
-    consentState = { enabled: null, synced: false };
-    renderGate();
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-    expect(notice()).toBeNull();
-  });
-
-  test('mounts directly when the first project-local consent sync completes', async () => {
-    await resolvePanelPayloadForSyncAssertion();
-
-    consentState = { enabled: null, synced: false };
-    const view = renderGate();
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-
-    const rendersBeforeSync = panelRenders;
-    consentState = { enabled: true, synced: true };
-    view.rerender(<TerminalGate bridge={bridge} />);
-
-    expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
-    expect(panelRenders).toBe(rendersBeforeSync + 2);
-    expect(panelMounts).toBe(1);
-  });
-
-  test('keeps a mounted terminal alive through a transient config epoch rebuild', async () => {
-    consentState = { enabled: true, synced: true };
-    const view = renderGate();
-    expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
-    expect(panelMounts).toBe(1);
-
-    consentState = { enabled: null, synced: false };
-    view.rerender(<TerminalGate bridge={bridge} />);
-
-    expect(screen.getByTestId('terminal-panel')).toBeTruthy();
-    expect(panelMounts).toBe(1);
-    expect(panelUnmounts).toBe(0);
-
-    consentState = { enabled: true, synced: true };
-    view.rerender(<TerminalGate bridge={bridge} />);
-    expect(screen.getByTestId('terminal-panel')).toBeTruthy();
-    expect(panelMounts).toBe(1);
-    expect(panelUnmounts).toBe(0);
-  });
-
-  test('retains an explicit opt-out through a transient config epoch rebuild', () => {
-    consentState = { enabled: false, synced: true };
-    const view = renderGate();
-    expect(screen.getByRole('region', { name: 'Terminal disabled' })).toBeTruthy();
-
-    consentState = { enabled: null, synced: false };
-    view.rerender(<TerminalGate bridge={bridge} />);
-
-    expect(screen.getByRole('region', { name: 'Terminal disabled' })).toBeTruthy();
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-    expect(panelMounts).toBe(0);
-  });
-
-  test('an explicit synced revoke still unmounts a running terminal', async () => {
-    consentState = { enabled: true, synced: true };
-    const view = renderGate();
-    expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
-    const rendersBeforeRevoke = panelRenders;
-
-    consentState = { enabled: false, synced: true };
-    view.rerender(<TerminalGate bridge={bridge} />);
-
-    expect(screen.getByRole('region', { name: 'Terminal disabled' })).toBeTruthy();
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-    expect(panelRenders).toBe(rendersBeforeRevoke);
-    expect(panelMounts).toBe(1);
-    expect(panelUnmounts).toBe(1);
-  });
-
-  test('announces that the terminal is starting while the binding syncs (PRD-8313)', async () => {
-    await resolvePanelPayloadForSyncAssertion();
-    consentState = { enabled: null, synced: false };
-    renderGate();
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-    expect(screen.getByTestId('terminal-starting-notice')).toBeTruthy();
-  });
-
-  async function importGateWithPreloadSpy() {
-    vi.resetModules();
-    const preload = vi.fn(() => Promise.resolve({ default: () => null }));
-    vi.doMock('@/lib/lazy-with-preload', () => ({
-      lazyWithPreload: () =>
-        Object.assign(() => <span data-testid="terminal-panel" />, { preload }),
-    }));
-    const { TerminalGate: FreshGate } = await import('./TerminalGate');
-    return { FreshGate, preload };
-  }
-
-  test('warms the panel chunk while the binding is still syncing (PRD-8313)', async () => {
-    const { FreshGate, preload } = await importGateWithPreloadSpy();
-
-    consentState = { enabled: null, synced: false };
-    render(<FreshGate bridge={bridge} />);
-
-    expect(preload).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
-    expect(screen.getByTestId('terminal-starting-notice')).toBeTruthy();
-  });
-
-  test('does not warm the panel chunk for a project that opted out (PRD-8313)', async () => {
-    const { FreshGate, preload } = await importGateWithPreloadSpy();
-
-    consentState = { enabled: false, synced: true };
-    render(<FreshGate bridge={bridge} />);
-
-    expect(screen.getByRole('region', { name: 'Terminal disabled' })).toBeTruthy();
-    expect(preload).not.toHaveBeenCalled();
-  });
-
   test('the lazy-chunk Suspense fallback shows the same starting notice (PRD-8313)', async () => {
     vi.resetModules();
     const { promise: panelGate, resolve: releasePanel } = Promise.withResolvers<void>();
@@ -262,7 +70,6 @@ describe('TerminalGate', () => {
     });
     const { TerminalGate: FreshGate } = await import('./TerminalGate');
 
-    consentState = { enabled: null, synced: true };
     render(<FreshGate bridge={bridge} />);
 
     expect(screen.getByTestId('terminal-starting-notice')).toBeTruthy();
@@ -272,66 +79,99 @@ describe('TerminalGate', () => {
     expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
     expect(screen.queryByTestId('terminal-starting-notice')).toBeNull();
   });
+});
 
-  test('re-enabling from the notice grants via the writer, then mounts the terminal', async () => {
-    consentState = { enabled: false, synced: true };
-    const view = render(<TerminalGate bridge={bridge} />);
-    act(() => screen.getByRole('button', { name: 'Enable terminal' }).click());
-    expect(writerCalls).toEqual([true]);
-    consentState = { enabled: true, synced: true };
-    view.rerender(<TerminalGate bridge={bridge} />);
-    expect(await screen.findByTestId('terminal-panel')).toBeTruthy();
-    expect(notice()).toBeNull();
+interface TerminalFallbackReading {
+  readonly text: string;
+  readonly reloadButtons: number;
+}
+
+const TERMINAL_CHUNK_FAILURES = {
+  chromium: () =>
+    new TypeError(
+      'Failed to fetch dynamically imported module: https://app.openknowledge.com/assets/TerminalPanel-Dk1s9QzA.js',
+    ),
+  webkit: () => new TypeError('Importing a module script failed.'),
+  webkitSpaFallbackHtml: () => new TypeError("'text/html' is not a valid JavaScript MIME type."),
+} as const;
+
+const TERMINAL_GENERIC_CRASH = new TypeError(
+  "Cannot read properties of undefined (reading 'writeln')",
+);
+
+const TERMINAL_NETWORK_FAILURE = new TypeError('Failed to fetch');
+
+async function readTerminalFallback(error: Error): Promise<TerminalFallbackReading> {
+  vi.resetModules();
+  vi.doMock('@/lib/lazy-with-preload', async () => {
+    const actual =
+      await vi.importActual<typeof import('@/lib/lazy-with-preload')>('@/lib/lazy-with-preload');
+    return { lazyWithPreload: () => actual.lazyWithPreload(() => Promise.reject(error)) };
+  });
+  const { TerminalGate: FreshGate } = await import('./TerminalGate');
+
+  render(<FreshGate bridge={bridge} />);
+  const alert = await screen.findByRole('alert', { name: 'Terminal failed to load' });
+  const reading: TerminalFallbackReading = {
+    text: alert.textContent ?? '',
+    reloadButtons: screen.queryAllByRole('button', { name: /reload/i }).length,
+  };
+  cleanup();
+  vi.doUnmock('@/lib/lazy-with-preload');
+  return reading;
+}
+
+describe('TerminalGate fallback for a rejected panel chunk', () => {
+  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  test('keeps re-enable unavailable during a replacement binding sync, then enables it', () => {
-    consentState = { enabled: false, synced: true };
-    const readyWriter = writerImpl;
-    const view = renderGate();
-
-    consentState = { enabled: null, synced: false };
-    writerImpl = null;
-    view.rerender(<TerminalGate bridge={bridge} />);
-
-    const syncingButton = screen.getByRole('button', { name: 'Enable terminal' });
-    expect((syncingButton as HTMLButtonElement).disabled).toBe(true);
-    const pendingReason = screen.getByText(
-      'Terminal settings not loaded yet — try again in a moment.',
-    );
-    expect(pendingReason.textContent).toBe(
-      'Terminal settings not loaded yet — try again in a moment.',
-    );
-    expect(pendingReason.getAttribute('role')).toBeNull();
-    expect(syncingButton.getAttribute('aria-describedby')).toBe(pendingReason.id);
-    act(() => syncingButton.click());
-    expect(writerCalls).toEqual([]);
-    expect(toastErrors).toEqual([]);
-
-    consentState = { enabled: false, synced: true };
-    writerImpl = readyWriter;
-    view.rerender(<TerminalGate bridge={bridge} />);
-
-    const readyButton = screen.getByRole('button', { name: 'Enable terminal' });
-    expect((readyButton as HTMLButtonElement).disabled).toBe(false);
-    expect(
-      screen.queryByText('Terminal settings not loaded yet — try again in a moment.'),
-    ).toBeNull();
-    act(() => readyButton.click());
-    expect(writerCalls).toEqual([true]);
+  afterEach(() => {
+    cleanup();
+    consoleErrorSpy.mockRestore();
+    vi.doUnmock('@/lib/lazy-with-preload');
+    vi.doMock('./TerminalPanel', mockPanelModule);
+    vi.resetModules();
   });
 
-  test('a writer that fails to persist surfaces a toast and never mounts the shell', () => {
-    consentState = { enabled: false, synced: true };
-    writerImpl = (enabled) => {
-      writerCalls.push(enabled);
-      return { ok: false, error: 'ENOSPC: no space left on device' };
-    };
-    renderGate();
-    act(() => screen.getByRole('button', { name: 'Enable terminal' }).click());
+  test('a rejected panel chunk reads differently from an ordinary panel crash, and offers a reload', async () => {
+    const generic = await readTerminalFallback(TERMINAL_GENERIC_CRASH);
+    const chunk = await readTerminalFallback(TERMINAL_CHUNK_FAILURES.chromium());
 
-    expect(writerCalls).toEqual([true]);
-    expect(toastErrors.length).toBe(1);
-    expect(toastErrors[0]).toContain('ENOSPC');
-    expect(screen.queryByTestId('terminal-panel')).toBeNull();
+    expect(generic.text.length).toBeGreaterThan(0);
+    expect(chunk.text).not.toBe(generic.text);
+    expect(chunk.reloadButtons).toBe(1);
+    expect(generic.reloadButtons).toBe(1);
+  });
+
+  test('a bare "Failed to fetch" network failure keeps the ordinary-crash explanation', async () => {
+    const generic = await readTerminalFallback(TERMINAL_GENERIC_CRASH);
+    const bare = await readTerminalFallback(TERMINAL_NETWORK_FAILURE);
+
+    expect(generic.text.length).toBeGreaterThan(0);
+    expect(bare.text).toBe(generic.text);
+    expect(bare.reloadButtons).toBe(1);
+  });
+
+  test('the WebKit "Importing a module script failed." panel chunk gets the same explanation', async () => {
+    const generic = await readTerminalFallback(TERMINAL_GENERIC_CRASH);
+    const chunk = await readTerminalFallback(TERMINAL_CHUNK_FAILURES.chromium());
+    const webkit = await readTerminalFallback(TERMINAL_CHUNK_FAILURES.webkit());
+
+    expect(webkit.text).not.toBe(generic.text);
+    expect(webkit.text).toBe(chunk.text);
+    expect(webkit.reloadButtons).toBe(1);
+  });
+
+  test('the WebKit SPA-fallback MIME panel chunk gets the same explanation', async () => {
+    const generic = await readTerminalFallback(TERMINAL_GENERIC_CRASH);
+    const chunk = await readTerminalFallback(TERMINAL_CHUNK_FAILURES.chromium());
+    const mime = await readTerminalFallback(TERMINAL_CHUNK_FAILURES.webkitSpaFallbackHtml());
+
+    expect(mime.text).not.toBe(generic.text);
+    expect(mime.text).toBe(chunk.text);
+    expect(mime.reloadButtons).toBe(1);
   });
 });

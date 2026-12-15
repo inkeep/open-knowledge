@@ -131,7 +131,7 @@ function offsetToPoint(source: string, offset: number): Point {
   return { line, column, offset };
 }
 
-function makePosition(source: string, startOffset: number, endOffset: number): Position {
+export function makePosition(source: string, startOffset: number, endOffset: number): Position {
   return {
     start: offsetToPoint(source, startOffset),
     end: offsetToPoint(source, endOffset),
@@ -151,4 +151,25 @@ export function deriveFragmentPosition(
   const srcStart = valueOffsetToSourceOffset(source, parentOff, parentNode.value, valueStart);
   const srcEnd = valueOffsetToSourceOffset(source, parentOff, parentNode.value, valueEnd);
   return makePosition(source, srcStart, srcEnd);
+}
+
+export function valueOffsetAtSourceOffset(
+  source: string,
+  node: Text,
+  sourceOffset: number,
+): number | null {
+  const start = node.position?.start?.offset;
+  if (typeof start !== 'number') return null;
+  let srcCursor = start;
+  for (let valCursor = 0; valCursor < node.value.length; valCursor++) {
+    const continuationEnd =
+      valCursor > 0 && node.value[valCursor - 1] === '\n'
+        ? containerContinuationEnd(source, srcCursor, node.value[valCursor])
+        : null;
+    if (continuationEnd !== null) srcCursor = continuationEnd;
+    if (srcCursor === sourceOffset) return valCursor;
+    if (srcCursor > sourceOffset) return null;
+    srcCursor += consumesEscape(source, srcCursor, node.value[valCursor]) ? 2 : 1;
+  }
+  return null;
 }

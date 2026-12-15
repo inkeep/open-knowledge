@@ -58,4 +58,9 @@ describe('buildUtilityForkEnv', () => {
     expect(env.OTEL_EXPORTER_OTLP_ENDPOINT).toBe('http://x:4318');
     expect(env.PATH).toBe('/usr/bin');
   });
+
+  test('names the desktop version for the folder host when supplied', () => {
+    expect(buildUtilityForkEnv({}, { appVersion: '0.82.0' }).OK_DESKTOP_VERSION).toBe('0.82.0');
+    expect(buildUtilityForkEnv({}).OK_DESKTOP_VERSION).toBeUndefined();
+  });
 });

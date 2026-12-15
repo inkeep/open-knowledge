@@ -1,0 +1,14 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!README.md",
+        "!CHANGELOG.md",
+        "$TURBO_ROOT$/test-support/test-only-source-file.d.mts"
+      ]
+    }
+  }
+}

@@ -1,5 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { createTestServer, type TestServer } from './test-harness.ts';
+import {
+  brainApiUrl,
+  cliFetch,
+  createPageRequest,
+  createTestServer,
+  fetchBacklinks,
+  fetchDeadLinks,
+  fetchDocumentContent,
+  fetchForwardLinks,
+  fetchLinkGraph,
+  pollUntil,
+  type TestServer,
+} from './test-harness.ts';
 
 describe('skill SKILL.md → references/<x> inbound backlink (live index)', () => {
   let server: TestServer;
@@ -9,67 +21,89 @@ describe('skill SKILL.md → references/<x> inbound backlink (live index)', () =
   afterEach(async () => {
     await server.cleanup();
   });
-  const base = () => `http://127.0.0.1:${server.port}`;
 
   async function putSkill(name: string, body: string): Promise<string> {
-    const res = await fetch(`${base()}/api/skill`, {
+    const res = await cliFetch(brainApiUrl(server.port, `skills/${name}`), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        name,
-        scope: 'project',
         body,
         frontmatter: { name, description: 'a skill with bundle refs' },
       }),
     });
     if (!res.ok) throw new Error(`skill PUT failed: ${res.status} ${await res.text()}`);
-    const payload = (await res.json()) as { path: string };
-    return payload.path.replace(/\/SKILL\.md$/, '');
+    const payload = (await res.json()) as { skill: { path: string } };
+    return payload.skill.path.replace(/\/SKILL\.md$/, '');
   }
-  async function putSkillFile(name: string, path: string, content: string) {
-    return fetch(`${base()}/api/skill-file`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, scope: 'project', path, content }),
-    });
+  async function putSkillFile(dir: string, path: string, content: string) {
+    return createPageRequest(server, { path: `${dir}/${path}`, content });
   }
-  async function backlinkSources(target: string): Promise<string[]> {
-    const res = await fetch(`${base()}/api/backlinks?docName=${encodeURIComponent(target)}`);
-    const data = (await res.json()) as { backlinks?: Array<{ source: string }> };
-    return Array.isArray(data.backlinks) ? data.backlinks.map((b) => b.source) : [];
+  async function backlinkSources(targetPath: string): Promise<string[]> {
+    const res = await fetchBacklinks(server.port, targetPath);
+    const data = (await res.json()) as { items?: Array<{ path: string }> };
+    return Array.isArray(data.items) ? data.items.map((b) => b.path) : [];
+  }
+
+  async function forwardDocumentTargets(sourcePath: string): Promise<string[]> {
+    const res = await fetchForwardLinks(server.port, sourcePath);
+    const data = (await res.json()) as {
+      items?: Array<{ kind: string; target?: string }>;
+    };
+    return (data.items ?? []).flatMap((link) =>
+      link.kind === 'document' || link.kind === 'missing_document'
+        ? [`${link.kind === 'document' ? 'resolved' : 'missing'}:${link.target ?? ''}`]
+        : [],
+    );
+  }
+
+  interface GraphNode {
+    readonly key: string;
+    readonly kind: string;
+    readonly path?: string;
+    readonly target?: string;
   }
 
   async function graphNeighborhood(
-    docName: string,
-  ): Promise<{ nodes: Array<{ id: string }>; links: Array<{ source: string; target: string }> }> {
-    const res = await fetch(
-      `${base()}/api/link-graph?docName=${encodeURIComponent(docName)}&degrees=1`,
-    );
+    path: string,
+  ): Promise<{ nodes: GraphNode[]; links: Array<{ from: string; to: string }> }> {
+    const res = await fetchLinkGraph(server.port, { path, degrees: 1 });
     const data = (await res.json()) as {
-      nodes?: Array<{ id: string }>;
-      links?: Array<{ source: string; target: string }>;
+      nodes?: GraphNode[];
+      links?: Array<{ from: string; to: string }>;
     };
     return { nodes: data.nodes ?? [], links: data.links ?? [] };
   }
 
+  function documentKey(nodes: readonly GraphNode[], path: string): string | undefined {
+    return nodes.find((node) => node.kind === 'document' && node.path === path)?.key;
+  }
+
   async function expectBacklink(refDoc: string, skillDoc: string): Promise<void> {
-    if (!(await backlinkSources(refDoc)).includes(skillDoc)) {
-      const graph = await graphNeighborhood(skillDoc);
-      const dead = await (await fetch(`${base()}/api/dead-links`)).json();
+    const landed = await pollUntil(
+      async () => (await backlinkSources(`${refDoc}.md`)).includes(`${skillDoc}.md`),
+      10_000,
+      50,
+    ).then(
+      () => true,
+      () => false,
+    );
+    if (!landed) {
+      const graph = await graphNeighborhood(`${skillDoc}.md`);
+      const dead = await (await fetchDeadLinks(server.port)).json();
       const readDoc = async (name: string) => {
-        const r = await fetch(`${base()}/api/document?docName=${encodeURIComponent(name)}`);
+        const r = await fetchDocumentContent(server.port, `${name}.md`);
         return `${r.status} ${JSON.stringify(await r.text()).slice(0, 240)}`;
       };
       throw new Error(
         `backlink ${skillDoc} -> ${refDoc} never landed.\n` +
-          `  backlinks on refDoc: ${JSON.stringify(await backlinkSources(refDoc))}\n` +
-          `  skillDoc graph nodes: ${JSON.stringify(graph.nodes.map((n) => n.id))}\n` +
+          `  backlinks on refDoc: ${JSON.stringify(await backlinkSources(`${refDoc}.md`))}\n` +
+          `  skillDoc graph nodes: ${JSON.stringify(graph.nodes.map((n) => n.path ?? n.target ?? n.key))}\n` +
           `  skillDoc graph links: ${JSON.stringify(graph.links)}\n` +
           `  dead links: ${JSON.stringify(dead).slice(0, 400)}\n` +
           `  GET skillDoc: ${await readDoc(skillDoc)}\n` +
           `  GET refDoc: ${await readDoc(refDoc)}\n` +
-          `  backlinks on phantom 'references/notes': ` +
-          `${JSON.stringify(await backlinkSources('references/notes'))}`,
+          `  skillDoc forward links: ` +
+          `${JSON.stringify(await forwardDocumentTargets(`${skillDoc}.md`))}`,
       );
     }
   }
@@ -79,16 +113,22 @@ describe('skill SKILL.md → references/<x> inbound backlink (live index)', () =
     const refDoc = `${dir}/references/notes`;
     const skillDoc = `${dir}/SKILL`;
 
-    const refRes = await putSkillFile('demo', 'references/notes.md', '# Notes\n\nBody.\n');
+    const refRes = await putSkillFile(dir, 'references/notes.md', '# Notes\n\nBody.\n');
     expect(refRes.ok).toBe(true);
 
     await expectBacklink(refDoc, skillDoc);
 
-    expect(await backlinkSources('references/notes')).not.toContain(skillDoc);
+    const forward = await forwardDocumentTargets(`${skillDoc}.md`);
+    expect(forward).toContain(`resolved:${refDoc}`);
+    expect(forward).not.toContain('missing:references/notes');
+    expect(forward).not.toContain('resolved:references/notes');
 
-    const graph = await graphNeighborhood(skillDoc);
-    expect(graph.nodes.map((n) => n.id)).toEqual(expect.arrayContaining([skillDoc, refDoc]));
-    expect(graph.links).toEqual(expect.arrayContaining([{ source: skillDoc, target: refDoc }]));
+    const graph = await graphNeighborhood(`${skillDoc}.md`);
+    const skillKey = documentKey(graph.nodes, `${skillDoc}.md`);
+    const refKey = documentKey(graph.nodes, `${refDoc}.md`);
+    expect(skillKey).toBeDefined();
+    expect(refKey).toBeDefined();
+    expect(graph.links).toEqual(expect.arrayContaining([{ from: skillKey, to: refKey }]));
   }, 20000);
 
   test('a bundle-relative markdown link from SKILL.md backlinks the reference doc', async () => {
@@ -99,7 +139,7 @@ describe('skill SKILL.md → references/<x> inbound backlink (live index)', () =
     const refDoc = `${dir}/references/notes`;
     const skillDoc = `${dir}/SKILL`;
 
-    const refRes = await putSkillFile('mdform', 'references/notes.md', '# Notes\n\nBody.\n');
+    const refRes = await putSkillFile(dir, 'references/notes.md', '# Notes\n\nBody.\n');
     expect(refRes.ok).toBe(true);
 
     await expectBacklink(refDoc, skillDoc);

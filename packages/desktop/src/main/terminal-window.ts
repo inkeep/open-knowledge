@@ -1,115 +1,97 @@
 import { basename } from 'node:path';
-import type { NoteWindowContext } from './note-window-registry.ts';
-import type { ShowGateRegistry } from './show-gate.ts';
+import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
+import type { WindowView } from '@inkeep/openknowledge-core/shell-bridge';
+import type { AgentWindowBrain } from './agents/agent-brain.ts';
+import { type ShownBrain, terminalAgentWindowBrain } from './agents/window-agent-brain.ts';
+import type { ShownBrainFolders, TerminalRoot } from './brain-folder.ts';
+import type { SignedInAccount } from './endpoint-client/account-read.ts';
 import { type TerminalReaper, wireWindowTerminalReap } from './terminal-lifecycle.ts';
 import {
   registerTerminalWindow,
   type TerminalWindowContext,
   unregisterTerminalWindow,
 } from './terminal-window-registry.ts';
-import { type BrowserWindowLike, collabUrlFromApiOrigin } from './window-manager.ts';
 
-export type TerminalBrowserWindow = BrowserWindowLike & { readonly id: number };
-
-export interface TerminalWindowProject {
-  readonly projectPath: string;
-  readonly projectName: string;
-  readonly collabUrl: string;
-  readonly apiOrigin: string;
+export interface TerminalWindowHandle {
+  readonly id: number;
+  on(event: 'closed', listener: () => void): void;
 }
 
-interface CreateTerminalWindowDeps {
-  createWindow(opts: { additionalArguments: string[]; title: string }): TerminalBrowserWindow;
-  rendererEntryPath: string;
-  rendererDevUrl?: string | null;
-  appVersion: string;
-  showGate: ShowGateRegistry;
-  terminalReaper: TerminalReaper;
-  project: TerminalWindowProject | null;
+export function terminalWindowTitle(brain: TerminalWindowContext): string {
+  const title = 'OpenKnowledge Terminal';
+  return brain.projectName === '' ? title : `${title} — ${brain.projectName}`;
 }
 
-const GENERIC_TITLE = 'Open Knowledge Terminal';
-
-export function createTerminalWindow(deps: CreateTerminalWindowDeps): TerminalBrowserWindow {
-  const { project } = deps;
-  const title = project ? `${GENERIC_TITLE} — ${project.projectName}` : GENERIC_TITLE;
-  const window = deps.createWindow({
-    additionalArguments: [
-      '--ok-mode=terminal',
-      `--ok-app-version=${deps.appVersion}`,
-      `--ok-collab-url=${project?.collabUrl ?? ''}`,
-      `--ok-api-origin=${project?.apiOrigin ?? ''}`,
-      `--ok-project-path=${project?.projectPath ?? ''}`,
-      `--ok-project-name=${project?.projectName ?? GENERIC_TITLE}`,
-    ],
-    title,
-  });
-
-  registerTerminalWindow(window.id, {
-    projectRoot: project?.projectPath ?? null,
-    collabUrl: project?.collabUrl,
-    apiOrigin: project?.apiOrigin,
-  });
-
+export function trackTerminalWindow(
+  window: TerminalWindowHandle,
+  deps: { readonly terminalReaper: TerminalReaper; readonly project: TerminalWindowContext },
+): void {
+  registerTerminalWindow(window.id, deps.project);
   wireWindowTerminalReap(window, deps.terminalReaper);
-  const disposeShowGate = deps.showGate.register(window, { kind: 'terminal' });
   window.on('closed', () => {
-    disposeShowGate();
     unregisterTerminalWindow(window.id);
   });
-
-  const loadPromise = deps.rendererDevUrl
-    ? window.loadURL(deps.rendererDevUrl)
-    : window.loadFile(deps.rendererEntryPath);
-  loadPromise.catch((err: unknown) => {
-    console.warn(
-      JSON.stringify({
-        event: 'terminal-load-failed',
-        windowId: window.id,
-        target: deps.rendererDevUrl ?? deps.rendererEntryPath,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-  });
-
-  return window;
 }
 
-interface EditorProjectContext {
-  readonly projectPath: string;
+interface EditorTerminalContext {
   readonly projectName: string;
-  readonly port: number;
-  readonly apiOrigin: string;
+  readonly terminalRoot: TerminalRoot | null;
+  readonly brain?: AgentWindowBrain;
 }
 
-export function resolveTerminalWindowProject(args: {
-  readonly editor: EditorProjectContext | null;
-  readonly terminal: TerminalWindowContext | undefined;
-  readonly note?: NoteWindowContext | undefined;
-}): TerminalWindowProject | null {
-  if (args.editor) {
-    return {
-      projectPath: args.editor.projectPath,
-      projectName: args.editor.projectName,
-      collabUrl: collabUrlFromApiOrigin(args.editor.apiOrigin),
-      apiOrigin: args.editor.apiOrigin,
-    };
+export function brainWindowTerminalContext(
+  shown: ShownBrain | null,
+  view: WindowView | undefined,
+  account: SignedInAccount,
+  terminalRoot: TerminalRoot | null,
+): EditorTerminalContext {
+  const brain = terminalAgentWindowBrain(shown, view, account);
+  return {
+    projectName:
+      shown === null
+        ? (brain?.name ?? '')
+        : (shown.name ?? (shown.folder === null ? '' : basename(shown.folder))),
+    terminalRoot,
+    ...(brain === null ? {} : { brain }),
+  };
+}
+
+export function terminalRootOfBrain(
+  brain: AgentWindowBrain,
+  roots: Pick<ShownBrainFolders, 'brainTerminalRoot' | 'homeTerminalRoot'>,
+): TerminalRoot | null {
+  switch (brain.identity.kind) {
+    case 'home':
+      return roots.homeTerminalRoot();
+    case 'folder':
+      return null;
+    case 'cloud': {
+      const server =
+        brain.cloudOrigin === undefined ? undefined : parseCloudServer(brain.cloudOrigin);
+      const brainId = parseCloudBrainId(brain.identity.projectId);
+      return server === undefined || brainId === undefined
+        ? null
+        : roots.brainTerminalRoot({ host: 'cloud', server, brainId });
+    }
   }
-  if (args.terminal?.projectRoot) {
-    return {
-      projectPath: args.terminal.projectRoot,
-      projectName: basename(args.terminal.projectRoot),
-      collabUrl: args.terminal.collabUrl ?? '',
-      apiOrigin: args.terminal.apiOrigin ?? '',
-    };
+}
+
+interface TerminalWindowBrainDeps<TWindow> {
+  readonly isTerminalAvailable: () => boolean;
+  readonly getEditorContext: (win: TWindow) => EditorTerminalContext | undefined;
+  readonly getTerminalContext: (win: TWindow) => TerminalWindowContext | undefined;
+}
+
+export function resolveTerminalWindowBrain<TWindow>(
+  focused: TWindow | null,
+  deps: TerminalWindowBrainDeps<TWindow>,
+): TerminalWindowContext | undefined {
+  if (focused === null || !deps.isTerminalAvailable()) return undefined;
+  const editor = deps.getEditorContext(focused);
+  if (editor !== undefined) {
+    if (editor.terminalRoot === null) return undefined;
+    const context = { root: editor.terminalRoot, projectName: editor.projectName };
+    return editor.brain === undefined ? context : { ...context, brain: editor.brain };
   }
-  if (args.note) {
-    return {
-      projectPath: args.note.projectRoot,
-      projectName: basename(args.note.projectRoot),
-      collabUrl: args.note.collabUrl,
-      apiOrigin: args.note.apiOrigin,
-    };
-  }
-  return null;
+  return deps.getTerminalContext(focused);
 }

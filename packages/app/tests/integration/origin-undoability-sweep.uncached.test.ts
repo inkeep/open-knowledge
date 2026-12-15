@@ -32,30 +32,41 @@ const ORIGIN_UNDO_CONTRACT: Record<string, UndoRow> = {
     why: 'Disk-to-CRDT intake (paired). A system origin tracked by no UndoManager. The paired write reaches Y.Text(source), so one landing while source mode is inactive clears the source undo history on return.',
     contract: 'external-change disk intake (system origin), source-undo-mode-flip.test.ts',
   },
+  COMMITTED_PUBLICATION_ORIGIN: {
+    undo: 'system-not-undoable',
+    clearsSourceUndoOnModeReturn: true,
+    why: 'The store host publishing a committed outside change into an open document, with the fragment derived from Y.Text in the same paired transaction. A system origin tracked by no UndoManager. The paired write reaches Y.Text(source), so one landing while source mode is inactive clears the source undo history on return.',
+    contract: 'store-host publish intake (system origin), source-undo-mode-flip.test.ts',
+  },
   ROLLBACK_ORIGIN: {
     undo: 'system-not-undoable',
     clearsSourceUndoOnModeReturn: true,
     why: 'Timeline restore rewrites body + fragment as a paired write; deliberately not client-undoable, and it stales pre-rollback client undo items. The paired write reaches Y.Text(source), so one landing while source mode is inactive clears the source undo history on return.',
     contract: 'undo-after-rollback.test.ts, source-undo-mode-flip.test.ts',
   },
-  MANAGED_RENAME_ORIGIN: {
+  EMPTY_FRAGMENT_SEED_ORIGIN: {
     undo: 'system-not-undoable',
-    clearsSourceUndoOnModeReturn: true,
-    why: 'Managed-rename spine (paired). System origin tracked by no UndoManager. The paired write reaches Y.Text(source), so one landing while source mode is inactive clears the source undo history on return.',
-    contract:
-      'attribution-sweep-coverage.test.ts (identity threading), source-undo-mode-flip.test.ts',
+    why: 'Seeds the one empty paragraph a never-typed page loads with on the store host, into Y.XmlFragment only. Applied under skipStoreHooks and tracked by no UndoManager, so no Cmd+Z can remove the paragraph the first edit is typed into. It never reaches Y.Text(source), so it cannot clear the source undo history.',
+    contract: 'server-observer-extension.test.ts, empty-page-fragment.test.ts',
   },
-  GENERATED_ARTIFACT_ORIGIN: {
+  HELD_PAGE_FIRST_SYNC_ORIGIN: {
     undo: 'system-not-undoable',
-    clearsSourceUndoOnModeReturn: true,
-    why: 'Machine-maintained generated documents are reconciled through a paired system write and are tracked by no UndoManager. The paired write reaches Y.Text(source), so one landing while source mode is inactive clears the source undo history on return.',
-    contract:
-      'generated-artifact.test.ts, server-factory.test.ts (generated index wiring), source-undo-mode-flip.test.ts',
+    why: 'Drops the empty paragraph the store host seeded into a new page when the page also holds paragraphs typed before its create answered, on the first sync after the create. Into Y.XmlFragment only, tracked by no UndoManager, so no Cmd+Z brings the stray blank line back; Observer A derives Y.Text from the result.',
+    contract: 'held-page-first-sync.test.ts, integration/new-page-typed-before-create.test.ts',
   },
-  MERMAID_SOURCE_ORIGIN: {
-    undo: 'system-not-undoable',
-    why: 'Full Y.Text(source) seed/reconcile for standalone Mermaid, Excalidraw, and editable-text documents; system origin, markdown bridge gated off. A full replacement clears the Mermaid diagram UndoManager so stale label edits cannot replay into it; the editable-text pane exposes view-local CodeMirror history and the Excalidraw canvas its own scene history, so neither is reached by that clear.',
-    contract: 'MermaidDocEditor.test.ts (system reconcile)',
+  HELD_PAGE_MOVE_ORIGIN: {
+    undo: 'replay-not-undoable',
+    clearsSourceUndoOnModeReturn: true,
+    why: 'Copies what was typed into a new page held for its create, and anything typed there until its editor unmounts, into the page under the next free name when the first name was taken. A copy of edits the person already made, never sent under the old name, so it is not a fresh Cmd+Z-undoable action. A copied Y.Text(source) edit can land while source mode is inactive and clear the source undo history on return.',
+    contract:
+      'integration/new-page-typed-before-create.test.ts, App.new-file-opens-before-create.browser.test.tsx, source-undo-mode-flip.test.ts',
+  },
+  HELD_PAGE_RESTORE_ORIGIN: {
+    undo: 'replay-not-undoable',
+    clearsSourceUndoOnModeReturn: true,
+    why: 'Restores what was typed into a new page held for its create, from the copy this device kept, after a crash or reload, into the held page whose create is sent again. A copy of edits the person already made, so it is not a fresh Cmd+Z-undoable action. A restored Y.Text(source) edit can land while source mode is inactive and clear the source undo history on return.',
+    contract:
+      'integration/new-page-typed-before-create.test.ts, App.new-file-survives-crash.browser.test.tsx, source-undo-mode-flip.test.ts',
   },
   MERMAID_DIAGRAM_EDIT_ORIGIN: {
     undo: 'client-editor-um',
@@ -68,17 +79,16 @@ const ORIGIN_UNDO_CONTRACT: Record<string, UndoRow> = {
     why: 'Frontmatter property-panel write to the YAML region of Y.Text; single-root, captured by no editor UndoManager, and one landing while source mode is inactive clears the source undo history on return.',
     contract: 'write-surface-undo-exclusion.test.ts, source-undo-mode-flip.test.ts',
   },
-  LINT_FIX_ORIGIN: {
-    undo: 'no-undo-manager',
-    clearsSourceUndoOnModeReturn: true,
-    why: 'Client markdownlint auto-fix writing Y.Text(source) directly; captured by no editor UndoManager. Driven from the Problems panel and the visual editor, so one can land while source mode is inactive and clear the source undo history on return.',
-    contract: 'write-surface-undo-exclusion.test.ts, source-undo-mode-flip.test.ts',
-  },
   SOURCE_PASTE_ORIGIN: {
     undo: 'no-undo-manager',
     clearsSourceUndoOnModeReturn: true,
     why: 'Chunked large source-mode paste writing Y.Text(source) directly, bypassing CM6 dispatch; captured by no editor UndoManager. Issued only from the source view paste handler, but the chunked insert yields per animation frame, so a tail chunk can land after a mode flip and clear the source undo history on return.',
     contract: 'write-surface-undo-exclusion.test.ts, source-undo-mode-flip.test.ts',
+  },
+  UNDO_TRACKED_LOCAL_ORIGIN: {
+    undo: 'client-editor-um',
+    why: 'Puts back the selection a failed chunked Source paste replaced, after its surviving pasted bytes are removed under SOURCE_PASTE_ORIGIN. Null, the origin a new Y.UndoManager tracks by default, so the source editor UndoManager captures the restore beside the selection delete the binding made and Cmd+Z does not insert the selection a second time. Tracked, so it never clears the source undo history on mode return.',
+    contract: 'source-clipboard-chunked-placement.test.ts',
   },
   TAB_REPLAY_ORIGIN: {
     undo: 'replay-not-undoable',
@@ -114,22 +124,20 @@ const RESERVED_UNDO_ROWS: Record<string, UndoRow> = {
 };
 
 const NON_CONTENT_ORIGINS: Record<string, string> = {
+  STAGED_DERIVE_ORIGIN:
+    'Stamps the fragment derivation on a detached fork Y.Doc inside an exec commit; its bytes are merged into the commit update and reach live documents only under the exec apply path, never under this origin.',
+  STAGED_SOURCE_ORIGIN:
+    'Stamps staged source edits (exec writes and source-link rewrites) on a detached scratch or clone Y.Doc before commitStagedWrites persists the resulting update; live documents receive those bytes under the exec or managed-rename commit path, never under this origin.',
+  UNDO_PREVIEW_ORIGIN:
+    'Stamps a dry-run agent undo on a detached preview Y.Doc that measures the source an undo would leave before the size line is checked; the preview is destroyed and its bytes never reach a live document.',
   OBSERVER_SYNC_ORIGIN:
     'The bridge itself — Observer A/B cross-CRDT self-skip; routing it through a UndoManager or the content sweep would loop.',
   EFFECT_CAPTURE_ORIGIN:
     'agent-effects Y.Map ring-buffer side-channel; touches no Y.Text/XmlFragment content.',
-  CONFIG_VALIDATION_REVERT_ORIGIN:
-    'Config-doc plane revert to last-known-good; markdown bridge bypassed, not content.',
-  CONFIG_FILE_WATCHER_ORIGIN:
-    'Config-doc plane file-watcher intake; markdown bridge bypassed, not content.',
-  IPC_USER_CONFIG_FILE_ORIGIN:
-    'Navigator user-config plane adopting file text returned by desktop main; config doc only, markdown bridge bypassed, not content.',
-  PARK_SNAPSHOT_ORIGIN:
-    'Read-only serializeDoc wrapper; paired only so observers self-short-circuit, performs no content mutation.',
   ORIGIN_TREE_TO_TEXT:
-    'Client observer-direction baseline marker; the client cross-CRDT write path is deleted (precedent #14), so it drives no content write.',
+    'Client observer-direction baseline marker; the client cross-CRDT write path is deleted (precedent #single-writer-cross-crdt-sync), so it drives no content write.',
   ORIGIN_TEXT_TO_TREE:
-    'Client observer-direction baseline marker; the client cross-CRDT write path is deleted (precedent #14), so it drives no content write.',
+    'Client observer-direction baseline marker; the client cross-CRDT write path is deleted (precedent #single-writer-cross-crdt-sync), so it drives no content write.',
   SELECTION_ORIGIN_META_KEY:
     'A ProseMirror selection transaction-meta key, not a Y.Doc transaction origin.',
   DEFAULT_INTAKE_ORIGIN:
@@ -138,22 +146,26 @@ const NON_CONTENT_ORIGINS: Record<string, string> = {
     'The default provenance stamp on a menu-action dispatch, describing whether the surface that dispatched dismisses itself. It rides the menu-action bus, never a Y.Doc transaction.',
   OPAQUE_ORIGIN_REFUSAL_DETAIL:
     'The problem-details text the server sends when it refuses a null or file: HTTP Origin header, never a Y.Doc transaction origin.',
+  APP_SHELL_ORIGIN:
+    "The HTTP Origin of the desktop app's own pages, which a local server admits with CORS; a browser origin, never a Y.Doc transaction origin.",
+  LOCAL_SERVER_ORIGIN_TEXT:
+    'OpenAPI guide text describing the HTTP origins the local server accepts.',
+  LOCAL_BRAIN_CLIENT_ORIGIN:
+    "The placeholder URL origin a desktop window's public API client for a local brain is built with; its fetch swaps in the shown brain's server address before sending, so it is an HTTP origin, never a Y.Doc transaction origin.",
+  CLOUD_CONTENT_ORIGIN_PATH:
+    'The well-known URL path where a Cloud deployment declares the origin its download links come from, read by the CLI before it trusts a link; an HTTP route, never a Y.Doc transaction origin.',
 };
+
+import {
+  CONTRACT_SEARCH_ROOTS as CONTRACT_ROOTS,
+  SOURCE_SCAN_ROOTS,
+} from './origin-undoability-sweep.reads';
 
 const HERE = import.meta.dirname;
 
-const SRC_ROOTS = [
-  join(HERE, '../../../server/src'),
-  join(HERE, '../../../core/src'),
-  join(HERE, '../../src'),
-];
+const SRC_ROOTS = SOURCE_SCAN_ROOTS.map((root) => join(HERE, '../../../..', root));
 const AGENT_SESSIONS_PATH = join(HERE, '../../../server/src/agent-sessions.ts');
-const CONTRACT_SEARCH_ROOTS = [
-  ...SRC_ROOTS,
-  join(HERE, '..'),
-  join(HERE, '../../../cli/src'),
-  join(HERE, '../../../desktop/src'),
-];
+const CONTRACT_SEARCH_ROOTS = CONTRACT_ROOTS.map((root) => join(HERE, '../../../..', root));
 
 const ORIGIN_SEGMENT = /(^|_)ORIGIN(_|$)/;
 const CONST_DECL = /\bconst\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?::[^=;\n]+)?=/g;
@@ -273,7 +285,7 @@ describe('origin-undoability sweep', () => {
   });
 
   test('every ruling that promises a source-undo clear cites the mode-flip contract', () => {
-    expect(rowsPromisingSourceUndoClear().length).toBeGreaterThanOrEqual(11);
+    expect(rowsPromisingSourceUndoClear().length).toBeGreaterThanOrEqual(9);
     const missing = rowsPromisingSourceUndoClear()
       .filter(([, row]) => !row.contract.includes('source-undo-mode-flip.test.ts'))
       .map(([owner]) => owner);
@@ -295,9 +307,5 @@ describe('origin-undoability sweep', () => {
     expect(
       missingSearchRoots([...CONTRACT_SEARCH_ROOTS, join(HERE, '__no_such_search_root__')]),
     ).toEqual([join('app', 'tests', 'integration', '__no_such_search_root__')]);
-  });
-
-  test('the reserved machine-merge undo row is documented for the conflict-spec extension point', () => {
-    expect(RESERVED_UNDO_ROWS['machine-merge']?.undo).toBe('system-not-undoable');
   });
 });

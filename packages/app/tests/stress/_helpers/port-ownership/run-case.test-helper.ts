@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JSONReport, JSONReportSpec, JSONReportSuite } from '@playwright/test/reporter';
 import { createNestedPlaywrightEnv } from './nested-playwright-env.test-helper.ts';
+import { PRODUCTION_SHELL_STARTUP_CALLER } from './owned-worker-deadlines.test-helper.ts';
 
 const APP_ROOT = fileURLToPath(new URL('../../../..', import.meta.url));
 const SUBTREE_ROOT = fileURLToPath(new URL('../../../../../..', import.meta.url));
@@ -209,7 +210,11 @@ export async function runOwnershipCase(ownershipCase: OwnershipCase): Promise<Ow
     throw error;
   });
   const env = createNestedPlaywrightEnv({
-    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require=${JSON.stringify(PRELOAD)}`.trim(),
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require=${JSON.stringify(
+      ownershipCase.caller === PRODUCTION_SHELL_STARTUP_CALLER
+        ? join(import.meta.dirname, '..', 'production-shell-startup-preload.cjs')
+        : PRELOAD,
+    )}`.trim(),
     OK_PORT_OWNERSHIP_CALLER: ownershipCase.caller,
     OK_PORT_OWNERSHIP_RECORDS: join(runDir, 'events.jsonl'),
     OK_PORT_OWNERSHIP_RUN_DIR: runDir,

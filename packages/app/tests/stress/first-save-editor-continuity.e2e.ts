@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { isBrainTreeListing } from '../brain-listing.test-helper';
 import { type ApiHelpers, expect, test, type WorkerServer } from './_helpers';
 
 const EDITOR_SELECTOR = '.ProseMirror:not(.composer-prosemirror)';
 const PLACEHOLDER = 'Start writing to create this page';
 const PREFIX = 'Created from a missing page';
 const SUFFIX = ' while continuing to type';
-const PAGES_ROUTE = '**/api/pages*';
 
 const softExpect = expect.configure({ soft: true });
 
@@ -27,10 +27,10 @@ async function openMissingPage(page: Page, api: ApiHelpers) {
   const anchor = `first-save-anchor-${stamp}`;
   const missing = `first-save-missing-${stamp}`;
   await api.createPage(`${anchor}.md`);
-  await page.goto(`/#/${anchor}`);
+  await page.goto(`/#/${anchor}.md`);
   await fileRow(page, `${anchor}.md`).waitFor({ state: 'visible' });
   await page.evaluate((docName) => {
-    window.location.hash = `#/${docName}`;
+    window.location.hash = `#/${docName}.md`;
   }, missing);
   const editor = visibleEditor(page);
   await expect
@@ -61,11 +61,11 @@ async function exerciseOrder(
   const { promise: released, resolve: release } = Promise.withResolvers<void>();
   let armed = false;
   let heldResponses = 0;
-  await page.route(PAGES_ROUTE, async (route) => {
+  await page.route(isBrainTreeListing, async (route) => {
     if (!armed) return route.continue();
     const response = await route.fetch();
-    const body = (await response.json()) as { pages?: Array<{ docName?: string }> };
-    if (body.pages?.some((entry) => entry.docName === missing)) {
+    const body = (await response.json()) as { items?: Array<{ kind?: string; path?: string }> };
+    if (body.items?.some((entry) => entry.kind === 'document' && entry.path === `${missing}.md`)) {
       heldResponses += 1;
       await released;
     }
@@ -73,8 +73,9 @@ async function exerciseOrder(
   });
 
   const path = join(workerServer.contentDir, `${missing}.md`);
+  ownedContentPaths.push(path);
   try {
-    await editor.click();
+    await editor.click({ position: { x: 4, y: 4 } });
     await expect(editor).toBeFocused();
     armed = true;
     await page.keyboard.type(PREFIX);
@@ -113,9 +114,15 @@ async function exerciseOrder(
       .toContain(PREFIX + SUFFIX);
   } finally {
     release();
-    await page.unroute(PAGES_ROUTE);
+    await page.unroute(isBrainTreeListing);
   }
 }
+
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
 
 test('preserves focused editor and stored suffix when publication precedes continuing input', async ({
   page,

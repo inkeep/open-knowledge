@@ -1,5 +1,6 @@
 import {
   existsSync as fsExistsSync,
+  lstatSync as fsLstatSync,
   mkdirSync as fsMkdirSync,
   readdirSync as fsReaddirSync,
   readFileSync as fsReadFileSync,
@@ -7,9 +8,25 @@ import {
   statSync as fsStatSync,
   writeFileSync as fsWriteFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { HOSTS_WITH_USER_SKILL_DIR } from '@inkeep/open-knowledge';
-import { resolveBundleEnabled, USER_SKILL_HOSTS } from '@inkeep/open-knowledge-core';
+import { basename, dirname, join, relative, sep } from 'node:path';
+import {
+  cloudSkillFolderState,
+  cloudSkillRootDir,
+  findRetiredBuiltinSkillCopies,
+  isCloudUserSkillHostPresent,
+  sweepRetiredBuiltinSkillCopies,
+} from '@inkeep/openknowledge';
+import {
+  ALL_EDITOR_IDS,
+  CLOUD_SKILL_ROOTS,
+  type CloudSkillRootPick,
+  currentDesktopProduct,
+  type EditorId,
+  openKnowledgeSkillTextFor,
+  pickCloudSkillRoots,
+  resolveBundleEnabled,
+  skillRootsReadBy,
+} from '@inkeep/openknowledge-core';
 import { classifyInstallShape } from './install-shape.ts';
 
 interface SkillReclaimLogger {
@@ -22,11 +39,10 @@ const DEFAULT_LOGGER: SkillReclaimLogger = {
   warn: (message, ctx) => console.warn('[skill-reclaim]', message, ctx ?? ''),
 };
 
-const LEGACY_SKILL_DIR_NAME = 'open-knowledge';
-
 interface SkillFsOps {
   existsSync(path: string): boolean;
   isDirectory(path: string): boolean;
+  lstatSync(path: string): NonNullable<ReturnType<typeof fsLstatSync>>;
   readdirSync(path: string): string[];
   readFileSync(path: string): Buffer;
   writeFileSync(path: string, content: Buffer): void;
@@ -43,6 +59,7 @@ const defaultFsOps: SkillFsOps = {
       return false;
     }
   },
+  lstatSync: (path) => fsLstatSync(path),
   readdirSync: (path) => fsReaddirSync(path),
   readFileSync: (path) => fsReadFileSync(path),
   writeFileSync: (path, content) => {
@@ -55,12 +72,6 @@ const defaultFsOps: SkillFsOps = {
     fsRmSync(path, options);
   },
 };
-
-function replaceDir(sourceDir: string, destDir: string, fs: SkillFsOps): void {
-  fs.rmSync(destDir, { recursive: true, force: true });
-  fs.mkdirSync(dirname(destDir), { recursive: true });
-  copyDirContents(sourceDir, destDir, fs);
-}
 
 function copyDirContents(sourceDir: string, destDir: string, fs: SkillFsOps): void {
   fs.mkdirSync(destDir, { recursive: true });
@@ -75,49 +86,43 @@ function copyDirContents(sourceDir: string, destDir: string, fs: SkillFsOps): vo
   }
 }
 
-function removeLegacyUserSkillDirs(home: string, fs: SkillFsOps, logger: SkillReclaimLogger): void {
-  const legacyHostDirs = [
-    ...HOSTS_WITH_USER_SKILL_DIR.map((h) => h.hostDir),
-    '.agents',
-    '.pi/agent',
-    '.copilot',
-    '.gemini',
-  ];
-  for (const hostDir of legacyHostDirs) {
-    const legacyDir = join(home, hostDir, 'skills', LEGACY_SKILL_DIR_NAME);
-    if (!fs.existsSync(legacyDir)) continue;
-    try {
-      fs.rmSync(legacyDir, { recursive: true, force: true });
-      logger.event({ event: 'user-skill-reclaim-legacy-removed', path: legacyDir });
-    } catch (err) {
-      logger.event({
-        event: 'user-skill-reclaim-legacy-remove-failed',
-        path: legacyDir,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    }
-  }
-}
+type UserSkillReclaimEntry = {
+  kind: 'host';
+  hostDir: string;
+  editorId: string;
+  path: string;
+  status: 'written' | 'skipped-present' | 'skipped-foreign' | 'failed';
+  error?: string;
+};
 
-type UserSkillReclaimEntry =
-  | {
-      kind: 'central';
-      path: string;
-      status: 'written' | 'skipped-present' | 'failed';
-      error?: string;
-    }
-  | {
-      kind: 'host';
-      hostDir: string;
-      editorId: string;
-      path: string;
-      status: 'written' | 'skipped-present' | 'skipped-host-absent' | 'failed';
-      error?: string;
-    };
-
-type UserSkillReclaimResult =
+export type UserSkillReclaimResult =
   | { status: 'skipped'; reason: string }
   | { status: 'done'; version: string; entries: UserSkillReclaimEntry[] };
+
+export function userSkillInstallOutcome(
+  result: UserSkillReclaimResult,
+  names: readonly string[],
+  installed: (name: string) => boolean,
+): { ok: true } | { ok: false; error: string } {
+  if (names.length === 0) return { ok: true };
+  if (result.status === 'skipped') {
+    return { ok: false, error: `Couldn't install ${names.join(', ')} (${result.reason}).` };
+  }
+  const blocked = result.entries.filter(
+    (entry) =>
+      names.includes(basename(entry.path)) &&
+      (entry.status === 'failed' || entry.status === 'skipped-foreign'),
+  );
+  if (blocked.length > 0)
+    return {
+      ok: false,
+      error: `Couldn't install ${names.join(', ')}: ${blocked.map((entry) => `${entry.path} (${entry.error ?? (entry.status === 'skipped-foreign' ? 'not written by OpenKnowledge' : 'write failed')})`).join('; ')}.`,
+    };
+  const missing = names.find((name) => !installed(name));
+  return missing === undefined
+    ? { ok: true }
+    : { ok: false, error: `Couldn't install ${missing}.` };
+}
 
 interface ReclaimUserSkillsOpts {
   home: string;
@@ -134,8 +139,7 @@ interface ReclaimUserSkillsOpts {
     readServerPackageVersion(): Promise<string>;
     readBundleDecision(home: string, bundleName: string): Promise<boolean | null>;
     writeBundleDecision(home: string, bundleName: string, enabled: boolean): Promise<void>;
-    removeBundleFromDisk(bundleId: string): void;
-    reportInstalled?(skillNames: readonly string[], scope?: string): void;
+    removeBundleFromDisk(bundleId: string): readonly string[];
     writeTargetVersion(
       home: string,
       target: 'cli-hosts',
@@ -157,109 +161,164 @@ interface ReclaimUserSkillsOpts {
   logger?: SkillReclaimLogger;
 }
 
-function bundleInstalledAnywhere(home: string, bundleDirName: string, fs: SkillFsOps): boolean {
-  if (fs.existsSync(join(home, '.agents', 'skills', bundleDirName))) return true;
-  return USER_SKILL_HOSTS.some((host) => fs.existsSync(join(home, host.skillsRoot, bundleDirName)));
+type Env = Record<string, string | undefined>;
+
+interface CloudUserBundlePlacement {
+  readonly present: readonly CloudSkillRootPick[];
+  readonly picks: readonly CloudSkillRootPick[];
+  readonly foreign: readonly CloudSkillRootPick[];
+  readonly unreadable: readonly CloudSkillRootPick[];
 }
 
-function installUserBundleToHostDirs(
+function cloudUserBundleDir(home: string, root: string, bundleDirName: string, env: Env): string {
+  return join(cloudSkillRootDir('user', home, root, env), bundleDirName);
+}
+
+function cloudUserBundleState(path: string, fs: SkillFsOps) {
+  return cloudSkillFolderState(
+    path,
+    fs === defaultFsOps
+      ? {}
+      : {
+          exists: (candidate) => fs.existsSync(candidate),
+          readText: (candidate) => fs.readFileSync(candidate).toString('utf8'),
+        },
+  );
+}
+
+function cloudUserBundlePlacement(
+  home: string,
+  bundleDirName: string,
+  env: Env,
+  fs: SkillFsOps,
+): CloudUserBundlePlacement {
+  const exists = (path: string) => fs.existsSync(path);
+  const stateAt = (root: string) =>
+    cloudUserBundleState(cloudUserBundleDir(home, root, bundleDirName, env), fs);
+  const detected: EditorId[] = ALL_EDITOR_IDS.filter((id) =>
+    isCloudUserSkillHostPresent(id, home, { env, exists }),
+  );
+  const present: CloudSkillRootPick[] = [];
+  for (const editor of detected) {
+    const root = skillRootsReadBy(editor, 'user').find((read) => stateAt(read) === 'cloud');
+    if (root !== undefined && !present.some((copy) => copy.root === root)) {
+      present.push({ editor, root });
+    }
+  }
+  const presentRoots = present.map((copy) => copy.root);
+  const blocked = (state: 'foreign' | 'unreadable'): CloudSkillRootPick[] =>
+    detected.flatMap((editor) => {
+      const root = CLOUD_SKILL_ROOTS.user[editor];
+      const served = skillRootsReadBy(editor, 'user').some((read) => presentRoots.includes(read));
+      return root === null || served || stateAt(root) !== state ? [] : [{ editor, root }];
+    });
+  const foreign = blocked('foreign');
+  const unreadable = blocked('unreadable');
+  return {
+    present,
+    picks: pickCloudSkillRoots(
+      detected.filter(
+        (editor) => ![...foreign, ...unreadable].some((copy) => copy.editor === editor),
+      ),
+      'user',
+      presentRoots,
+    ),
+    foreign,
+    unreadable,
+  };
+}
+
+function homeRelativeDisplay(path: string, home: string): string {
+  const rel = relative(home, path);
+  return rel.startsWith('..') || rel === path ? path : `~/${rel.split(sep).join('/')}`;
+}
+
+export function cloudUserBundleDisclosure(
+  home: string,
+  bundleDirName: string,
+  opts: { env?: Env; fs?: SkillFsOps } = {},
+): { installed: boolean; paths: string[] } {
+  const env = opts.env ?? process.env;
+  const { present, picks } = cloudUserBundlePlacement(
+    home,
+    bundleDirName,
+    env,
+    opts.fs ?? defaultFsOps,
+  );
+  return {
+    installed: present.length > 0,
+    paths: [...present, ...picks].map(({ root }) =>
+      homeRelativeDisplay(cloudUserBundleDir(home, root, bundleDirName, env), home),
+    ),
+  };
+}
+
+function installCloudUserBundle(
   home: string,
   bundleDirName: string,
   sourceDir: string,
   fs: SkillFsOps,
   logger: SkillReclaimLogger,
   version: string,
+  env: Env,
 ): { entries: UserSkillReclaimEntry[]; anyWritten: boolean; anyDestinationSucceeded: boolean } {
-  const entries: UserSkillReclaimEntry[] = [];
-  const centralDest = join(home, '.agents', 'skills', bundleDirName);
-  if (bundleInstalledAnywhere(home, bundleDirName, fs)) {
-    if (fs.existsSync(centralDest)) {
-      entries.push({ kind: 'central', path: centralDest, status: 'skipped-present' });
-    }
-    for (const host of USER_SKILL_HOSTS) {
-      const hostDest = join(home, host.skillsRoot, bundleDirName);
-      if (hostDest === centralDest) continue;
-      if (!fs.existsSync(join(home, host.hostDir))) {
-        entries.push({
-          kind: 'host',
-          hostDir: host.hostDir,
-          editorId: host.editorId,
-          path: hostDest,
-          status: 'skipped-host-absent',
-        });
-        continue;
-      }
-      if (fs.existsSync(hostDest)) {
-        entries.push({
-          kind: 'host',
-          hostDir: host.hostDir,
-          editorId: host.editorId,
-          path: hostDest,
-          status: 'skipped-present',
-        });
-      }
-    }
-    return { entries, anyWritten: false, anyDestinationSucceeded: true };
-  }
-  const centralRootExists = fs.existsSync(join(home, '.agents'));
-  if (centralRootExists && fs.existsSync(centralDest)) {
-    entries.push({ kind: 'central', path: centralDest, status: 'skipped-present' });
-  } else if (centralRootExists) {
+  const { present, picks, foreign, unreadable } = cloudUserBundlePlacement(
+    home,
+    bundleDirName,
+    env,
+    fs,
+  );
+  const entries: UserSkillReclaimEntry[] = [
+    ...present.map(({ editor, root }) => ({
+      kind: 'host' as const,
+      hostDir: root,
+      editorId: editor,
+      path: cloudUserBundleDir(home, root, bundleDirName, env),
+      status: 'skipped-present' as const,
+    })),
+    ...unreadable.map(({ editor, root }) => ({
+      kind: 'host' as const,
+      hostDir: root,
+      editorId: editor,
+      path: cloudUserBundleDir(home, root, bundleDirName, env),
+      status: 'failed' as const,
+      error: `Could not read the existing skill at ${cloudUserBundleDir(home, root, bundleDirName, env)}.`,
+    })),
+    ...foreign.map(({ editor, root }) => ({
+      kind: 'host' as const,
+      hostDir: root,
+      editorId: editor,
+      path: cloudUserBundleDir(home, root, bundleDirName, env),
+      status: 'skipped-foreign' as const,
+    })),
+  ];
+  for (const { editor, root } of picks) {
+    const dest = cloudUserBundleDir(home, root, bundleDirName, env);
     try {
-      replaceDir(sourceDir, centralDest, fs);
-      entries.push({ kind: 'central', path: centralDest, status: 'written' });
-      logger.event({
-        event: 'user-skill-reclaim-central-written',
-        path: centralDest,
-        preexisting: false,
-        version,
-      });
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      entries.push({ kind: 'central', path: centralDest, status: 'failed', error });
-      logger.event({ event: 'user-skill-reclaim-central-failed', path: centralDest, error });
-    }
-  }
-
-  for (const host of USER_SKILL_HOSTS) {
-    const hostRoot = join(home, host.hostDir);
-    const hostDest = join(home, host.skillsRoot, bundleDirName);
-    if (hostDest === centralDest) {
-      continue;
-    }
-    if (!fs.existsSync(hostRoot)) {
+      fs.mkdirSync(dirname(dest), { recursive: true });
+      fs.mkdirSync(dest);
+      copyDirContents(sourceDir, dest, fs);
+      const skillMd = join(dest, 'SKILL.md');
+      fs.writeFileSync(
+        skillMd,
+        Buffer.from(
+          openKnowledgeSkillTextFor(
+            fs.readFileSync(join(sourceDir, 'SKILL.md')).toString('utf8'),
+            currentDesktopProduct(),
+          ),
+        ),
+      );
       entries.push({
         kind: 'host',
-        hostDir: host.hostDir,
-        editorId: host.editorId,
-        path: hostDest,
-        status: 'skipped-host-absent',
-      });
-      continue;
-    }
-    if (fs.existsSync(hostDest)) {
-      entries.push({
-        kind: 'host',
-        hostDir: host.hostDir,
-        editorId: host.editorId,
-        path: hostDest,
-        status: 'skipped-present',
-      });
-      continue;
-    }
-    try {
-      replaceDir(sourceDir, hostDest, fs);
-      entries.push({
-        kind: 'host',
-        hostDir: host.hostDir,
-        editorId: host.editorId,
-        path: hostDest,
+        hostDir: root,
+        editorId: editor,
+        path: dest,
         status: 'written',
       });
       logger.event({
         event: 'user-skill-reclaim-host-written',
-        editorId: host.editorId,
-        path: hostDest,
+        editorId: editor,
+        path: dest,
         preexisting: false,
         version,
       });
@@ -267,16 +326,16 @@ function installUserBundleToHostDirs(
       const error = err instanceof Error ? err.message : String(err);
       entries.push({
         kind: 'host',
-        hostDir: host.hostDir,
-        editorId: host.editorId,
-        path: hostDest,
+        hostDir: root,
+        editorId: editor,
+        path: dest,
         status: 'failed',
         error,
       });
       logger.event({
         event: 'user-skill-reclaim-host-failed',
-        editorId: host.editorId,
-        path: hostDest,
+        editorId: editor,
+        path: dest,
         error,
       });
     }
@@ -288,13 +347,6 @@ function installUserBundleToHostDirs(
       (entry) => entry.status === 'written' || entry.status === 'skipped-present',
     ),
   };
-}
-
-function userBundleExists(home: string, bundleName: string, fs: SkillFsOps): boolean {
-  return (
-    fs.existsSync(join(home, '.agents', 'skills', bundleName)) ||
-    USER_SKILL_HOSTS.some((host) => fs.existsSync(join(home, host.skillsRoot, bundleName)))
-  );
 }
 
 export async function reconcileUserGlobalSkillBundles(
@@ -313,10 +365,12 @@ export async function reconcileUserGlobalSkillBundles(
     logger = DEFAULT_LOGGER,
   } = opts;
   const nowDate = (): Date => (now ? now() : new Date());
+  const env = opts.env ?? process.env;
 
+  if (opts.seed === false) return { status: 'skipped', reason: 'consent-required' };
   if (reclaimDisableEnv === '1') return { status: 'skipped', reason: 'reclaim-disabled' };
   if (!isPackaged && forceEnv !== '1') return { status: 'skipped', reason: 'dev-mode' };
-  const installShape = classifyInstallShape(platform, executablePath, opts.env ?? process.env);
+  const installShape = classifyInstallShape(platform, executablePath, env);
   if (installShape.kind === 'appimage') {
     return { status: 'skipped', reason: 'appimage-ephemeral' };
   }
@@ -369,17 +423,38 @@ export async function reconcileUserGlobalSkillBundles(
     return { status: 'skipped', reason: 'version-read-failed' };
   }
 
-  removeLegacyUserSkillDirs(home, fs, logger);
-
+  const replacing = new Set(
+    findRetiredBuiltinSkillCopies({ home, env })
+      .filter((copy) => copy.state === 'ours')
+      .map((copy) => copy.successor),
+  );
   const gatedBundles: typeof resolvedBundles = [];
   for (const bundle of resolvedBundles) {
-    const onDisk = userBundleExists(home, bundle.name, fs);
-    const decision = await deps.readBundleDecision(home, bundle.name).catch(() => null);
+    const onDisk =
+      cloudUserBundlePlacement(home, bundle.name, env, fs).present.length > 0 ||
+      replacing.has(bundle.name);
+    const read = await deps.readBundleDecision(home, bundle.name).then(
+      (decision) => ({ ok: true as const, decision }),
+      () => ({ ok: false as const, decision: null }),
+    );
+    if (!read.ok && replacing.has(bundle.name)) {
+      logger.event({ event: 'user-skill-reclaim-decision-read-failed', bundle: bundle.id });
+      continue;
+    }
+    const { decision } = read;
     if (!resolveBundleEnabled(decision, { installedOnDisk: onDisk })) {
       if (onDisk) {
         try {
-          deps.removeBundleFromDisk(bundle.id);
-          logger.event({ event: 'user-skill-reclaim-bundle-declined-removed', bundle: bundle.id });
+          const kept = deps.removeBundleFromDisk(bundle.id);
+          logger.event(
+            kept.length === 0
+              ? { event: 'user-skill-reclaim-bundle-declined-removed', bundle: bundle.id }
+              : {
+                  event: 'user-skill-reclaim-bundle-declined-kept',
+                  bundle: bundle.id,
+                  kept: kept.length,
+                },
+          );
         } catch (err) {
           logger.event({
             event: 'user-skill-reclaim-bundle-remove-failed',
@@ -408,21 +483,18 @@ export async function reconcileUserGlobalSkillBundles(
     return { status: 'skipped', reason: 'all-bundles-declined' };
   }
 
-  if (opts.seed === false) {
-    return { status: 'skipped', reason: 'reconcile-only' };
-  }
-
   const entries: UserSkillReclaimEntry[] = [];
   const installedBundleNames: string[] = [];
   const bundleResults: Array<{ id: string; landed: boolean; failed: boolean }> = [];
   for (const bundle of gatedBundles) {
-    const result = installUserBundleToHostDirs(
+    const result = installCloudUserBundle(
       home,
       bundle.name,
       bundle.sourceDir,
       fs,
       logger,
       version,
+      env,
     );
     if (result.anyWritten) installedBundleNames.push(bundle.name);
     entries.push(...result.entries);
@@ -432,7 +504,16 @@ export async function reconcileUserGlobalSkillBundles(
       failed: result.entries.some((e) => e.status === 'failed'),
     });
   }
-  if (installedBundleNames.length > 0) deps.reportInstalled?.(installedBundleNames);
+
+  const unlanded = new Set(
+    gatedBundles.flatMap((bundle) =>
+      bundleResults.some((result) => result.id === bundle.id && !result.landed)
+        ? [bundle.name]
+        : [],
+    ),
+  );
+  for (const outcome of sweepRetiredBuiltinSkillCopies({ home, env, keepSuccessors: unlanded }))
+    logger.event({ event: 'user-skill-reclaim-retired-copy', ...outcome });
 
   const anyWriteSucceeded = installedBundleNames.length > 0;
   const allBundlesLanded = bundleResults.every((b) => b.landed);

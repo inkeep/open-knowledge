@@ -1,0 +1,26 @@
+---
+title: Git repositories
+icon: custom/GitHub
+description: Open local Git repositories and work on their branches.
+---
+
+OpenKnowledge opens repositories that are already on your machine. Clone a repository with Git or the GitHub CLI, then open its folder in OpenKnowledge.
+
+Use Git or the GitHub CLI to manage remotes and push changes; Git authenticates with its own credential helper, which `gh auth setup-git` configures for GitHub.
+
+## Branches
+
+A brain syncs with one Git branch in each repository it covers: the one checked out the first time OpenKnowledge sees that repository, when you first open the folder or when you run `git init` in it later. Opening a folder as a local brain for the first time is refused, saying why, while it has no branch checked out (a detached HEAD), holds a Git submodule, has a merge, rebase or other Git operation in progress, or has Git data that can't be read; once that is fixed, open it again. The brain keeps that branch across restarts, so a branch you check out while the app is closed pauses sync the next time you open the folder. To work on another branch as a separate brain, create a worktree with `git worktree add` and open its folder as a brain of its own.
+
+When the folder is on any other branch, folder sync pauses. This includes `git checkout -b` on the same commit, a detached HEAD, and the brain's branch being deleted. A Git repository nested in the folder on another branch pauses the whole folder the same way. While it is paused, you and agents keep editing the brain, but nothing is written to the folder's files or taken in from them, so the files show the other branch. Checking the brain's branch out again resumes sync on its own, and your edits reach the files then. If the brain's branch was deleted, sync resumes once you create it again and check it out. Switching between branches that have no commits yet does not pause. Renaming the brain's branch does not pause either, except in a repository that stores its branches in Git's reftable format: there a rename pauses until you rename the branch back or switch the brain to the new name.
+
+Folder sync also pauses, whichever branch is checked out:
+
+- While a merge, rebase, cherry-pick, revert or bisect is in progress. Sync resumes on its own once it finishes or is aborted.
+- While the folder holds a Git submodule, which folder sync does not follow. Remove the submodule to resume. A folder inside a submodule whose Git data the superproject holds, as `git submodule add` and `git clone --recurse-submodules` set it up, pauses the same way; open a folder that neither contains nor lies inside a submodule as the brain instead.
+- While a repository's Git data can't be read. Sync resumes once it can be read again.
+- When a repository is replaced by a different one, or its `.git` is removed, while sync is already paused. Restore the original repository, or switch the brain as described below.
+- When the brain's record of which branch it syncs from can't be read. Choose **Sync from `<branch>`** in the popover of the **Folder sync paused** button in the window header to sync from the checked-out branch and record it again. On a detached HEAD, check out a branch first.
+
+To keep working on the branch that is checked out, switch the brain to it: choose **Sync `<branch>` instead** in the popover that the **Folder sync paused** button in the window header opens, or under **Git branches** in **Brain settings → Folder sync**. The `openknowledge` command cannot switch a local brain's branch. The brain takes that branch's files: edits you made while sync was paused are merged in, keeping both versions where they conflict, files only on that branch are added, and pages that are not on it are removed from the brain, except pages you or an agent edited while sync was paused, which are kept and written into the folder. The brain's settings file is kept, and written into the folder if the branch lacks it. Only the checked-out branch can be chosen, and the switch is refused on a detached HEAD, during a Git operation, with a submodule in the folder, or while Git data can't be read. In a folder with nested repositories, each repository switches to the branch checked out in it. To undo a switch, check out the earlier branch and switch to it the same way. When the folder's `.git` was removed while sync was paused, **Resume sync** resumes sync with the folder as it is. A folder synced with a Cloud brain follows the same rules; see [Folder sync](/docs/features/folder-sync#git-branches).
+

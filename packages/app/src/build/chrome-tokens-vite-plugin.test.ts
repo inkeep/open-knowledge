@@ -90,7 +90,7 @@ describe('chromeTokensVitePlugin', () => {
 });
 
 function sidebarCss(light: string, dark: string): string {
-  return `:root {\n  --desk: oklch(from var(--sidebar) calc(l - 0.015) c h);\n  --sidebar: ${light};\n}\n.dark {\n  --sidebar: ${dark};\n  --background: ${dark};\n}\nhtml.dark:not([data-color-theme]) {\n  --desk: ${dark};\n}\n`;
+  return `:root {\n  --desk: oklab(from var(--sidebar) calc(l - 0.015) a b);\n  --sidebar: ${light};\n}\n.dark {\n  --sidebar: ${dark};\n  --background: ${dark};\n}\nhtml.dark:not([data-color-theme]) {\n  --desk: ${dark};\n}\n`;
 }
 
 test('a running dev server serves the --sidebar token the stylesheet holds now, not the one it held at start', () => {

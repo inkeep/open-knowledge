@@ -1,6 +1,10 @@
 import { Trans } from '@lingui/react/macro';
-import { Copy, Link2, Link2Off } from 'lucide-react';
+import { Copy, FolderOpen, Link2, Link2Off } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/base-button';
 import { authoredText } from '../utils/authored-text.ts';
+import { useEmbeddingDocumentTakesEdits, useJsxComponentHost } from './jsx-host-context.tsx';
+import { LIVE_DOC_POOL_MAX } from './live-doc-pool.ts';
 import { useMirrorSource } from './use-mirror-source.ts';
 
 interface MirrorProps {
@@ -16,6 +20,7 @@ function StatusFrame(props: { tone: 'placeholder' | 'error'; children: React.Rea
   return (
     <div
       className={`ok-mirror-state flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-sm ${toneClass}`}
+      contentEditable={false}
     >
       {props.tone === 'error' ? (
         <Link2Off className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -27,21 +32,58 @@ function StatusFrame(props: { tone: 'placeholder' | 'error'; children: React.Rea
   );
 }
 
+function ChooseSourceButton({
+  className,
+  nameMissing,
+}: {
+  className?: string;
+  nameMissing?: boolean;
+}) {
+  const openProperties = useJsxComponentHost()?.openProperties ?? null;
+  if (openProperties === null) return null;
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className={className}
+      onClick={() => openProperties(nameMissing ? 'name' : undefined)}
+    >
+      <FolderOpen className="size-3.5" aria-hidden="true" />
+      {nameMissing ? <Trans>Choose a name</Trans> : <Trans>Choose a source</Trans>}
+    </Button>
+  );
+}
+
+function SourceNotChosen({ src }: { src: string }) {
+  return (
+    <div
+      className="ok-mirror-state flex min-h-16 w-full flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border/60 bg-muted/10 px-3 py-6 text-sm text-muted-foreground"
+      contentEditable={false}
+    >
+      <span>
+        {src ? (
+          <Trans>
+            No Mirror Source name selected for <code>{src}</code>
+          </Trans>
+        ) : (
+          <Trans>No source selected</Trans>
+        )}
+      </span>
+      <ChooseSourceButton nameMissing={src !== ''} />
+    </div>
+  );
+}
+
 export function Mirror(props: MirrorProps) {
   const src = authoredText(props.src);
   const name = authoredText(props.name);
-  const status = useMirrorSource(src, name);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const status = useMirrorSource(src, name, loadAttempt);
+  const takesEdits = useEmbeddingDocumentTakesEdits();
 
   if (status.kind === 'empty-props') {
-    return (
-      <StatusFrame tone="placeholder">
-        <Trans>
-          <span className="font-medium">Mirror — pick a source.</span> Set <code>src</code> +{' '}
-          <code>name</code> via the property panel to point at a <code>{'<MirrorSource>'}</code>{' '}
-          elsewhere.
-        </Trans>
-      </StatusFrame>
-    );
+    return <SourceNotChosen src={src} />;
   }
 
   if (status.kind === 'loading') {
@@ -62,17 +104,41 @@ export function Mirror(props: MirrorProps) {
           <span className="font-medium">Mirror source removed.</span> The doc <code>{src}</code> is
           no longer available.
         </Trans>
+        <ChooseSourceButton className="mt-2 flex" />
       </StatusFrame>
     );
   }
 
   if (status.kind === 'at-capacity') {
+    const limit = LIVE_DOC_POOL_MAX;
     return (
       <StatusFrame tone="error">
         <Trans>
-          <span className="font-medium">Too many live references on this page.</span> This mirror of{' '}
-          <code>{src}</code> was not loaded.
+          <span className="font-medium">Too many boards and mirrors are showing at once.</span> This
+          mirror of <code>{src}</code> was not loaded. Across your open documents, boards and
+          mirrors can load from up to {limit} different files.
         </Trans>
+        <div className="mt-1">
+          {takesEdits ? (
+            <Trans>
+              Close other documents that show them, or remove some from this document, then try
+              again.
+            </Trans>
+          ) : (
+            <Trans>Close other documents that show them, then try again.</Trans>
+          )}
+        </div>
+        <div className="mt-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="border-destructive/40 text-destructive hover:text-destructive"
+            onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+          >
+            <Trans>Try again</Trans>
+          </Button>
+        </div>
       </StatusFrame>
     );
   }
@@ -85,6 +151,7 @@ export function Mirror(props: MirrorProps) {
           <span className="font-medium">Mirror name not found.</span> No{' '}
           <code>{mirrorSourceTag}</code> exists in <code>{src}</code>.
         </Trans>
+        <ChooseSourceButton className="mt-2 flex" />
       </StatusFrame>
     );
   }
@@ -94,6 +161,7 @@ export function Mirror(props: MirrorProps) {
       className='ok-mirror-resolved relative -mx-3 prose-no-margin rounded-md border border-dashed border-transparent px-3 py-2 transition-colors [.jsx-component-wrapper:hover_&]:border-border/40 [.jsx-component-wrapper[data-selected="true"]_&]:border-border/40'
       data-mirror-src={src}
       data-mirror-name={name}
+      contentEditable={false}
     >
       <div
         className='ok-mirror-badge pointer-events-none absolute -top-2.5 left-2 flex items-center gap-1 rounded-md bg-background px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity [.jsx-component-wrapper:hover_&]:opacity-100 [.jsx-component-wrapper[data-selected="true"]_&]:opacity-100'

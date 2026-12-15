@@ -3,6 +3,7 @@ import { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
+import { markReadOnlyDocumentProvider } from './read-only-document';
 import { buildPatternDConstructorOptions } from './TiptapEditor';
 import {
   buildSeededPatternDProvider,
@@ -30,6 +31,40 @@ describe('buildPatternDConstructorOptions', () => {
       awareness: undefined,
     } as unknown as HocuspocusProvider;
   }
+
+  test('a file Viewer uses the normal visual editor but cannot change its document', () => {
+    const { provider, cleanup } = buildSeededPatternDProvider('viewer-visual');
+    markReadOnlyDocumentProvider(provider);
+    const editor = new Editor(
+      buildPatternDConstructorOptions({ provider, clipboard: fakeClipboard, ctorStart: 0 }),
+    );
+    const host = document.createElement('div');
+    document.body.append(host);
+    editor.mount(host);
+    try {
+      const before = editor.state.doc.textContent;
+      expect(before).toContain('hello world');
+      expect(editor.isEditable).toBe(false);
+      editor.commands.insertContent('not allowed');
+      expect(editor.state.doc.textContent).toBe(before);
+      const remote = new Y.Doc();
+      Y.applyUpdate(remote, Y.encodeStateAsUpdate(provider.document));
+      const paragraph = remote.getXmlFragment('default').get(0);
+      if (!(paragraph instanceof Y.XmlElement)) throw new Error('Expected paragraph');
+      const text = paragraph.get(0);
+      if (!(text instanceof Y.XmlText)) throw new Error('Expected text');
+      text.insert(0, 'Live ');
+      Y.applyUpdate(provider.document, Y.encodeStateAsUpdate(remote), provider);
+      expect(editor.state.doc.textContent).toBe(`Live ${before}`);
+      editor.commands.insertContent('still not allowed');
+      expect(editor.state.doc.textContent).toBe(`Live ${before}`);
+      remote.destroy();
+    } finally {
+      editor.destroy();
+      host.remove();
+      cleanup();
+    }
+  });
 
   test('always passes element: null explicitly (1-way door regression guard)', () => {
     const opts = buildPatternDConstructorOptions({

@@ -4,6 +4,8 @@ import { act, cleanup, render } from '@testing-library/react';
 import { type ReactNode, StrictMode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { createActivityParks, useActivityPark } from '@/lib/activity-park';
 
 interface FakePoolEntry {
@@ -46,6 +48,10 @@ function ParkedBody({ provider }: { provider: FakePoolEntry['provider'] }) {
 
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ poolEntries, serverRestartRecovery: { kind: 'idle' } }),
+  useOptionalDocumentContext: () => ({ poolEntries, serverRestartRecovery: { kind: 'idle' } }),
+}));
+vi.doMock('./PageListContext', () => ({
+  usePageList: () => pageListDouble(),
 }));
 vi.doMock('@/hooks/use-conflicts', () => ({
   useDocConflict: () => null,
@@ -126,3 +132,5 @@ describe('EditorActivityPool parks for each entry', () => {
     expect(shownBodies.get('doc-a')).toBe(shownFirst);
   });
 });
+
+expectPageListDoublesToConform('usePageList');

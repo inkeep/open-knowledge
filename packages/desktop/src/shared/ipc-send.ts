@@ -1,4 +1,5 @@
 import type { EventChannels } from './ipc-events.ts';
+import { MENU_ACTION_BUFFER_POLICY } from './menu-action-buffer.ts';
 
 export interface SendableWebContents {
   send(channel: string, ...args: unknown[]): void;
@@ -10,7 +11,6 @@ export function sendToRenderer<K extends keyof EventChannels>(
   channel: K,
   payload: EventChannels[K]['payload'],
 ): void {
-  // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- typed sendToRenderer factory body (precedent #14)
   webContents.send(channel, payload);
 }
 
@@ -28,4 +28,26 @@ export function registerPendingDelivery<K extends keyof EventChannels>(
     if (webContents.isDestroyed?.() === true) return;
     sendToRenderer(webContents, channel, payload);
   });
+}
+
+export function deliverAfterMainFrameLoad<K extends keyof EventChannels>(
+  webContents: GateableWebContents & { isLoadingMainFrame?(): boolean },
+  channel: K,
+  payload: EventChannels[K]['payload'],
+): void {
+  if (webContents.isDestroyed?.() === true) return;
+  if (webContents.isLoadingMainFrame?.() === true) {
+    registerPendingDelivery(webContents, channel, payload, { event: 'did-finish-load' });
+  } else {
+    sendToRenderer(webContents, channel, payload);
+  }
+}
+
+export function deliverMenuAction(
+  webContents: GateableWebContents & { isLoadingMainFrame?(): boolean },
+  dispatch: EventChannels['ok:menu-action']['payload'],
+): void {
+  if (MENU_ACTION_BUFFER_POLICY[dispatch.action] === 'never-buffer')
+    sendToRenderer(webContents, 'ok:menu-action', dispatch);
+  else deliverAfterMainFrameLoad(webContents, 'ok:menu-action', dispatch);
 }

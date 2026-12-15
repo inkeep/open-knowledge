@@ -1,101 +1,66 @@
-import { existsSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  LOCAL_HOST_SANDBOX_MARKER,
+  OK_TEST_STATE_ROOT_ENV,
+} from '@inkeep/openknowledge-core/server';
 import type { _electron as electron } from '@playwright/test';
-import { SPAWN_STARTUP_DEADLINE_MS } from '../../../src/shared/boot-narration.ts';
-import { PACKAGED_APP_ENV } from './desktop-product.ts';
+import {
+  CREDENTIAL_SEED_ENV,
+  cloudOriginForLaunch,
+  credentialSeedForLaunch,
+  type DesktopTarget,
+  resolveDesktopTarget,
+  UNPACKAGED_APP_FOLDER,
+  UNREACHABLE_UPDATE_FEED,
+} from './desktop-target.ts';
 import { readinessGiveUpBoundMs } from './launch-readiness';
+import { mcpStatusMarkerPath, seedMcpConsentComplete } from './mcp-consent';
+import { homeEnv } from './platform-gate';
 
-export { PACKAGED_APP_ENV } from './desktop-product.ts';
+export {
+  DESKTOP_ROOT,
+  type DesktopLaunchMode,
+  type DesktopTarget,
+  defaultLocalPackagedApp,
+  executableForAppBundle,
+  NOBODY_SIGNED_IN_SEED,
+  PACKAGED_APP_ENV,
+  type ResolveDesktopTargetOptions,
+  resolveDesktopTarget,
+  UNPACKAGED_APP_FOLDER,
+  UNPACKAGED_MAIN_ENTRY,
+  UNREACHABLE_CLOUD_ORIGIN,
+  UNREACHABLE_UPDATE_FEED,
+  windowsPackagedExecutable,
+} from './desktop-target.ts';
 
 type ElectronLaunchOptions = NonNullable<Parameters<typeof electron.launch>[0]>;
 export type SmokeLaunchEnv = NonNullable<ElectronLaunchOptions['env']>;
 
 const HELPERS_DIR = dirname(fileURLToPath(import.meta.url));
 
-export const DESKTOP_ROOT = resolve(HELPERS_DIR, '..', '..', '..');
+type McpConsentMarker = 'seeded' | 'spec-owned';
 
-export const UNPACKAGED_MAIN_ENTRY = join(DESKTOP_ROOT, 'out', 'main', 'index.js');
-
-export const DEFAULT_LOCAL_PACKAGED_APP = join(
-  DESKTOP_ROOT,
-  'dist-desktop',
-  'mac-arm64',
-  'OpenKnowledge.app',
-);
-
-export type DesktopLaunchMode = 'packaged' | 'unpackaged';
-
-export interface DesktopTarget {
-  mode: DesktopLaunchMode;
-  appPath?: string;
-  targetPath: string;
-  readonly exists: boolean;
-  missingReason: string;
+interface LaunchHomeSetup {
+  target: DesktopTarget;
+  mcpConsentMarker: McpConsentMarker;
+  platform: NodeJS.Platform;
+  localHostSandbox: boolean;
 }
 
-export interface ResolveDesktopTargetOptions {
-  env?: NodeJS.ProcessEnv;
-  requirePackaged?: boolean;
-  platform?: NodeJS.Platform;
-  arch?: NodeJS.Architecture;
-}
-
-export function executableForAppBundle(appPath: string): string {
-  return join(appPath, 'Contents', 'MacOS', basename(appPath, '.app'));
-}
-
-function probedOnRead(target: Omit<DesktopTarget, 'exists'>): DesktopTarget {
-  return {
-    ...target,
-    get exists() {
-      return existsSync(target.targetPath);
-    },
-  };
-}
-
-function defaultPackagedAppPath(platform: NodeJS.Platform, arch: NodeJS.Architecture): string {
-  if (platform !== 'linux') return DEFAULT_LOCAL_PACKAGED_APP;
-  if (arch === 'x64') return join(DESKTOP_ROOT, 'dist-desktop', 'linux-unpacked');
-  if (arch === 'arm64') return join(DESKTOP_ROOT, 'dist-desktop', 'linux-arm64-unpacked');
-  throw new Error(`No local Linux packaged desktop target for architecture ${arch}`);
-}
-
-export function resolveDesktopTarget(options: ResolveDesktopTargetOptions = {}): DesktopTarget {
-  const env = options.env ?? process.env;
-  const platform = options.platform ?? process.platform;
-  const arch = options.arch ?? process.arch;
-  const override = env[PACKAGED_APP_ENV];
-  const appPath =
-    override && override.length > 0
-      ? resolve(override)
-      : options.requirePackaged
-        ? defaultPackagedAppPath(platform, arch)
-        : undefined;
-
-  if (appPath !== undefined) {
-    const targetPath =
-      platform === 'linux' ? join(appPath, 'openknowledge') : executableForAppBundle(appPath);
-    return probedOnRead({
-      mode: 'packaged',
-      appPath,
-      targetPath,
-      missingReason: `Packaged desktop build missing at ${targetPath} — build a packaged app, or point ${PACKAGED_APP_ENV} at one.`,
-    });
-  }
-
-  return probedOnRead({
-    mode: 'unpackaged',
-    targetPath: UNPACKAGED_MAIN_ENTRY,
-    missingReason: `Main build missing at ${UNPACKAGED_MAIN_ENTRY} — run "pnpm run build:desktop" first.`,
-  });
-}
+const launchHomeSetups = new WeakMap<object, LaunchHomeSetup>();
 
 export interface DesktopLaunchOptionsInput {
   target?: DesktopTarget;
   args?: string[];
   env?: SmokeLaunchEnv;
   timeout?: number;
+  mcpConsentMarker?: McpConsentMarker;
+  localHostSandbox?: boolean;
+  platform?: NodeJS.Platform;
 }
 
 export interface DesktopLaunchOptions {
@@ -107,8 +72,6 @@ export interface DesktopLaunchOptions {
 
 export const DEFAULT_LAUNCH_TIMEOUT_MS = 30_000;
 
-export const PACKAGED_SMOKE_SERVER_IDLE_SHUTDOWN_MS = 2 * SPAWN_STARTUP_DEADLINE_MS;
-
 export const SETUP_BEFORE_FIRST_READINESS_WAIT_MS = 0;
 
 export const ONE_LAUNCH_AND_ITS_READINESS_VERDICT_MS =
@@ -116,27 +79,134 @@ export const ONE_LAUNCH_AND_ITS_READINESS_VERDICT_MS =
   readinessGiveUpBoundMs({ path: 'fork' }) +
   SETUP_BEFORE_FIRST_READINESS_WAIT_MS;
 
+function launchArmsMcpWiring(target: DesktopTarget, env: NodeJS.ProcessEnv): boolean {
+  return target.mode === 'packaged' || env.OK_M6B_FORCE === '1';
+}
+
+function launchHome(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const home = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME;
+  if (!home || !existsSync(home) || resolve(home) === resolve(homedir())) return undefined;
+  return home;
+}
+
+const WINDOWS_PROFILE_APP_DATA = [join('AppData', 'Roaming'), join('AppData', 'Local')];
+
+function addWindowsProfileFolders(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): void {
+  if (platform !== 'win32') return;
+  const home = launchHome(env, platform);
+  if (home === undefined) return;
+  for (const dir of WINDOWS_PROFILE_APP_DATA) mkdirSync(join(home, dir), { recursive: true });
+}
+
+const LINUX_PROFILE_FOLDERS = {
+  XDG_CONFIG_HOME: '.config',
+  XDG_DATA_HOME: join('.local', 'share'),
+  XDG_CACHE_HOME: '.cache',
+};
+
+function linuxProfileEnv(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): Record<string, string> {
+  if (platform !== 'linux') return {};
+  const home = launchHome(env, platform);
+  if (home === undefined) return {};
+  return Object.fromEntries(
+    Object.entries(LINUX_PROFILE_FOLDERS).map(([name, dir]) => [name, join(home, dir)]),
+  );
+}
+
+export const SANDBOX_STATE_DIR = 'state';
+
+export function sandboxStateRoot(home: string): string {
+  return join(home, SANDBOX_STATE_DIR);
+}
+
+export function localHostSandboxEnv(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): SmokeLaunchEnv {
+  const home = launchHome(env, platform);
+  if (home === undefined) return {};
+  writeFileSync(join(home, LOCAL_HOST_SANDBOX_MARKER), '');
+  const stateRoot = sandboxStateRoot(home);
+  mkdirSync(stateRoot, { recursive: true });
+  return { [OK_TEST_STATE_ROOT_ENV]: stateRoot };
+}
+
+function seedMcpConsentForArmedLaunch(
+  target: DesktopTarget,
+  env: NodeJS.ProcessEnv,
+  marker: McpConsentMarker,
+  platform: NodeJS.Platform,
+): void {
+  if (marker === 'spec-owned' || !launchArmsMcpWiring(target, env)) return;
+  const home = launchHome(env, platform);
+  if (home === undefined || existsSync(mcpStatusMarkerPath(home, target, env))) return;
+  seedMcpConsentComplete(home, target, env);
+}
+
+function prepareLaunchHome(env: NodeJS.ProcessEnv, setup: LaunchHomeSetup): SmokeLaunchEnv {
+  const { target, mcpConsentMarker, platform, localHostSandbox } = setup;
+  addWindowsProfileFolders(env, platform);
+  const profileEnv = linuxProfileEnv(env, platform);
+  seedMcpConsentForArmedLaunch(target, env, mcpConsentMarker, platform);
+  const sandboxEnv = localHostSandbox ? localHostSandboxEnv(env, platform) : {};
+  return { ...profileEnv, ...sandboxEnv };
+}
+
 export function desktopLaunchOptions(input: DesktopLaunchOptionsInput = {}): DesktopLaunchOptions {
   const target = input.target ?? resolveDesktopTarget();
   const extraArgs = input.args ?? [];
   const timeout = input.timeout ?? DEFAULT_LAUNCH_TIMEOUT_MS;
+  const homeSetup: LaunchHomeSetup = {
+    target,
+    mcpConsentMarker: input.mcpConsentMarker ?? 'seeded',
+    platform: input.platform ?? process.platform,
+    localHostSandbox: input.localHostSandbox === true,
+  };
+  const launchEnv: NodeJS.ProcessEnv = { ...process.env, ...input.env };
+  const homeSetupEnv = prepareLaunchHome(launchEnv, homeSetup);
+  const credentialSeed = credentialSeedForLaunch(launchEnv);
+  const windowArgs =
+    launchEnv.OK_DESKTOP_SMOKE_WINDOW_SIZE === '960x690'
+      ? ['-r', join(HELPERS_DIR, 'smoke-window-size.cjs')]
+      : [];
 
   const base: DesktopLaunchOptions =
     target.mode === 'packaged'
       ? { args: [...extraArgs], timeout, executablePath: target.targetPath }
-      : { args: [target.targetPath, ...extraArgs], timeout };
+      : { args: [...windowArgs, UNPACKAGED_APP_FOLDER, ...extraArgs], timeout };
 
-  return {
+  const options: DesktopLaunchOptions = {
     ...base,
     env: {
+      ...(target.mode === 'packaged'
+        ? { OPENKNOWLEDGE_UPDATER_FEED_URL: UNREACHABLE_UPDATE_FEED }
+        : {}),
       ...process.env,
       ...input.env,
-      OK_LANG: 'en',
-      OK_LOG_LEVEL: 'info',
+      ...homeSetupEnv,
+      OK_CLOUD_ORIGIN: cloudOriginForLaunch(launchEnv),
+      ...(credentialSeed === undefined ? {} : { [CREDENTIAL_SEED_ENV]: credentialSeed }),
+      OPENKNOWLEDGE_LANG: 'en',
+      OPENKNOWLEDGE_LOG_LEVEL: 'info',
       OK_DEV_PROTOCOL: '1',
-      ...(target.mode === 'packaged'
-        ? { OK_IDLE_SHUTDOWN: `${PACKAGED_SMOKE_SERVER_IDLE_SHUTDOWN_MS / 1000}s` }
-        : {}),
     },
   };
+  launchHomeSetups.set(options, homeSetup);
+  return options;
+}
+
+export function desktopLaunchOptionsInHome(
+  home: string,
+  launchOptions: ElectronLaunchOptions,
+): ElectronLaunchOptions {
+  const env = Object.assign({}, process.env, launchOptions.env, homeEnv(home));
+  const setup = launchHomeSetups.get(launchOptions);
+  if (setup !== undefined) Object.assign(env, prepareLaunchHome(env, setup));
+  return { ...launchOptions, env };
 }

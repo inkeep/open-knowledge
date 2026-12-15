@@ -7,6 +7,17 @@
       "inline": false,
       "atom": false
     },
+    "userMention": {
+      "attrs": {
+        "userId": {
+          "hasDefault": true
+        }
+      },
+      "content": "",
+      "group": "inline",
+      "inline": true,
+      "atom": true
+    },
     "listItem": {
       "attrs": {
         "checked": {
@@ -672,6 +683,17 @@
       "group": "",
       "inclusive": false,
       "spanning": true
+    },
+    "commentThread": {
+      "attrs": {
+        "threadId": {
+          "hasDefault": true
+        }
+      },
+      "excludes": "",
+      "group": "",
+      "inclusive": false,
+      "spanning": true
     }
   },
   "extensionOrder": [
@@ -680,6 +702,7 @@
     "jsxInline",
     "mathInline",
     "wikiLink",
+    "userMention",
     "wikiLinkEmbed",
     "tag",
     "list",
@@ -713,6 +736,7 @@
     "comment",
     "commentBlock",
     "footnoteReference",
-    "footnoteDefinition"
+    "footnoteDefinition",
+    "commentThread"
   ]
 }

@@ -49,12 +49,13 @@ vi.mock('next-themes', async () => {
     }),
   };
 });
-vi.mock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({
+vi.mock('@/editor/DocumentContext', () => {
+  const documentContext = () => ({
     poolEntries: pool.entries,
     serverRestartRecovery: { kind: 'idle' },
-  }),
-}));
+  });
+  return { useDocumentContext: documentContext, useOptionalDocumentContext: documentContext };
+});
 vi.mock('./PageListContext', () => ({
   usePageList: () => ({ pages: new Map(), loading: false }),
 }));

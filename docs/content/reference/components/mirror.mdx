@@ -43,7 +43,7 @@ Mark a block as the source of truth for content that appears in multiple docs. W
 <ComponentPreview>
   <MirrorSourcePreview name="overview-diagram">
     The canonical content this block owns. Every `<Mirror>` that references
-    this name anywhere in the project reads from here.
+    this name anywhere in the brain reads from here.
   </MirrorSourcePreview>
 </ComponentPreview>
 
@@ -74,4 +74,4 @@ _Also matches:_ `mirror`, `sync`, `synced`, `transclude`, `embed`, `reference`, 
 
 Type `/mirror` in the editor to insert it from the slash menu, or write the tag directly in source mode. The Properties panel on the right of the editor exposes every prop above as a form field once the block is selected.
 
-A Mirror Source inserted from the slash menu takes its name from the nearest heading above it, as a slug of at most 40 characters cut at a word: `## Pricing Plans` gives `pricing-plans`. With no heading above it the name is `source`, and `-1`, `-2` and so on are added when another Mirror Source in the doc already has that name. In a Mirror's Properties panel, `src` suggests documents and `name` suggests the Mirror Source names in the chosen document.
+A Mirror Source inserted from the slash menu takes its name from the nearest heading above it, as a slug of at most 40 characters cut at a word: `## Pricing Plans` gives `pricing-plans`. With no heading above it the name is `source`, and `-1`, `-2` and so on are added when another Mirror Source in the doc already has that name. A Mirror with no source offers **Choose a source**, which opens the Properties panel. There, `src` lists the pages that hold a Mirror Source block and `name` lists the Mirror Source names in the chosen page. When the brain cannot tell which pages hold one, `src` lists every page. To use a page that is not listed, type its path in `src`. If that page has no Mirror Source block, **Open page** takes you to it, so you can add one.

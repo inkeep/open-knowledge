@@ -14,9 +14,9 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { PagesSuccessSchema } from '@inkeep/open-knowledge-core';
 import { afterEach, expect, test, vi } from 'vitest';
 import { hasAdmittedMarkdownFile } from '../../../server/src/file-watcher.ts';
+import { readListedDocumentNames } from '../brain-listing.test-helper';
 import { runTeardownPhases } from '../stress/_helpers/teardown-fs.ts';
 import {
   ORIGINAL,
@@ -69,65 +69,10 @@ function foldNameCaseLikeApfs(dir: string) {
   });
 }
 
-test.each([
-  ['before raw classification', 'raw', true, 'api'],
-  ['before handler entry', 'classified', true, 'api'],
-  ['while indexing an open page', 'index', true, 'external'],
-  ['while indexing an unloaded page', 'index', false, 'external'],
-] as const)(
-  'preserves a recreated page after a delete held %s',
-  async (_timing, hold, initiallyOpen, deletion) => {
-    const scenario = await startDeletionScenario(hold, registerCleanup);
-    const oldClient = initiallyOpen ? await scenario.open() : undefined;
-    if (oldClient) expect(oldClient.ytext.toString()).toBe(ORIGINAL);
-    expect(scenario.server.instance.hocuspocus.documents.has(scenario.docName)).toBe(initiallyOpen);
-    const oldThread = await scenario.comment('Original page');
-    if (deletion === 'api') await scenario.deleteThroughApi();
-    else scenario.deleteExternally();
-    await scenario.waitUntilHeld();
-    if (oldClient && deletion === 'api') await scenario.close(oldClient);
-
-    const fresh = await scenario.create();
-    const newThread = await scenario.comment('Recreated page');
-    expect(newThread.threadId).not.toBe(oldThread.threadId);
-    const before = await scenario.snapshot(fresh);
-    expect(before).toMatchObject({
-      disk: RECREATED,
-      residentPresent: true,
-      residentContent: RECREATED,
-      lifecycleStatus: null,
-      clientContent: RECREATED,
-      clientLifecycleStatus: null,
-      clientClosed: false,
-      listed: true,
-      removedCount: 0,
-      forwardLinks: ['target'],
-    });
-    expect(before.threads).toContain(newThread.threadId);
-
-    await scenario.finishDeletion();
-    expect(await scenario.snapshot(fresh)).toEqual({
-      disk: RECREATED,
-      residentPresent: true,
-      residentContent: RECREATED,
-      lifecycleStatus: null,
-      clientContent: RECREATED,
-      clientLifecycleStatus: null,
-      clientClosed: false,
-      listed: true,
-      removedCount: 0,
-      threads: [newThread.threadId],
-      forwardLinks: ['target'],
-    });
-  },
-);
-
-test('a delivered deletion removes the existing page and its comments', async () => {
-  const scenario = await startDeletionScenario('none', registerCleanup);
+test('a delivered deletion removes the existing page', async () => {
+  const scenario = await startDeletionScenario(registerCleanup);
   const original = await scenario.open();
   expect(original.ytext.toString()).toBe(ORIGINAL);
-  const thread = await scenario.comment('Original page');
-  expect((await scenario.snapshot(original)).threads).toEqual([thread.threadId]);
 
   await scenario.deleteThroughApi();
   await scenario.finishDeletion();
@@ -137,25 +82,20 @@ test('a delivered deletion removes the existing page and its comments', async ()
     residentPresent: false,
     residentContent: null,
     listed: false,
-    removedCount: 1,
-    threads: [],
-    forwardLinks: [],
+
+    forwardLinks: null,
   });
 });
 
 test('a recreation after deletion completes admits and saves new content', async () => {
-  const scenario = await startDeletionScenario('none', registerCleanup);
+  const scenario = await startDeletionScenario(registerCleanup);
   const original = await scenario.open();
-  const oldThread = await scenario.comment('Original page');
-  expect((await scenario.snapshot(original)).threads).toEqual([oldThread.threadId]);
   await scenario.deleteThroughApi();
   await scenario.finishDeletion();
   await scenario.close(original);
-  expect((await scenario.snapshot()).threads).toEqual([]);
   scenario.releaseFollowers();
 
   const recreated = await scenario.create();
-  const thread = await scenario.comment('Recreated page');
   expect(await scenario.snapshot(recreated)).toEqual({
     disk: RECREATED,
     residentPresent: true,
@@ -165,8 +105,7 @@ test('a recreation after deletion completes admits and saves new content', async
     clientLifecycleStatus: null,
     clientClosed: false,
     listed: true,
-    removedCount: 0,
-    threads: [thread.threadId],
+
     forwardLinks: ['target'],
   });
   expect((await scenario.readDocument()).content).toBe(RECREATED);
@@ -188,9 +127,7 @@ test('an external case-only rename moves the page to its new name', async ({ ski
   const server = await createTestServer({ contentDir });
   registerCleanup(() => server.cleanup());
   const listed = async () => {
-    const response = await fetch(`${server.baseUrl}/api/pages`);
-    const pages = PagesSuccessSchema.parse(await response.json());
-    const names = pages.pages.map((page) => page.docName);
+    const names = await readListedDocumentNames(server.baseUrl);
     return { old: names.includes(oldName), renamed: names.includes(newName) };
   };
   await expect.poll(listed).toEqual({ old: true, renamed: false });

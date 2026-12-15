@@ -11,9 +11,6 @@ import {
   applyColorThemeToDom,
   COLOR_THEME_ATTRIBUTE,
   COLOR_THEME_PAIR_STORAGE_KEY,
-  COLOR_THEME_STORAGE_KEY,
-  CUSTOM_THEME_STORAGE_KEY,
-  CUSTOM_THEME_STYLE_ID,
   SAVED_THEME_STYLE_ID,
   useApplyConfigColorTheme,
 } from './use-apply-config-color-theme';
@@ -43,13 +40,11 @@ function readSelectionCache(): {
 function Harness({
   selection,
   slotMode = 'dark',
-  enabled,
   themes,
   ready,
 }: {
   selection: ColorThemeSelection;
   slotMode?: 'light' | 'dark';
-  enabled?: boolean;
   themes?: readonly ColorTheme[];
   ready?: boolean;
 }) {
@@ -57,32 +52,17 @@ function Harness({
     selection,
     modePreference: slotMode,
     slotMode,
-    enabled: enabled ?? true,
     themes,
     ready,
   });
   return null;
 }
 
-function CustomHarness({ enabled }: { enabled: boolean }) {
-  useApplyConfigColorTheme({
-    selection: both('custom'),
-    modePreference: 'dark',
-    slotMode: 'dark',
-    customSeed: { background: '#101014' },
-    enabled,
-  });
-  return null;
-}
-
 function resetDom(): void {
   document.documentElement.removeAttribute(COLOR_THEME_ATTRIBUTE);
-  document.getElementById(CUSTOM_THEME_STYLE_ID)?.remove();
   document.getElementById(SAVED_THEME_STYLE_ID)?.remove();
   try {
     localStorage.removeItem(COLOR_THEME_PAIR_STORAGE_KEY);
-    localStorage.removeItem(COLOR_THEME_STORAGE_KEY);
-    localStorage.removeItem(CUSTOM_THEME_STORAGE_KEY);
   } catch {}
 }
 
@@ -152,13 +132,7 @@ describe('useApplyConfigColorTheme', () => {
   });
 
   test("caches the mode preference, not next-themes' possibly-forced value", () => {
-    render(
-      <Harness
-        selection={{ light: 'catppuccin-latte', dark: 'dracula' }}
-        slotMode="dark"
-        enabled
-      />,
-    );
+    render(<Harness selection={{ light: 'catppuccin-latte', dark: 'dracula' }} slotMode="dark" />);
     expect(readSelectionCache().pref).toBe('dark');
   });
 
@@ -208,50 +182,6 @@ describe('useApplyConfigColorTheme', () => {
   });
 });
 
-describe('useApplyConfigColorTheme — Themes plugin disabled', () => {
-  afterEach(() => {
-    cleanup();
-    resetDom();
-  });
-
-  test('disabling reverts an active named palette to the default', () => {
-    const { rerender } = render(<Harness selection={both('catppuccin-frappe')} enabled />);
-    expect(document.documentElement.getAttribute(COLOR_THEME_ATTRIBUTE)).toBe('catppuccin-frappe');
-
-    rerender(<Harness selection={both('catppuccin-frappe')} enabled={false} />);
-    expect(document.documentElement.hasAttribute(COLOR_THEME_ATTRIBUTE)).toBe(false);
-    expect(localStorage.getItem(COLOR_THEME_PAIR_STORAGE_KEY)).toBeNull();
-  });
-
-  test('mounting disabled never applies the saved palette', () => {
-    render(<Harness selection={both('dracula')} enabled={false} />);
-    expect(document.documentElement.hasAttribute(COLOR_THEME_ATTRIBUTE)).toBe(false);
-    expect(localStorage.getItem(COLOR_THEME_PAIR_STORAGE_KEY)).toBeNull();
-  });
-
-  test('disabling removes the custom <style> and both FOUC mirror entries', () => {
-    const { rerender } = render(<CustomHarness enabled />);
-    expect(document.getElementById(CUSTOM_THEME_STYLE_ID)).not.toBeNull();
-    expect(readSelectionCache().dark?.css).toContain('--background: #101014;');
-    expect(localStorage.getItem(CUSTOM_THEME_STORAGE_KEY)).toBeNull();
-
-    rerender(<CustomHarness enabled={false} />);
-    expect(document.documentElement.hasAttribute(COLOR_THEME_ATTRIBUTE)).toBe(false);
-    expect(document.getElementById(CUSTOM_THEME_STYLE_ID)).toBeNull();
-    expect(localStorage.getItem(COLOR_THEME_PAIR_STORAGE_KEY)).toBeNull();
-    expect(localStorage.getItem(CUSTOM_THEME_STORAGE_KEY)).toBeNull();
-  });
-
-  test('re-enabling brings the saved palette back', () => {
-    const { rerender } = render(<Harness selection={both('dracula')} enabled={false} />);
-    expect(document.documentElement.hasAttribute(COLOR_THEME_ATTRIBUTE)).toBe(false);
-
-    rerender(<Harness selection={both('dracula')} enabled />);
-    expect(document.documentElement.getAttribute(COLOR_THEME_ATTRIBUTE)).toBe('dracula');
-    expect(readSelectionCache().dark).toEqual({ id: 'dracula', dark: true });
-  });
-});
-
 describe('applyColorThemeToDom', () => {
   afterEach(resetDom);
 
@@ -262,84 +192,10 @@ describe('applyColorThemeToDom', () => {
     expect(document.documentElement.hasAttribute(COLOR_THEME_ATTRIBUTE)).toBe(false);
   });
 
-  test('retires the pre-pair single-palette cache', () => {
-    localStorage.setItem(COLOR_THEME_STORAGE_KEY, 'monokai');
-    apply({ selection: both('gruvbox') });
-    expect(localStorage.getItem(COLOR_THEME_STORAGE_KEY)).toBeNull();
-  });
-
-  test('retires the previous custom stylesheet cache after writing the self-contained pair', () => {
-    localStorage.setItem(
-      CUSTOM_THEME_STORAGE_KEY,
-      JSON.stringify({ css: 'legacy custom css', dark: true }),
-    );
-
-    apply({
-      selection: both('custom'),
-      customSeed: { background: '#0a0a0a' },
-    });
-
-    expect(readSelectionCache().dark?.css).toContain('--background: #0a0a0a;');
-    expect(localStorage.getItem(CUSTOM_THEME_STORAGE_KEY)).toBeNull();
-  });
-
   test('a default slot caches the mode it resolves to, so pre-paint needs no palette table', () => {
     apply({ selection: { light: 'default', dark: 'dracula' } });
     expect(readSelectionCache().light).toEqual({ id: 'default', dark: false });
     apply({ selection: { light: 'dracula', dark: 'default' } });
     expect(readSelectionCache().dark).toEqual({ id: 'default', dark: true });
-  });
-});
-
-describe('applyColorThemeToDom — custom palette', () => {
-  afterEach(resetDom);
-
-  test('injects a <style> built from the scheme and caches it for FOUC', () => {
-    apply({
-      selection: both('custom'),
-      customSeed: { background: '#0a0a0a', primary: '#abcdef' },
-    });
-    expect(document.documentElement.getAttribute(COLOR_THEME_ATTRIBUTE)).toBe('custom');
-
-    const style = document.getElementById(CUSTOM_THEME_STYLE_ID);
-    expect(style).not.toBeNull();
-    expect(style?.textContent).toContain('html[data-color-theme="custom"]');
-    expect(style?.textContent).toContain('--background: #0a0a0a;');
-    expect(style?.textContent).toContain('--primary: #abcdef;');
-
-    const cached = readSelectionCache();
-    expect(cached.light?.css).toContain('--background: #0a0a0a;');
-    expect(cached.dark?.css).toContain('--background: #0a0a0a;');
-    expect(cached.dark?.dark).toBe(true);
-  });
-
-  test('caches the custom CSS while custom sits in the OTHER slot, without injecting it', () => {
-    apply({
-      selection: { light: 'custom', dark: 'dracula' },
-      slotMode: 'dark',
-      customSeed: { background: '#0a0a0a' },
-    });
-    expect(document.documentElement.getAttribute(COLOR_THEME_ATTRIBUTE)).toBe('dracula');
-    expect(document.getElementById(CUSTOM_THEME_STYLE_ID)).toBeNull();
-    expect(readSelectionCache().light?.css).toContain('--background: #0a0a0a;');
-  });
-
-  test('dropping custom from both slots removes the <style> and the cache', () => {
-    apply({ selection: both('custom'), customSeed: { background: '#0a0a0a' } });
-    expect(document.getElementById(CUSTOM_THEME_STYLE_ID)).not.toBeNull();
-
-    apply({ selection: both('dracula') });
-    expect(document.getElementById(CUSTOM_THEME_STYLE_ID)).toBeNull();
-    expect(localStorage.getItem(CUSTOM_THEME_STORAGE_KEY)).toBeNull();
-  });
-
-  test('a light background yields a light color-scheme + dark:false cache', () => {
-    apply({
-      selection: both('custom'),
-      customSeed: { background: '#fafafa', foreground: '#111111' },
-    });
-    const style = document.getElementById(CUSTOM_THEME_STYLE_ID);
-    expect(style?.textContent).toContain('color-scheme: light;');
-    expect(readSelectionCache().dark?.dark).toBe(false);
   });
 });

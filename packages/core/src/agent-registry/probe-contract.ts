@@ -1,5 +1,6 @@
-import { ALL_SATISFIERS } from './agents.ts';
+import { ALL_SATISFIERS, isInRegistryView } from './agents.ts';
 import type { AgentId, IntegrationPiece, PathId, SatisfierId, SatisfierScope } from './ids.ts';
+import type { SatisfierRecord } from './schema.ts';
 import type { EnvTier, ProbeSnapshot, SatisfierProbe } from './snapshot.ts';
 import type { ProbeStrictness, SatisfierKind, SurfaceState } from './vocabulary.ts';
 
@@ -13,30 +14,36 @@ export interface ProbeWorkItem {
   readonly strictness: readonly ProbeStrictness[];
 }
 
-const WORK_ITEMS: readonly ProbeWorkItem[] = ALL_SATISFIERS.flatMap((record) =>
-  record.probe.mode === 'probeable'
-    ? [
-        {
-          satisfierId: record.id,
-          agent: record.agent,
-          piece: record.piece,
-          scope: record.scope,
-          kind: record.kind,
-          pathId: record.pathId ?? null,
-          strictness: record.probe.strictness,
-        },
-      ]
-    : [],
-);
+const WORK_PLAN: readonly { readonly record: SatisfierRecord; readonly item: ProbeWorkItem }[] =
+  ALL_SATISFIERS.flatMap((record) =>
+    record.probe.mode === 'probeable'
+      ? [
+          {
+            record,
+            item: {
+              satisfierId: record.id,
+              agent: record.agent,
+              piece: record.piece,
+              scope: record.scope,
+              kind: record.kind,
+              pathId: record.pathId ?? null,
+              strictness: record.probe.strictness,
+            },
+          },
+        ]
+      : [],
+  );
 
-export const PROBEABLE_SATISFIER_IDS: readonly SatisfierId[] = WORK_ITEMS.map(
-  (item) => item.satisfierId,
-);
+export const PROBEABLE_SATISFIER_IDS: readonly SatisfierId[] = WORK_PLAN.filter(({ record }) =>
+  isInRegistryView(record),
+).map(({ item }) => item.satisfierId);
 
 export function planProbes(agentIds?: readonly AgentId[]): readonly ProbeWorkItem[] {
-  if (agentIds === undefined) return WORK_ITEMS;
-  const wanted = new Set<string>(agentIds);
-  return WORK_ITEMS.filter((item) => wanted.has(item.agent));
+  const wanted = agentIds === undefined ? undefined : new Set<string>(agentIds);
+  return WORK_PLAN.filter(
+    ({ record, item }) =>
+      isInRegistryView(record) && (wanted === undefined || wanted.has(item.agent)),
+  ).map(({ item }) => item);
 }
 
 export type ProbeAnswer = {
@@ -44,6 +51,7 @@ export type ProbeAnswer = {
   readonly strictness?: readonly ProbeStrictness[];
   readonly sharedWith?: readonly AgentId[];
   readonly path?: string;
+  readonly alsoLoads?: readonly string[];
 } | null;
 
 export type ProbeResolver = (item: ProbeWorkItem) => ProbeAnswer | Promise<ProbeAnswer>;
@@ -78,11 +86,13 @@ function toProbe(item: ProbeWorkItem, answer: ProbeAnswer): SatisfierProbe {
   const strictness = admittedStrictness(item, answer.strictness);
   const shared = answer.sharedWith?.filter((id) => id !== item.agent);
   const path = typeof answer.path === 'string' && answer.path.length > 0 ? answer.path : undefined;
+  const alsoLoads = answer.alsoLoads?.filter((loaded) => loaded.length > 0) ?? [];
   return {
     state: answer.state,
     ...(strictness === undefined ? {} : { strictness }),
     ...(shared === undefined || shared.length === 0 ? {} : { sharedWith: shared }),
     ...(path === undefined ? {} : { path }),
+    ...(alsoLoads.length === 0 ? {} : { alsoLoads }),
   };
 }
 
@@ -111,10 +121,11 @@ export interface ProbeCoverageReport {
 }
 
 export function checkProbeCoverage(produced: Iterable<string>): ProbeCoverageReport {
-  const claimed = new Set<string>(PROBEABLE_SATISFIER_IDS);
+  const expected = planProbes().map((item) => item.satisfierId);
+  const claimed = new Set<string>(expected);
   const answered = new Set<string>(produced);
   return {
-    missing: PROBEABLE_SATISFIER_IDS.filter((id) => !answered.has(id)),
+    missing: expected.filter((id) => !answered.has(id)),
     unclaimed: [...answered].filter((id) => !claimed.has(id)),
   };
 }

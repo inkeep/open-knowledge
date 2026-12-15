@@ -1,0 +1,31 @@
+export const DESKTOP_NOTIFICATION_TEXT = {
+  agentNeedsInput: 'Agent needs input in {project}',
+  agentFinished: 'Agent finished in {project}',
+  agentFailed: 'Agent failed in {project}',
+  agentStoppedUnanswered: 'Agent stopped in {project}: a permission request went unanswered',
+  agentStoppedWaiting: 'Agent stopped waiting in {project}',
+  mentionedYou: '{actors} mentioned you in {title}',
+  repliedIn: '{actors} replied in {title}',
+  addedYouTo: '{actors} added you to {title}',
+  sharedWithYou: '{actors} shared {title} with you',
+  invitedInvitee: '{actors} invited {invitee}',
+  sentAnInvitation: '{actors} sent an invitation',
+  acceptedAnInvitation: '{actors} accepted an invitation',
+  joinedThroughDomain: '{actors} joined through the company domain',
+  newActivityIn: 'New activity in {title}',
+  newNotifications: '{count, plural, one {# new notification} other {# new notifications}}',
+  unreadNotifications:
+    '{count, plural, one {# unread notification} other {# unread notifications}}',
+  someone: 'Someone',
+  anAgent: 'An agent',
+  personsAgent: "{name}'s agent",
+  aDocument: 'a document',
+  aProject: 'a brain',
+  aWorkspace: 'a workspace',
+  anInvitation: 'an invitation',
+  aMember: 'a member',
+  downloadFailed: "Couldn't download {name}",
+  home: 'Home',
+} as const satisfies Record<string, string>;
+
+export type DesktopNotificationTextKey = keyof typeof DESKTOP_NOTIFICATION_TEXT;

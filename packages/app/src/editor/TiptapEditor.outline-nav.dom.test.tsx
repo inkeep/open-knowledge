@@ -42,7 +42,8 @@ vi.doMock('./mount-promise', () => ({
 }));
 vi.doMock('./editor-cache', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./editor-cache')>()),
-  parkTiptapEditor: () => {},
+  claimTiptapEditor: () => {},
+  releaseTiptapEditor: () => {},
   peekRenameSnapshot: () => null,
   clearRenameSnapshot: () => {},
 }));
@@ -156,7 +157,13 @@ describe('outline navigation in the WYSIWYG editor', () => {
   }
 
   async function clickOutlineRow(index: number, slug: string): Promise<void> {
-    const detail: OutlineNavDetail = { docName: DOC_NAME, index, slug, mode: 'wysiwyg' };
+    const detail: OutlineNavDetail = {
+      docName: DOC_NAME,
+      index,
+      slug,
+      occurrence: 0,
+      mode: 'wysiwyg',
+    };
     await act(async () => {
       window.dispatchEvent(new CustomEvent(OUTLINE_NAV_EVENT, { detail }));
     });
@@ -203,6 +210,7 @@ describe('outline navigation in the WYSIWYG editor', () => {
       docName: 'some-other-doc',
       index: 1,
       slug: 'middle',
+      occurrence: 0,
       mode: 'wysiwyg',
     };
     await act(async () => {

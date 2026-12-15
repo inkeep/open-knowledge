@@ -1,4 +1,4 @@
-import { RENDERER_LOG_MAX_MESSAGE_BYTES } from '@inkeep/open-knowledge-core';
+import { RENDERER_LOG_MAX_MESSAGE_BYTES } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   attachRendererConsoleCapture,
@@ -115,6 +115,31 @@ describe('attachRendererConsoleCapture', () => {
     expect(call.data.transport).toBe('electron');
     expect(call.data.sourceId).toBe('real.js');
     expect(call.data.lineNumber).toBe(7);
+  });
+
+  test("keeps a structured event's own source as eventSource beside the renderer-console tag", () => {
+    const wc = makeFakeWebContents();
+    const spy = makeSpyLogger();
+    attachRendererConsoleCapture(wc, { getLogger: spy.getLogger });
+    wc.emit({
+      level: 'warning',
+      message: JSON.stringify({ event: 'ok-app-update-required', source: 'client-outdated' }),
+    });
+    const call = spy.calls[0];
+    if (!call) throw new Error('expected exactly one log call');
+    expect(call.msg).toBe('ok-app-update-required');
+    expect(call.data.source).toBe('renderer-console');
+    expect(call.data.eventSource).toBe('client-outdated');
+  });
+
+  test('adds no eventSource when the structured event has no source', () => {
+    const wc = makeFakeWebContents();
+    const spy = makeSpyLogger();
+    attachRendererConsoleCapture(wc, { getLogger: spy.getLogger });
+    wc.emit({ level: 'info', message: JSON.stringify({ event: 'evt', docName: 'notes' }) });
+    const call = spy.calls[0];
+    if (!call) throw new Error('expected exactly one log call');
+    expect(call.data).not.toHaveProperty('eventSource');
   });
 
   test('logs a plain string message as the body', () => {

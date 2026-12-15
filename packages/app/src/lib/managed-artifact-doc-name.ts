@@ -1,10 +1,10 @@
 import {
-  parseProjectSkillBundleDoc,
+  parseBrainSkillBundleDoc,
   skillFileLiveDocName,
   skillLiveDocName,
   stripMdExt,
-} from '@inkeep/open-knowledge-core/constants/cc1';
-import type { SkillsListEntry } from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/constants/cc1';
+import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 
 export { skillLiveDocName };
 
@@ -26,11 +26,15 @@ export function skillEntryFileLiveDocName(
 ): string {
   if (skill.scope !== 'project')
     return skillFileLiveDocName(skill.scope, skill.name, rel, skill.hostQualifier);
-  const dir = skillEntryDocPath(skill).replace(/\/SKILL\.mdx?$/i, '');
-  return `${dir}/${stripMdExt(rel)}`;
+  return brainSkillFileDocName(skillEntryDocPath(skill), rel);
 }
 
-export function parseProjectSkillContentDocName(docName: string): string | null {
-  const parsed = parseProjectSkillBundleDoc(docName);
+export function brainSkillFileDocName(skillMdPath: string, rel: string): string {
+  const dir = skillMdPath.replace(/(?:^|\/)SKILL(?:\.mdx?)?$/i, '');
+  return dir === '' ? stripMdExt(rel) : `${dir}/${stripMdExt(rel)}`;
+}
+
+export function parseBrainSkillContentDocName(docName: string): string | null {
+  const parsed = parseBrainSkillBundleDoc(docName);
   return parsed?.kind === 'skill' ? parsed.name : null;
 }

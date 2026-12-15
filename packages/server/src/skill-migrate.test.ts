@@ -38,7 +38,7 @@ function linkProjection(editorRel: string, name: string): string {
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ok-migrate-'));
-  skillsRoot = join(root, '.ok', 'skills');
+  skillsRoot = join(root, '.openknowledge', 'skills');
   mkdirSync(skillsRoot, { recursive: true });
 });
 afterEach(() => {
@@ -70,14 +70,26 @@ describe('migrateStoreSkillsInPlace', () => {
     expect(readInstalledSkills(root).skills.foo).toBeUndefined();
   });
 
-  test('an unprojected skill with no usable host stays in the legacy store', async () => {
+  test('an unprojected skill moves into .agents/skills when no agent folder exists', async () => {
     makeStore('draft', '# D');
     const r = await migrateStoreSkillsInPlace({ projectDir: root, skillsRoot });
-    expect(r.migrated).toEqual([]);
-    expect(r.skipped).toContainEqual(expect.objectContaining({ name: 'draft' }));
+    expect(r.migrated).toEqual([{ name: 'draft', to: '.agents/skills/draft' }]);
+    expect(readFileSync(join(root, '.agents', 'skills', 'draft', 'SKILL.md'), 'utf-8')).toContain(
+      '# D',
+    );
     expect(existsSync(join(root, '.claude'))).toBe(false);
-    expect(existsSync(join(root, '.agents'))).toBe(false);
-    expect(existsSync(join(skillsRoot, 'draft', 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(skillsRoot, 'draft'))).toBe(false);
+  });
+
+  test('a brain with .claude and no .claude/skills gets the skill in .agents/skills, never a new .claude/skills', async () => {
+    makeStore('legacy', '# L');
+    mkdirSync(join(root, '.claude'), { recursive: true });
+
+    const r = await migrateStoreSkillsInPlace({ projectDir: root, skillsRoot });
+
+    expect(r.migrated).toEqual([{ name: 'legacy', to: '.agents/skills/legacy' }]);
+    expect(existsSync(join(root, '.agents', 'skills', 'legacy', 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(root, '.claude', 'skills'))).toBe(false);
   });
 
   test('an existing .agents skills root is an ordinary usable migration host', async () => {
@@ -123,7 +135,7 @@ describe('migrateStoreSkillsInPlace', () => {
     expect(readFileSync(join(hub, 'SKILL.md'), 'utf-8')).toContain('# DIFFERENT');
   });
 
-  test('a free lower-precedence host does NOT rescue an occupied higher one', async () => {
+  test('a different skill in another agent folder is left alone and the store skill lands in .agents/skills', async () => {
     makeStore('crowded', '# Store version');
     const claude = join(root, '.claude/skills/crowded');
     mkdirSync(claude, { recursive: true });
@@ -135,16 +147,34 @@ describe('migrateStoreSkillsInPlace', () => {
 
     const r = await migrateStoreSkillsInPlace({ projectDir: root, skillsRoot });
 
-    expect(r.migrated).toEqual([]);
-    expect(r.skipped).toContainEqual({
-      name: 'crowded',
-      reason: 'target-occupied:.claude/skills (different)',
-    });
+    expect(r.migrated).toEqual([{ name: 'crowded', to: '.agents/skills/crowded' }]);
     expect(existsSync(join(root, '.cursor/skills/crowded'))).toBe(false);
-    expect(readFileSync(join(skillsRoot, 'crowded', 'SKILL.md'), 'utf-8')).toContain(
+    expect(readFileSync(join(root, '.agents', 'skills', 'crowded', 'SKILL.md'), 'utf-8')).toContain(
       '# Store version',
     );
     expect(readFileSync(join(claude, 'SKILL.md'), 'utf-8')).toContain('# DIFFERENT');
+  });
+
+  test('a different skill already in .agents/skills keeps the store skill where it is', async () => {
+    makeStore('crowded', '# Store version');
+    const agents = join(root, '.agents/skills/crowded');
+    mkdirSync(agents, { recursive: true });
+    writeFileSync(
+      join(agents, 'SKILL.md'),
+      '---\nname: crowded\ndescription: theirs.\n---\n# DIFFERENT',
+    );
+
+    const r = await migrateStoreSkillsInPlace({ projectDir: root, skillsRoot });
+
+    expect(r.migrated).toEqual([]);
+    expect(r.skipped).toContainEqual({
+      name: 'crowded',
+      reason: 'target-occupied:.agents/skills (different)',
+    });
+    expect(readFileSync(join(skillsRoot, 'crowded', 'SKILL.md'), 'utf-8')).toContain(
+      '# Store version',
+    );
+    expect(readFileSync(join(agents, 'SKILL.md'), 'utf-8')).toContain('# DIFFERENT');
   });
 
   test('a foreign symlink at a host is never touched (D7)', async () => {
@@ -156,14 +186,9 @@ describe('migrateStoreSkillsInPlace', () => {
     symlinkSync(elsewhere, join(root, '.claude/skills/linked'), 'dir');
 
     const r = await migrateStoreSkillsInPlace({ projectDir: root, skillsRoot });
-    expect(r.migrated).toEqual([]);
-    expect(r.skipped).toContainEqual({
-      name: 'linked',
-      reason: 'target-occupied:.claude/skills (foreign-link)',
-    });
+    expect(r.migrated).toEqual([{ name: 'linked', to: '.agents/skills/linked' }]);
     expect(lstatSync(join(root, '.claude/skills/linked')).isSymbolicLink()).toBe(true);
     expect(readFileSync(join(elsewhere, 'SKILL.md'), 'utf-8')).toContain('# E');
-    expect(existsSync(join(skillsRoot, 'linked', 'SKILL.md'))).toBe(true);
   });
 
   test('GLOBAL roots: a user-home store skill migrates against user editor dirs', async () => {
@@ -183,9 +208,10 @@ describe('migrateStoreSkillsInPlace', () => {
     expect(readFileSync(join(piDir, 'SKILL.md'), 'utf-8')).toContain('# G');
   });
 
-  test('GLOBAL roots: residue with no existing user host stays put', async () => {
+  test('GLOBAL roots: residue lands in ~/.agents/skills and no other user agent folder gets a skills folder', async () => {
     const { USER_HOST_ROOTS_BY_PRECEDENCE } = await import('./skill-migrate.ts');
     makeStore('global-residue', '# G');
+    mkdirSync(join(root, '.claude'), { recursive: true });
 
     const r = await migrateStoreSkillsInPlace({
       projectDir: root,
@@ -193,11 +219,9 @@ describe('migrateStoreSkillsInPlace', () => {
       hostRoots: USER_HOST_ROOTS_BY_PRECEDENCE,
     });
 
-    expect(r.migrated).toEqual([]);
-    expect(r.skipped).toContainEqual(expect.objectContaining({ name: 'global-residue' }));
-    expect(existsSync(join(root, '.claude'))).toBe(false);
-    expect(existsSync(join(root, '.agents'))).toBe(false);
-    expect(existsSync(join(skillsRoot, 'global-residue', 'SKILL.md'))).toBe(true);
+    expect(r.migrated).toEqual([{ name: 'global-residue', to: '.agents/skills/global-residue' }]);
+    expect(existsSync(join(root, '.agents', 'skills', 'global-residue', 'SKILL.md'))).toBe(true);
+    expect(existsSync(join(root, '.claude', 'skills'))).toBe(false);
   });
 
   test('a placement of an in-place skill (inPlaceNames) is never migrated', async () => {
@@ -271,11 +295,14 @@ describe('genuineInPlaceNames', () => {
 });
 
 describe('migrateStoreSkillsInPlace — a deliberate placement is not residue', () => {
-  test('a skill RECORDED at `.ok/skills` stays put; unrecorded residue still drains', async () => {
+  test('a skill RECORDED at `.openknowledge/skills` stays put; unrecorded residue still drains', async () => {
     makeStore('chosen', '# Chosen');
     makeStore('residue', '# Residue');
     mkdirSync(join(root, '.claude', 'skills'), { recursive: true });
-    await recordSkillPlacement(root, 'chosen', { path: '.ok/skills/chosen', mode: 'copy' });
+    await recordSkillPlacement(root, 'chosen', {
+      path: '.openknowledge/skills/chosen',
+      mode: 'copy',
+    });
 
     const r = await migrateStoreSkillsInPlace({ projectDir: root, skillsRoot });
 

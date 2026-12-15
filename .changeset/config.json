@@ -5,10 +5,10 @@
   "commit": false,
   "fixed": [
     [
-      "@inkeep/open-knowledge",
-      "@inkeep/open-knowledge-core",
-      "@inkeep/open-knowledge-server",
-      "@inkeep/open-knowledge-app",
+      "@inkeep/openknowledge",
+      "@inkeep/openknowledge-core",
+      "@inkeep/openknowledge-server",
+      "@inkeep/openknowledge-app",
       "@inkeep/open-knowledge-desktop"
     ]
   ],

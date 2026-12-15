@@ -1,5 +1,5 @@
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { readFmMap } from '@inkeep/open-knowledge-core';
+import { readFmMap } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -144,69 +144,6 @@ describe('PropertyPanel — nested CRUD (US-007)', () => {
     const licenseIdx = fenced.indexOf('license:');
     expect(versionIdx).toBeLessThan(maintainerIdx);
     expect(maintainerIdx).toBeLessThan(licenseIdx);
-  });
-
-  test('adding a nested key uses binding.patchPath (preserves siblings)', async () => {
-    const provider = makeProvider('nested-add-leaf-doc');
-    seedYTextFm(provider, '---\nmetadata:\n  version: "1.0.0"\n  author: Inkeep\n---\n');
-    renderPanel(provider);
-
-    const addTrigger = document.querySelector(
-      'button[data-testid="object-widget-add-trigger"][data-key="metadata"]',
-    ) as HTMLButtonElement | null;
-    expect(addTrigger).not.toBeNull();
-    if (!addTrigger) return;
-
-    const user = userEvent.setup();
-    await user.click(addTrigger);
-
-    const nameInput = await screen.findByTestId('add-property-name-input');
-    await user.type(nameInput, 'license');
-    const addValueInput = document.querySelector(
-      'textarea[data-testid="text-widget"][data-key="__add__"]',
-    ) as HTMLTextAreaElement | null;
-    expect(addValueInput).not.toBeNull();
-    if (!addValueInput) return;
-    await user.click(addValueInput);
-    await user.type(addValueInput, 'MIT');
-    const addCommit = await screen.findByTestId('add-property-commit');
-    await user.click(addCommit);
-
-    const map = readPanelMap(provider);
-    expect(map).toEqual({
-      metadata: { version: '1.0.0', author: 'Inkeep', license: 'MIT' },
-    });
-  });
-
-  test('adding a duplicate nested key surfaces an inline error and does not commit', async () => {
-    const provider = makeProvider('nested-add-dup-doc');
-    seedYTextFm(provider, '---\nmetadata:\n  version: "1.0.0"\n---\n');
-    renderPanel(provider);
-
-    const addTrigger = document.querySelector(
-      'button[data-testid="object-widget-add-trigger"][data-key="metadata"]',
-    ) as HTMLButtonElement | null;
-    expect(addTrigger).not.toBeNull();
-    if (!addTrigger) return;
-
-    const user = userEvent.setup();
-    await user.click(addTrigger);
-
-    const nameInput = await screen.findByTestId('add-property-name-input');
-    await user.type(nameInput, 'version');
-    const valueInput = document.querySelector(
-      'textarea[data-testid="text-widget"][data-key="__add__"]',
-    ) as HTMLTextAreaElement | null;
-    expect(valueInput).not.toBeNull();
-    if (!valueInput) return;
-    await user.click(valueInput);
-    await user.type(valueInput, 'whatever');
-    const addCommit = await screen.findByTestId('add-property-commit');
-    await user.click(addCommit);
-
-    const errorEl = await screen.findByTestId('add-property-error');
-    expect(errorEl.textContent ?? '').toContain('version');
-    expect(readPanelMap(provider)).toEqual({ metadata: { version: '1.0.0' } });
   });
 
   test('editing a deeply nested leaf (depth 2) commits via the path API', async () => {

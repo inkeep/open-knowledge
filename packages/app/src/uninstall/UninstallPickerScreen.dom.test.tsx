@@ -1,19 +1,19 @@
-import type { UninstallProjectRow } from '@inkeep/open-knowledge-core';
+import type { UninstallBrainRow } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { UninstallPickerScreen } from './UninstallPickerScreen';
 
-const PROJECTS: readonly UninstallProjectRow[] = [
+const BRAINS: readonly UninstallBrainRow[] = [
   { path: '/Users/dev/Notes', open: true, recent: true, running: true },
   { path: '/Users/dev/Work/Team Handbook', open: false, recent: true, running: false },
   { path: '/Users/dev/Personal/Journal', open: false, recent: true, running: false },
 ];
 
-function renderPicker(projects: readonly UninstallProjectRow[] = PROJECTS) {
+function renderPicker(brains: readonly UninstallBrainRow[] = BRAINS) {
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
-  render(<UninstallPickerScreen projects={projects} onConfirm={onConfirm} onCancel={onCancel} />);
+  render(<UninstallPickerScreen brains={brains} onConfirm={onConfirm} onCancel={onCancel} />);
   return { onConfirm, onCancel, user: userEvent.setup() };
 }
 
@@ -30,8 +30,8 @@ describe('uninstall project picker', () => {
     expect(screen.getByRole('heading', { name: 'Uninstall OpenKnowledge?' })).toBeDefined();
     expect(screen.getByRole('checkbox', { name: 'Select all' })).toBeDefined();
     expect(screen.getByRole('status').textContent).toBe('0 / 3');
-    for (const project of PROJECTS) {
-      expect(checkboxFor(project.path)).toBeDefined();
+    for (const brain of BRAINS) {
+      expect(checkboxFor(brain.path)).toBeDefined();
     }
 
     const badges = screen.getAllByText(/^(active|recent)$/);
@@ -42,8 +42,8 @@ describe('uninstall project picker', () => {
     renderPicker();
 
     expect(screen.getByRole('status').textContent).toBe('0 / 3');
-    for (const project of PROJECTS) {
-      expect(checkboxFor(project.path).getAttribute('aria-checked')).toBe('false');
+    for (const brain of BRAINS) {
+      expect(checkboxFor(brain.path).getAttribute('aria-checked')).toBe('false');
     }
   });
 
@@ -65,15 +65,15 @@ describe('uninstall project picker', () => {
     const selectAll = screen.getByRole('checkbox', { name: 'Select all' });
 
     await user.click(selectAll);
-    for (const project of PROJECTS) {
-      expect(checkboxFor(project.path).getAttribute('aria-checked')).toBe('true');
+    for (const brain of BRAINS) {
+      expect(checkboxFor(brain.path).getAttribute('aria-checked')).toBe('true');
     }
     expect(selectAll.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('status').textContent).toBe('3 / 3');
 
     await user.click(selectAll);
-    for (const project of PROJECTS) {
-      expect(checkboxFor(project.path).getAttribute('aria-checked')).toBe('false');
+    for (const brain of BRAINS) {
+      expect(checkboxFor(brain.path).getAttribute('aria-checked')).toBe('false');
     }
     expect(screen.getByRole('status').textContent).toBe('0 / 3');
   });
@@ -137,9 +137,7 @@ describe('uninstall project picker', () => {
   test('the empty state explains that nothing was detected and can still be confirmed', async () => {
     const { user, onConfirm } = renderPicker([]);
 
-    expect(
-      screen.getByText('No active or recent OpenKnowledge projects were found.'),
-    ).toBeDefined();
+    expect(screen.getByText('No active or recent OpenKnowledge brains were found.')).toBeDefined();
     expect(screen.queryByRole('checkbox')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Uninstall OpenKnowledge' }));

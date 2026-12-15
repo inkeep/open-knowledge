@@ -77,7 +77,7 @@ keywords: "image, zoom, picture, photo"
     default: "auto",
   },
   "crossorigin": {
-    description: "CORS mode for the image fetch",
+    description: "CORS mode for the image fetch. Leave it out for none, shown as None in the Properties panel.",
     type: "'anonymous' | 'use-credentials'",
     required: false,
   },
@@ -94,3 +94,5 @@ _Also matches:_ `image`, `zoom`, `picture`, `photo`
 ## Author it
 
 Type `/image` in the editor to insert it from the slash menu, or write the tag directly in source mode. The Properties panel on the right of the editor exposes every prop above as a form field once the block is selected.
+
+An embed written as `![[photo.png]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its alt text.

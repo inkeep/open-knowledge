@@ -1,11 +1,53 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import { expect, settleFrames, test, waitForActiveProviderSynced } from './_helpers';
+
+test('Escape from find keeps the reading position when the caret is off-screen', async ({
+  page,
+  api,
+}) => {
+  const docName = `test-find-escape-scroll-${randomUUID()}`;
+  const paragraphs = Array.from(
+    { length: 160 },
+    (_, index) => `Paragraph ${index} needle filler text that wraps across the reading column.`,
+  );
+  await api.seedDocs([{ name: docName, markdown: `# Top\n\n${paragraphs.join('\n\n')}` }]);
+  await page.goto(`/#/${docName}.md`);
+  await waitForActiveProviderSynced(page);
+
+  const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
+  await editor.getByRole('heading', { name: 'Top' }).click();
+  await expect(editor).toBeFocused();
+
+  const scroller = page.locator('[data-testid="editor-scroll-container"]:visible');
+  const scrollTop = () => scroller.evaluate((element) => element.scrollTop);
+  await scroller.evaluate((element) => {
+    element.scrollTop = element.scrollHeight / 2;
+  });
+  await settleFrames(page);
+  expect(await scrollTop()).toBeGreaterThan(1000);
+
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+F' : 'Control+F');
+  const bar = page.getByTestId('find-replace-bar');
+  const find = bar.getByRole('textbox', { name: 'Find', exact: true });
+  await expect(find).toBeFocused();
+  await find.fill('needle');
+  await expect(bar).toContainText('1 / 160');
+  await settleFrames(page);
+  const beforeEscape = await scrollTop();
+
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+  await expect(editor).toBeFocused();
+  await settleFrames(page);
+
+  expect(Math.abs((await scrollTop()) - beforeEscape)).toBeLessThan(50);
+});
 
 for (const timing of ['during', 'after']) {
   test(`Escape closes find/replace ${timing} tooltip exit`, async ({ page, api }, testInfo) => {
     const docName = `test-find-escape-${randomUUID()}`;
     await api.seedDocs([{ name: docName, markdown: '# Find\n\nneedle one needle two.' }]);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
 
     const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
@@ -27,7 +69,7 @@ for (const timing of ['during', 'after']) {
     const exit = await tooltip.evaluateHandle((element) => {
       const animations: Animation[] = [];
       const pause = (event: Event) => {
-        if (event.target !== element || element.getAttribute('data-state') !== 'closed') return;
+        if (event.target !== element || !element.hasAttribute('data-closed')) return;
         for (const animation of element.getAnimations()) {
           animation.pause();
           animations.push(animation);
@@ -54,7 +96,7 @@ for (const timing of ['during', 'after']) {
             ({ element, animations }, detachedAllowed) =>
               (detachedAllowed && !element.isConnected) ||
               (element.isConnected &&
-                element.getAttribute('data-state') === 'closed' &&
+                element.hasAttribute('data-closed') &&
                 animations.length > 0 &&
                 animations.every((animation) => animation.playState === 'paused')),
             timing === 'after',
@@ -67,7 +109,7 @@ for (const timing of ['during', 'after']) {
         body: JSON.stringify(
           await exit.evaluate(({ element, animations }) => ({
             connected: element.isConnected,
-            state: element.getAttribute('data-state'),
+            state: element.hasAttribute('data-closed') ? 'closed' : 'open',
             animations: animations.map((animation) => animation.playState),
             focusedTag: document.activeElement?.tagName,
           })),

@@ -1,4 +1,4 @@
-import { isBlankNoteContent } from '@inkeep/open-knowledge-core';
+import { isBlankNoteContent } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { bugReportNoteTitle, supportMailtoUrl, zipBasename } from './bug-report-support.ts';
 
@@ -24,6 +24,12 @@ describe('supportMailtoUrl', () => {
   test('addresses support and percent-encodes the subject', () => {
     expect(supportMailtoUrl('Bug report OK-1234 #2')).toBe(
       'mailto:support@inkeep.com?subject=Bug%20report%20OK-1234%20%232',
+    );
+  });
+
+  test('percent-encodes a body after the subject', () => {
+    expect(supportMailtoUrl('Change a URL', 'From https://a.test/x\nTo: ')).toBe(
+      'mailto:support@inkeep.com?subject=Change%20a%20URL&body=From%20https%3A%2F%2Fa.test%2Fx%0ATo%3A%20',
     );
   });
 });

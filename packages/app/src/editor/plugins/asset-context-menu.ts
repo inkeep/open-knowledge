@@ -1,119 +1,345 @@
+import { IMAGE_EXTENSIONS } from '@inkeep/openknowledge-core/constants/upload';
+import type { LoneFileLinkRequest } from '@inkeep/openknowledge-core/shell-bridge';
 import {
-  classifyMarkdownHref,
-  resolveAssetProjectPath,
-} from '@inkeep/open-knowledge-core/utils/link-targets';
+  extractAssetExtension,
+  extractAssetPathExtension,
+  resolveAssetBrainPath,
+} from '@inkeep/openknowledge-core/utils/link-targets';
+import { resolveWikiLinkTarget } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import type { Editor } from '@tiptap/core';
+import type { Node as PmNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
+import { ReactRenderer } from '@tiptap/react';
+import { docNameForNavigationTarget } from '@/components/navigation-targets';
+import { hasLocalFs } from '@/lib/brain-capabilities';
+import { subscribeSyncedFolderActive, syncedFolderActive } from '@/lib/synced-folder';
+import {
+  BARE_HTML_IMAGE_RENDER_CLASS,
+  findRenderableBareHtmlImages,
+} from '../extensions/bare-html-image-decoration';
+import { resolveImageReferenceHref } from '../extensions/ImageReferenceView';
+import { resolveWikiLinkIntent } from '../extensions/wiki-link';
+import { getInteractionLayer } from '../interaction-layer-host';
+import { getPageListCache } from '../page-list-cache';
+import { folderFileLink, openLinkedFile } from '../single-file-link-click';
+import { effectiveWikiEmbedSrc } from '../wiki-embed-target';
+import {
+  AssetContextMenu,
+  type AssetContextMenuProps,
+  type AssetContextMenuRequest,
+} from './AssetContextMenu';
 
-type ContextMenuTargetKind = 'asset' | 'wiki-link' | 'image';
+export type ContextMenuTarget =
+  | { readonly kind: 'asset' | 'image'; readonly relPath: string; readonly title: string }
+  | {
+      readonly kind: 'wiki-link';
+      readonly relPath: string;
+      readonly title: string;
+      readonly docName: string | null;
+    };
 
-interface ContextMenuTarget {
-  readonly kind: ContextMenuTargetKind;
-  readonly relPath: string;
-  readonly title: string;
+interface AssetReference {
+  readonly ref: unknown;
+  readonly literal: boolean;
+  readonly kind: 'image' | 'asset';
+}
+
+const JSX_MEDIA_COMPONENTS: ReadonlyMap<
+  string,
+  { readonly literal: boolean; readonly kind: 'image' | 'asset' }
+> = new Map([
+  ['img', { literal: false, kind: 'image' }],
+  ['CommonMarkImage', { literal: false, kind: 'image' }],
+  ['WikiEmbedImage', { literal: true, kind: 'image' }],
+  ['File', { literal: false, kind: 'asset' }],
+  ['WikiEmbedFile', { literal: true, kind: 'asset' }],
+]);
+
+function assetReferenceOf(
+  node: PmNode,
+  sourceDocName: string,
+  doc: PmNode | undefined,
+): AssetReference | null {
+  const { attrs } = node;
+  switch (node.type.name) {
+    case 'image':
+      return { ref: attrs.src, literal: false, kind: 'image' };
+    case 'imageReference': {
+      const identifier: unknown = attrs.identifier;
+      if (doc === undefined || typeof identifier !== 'string') return null;
+      return { ref: resolveImageReferenceHref(doc, identifier), literal: false, kind: 'image' };
+    }
+    case 'jsxComponent':
+    case 'jsxInline': {
+      const media = JSX_MEDIA_COMPONENTS.get(attrs.componentName);
+      if (media === undefined) return null;
+      return {
+        ref: effectiveWikiEmbedSrc(
+          attrs.componentName,
+          attrs.props ?? {},
+          sourceDocName,
+          getPageListCache(),
+        ),
+        ...media,
+      };
+    }
+    case 'wikiLinkEmbed': {
+      const target: unknown = attrs.target;
+      const extension = typeof target === 'string' ? extractAssetExtension(target) : null;
+      return {
+        ref: attrs.resolvedSrc ?? target,
+        literal: true,
+        kind: extension !== null && IMAGE_EXTENSIONS.has(extension) ? 'image' : 'asset',
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+function classifyAssetReference(
+  reference: AssetReference | null,
+  sourceDocName: string,
+): ContextMenuTarget | null {
+  if (reference === null || typeof reference.ref !== 'string') return null;
+  const relPath = resolveAssetBrainPath(reference.ref, sourceDocName, {
+    literal: reference.literal,
+  });
+  if (relPath === null) return null;
+  const extension = extractAssetPathExtension(relPath);
+  if (extension === null || extension === 'md' || extension === 'mdx') return null;
+  return { kind: reference.kind, relPath, title: relPath.split('/').pop() ?? relPath };
+}
+
+function linkedDocName(target: string): string | null {
+  const cache = getPageListCache();
+  if (cache === null || resolveWikiLinkTarget(target, null, cache)?.kind !== 'doc') return null;
+  const intent = resolveWikiLinkIntent(target, cache);
+  return intent.kind === 'create' ? null : docNameForNavigationTarget(intent.resolvedTarget);
 }
 
 export function classifyContextMenuTarget(
+  node: PmNode,
+  sourceDocName: string,
+  doc?: PmNode,
+): ContextMenuTarget | null {
+  if (node.type.name === 'wikiLink') {
+    const target: unknown = node.attrs.target;
+    if (typeof target !== 'string' || target === '') return null;
+    return {
+      kind: 'wiki-link',
+      relPath: `${target}.md`,
+      title: target,
+      docName: linkedDocName(target),
+    };
+  }
+  return classifyAssetReference(assetReferenceOf(node, sourceDocName, doc), sourceDocName);
+}
+
+function bareHtmlImageTargetAt(
+  view: EditorView,
+  widget: Element,
+  sourceDocName: string,
+): ContextMenuTarget | null {
+  const from = view.posAtDOM(widget, 0);
+  const image = findRenderableBareHtmlImages(view.state.doc, sourceDocName).find(
+    (candidate) => candidate.from === from,
+  );
+  if (image === undefined) return null;
+  return classifyAssetReference(
+    { ref: image.props.src, literal: false, kind: 'image' },
+    sourceDocName,
+  );
+}
+
+const ASSET_SURFACE_SELECTOR = 'img, a[href], [data-wiki-embed], [data-wiki-link]';
+
+function ownerPosOf(view: EditorView, surface: Element): number | null {
+  const pos = view.posAtDOM(surface, 0);
+  const $pos = view.state.doc.resolve(pos);
+  const candidates: number[] = [];
+  if ($pos.nodeAfter) candidates.push(pos);
+  if ($pos.nodeBefore) candidates.push(pos - $pos.nodeBefore.nodeSize);
+  for (let depth = $pos.depth; depth >= 1; depth -= 1) candidates.push($pos.before(depth));
+  return candidates.find((candidate) => view.nodeDOM(candidate)?.contains(surface)) ?? null;
+}
+
+function contextMenuTargetAt(
+  view: EditorView,
   element: Element,
   sourceDocName: string,
 ): ContextMenuTarget | null {
-  let cur: Element | null = element;
-  while (cur && typeof cur.hasAttribute === 'function') {
-    if (cur.hasAttribute('data-wiki-embed')) {
-      const target = cur.getAttribute('data-target') ?? '';
-      if (!target) return null;
-      const relPath = resolveAssetProjectPath(target, sourceDocName, { literal: true });
-      if (!relPath) return null;
-      const isImg = cur.tagName === 'IMG';
-      return {
-        kind: isImg ? 'image' : 'asset',
-        relPath,
-        title: relPath.split('/').pop() ?? target,
-      };
-    }
-    if (cur.hasAttribute('data-wiki-link')) {
-      const target = cur.getAttribute('data-target') ?? '';
-      if (!target) return null;
-      return {
-        kind: 'wiki-link',
-        relPath: `${target}.md`,
-        title: target,
-      };
-    }
-    if (cur.tagName === 'A' && cur.hasAttribute('href')) {
-      const href = cur.getAttribute('href') ?? '';
-      const classified = classifyMarkdownHref(href, sourceDocName);
-      if (classified?.kind === 'asset') {
-        const relPath = resolveAssetProjectPath(classified.url, sourceDocName, {
-          literal: classified.literal,
-        });
-        if (!relPath) return null;
-        return {
-          kind: 'asset',
-          relPath,
-          title: relPath.split('/').pop() ?? classified.url,
-        };
-      }
-    }
-    if (cur.tagName === 'IMG') {
-      const src = cur.getAttribute('src') ?? '';
-      if (src) {
-        const classified = classifyMarkdownHref(src, sourceDocName);
-        if (classified?.kind === 'asset') {
-          const relPath = resolveAssetProjectPath(classified.url, sourceDocName, {
-            literal: classified.literal,
-          });
-          if (!relPath) return null;
-          return {
-            kind: 'image',
-            relPath,
-            title: relPath.split('/').pop() ?? classified.url,
-          };
-        }
-      }
-    }
-    cur = cur.parentElement;
+  const surface = element.closest(ASSET_SURFACE_SELECTOR);
+  if (surface === null || !view.dom.contains(surface)) return null;
+  const bareHtmlImage = surface.closest(`.${BARE_HTML_IMAGE_RENDER_CLASS}`);
+  if (bareHtmlImage !== null && view.dom.contains(bareHtmlImage)) {
+    return bareHtmlImageTargetAt(view, bareHtmlImage, sourceDocName);
   }
-  return null;
+  const owner = ownerPosOf(view, surface);
+  if (owner === null) return null;
+  const node = view.state.doc.nodeAt(owner);
+  return node === null ? null : classifyContextMenuTarget(node, sourceDocName, view.state.doc);
+}
+
+export type ContextMenuRoute =
+  | { readonly kind: 'native'; readonly bridge: NonNullable<Window['okDesktop']> }
+  | { readonly kind: 'in-app' }
+  | { readonly kind: 'none' };
+
+// WARN: localFs gate mirrors dispatchAssetClick in asset-dispatch/dispatcher.ts, fileLinkOpener in editor/file-url-link-click.ts and main's ok:shell:* asset and file-link handlers.
+export function resolveContextMenuRoute(
+  target: ContextMenuTarget,
+  bridge: Window['okDesktop'],
+  syncedFolder: boolean,
+): ContextMenuRoute {
+  if (bridge !== undefined && hasLocalFs({ okDesktop: bridge })) return { kind: 'native', bridge };
+  if (target.kind === 'wiki-link' && (!syncedFolder || target.docName === null)) {
+    return { kind: 'none' };
+  }
+  return { kind: 'in-app' };
+}
+
+function focusRestorer(editorView: EditorView, target: ContextMenuTarget): () => void {
+  if (target.kind !== 'wiki-link') {
+    const hadFocus = editorView.hasFocus();
+    return () => {
+      if (hadFocus && !editorView.isDestroyed) editorView.focus();
+    };
+  }
+  const focused = editorView.root.activeElement;
+  const focusedAtOpen =
+    focused instanceof HTMLElement && editorView.dom.contains(focused) ? focused : null;
+  return () => {
+    if (focusedAtOpen === null || editorView.isDestroyed) return;
+    if (focusedAtOpen !== editorView.dom && focusedAtOpen.isConnected) {
+      focusedAtOpen.focus({ preventScroll: true });
+      return;
+    }
+    editorView.focus();
+  };
+}
+
+function singleFileLinkOf(target: ContextMenuTarget): LoneFileLinkRequest {
+  return target.kind === 'wiki-link'
+    ? { text: target.title, kind: 'wiki' }
+    : folderFileLink(target.relPath);
 }
 
 const assetContextMenuKey = new PluginKey('asset-context-menu');
 
 interface AssetContextMenuPluginOpts {
+  readonly editor: Editor;
   readonly sourceDocName: string;
-  readonly showAssetMenu?: (params: ContextMenuTarget) => Promise<void>;
 }
 
 export function createAssetContextMenuPlugin(opts: AssetContextMenuPluginOpts): Plugin {
+  let menuOwnsPressInProgress = false;
   return new Plugin({
     key: assetContextMenuKey,
+    props: {
+      handleClick() {
+        if (!menuOwnsPressInProgress) return false;
+        menuOwnsPressInProgress = false;
+        return true;
+      },
+    },
     view(editorView: EditorView) {
-      const showAssetMenu =
-        opts.showAssetMenu ??
-        ((params) => {
-          const bridge = globalThis.window?.okDesktop;
-          if (!bridge) {
-            return Promise.resolve();
-          }
-          return bridge.shell.showAssetMenu({
-            relPath: params.relPath,
-            title: params.title,
-            kind: params.kind,
-          });
-        });
+      let menu: ReactRenderer<unknown, AssetContextMenuProps> | null = null;
+      let nextRequestId = 0;
+      let openRequest: AssetContextMenuRequest | null = null;
+      let releaseActivationHold: (() => void) | null = null;
+
+      const setOpenRequest = (request: AssetContextMenuRequest | null) => {
+        releaseActivationHold?.();
+        releaseActivationHold =
+          request?.target.kind === 'wiki-link'
+            ? getInteractionLayer(opts.editor).holdActivation()
+            : null;
+        openRequest = request;
+      };
+
+      const onClose = (id: number) => {
+        if (id !== openRequest?.id) return;
+        setOpenRequest(null);
+        menu?.updateProps({ request: null });
+      };
+
+      const closeMenuLeftWithoutEntries = () => {
+        const shown = openRequest;
+        if (shown === null || shown.target.kind !== 'wiki-link' || syncedFolderActive()) return;
+        onClose(shown.id);
+        shown.restoreFocus();
+      };
+
+      const openMenu = (request: AssetContextMenuRequest) => {
+        if (request.target.kind === 'wiki-link') {
+          menuOwnsPressInProgress = true;
+        }
+        setOpenRequest(request);
+        if (menu === null) {
+          const props: AssetContextMenuProps = { request, onClose };
+          menu = new ReactRenderer(AssetContextMenu, { editor: opts.editor, props });
+          document.body.appendChild(menu.element);
+        } else {
+          menu.updateProps({ request });
+        }
+      };
 
       const handler = (event: MouseEvent) => {
         if (!(event.target instanceof Element)) return;
-        const target = classifyContextMenuTarget(event.target, opts.sourceDocName);
-        if (!target) return;
-        event.preventDefault();
-        void showAssetMenu(target);
+        const target = contextMenuTargetAt(editorView, event.target, opts.sourceDocName);
+        if (target === null) return;
+        const route = resolveContextMenuRoute(
+          target,
+          globalThis.window?.okDesktop,
+          syncedFolderActive(),
+        );
+        switch (route.kind) {
+          case 'none':
+            return;
+          case 'native':
+            event.preventDefault();
+            void route.bridge.shell
+              .showAssetMenu({ relPath: target.relPath, title: target.title, kind: target.kind })
+              .then((action) => {
+                if (action === 'open-linked-file') void openLinkedFile(singleFileLinkOf(target));
+              });
+            return;
+          case 'in-app': {
+            event.preventDefault();
+            nextRequestId += 1;
+            openMenu({
+              id: nextRequestId,
+              x: event.clientX,
+              y: event.clientY,
+              target,
+              restoreFocus: focusRestorer(editorView, target),
+            });
+            return;
+          }
+          default: {
+            const exhaustive: never = route;
+            return exhaustive;
+          }
+        }
+      };
+
+      const releasePressClaim = () => {
+        menuOwnsPressInProgress = false;
       };
 
       editorView.dom.addEventListener('contextmenu', handler);
+      editorView.dom.addEventListener('mousedown', releasePressClaim, true);
+      const stopFollowingSyncedFolder = subscribeSyncedFolderActive(closeMenuLeftWithoutEntries);
       return {
         destroy() {
+          stopFollowingSyncedFolder();
           editorView.dom.removeEventListener('contextmenu', handler);
+          editorView.dom.removeEventListener('mousedown', releasePressClaim, true);
+          setOpenRequest(null);
+          menu?.destroy();
+          menu = null;
         },
       };
     },

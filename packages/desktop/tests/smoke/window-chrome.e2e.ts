@@ -1,12 +1,15 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ElectronApplication, JSHandle, Locator, Page } from '@playwright/test';
+import type { ElectronApplication, JSHandle, Locator } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
 import { CHROME_BG } from '../../src/main/window-chrome.ts';
-import { WINDOW_MIN_SIZE } from '../../src/main/window-min-size.ts';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { editorWindowMinSize } from '../../src/main/window-min-size.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import { BOOT_LOG_CAP_MS, waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
+import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   homeEnv,
   PLATFORM_SKIP_REASON,
@@ -14,7 +17,7 @@ import {
   SMOKE_ENABLED,
   userDataDirFor,
 } from './_helpers/platform-gate';
-import { expect, test } from './_helpers/smoke-test';
+import { expect, type SmokeFixtures, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
 
@@ -29,33 +32,17 @@ interface SeededHome {
   projectDir: string;
 }
 
-function seedHomeWithLastOpenedProject(): SeededHome {
+function seedHomeWithBrainFolder(): SeededHome {
   const tmpHome = mkdtempSync(join(tmpdir(), 'ok-window-chrome-'));
-  const projectDir = mkdtempSync(join(tmpdir(), 'ok-window-chrome-project-'));
-  mkdirSync(join(projectDir, '.ok'), { recursive: true });
-  writeFileSync(
-    join(projectDir, '.ok', 'config.yml'),
-    "content:\n  dir: '.'\n  include: ['**/*.md']\n  exclude: []\n",
-  );
-  const userDataDir = userDataDirFor(tmpHome);
-  mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [
-        { path: projectDir, name: 'Window Chrome Smoke', lastOpenedAt: new Date().toISOString() },
-      ],
-      lastOpenedProject: projectDir,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-    }),
-  );
-  return { tmpHome, projectDir };
+  const brainDir = mkdtempSync(join(tmpdir(), 'ok-window-chrome-project-'));
+  writeFileSync(join(brainDir, 'start.md'), '# Start\n\nSeed document.\n');
+  return { tmpHome, projectDir: brainDir };
 }
 
-async function launchApp(tmpHome: string): Promise<ElectronApplication> {
+async function launchApp(
+  tmpHome: string,
+  extraEnv: Record<string, string> = {},
+): Promise<ElectronApplication> {
   return electron.launch(
     desktopLaunchOptions({
       target: TARGET,
@@ -65,6 +52,7 @@ async function launchApp(tmpHome: string): Promise<ElectronApplication> {
         ...process.env,
         ...homeEnv(tmpHome),
         OK_DESKTOP_E2E_SMOKE: '1',
+        ...extraEnv,
       },
     }),
   );
@@ -76,28 +64,6 @@ async function appRegionOfButton(scope: Locator, name: string): Promise<string> 
     .evaluate((element) => getComputedStyle(element).getPropertyValue('-webkit-app-region'));
 }
 
-async function findEditorWindow(app: ElectronApplication, timeoutMs = 20_000): Promise<Page> {
-  await expect
-    .poll(
-      async () => {
-        for (const page of app.windows()) {
-          const mode = await page
-            .evaluate(() => window.okDesktop?.config?.mode)
-            .catch(() => undefined);
-          if (mode === 'editor') return true;
-        }
-        return false;
-      },
-      { timeout: timeoutMs, message: 'editor window did not appear within timeout' },
-    )
-    .toBe(true);
-  for (const page of app.windows()) {
-    const mode = await page.evaluate(() => window.okDesktop?.config?.mode).catch(() => undefined);
-    if (mode === 'editor') return page;
-  }
-  throw new Error('editor window vanished between poll resolution and read');
-}
-
 interface HeaderFitReading {
   headerHeight: number;
   outsideRow: string[];
@@ -105,6 +71,36 @@ interface HeaderFitReading {
   overlapping: string[];
   paneControls: string[];
   underWindowControls: string[];
+}
+
+function readWindowControlsReserve() {
+  const overlay = (
+    navigator as Navigator & {
+      windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect };
+    }
+  ).windowControlsOverlay;
+  const rect = overlay?.visible === true ? overlay.getTitlebarAreaRect() : null;
+  const probe = document.createElement('div');
+  probe.style.cssText =
+    'position:fixed;visibility:hidden;left:env(titlebar-area-x,-1px);width:env(titlebar-area-width,-1px)';
+  document.body.append(probe);
+  const env = { x: getComputedStyle(probe).left, width: getComputedStyle(probe).width };
+  probe.remove();
+  const box = (element: Element | null) => {
+    if (element === null) return null;
+    const { left, right, width } = element.getBoundingClientRect();
+    return { left, right, width };
+  };
+  const trailing = document.querySelector('[data-app-header-trailing]');
+  return {
+    innerWidth: window.innerWidth,
+    overlayRect: rect === null ? null : { x: rect.x, width: rect.width, height: rect.height },
+    env,
+    inlineReserve: document.documentElement.style.getPropertyValue('--ok-titlebar-reserve-right'),
+    trailingMargin: trailing === null ? null : getComputedStyle(trailing).marginInlineEnd,
+    header: box(document.querySelector('header[data-app-header]')),
+    paneButtons: [...document.querySelectorAll('[data-testid^="header-pane-button-"]')].map(box),
+  };
 }
 
 function readSettledHeaderFit(frames: number): Promise<HeaderFitReading | null> {
@@ -190,21 +186,113 @@ function readSettledHeaderFit(frames: number): Promise<HeaderFitReading | null> 
   });
 }
 
+async function checkFullscreenClearance(
+  direction: 'ltr' | 'rtl',
+  captureStderrFor: SmokeFixtures['captureStderrFor'],
+) {
+  const { tmpHome, projectDir } = seedHomeWithBrainFolder();
+  const app = await launchApp(tmpHome, pickedFoldersEnv(projectDir));
+  captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
+  const page = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(page, projectDir);
+
+  const window = await app.browserWindow(page);
+  expect(await window.evaluate((win: Electron.BrowserWindow) => win.isFullScreen())).toBe(false);
+  const header = page.getByRole('banner', { name: 'Application' });
+  const controls =
+    direction === 'ltr'
+      ? ['Workspace sidebar', 'Back', 'Forward'].map((name) =>
+          header.getByRole('button', { name, exact: true }),
+        )
+      : [
+          header
+            .getByRole('group', { name: 'Panels' })
+            .getByRole('button', { name: 'Agents', exact: true }),
+        ];
+  const waitForControls = async () => {
+    for (const control of controls) await expect(control).toBeVisible();
+    if (process.platform !== 'darwin')
+      await expect(header.getByTestId('app-menubar')).toBeVisible();
+  };
+  const positions = async () => {
+    const left = await header.evaluate((bar) => bar.getBoundingClientRect().left);
+    return Promise.all(
+      controls.map((control) =>
+        control.evaluate(
+          (button, edge) => Math.round(button.getBoundingClientRect().left - edge),
+          left,
+        ),
+      ),
+    );
+  };
+  const selectLayout = (from: string, to: 'linux' | 'darwin') =>
+    header.evaluate(
+      (bar, { from, to, direction }) => {
+        const root = bar.ownerDocument.documentElement;
+        bar.setAttribute('dir', direction);
+        return root.classList.replace(`electron-platform-${from}`, `electron-platform-${to}`);
+      },
+      { from, to, direction },
+    );
+
+  await waitForControls();
+  expect(await selectLayout(process.platform, 'linux')).toBe(true);
+  const ordinary = await positions();
+  expect(ordinary[0]).toBeGreaterThan(0);
+  expect(await selectLayout('linux', 'darwin')).toBe(true);
+  const windowed = await positions();
+  for (const [index, position] of windowed.entries())
+    expect(position).toBeGreaterThan(ordinary[index]);
+
+  for (const fullscreen of [true, false]) {
+    const state = await window.evaluate((win: Electron.BrowserWindow, enter) => {
+      const changed = new Promise<boolean>((resolve) => {
+        const readState = () => resolve(win.isFullScreen());
+        if (enter) win.once('enter-full-screen', readState);
+        else win.once('leave-full-screen', readState);
+      });
+      win.setFullScreen(enter);
+      return changed;
+    }, fullscreen);
+    expect(state).toBe(fullscreen);
+    await expect
+      .configure({ soft: true })
+      .poll(positions, {
+        message: fullscreen
+          ? 'Fullscreen controls should keep only ordinary header spacing'
+          : 'Restored controls should clear the window buttons',
+      })
+      .toEqual(fullscreen ? ordinary : windowed);
+    if (fullscreen) {
+      await page.reload();
+      await waitForControls();
+      expect(await window.evaluate((win: Electron.BrowserWindow) => win.isFullScreen())).toBe(true);
+      expect(await selectLayout(process.platform, 'darwin')).toBe(true);
+      await expect
+        .poll(positions, {
+          message: 'A reloaded fullscreen header should keep ordinary spacing',
+        })
+        .toEqual(ordinary);
+    }
+  }
+}
+
 test.describe('Windows/Linux window chrome smoke', () => {
   test.skip(!SMOKE_ENABLED, 'Set OK_DESKTOP_E2E_SMOKE=1 to run Electron smoke tests.');
   test.skip(!PLATFORM_SUPPORTED, PLATFORM_SKIP_REASON);
   test.skip(DARWIN, 'macOS composes its own vibrancy/hiddenInset chrome, not this branch.');
   test.skip(!TARGET.exists, TARGET.missingReason);
 
-  test('editor window applies the non-darwin chrome: solid background, overlay controls, hidden menu bar', async ({
+  test('a main window applies the non-darwin chrome: solid background, overlay controls, hidden menu bar', async ({
     captureStderrFor,
   }) => {
-    const { tmpHome, projectDir } = seedHomeWithLastOpenedProject();
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const tmpHome = mkdtempSync(join(tmpdir(), 'ok-window-chrome-'));
     const app = await launchApp(tmpHome);
-    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
+    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome] });
 
-    const editor = await findEditorWindow(app);
-    const winHandle: JSHandle = await app.browserWindow(editor);
+    const main = await waitForWindowByMode(app, 'main');
+    const winHandle: JSHandle = await app.browserWindow(main);
 
     const isDark = await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors);
 
@@ -216,7 +304,7 @@ test.describe('Windows/Linux window chrome smoke', () => {
     expect(chrome.backgroundColor.toLowerCase()).toBe(isDark ? CHROME_BG.dark : CHROME_BG.light);
     expect(chrome.menuBarAutoHide).toBe(true);
 
-    const overlay = await editor.evaluate(() => {
+    const overlay = await main.evaluate(() => {
       const wco = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean } })
         .windowControlsOverlay;
       return { supported: wco !== undefined, visible: wco?.visible ?? false };
@@ -226,8 +314,9 @@ test.describe('Windows/Linux window chrome smoke', () => {
 
     if (process.platform === 'win32') {
       expect(overlay.visible).toBe(true);
-      await expect(editor.locator('header[data-app-header]')).toBeVisible();
-      const heights = await editor.evaluate(() => {
+      await expect(main).toHaveURL(/\/this-device\/?$/, { timeout: BOOT_LOG_CAP_MS });
+      await expect(main.locator('header[data-app-header]')).toBeVisible();
+      const heights = await main.evaluate(() => {
         const wco = (
           navigator as Navigator & { windowControlsOverlay?: { getTitlebarAreaRect(): DOMRect } }
         ).windowControlsOverlay;
@@ -239,7 +328,6 @@ test.describe('Windows/Linux window chrome smoke', () => {
       });
       expect(heights.titlebarArea).toBe(heights.appHeader);
     }
-    await configureDesktopGitRepositories(editor, projectDir);
   });
 });
 
@@ -248,15 +336,30 @@ test.describe('Editor header drag-region smoke', () => {
   test.skip(!PLATFORM_SUPPORTED, PLATFORM_SKIP_REASON);
   test.skip(!TARGET.exists, TARGET.missingReason);
 
+  test('fullscreen releases the window-button clearance for the sidebar and history controls', async ({
+    captureStderrFor,
+  }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    await checkFullscreenClearance('ltr', captureStderrFor);
+  });
+
+  test('fullscreen releases the window-button clearance for the RTL trailing controls', async ({
+    captureStderrFor,
+  }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    await checkFullscreenClearance('rtl', captureStderrFor);
+  });
+
   test('keeps the app header draggable, takes the workspace tab rows out of the window drag region, and keeps their controls clickable', async ({
     captureStderrFor,
   }) => {
-    const { tmpHome, projectDir } = seedHomeWithLastOpenedProject();
-    const app = await launchApp(tmpHome);
-    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const { tmpHome, projectDir: brainDir } = seedHomeWithBrainFolder();
+    const app = await launchApp(tmpHome, pickedFoldersEnv(brainDir));
+    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, brainDir] });
 
-    const editor = await findEditorWindow(app);
-    await configureDesktopGitRepositories(editor, projectDir);
+    const editor = await waitForWindowByMode(app, 'main');
+    await openFolderInWindow(editor, brainDir);
     const filesToggle = editor
       .locator('header[data-editor-header] [data-file-list-toggle]')
       .locator('[data-sidebar="trigger"]');
@@ -329,12 +432,13 @@ test.describe('Editor header drag-region smoke', () => {
       const toggleZone = requireElement('[data-file-list-toggle]');
       const filesTrigger = requireElement('[data-file-list-toggle] [data-sidebar="trigger"]');
       const appHeader = requireElement('header[data-app-header][data-electron-drag]');
-      const shareButton = requireElement(
-        'header[data-app-header] [data-app-header-trailing] [data-testid="share-button"]',
-      );
+      const resourcesButton = [
+        ...appHeader.querySelectorAll<HTMLButtonElement>('[data-app-header-trailing] button'),
+      ].find((button) => button.textContent?.trim() === 'Resources');
+      if (!resourcesButton) throw new Error('Missing Resources in the header');
       const filesTriggerRect = filesTrigger.getBoundingClientRect();
       const overflowRootRect = overflowRoot.getBoundingClientRect();
-      const shareButtonRect = shareButton.getBoundingClientRect();
+      const resourcesButtonRect = resourcesButton.getBoundingClientRect();
       const appHeaderRect = appHeader.getBoundingClientRect();
       const leadingGapPx = overflowRootRect.left - filesTriggerRect.right;
       const effectiveRegionAt = (x: number, y: number, what: string) => {
@@ -358,18 +462,27 @@ test.describe('Editor header drag-region smoke', () => {
       );
       const paneDividerRect = paneDivider.getBoundingClientRect();
       const probePaneDividerGap = (side: 'before' | 'after') => {
+        const paneButtons = requireElement('[data-testid="header-pane-buttons"]');
         const neighbour =
+          side === 'before' ? paneButtons.previousElementSibling : paneDivider.nextElementSibling;
+        if (side === 'after' && !(neighbour instanceof HTMLElement))
+          return `nothing ${side} the pane divider`;
+        const leftEdge =
           side === 'before'
-            ? paneDivider.parentElement?.previousElementSibling
-            : paneDivider.nextElementSibling;
-        if (!(neighbour instanceof HTMLElement)) return `nothing ${side} the pane divider`;
-        const neighbourRect = neighbour.getBoundingClientRect();
-        const [left, right] =
-          side === 'before' ? [neighbourRect, paneDividerRect] : [paneDividerRect, neighbourRect];
-        const gapPx = right.left - left.right;
+            ? neighbour instanceof HTMLElement
+              ? neighbour.getBoundingClientRect().right
+              : paneButtons.getBoundingClientRect().left
+            : paneDividerRect.right;
+        const rightEdge =
+          side === 'before'
+            ? paneDividerRect.left
+            : neighbour instanceof HTMLElement
+              ? neighbour.getBoundingClientRect().left
+              : paneDividerRect.right;
+        const gapPx = rightEdge - leftEdge;
         if (gapPx <= 0) return `no gap ${side} the pane divider (${gapPx.toFixed(2)}px)`;
         return effectiveRegionAt(
-          left.right + gapPx / 2,
+          leftEdge + gapPx / 2,
           (appHeaderRect.top + appHeaderRect.bottom) / 2,
           `gap ${side} the pane divider`,
         );
@@ -391,14 +504,10 @@ test.describe('Editor header drag-region smoke', () => {
         paneDividerGapBefore: probePaneDividerGap('before'),
         paneTabs: appRegion(paneTabs),
         scrollViewport: appRegion(scrollViewport),
-        shareButton: appRegion(shareButton),
-        shareHasDraggableVerticalGutter:
-          shareButtonRect.top > appHeaderRect.top &&
-          shareButtonRect.bottom < appHeaderRect.bottom &&
+        resourcesHasDraggableVerticalGutter:
+          resourcesButtonRect.top > appHeaderRect.top &&
+          resourcesButtonRect.bottom < appHeaderRect.bottom &&
           appRegion(appHeader) === 'drag',
-        tabRowHoldsNoShare:
-          document.querySelector('header[data-editor-header] [data-testid="share-button"]') ===
-          null,
         tabsHost: appRegion(tabsHost),
         toggleLeadsFirstPaneRow:
           paneTabs.contains(toggleZone) && precedes(toggleZone, overflowRoot),
@@ -412,7 +521,6 @@ test.describe('Editor header drag-region smoke', () => {
     );
     const namedButtonRegions = {
       agentsButton: await appRegionOfButton(appHeader, 'Agents'),
-      editorButton: await appRegionOfButton(appHeader, 'Editor'),
       resourcesButton: await appRegionOfButton(appHeader, 'Resources'),
       terminalButton: ptyAvailable
         ? await appRegionOfButton(appHeader, 'Terminal')
@@ -421,7 +529,6 @@ test.describe('Editor header drag-region smoke', () => {
 
     expect({ ...appRegions, ...namedButtonRegions }).toEqual({
       agentsButton: 'no-drag',
-      editorButton: 'no-drag',
       filesButton: 'no-drag',
       headerCanvas: 'no-drag',
       leadingGapRegion: 'no-drag',
@@ -432,12 +539,10 @@ test.describe('Editor header drag-region smoke', () => {
       paneDividerGapAfter: 'drag',
       paneDividerGapBefore: 'drag',
       paneTabs: 'no-drag',
-      resourcesButton: 'no-drag',
       terminalButton: ptyAvailable ? 'no-drag' : 'no terminal on this host',
       scrollViewport: 'no-drag',
-      shareButton: 'no-drag',
-      shareHasDraggableVerticalGutter: true,
-      tabRowHoldsNoShare: true,
+      resourcesButton: 'no-drag',
+      resourcesHasDraggableVerticalGutter: true,
       tabsHost: 'no-drag',
       toggleLeadsFirstPaneRow: true,
       appHeaderCanvas: 'drag',
@@ -462,11 +567,13 @@ test.describe('Editor header drag-region smoke', () => {
   test('keeps one 44px row with the divider and pane buttons in view', async ({
     captureStderrFor,
   }) => {
-    const { tmpHome, projectDir } = seedHomeWithLastOpenedProject();
-    const app = await launchApp(tmpHome);
-    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const { tmpHome, projectDir: brainDir } = seedHomeWithBrainFolder();
+    const app = await launchApp(tmpHome, pickedFoldersEnv(brainDir));
+    captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, brainDir] });
 
-    const editor = await findEditorWindow(app);
+    const editor = await waitForWindowByMode(app, 'main');
+    await openFolderInWindow(editor, brainDir);
     const appHeader = editor.locator('header[data-app-header]');
     await expect(appHeader.getByRole('button', { name: 'Agents', exact: true })).toBeVisible({
       timeout: 20_000,
@@ -482,13 +589,49 @@ test.describe('Editor header drag-region smoke', () => {
         size.height,
         false,
       );
-    }, WINDOW_MIN_SIZE.EDITOR);
+    }, editorWindowMinSize(process.platform));
     await expect
       .poll(() => editor.evaluate(() => window.innerWidth), {
         timeout: 10_000,
         message: 'the editor window never narrowed to its minimum width',
       })
-      .toBeLessThanOrEqual(WINDOW_MIN_SIZE.EDITOR.width);
+      .toBeLessThanOrEqual(editorWindowMinSize(process.platform).width);
+
+    const minimumWidthGeometry = {
+      window: await winHandle.evaluate((win: unknown) => {
+        type Rect = { x: number; y: number; width: number; height: number };
+        const browserWindow = win as {
+          getBounds(): Rect;
+          getContentBounds(): Rect;
+          isMenuBarVisible(): boolean;
+          webContents: { getZoomFactor(): number };
+        };
+        return {
+          bounds: browserWindow.getBounds(),
+          contentBounds: browserWindow.getContentBounds(),
+          menuBarVisible: browserWindow.isMenuBarVisible(),
+          zoomFactor: browserWindow.webContents.getZoomFactor(),
+        };
+      }),
+      renderer: await editor.evaluate(() => {
+        const overlay = (
+          navigator as Navigator & {
+            windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect };
+          }
+        ).windowControlsOverlay;
+        const titlebar = overlay?.visible === true ? overlay.getTitlebarAreaRect() : null;
+        return {
+          innerWidth: window.innerWidth,
+          innerHeight: window.innerHeight,
+          devicePixelRatio: window.devicePixelRatio,
+          titlebarArea:
+            titlebar === null
+              ? null
+              : { x: titlebar.x, y: titlebar.y, width: titlebar.width, height: titlebar.height },
+        };
+      }),
+    };
+    console.log(`[window-chrome] minimum-width geometry: ${JSON.stringify(minimumWidthGeometry)}`);
 
     await expect
       .poll(() => editor.evaluate(readSettledHeaderFit, HEADER_SETTLE_FRAMES), {
@@ -503,11 +646,22 @@ test.describe('Editor header drag-region smoke', () => {
         paneControls: [
           'header-pane-divider',
           'header-pane-button-editor',
-          'header-pane-button-agents',
           ...(ptyAvailable ? ['header-pane-button-terminal'] : []),
+          'header-pane-button-agents',
         ],
         underWindowControls: [],
+      })
+      .catch(async (error: unknown) => {
+        const atFailure = await editor.evaluate(readWindowControlsReserve);
+        throw new Error(
+          `the app header did not settle at the minimum width: ${JSON.stringify(atFailure)}`,
+          { cause: error },
+        );
       });
+
+    console.log(
+      `[window-chrome] settled window controls reserve: ${JSON.stringify(await editor.evaluate(readWindowControlsReserve))}`,
+    );
 
     const widths = await editor.evaluate(() => {
       const overlay = (

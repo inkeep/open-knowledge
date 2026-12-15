@@ -1,17 +1,20 @@
 /**
- * Default (BIG_DOC=perf-fixtures/big-doc) is a 768-view stress case used for attribution
- * measurements and precedent #27 validation — informative but outside the regression-gate target
+ * Default (BIG_DOC_PATH=perf-fixtures/big-doc.md) is a 768-view stress case used for attribution
+ * measurements and precedent #editor-cache-and-chunked-render validation — informative but outside the regression-gate target
  * scope.
  */
 
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver, readLongtasks } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const BIG_DOC = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc';
-const WARM_DOC = process.env.OK_PERF_SMALL_DOC ?? 'README';
+const BIG_DOC_PATH = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc.md';
+const BIG_DOC = pageNameOf(BIG_DOC_PATH);
+const WARM_DOC_PATH = process.env.OK_PERF_SMALL_DOC ?? 'README.md';
+const WARM_DOC = pageNameOf(WARM_DOC_PATH);
 
-const EVICT_DOCS_DEFAULT = ['AGENTS', 'CLAUDE', 'README'];
+const EVICT_DOCS_DEFAULT = ['AGENTS.md', 'CLAUDE.md', 'README.md'];
 const EVICT_DOCS = (process.env.OK_PERF_EVICT_DOCS ?? EVICT_DOCS_DEFAULT.join(','))
   .split(',')
   .map((s) => s.trim())
@@ -67,7 +70,7 @@ export default defineScenario({
 
     await installLongtaskObserver(page);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(WARM_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(WARM_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -80,7 +83,7 @@ export default defineScenario({
     }
     ctx.note(`Step 1: loaded ${WARM_DOC}`);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(BIG_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(BIG_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -118,8 +121,9 @@ export default defineScenario({
     }, BIG_DOC);
     ctx.recordMetric('ytextLenAfterCold', ytextLenAfterCold ?? -1);
 
-    for (const doc of EVICT_DOCS) {
-      await page.goto(`${opts.target}/#/${encodeURIComponent(doc)}`, {
+    for (const docPath of EVICT_DOCS) {
+      const doc = pageNameOf(docPath);
+      await page.goto(`${opts.target}/${pageHash(docPath)}`, {
         waitUntil: 'domcontentloaded',
         timeout: 60_000,
       });
@@ -137,7 +141,7 @@ export default defineScenario({
     ctx.recordMetric('revisitStartPerf', revisitStartPerf);
 
     const clickAt = Date.now();
-    await page.goto(`${opts.target}/#/${encodeURIComponent(BIG_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(BIG_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });

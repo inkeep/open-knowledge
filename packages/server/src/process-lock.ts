@@ -6,12 +6,13 @@ import {
   openSync,
   readFileSync,
   unlinkSync,
-  writeFileSync,
   writeSync,
 } from 'node:fs';
 import { hostname } from 'node:os';
 import { resolve } from 'node:path';
-import { resolveDesktopProductName } from '@inkeep/open-knowledge-core';
+import { resolveDesktopProductName } from '@inkeep/openknowledge-core/brain-discovery';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import { errnoCode } from './http/handler-utils.ts';
 import { getLogger } from './logger.ts';
 import { getMachineId } from './machine-id.ts';
@@ -19,7 +20,6 @@ import { isValidLockPid } from './process-alive.ts';
 import {
   assessLockHolder,
   classifyLockHolder,
-  createRecentProcessStartReader,
   isLockFromThisMachine,
   type ProcessStartToken,
   parseProcessStartToken,
@@ -32,9 +32,14 @@ import { PROTOCOL_VERSION, RUNTIME_VERSION } from './version-constants.ts';
 
 const log = getLogger('process-lock');
 
-export type LockName = 'server';
+export type LockName = 'server' | 'gateway';
 
 export type LockKind = 'interactive' | 'mcp-spawned';
+
+export function lockKindFromEnv(env: NodeJS.ProcessEnv): LockKind | undefined {
+  const kind = env.OK_LOCK_KIND;
+  return kind === 'interactive' || kind === 'mcp-spawned' ? kind : undefined;
+}
 
 export interface ProcessLockMetadata {
   pid: number;
@@ -42,6 +47,7 @@ export interface ProcessLockMetadata {
   port: number;
   url?: string;
   startedAt: string;
+  readonly brainId?: string;
   worktreeRoot: string;
   machineId?: string;
   processStart?: ProcessStartToken;
@@ -52,12 +58,16 @@ export interface ProcessLockMetadata {
   protocolVersion?: number;
   runtimeVersion?: string;
   channel?: string;
+  host?: 'app' | 'cli';
+  tokenPath?: string;
+  controlSocket?: string;
+  discoveryVersion?: number;
 }
 
 export interface ProcessLockHandle {
   lockPath: string;
   release: () => void;
-  updatePort: (port: number, url?: string) => void;
+  updatePort: (port: number, url?: string) => boolean;
 }
 
 export class ProcessLockCollisionError extends Error {
@@ -135,11 +145,6 @@ function isSameMachine(existing: ProcessLockMetadata): boolean {
   return isLockFromThisMachine(existing);
 }
 
-const LOCK_READ_HOLDER_START_MAX_AGE_MS = 1_000;
-const readRecentHolderStart = createRecentProcessStartReader({
-  maxAgeMs: LOCK_READ_HOLDER_START_MAX_AGE_MS,
-});
-
 const exitUnlinkPaths = new Set<string>();
 let exitUnlinkHandlerRegistered = false;
 
@@ -201,22 +206,11 @@ export function removeLockIfUnchanged(lockPath: string, assessedText: string): L
 const WIN32_TRANSIENT_LOCK_FILE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 const WIN32_TRANSIENT_RETRY_PAUSE_MS = 100;
 
-function isTransientLockFileError(err: unknown): boolean {
+export function isTransientLockFileError(err: unknown): boolean {
   const code = errnoCode(err);
   return (
     process.platform === 'win32' && code !== undefined && WIN32_TRANSIENT_LOCK_FILE_CODES.has(code)
   );
-}
-
-function removeExitedHolderLock(lockName: LockName, lockPath: string, assessedText: string): void {
-  try {
-    removeLockIfUnchanged(lockPath, assessedText);
-  } catch (err) {
-    log.debug(
-      { lockPath, err },
-      `[${lockName}-lock] Could not remove the lock at ${lockPath} left by an exited holder`,
-    );
-  }
 }
 
 function writerChannel(logPrefix: string): string | undefined {
@@ -241,18 +235,23 @@ export function acquireProcessLock(opts: {
   metadata: {
     port: number;
     url?: string;
+    readonly brainId?: string;
     worktreeRoot: string;
     kind?: LockKind;
     parentPid?: number;
     capabilities?: string[];
     protocolVersion?: number;
     runtimeVersion?: string;
+    host?: 'app' | 'cli';
+    tokenPath?: string;
+    controlSocket?: string;
+    discoveryVersion?: number;
   };
 }): ProcessLockHandle {
   const { lockName, lockDir, metadata: init } = opts;
   const logPrefix = `[${lockName}-lock]`;
 
-  mkdirSync(lockDir, { recursive: true });
+  mkdirSync(lockDir, { recursive: true, mode: cloudStateDirectoryMode(lockDir) });
   const lockPath = lockFilePath(lockDir, lockName);
 
   const ownStart = readProcessStart(process.pid);
@@ -270,6 +269,7 @@ export function acquireProcessLock(opts: {
     port: init.port,
     ...(init.url !== undefined && { url: init.url }),
     startedAt: new Date().toISOString(),
+    ...(init.brainId !== undefined && { brainId: init.brainId }),
     worktreeRoot: init.worktreeRoot,
     machineId: getMachineId(),
     ...(processStart !== undefined && { processStart }),
@@ -279,6 +279,10 @@ export function acquireProcessLock(opts: {
     protocolVersion: init.protocolVersion ?? PROTOCOL_VERSION,
     runtimeVersion: init.runtimeVersion ?? RUNTIME_VERSION,
     channel: writerChannel(logPrefix),
+    ...(init.host !== undefined && { host: init.host }),
+    ...(init.tokenPath !== undefined && { tokenPath: init.tokenPath }),
+    ...(init.controlSocket !== undefined && { controlSocket: init.controlSocket }),
+    ...(init.discoveryVersion !== undefined && { discoveryVersion: init.discoveryVersion }),
   };
   const payload = JSON.stringify(record, null, 2);
 
@@ -358,7 +362,7 @@ export function acquireProcessLock(opts: {
     const existing = parseLockText(text);
     if (existing) {
       if (isSameMachine(existing) && existing.pid === process.pid) {
-        writeFileSync(lockPath, payload, { encoding: 'utf-8', mode: 0o600 });
+        atomicWriteFileSync(lockPath, payload, { mode: 0o600 });
         bumpActiveLockRef(lockPath);
         registerExitUnlink(lockPath);
         return buildHandle({ lockName, lockDir, lockPath });
@@ -452,7 +456,7 @@ export function updateProcessLockPort(opts: {
   lockDir: string;
   port: number;
   url?: string;
-}): void {
+}): boolean {
   const { lockName, lockDir, port, url } = opts;
   const logPrefix = `[${lockName}-lock]`;
   const lockPath = lockFilePath(lockDir, lockName);
@@ -462,7 +466,7 @@ export function updateProcessLockPort(opts: {
       { lockPath },
       `${logPrefix} Lock file missing at ${lockPath} during port update — skipping`,
     );
-    return;
+    return false;
   }
 
   let existing: ProcessLockMetadata;
@@ -477,7 +481,7 @@ export function updateProcessLockPort(opts: {
         { lockPath },
         `${logPrefix} Corrupt lock at ${lockPath} during port update — skipping`,
       );
-      return;
+      return false;
     }
     existing = toProcessLockMetadata(parsed);
   } catch {
@@ -485,10 +489,10 @@ export function updateProcessLockPort(opts: {
       { lockPath },
       `${logPrefix} Unreadable lock at ${lockPath} during port update — skipping`,
     );
-    return;
+    return false;
   }
-  if (existing.pid !== process.pid) return;
-  if (!isSameMachine(existing)) return;
+  if (existing.pid !== process.pid) return false;
+  if (!isSameMachine(existing)) return false;
 
   existing.port = port;
   if (url !== undefined) {
@@ -497,15 +501,14 @@ export function updateProcessLockPort(opts: {
     delete existing.url;
   }
   try {
-    writeFileSync(lockPath, JSON.stringify(existing, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600,
-    });
+    atomicWriteFileSync(lockPath, JSON.stringify(existing, null, 2), { mode: 0o600 });
+    return true;
   } catch (err) {
     log.warn(
       { lockPath, err },
       `${logPrefix} Failed to update port in ${lockPath}: ${err instanceof Error ? err.message : String(err)}`,
     );
+    return false;
   }
 }
 
@@ -546,10 +549,7 @@ export function markProcessLockDraining(opts: { lockName: LockName; lockDir: str
 
   existing.draining = true;
   try {
-    writeFileSync(lockPath, JSON.stringify(existing, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600,
-    });
+    atomicWriteFileSync(lockPath, JSON.stringify(existing, null, 2), { mode: 0o600 });
   } catch (err) {
     log.warn(
       { lockPath, err },
@@ -558,18 +558,26 @@ export function markProcessLockDraining(opts: { lockName: LockName; lockDir: str
   }
 }
 
-export function readProcessLock(opts: {
-  lockName: LockName;
-  lockDir: string;
-}): ProcessLockMetadata | null {
-  const { lockName, lockDir } = opts;
-  const lockPath = lockFilePath(lockDir, lockName);
-  if (!existsSync(lockPath)) return null;
-
+export function serverLockClaimed(lockDir: string): boolean {
   let text: string;
+  try {
+    text = readFileSync(lockFilePath(lockDir, 'server'), 'utf8');
+  } catch (error) {
+    return errnoCode(error) !== 'ENOENT';
+  }
+  const holder = parseLockText(text);
+  if (holder === null || !isSameMachine(holder)) return true;
+  return verdictHoldsLock(
+    classifyLockHolder(holder, {
+      sameMachine: true,
+      useRecentProcessStart: true,
+    }),
+  );
+}
+
+export function liveProcessLockFromText(text: string): ProcessLockMetadata | null {
   let existing: ProcessLockMetadata;
   try {
-    text = readFileSync(lockPath, 'utf-8');
     const parsed = JSON.parse(text);
     if (!parsed || typeof parsed !== 'object' || !isValidLockPid((parsed as { pid?: unknown }).pid))
       return null;
@@ -581,14 +589,28 @@ export function readProcessLock(opts: {
   if (!isSameMachine(existing)) return null;
   const holder = classifyLockHolder(existing, {
     sameMachine: true,
-    readProcessStart: readRecentHolderStart,
+    useRecentProcessStart: true,
   });
   if (!verdictHoldsLock(holder)) {
-    if (holder === 'gone') removeExitedHolderLock(lockName, lockPath, text);
     return null;
   }
 
   return existing;
+}
+
+export function readProcessLock(opts: {
+  lockName: LockName;
+  lockDir: string;
+}): ProcessLockMetadata | null {
+  const lockPath = lockFilePath(opts.lockDir, opts.lockName);
+  if (!existsSync(lockPath)) return null;
+  let text: string;
+  try {
+    text = readFileSync(lockPath, 'utf-8');
+  } catch {
+    return null;
+  }
+  return liveProcessLockFromText(text);
 }
 
 export type ReadProcessLockResult =
@@ -605,11 +627,9 @@ export function readProcessLockDetailed(opts: {
   const lockPath = lockFilePath(lockDir, lockName);
   if (!existsSync(lockPath)) return { status: 'absent' };
 
-  let text: string;
   let raw: unknown;
   try {
-    text = readFileSync(lockPath, 'utf-8');
-    raw = JSON.parse(text);
+    raw = JSON.parse(readFileSync(lockPath, 'utf-8'));
   } catch {
     return { status: 'incompatible', reason: 'corrupt', raw: undefined };
   }
@@ -634,6 +654,7 @@ export function readProcessLockDetailed(opts: {
     port: r.port,
     url: typeof r.url === 'string' ? r.url : undefined,
     startedAt: r.startedAt,
+    ...(typeof r.brainId === 'string' && { brainId: r.brainId }),
     worktreeRoot: r.worktreeRoot,
     machineId: typeof r.machineId === 'string' ? r.machineId : undefined,
     processStart: parseProcessStartToken(r.processStart),
@@ -650,10 +671,9 @@ export function readProcessLockDetailed(opts: {
   if (!isSameMachine(lock)) return { status: 'stale', lock };
   const holder = classifyLockHolder(lock, {
     sameMachine: true,
-    readProcessStart: readRecentHolderStart,
+    useRecentProcessStart: true,
   });
   if (!verdictHoldsLock(holder)) {
-    if (holder === 'gone') removeExitedHolderLock(lockName, lockPath, text);
     return { status: 'stale', lock };
   }
 
@@ -691,6 +711,11 @@ export async function waitForProcessLockDrain(opts: {
     if (lock.draining !== true) return 'no-drain';
   }
   return 'timeout';
+}
+
+export function retainProcessLock(opts: { lockName: LockName; lockDir: string }): () => void {
+  bumpActiveLockRef(lockFilePath(opts.lockDir, opts.lockName));
+  return () => releaseProcessLock({ ...opts, deferUnlinkToExit: true });
 }
 
 export function releaseProcessLock(opts: {

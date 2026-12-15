@@ -2,7 +2,7 @@ import {
   OPEN_KNOWLEDGE_DISCORD_URL,
   OPEN_KNOWLEDGE_DOCS_URL,
   OPEN_KNOWLEDGE_GITHUB_URL,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type { MenuDispatchCommand } from '../shared/ipc-channels.ts';
 
 export type MenuDispatchHelpLinkCommand = Extract<

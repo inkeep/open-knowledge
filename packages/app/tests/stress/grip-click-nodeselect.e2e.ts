@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { expect, test, waitForImageDecoded } from './_helpers';
 
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), '_fixtures');
+
+const ownedContentFiles: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentFiles.splice(0)) rmSync(path, { force: true });
+});
 
 interface ApiSeed {
   seedDocs: (docs: Array<{ name: string; markdown: string }>) => Promise<void>;
@@ -20,7 +26,7 @@ async function setupDoc(
   const docName = `grip-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown }]);
   writeAsset?.();
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   return docName;
@@ -176,6 +182,7 @@ test('AC22: grip click NodeSelects an img (self-closing leaf)', async ({
   workerServer,
 }) => {
   const name = `grip-image-${randomUUID().slice(0, 8)}.png`;
+  ownedContentFiles.push(join(workerServer.contentDir, name));
   await setupDoc(
     page,
     api,

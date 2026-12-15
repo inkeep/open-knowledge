@@ -1,12 +1,12 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { userGlobalSkillRoots } from '@inkeep/open-knowledge-core/skills-catalog';
+import { join, resolve } from 'node:path';
+import { userGlobalSkillRoots } from '@inkeep/openknowledge-core/skills-catalog';
 import { describe, expect, test } from 'vitest';
 import { revealAllowedRoots, showItemInFolder } from './ipc-handlers.ts';
 
-const HOME = '/Users/tester';
-const BUG_REPORTS = '/Users/tester/.ok/bug-reports';
-const PROJECT = '/Users/tester/projects/demo';
+const HOME = resolve('/Users/tester');
+const BUG_REPORTS = join(HOME, '.openknowledge', 'bug-reports');
+const BRAIN = join(HOME, 'projects', 'demo');
 const SKILL_ROOTS = userGlobalSkillRoots(HOME);
 
 describe('revealAllowedRoots — the policy the reveal handler passes in', () => {
@@ -14,11 +14,11 @@ describe('revealAllowedRoots — the policy the reveal handler passes in', () =>
     const roots = revealAllowedRoots();
     const home = homedir();
 
-    expect(roots).toContain(join(home, '.ok', 'bug-reports'));
+    expect(roots).toContain(join(home, '.openknowledge', 'bug-reports'));
     expect(roots).toContain(join(home, '.claude', 'skills'));
     expect(roots).toContain(join(home, '.agents', 'skills'));
     expect(roots).toContain(join(home, '.claude', 'plugins'));
-    expect(roots).toContain(join(home, '.ok', 'skills'));
+    expect(roots).toContain(join(home, '.openknowledge', 'skills'));
   });
 
   test('admits a real global skill path and still refuses a sibling home dir', () => {
@@ -42,13 +42,13 @@ describe('revealAllowedRoots — the policy the reveal handler passes in', () =>
 });
 
 describe('showItemInFolder — allowedRoots for bug-report zips', () => {
-  test('editor window (project bound) reveals a bug-report zip via allowedRoots', () => {
+  test('editor window (brain bound) reveals a bug-report zip via allowedRoots', () => {
     const zip = join(BUG_REPORTS, '2026-07-10T00-00-00-bugreport.zip');
     const revealed: string[] = [];
     const outcome = showItemInFolder(
       {
-        platform: 'darwin',
-        projectPath: PROJECT,
+        platform: process.platform,
+        projectPath: BRAIN,
         allowedRoots: [BUG_REPORTS],
         showItemInFolder: (p) => revealed.push(p),
       },
@@ -58,12 +58,12 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
     expect(revealed).toEqual([zip]);
   });
 
-  test('Navigator window (no project) still reveals a bug-report zip via allowedRoots', () => {
+  test('Navigator window (no brain) still reveals a bug-report zip via allowedRoots', () => {
     const zip = join(BUG_REPORTS, 'report.zip');
     const revealed: string[] = [];
     const outcome = showItemInFolder(
       {
-        platform: 'darwin',
+        platform: process.platform,
         projectPath: undefined,
         allowedRoots: [BUG_REPORTS],
         showItemInFolder: (p) => revealed.push(p),
@@ -74,13 +74,13 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
     expect(revealed).toEqual([zip]);
   });
 
-  test('a project file is still revealed (unchanged behavior)', () => {
-    const file = join(PROJECT, 'notes.md');
+  test('a brain file is still revealed (unchanged behavior)', () => {
+    const file = join(BRAIN, 'notes.md');
     const revealed: string[] = [];
     const outcome = showItemInFolder(
       {
-        platform: 'darwin',
-        projectPath: PROJECT,
+        platform: process.platform,
+        projectPath: BRAIN,
         allowedRoots: [BUG_REPORTS],
         showItemInFolder: (p) => revealed.push(p),
       },
@@ -94,12 +94,12 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
     const revealed: string[] = [];
     const outcome = showItemInFolder(
       {
-        platform: 'darwin',
-        projectPath: PROJECT,
+        platform: process.platform,
+        projectPath: BRAIN,
         allowedRoots: [BUG_REPORTS],
         showItemInFolder: (p) => revealed.push(p),
       },
-      '/etc/passwd',
+      resolve('/etc/passwd'),
     );
     expect(outcome).toEqual({ ok: false, reason: 'out-of-project' });
     expect(revealed).toEqual([]);
@@ -109,7 +109,11 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
     const zip = join(BUG_REPORTS, 'report.zip');
     const revealed: string[] = [];
     const outcome = showItemInFolder(
-      { platform: 'darwin', projectPath: PROJECT, showItemInFolder: (p) => revealed.push(p) },
+      {
+        platform: process.platform,
+        projectPath: BRAIN,
+        showItemInFolder: (p) => revealed.push(p),
+      },
       zip,
     );
     expect(outcome).toEqual({ ok: false, reason: 'out-of-project' });
@@ -121,8 +125,8 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
     const revealed: string[] = [];
     const outcome = showItemInFolder(
       {
-        platform: 'darwin',
-        projectPath: PROJECT,
+        platform: process.platform,
+        projectPath: BRAIN,
         allowedRoots: [BUG_REPORTS, ...SKILL_ROOTS],
         showItemInFolder: (p) => revealed.push(p),
       },
@@ -138,8 +142,8 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
       expect(
         showItemInFolder(
           {
-            platform: 'darwin',
-            projectPath: PROJECT,
+            platform: process.platform,
+            projectPath: BRAIN,
             allowedRoots: [BUG_REPORTS, ...SKILL_ROOTS],
             showItemInFolder: () => {},
           },
@@ -152,20 +156,24 @@ describe('showItemInFolder — allowedRoots for bug-report zips', () => {
   test('a non-skill path in the same home is still refused', () => {
     const outcome = showItemInFolder(
       {
-        platform: 'darwin',
-        projectPath: PROJECT,
+        platform: process.platform,
+        projectPath: BRAIN,
         allowedRoots: [BUG_REPORTS, ...SKILL_ROOTS],
         showItemInFolder: () => {},
       },
-      '/Users/tester/.ssh/id_rsa',
+      join(HOME, '.ssh', 'id_rsa'),
     );
     expect(outcome).toEqual({ ok: false, reason: 'out-of-project' });
   });
 
-  test('Navigator window with no project and no allowedRoots refuses', () => {
+  test('Navigator window with no brain and no allowedRoots refuses', () => {
     const revealed: string[] = [];
     const outcome = showItemInFolder(
-      { platform: 'darwin', projectPath: undefined, showItemInFolder: (p) => revealed.push(p) },
+      {
+        platform: process.platform,
+        projectPath: undefined,
+        showItemInFolder: (p) => revealed.push(p),
+      },
       join(BUG_REPORTS, 'report.zip'),
     );
     expect(outcome).toEqual({ ok: false, reason: 'no-project-bound' });

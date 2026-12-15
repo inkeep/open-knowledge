@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { ElectronDragStrip, electronDragBandClearance } from '@/components/ui/electron-drag-strip';
 import { ignoreToastInteractOutside } from '@/components/ui/toast-outside-guard';
 import { cn } from '@/lib/utils';
+import { SURFACE_EDGE_CLASSES } from './surface-edge';
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -39,24 +40,45 @@ function DialogOverlay({
   );
 }
 
+type EscapeKeyDownHandler = NonNullable<
+  React.ComponentProps<typeof DialogPrimitive.Content>['onEscapeKeyDown']
+>;
+
+function keepOpenOnMenuEscape(onEscapeKeyDown?: EscapeKeyDownHandler): EscapeKeyDownHandler {
+  return (event) => {
+    if (document.querySelector('[data-slot="dropdown-menu-content"][data-open]')) {
+      event.preventDefault();
+      return;
+    }
+    onEscapeKeyDown?.(event);
+  };
+}
+
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  overlayProps,
   onInteractOutside,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
+  overlayProps?: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
+    [attribute: `data-${string}`]: string | undefined;
+  };
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay {...overlayProps} />
       <ElectronDragStrip testId="dialog-drag-strip" />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         onInteractOutside={ignoreToastInteractOutside(onInteractOutside)}
+        onEscapeKeyDown={keepOpenOnMenuEscape(onEscapeKeyDown)}
         className={cn(
           'fixed top-1/2 left-1/2 z-50 flex w-full max-w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col gap-6 overflow-hidden rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm [-webkit-app-region:no-drag] data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:duration-0',
+          SURFACE_EDGE_CLASSES,
           electronDragBandClearance(),
           className,
         )}

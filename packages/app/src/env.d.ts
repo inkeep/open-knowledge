@@ -1,6 +1,13 @@
 /// <reference types="vite/client" />
+/// <reference types="vite-plugin-svgr/client" />
 
 interface ImportMetaEnv {
+  readonly VITE_POSTHOG_PROJECT_TOKEN?: string;
+  readonly VITE_POSTHOG_HOST?: string;
+  readonly VITE_SENTRY_DSN?: string;
+  readonly VITE_SENTRY_ENVIRONMENT?: 'local' | 'staging' | 'production';
+  readonly VITE_SENTRY_RELEASE?: string;
+  readonly VITE_SENTRY_TRACES_SAMPLE_RATE?: string;
   /**
    * PROD-build override for `installColdMountInstrumentation()`. Set to the
    * literal string `'1'` to install the prototype monkey-patches and per-
@@ -17,7 +24,15 @@ declare module 'lucide-react/dist/esm/icons/bot' {
   export const __iconNode: [string, Record<string, string>][];
 }
 
+declare module 'lucide-react/dist/esm/icons/cloud-off' {
+  export const __iconNode: [string, Record<string, string>][];
+}
+
 declare module 'lucide-react/dist/esm/icons/link-2' {
+  export const __iconNode: [string, Record<string, string>][];
+}
+
+declare module 'lucide-react/dist/esm/icons/link-2-off' {
   export const __iconNode: [string, Record<string, string>][];
 }
 
@@ -30,6 +45,10 @@ declare module 'lucide-react/dist/esm/icons/package' {
 }
 
 declare module 'lucide-react/dist/esm/icons/pin' {
+  export const __iconNode: [string, Record<string, string>][];
+}
+
+declare module 'lucide-react/dist/esm/icons/users' {
   export const __iconNode: [string, Record<string, string>][];
 }
 
@@ -96,4 +115,17 @@ declare namespace globalThis {
    * post-sync reconnect paths.
    */
   var __test_closeActiveWebSocket: (() => boolean) | undefined;
+  var __test_pageListCache:
+    | {
+        invalidate: () => boolean;
+        beginRefresh: () => number;
+        isNull: () => boolean;
+        republish: () => boolean;
+      }
+    | undefined;
+}
+
+declare module '*?layout-asset' {
+  export const url: string;
+  export const integrity: string;
 }

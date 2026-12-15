@@ -1,22 +1,13 @@
 import { isAbsolute } from 'node:path';
-import type { BrowserWindow } from 'electron';
+import { NATIVE_MENU_LABELS } from '@inkeep/openknowledge-core/constants/native-menu-labels';
+import type { BrowserWindow, OpenDialogOptions, OpenDialogReturnValue } from 'electron';
 import { getLogger } from './desktop-logger.ts';
 import { type ErrorDialogHost, showErrorDialog } from './error-dialog.ts';
-
-type OpenDialogOptions = Parameters<DialogLike['showOpenDialog']>[0];
+import type { MenuTranslator } from './menu-translator.ts';
 
 interface DialogLike extends ErrorDialogHost {
-  showOpenDialog(opts: {
-    properties: (
-      | 'openDirectory'
-      | 'createDirectory'
-      | 'openFile'
-      | 'multiSelections'
-      | 'showHiddenFiles'
-    )[];
-    defaultPath?: string;
-    filters?: { name: string; extensions: string[] }[];
-  }): Promise<{ canceled: boolean; filePaths: string[] }>;
+  showOpenDialog(opts: OpenDialogOptions): Promise<OpenDialogReturnValue>;
+  showOpenDialog(parent: BrowserWindow, opts: OpenDialogOptions): Promise<OpenDialogReturnValue>;
 }
 
 const NO_SELECTION_COPY = {
@@ -42,11 +33,14 @@ async function runPicker(
   target: keyof typeof NO_SELECTION_COPY,
   options: OpenDialogOptions,
   errorParent: () => BrowserWindow | null,
+  parent?: BrowserWindow,
 ): Promise<string | null> {
   const log = getLogger('dialog');
   let result: Awaited<ReturnType<DialogLike['showOpenDialog']>>;
   try {
-    result = await dialogModule.showOpenDialog(options);
+    result = await (parent === undefined
+      ? dialogModule.showOpenDialog(options)
+      : dialogModule.showOpenDialog(parent, options));
   } catch (err) {
     log.error({ outcome: 'failed', target, err }, 'picker failed to open');
     throw err;
@@ -74,6 +68,10 @@ interface PromptForPickerOpts {
   errorParent: () => BrowserWindow | null;
 }
 
+interface PromptForFolderOpts extends PromptForPickerOpts {
+  translate: MenuTranslator;
+}
+
 export function resolvePickedPathForIndex(raw: string, callIndex: number): string | null {
   const sequence = raw.split('\x1f').filter((s) => s.length > 0);
   if (sequence.length === 0) return null;
@@ -95,7 +93,8 @@ function readTestPickedPath(): string | null {
 
 export async function promptForExistingFolder(
   dialogModule: DialogLike,
-  opts: PromptForPickerOpts,
+  opts: PromptForFolderOpts,
+  parent?: BrowserWindow,
 ): Promise<string | null> {
   const testSeam = readTestPickedPath();
   if (testSeam !== null) return testSeam;
@@ -103,10 +102,12 @@ export async function promptForExistingFolder(
     dialogModule,
     'folder',
     {
+      title: opts.translate(NATIVE_MENU_LABELS.chooseFolder),
       properties: ['openDirectory', 'createDirectory', 'showHiddenFiles'],
       ...(opts.defaultPath !== undefined ? { defaultPath: opts.defaultPath } : {}),
     },
     opts.errorParent,
+    parent,
   );
 }
 

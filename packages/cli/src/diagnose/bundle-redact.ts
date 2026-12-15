@@ -1,7 +1,13 @@
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { errnoCodeOrUnknown } from '@inkeep/openknowledge-core/util/cause-code';
+import { escapeRegExp } from '@inkeep/openknowledge-core/util/escape-regexp';
+import { parseDocument, visit } from 'yaml';
+import { redactContent } from '../commands/bug-report-redact.ts';
 
 const CONTENT_DIR_TOKEN = '<CONTENT_DIR>';
+
+const HOME_FOLDER_SPELLING = /^(?:[A-Za-z]:)?~$/;
 
 export interface RedactStagedBundleOpts {
   stagingDir: string;
@@ -9,27 +15,39 @@ export interface RedactStagedBundleOpts {
 }
 
 interface RedactCtx {
-  contentDirSpellings: readonly string[];
+  contentDirPattern: RegExp | null;
 }
 
-export function contentDirSpellings(contentDir: string): readonly string[] {
-  const spellings = new Set([contentDir]);
+function contentDirSpellings(contentDir: string): readonly string[] {
+  const resolved = [contentDir];
   try {
-    spellings.add(realpathSync.native(contentDir));
-  } catch {
-    return [contentDir].filter((spelling) => spelling.length > 0);
-  }
-  return [...spellings]
-    .filter((spelling) => spelling.length > 0)
-    .sort((a, b) => b.length - a.length);
+    resolved.push(realpathSync.native(contentDir));
+  } catch {}
+  const absolute = resolved.flatMap((spelling) => [spelling, spelling.replaceAll('\\', '/')]);
+  const scrubbed = absolute
+    .map((spelling) => redactContent(spelling).redacted)
+    .filter((spelling) => !HOME_FOLDER_SPELLING.test(spelling));
+  return [...new Set([...absolute, ...scrubbed])].filter((spelling) => spelling.length > 0);
 }
 
-function replaceContentDir(value: string, spellings: readonly string[]): string {
-  let result = value;
-  for (const spelling of spellings) {
-    if (result.includes(spelling)) result = result.split(spelling).join(CONTENT_DIR_TOKEN);
-  }
-  return result;
+export function contentDirPattern(contentDir: string): RegExp | null {
+  const spellings = contentDirSpellings(contentDir);
+  if (spellings.length === 0) return null;
+  const alternatives = [...spellings]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join('|');
+  return new RegExp(`(?:${alternatives})(?![\\p{L}\\p{N}_.+~-]+[\\\\/])`, 'gu');
+}
+
+export function mentionsContentDir(text: string, pattern: RegExp | null): boolean {
+  if (pattern === null) return false;
+  pattern.lastIndex = 0;
+  return pattern.test(text);
+}
+
+function replaceContentDir(value: string, pattern: RegExp | null): string {
+  return pattern === null ? value : value.replace(pattern, CONTENT_DIR_TOKEN);
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {
@@ -38,7 +56,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 function redactValue(node: unknown, ctx: RedactCtx): unknown {
   if (typeof node === 'string') {
-    return replaceContentDir(node, ctx.contentDirSpellings);
+    return replaceContentDir(node, ctx.contentDirPattern);
   }
   if (Array.isArray(node)) {
     return node.map((item) => redactValue(item, ctx));
@@ -87,24 +105,44 @@ function redactJsonFile(filePath: string, ctx: RedactCtx): void {
     const trailingNewline = content.endsWith('\n') ? '\n' : '';
     writeFileSync(filePath, `${JSON.stringify(redacted, null, 2)}${trailingNewline}`);
   } catch {
-    const replaced = replaceContentDir(content, ctx.contentDirSpellings);
+    const replaced = replaceContentDir(content, ctx.contentDirPattern);
     if (replaced !== content) writeFileSync(filePath, replaced);
   }
 }
 
 function redactPlainFile(filePath: string, ctx: RedactCtx): void {
   const content = readFileSync(filePath, 'utf-8');
-  const replaced = replaceContentDir(content, ctx.contentDirSpellings);
+  const replaced = replaceContentDir(content, ctx.contentDirPattern);
   if (replaced !== content) writeFileSync(filePath, replaced);
+}
+
+function redactYamlFile(filePath: string, ctx: RedactCtx): void {
+  const doc = parseDocument(readFileSync(filePath, 'utf-8'));
+  if (doc.errors.length > 0) {
+    redactPlainFile(filePath, ctx);
+    return;
+  }
+  let masked = false;
+  visit(doc, {
+    Scalar(_key, node) {
+      if (typeof node.value !== 'string') return;
+      const value = replaceContentDir(node.value, ctx.contentDirPattern);
+      if (value === node.value) return;
+      node.value = value;
+      masked = true;
+    },
+  });
+  if (masked) writeFileSync(filePath, doc.toString());
 }
 
 function walkDirFiles(dir: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true })
+    return readdirSync(dir, { withFileTypes: true, recursive: true })
       .filter((e) => e.isFile())
-      .map((e) => join(dir, e.name));
-  } catch {
-    return [];
+      .map((e) => join(e.parentPath, e.name));
+  } catch (err) {
+    if (errnoCodeOrUnknown(err) === 'ENOENT') return [];
+    throw err;
   }
 }
 
@@ -126,7 +164,7 @@ export const CONTENT_SUBDIRS_MASKED = [
 ] as const;
 
 export function redactStagedBundle(opts: RedactStagedBundleOpts): void {
-  const ctx: RedactCtx = { contentDirSpellings: contentDirSpellings(opts.contentDir) };
+  const ctx: RedactCtx = { contentDirPattern: contentDirPattern(opts.contentDir) };
 
   for (const subdir of CONTENT_SUBDIRS_MASKED) {
     for (const filePath of walkDirFiles(join(opts.stagingDir, subdir))) {
@@ -146,6 +184,8 @@ export function redactStagedBundle(opts: RedactStagedBundleOpts): void {
       redactJsonlFile(filePath, ctx);
     } else if (STATE_JSON_FILES.has(base)) {
       redactJsonFile(filePath, ctx);
+    } else if (filePath.endsWith('.yaml')) {
+      redactYamlFile(filePath, ctx);
     } else {
       redactPlainFile(filePath, ctx);
     }

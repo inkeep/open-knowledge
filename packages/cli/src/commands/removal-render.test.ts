@@ -47,7 +47,7 @@ describe('formatRemovalOutcome', () => {
     ]);
   });
 
-  test('groups real retained Pi records and recovery guidance beneath each project failure', async () => {
+  test('groups real retained Pi records and recovery guidance beneath each brain failure', async () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'ok-removal-render-')));
     try {
       const home = join(base, 'home');
@@ -114,7 +114,7 @@ describe('formatRemovalOutcome', () => {
 });
 
 test('reports root stop failures once and counts dependent items separately', async () => {
-  const locks = ['/one/.ok/local', '/two/.ok/local'];
+  const locks = ['/one/.openknowledge/local', '/two/.openknowledge/local'];
   const outcome = await runRemoval(
     {
       scope: 'uninstall',

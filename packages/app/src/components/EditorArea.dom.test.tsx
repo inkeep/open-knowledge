@@ -1,5 +1,16 @@
+import { undo } from '@codemirror/commands';
+import { EditorView } from '@codemirror/view';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  renderHook,
+  render as rtlRender,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import {
   type ComponentProps,
   type CSSProperties,
@@ -9,27 +20,22 @@ import {
   useState,
 } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as Y from 'yjs';
 import { DEFAULT_DOCK_TREE, type DockNode, moveDockPane } from '@/lib/dock-tree';
-import {
-  __resetPaneVisibilityStoreForTests,
-  type PaneId,
-  type PaneVisibilityRequest,
-  paneVisibilityStore,
-} from '@/lib/pane-visibility-store';
+import type { PaneId } from '@/lib/pane-visibility-store';
 import { SIDEBAR_PINS_KEY } from '@/lib/sidebar-pin-store';
 import { swapEditorSidebars } from '@/lib/sidebar-side-store';
+import {
+  assetIdOf,
+  assetLookupAnswer,
+  assetVersionsRequest,
+  versionIdOf,
+} from '@/test-utils/asset-versions-fetch.test-helper';
 import type { PanelTab } from './DocPanel';
 import type { SessionPlacements } from './EditorArea';
 import { FileListHostProvider } from './FileListHost';
+import type { ResolvedNavigationTarget, SkillFileNavigationTarget } from './navigation-targets';
 
-type SettingsDialogShellProps = {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-};
-
-let settingsRouteOpen = false;
-let closeSettingsRouteMock = vi.fn(() => {});
-let shellProps: SettingsDialogShellProps[] = [];
 const panelOnResizeById = new Map<
   string,
   ((size: { asPercentage: number; inPixels: number }) => void) | null
@@ -49,61 +55,47 @@ vi.doMock('@/lib/config-provider', () => ({
   useConfigContext: () => ({ projectBinding: null }),
 }));
 
-let closeActivityPanelCalls = 0;
-const closeActivityPanel = () => {
-  closeActivityPanelCalls += 1;
-};
+let skillFileText = '# Stored\n';
+vi.doMock('@/lib/skills-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/skills-api')>()),
+  loadSkillFileText: async () => ({ ok: true, text: skillFileText }),
+}));
 
 const FOLDER_DOC_CTX = {
   activeDocName: 'folder/index',
   activeProvider: null,
   activeTarget: { kind: 'folder', target: 'folder', folderPath: 'folder' },
   recycleDocument: () => {},
-  closeActivityPanel,
-  docPanelMode: 'timeline',
-  docPanelAgentId: null,
-  docPanelExpandSignal: 0,
 };
+const openTarget = vi.fn<(target: ResolvedNavigationTarget) => void>();
 const EMPTY_DOC_CTX = {
+  focusedPaneId: 'pane-test',
   activeDocName: null,
   activeProvider: null,
   activeTarget: null,
   recycleDocument: () => {},
-  closeActivityPanel,
-  docPanelMode: 'timeline',
-  docPanelAgentId: null,
-  docPanelExpandSignal: 0,
+  openTarget,
 };
 const LARGE_FILE_DOC_CTX = {
   activeDocName: 'big',
   activeProvider: null,
   activeTarget: { kind: 'large-file', docName: 'big', size: 9_999_999, limit: 1_000_000 },
   recycleDocument: () => {},
-  closeActivityPanel,
-  docPanelMode: 'timeline',
-  docPanelAgentId: null,
-  docPanelExpandSignal: 0,
 };
 const ASSET_DOC_CTX = {
   activeDocName: null,
   activeProvider: null,
   activeTarget: { kind: 'asset', assetPath: 'images/diagram.png', mediaKind: 'image' },
   recycleDocument: () => {},
-  closeActivityPanel,
-  docPanelMode: 'timeline',
-  docPanelAgentId: null,
-  docPanelExpandSignal: 0,
 };
 const FOLDER_LIVE_CTX = {
   ...FOLDER_DOC_CTX,
   activeProvider: {
     configuration: { name: 'docs/notes' },
+    document: new Y.Doc(),
+    on: () => {},
+    off: () => {},
   } as unknown as HocuspocusProvider,
-};
-const FOLDER_AGENT_CTX = {
-  ...FOLDER_DOC_CTX,
-  docPanelMode: 'agent',
-  docPanelAgentId: 'conn-1',
 };
 const DOC_LIVE_CTX = {
   ...FOLDER_LIVE_CTX,
@@ -115,48 +107,47 @@ const DOC_COLD_CTX = {
   activeProvider: null,
   activeTarget: { kind: 'doc', target: 'some-doc', docName: 'some-doc' },
   recycleDocument: () => {},
-  closeActivityPanel,
-  docPanelMode: 'timeline',
-  docPanelAgentId: null,
-  docPanelExpandSignal: 0,
+};
+const SKILL_FILE_TARGET: SkillFileNavigationTarget = {
+  kind: 'skill-file',
+  target: 'global/demo:codex/references/notes.md',
+  scope: 'global',
+  name: 'demo',
+  host: 'codex',
+  path: 'references/notes.md',
+};
+const SKILL_FILE_DOC_CTX = {
+  ...EMPTY_DOC_CTX,
+  activeTarget: SKILL_FILE_TARGET,
 };
 let docCtx:
   | typeof FOLDER_DOC_CTX
   | typeof FOLDER_LIVE_CTX
-  | typeof FOLDER_AGENT_CTX
   | typeof DOC_LIVE_CTX
+  | (Omit<typeof DOC_LIVE_CTX, 'activeProvider'> & { activeProvider: null })
   | typeof EMPTY_DOC_CTX
   | typeof LARGE_FILE_DOC_CTX
   | typeof ASSET_DOC_CTX
-  | typeof DOC_COLD_CTX = FOLDER_DOC_CTX;
+  | typeof DOC_COLD_CTX
+  | typeof SKILL_FILE_DOC_CTX = FOLDER_DOC_CTX;
 vi.doMock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => docCtx,
+  useOptionalDocumentContext: () => null,
   useDocumentTransition: () => ({ openDocumentTransition: null }),
   isBlobRunnerNewTabId: () => false,
 }));
 
 vi.doMock('@/components/EmptyEditorState', () => ({
-  EmptyEditorState: ({
-    terminalOpen,
-    bottomDockOpen,
-    agentsOpen,
-  }: {
-    terminalOpen?: boolean;
-    bottomDockOpen?: boolean;
-    agentsOpen?: boolean;
-  }) => (
-    <div
-      data-testid="empty-editor-state"
-      data-terminal-open={String(terminalOpen === true)}
-      data-bottom-dock-open={String(bottomDockOpen === true)}
-      data-agents-open={String(agentsOpen === true)}
-    />
+  EmptyEditorState: ({ agentsOpen }: { agentsOpen?: boolean }) => (
+    <div data-testid="empty-editor-state" data-agents-open={String(agentsOpen === true)} />
   ),
 }));
 
 vi.doMock('@/components/EditorSkeleton', () => ({
   EditorSkeleton: () => <div data-testid="editor-skeleton" />,
 }));
+
+let extraPaneTarget: typeof SKILL_FILE_DOC_CTX.activeTarget | null = null;
 
 let editorWorkspaceMounts = 0;
 vi.doMock('./EditorWorkspace', () => ({
@@ -166,7 +157,7 @@ vi.doMock('./EditorWorkspace', () => ({
   }: {
     renderHeader: (tabs: ReactNode) => ReactNode;
     renderPane: (context: {
-      pane: { id: string };
+      pane: { id: string; activeTarget?: typeof SKILL_FILE_DOC_CTX.activeTarget };
       isFocused: boolean;
       activityDocName: string | null;
     }) => ReactNode;
@@ -177,11 +168,22 @@ vi.doMock('./EditorWorkspace', () => ({
     return (
       <>
         {renderHeader(<div data-testid="workspace-tabs" />)}
-        {renderPane({
-          pane: { id: 'pane-test' },
-          isFocused: true,
-          activityDocName: null,
-        })}
+        <div data-testid="focused-test-pane">
+          {renderPane({
+            pane: { id: 'pane-test' },
+            isFocused: true,
+            activityDocName: null,
+          })}
+        </div>
+        {extraPaneTarget ? (
+          <div data-testid="unfocused-test-pane">
+            {renderPane({
+              pane: { id: 'pane-unfocused', activeTarget: extraPaneTarget },
+              isFocused: false,
+              activityDocName: null,
+            })}
+          </div>
+        ) : null}
       </>
     );
   },
@@ -252,12 +254,6 @@ const innerRowWithDoc = (docPx: number, editorColumnPx: number): MockLayout => (
   'workspace-main': 100 - (docPx / editorColumnPx) * 100,
   'doc-panel': (docPx / editorColumnPx) * 100,
 });
-const innerResidualWidthPx = () =>
-  screen
-    .getByTestId('resizable-group-inner')
-    .querySelector<HTMLElement>(':scope > [data-panel]:not([id])')
-    ?.getBoundingClientRect().width;
-
 function lastInnerWritePx(id: string): number | null {
   const layout = innerSetLayoutCalls.at(-1);
   const px = innerSetLayoutPx.at(-1);
@@ -481,18 +477,15 @@ vi.doMock('./BottomComposer', () => ({
   ),
 }));
 
-vi.doMock('@/components/ActivityModeContent', () => ({
-  ActivityModeContent: () => <div data-testid="activity-mode-content" />,
-}));
-
-vi.doMock('@/components/AssetPreview', () => ({
+vi.doMock('@/components/AssetPreview', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/AssetPreview')>()),
   AssetPreview: ({ assetPath }: { assetPath: string }) => (
     <div data-testid="asset-preview">{assetPath}</div>
   ),
 }));
 
 vi.doMock('@/components/LargeFileEditorState', () => ({
-  LargeFileEditorState: ({ docName }: { docName: string }) => (
+  LargeFileView: ({ docName }: { docName: string }) => (
     <div data-testid="large-file-state">{docName}</div>
   ),
 }));
@@ -520,23 +513,10 @@ vi.doMock('@/components/DocPanelToggle', () => ({
   ),
 }));
 
-vi.doMock('@/components/settings/SettingsDialogShell', () => ({
-  SettingsDialogShell: (props: SettingsDialogShellProps) => {
-    shellProps.push(props);
-    return <div data-testid="settings-shell" data-open={String(props.open)} />;
-  },
-}));
-
-vi.doMock('@/lib/use-settings-route', () => ({
-  useSettingsRoute: () => ({
-    open: settingsRouteOpen,
-    close: closeSettingsRouteMock,
-  }),
-}));
-
 const { EditorArea: DockedEditorArea } = await import('./EditorArea');
-const { SidebarProvider } = await import('@/components/ui/sidebar');
+const { FileSidebarProvider } = await import('@/components/FileSidebarProvider');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
+const { PageListProvider } = await import('@/components/PageListContext');
 const { SingleFileModeProvider } = await import('@/lib/single-file-mode');
 const { emitLocalMenuAction } = await import('@/lib/local-menu-action-bus');
 const { requestDocPanelTab } = await import('./doc-panel-events');
@@ -555,8 +535,16 @@ function EditorArea({
   return <DockedEditorArea dockTree={dockTree} onDockTreeChange={onDockTreeChange} {...props} />;
 }
 
+function TestProviders({ children }: { children: ReactNode }) {
+  return (
+    <FileSidebarProvider>
+      <TooltipProvider>{children}</TooltipProvider>
+    </FileSidebarProvider>
+  );
+}
+
 function render(ui: ReactNode) {
-  return rtlRender(ui, { wrapper: SidebarProvider });
+  return rtlRender(ui, { wrapper: TestProviders });
 }
 
 function renderEditorArea() {
@@ -570,6 +558,303 @@ function renderEditorArea() {
   );
 }
 
+describe.each(['sqlite', 'cloud-in-electron'] as const)(
+  'global skill authoring navigation (%s)',
+  (runtime) => {
+    let createdSkillInput: unknown;
+    const previousDesktop = Object.getOwnPropertyDescriptor(window, 'okDesktop');
+
+    beforeEach(async () => {
+      const { setBrainRuntime } = await import('@/lib/runtime-profile');
+      const { deviceSkill, serveDeviceSkills } = await import('@/lib/device-skills.test-helper');
+      cleanup();
+      skillFileText = '# Stored\n';
+      docCtx = SKILL_FILE_DOC_CTX;
+      extraPaneTarget = null;
+      createdSkillInput = undefined;
+      openTarget.mockImplementation((target) => {
+        if (target.kind !== 'skill-file') throw new Error('expected a skill file target');
+        docCtx = { ...EMPTY_DOC_CTX, activeTarget: target };
+      });
+      if (runtime === 'cloud-in-electron') {
+        Object.defineProperty(window, 'okDesktop', {
+          configurable: true,
+          value: {
+            agents: {
+              endpoint: async () => ({
+                brainId: null,
+                endpoint: { apiBase: 'http://localhost:5173/', token: 'test' },
+              }),
+            },
+            config: { mcpLauncher: 'cloud', mode: 'editor' },
+          },
+        });
+      } else {
+        Reflect.deleteProperty(window, 'okDesktop');
+      }
+      setBrainRuntime(true);
+      serveDeviceSkills().answerLocal('device.skills.update', async (request) => {
+        createdSkillInput = {
+          route: `${request.method} ${new URL(request.url).pathname}`,
+          body: await request.json(),
+        };
+        return { skill: deviceSkill('blank-skill'), created: true };
+      });
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+        const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+        if (url.pathname.endsWith('/skills')) {
+          return Response.json({ skills: [], truncated: false });
+        }
+        throw new Error(`unexpected skill request: ${url.pathname}`);
+      });
+    });
+
+    afterEach(async () => {
+      const { setBrainRuntime } = await import('@/lib/runtime-profile');
+      cleanup();
+      vi.unstubAllGlobals();
+      openTarget.mockReset();
+      skillFileText = '# Stored\n';
+      docCtx = FOLDER_DOC_CTX;
+      extraPaneTarget = null;
+      setBrainRuntime(false);
+      if (previousDesktop) Object.defineProperty(window, 'okDesktop', previousDesktop);
+      else Reflect.deleteProperty(window, 'okDesktop');
+    });
+
+    test('creating a blank global skill opens source without an extra Edit action', async () => {
+      const { useCreateBlankSkill } = await import('@/hooks/use-create-blank-skill');
+      docCtx = EMPTY_DOC_CTX;
+      skillFileText = '---\nname: blank-skill\ndescription: Start writing.\n---\n';
+      const view = renderEditorArea();
+      const { result } = renderHook(() => useCreateBlankSkill());
+      await act(async () => {
+        await result.current.createBlank('global', {
+          name: 'blank-skill',
+          description: 'Start writing.',
+        });
+      });
+      expect(createdSkillInput).toEqual({
+        route: 'PUT /v1/local/device/skills/blank-skill',
+        body: {
+          frontmatter: { name: 'blank-skill', description: 'Start writing.' },
+          body: '',
+        },
+      });
+      rerenderArea(view);
+      await waitFor(() => expect(view.container.querySelector('.cm-editor')).not.toBeNull());
+      expect(screen.getByRole('button', { name: 'Preview', exact: true })).toBeDefined();
+    });
+
+    test('ordinary blank global skills open in Preview', async () => {
+      const { useOpenSkill } = await import('@/hooks/use-open-skill');
+      docCtx = EMPTY_DOC_CTX;
+      skillFileText = '---\nname: blank-skill\ndescription: Start writing.\n---\n';
+      const view = renderEditorArea();
+      const { result } = renderHook(() => useOpenSkill());
+      act(() => result.current('global', 'blank-skill'));
+      rerenderArea(view);
+      await screen.findByText('Start writing.');
+      expect(screen.getByRole('button', { name: 'Edit', exact: true })).toBeDefined();
+      expect(view.container.querySelector('.cm-editor')).toBeNull();
+    });
+
+    function skillEditor(container: HTMLElement): EditorView {
+      const element = container.querySelector<HTMLElement>('.cm-editor');
+      if (!element) throw new Error('skill source editor must be mounted');
+      const editor = EditorView.findFromDOM(element);
+      if (!editor) throw new Error('skill source editor must have an EditorView');
+      return editor;
+    }
+
+    function rerenderArea(view: ReturnType<typeof renderEditorArea>): void {
+      view.rerender(
+        <EditorArea
+          editorMode="wysiwyg"
+          onModeChange={() => {}}
+          activeTab="timeline"
+          onActiveTabChange={() => {}}
+        />,
+      );
+    }
+
+    test('returning to a retained draft preserves the selected source mode', async () => {
+      const view = renderEditorArea();
+      await screen.findByRole('heading', { name: 'Stored' });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit', exact: true }));
+      await waitFor(() =>
+        expect(skillEditor(view.container).state.doc.toString()).toBe('# Stored\n'),
+      );
+      const editor = skillEditor(view.container);
+      act(() =>
+        editor.dispatch({
+          changes: { from: editor.state.doc.length, insert: '\n## Kept draft\n' },
+        }),
+      );
+      expect(screen.getByRole('button', { name: 'Save', exact: true })).toHaveProperty(
+        'disabled',
+        false,
+      );
+      docCtx = FOLDER_DOC_CTX;
+      rerenderArea(view);
+      await screen.findByTestId('folder-overview');
+      expect(view.container.querySelector('.cm-editor')).toBeNull();
+      docCtx = SKILL_FILE_DOC_CTX;
+      rerenderArea(view);
+      await waitFor(() => expect(view.container.querySelector('.cm-editor')).not.toBeNull());
+      expect(skillEditor(view.container).state.doc.toString()).toBe('# Stored\n\n## Kept draft\n');
+      expect(screen.getByRole('button', { name: 'Save', exact: true })).toHaveProperty(
+        'disabled',
+        false,
+      );
+    });
+
+    test('returning to a retained draft preserves an explicitly selected dirty Preview', async () => {
+      const view = renderEditorArea();
+      await screen.findByRole('heading', { name: 'Stored' });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit', exact: true }));
+      await waitFor(() =>
+        expect(skillEditor(view.container).state.doc.toString()).toBe('# Stored\n'),
+      );
+      const editor = skillEditor(view.container);
+      act(() =>
+        editor.dispatch({
+          changes: { from: editor.state.doc.length, insert: '\n## Kept draft\n' },
+        }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Preview', exact: true }));
+      await screen.findByRole('heading', { name: 'Kept draft' });
+      docCtx = FOLDER_DOC_CTX;
+      rerenderArea(view);
+      await screen.findByTestId('folder-overview');
+      expect(screen.queryByRole('heading', { name: 'Kept draft' })).toBeNull();
+      docCtx = SKILL_FILE_DOC_CTX;
+      rerenderArea(view);
+      await screen.findByRole('heading', { name: 'Kept draft' });
+      expect(view.container.querySelector('.cm-editor')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save', exact: true })).toHaveProperty(
+        'disabled',
+        false,
+      );
+    });
+
+    test('split panes retain different draft views after a tab return', async () => {
+      extraPaneTarget = SKILL_FILE_DOC_CTX.activeTarget;
+      const view = renderEditorArea();
+      await waitFor(() =>
+        expect(screen.getAllByRole('heading', { name: 'Stored' })).toHaveLength(2),
+      );
+      const firstEdit = screen.getAllByRole('button', { name: 'Edit', exact: true })[0];
+      if (!firstEdit) throw new Error('focused pane Edit action must mount');
+      fireEvent.click(firstEdit);
+      await waitFor(() => expect(view.container.querySelectorAll('.cm-editor')).toHaveLength(1));
+      const editor = skillEditor(view.container);
+      act(() =>
+        editor.dispatch({
+          changes: { from: editor.state.doc.length, insert: '\n## Separate views\n' },
+        }),
+      );
+      await screen.findByRole('heading', { name: 'Separate views' });
+      fireEvent.click(screen.getByRole('button', { name: 'Edit', exact: true }));
+      await waitFor(() => expect(view.container.querySelectorAll('.cm-editor')).toHaveLength(2));
+      const secondPreview = screen.getAllByRole('button', { name: 'Preview', exact: true })[1];
+      if (!secondPreview) throw new Error('unfocused pane Preview action must mount');
+      fireEvent.click(secondPreview);
+      await screen.findByRole('heading', { name: 'Separate views' });
+      docCtx = FOLDER_DOC_CTX;
+      rerenderArea(view);
+      await screen.findByTestId('folder-overview');
+      expect(view.container.querySelector('.cm-editor')).toBeNull();
+      docCtx = SKILL_FILE_DOC_CTX;
+      rerenderArea(view);
+      await waitFor(() => expect(view.container.querySelectorAll('.cm-editor')).toHaveLength(1));
+      expect(skillEditor(view.container).state.doc.toString()).toBe(
+        '# Stored\n\n## Separate views\n',
+      );
+      expect(screen.getAllByRole('heading', { name: 'Separate views' })).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'Edit', exact: true })).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Preview', exact: true })).toBeDefined();
+    });
+  },
+);
+
+test('an unfocused split pane shows the unsaved skill file draft', async () => {
+  const { setBrainRuntime } = await import('@/lib/runtime-profile');
+  const { serveDeviceSkills } = await import('@/lib/device-skills.test-helper');
+  docCtx = SKILL_FILE_DOC_CTX;
+  extraPaneTarget = SKILL_FILE_DOC_CTX.activeTarget;
+  setBrainRuntime(true);
+  serveDeviceSkills();
+  try {
+    renderEditorArea();
+    await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Stored' })).toHaveLength(2));
+    const editButtons = screen.getAllByRole('button', { name: 'Edit', exact: true });
+    expect(editButtons).toHaveLength(2);
+    for (const button of editButtons) fireEvent.click(button);
+    await waitFor(() => expect(document.querySelectorAll('.cm-editor')).toHaveLength(2));
+    const editors = document.querySelectorAll<HTMLElement>('.cm-editor');
+    const focusedElement = editors[0];
+    const unfocusedElement = editors[1];
+    if (!focusedElement || !unfocusedElement) throw new Error('both skill file editors must mount');
+    const focused = EditorView.findFromDOM(focusedElement);
+    const unfocused = EditorView.findFromDOM(unfocusedElement);
+    if (!focused || !unfocused) throw new Error('both skill file editors must mount');
+
+    act(() => focused.dispatch({ changes: { from: focused.state.doc.length, insert: 'draft' } }));
+
+    await waitFor(() => expect(unfocused.state.doc.toString()).toBe('# Stored\ndraft'));
+  } finally {
+    cleanup();
+    setBrainRuntime(false);
+    extraPaneTarget = null;
+    docCtx = FOLDER_DOC_CTX;
+  }
+});
+
+test('undo in a receiving skill pane preserves the other pane draft and its caret', async () => {
+  const { setBrainRuntime } = await import('@/lib/runtime-profile');
+  const { serveDeviceSkills } = await import('@/lib/device-skills.test-helper');
+  docCtx = SKILL_FILE_DOC_CTX;
+  extraPaneTarget = SKILL_FILE_DOC_CTX.activeTarget;
+  setBrainRuntime(true);
+  serveDeviceSkills();
+  try {
+    renderEditorArea();
+    await waitFor(() => expect(screen.getAllByRole('heading', { name: 'Stored' })).toHaveLength(2));
+    const editButtons = screen.getAllByRole('button', { name: 'Edit', exact: true });
+    expect(editButtons).toHaveLength(2);
+    for (const button of editButtons) fireEvent.click(button);
+    await waitFor(() => expect(document.querySelectorAll('.cm-editor')).toHaveLength(2));
+    const editors = document.querySelectorAll<HTMLElement>('.cm-editor');
+    const sender = editors[0] && EditorView.findFromDOM(editors[0]);
+    const receiver = editors[1] && EditorView.findFromDOM(editors[1]);
+    if (!sender || !receiver) throw new Error('both skill file editors must mount');
+
+    act(() => receiver.dispatch({ selection: { anchor: 2 } }));
+    act(() => sender.dispatch({ changes: { from: sender.state.doc.length, insert: 'draft' } }));
+    await waitFor(() => expect(receiver.state.doc.toString()).toBe('# Stored\ndraft'));
+
+    expect(receiver.state.selection.main.head).toBe(2);
+    act(() => {
+      undo(receiver);
+    });
+    expect(receiver.state.doc.toString()).toBe('# Stored\ndraft');
+    expect(sender.state.doc.toString()).toBe('# Stored\ndraft');
+
+    act(() => receiver.dispatch({ changes: { from: receiver.state.doc.length, insert: '-own' } }));
+    await waitFor(() => expect(sender.state.doc.toString()).toBe('# Stored\ndraft-own'));
+    act(() => {
+      undo(receiver);
+    });
+    await waitFor(() => expect(sender.state.doc.toString()).toBe('# Stored\ndraft'));
+    expect(receiver.state.doc.toString()).toBe('# Stored\ndraft');
+  } finally {
+    cleanup();
+    setBrainRuntime(false);
+    extraPaneTarget = null;
+    docCtx = FOLDER_DOC_CTX;
+  }
+});
 function dockUnit(pane: PaneId): HTMLElement {
   const unit = document.querySelector<HTMLElement>(`[data-dock-unit="${pane}"]`);
   if (unit == null) throw new Error(`the ${pane} unit is absent`);
@@ -604,34 +889,6 @@ function agentsMount(): HTMLElement | null {
 const flushFrame = () =>
   act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
-describe('EditorArea SettingsDialogPortal runtime wiring', () => {
-  beforeEach(() => {
-    cleanup();
-    docCtx = FOLDER_DOC_CTX;
-    settingsRouteOpen = false;
-    closeSettingsRouteMock = vi.fn(() => {});
-    shellProps = [];
-  });
-
-  test('mounts the Settings shell while closed and delegates close to useSettingsRoute', () => {
-    renderEditorArea();
-
-    expect(screen.getByTestId('folder-overview').textContent).toBe('folder');
-    expect(screen.getByTestId('settings-shell').getAttribute('data-open')).toBe('false');
-    expect(shellProps.at(-1)?.open).toBe(false);
-
-    act(() => {
-      shellProps.at(-1)?.onOpenChange(true);
-    });
-    expect(closeSettingsRouteMock).not.toHaveBeenCalled();
-
-    act(() => {
-      shellProps.at(-1)?.onOpenChange(false);
-    });
-    expect(closeSettingsRouteMock).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe('EditorArea empty-state terminal host', () => {
   beforeEach(() => {
     cleanup();
@@ -652,26 +909,9 @@ describe('EditorArea empty-state terminal host', () => {
 
     const emptyState = screen.getByTestId('empty-editor-state');
     expect(dockUnit('editor').contains(emptyState)).toBe(true);
-    expect(emptyState.getAttribute('data-terminal-open')).toBe('true');
     expect(emptyState.getAttribute('data-agents-open')).toBe('false');
     expect(dockUnit('terminal').hidden).toBe(false);
     expect(dockUnit('terminal').contains(terminalMount())).toBe(true);
-  });
-
-  test('collapses the empty state to the header-only view when the agents panel is open', () => {
-    render(
-      <EditorArea
-        editorMode="wysiwyg"
-        onModeChange={() => {}}
-        activeTab="timeline"
-        onActiveTabChange={() => {}}
-        agentsVisible
-      />,
-    );
-
-    const emptyState = screen.getByTestId('empty-editor-state');
-    expect(emptyState.getAttribute('data-agents-open')).toBe('true');
-    expect(emptyState.getAttribute('data-terminal-open')).toBe('false');
   });
 
   test('renders the empty state with no terminal unit on the web host', () => {
@@ -687,59 +927,7 @@ describe('EditorArea empty-state terminal host', () => {
     expect(dockUnit('terminal').hidden).toBe(true);
     expect(terminalMount()).toBeNull();
     const emptyState = screen.getByTestId('empty-editor-state');
-    expect(emptyState.getAttribute('data-terminal-open')).toBe('false');
     expect(emptyState.getAttribute('data-agents-open')).toBe('false');
-  });
-
-  test('reports the bottom dock as open when a visible terminal is docked at the bottom', () => {
-    render(
-      <EditorArea
-        editorMode="wysiwyg"
-        onModeChange={() => {}}
-        activeTab="timeline"
-        onActiveTabChange={() => {}}
-        terminalBridge={{} as never}
-        terminalVisible
-      />,
-    );
-
-    const emptyState = screen.getByTestId('empty-editor-state');
-    expect(emptyState.getAttribute('data-terminal-open')).toBe('true');
-    expect(emptyState.getAttribute('data-bottom-dock-open')).toBe('true');
-  });
-
-  test('reports the bottom dock as closed when the visible terminal is docked to the right', () => {
-    render(
-      <EditorArea
-        editorMode="wysiwyg"
-        onModeChange={() => {}}
-        activeTab="timeline"
-        onActiveTabChange={() => {}}
-        terminalBridge={{} as never}
-        terminalVisible
-        dockTree={RIGHT_TERMINAL_TREE}
-      />,
-    );
-
-    const emptyState = screen.getByTestId('empty-editor-state');
-    expect(emptyState.getAttribute('data-terminal-open')).toBe('true');
-    expect(emptyState.getAttribute('data-bottom-dock-open')).toBe('false');
-  });
-
-  test('reports the bottom dock as closed when a bottom-placed terminal is not visible', () => {
-    render(
-      <EditorArea
-        editorMode="wysiwyg"
-        onModeChange={() => {}}
-        activeTab="timeline"
-        onActiveTabChange={() => {}}
-        terminalBridge={{} as never}
-      />,
-    );
-
-    const emptyState = screen.getByTestId('empty-editor-state');
-    expect(emptyState.getAttribute('data-terminal-open')).toBe('false');
-    expect(emptyState.getAttribute('data-bottom-dock-open')).toBe('false');
   });
 });
 
@@ -915,7 +1103,6 @@ describe('EditorArea document panel slot', () => {
       DOC_LIVE_CTX,
       EMPTY_DOC_CTX,
       FOLDER_DOC_CTX,
-      FOLDER_AGENT_CTX,
       ASSET_DOC_CTX,
       LARGE_FILE_DOC_CTX,
     ]) {
@@ -928,7 +1115,7 @@ describe('EditorArea document panel slot', () => {
 
   test('an empty slot is clamped out of flex flow', () => {
     setViewportWidth(1400);
-    docCtx = ASSET_DOC_CTX;
+    docCtx = LARGE_FILE_DOC_CTX;
     const view = render(<EditorArea {...baseProps} agentsVisible />);
     expect(document.getElementById('doc-panel')?.dataset.maxSize).toBe('0px');
 
@@ -1168,7 +1355,7 @@ describe('EditorArea document panel slot', () => {
     innerLayout = { 'workspace-main': 60, 'doc-panel': 40 };
     innerSetLayoutCalls = [];
 
-    docCtx = ASSET_DOC_CTX;
+    docCtx = LARGE_FILE_DOC_CTX;
     view.rerender(<EditorArea {...baseProps} />);
     await act(async () => {});
     const emptied = innerSetLayoutCalls.at(-1);
@@ -1185,54 +1372,205 @@ describe('EditorArea document panel slot', () => {
     expect(refilled?.['workspace-main']).toBeCloseTo(100 - pctOf(320), 3);
   });
 
-  test('folder-view agent activity fills the shared slot, not a panel of its own', () => {
-    setViewportWidth(1400);
-    docCtx = FOLDER_AGENT_CTX;
-    render(<EditorArea {...baseProps} />);
+  describe('a file view', () => {
+    const CLOUD_BRAIN_ID = '12345678-1234-4234-8234-123456789012';
+    const FILE_PATH = 'images/diagram.png';
+    const originalFetch = globalThis.fetch;
+    const versionLists: string[] = [];
 
-    expect(document.getElementById('agent-panel')).toBeNull();
-    expect(document.getElementById('doc-panel')?.childElementCount).toBe(1);
-  });
+    beforeEach(() => {
+      versionLists.length = 0;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const asked = assetVersionsRequest(input);
+        if (asked?.kind === 'lookup') return assetLookupAnswer(asked.path);
+        if (asked?.kind === 'list') {
+          versionLists.push(asked.assetId);
+          return Response.json({
+            items: [
+              {
+                brainId: CLOUD_BRAIN_ID,
+                assetId: assetIdOf(FILE_PATH),
+                version: versionIdOf('v1'),
+                name: 'diagram.png',
+                etag: `"sha256-${'a'.repeat(64)}"`,
+                size: 10,
+                contentType: 'image/png',
+                source: 'upload',
+                createdBy: null,
+                actor: null,
+                createdAt: '2026-10-22T12:00:00.000Z',
+                current: true,
+                restoredFrom: null,
+              },
+            ],
+            nextCursor: null,
+          });
+        }
+        return new Response(null, { status: 404 });
+      }) as typeof globalThis.fetch;
+    });
 
-  test('a folder-view avatar click opens the slot even when the pane was collapsed', async () => {
-    setViewportWidth(1024);
-    docCtx = FOLDER_DOC_CTX;
-    const view = render(<EditorArea {...baseProps} />);
-    innerSetLayoutCalls = [];
+    afterEach(async () => {
+      const { setBrowserBrainId } = await import('@/lib/brain-capabilities');
+      cleanup();
+      globalThis.fetch = originalFetch;
+      window.history.replaceState(null, '', '/');
+      setBrowserBrainId(null);
+    });
 
-    docCtx = { ...FOLDER_AGENT_CTX, docPanelExpandSignal: 1 };
-    view.rerender(<EditorArea {...baseProps} />);
-    await act(async () => {});
+    test('on a cloud project fills the slot with the file’s Timeline and offers the panel toggle', async () => {
+      const { setBrowserBrainId } = await import('@/lib/brain-capabilities');
+      setViewportWidth(1400);
+      window.history.replaceState(null, '', `/projects/${CLOUD_BRAIN_ID}/`);
+      setBrowserBrainId(CLOUD_BRAIN_ID);
+      docCtx = ASSET_DOC_CTX;
+      render(
+        <TooltipProvider>
+          <EditorArea {...baseProps} agentsVisible />
+        </TooltipProvider>,
+      );
 
-    const opened = innerSetLayoutCalls.at(-1);
-    expect(opened?.['doc-panel']).toBeCloseTo(pctOf(320), 3);
-    expect(lastInnerWritePx('doc-panel')).toBeCloseTo(320, 3);
-  });
+      const panel = document.getElementById('doc-panel');
+      expect(panel?.dataset.maxSize).toBe('600px');
+      expect(within(panel as HTMLElement).getByRole('heading', { name: 'Timeline' })).toBeTruthy();
+      expect(within(panel as HTMLElement).queryByRole('tab')).toBeNull();
+      expect(document.querySelectorAll('[data-doc-panel-toggle]')).toHaveLength(1);
+      expect(await within(panel as HTMLElement).findByTestId('file-version-row')).toBeTruthy();
+      expect(versionLists).toContain(assetIdOf(FILE_PATH));
+    });
 
-  test('an avatar click with the editor hidden shows the editor, then opens the side panel', async () => {
-    setViewportWidth(1024);
-    docCtx = FOLDER_DOC_CTX;
-    __resetPaneVisibilityStoreForTests();
-    const requests: PaneVisibilityRequest[] = [];
-    paneVisibilityStore.subscribeRequests((request) => requests.push(request));
-    const view = render(<EditorArea {...baseProps} editorVisible={false} />);
-    await act(async () => {});
-    innerSetLayoutCalls = [];
+    test('on a cloud project previews a version picked in the Timeline over the file’s viewer, outside the panel', async () => {
+      const { setBrowserBrainId } = await import('@/lib/brain-capabilities');
+      const previewed = versionIdOf('v1');
+      const entry = (version: string, current: boolean) => ({
+        brainId: CLOUD_BRAIN_ID,
+        assetId: assetIdOf(FILE_PATH),
+        version,
+        name: 'diagram.png',
+        etag: `"sha256-${version.padEnd(64, '0')}"`,
+        size: 10,
+        contentType: 'image/png',
+        assetClass: 'png',
+        source: 'upload',
+        createdBy: null,
+        actor: null,
+        createdAt: '2026-10-22T12:00:00.000Z',
+        current,
+        restoredFrom: null,
+      });
+      const versionDownload = `/v1/brains/${CLOUD_BRAIN_ID}/assets/${assetIdOf(FILE_PATH)}/versions/${previewed}/download`;
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : String(input), 'http://x');
+        const asked = assetVersionsRequest(input);
+        if (asked?.kind === 'lookup') return assetLookupAnswer(asked.path);
+        if (asked?.kind === 'list' && asked.assetId === assetIdOf(FILE_PATH))
+          return Response.json({
+            items: [entry(versionIdOf('v2'), true), entry(previewed, false)],
+            nextCursor: null,
+          });
+        const method = input instanceof Request ? input.method : (init?.method ?? 'GET');
+        if (url.pathname === versionDownload)
+          return new Response(null, { status: method === 'HEAD' ? 200 : 404 });
+        return new Response(null, { status: 404 });
+      }) as typeof globalThis.fetch;
+      setViewportWidth(1400);
+      window.history.replaceState(null, '', `/projects/${CLOUD_BRAIN_ID}/`);
+      setBrowserBrainId(CLOUD_BRAIN_ID);
+      docCtx = ASSET_DOC_CTX;
+      render(
+        <TooltipProvider>
+          <EditorArea {...baseProps} agentsVisible />
+        </TooltipProvider>,
+      );
+      const panel = document.getElementById('doc-panel') as HTMLElement;
+      const rows = await within(panel).findAllByTestId('file-version-row');
 
-    docCtx = { ...FOLDER_AGENT_CTX, docPanelExpandSignal: 1 };
-    view.rerender(<EditorArea {...baseProps} editorVisible={false} />);
-    await act(async () => {});
-    expect(requests).toEqual([{ pane: 'editor', open: true }]);
+      fireEvent.click(rows[1] as HTMLElement);
 
-    view.rerender(<EditorArea {...baseProps} />);
-    await act(async () => {});
-    expect(lastInnerWritePx('doc-panel')).toBeCloseTo(320, 3);
-    __resetPaneVisibilityStoreForTests();
+      const preview = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>(
+          `[data-file-version-preview="${previewed}"]`,
+        );
+        if (found === null) throw new Error('no version preview');
+        return found;
+      });
+      expect(panel.contains(preview)).toBe(false);
+      const viewer = screen.getByTestId('asset-preview');
+      const liveViewer = viewer.closest('[data-file-live-viewer]');
+      expect(liveViewer?.parentElement?.contains(preview)).toBe(true);
+      await waitFor(() => expect(viewer.closest('[inert]')).toBe(liveViewer));
+      await waitFor(() =>
+        expect(preview.querySelector('img')?.getAttribute('src')).toBe(versionDownload),
+      );
+    });
+
+    test('on a local project keeps the slot empty, since local projects keep no file versions', () => {
+      setViewportWidth(1400);
+      docCtx = ASSET_DOC_CTX;
+      render(
+        <TooltipProvider>
+          <EditorArea {...baseProps} agentsVisible />
+        </TooltipProvider>,
+      );
+
+      expect(document.getElementById('doc-panel')?.dataset.maxSize).toBe('0px');
+      expect(document.getElementById('doc-panel')?.textContent).toBe('');
+      expect(document.querySelector('[data-doc-panel-toggle]')).toBeNull();
+      expect(versionLists).toEqual([]);
+    });
+
+    async function renderOnCloudBrain(): Promise<HTMLElement> {
+      const { setBrowserBrainId } = await import('@/lib/brain-capabilities');
+      setViewportWidth(1400);
+      window.history.replaceState(null, '', `/projects/${CLOUD_BRAIN_ID}/`);
+      setBrowserBrainId(CLOUD_BRAIN_ID);
+      render(
+        <TooltipProvider>
+          <EditorArea {...baseProps} agentsVisible />
+        </TooltipProvider>,
+      );
+      const panel = document.getElementById('doc-panel');
+      if (panel === null) throw new Error('the right-hand panel slot must mount');
+      return panel;
+    }
+
+    test('on a cloud project keeps a page’s own panel for a page open in the editor', async () => {
+      docCtx = { ...DOC_LIVE_CTX };
+      const panel = await renderOnCloudBrain();
+
+      expect(await within(panel).findByRole('tab', { name: 'Outline' })).toBeTruthy();
+      expect(within(panel).getByRole('tab', { name: 'Timeline' })).toBeTruthy();
+      expect(within(panel).queryByTestId('file-version-row')).toBeNull();
+      expect(versionLists).toEqual([]);
+    });
+
+    test('on a local project keeps a page’s own panel for a page in a folder named __file__', async () => {
+      docCtx = {
+        ...DOC_LIVE_CTX,
+        activeDocName: '__file__/notes',
+        activeProvider: {
+          configuration: { name: '__file__/notes' },
+        } as unknown as HocuspocusProvider,
+        activeTarget: { kind: 'doc', target: '__file__/notes', docName: '__file__/notes' },
+      };
+      setViewportWidth(1400);
+      render(
+        <TooltipProvider>
+          <EditorArea {...baseProps} agentsVisible />
+        </TooltipProvider>,
+      );
+      const panel = document.getElementById('doc-panel');
+      if (panel === null) throw new Error('the right-hand panel slot must mount');
+
+      expect(await within(panel).findByRole('tab', { name: 'Outline' })).toBeTruthy();
+      expect(within(panel).queryByTestId('file-version-row')).toBeNull();
+      expect(versionLists).toEqual([]);
+    });
   });
 
   test('a view with no document pane pins the slot shut and ignores the toggle', async () => {
     setViewportWidth(1400);
-    docCtx = ASSET_DOC_CTX;
+    docCtx = LARGE_FILE_DOC_CTX;
     render(<EditorArea {...baseProps} agentsVisible />);
     innerSetLayoutCalls = [];
     innerLayout = { 'workspace-main': 75, 'doc-panel': 25 };
@@ -1712,12 +2050,14 @@ describe('EditorArea document panel host ownership', () => {
 
   test('releases the document panel host when the editor area unmounts', () => {
     const { unmount } = render(
-      <EditorArea
-        editorMode="wysiwyg"
-        onModeChange={() => {}}
-        activeTab="outline"
-        onActiveTabChange={() => {}}
-      />,
+      <PageListProvider>
+        <EditorArea
+          editorMode="wysiwyg"
+          onModeChange={() => {}}
+          activeTab="outline"
+          onActiveTabChange={() => {}}
+        />
+      </PageListProvider>,
     );
     const panel = document.getElementById('doc-panel');
     const dock = panel?.firstElementChild;
@@ -1801,17 +2141,19 @@ describe('EditorArea doc-panel tab requests', () => {
   }) {
     const [tab, setTab] = useState<PanelTab>(initialTab);
     return (
-      <TooltipProvider>
-        <EditorArea
-          editorMode="wysiwyg"
-          onModeChange={() => {}}
-          activeTab={tab}
-          onActiveTabChange={(nextTab) => {
-            onActiveTabChange?.(nextTab);
-            setTab(nextTab);
-          }}
-        />
-      </TooltipProvider>
+      <PageListProvider>
+        <TooltipProvider>
+          <EditorArea
+            editorMode="wysiwyg"
+            onModeChange={() => {}}
+            activeTab={tab}
+            onActiveTabChange={(nextTab) => {
+              onActiveTabChange?.(nextTab);
+              setTab(nextTab);
+            }}
+          />
+        </TooltipProvider>
+      </PageListProvider>
     );
   }
 
@@ -1833,12 +2175,6 @@ describe('EditorArea doc-panel tab requests', () => {
   }
 
   const infoWidthPx = () => document.getElementById('doc-panel')?.getBoundingClientRect().width;
-  const docPanelToggle = () => {
-    const toggle = document.querySelector<HTMLElement>('[data-doc-panel-toggle]');
-    if (toggle == null) throw new Error('the document panel toggle is absent');
-    return toggle;
-  };
-
   beforeEach(() => {
     cleanup();
     localStorage.clear();
@@ -1846,7 +2182,7 @@ describe('EditorArea doc-panel tab requests', () => {
       SIDEBAR_PINS_KEY,
       JSON.stringify({ right: { above: 'collapsed', below: 'collapsed', embedded: 'collapsed' } }),
     );
-    docCtx = { ...DOC_LIVE_CTX, docPanelMode: 'doc' };
+    docCtx = { ...DOC_LIVE_CTX };
     innerLayout = { ...INNER_LAYOUT_DOC_CLOSED };
     mockEditorUnitPx = 1360;
     Object.defineProperty(window, 'innerWidth', {
@@ -1856,65 +2192,6 @@ describe('EditorArea doc-panel tab requests', () => {
     });
     panelIsCollapsed = true;
     deliverDocPanelResizeAfterLayout = true;
-    closeActivityPanelCalls = 0;
-  });
-
-  test('a doc-scoped problems request opens the Problems tab and expands the collapsed rail', async () => {
-    const { resizeObserver } = mountTabHost('timeline');
-    try {
-      expect(infoWidthPx()).toBe(0);
-      expect(docPanelToggle().getAttribute('aria-expanded')).toBe('false');
-
-      const storedPins = localStorage.getItem('ok-sidebar-pins-v2');
-      act(() => requestDocPanelTab('problems', { scope: 'doc' }));
-      await act(async () => {});
-
-      expect(localStorage.getItem('ok-sidebar-pins-v2')).toBe(storedPins);
-
-      expect(screen.getByRole('tabpanel').getAttribute('id')).toBe('panel-problems');
-      expect(screen.getByTestId('panel-scope-doc').getAttribute('data-state')).toBe('on');
-      expect(docPanelToggle().getAttribute('aria-expanded')).toBe('true');
-      expect(infoWidthPx()).toBeCloseTo(320, 0);
-      expect(innerResidualWidthPx()).toBeGreaterThanOrEqual(300);
-    } finally {
-      resizeObserver.restore();
-    }
-  });
-
-  test('a panel already parked on Problems in project scope comes back in doc scope', async () => {
-    const { resizeObserver } = mountTabHost('problems');
-    try {
-      act(() => requestDocPanelTab('problems', { scope: 'doc' }));
-      await act(async () => {});
-      fireEvent.click(screen.getByTestId('panel-scope-project'));
-      expect(screen.getByTestId('problems-project-scope')).toBeTruthy();
-      fireEvent.click(docPanelToggle());
-      await act(async () => {});
-      expect(infoWidthPx()).toBe(0);
-      expect(docPanelToggle().getAttribute('aria-expanded')).toBe('false');
-
-      act(() => requestDocPanelTab('problems', { scope: 'doc' }));
-      await act(async () => {});
-
-      expect(screen.getByRole('tabpanel').getAttribute('id')).toBe('panel-problems');
-      expect(screen.getByTestId('panel-scope-doc').getAttribute('data-state')).toBe('on');
-      expect(screen.queryByTestId('problems-project-scope')).toBeNull();
-      expect(infoWidthPx()).toBeCloseTo(320, 0);
-      expect(innerResidualWidthPx()).toBeGreaterThanOrEqual(300);
-    } finally {
-      resizeObserver.restore();
-    }
-  });
-
-  test('a tab request takes the rail back from the agent drill-in', () => {
-    docCtx = { ...DOC_LIVE_CTX, docPanelMode: 'agent', docPanelAgentId: 'agent-1' };
-    const { resizeObserver } = mountTabHost('timeline');
-    expect(screen.queryByRole('tabpanel')).toBeNull();
-
-    act(() => requestDocPanelTab('problems', { scope: 'doc' }));
-
-    expect(closeActivityPanelCalls).toBe(1);
-    resizeObserver.restore();
   });
 
   test('re-rendering does not stack the subscription, and unmounting drops it', () => {
@@ -1925,13 +2202,13 @@ describe('EditorArea doc-panel tab requests', () => {
         view.rerender(<TabHost initialTab="timeline" onActiveTabChange={onActiveTabChange} />);
       }
 
-      act(() => requestDocPanelTab('problems', { scope: 'doc' }));
+      act(() => requestDocPanelTab('outline'));
       expect(onActiveTabChange).toHaveBeenCalledTimes(1);
-      expect(onActiveTabChange).toHaveBeenCalledWith('problems');
+      expect(onActiveTabChange).toHaveBeenCalledWith('outline');
       expect(infoWidthPx()).toBeCloseTo(320, 0);
 
       view.unmount();
-      act(() => requestDocPanelTab('problems', { scope: 'doc' }));
+      act(() => requestDocPanelTab('outline'));
       expect(onActiveTabChange).toHaveBeenCalledTimes(1);
     } finally {
       resizeObserver.restore();
@@ -2046,29 +2323,6 @@ describe('EditorArea editor card rows', () => {
     expect(document.querySelector('[data-editor-inner-panels]')?.firstElementChild).toBe(inner);
   });
 
-  test('a note window keeps the tab row target above the row and renders the flat card', () => {
-    Object.defineProperty(window, 'okDesktop', {
-      configurable: true,
-      value: {
-        config: { mode: 'note' },
-        editor: { notifyViewMenuStateChanged: () => {} },
-      },
-    });
-    try {
-      render(<EditorArea {...rowProps} />);
-      const panels = document.querySelector('[data-editor-area-panels]');
-      const header = document.querySelector('[data-editor-area-header]');
-      const card = document.querySelector('[data-slot="pane-card"][data-pane="editor"]');
-      expect(header?.nextElementSibling).toBe(panels);
-      expect(panels?.contains(header)).toBe(false);
-      expect(card?.getAttribute('data-variant')).toBe('flat');
-      expect(screen.getByTestId('resizable-group-inner').contains(card)).toBe(false);
-      expect(card?.contains(screen.getByTestId('resizable-group-inner'))).toBe(true);
-    } finally {
-      Reflect.deleteProperty(window, 'okDesktop');
-    }
-  });
-
   test('a single-file window renders the normal editor card', () => {
     Object.defineProperty(window, 'okDesktop', {
       configurable: true,
@@ -2144,7 +2398,7 @@ describe('EditorArea editor card rows', () => {
 
     const card = document.querySelector('[data-slot="pane-card"][data-pane="editor"]');
     const slot = measureFileListSlot();
-    const content = card?.querySelector('[data-slot="sidebar-inset"]');
+    const content = card?.querySelector('[data-files-inset]');
     expect(slot.parentElement).toBe(card);
     expect(slot.contains(screen.getByTestId('card-file-list'))).toBe(true);
     expect(content?.parentElement).toBe(card);
@@ -2299,9 +2553,7 @@ describe('EditorArea terminal and chat cards', () => {
     expect(chat.hasAttribute('data-agents-panel-mount')).toBe(true);
     expect(main.contains(chat)).toBe(false);
     expect(main.contains(document.querySelector('[data-terminal-panel-mount]'))).toBe(false);
-    expect(cardOf('editor')?.querySelector('[data-slot="sidebar-inset"]')?.contains(main)).toBe(
-      true,
-    );
+    expect(cardOf('editor')?.querySelector('[data-files-inset]')?.contains(main)).toBe(true);
   });
 
   test('the side panel toggle is one button at the end of the tab bar, only for an open document', () => {
@@ -2365,13 +2617,13 @@ describe('EditorArea terminal and chat cards', () => {
     Object.defineProperty(window, 'okDesktop', {
       configurable: true,
       value: {
-        config: { singleFile: true },
+        config: { singleFile: true, projectPath: '/projects/single-file' },
         editor: { notifyViewMenuStateChanged: () => {} },
       },
     });
     try {
       render(
-        <TooltipProvider>
+        <PageListProvider>
           <SingleFileModeProvider>
             <EditorArea
               {...cardProps}
@@ -2381,7 +2633,7 @@ describe('EditorArea terminal and chat cards', () => {
               agentsVisible
             />
           </SingleFileModeProvider>
-        </TooltipProvider>,
+        </PageListProvider>,
       );
       expect(cardOf('editor')?.getAttribute('data-variant')).toBe('card');
       expect(cardOf('terminal')?.getAttribute('data-variant')).toBe('card');
@@ -2436,9 +2688,9 @@ describe('EditorArea with the editor hidden', () => {
     terminalBridge: {} as never,
   } as const;
   const settle = () => act(async () => {});
-  const unitStyles = () =>
+  const _unitStyles = () =>
     (['editor', 'agents', 'terminal'] as const).map((pane) => dockUnit(pane).getAttribute('style'));
-  const rowShare = (tree: DockNode, pane: PaneId) => {
+  const _rowShare = (tree: DockNode, pane: PaneId) => {
     if (!('items' in tree)) throw new Error('expected a row of panes');
     const item = tree.items.find(({ node }) => 'pane' in node && node.pane === pane);
     if (item === undefined) throw new Error(`${pane} is not in the row`);
@@ -2471,103 +2723,6 @@ describe('EditorArea with the editor hidden', () => {
     expect(dockUnit('editor').hasAttribute('data-dock-unit-off')).toBe(true);
     expect(unitPx('editor', 'width')).toBe(editorWidth);
     expect(document.querySelectorAll('[data-dock-seam]')).toHaveLength(0);
-  });
-
-  test.each([
-    {
-      pane: 'Chat',
-      open: { agentsVisible: true },
-      closed: { agentsVisible: false },
-    },
-    {
-      pane: 'a right Terminal',
-      open: { terminalVisible: true, dockTree: RIGHT_TERMINAL_TREE },
-      closed: { terminalVisible: false, dockTree: RIGHT_TERMINAL_TREE },
-    },
-  ] as const)(
-    'closing $pane while the editor is hidden mounts no composer until the editor shows',
-    async ({ open, closed }) => {
-      const view = render(<EditorArea {...hiddenProps} {...closed} />);
-      await settle();
-      expect(screen.queryByTestId('bottom-composer')).not.toBeNull();
-      view.rerender(<EditorArea {...hiddenProps} {...open} />);
-      await settle();
-      expect(
-        screen.queryByTestId('bottom-composer'),
-        'precondition: an open pane beside the shown editor keeps the composer out',
-      ).toBeNull();
-
-      view.rerender(<EditorArea {...hiddenProps} {...open} editorVisible={false} />);
-      await settle();
-      view.rerender(<EditorArea {...hiddenProps} {...closed} editorVisible={false} />);
-      await settle();
-      expect(
-        screen.queryByTestId('bottom-composer'),
-        'a hidden editor keeps the pane visibility it had when it was last shown, so closing the ' +
-          'pane under it must not mount a composer inside the hidden card. Reading either pane ' +
-          'live, or dropping its field from that snapshot, mounts one here',
-      ).toBeNull();
-
-      view.rerender(<EditorArea {...hiddenProps} {...closed} />);
-      await settle();
-      expect(
-        screen.queryByTestId('bottom-composer'),
-        'showing the editor again with no pane open has to bring the composer back, so the ' +
-          'hidden-state absence above is the snapshot and not a gate that never opens',
-      ).not.toBeNull();
-    },
-  );
-
-  test('a right terminal and chat share the workspace in proportion to their shares of the tree', async () => {
-    const view = render(
-      <EditorArea {...hiddenProps} agentsVisible terminalVisible dockTree={RIGHT_TERMINAL_TREE} />,
-    );
-    await settle();
-
-    view.rerender(
-      <EditorArea
-        {...hiddenProps}
-        agentsVisible
-        terminalVisible
-        dockTree={RIGHT_TERMINAL_TREE}
-        editorVisible={false}
-      />,
-    );
-    await settle();
-
-    const terminalWidth = unitPx('terminal', 'width');
-    const agentsWidth = unitPx('agents', 'width');
-    expect(unitPx('terminal', 'insetInlineStart')).toBe(0);
-    expect(unitPx('agents', 'insetInlineStart') + agentsWidth).toBe(WORKSPACE_WIDTH_PX);
-    expect(terminalWidth / agentsWidth).toBeCloseTo(
-      rowShare(RIGHT_TERMINAL_TREE, 'terminal') / rowShare(RIGHT_TERMINAL_TREE, 'agents'),
-      2,
-    );
-  });
-
-  test('showing the editor again restores the layout it had before it was hidden', async () => {
-    const changes: DockNode[] = [];
-    const area = (editorVisible: boolean) => (
-      <EditorArea
-        {...hiddenProps}
-        agentsVisible
-        terminalVisible
-        editorVisible={editorVisible}
-        onDockTreeChange={(update) => changes.push(update(DEFAULT_DOCK_TREE))}
-      />
-    );
-    const view = render(area(true));
-    await settle();
-    const before = unitStyles();
-
-    view.rerender(area(false));
-    await settle();
-    expect(unitStyles()).not.toEqual(before);
-    view.rerender(area(true));
-    await settle();
-
-    expect(unitStyles()).toEqual(before);
-    expect(changes).toEqual([]);
   });
 
   test('hiding keeps the same editor card, workspace and file list mounted, at their size and out of reach', async () => {
@@ -2646,20 +2801,6 @@ describe('EditorArea with the editor hidden', () => {
     editorButton.remove();
   });
 
-  test('showing the editor after Nothing open lets go of focus lands in the editor, not the page', async () => {
-    const view = render(<EditorArea {...hiddenProps} editorVisible={false} />);
-    await settle();
-    const nothingOpen = document.querySelector<HTMLElement>('[data-nothing-open]');
-    nothingOpen?.focus();
-    expect(document.activeElement).toBe(nothingOpen);
-
-    view.rerender(<EditorArea {...hiddenProps} />);
-    await settle();
-
-    expect(document.querySelector('[data-nothing-open]')).toBeNull();
-    expect(document.activeElement).toBe(document.querySelector('[data-editor-region]'));
-  });
-
   test('showing the editor while focus is in another pane leaves it there', async () => {
     const composer = document.createElement('textarea');
     document.body.append(composer);
@@ -2672,107 +2813,6 @@ describe('EditorArea with the editor hidden', () => {
 
     expect(document.activeElement).toBe(composer);
     composer.remove();
-  });
-
-  test('a seam moved while the editor is hidden leaves the editor share alone', async () => {
-    const trees: DockNode[] = [];
-    function DockHost({ editorVisible }: { editorVisible: boolean }) {
-      const [tree, setTree] = useState<DockNode>(RIGHT_TERMINAL_TREE);
-      return (
-        <EditorArea
-          {...hiddenProps}
-          agentsVisible
-          terminalVisible
-          editorVisible={editorVisible}
-          dockTree={tree}
-          onDockTreeChange={(update) => {
-            const next = update(tree);
-            trees.push(next);
-            setTree(next);
-          }}
-        />
-      );
-    }
-    const view = render(<DockHost editorVisible />);
-    await settle();
-    view.rerender(<DockHost editorVisible={false} />);
-    await settle();
-    const terminalWidth = unitPx('terminal', 'width');
-
-    fireEvent.keyDown(dockSeam('Resize Agents'), { key: 'ArrowRight', shiftKey: true });
-    await settle();
-
-    const moved = trees.at(-1);
-    if (moved === undefined) throw new Error('the seam reported no tree');
-    expect(unitPx('terminal', 'width')).toBeGreaterThan(terminalWidth);
-    expect(rowShare(moved, 'editor')).toBeCloseTo(rowShare(RIGHT_TERMINAL_TREE, 'editor'), 10);
-    expect(rowShare(moved, 'terminal')).toBeGreaterThan(rowShare(RIGHT_TERMINAL_TREE, 'terminal'));
-  });
-
-  test('chat is marked as the only pane only while the editor is hidden and no terminal shows', async () => {
-    const view = render(<EditorArea {...hiddenProps} agentsVisible />);
-    await settle();
-    expect(agentsMount()?.hasAttribute('data-chat-alone')).toBe(false);
-
-    view.rerender(<EditorArea {...hiddenProps} agentsVisible editorVisible={false} />);
-    await settle();
-    expect(agentsMount()?.hasAttribute('data-chat-alone')).toBe(true);
-
-    view.rerender(
-      <EditorArea
-        {...hiddenProps}
-        agentsVisible
-        editorVisible={false}
-        terminalVisible
-        dockTree={RIGHT_TERMINAL_TREE}
-      />,
-    );
-    await settle();
-    expect(agentsMount()?.hasAttribute('data-chat-alone')).toBe(false);
-  });
-
-  test('Nothing open appears only when the editor, chat and terminal are all hidden', async () => {
-    const view = render(<EditorArea {...hiddenProps} agentsVisible editorVisible={false} />);
-    await settle();
-    expect(document.querySelector('[data-nothing-open]')).toBeNull();
-
-    view.rerender(<EditorArea {...hiddenProps} editorVisible={false} />);
-    await settle();
-    const nothingOpen = document.querySelector('[data-nothing-open]');
-    expect(nothingOpen?.parentElement).toBe(document.querySelector('[data-editor-area-panels]'));
-
-    view.rerender(<EditorArea {...hiddenProps} />);
-    await settle();
-    expect(document.querySelector('[data-nothing-open]')).toBeNull();
-  });
-
-  test('hiding the last pane while focus is in the editor moves focus to Nothing open', async () => {
-    const view = render(<EditorArea {...hiddenProps} />);
-    const region = document.querySelector<HTMLElement>('[data-editor-region]');
-    region?.focus();
-
-    view.rerender(<EditorArea {...hiddenProps} editorVisible={false} />);
-    await settle();
-
-    expect(document.activeElement).toBe(document.querySelector('[data-nothing-open]'));
-  });
-
-  test('hiding the editor above a bottom terminal hands the column to the terminal and keeps chat at its share', async () => {
-    const area = (editorVisible: boolean) => (
-      <EditorArea {...hiddenProps} agentsVisible terminalVisible editorVisible={editorVisible} />
-    );
-    const view = render(area(true));
-    await settle();
-    const agentsStyle = dockUnit('agents').getAttribute('style');
-    const columnWidth = unitPx('editor', 'width');
-
-    view.rerender(area(false));
-    await settle();
-
-    expect(unitPx('terminal', 'insetBlockStart')).toBe(0);
-    expect(unitPx('terminal', 'height')).toBe(WORKSPACE_HEIGHT_PX);
-    expect(unitPx('terminal', 'width')).toBe(columnWidth);
-    expect(dockUnit('agents').getAttribute('style')).toBe(agentsStyle);
   });
 });
 

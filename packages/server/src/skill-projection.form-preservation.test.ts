@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseSkillDir } from '@inkeep/open-knowledge-core/skills-catalog';
+import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, describe, expect, test } from 'vitest';
 import { projectInPlaceSkill } from './skill-projection.ts';
 

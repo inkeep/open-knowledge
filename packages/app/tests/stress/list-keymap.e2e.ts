@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { expectKnownBug } from '../../../../test-support/known-bug.test-helper';
 import {
   type ApiHelpers,
   expect,
   test,
-  waitForPmSelectionInNode,
+  waitForPmCaretAt,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
 
@@ -25,7 +24,7 @@ async function seedMarkdown(api: ApiHelpers, page: Page, docName: string, markdo
 async function openDoc(api: ApiHelpers, page: Page, docName: string) {
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 }
@@ -49,7 +48,7 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     await expect(editor).toBeFocused();
     await page.keyboard.press('End');
 
-    await waitForPmSelectionInNode(page, 'tableCell');
+    await waitForPmCaretAt(page, { text: '1', edge: 'end' });
 
     const cellBeforeText = await page.evaluate(() => {
       const sel = window.getSelection();
@@ -109,7 +108,7 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'sf', edge: 'end' });
 
     await page.keyboard.press('Enter');
     await expect.poll(() => getYText(page)).toMatch(/^- sf\n- ?$/m);
@@ -126,7 +125,7 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'item one', edge: 'end' });
 
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
@@ -148,7 +147,7 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li li').first().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'sub', edge: 'end' });
 
     await page.keyboard.press('Enter');
     await page.keyboard.press('Backspace');
@@ -159,14 +158,10 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     expect(ytext).not.toMatch(/- *\n {2}- *\n {2}- /);
   });
 
-  test.skip('Typing "1. " below a bullet list starts a numbered list, not another bullet', {
-    tag: '@quarantine',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/5147' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+  test('Typing "1. " below a bullet list starts a numbered list, not another bullet', async ({
+    page,
+    api,
+  }) => {
     const docName = uniqueDocName('ordered-after-bullet');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '- bullet item\n');
@@ -174,7 +169,7 @@ test.describe('OQ1: Tab/Shift-Tab scoping by cursor context', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'bullet item', edge: 'end' });
 
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
@@ -199,7 +194,7 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li', { hasText: 'next' }).last().click();
     await page.keyboard.press('Home');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'next', edge: 'start' });
 
     await page.keyboard.press('Backspace');
 
@@ -209,14 +204,10 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
     expect(ytext).toContain('- [ ] top');
   });
 
-  test.skip('Delete at the end of a nested item merges the next top-level item at the correct depth', {
-    tag: '@quarantine',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/5147' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+  test('Delete at the end of a nested item merges the next top-level item at the correct depth', async ({
+    page,
+    api,
+  }) => {
     const docName = uniqueDocName('del-merge-depth');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '- [ ] a\n  - [ ] b\n  - [ ] c\n- [ ] d\n');
@@ -224,7 +215,7 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').filter({ hasText: /^c$/ }).last().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'c', edge: 'end' });
 
     await page.keyboard.press('Delete');
 
@@ -236,17 +227,8 @@ test.describe('Nested list-item boundary merges (Backspace/Delete)', () => {
   });
 });
 
-test.describe('known bugs in the list and code-block keymaps', () => {
-  test.describe.configure({ retries: 0 });
-
-  test('Tab inside a listItem increases list depth', {
-    tag: '@known-bug',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/2817' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+test.describe('Enter and Tab in lists and code blocks write the matching markdown', () => {
+  test('Tab inside a listItem increases list depth', async ({ page, api }) => {
     const docName = uniqueDocName('tab-listitem');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '- first\n- second\n');
@@ -255,25 +237,16 @@ test.describe('known bugs in the list and code-block keymaps', () => {
     await page.locator('.ProseMirror li').nth(1).click();
     await page.keyboard.press('End');
 
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'second', edge: 'end' });
 
     await page.keyboard.press('Tab');
 
-    await expectKnownBug(/Received string:\s+"- first\n- second/, async () => {
-      await expect.poll(() => getYText(page)).toMatch(/ {2}[-*+] second/);
-    });
+    await expect.poll(() => getYText(page)).toMatch(/ {2}[-*+] second/);
     const ytext = await getYText(page);
     expect(ytext).toContain('- first');
   });
 
-  test('Shift-Tab inside a nested listItem lifts it one level', {
-    tag: '@known-bug',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/2817' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+  test('Shift-Tab inside a nested listItem lifts it one level', async ({ page, api }) => {
     const docName = uniqueDocName('shifttab-nested');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '- top\n  - nested\n');
@@ -283,23 +256,17 @@ test.describe('known bugs in the list and code-block keymaps', () => {
     await nestedLi.click();
     await page.keyboard.press('End');
 
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'nested', edge: 'end' });
 
     await page.keyboard.press('Shift+Tab');
 
-    await expectKnownBug(/Received string:\s+"- top\n {2}- nested/, async () => {
-      await expect.poll(() => getYText(page)).toMatch(/^- top\n- nested/m);
-    });
+    await expect.poll(() => getYText(page)).toMatch(/^- top\n- nested/m);
   });
 
-  test('Enter at end of a non-empty ordered item creates a new ordered item', {
-    tag: '@known-bug',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/2818' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+  test('Enter at end of a non-empty ordered item creates a new ordered item', async ({
+    page,
+    api,
+  }) => {
     const docName = uniqueDocName('enter-ordered');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '1. sf\n');
@@ -307,22 +274,16 @@ test.describe('known bugs in the list and code-block keymaps', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'sf', edge: 'end' });
 
     await page.keyboard.press('Enter');
-    await expectKnownBug(/Received string:\s+"1\. sf\n1\./, async () => {
-      await expect.poll(() => getYText(page)).toMatch(/^1\. sf\n2\. ?$/m);
-    });
+    await expect.poll(() => getYText(page)).toMatch(/^1\. sf\n2\. ?$/m);
   });
 
-  test('Enter at end of a task item creates a new task item', {
-    tag: '@known-bug',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/5146' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+  test('Enter at end of a task item creates a new task item that keeps its checkbox', async ({
+    page,
+    api,
+  }) => {
     const docName = uniqueDocName('enter-task');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '- [ ] sf\n');
@@ -330,22 +291,55 @@ test.describe('known bugs in the list and code-block keymaps', () => {
     await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
     await page.locator('.ProseMirror li').first().click();
     await page.keyboard.press('End');
-    await waitForPmSelectionInNode(page, 'listItem');
+    await waitForPmCaretAt(page, { text: 'sf', edge: 'end' });
 
     await page.keyboard.press('Enter');
-    await expectKnownBug(/Received string:\s+"- \[ \] sf\n- \[ \] &#x20;\n"/, async () => {
-      await expect.poll(() => getYText(page)).toMatch(/^- \[ \] sf\n- \[ \] ?$/m);
-    });
+    await expect.poll(() => getYText(page)).toMatch(/^- \[ \] sf\n- \[ \] \S/m);
+    await expect(page.locator('.ProseMirror li input[type="checkbox"]')).toHaveCount(2);
+
+    await page.keyboard.type('next');
+    await expect.poll(() => getYText(page)).toMatch(/^- \[ \] sf\n- \[ \] next$/m);
+    await expect(page.locator('.ProseMirror li input[type="checkbox"]')).toHaveCount(2);
   });
 
-  test('Tab inside a codeBlock inserts 2 spaces', {
-    tag: '@known-bug',
-    annotation: [
-      { type: 'issue', description: 'https://github.com/inkeep/agents-private/issues/5145' },
-      { type: 'owner', description: 'get-main-green' },
-      { type: 'until', description: '2026-12-15' },
-    ],
-  }, async ({ page, api }) => {
+  test('Enter at end of an all-ones ordered list repeats the list number', async ({
+    page,
+    api,
+  }) => {
+    const docName = uniqueDocName('enter-ordered-ones');
+    await openDoc(api, page, docName);
+    await seedMarkdown(api, page, docName, '1. a\n1. b\n');
+
+    await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
+    await page.locator('.ProseMirror li').nth(1).click();
+    await page.keyboard.press('End');
+    await waitForPmCaretAt(page, { text: 'b', edge: 'end' });
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('c');
+    await expect.poll(() => getYText(page)).toMatch(/^1\. a\n1\. b\n1\. c$/m);
+  });
+
+  test('Enter at end of a checked task item starts an unchecked task item', async ({
+    page,
+    api,
+  }) => {
+    const docName = uniqueDocName('enter-task-checked');
+    await openDoc(api, page, docName);
+    await seedMarkdown(api, page, docName, '- [x] done\n');
+
+    await page.locator('.ProseMirror:not(.composer-prosemirror)').focus();
+    await page.locator('.ProseMirror li').first().click();
+    await page.keyboard.press('End');
+    await waitForPmCaretAt(page, { text: 'done', edge: 'end' });
+
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('todo');
+    await expect.poll(() => getYText(page)).toMatch(/^- \[x\] done\n- \[ \] todo$/m);
+    await expect(page.locator('.ProseMirror li input[type="checkbox"]').nth(1)).not.toBeChecked();
+  });
+
+  test('Tab inside a codeBlock inserts 2 spaces', async ({ page, api }) => {
     const docName = uniqueDocName('tab-codeblock');
     await openDoc(api, page, docName);
     await seedMarkdown(api, page, docName, '```\nfirst\n```\n');
@@ -356,10 +350,7 @@ test.describe('known bugs in the list and code-block keymaps', () => {
 
     await page.keyboard.press('Tab');
 
-    await expectKnownBug(/Received string:\s+"```\nfirst\n```/, async () => {
-      await expect.poll(() => getYText(page)).toMatch(/first {2}/);
-      expect(await getYText(page)).toMatch(/first {2}/);
-    });
+    await expect.poll(() => getYText(page)).toMatch(/first {2}/);
     const ytext = await getYText(page);
     expect(ytext).toContain('```');
     expect(ytext).not.toMatch(/^- /m);

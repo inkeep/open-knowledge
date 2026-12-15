@@ -1,27 +1,33 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 import {
+  composeWindowsShellLaunchArgs,
   OK_DESKTOP_TERMINAL_ENV,
   OK_HOSTED_AGENT_ENV,
-  posixOkManagedBinDir,
+  posixOpenKnowledgeManagedBinDir,
+  psQuoteArg,
   shellSingleQuote,
-} from '@inkeep/open-knowledge-core';
-import { TERMINAL_SHELL_NOTICE_REASONS } from '@inkeep/open-knowledge-core/desktop-bridge';
-import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import { describe, expect, test, vi } from 'vitest';
+} from '@inkeep/openknowledge-core';
+import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:os')>();
   return { ...actual, homedir: vi.fn(actual.homedir) };
 });
 
+import type { DesktopVariantName } from '../../src/shared/desktop-variant.ts';
 import { isTerminalPlatform } from '../../src/shared/terminal-platform.ts';
 import {
   buildLaunchEnv,
   buildShellArgs,
   buildShellEnv,
+  buildShellLaunch,
   type HostReapProcess,
   installHostReaping,
+  installParentExitShutdown,
   installPtyImportFailureReply,
   type PtyCreateMessage,
   type PtyHostHandle,
@@ -95,6 +101,52 @@ function makeFakePty(): FakePty {
   };
 }
 
+interface WindowsPty extends PtyProcessLike {
+  consoleCloses: number;
+  emitData(data: string): void;
+  emitExit(event: { exitCode: number | undefined; signal?: number }): void;
+}
+
+function makeWindowsPty(): WindowsPty {
+  let ready = false;
+  const deferred: Array<() => void> = [];
+  let onData: ((data: string) => void) | null = null;
+  let onExit: ((event: { exitCode: number | undefined; signal?: number }) => void) | null = null;
+  const pty: WindowsPty = {
+    pid: 0,
+    consoleCloses: 0,
+    onData(listener) {
+      onData = listener;
+    },
+    onExit(listener) {
+      onExit = listener;
+    },
+    write() {},
+    resize() {},
+    pause() {},
+    resume() {},
+    kill(signal?: string) {
+      const run = (): void => {
+        if (signal) throw new Error('Signals not supported on windows.');
+        pty.consoleCloses += 1;
+      };
+      if (ready) run();
+      else deferred.push(run);
+    },
+    emitData(data) {
+      if (!ready) {
+        ready = true;
+        for (const run of deferred.splice(0)) run();
+      }
+      onData?.(data);
+    },
+    emitExit(event) {
+      onExit?.(event);
+    },
+  };
+  return pty;
+}
+
 interface Harness {
   fire(message: PtyHostIncomingMessage): void;
   fireRaw(data: unknown): void;
@@ -102,19 +154,29 @@ interface Harness {
   spawnCalls: Array<{ file: string; args: string[] | string; options: PtySpawnOptions }>;
   materializedSupportFiles: Array<{
     cwd: string;
-    file: NonNullable<import('@inkeep/open-knowledge-core').TerminalLaunchCommand['supportFile']>;
+    file: NonNullable<import('@inkeep/openknowledge-core').TerminalLaunchCommand['supportFile']>;
   }>;
   handle: ReturnType<typeof setupPtyHost>;
 }
+
+const handles: PtyHostHandle[] = [];
+afterEach(() => {
+  for (const handle of handles.splice(0)) handle.killActive();
+});
 
 function makeHarness(opts?: {
   pty?: FakePty;
   spawn?: SpawnPty;
   env?: Record<string, string | undefined>;
   platform?: NodeJS.Platform;
+  variant?: DesktopVariantName;
   userInfoShell?: () => string | null;
   shellExists?: (path: string) => boolean;
   pathProbe?: (command: string, env: Record<string, string | undefined>) => string | null;
+  firstOnPath?: (
+    fileNames: readonly string[],
+    env: Record<string, string | undefined>,
+  ) => readonly (string | null)[];
   listDirectory?: (path: string) => readonly string[];
   cliBinDir?: string;
   logger?: {
@@ -126,8 +188,9 @@ function makeHarness(opts?: {
   shutdownMs?: number;
   materializeSupportFile?: (
     cwd: string,
-    file: NonNullable<import('@inkeep/open-knowledge-core').TerminalLaunchCommand['supportFile']>,
+    file: NonNullable<import('@inkeep/openknowledge-core').TerminalLaunchCommand['supportFile']>,
   ) => void;
+  readCwds?: (pids: readonly number[]) => ReadonlyMap<number, string>;
 }): Harness {
   let handler: ((event: { data: unknown }) => void) | null = null;
   const posted: PtyHostOutgoingMessage[] = [];
@@ -155,9 +218,11 @@ function makeHarness(opts?: {
     shutdownMs: opts?.shutdownMs,
     env: opts?.env ?? { SHELL: '/bin/zsh', PATH: '/usr/bin' },
     platform: opts?.platform ?? 'darwin',
+    variant: opts?.variant,
     userInfoShell: opts?.userInfoShell,
     shellExists: opts?.shellExists,
     pathProbe: opts?.pathProbe,
+    firstOnPath: opts?.firstOnPath,
     listDirectory: opts?.listDirectory,
     cliBinDir: opts?.cliBinDir,
     materializeSupportFile:
@@ -165,8 +230,10 @@ function makeHarness(opts?: {
       ((cwd, file) => {
         materializedSupportFiles.push({ cwd, file });
       }),
+    readCwds: opts?.readCwds ?? (() => new Map()),
     logger: opts?.logger,
   });
+  handles.push(handle);
   return {
     fire: (message) => handler?.({ data: message }),
     fireRaw: (data) => handler?.({ data }),
@@ -175,6 +242,16 @@ function makeHarness(opts?: {
     materializedSupportFiles,
     handle,
   };
+}
+
+function startupScript(call: Harness['spawnCalls'][number] | undefined): string {
+  if (!call) throw new Error('Expected a shell spawn');
+  const zdotdir = call.options.env?.ZDOTDIR;
+  if (zdotdir) return readFileSync(join(zdotdir, '.zlogin'), 'utf8');
+  const args = call.args;
+  if (Array.isArray(args) && args[0] === '--rcfile' && args[1])
+    return readFileSync(args[1], 'utf8');
+  throw new Error('Expected startup integration');
 }
 
 const CREATE = (over?: Partial<PtyCreateMessage>): PtyCreateMessage => ({
@@ -187,18 +264,70 @@ const CREATE = (over?: Partial<PtyCreateMessage>): PtyCreateMessage => ({
 });
 
 describe('setupPtyHost — create', () => {
-  test('spawns the login interactive shell at the project root', () => {
+  test.each([
+    { variant: 'stable', binDir: '/Users/example/.openknowledge/bin' },
+    { variant: 'beta', binDir: '/Users/example/.openknowledge-beta/bin' },
+    { variant: 'cloud', binDir: '/Users/example/.openknowledge-cloud/bin' },
+  ] as const)(
+    '$variant uses the isolated Bash startup route at the production spawn boundary',
+    ({ variant, binDir }) => {
+      for (const platform of ['darwin', 'linux'] as const) {
+        const h = makeHarness({
+          variant,
+          platform,
+          env: { HOME: '/Users/example', SHELL: '/bin/bash', PATH: '/usr/bin' },
+          shellExists: () => true,
+        });
+        h.fire(CREATE());
+        expect(h.spawnCalls[0]?.args).toEqual(['--rcfile', expect.any(String), '-i']);
+        const script = startupScript(h.spawnCalls[0]);
+        if (platform === 'darwin') expect(script).toContain('/etc/profile');
+        else expect(script).toContain('"$HOME/.bashrc"');
+        expect(script).toContain(`PATH='${binDir}'`);
+        expect(h.spawnCalls[0]?.options.env?.PATH?.split(':')[0]).toBe(binDir);
+      }
+    },
+  );
+
+  test('removes its isolated startup files when the PTY exits', () => {
+    const pty = makeFakePty();
+    const h = makeHarness({ pty });
+    h.fire(CREATE());
+    const dir = h.spawnCalls[0]?.options.env?.ZDOTDIR;
+    expect(dir).toBeDefined();
+    if (!dir) throw new Error('Expected startup directory');
+    expect(existsSync(join(dir, '.zlogin'))).toBe(true);
+    pty.emitExit({ exitCode: 0 });
+    expect(existsSync(dir)).toBe(false);
+  });
+
+  test('removes its startup files if spawning fails', () => {
+    let dir: string | undefined;
+    const h = makeHarness({
+      spawn(_file, _args, options) {
+        dir = options.env.ZDOTDIR;
+        throw new Error('spawn failed');
+      },
+    });
+    h.fire(CREATE());
+    expect(dir).toBeDefined();
+    expect(dir && existsSync(dir)).toBe(false);
+    expect(h.posted).toContainEqual({ type: 'spawn-error', ptyId: 'p1', message: 'spawn failed' });
+  });
+
+  test('spawns the shell at the brain root through the login startup files', () => {
     const h = makeHarness({ env: { SHELL: '/bin/bash', PATH: '/usr/bin' } });
     h.fire(CREATE());
     expect(h.spawnCalls).toHaveLength(1);
     expect(h.spawnCalls[0]?.file).toBe('/bin/bash');
-    expect(h.spawnCalls[0]?.args).toEqual(['-l', '-i']);
+    expect(h.spawnCalls[0]?.args).toEqual(['--rcfile', expect.any(String), '-i']);
+    expect(startupScript(h.spawnCalls[0])).toContain('"$HOME/.bash_profile"');
     expect(h.spawnCalls[0]?.options.cwd).toBe('/project/root');
     expect(h.spawnCalls[0]?.options.cols).toBe(80);
     expect(h.spawnCalls[0]?.options.rows).toBe(24);
   });
 
-  test('Linux creates the PTY with interactive non-login argv', () => {
+  test('Linux creates the PTY as an interactive non-login shell', () => {
     const h = makeHarness({
       platform: 'linux',
       env: { SHELL: '/bin/bash', PATH: '/usr/bin' },
@@ -207,8 +336,11 @@ describe('setupPtyHost — create', () => {
     h.fire(CREATE());
 
     expect(h.spawnCalls[0]?.file).toBe('/bin/bash');
-    expect(h.spawnCalls[0]?.args).toEqual(['-i']);
+    expect(h.spawnCalls[0]?.args).toEqual(['--rcfile', expect.any(String), '-i']);
     expect(h.spawnCalls[0]?.args).not.toContain('-l');
+    const script = startupScript(h.spawnCalls[0]);
+    expect(script).toContain('"$HOME/.bashrc"');
+    expect(script).not.toContain('/etc/profile');
   });
 
   test('Windows prefers the bundled ConPTY dll on the first spawn', () => {
@@ -222,6 +354,7 @@ describe('setupPtyHost — create', () => {
 
     expect(h.spawnCalls).toHaveLength(1);
     expect(h.spawnCalls[0]?.options.useConptyDll).toBe(true);
+    expect(h.spawnCalls[0]?.options.encoding).toBeUndefined();
   });
 
   test('Windows probes pwsh on PATH once per host instead of once per tab', () => {
@@ -265,19 +398,17 @@ describe('setupPtyHost — create', () => {
     expect(probeCalls).toBe(2);
   });
 
-  test('bakes a launch command into a non-history `-c` spawn with an interactive exec tail', () => {
+  test('runs the launch inside startup before the interactive prompt', () => {
     const env = { SHELL: '/bin/zsh', PATH: '/usr/bin' };
     const h = makeHarness({ env });
     h.fire(CREATE({ launchCommand: "claude 'do the thing'" }));
     const [managedBinDir] = buildShellEnv(env, { platform: 'darwin' }).managedBinDirs;
     expect(managedBinDir).toBeDefined();
     expect(h.spawnCalls[0]?.file).toBe('/bin/zsh');
-    expect(h.spawnCalls[0]?.args).toEqual([
-      '-l',
-      '-i',
-      '-c',
-      `case ":$PATH:" in *:'${managedBinDir}':*) ;; *) PATH='${managedBinDir}'"\${PATH:+:$PATH}" ;; esac; export PATH; claude 'do the thing'; exec '/bin/zsh' -l -i`,
-    ]);
+    expect(h.spawnCalls[0]?.args).toEqual(['-l', '-i']);
+    expect(startupScript(h.spawnCalls[0])).toContain(
+      `case "$PATH" in '${managedBinDir}'|'${managedBinDir}':*) ;; *) PATH='${managedBinDir}'"\${PATH:+:$PATH}" ;; esac; export PATH; claude 'do the thing'; :`,
+    );
   });
 
   test('handleCreate threads the logger, so a POSIX terminal with no home leaves a trace', () => {
@@ -294,6 +425,26 @@ describe('setupPtyHost — create', () => {
       warnings,
       'buildShellEnv warns through an injected logger, so dropping `logger: deps.logger` at the handleCreate call site would silently lose the terminal-side missing-home diagnostic',
     ).toContainEqual({ event: 'pty-host-no-ok-managed-home', platform: 'linux' });
+  });
+
+  test.each([
+    ['/bin/zsh', 'posix'],
+    ['/usr/bin/fish', 'fish'],
+    ['/usr/bin/nu', 'fallback'],
+  ] as const)('reports the resolved %s as the %s shell family before spawning', (shell, family) => {
+    const h = makeHarness({
+      platform: 'linux',
+      env: { SHELL: shell, PATH: '/usr/bin' },
+      shellExists: (path) => path === shell,
+    });
+    h.fire(CREATE());
+    expect(h.posted).toContainEqual({
+      type: 'shell-notice',
+      ptyId: 'p1',
+      notice: 'shell-resolved',
+      shellFamily: family,
+    });
+    expect(h.spawnCalls[0]?.file).toBe(shell);
   });
 
   test('records the resolved shell command family on POSIX, the platform where the question has an answer', () => {
@@ -324,12 +475,6 @@ describe('setupPtyHost — create', () => {
     expect(h.spawnCalls[0]?.file).toBe('/bin/zsh');
   });
 
-  test('honors an explicit shell override', () => {
-    const h = makeHarness({ env: { SHELL: '/bin/bash' } });
-    h.fire(CREATE({ cwd: '/x', cols: 10, rows: 10, shell: '/usr/bin/fish' }));
-    expect(h.spawnCalls[0]?.file).toBe('/usr/bin/fish');
-  });
-
   test('strips desktop-only env markers from the child shell env', () => {
     const h = makeHarness({
       env: {
@@ -346,36 +491,36 @@ describe('setupPtyHost — create', () => {
     expect(env.OK_ELECTRON_PROTOCOL_HOST).toBeUndefined();
     expect(env.OK_LOCK_KIND).toBeUndefined();
     expect(env[OK_HOSTED_AGENT_ENV]).toBeUndefined();
-    expect(env.PATH).toBe('/Users/alice/.ok/bin:/usr/bin');
+    expect(env.PATH).toBe('/Users/alice/.openknowledge/bin:/usr/bin');
   });
 
-  test('marks the shell as the OK Desktop terminal (OK_DESKTOP_TERMINAL=1)', () => {
+  test('marks the shell as the OK Desktop terminal (OPENKNOWLEDGE_DESKTOP_TERMINAL=1)', () => {
     const h = makeHarness({ env: { SHELL: '/bin/zsh', [OK_DESKTOP_TERMINAL_ENV]: '' } });
     h.fire(CREATE());
     const env = h.spawnCalls[0]?.options.env ?? {};
-    expect(env[OK_DESKTOP_TERMINAL_ENV]).toBe('1');
+    expect(env.OPENKNOWLEDGE_DESKTOP_TERMINAL).toBe('1');
   });
 
-  test('prepends ~/.ok/bin to the child PATH so `ok` resolves regardless of rc consent', () => {
+  test('prepends ~/.openknowledge/bin to the child PATH so `open-knowledge` resolves regardless of rc consent', () => {
     const h = makeHarness({
       env: { SHELL: '/bin/zsh', PATH: '/usr/bin:/bin', HOME: '/Users/alice' },
     });
     h.fire(CREATE());
     const env = h.spawnCalls[0]?.options.env ?? {};
-    expect(env.PATH).toBe('/Users/alice/.ok/bin:/usr/bin:/bin');
+    expect(env.PATH).toBe('/Users/alice/.openknowledge/bin:/usr/bin:/bin');
   });
 
-  test('does not duplicate ~/.ok/bin when the parent PATH already carries it', () => {
+  test('moves the inherited managed bin first without duplicating it', () => {
     const h = makeHarness({
       env: {
         SHELL: '/bin/zsh',
-        PATH: '/opt/x:/Users/alice/.ok/bin:/usr/bin',
+        PATH: '/opt/x:/Users/alice/.openknowledge/bin:/usr/bin',
         HOME: '/Users/alice',
       },
     });
     h.fire(CREATE());
     const env = h.spawnCalls[0]?.options.env ?? {};
-    expect(env.PATH).toBe('/opt/x:/Users/alice/.ok/bin:/usr/bin');
+    expect(env.PATH).toBe('/Users/alice/.openknowledge/bin:/opt/x:/usr/bin');
   });
 
   test('falls back to the home the CLI installer used when the env carries no HOME', () => {
@@ -385,7 +530,7 @@ describe('setupPtyHost — create', () => {
     expect(
       env.PATH,
       'index.ts installs the CLI under osHomedir(), not process.env.HOME, so a terminal that skipped the grant here would omit a directory that exists on disk, and would disagree with the probe children that do resolve it',
-    ).toBe(`${posixOkManagedBinDir(homedir())}:/usr/bin`);
+    ).toBe(`${posixOpenKnowledgeManagedBinDir(homedir())}:/usr/bin`);
   });
 });
 
@@ -397,6 +542,7 @@ describe('setupPtyHost — streaming', () => {
     pty.emitData('hello ');
     pty.emitData('world');
     expect(h.posted).toEqual([
+      { type: 'shell-notice', ptyId: 'abc', notice: 'shell-resolved', shellFamily: 'posix' },
       { type: 'data', ptyId: 'abc', data: 'hello ' },
       { type: 'data', ptyId: 'abc', data: 'world' },
     ]);
@@ -1287,7 +1433,10 @@ describe("setupPtyHost — the console host's resize sync after any size change,
         ...SMOKE_SPAWN_SIZE,
         launchCommand: { executable: 'claude', args: [] },
       }),
-      spawned: { file: CMD_EXE, args: '/K claude' },
+      spawned: {
+        file: CMD_EXE,
+        args: '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude"',
+      },
     },
   ])(
     "in a Windows session with $session, only the first reply to the console host's retried query reaches the host",
@@ -1698,6 +1847,7 @@ describe('setupPtyHost — containment (AC5: host survives a PTY failure)', () =
     const h = makeHarness({ spawn });
     expect(() => h.fire(CREATE())).not.toThrow();
     expect(h.posted).toEqual([
+      { type: 'shell-notice', ptyId: 'p1', notice: 'shell-resolved', shellFamily: 'posix' },
       { type: 'spawn-error', ptyId: 'p1', message: 'EMFILE: too many open files' },
     ]);
   });
@@ -1709,6 +1859,7 @@ describe('setupPtyHost — containment (AC5: host survives a PTY failure)', () =
     const h = makeHarness({ spawn });
     h.fire(CREATE());
     expect(h.posted).toEqual([
+      { type: 'shell-notice', ptyId: 'p1', notice: 'shell-resolved', shellFamily: 'posix' },
       { type: 'spawn-error', ptyId: 'p1', message: 'EMFILE: too many open files' },
     ]);
   });
@@ -1736,6 +1887,57 @@ describe('setupPtyHost — containment (AC5: host survives a PTY failure)', () =
     expect(() => h.fire({ type: 'kill', ptyId: 'p1' })).not.toThrow();
     expect(pty.killCount).toBe(1);
   });
+});
+
+describe('setupPtyHost — Windows kill', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function windowsHarness(pty: WindowsPty): Harness {
+    return makeHarness({
+      pty,
+      platform: 'win32',
+      env: { SystemRoot: 'C:\\Windows' },
+      shellExists: () => false,
+      pathProbe: () => null,
+      exitHost: () => {},
+    });
+  }
+
+  test('a Kill before a terminal first prints closes its console once when output starts, and nothing throws', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pty = makeWindowsPty();
+    const h = windowsHarness(pty);
+    h.fire(CREATE({ cwd: 'C:\\project' }));
+    h.fire({ type: 'kill', ptyId: 'p1' });
+    expect(pty.consoleCloses, 'the kill waits for the terminal to be ready').toBe(0);
+    vi.advanceTimersByTime(1_000);
+
+    expect(() => pty.emitData('PS C:\\project> ')).not.toThrow();
+    expect(pty.consoleCloses).toBe(1);
+  });
+
+  test.each([
+    ['a second Kill', (h: Harness) => h.fire({ type: 'kill', ptyId: 'p1' })],
+    ['closing the window', (h: Harness) => h.handle.shutdown()],
+    ['host cleanup', (h: Harness) => h.handle.killActive()],
+  ])(
+    '%s does not close the console of a killed terminal that has not exited yet',
+    (_label, after) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const pty = makeWindowsPty();
+      const h = windowsHarness(pty);
+      h.fire(CREATE({ cwd: 'C:\\project' }));
+      pty.emitData('PS C:\\project> ');
+      h.fire({ type: 'kill', ptyId: 'p1' });
+      expect(pty.consoleCloses).toBe(1);
+
+      after(h);
+
+      expect(pty.consoleCloses).toBe(1);
+    },
+  );
 });
 
 describe('setupPtyHost — addressing', () => {
@@ -1929,6 +2131,83 @@ describe('setupPtyHost — concurrent sessions', () => {
     expect(flushCount).toBe(1);
   });
 
+  test("shutdown reports each live shell's folder, and whether a program was in the foreground of a shell started outside the startup files, before it stops the shells", () => {
+    const docs = Object.assign(makeFakePty(), { pid: 101, process: 'claude' });
+    const scratch = Object.assign(makeFakePty(), { pid: 102, process: '-nu' });
+    const unreadable = Object.assign(makeFakePty(), { pid: 103 });
+    const ptys = [docs, scratch, unreadable];
+    let n = 0;
+    const reads: Array<{ pids: readonly number[]; killed: number }> = [];
+    const h = makeHarness({
+      env: { SHELL: '/usr/bin/nu', PATH: '/usr/bin' },
+      shellExists: () => true,
+      spawn: () => ptys[n++] ?? makeFakePty(),
+      readCwds: (pids) => {
+        reads.push({ pids, killed: ptys.reduce((sum, pty) => sum + pty.killCount, 0) });
+        return new Map([
+          [101, '/project/root/docs'],
+          [102, '/tmp/scratch'],
+        ]);
+      },
+    });
+    const claude = { executable: 'claude', args: [] };
+    h.fire(CREATE({ ptyId: 'docs', launchCommand: claude }));
+    h.fire(CREATE({ ptyId: 'scratch', launchCommand: claude }));
+    h.fire(CREATE({ ptyId: 'unreadable' }));
+
+    h.fireRaw({ type: 'shutdown' });
+
+    expect(reads).toEqual([{ pids: [101, 102, 103], killed: 0 }]);
+    expect(h.posted.filter((message) => message.type === 'shutdown-state')).toEqual([
+      { type: 'shutdown-state', ptyId: 'docs', cwd: '/project/root/docs', programRunning: true },
+      { type: 'shutdown-state', ptyId: 'scratch', cwd: '/tmp/scratch', programRunning: false },
+    ]);
+    expect(ptys.map((pty) => pty.killCount)).toEqual([1, 1, 1]);
+  });
+
+  test('a shell started without a launch command reports no foreground verdict, so a restored tab keeps its saved launch', () => {
+    const pty = Object.assign(makeFakePty(), { pid: 301, process: 'zsh' });
+    const h = makeHarness({ pty, readCwds: () => new Map([[301, '/project/root/docs']]) });
+    h.fire(CREATE());
+
+    h.fireRaw({ type: 'shutdown' });
+
+    expect(h.posted.filter((message) => message.type === 'shutdown-state')).toEqual([
+      { type: 'shutdown-state', ptyId: 'p1', cwd: '/project/root/docs' },
+    ]);
+  });
+
+  test('a launch run from shell startup files reports no foreground verdict, since the shell itself runs it', () => {
+    const pty = Object.assign(makeFakePty(), { pid: 201, process: 'zsh' });
+    const h = makeHarness({
+      pty,
+      cliBinDir: '/Applications/OpenKnowledge.app/Contents/Resources/bin',
+      readCwds: () => new Map([[201, '/project/root']]),
+    });
+    h.fire(CREATE({ launchCommand: { executable: 'claude', args: [] } }));
+
+    h.fireRaw({ type: 'shutdown' });
+
+    expect(h.posted.filter((message) => message.type === 'shutdown-state')).toEqual([
+      { type: 'shutdown-state', ptyId: 'p1', cwd: '/project/root' },
+    ]);
+  });
+
+  test('shutdown with no live shell reads no working folder', () => {
+    const exitCodes: number[] = [];
+    let reads = 0;
+    const h = makeHarness({
+      exitHost: (code) => exitCodes.push(code),
+      readCwds: () => {
+        reads += 1;
+        return new Map();
+      },
+    });
+    h.fireRaw({ type: 'shutdown' });
+    expect(reads).toBe(0);
+    expect(exitCodes).toEqual([0]);
+  });
+
   test('shutdown exits on the host-local deadline when a deferred Windows kill never exits', async () => {
     const pty = makeFakePty();
     const exitCodes: number[] = [];
@@ -1993,12 +2272,10 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
     expect(h.spawnCalls).toHaveLength(1);
     const [managedBinDir] = buildShellEnv({}, { platform: 'darwin' }).managedBinDirs;
     expect(managedBinDir).toBeDefined();
-    expect(h.spawnCalls[0]?.args).toEqual([
-      '-l',
-      '-i',
-      '-c',
-      `case ":$PATH:" in *:'${managedBinDir}':*) ;; *) PATH='${managedBinDir}'"\${PATH:+:$PATH}" ;; esac; export PATH; x 'y'; exec '/bin/zsh' -l -i`,
-    ]);
+    expect(h.spawnCalls[0]?.args).toEqual(['-l', '-i']);
+    expect(startupScript(h.spawnCalls[0])).toContain(
+      `case "$PATH" in '${managedBinDir}'|'${managedBinDir}':*) ;; *) PATH='${managedBinDir}'"\${PATH:+:$PATH}" ;; esac; export PATH; x 'y'; :`,
+    );
   });
 
   test('accepts a structured POSIX launch, quotes its argv and hands its env to the login alone', () => {
@@ -2018,12 +2295,10 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
     });
     expect(h.spawnCalls).toHaveLength(1);
     const [managedBinDir] = buildShellEnv({}, { platform: 'darwin' }).managedBinDirs;
-    expect(h.spawnCalls[0]?.args).toEqual([
-      '-l',
-      '-i',
-      '-c',
-      `case ":$PATH:" in *:'${managedBinDir}':*) ;; *) PATH='${managedBinDir}'"\${PATH:+:$PATH}" ;; esac; case ":$PATH:" in *:'/rt/bin':*) ;; *) PATH='/rt/bin'"\${PATH:+:$PATH}" ;; esac; export PATH; (export AUGGIE_LOGIN_FLOW="$OK_TERMINAL_LAUNCH_ENV_0"; exec '/rt/bin/npx' '-y' '@augmentcode/auggie@1.2.3' '--acp' 'login'); unset OK_TERMINAL_LAUNCH_ENV_0; exec '/bin/zsh' -l -i`,
-    ]);
+    expect(h.spawnCalls[0]?.args).toEqual(['-l', '-i']);
+    expect(startupScript(h.spawnCalls[0])).toContain(
+      `case "$PATH" in '${managedBinDir}'|'${managedBinDir}':*) ;; *) PATH='${managedBinDir}'"\${PATH:+:$PATH}" ;; esac; case "$PATH" in '/rt/bin'|'/rt/bin':*) ;; *) PATH='/rt/bin'"\${PATH:+:$PATH}" ;; esac; export PATH; (export AUGGIE_LOGIN_FLOW="$OK_TERMINAL_LAUNCH_ENV_0"; exec '/rt/bin/npx' '-y' '@augmentcode/auggie@1.2.3' '--acp' 'login'); unset OK_TERMINAL_LAUNCH_ENV_0; :`,
+    );
     expect(h.spawnCalls[0]?.options.env?.OK_TERMINAL_LAUNCH_ENV_0).toBe('terminal');
     expect(h.spawnCalls[0]?.options.env).not.toHaveProperty('AUGGIE_LOGIN_FLOW');
     expect(h.spawnCalls[0]?.args).not.toContain('terminal');
@@ -2083,6 +2358,30 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
     expect(h.spawnCalls).toHaveLength(0);
   });
 
+  test('drops a create whose brain pin is malformed, and starts one whose pin is well formed', () => {
+    const logger = makeLogger();
+    const h = makeHarness({ logger });
+    const malformed: unknown[] = [
+      { OK_BRAIN_ID: 7 },
+      { OK_BRAIN_ID: null },
+      { PATH: '/tmp/evil' },
+      { ok_brain_id: 'lowercase-name' },
+      { 'OK_BRAIN_ID=x': 'injected-name' },
+      { OK_BRAIN_ID: `a${String.fromCharCode(0)}b` },
+      'OK_BRAIN_ID=4f0c5a5e',
+      ['OK_BRAIN_ID'],
+      null,
+    ];
+    malformed.forEach((brainPin, index) => {
+      h.fireRaw({ ...CREATE({ ptyId: `bad-${index}` }), brainPin });
+    });
+    expect(h.spawnCalls).toHaveLength(0);
+    expect(logger.warnings).toHaveLength(malformed.length);
+    h.fireRaw({ ...CREATE({ ptyId: 'good' }), brainPin: { OK_BRAIN_ID: 'brain-id' } });
+    expect(h.spawnCalls).toHaveLength(1);
+    expect(h.spawnCalls[0]?.options.env?.OK_BRAIN_ID).toBe('brain-id');
+  });
+
   test('accepts a structured Windows launch and composes it after shell resolution', () => {
     const h = makeHarness({
       platform: 'win32',
@@ -2100,8 +2399,38 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
       launchCommand: { executable: 'claude', args: [] },
     });
     expect(h.spawnCalls).toHaveLength(1);
-    expect(h.spawnCalls[0]?.args).toBe('/K claude');
+    expect(h.spawnCalls[0]?.args).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude"',
+    );
   });
+
+  test.each(['NoDefaultCurrentDirectoryInExePath', 'nodefaultcurrentdirectoryinexepath'])(
+    'a Command Prompt launch keeps the program lookup setting %s the person set, instead of replacing it',
+    (switchName) => {
+      const h = makeHarness({
+        platform: 'win32',
+        env: {
+          SystemRoot: 'C:\\Windows',
+          ComSpec: 'C:\\Windows\\System32\\cmd.exe',
+          [switchName]: '1',
+        },
+        shellExists: () => false,
+        pathProbe: () => null,
+        listDirectory: () => [],
+      });
+      h.fireRaw({
+        type: 'create',
+        ptyId: 'p1',
+        cwd: 'C:\\project',
+        cols: 80,
+        rows: 24,
+        launchCommand: { executable: 'claude', args: [] },
+      });
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toBe('/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "claude"');
+      expect(h.spawnCalls[0]?.options.env?.[switchName]).toBe('1');
+    },
+  );
 
   test('materializes Claude settings beneath the cwd before composing a cmd-safe launch', () => {
     const h = makeHarness({
@@ -2113,7 +2442,7 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
     });
     const supportFile = {
       kind: 'claude-settings' as const,
-      relativePath: '.ok/local/terminal/claude-settings-mcp-tools.json',
+      relativePath: '.openknowledge/local/terminal/claude-settings-mcp.json',
       contents: '{"enabledMcpjsonServers":["open-knowledge"]}',
     };
     h.fireRaw({
@@ -2131,7 +2460,7 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
 
     expect(h.materializedSupportFiles).toEqual([{ cwd: 'C:\\project', file: supportFile }]);
     expect(h.spawnCalls[0]?.args).toBe(
-      '/K claude --settings .ok/local/terminal/claude-settings-mcp-tools.json',
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude --settings .openknowledge/local/terminal/claude-settings-mcp.json"',
     );
   });
 
@@ -2156,10 +2485,10 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
       rows: 24,
       launchCommand: {
         executable: 'claude',
-        args: ['--settings', '.ok/local/terminal/claude-settings-mcp-tools.json'],
+        args: ['--settings', '.openknowledge/local/terminal/claude-settings-mcp.json'],
         supportFile: {
           kind: 'claude-settings',
-          relativePath: '.ok/local/terminal/claude-settings-mcp-tools.json',
+          relativePath: '.openknowledge/local/terminal/claude-settings-mcp.json',
           contents: '{"enabledMcpjsonServers":["open-knowledge"]}',
         },
       },
@@ -2167,7 +2496,9 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
 
     expect(h.posted.filter((m) => m.type === 'spawn-error')).toHaveLength(0);
     expect(h.spawnCalls).toHaveLength(1);
-    expect(h.spawnCalls[0]?.args).toBe('/K claude');
+    expect(h.spawnCalls[0]?.args).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude"',
+    );
     expect(
       logger.warnings.some((w) => w.event === 'pty-host-support-file-materialize-failed'),
     ).toBe(true);
@@ -2204,6 +2535,24 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
     expect(logger.warnings.length).toBeGreaterThan(0);
   });
 
+  test.each(['C:\\Tools\\fish.exe', 'fish', 'Git Bash', '', 42])(
+    'drops a create whose Windows shell %j is not one of the offered choices',
+    (windowsShell) => {
+      const logger = makeLogger();
+      const h = makeHarness({
+        logger,
+        platform: 'win32',
+        env: { SystemRoot: 'C:\\Windows' },
+        shellExists: () => false,
+        pathProbe: () => null,
+        listDirectory: () => [],
+      });
+      h.fireRaw({ type: 'create', ptyId: 'p1', cwd: 'C:\\x', cols: 80, rows: 24, windowsShell });
+      expect(h.spawnCalls).toHaveLength(0);
+      expect(logger.warnings).toContainEqual({ event: 'pty-host-unexpected-message' });
+    },
+  );
+
   test('drops a create whose launchCommand has neither supported shape', () => {
     const logger = makeLogger();
     const h = makeHarness({ logger });
@@ -2216,51 +2565,6 @@ describe('setupPtyHost — incoming message validation (asIncomingMessage guard)
     const logger = makeLogger();
     const h = makeHarness({ logger });
     h.fireRaw({ type: 'bogus-future-type', ptyId: 'p1' });
-    expect(h.spawnCalls).toHaveLength(0);
-    expect(logger.warnings.length).toBeGreaterThan(0);
-  });
-
-  test.each([...TERMINAL_SHELL_NOTICE_REASONS])(
-    'accepts a create carrying the shared reason %s and relays it verbatim',
-    (reason) => {
-      const h = makeHarness({
-        platform: 'win32',
-        env: { SystemRoot: 'C:\\Windows' },
-        shellExists: () => false,
-        pathProbe: () => null,
-        listDirectory: () => [],
-      });
-
-      h.fireRaw({
-        type: 'create',
-        ptyId: 'p1',
-        cwd: 'C:\\project',
-        cols: 80,
-        rows: 24,
-        shellInvalidReason: reason,
-      });
-
-      expect(h.spawnCalls).toHaveLength(1);
-      expect(h.posted).toContainEqual({
-        type: 'shell-notice',
-        ptyId: 'p1',
-        notice: 'invalid-shell-override',
-        reason,
-      });
-    },
-  );
-
-  test('drops a create whose shellInvalidReason is outside the shared reason set', () => {
-    const logger = makeLogger();
-    const h = makeHarness({ logger });
-    h.fireRaw({
-      type: 'create',
-      ptyId: 'p1',
-      cwd: '/x',
-      cols: 80,
-      rows: 24,
-      shellInvalidReason: 'config-unreadable-ish',
-    });
     expect(h.spawnCalls).toHaveLength(0);
     expect(logger.warnings.length).toBeGreaterThan(0);
   });
@@ -2297,7 +2601,7 @@ describe('buildShellArgs', () => {
       '-i',
       '-c',
       // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in an expected command string, not a JS template placeholder
-      "case \":$PATH:\" in *:'/managed/bin':*) ;; *) PATH='/managed/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; codex 'hi'; exec '/bin/zsh' -l -i",
+      "case \"$PATH\" in '/managed/bin'|'/managed/bin':*) ;; *) PATH='/managed/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; codex 'hi'; exec '/bin/zsh' -l -i",
     ]);
   });
 
@@ -2306,7 +2610,7 @@ describe('buildShellArgs', () => {
       '-i',
       '-c',
       // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in an expected command string, not a JS template placeholder
-      "case \":$PATH:\" in *:'/managed/bin':*) ;; *) PATH='/managed/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; claude; exec '/bin/bash' -i",
+      "case \"$PATH\" in '/managed/bin'|'/managed/bin':*) ;; *) PATH='/managed/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; claude; exec '/bin/bash' -i",
     ]);
   });
 
@@ -2322,7 +2626,7 @@ describe('buildShellArgs', () => {
       '-i',
       '-c',
       // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in an expected command string, not a JS template placeholder
-      "case \":$PATH:\" in *:'/managed/bin':*) ;; *) PATH='/managed/bin'\"${PATH:+:$PATH}\" ;; esac; case \":$PATH:\" in *:'/rt/bin':*) ;; *) PATH='/rt/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; '/rt/bin/npx' '-y' 'pkg@1' 'login'; exec '/bin/bash' -i",
+      "case \"$PATH\" in '/managed/bin'|'/managed/bin':*) ;; *) PATH='/managed/bin'\"${PATH:+:$PATH}\" ;; esac; case \"$PATH\" in '/rt/bin'|'/rt/bin':*) ;; *) PATH='/rt/bin'\"${PATH:+:$PATH}\" ;; esac; export PATH; '/rt/bin/npx' '-y' 'pkg@1' 'login'; exec '/bin/bash' -i",
     ]);
   });
 
@@ -2339,9 +2643,9 @@ describe('buildShellArgs', () => {
     });
     const call = h.spawnCalls[0];
     if (!call) throw new Error('no spawn');
-    const script = call.args[3] ?? '';
+    const script = startupScript(call);
     expect(script).toContain(
-      `(export ZDOTDIR="$OK_TERMINAL_LAUNCH_ENV_0" AUGGIE_HOME="$OK_TERMINAL_LAUNCH_ENV_1"; exec agent 'login'); unset OK_TERMINAL_LAUNCH_ENV_0 OK_TERMINAL_LAUNCH_ENV_1; exec`,
+      `(export ZDOTDIR="$OK_TERMINAL_LAUNCH_ENV_0" AUGGIE_HOME="$OK_TERMINAL_LAUNCH_ENV_1"; exec agent 'login'); unset OK_TERMINAL_LAUNCH_ENV_0 OK_TERMINAL_LAUNCH_ENV_1; :`,
     );
     const pairs = [...script.matchAll(/(\w+)="\$(OK_TERMINAL_LAUNCH_ENV_\d+)"/g)].map((match) => [
       match[1] ?? '',
@@ -2353,8 +2657,34 @@ describe('buildShellArgs', () => {
     ]);
     for (const [name, slot] of pairs) {
       expect(call.options.env?.[slot]).toBe(env[name as keyof typeof env]);
-      expect(call.options.env).not.toHaveProperty(name);
+      if (name === 'ZDOTDIR') expect(call.options.env?.ZDOTDIR).not.toBe(env[name]);
+      else expect(call.options.env).not.toHaveProperty(name);
     }
+  });
+
+  test('a shell outside the POSIX, fish and csh families keeps its own -c launch text and no launch-script variable', () => {
+    const launch = {
+      executable: 'claude',
+      args: ["line one\nit's $HOME!"],
+      env: { OK_SAMPLE: 'v' },
+    };
+    const darwin = buildShellLaunch('darwin', '/usr/bin/nu', launch, ['/managed/bin'], {
+      PATH: '/usr/bin',
+    });
+    expect(darwin.args).toEqual([
+      '-l',
+      '-i',
+      '-c',
+      `exec /bin/sh -c 'case "$PATH" in '\\''/managed/bin'\\''|'\\''/managed/bin'\\'':*) ;; *) PATH='\\''/managed/bin'\\''"\${PATH:+:$PATH}" ;; esac; export PATH; (export OK_SAMPLE="$OK_TERMINAL_LAUNCH_ENV_0"; exec claude '\\''line one\nit'\\''\\'\\'''\\''s $HOME!'\\''); unset OK_TERMINAL_LAUNCH_ENV_0; exec '\\''/usr/bin/nu'\\'' -l -i'`,
+    ]);
+    expect(darwin.env).toEqual({ PATH: '/usr/bin', OK_TERMINAL_LAUNCH_ENV_0: 'v' });
+    const linux = buildShellLaunch('linux', '/usr/bin/nu', launch, [], { PATH: '/usr/bin' });
+    expect(linux.args).toEqual([
+      '-i',
+      '-c',
+      "(export OK_SAMPLE=\"$OK_TERMINAL_LAUNCH_ENV_0\"; exec claude 'line one\nit'\\''s $HOME!'); unset OK_TERMINAL_LAUNCH_ENV_0; exec '/usr/bin/nu' -i",
+    ]);
+    expect(linux.env).toEqual({ PATH: '/usr/bin', OK_TERMINAL_LAUNCH_ENV_0: 'v' });
   });
 
   test('a structured launch under fish uses fish quoting for every argument', () => {
@@ -2397,7 +2727,7 @@ describe('buildShellArgs', () => {
     expect(buildShellArgs('linux', '/usr/bin/fish', 'claude', ['/managed/bin'])).toEqual([
       '-i',
       '-c',
-      "if not contains '/managed/bin' $PATH; set -gx PATH '/managed/bin' $PATH; end; claude; exec '/usr/bin/fish' -i",
+      "begin; set -l __ok_path; for __ok_entry in $PATH; if not contains -- $__ok_entry '/managed/bin'; set -a __ok_path $__ok_entry; end; end; set -gx PATH '/managed/bin' $__ok_path; end; claude; exec '/usr/bin/fish' -i",
     ]);
   });
 
@@ -2432,20 +2762,23 @@ describe('buildShellArgs', () => {
 
 describe('buildShellEnv', () => {
   test('strips markers, drops undefined, preserves the rest, marks the desktop terminal', () => {
-    const { env } = buildShellEnv({
-      PATH: '/usr/bin',
-      HOME: '/Users/x',
-      OK_ELECTRON_PROTOCOL_HOST: '1',
-      OK_LOCK_KIND: 'interactive',
-      ELECTRON_RUN_AS_NODE: '1',
-      GDK_PIXBUF_MODULEDIR: '/app/lib/gdk-pixbuf',
-      GDK_PIXBUF_MODULE_FILE: '/app/lib/loaders.cache',
-      ELECTRON_TRASH: 'gio',
-      GDK_THEME: 'Adwaita',
-      MAYBE: undefined,
-    });
+    const { env } = buildShellEnv(
+      {
+        PATH: '/usr/bin',
+        HOME: '/Users/x',
+        OK_ELECTRON_PROTOCOL_HOST: '1',
+        OK_LOCK_KIND: 'interactive',
+        ELECTRON_RUN_AS_NODE: '1',
+        GDK_PIXBUF_MODULEDIR: '/app/lib/gdk-pixbuf',
+        GDK_PIXBUF_MODULE_FILE: '/app/lib/loaders.cache',
+        ELECTRON_TRASH: 'gio',
+        GDK_THEME: 'Adwaita',
+        MAYBE: undefined,
+      },
+      { platform: 'darwin' },
+    );
     expect(env).toEqual({
-      PATH: '/Users/x/.ok/bin:/usr/bin',
+      PATH: '/Users/x/.openknowledge/bin:/usr/bin',
       HOME: '/Users/x',
       ELECTRON_TRASH: 'gio',
       GDK_THEME: 'Adwaita',
@@ -2466,7 +2799,7 @@ describe('buildShellEnv', () => {
       'C:\\Program Files\\Open Knowledge\\resources\\cli\\bin;C:\\Windows\\System32;C:\\Tools',
     );
     expect(env.PATH).toBeUndefined();
-    expect(env.Path).not.toContain('.ok\\bin');
+    expect(env.Path).not.toContain('.openknowledge\\bin');
   });
 
   test('a Windows terminal gets the program lookup switch as the app received it', () => {
@@ -2486,10 +2819,7 @@ describe('buildShellEnv', () => {
 describe('resolveShell', () => {
   const shellExists = (paths: string[]) => (path: string) => paths.includes(path);
 
-  test('macOS preserves override, $SHELL, and zsh fallback behavior', () => {
-    expect(
-      resolveShell({ SHELL: '/bin/bash' }, { platform: 'darwin', override: '/usr/bin/fish' }),
-    ).toBe('/usr/bin/fish');
+  test('macOS preserves $SHELL and zsh fallback behavior', () => {
     expect(resolveShell({ SHELL: '/bin/bash' }, { platform: 'darwin' })).toBe('/bin/bash');
     expect(resolveShell({}, { platform: 'darwin' })).toBe('/bin/zsh');
     expect(resolveShell({ SHELL: '' }, { platform: 'darwin' })).toBe('/bin/zsh');
@@ -2608,22 +2938,6 @@ describe('resolveShell', () => {
       PATHEXT: '.COM;.EXE;.BAT;.CMD',
     };
 
-    test('honors an existing absolute override before probing PATH', () => {
-      let probes = 0;
-      expect(
-        resolveShell(baseEnv, {
-          platform: 'win32',
-          override: 'D:\\Shells\\pwsh.exe',
-          shellExists: shellExists(['D:\\Shells\\pwsh.exe']),
-          pathProbe: () => {
-            probes += 1;
-            return 'C:\\PATH\\pwsh.exe';
-          },
-        }),
-      ).toBe('D:\\Shells\\pwsh.exe');
-      expect(probes).toBe(0);
-    });
-
     test('uses the PATHEXT-aware PATH probe before known-install backstops', () => {
       expect(
         resolveShell(baseEnv, {
@@ -2701,57 +3015,6 @@ describe('resolveShell', () => {
       ).toBe(cmd);
     });
 
-    test('empty and whitespace overrides are unset without an invalid-override notice', () => {
-      for (const override of ['', '   ', '\t']) {
-        const h = makeHarness({
-          platform: 'win32',
-          env: baseEnv,
-          shellExists: shellExists([windowsPowerShell]),
-          pathProbe: () => null,
-          listDirectory: () => [],
-        });
-        h.fire(CREATE({ shell: override }));
-        expect(h.spawnCalls[0]?.file).toBe(windowsPowerShell);
-        expect(h.posted).not.toContainEqual(
-          expect.objectContaining({
-            type: 'shell-notice',
-            ptyId: 'p1',
-            notice: 'invalid-shell-override',
-            reason: expect.any(String),
-          }),
-        );
-      }
-    });
-
-    test('an invalid override logs, emits a notice, and continues down the ladder', () => {
-      const warnings: Record<string, unknown>[] = [];
-      const h = makeHarness({
-        platform: 'win32',
-        env: baseEnv,
-        shellExists: shellExists([windowsPowerShell]),
-        pathProbe: () => null,
-        listDirectory: () => [],
-        logger: { warn: (entry) => warnings.push(entry) },
-      });
-
-      h.fire(CREATE({ shell: 'C:\\Missing\\pwsh.exe' }));
-
-      expect(h.spawnCalls[0]?.file).toBe(windowsPowerShell);
-      expect(h.posted).toContainEqual({
-        type: 'shell-notice',
-        ptyId: 'p1',
-        notice: 'invalid-shell-override',
-        reason: 'not-found',
-      });
-      expect(warnings).toContainEqual(
-        expect.objectContaining({
-          event: 'pty-host-shell-override-invalid',
-          platform: 'win32',
-          reason: 'not-found',
-        }),
-      );
-    });
-
     test('logs the selected bounded-cardinality ladder rung', () => {
       const entries: Record<string, unknown>[] = [];
       const h = makeHarness({
@@ -2768,19 +3031,668 @@ describe('resolveShell', () => {
         event: 'pty-host-shell-resolved',
         platform: 'win32',
         rung: 'pwsh-known-install',
+        windowsShell: 'automatic',
       });
     });
   });
 });
 
-test('buildShellArgs uses empty argv for every win32 shell rung', () => {
+describe('setupPtyHost — the shell chosen for Windows terminals', () => {
+  const env = {
+    ProgramFiles: 'C:\\Program Files',
+    'ProgramFiles(x86)': 'C:\\Program Files (x86)',
+    SystemRoot: 'C:\\Windows',
+    USERPROFILE: 'C:\\Users\\alice',
+    LOCALAPPDATA: 'C:\\Users\\alice\\AppData\\Local',
+    PATH: 'C:\\Windows\\System32',
+  };
+  const PWSH = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
+  const WINDOWS_POWERSHELL = 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  const CMD = 'C:\\Windows\\System32\\cmd.exe';
+  const GIT_BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
+  const EVERY_SHELL = [PWSH, WINDOWS_POWERSHELL, CMD, GIT_BASH];
+
+  function windowsHost(
+    installed: readonly string[],
+    over: Parameters<typeof makeHarness>[0] = {},
+  ): Harness {
+    return makeHarness({
+      platform: 'win32',
+      env,
+      shellExists: (path) => installed.includes(path),
+      pathProbe: () => null,
+      firstOnPath: firstOnPathAmong(installed),
+      listDirectory: () => [],
+      ...over,
+    });
+  }
+
+  function firstOnPathAmong(installed: readonly string[]) {
+    return (
+      fileNames: readonly string[],
+      probeEnv: Record<string, string | undefined>,
+    ): readonly (string | null)[] => {
+      const directories = (probeEnv.PATH ?? '')
+        .split(';')
+        .filter((directory) => directory.length > 0);
+      return fileNames.map(
+        (fileName) =>
+          directories
+            .map((directory) => `${directory}\\${fileName}`)
+            .find((candidate) => installed.includes(candidate)) ?? null,
+      );
+    };
+  }
+
+  test.each([
+    { choice: 'pwsh', executable: PWSH, shellFamily: 'powershell' },
+    { choice: 'windows_powershell', executable: WINDOWS_POWERSHELL, shellFamily: 'powershell' },
+    { choice: 'cmd', executable: CMD, shellFamily: 'cmd' },
+    { choice: 'git_bash', executable: GIT_BASH, shellFamily: 'bash' },
+  ] as const)(
+    'a new tab starts the chosen $choice and reports the $shellFamily family',
+    ({ choice, executable, shellFamily }) => {
+      const h = windowsHost(EVERY_SHELL);
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell: choice }));
+
+      expect(h.spawnCalls.map((call) => call.file)).toEqual([executable]);
+      expect(h.posted).toContainEqual({
+        type: 'shell-notice',
+        ptyId: 'p1',
+        notice: 'shell-resolved',
+        shellFamily,
+      });
+      expect(h.posted).not.toContainEqual(
+        expect.objectContaining({ notice: 'chosen-shell-unavailable' }),
+      );
+    },
+  );
+
+  test('a chosen shell that is not installed opens the automatic shell, says so and logs it', () => {
+    const warnings: Record<string, unknown>[] = [];
+    const h = windowsHost([PWSH, WINDOWS_POWERSHELL, CMD], {
+      logger: { warn: (entry) => warnings.push(entry) },
+    });
+    h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([PWSH]);
+    expect(h.posted).toContainEqual({
+      type: 'shell-notice',
+      ptyId: 'p1',
+      notice: 'chosen-shell-unavailable',
+      chosenShell: 'git_bash',
+    });
+    expect(h.posted).toContainEqual({
+      type: 'shell-notice',
+      ptyId: 'p1',
+      notice: 'shell-resolved',
+      shellFamily: 'powershell',
+    });
+    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
+    expect(warnings).toContainEqual({
+      event: 'pty-host-chosen-shell-unavailable',
+      platform: 'win32',
+      chosenShell: 'git_bash',
+      rung: 'pwsh-known-install',
+    });
+  });
+
+  test('a chosen Git Bash beside the Git that PATH finds outside the protected locations is started', () => {
+    const pathGitBash = 'C:\\Git\\bin\\bash.exe';
+    const h = windowsHost([pathGitBash, WINDOWS_POWERSHELL], {
+      pathProbe: (command) => (command === 'git' ? 'C:\\Git\\cmd\\git.exe' : null),
+    });
+    h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([pathGitBash]);
+    expect(h.posted).not.toContainEqual(
+      expect.objectContaining({ notice: 'chosen-shell-unavailable' }),
+    );
+  });
+
+  test('a new tab starts the Git Bash that PATH reaches once the Git an earlier tab found is removed', () => {
+    const installedGit = 'C:\\Program Files\\Git\\cmd\\git.exe';
+    const portableGit = 'C:\\Users\\alice\\Tools\\PortableGit';
+    const portableGitBash = `${portableGit}\\bin\\bash.exe`;
+    const gitsOnPath = [installedGit, `${portableGit}\\cmd\\git.exe`];
+    const onDisk = new Set([...gitsOnPath, GIT_BASH, portableGitBash, WINDOWS_POWERSHELL]);
+    const h = windowsHost([], {
+      shellExists: (path) => onDisk.has(path),
+      pathProbe: (command) =>
+        command === 'git' ? (gitsOnPath.find((git) => onDisk.has(git)) ?? null) : null,
+    });
+
+    h.fire(CREATE({ ptyId: 'p1', cwd: 'C:\\project', windowsShell: 'git_bash' }));
+    onDisk.delete(installedGit);
+    onDisk.delete(GIT_BASH);
+    h.fire(CREATE({ ptyId: 'p2', cwd: 'C:\\project', windowsShell: 'git_bash' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([GIT_BASH, portableGitBash]);
+    expect(h.posted).not.toContainEqual(
+      expect.objectContaining({ notice: 'chosen-shell-unavailable' }),
+    );
+  });
+
+  test('a later Git Bash tab never checks the disk for a Git that PATH found on a network share', () => {
+    const shareGit = '\\\\fileserver\\tools\\Git\\cmd\\git.exe';
+    const onDisk = new Set([shareGit, GIT_BASH, WINDOWS_POWERSHELL]);
+    const checked: string[] = [];
+    const h = windowsHost([], {
+      shellExists: (path) => {
+        checked.push(path);
+        return onDisk.has(path);
+      },
+      pathProbe: (command) => (command === 'git' ? shareGit : null),
+    });
+
+    h.fire(CREATE({ ptyId: 'p1', cwd: 'C:\\project', windowsShell: 'git_bash' }));
+    h.fire(CREATE({ ptyId: 'p2', cwd: 'C:\\project', windowsShell: 'git_bash' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([GIT_BASH, GIT_BASH]);
+    expect(checked).toContain(GIT_BASH);
+    expect(checked.filter((path) => path.startsWith('\\\\fileserver\\'))).toEqual([]);
+  });
+
+  const REDIRECTED_LOCAL_APP_DATA = 'D:\\Profiles\\alice\\AppData\\Local';
+  const POWERSHELL_PACKAGE = 'Microsoft.PowerShell_7.4.6.0_x64__8wekyb3d8bbwe';
+
+  test.each([
+    {
+      where: 'only on PATH at D:\\Tools',
+      unprotectedPwsh: 'D:\\Tools\\pwsh.exe',
+      over: {
+        pathProbe: (command: string) => (command === 'pwsh' ? 'D:\\Tools\\pwsh.exe' : null),
+      },
+    },
+    {
+      where: 'only as the Store alias in a local app data folder outside the profile',
+      unprotectedPwsh: `${REDIRECTED_LOCAL_APP_DATA}\\Microsoft\\WindowsApps\\${POWERSHELL_PACKAGE}\\pwsh.exe`,
+      over: {
+        env: { ...env, LOCALAPPDATA: REDIRECTED_LOCAL_APP_DATA },
+        listDirectory: (path: string) =>
+          path === `${REDIRECTED_LOCAL_APP_DATA}\\Microsoft\\WindowsApps`
+            ? [POWERSHELL_PACKAGE]
+            : [],
+      },
+    },
+  ])(
+    'a chosen PowerShell 7 found $where opens that PowerShell 7 without a notice',
+    ({ unprotectedPwsh, over }) => {
+      const h = windowsHost([unprotectedPwsh, WINDOWS_POWERSHELL, CMD], over);
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'pwsh' }));
+
+      expect(h.spawnCalls.map((call) => call.file)).toEqual([unprotectedPwsh]);
+      expect(h.posted).toContainEqual({
+        type: 'shell-notice',
+        ptyId: 'p1',
+        notice: 'shell-resolved',
+        shellFamily: 'powershell',
+      });
+      expect(h.posted).not.toContainEqual(
+        expect.objectContaining({ notice: 'chosen-shell-unavailable' }),
+      );
+    },
+  );
+
+  test.each([
+    { windowsShell: 'pwsh', logged: 'pwsh' },
+    { windowsShell: undefined, logged: 'automatic' },
+  ] as const)(
+    'logs the shell a tab asked for ($logged) beside the rung that served it',
+    ({ windowsShell, logged }) => {
+      const entries: Record<string, unknown>[] = [];
+      const h = windowsHost(['D:\\Tools\\pwsh.exe', WINDOWS_POWERSHELL, CMD], {
+        pathProbe: (command: string) => (command === 'pwsh' ? 'D:\\Tools\\pwsh.exe' : null),
+        logger: { warn: () => {}, info: (entry) => entries.push(entry) },
+      });
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell }));
+
+      expect(entries).toContainEqual({
+        event: 'pty-host-shell-resolved',
+        platform: 'win32',
+        rung: 'pwsh-path',
+        windowsShell: logged,
+      });
+    },
+  );
+
+  test('a chosen PowerShell 7 that is not installed anywhere still says so', () => {
+    const h = windowsHost([WINDOWS_POWERSHELL, CMD]);
+    h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'pwsh' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([WINDOWS_POWERSHELL]);
+    expect(h.posted).toContainEqual({
+      type: 'shell-notice',
+      ptyId: 'p1',
+      notice: 'chosen-shell-unavailable',
+      chosenShell: 'pwsh',
+    });
+  });
+
+  test('with no shell chosen a tab resolves through the automatic search without a notice', () => {
+    const h = windowsHost(EVERY_SHELL);
+    h.fire(CREATE({ cwd: 'C:\\project' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([PWSH]);
+    expect(h.posted).not.toContainEqual(
+      expect.objectContaining({ notice: 'chosen-shell-unavailable' }),
+    );
+  });
+
+  test.each([
+    { choice: 'pwsh', executable: PWSH },
+    { choice: 'windows_powershell', executable: WINDOWS_POWERSHELL },
+    { choice: 'cmd', executable: CMD },
+    { choice: 'git_bash', executable: GIT_BASH },
+  ] as const)('a structured launch runs inside the chosen $choice', ({ choice, executable }) => {
+    const launch = { executable: 'claude', args: ['--prompt', 'hello'] };
+    const h = windowsHost(EVERY_SHELL);
+    h.fire(CREATE({ cwd: 'C:\\project', windowsShell: choice, launchCommand: launch }));
+
+    expect(h.spawnCalls).toHaveLength(1);
+    expect(h.spawnCalls[0]?.file).toBe(executable);
+    expect(h.spawnCalls[0]?.args).toEqual(composeWindowsShellLaunchArgs(executable, launch));
+  });
+
+  test('a structured launch whose chosen shell is missing runs in the automatic shell', () => {
+    const launch = { executable: 'claude', args: ['--prompt', 'hello'] };
+    const h = windowsHost([WINDOWS_POWERSHELL, CMD]);
+    h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: launch }));
+
+    expect(h.spawnCalls).toHaveLength(1);
+    expect(h.spawnCalls[0]?.file).toBe(WINDOWS_POWERSHELL);
+    expect(h.spawnCalls[0]?.args).toEqual(
+      composeWindowsShellLaunchArgs(WINDOWS_POWERSHELL, launch),
+    );
+  });
+
+  describe('an agent CLI that Windows finds on PATH through PATHEXT', () => {
+    const CURSOR_DIR = 'C:\\Users\\alice\\AppData\\Local\\cursor-agent';
+    const CURSOR_CMD = `${CURSOR_DIR}\\cursor-agent.cmd`;
+    const CURSOR_PS1 = `${CURSOR_DIR}\\cursor-agent.ps1`;
+    const CURSOR_LAUNCH = { executable: 'cursor-agent', args: [] };
+    const envWithPathFirst = (dir: string) => ({ ...env, PATH: `${dir};C:\\Windows\\System32` });
+
+    test('a chosen Git Bash is handed the full path of a CLI that is on PATH only as a .cmd', () => {
+      const h = windowsHost([...EVERY_SHELL, CURSOR_CMD, CURSOR_PS1], {
+        env: envWithPathFirst(CURSOR_DIR),
+      });
+      h.fire(
+        CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: CURSOR_LAUNCH }),
+      );
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.file).toBe(GIT_BASH);
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(GIT_BASH, { executable: CURSOR_CMD, args: [] }),
+      );
+    });
+
+    test('a chosen Git Bash finds a .cmd-only CLI without checking an unreachable PATH folder', () => {
+      const offlineShare = '\\\\fileserver\\tools';
+      const installed = [...EVERY_SHELL, CURSOR_CMD];
+      const checked: string[] = [];
+      const h = windowsHost(installed, {
+        env: { ...env, PATH: `${offlineShare};${CURSOR_DIR};C:\\Windows\\System32` },
+        shellExists: (path) => {
+          checked.push(path);
+          return installed.includes(path);
+        },
+        firstOnPath: (fileNames) =>
+          fileNames.map((fileName) => (fileName === 'cursor-agent.cmd' ? CURSOR_CMD : null)),
+      });
+      h.fire(
+        CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: CURSOR_LAUNCH }),
+      );
+
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(GIT_BASH, { executable: CURSOR_CMD, args: [] }),
+      );
+      expect(checked).toContain(GIT_BASH);
+      expect(checked.filter((path) => path.startsWith(offlineShare))).toEqual([]);
+    });
+
+    test('a chosen Git Bash is handed the exact path of a .cmd-only CLI under a non-ASCII folder', () => {
+      const dir = 'C:\\Users\\\u5c71\u7530\\AppData\\Local\\cursor-agent';
+      const h = windowsHost([...EVERY_SHELL, `${dir}\\cursor-agent.cmd`], {
+        env: envWithPathFirst(dir),
+      });
+      h.fire(
+        CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: CURSOR_LAUNCH }),
+      );
+
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(GIT_BASH, {
+          executable: `${dir}\\cursor-agent.cmd`,
+          args: [],
+        }),
+      );
+    });
+
+    test('a chosen Git Bash keeps the bare name of an .exe CLI when PATHEXT lists only .CMD', () => {
+      const dir = 'C:\\Users\\alice\\.local\\bin';
+      const launch = { executable: 'claude', args: [] };
+      const h = windowsHost([...EVERY_SHELL, `${dir}\\claude.cmd`, `${dir}\\claude.exe`], {
+        env: { ...envWithPathFirst(dir), PATHEXT: '.CMD' },
+      });
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: launch }));
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toEqual(composeWindowsShellLaunchArgs(GIT_BASH, launch));
+    });
+
+    test('a chosen Git Bash is handed the full path of a .cmd-only CLI in a folder whose name has a space', () => {
+      const spacedDir = 'C:\\Users\\Alice Smith\\AppData\\Local\\cursor-agent';
+      const h = windowsHost([...EVERY_SHELL, `${spacedDir}\\cursor-agent.cmd`], {
+        env: envWithPathFirst(spacedDir),
+      });
+      h.fire(
+        CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: CURSOR_LAUNCH }),
+      );
+
+      expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.file).toBe(GIT_BASH);
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(GIT_BASH, {
+          executable: `${spacedDir}\\cursor-agent.cmd`,
+          args: [],
+        }),
+      );
+    });
+
+    test('a chosen Git Bash keeps the bare name of a CLI installed as an .exe', () => {
+      const dir = 'C:\\Users\\alice\\.local\\bin';
+      const launch = { executable: 'claude', args: ['--prompt', 'hello'] };
+      const h = windowsHost([...EVERY_SHELL, `${dir}\\claude.exe`], {
+        env: envWithPathFirst(dir),
+      });
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: launch }));
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toEqual(composeWindowsShellLaunchArgs(GIT_BASH, launch));
+    });
+
+    test('a chosen Git Bash keeps the bare name of an npm CLI that has an sh shim beside its .cmd', () => {
+      const dir = 'C:\\Users\\alice\\AppData\\Roaming\\npm';
+      const launch = { executable: 'codex', args: [] };
+      const h = windowsHost(
+        [...EVERY_SHELL, `${dir}\\codex`, `${dir}\\codex.cmd`, `${dir}\\codex.ps1`],
+        { env: envWithPathFirst(dir) },
+      );
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'git_bash', launchCommand: launch }));
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toEqual(composeWindowsShellLaunchArgs(GIT_BASH, launch));
+    });
+
+    test.each([
+      { choice: 'cmd', executable: CMD },
+      { choice: 'pwsh', executable: PWSH },
+    ] as const)(
+      'a chosen $choice keeps the bare name of a .cmd-only CLI',
+      ({ choice, executable }) => {
+        const h = windowsHost([...EVERY_SHELL, CURSOR_CMD, CURSOR_PS1], {
+          env: envWithPathFirst(CURSOR_DIR),
+        });
+        h.fire(CREATE({ cwd: 'C:\\project', windowsShell: choice, launchCommand: CURSOR_LAUNCH }));
+
+        expect(h.spawnCalls).toHaveLength(1);
+        expect(h.spawnCalls[0]?.file).toBe(executable);
+        expect(h.spawnCalls[0]?.args).toEqual(
+          composeWindowsShellLaunchArgs(executable, CURSOR_LAUNCH),
+        );
+      },
+    );
+
+    test.each([
+      { how: 'chosen', installed: EVERY_SHELL, windowsShell: 'windows_powershell' },
+      { how: 'automatic', installed: [WINDOWS_POWERSHELL, CMD, GIT_BASH], windowsShell: undefined },
+    ] as const)(
+      'Windows PowerShell as the $how shell is handed the full path of a CLI whose .cmd has a .ps1 beside it',
+      ({ installed, windowsShell }) => {
+        const h = windowsHost([...installed, CURSOR_CMD, CURSOR_PS1], {
+          env: envWithPathFirst(CURSOR_DIR),
+        });
+        h.fire(CREATE({ cwd: 'C:\\project', windowsShell, launchCommand: CURSOR_LAUNCH }));
+
+        expect(h.spawnCalls).toHaveLength(1);
+        expect(h.spawnCalls[0]?.file).toBe(WINDOWS_POWERSHELL);
+        expect(h.spawnCalls[0]?.args).toEqual(
+          composeWindowsShellLaunchArgs(WINDOWS_POWERSHELL, { executable: CURSOR_CMD, args: [] }),
+        );
+      },
+    );
+
+    test('a chosen Windows PowerShell is handed the .cmd of an npm CLI with its arguments', () => {
+      const dir = 'C:\\Users\\alice\\AppData\\Roaming\\npm';
+      const h = windowsHost(
+        [...EVERY_SHELL, `${dir}\\codex`, `${dir}\\codex.cmd`, `${dir}\\codex.ps1`],
+        { env: envWithPathFirst(dir) },
+      );
+      h.fire(
+        CREATE({
+          cwd: 'C:\\project',
+          windowsShell: 'windows_powershell',
+          launchCommand: { executable: 'codex', args: ['chat'] },
+        }),
+      );
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(WINDOWS_POWERSHELL, {
+          executable: `${dir}\\codex.cmd`,
+          args: ['chat'],
+        }),
+      );
+    });
+
+    test.each([
+      { choice: 'windows_powershell', executable: WINDOWS_POWERSHELL },
+      { choice: 'git_bash', executable: GIT_BASH },
+    ] as const)(
+      'a chosen $choice is handed the .cmd, not the .ps1, of a CLI when PATHEXT lists .PS1',
+      ({ choice, executable }) => {
+        const h = windowsHost([...EVERY_SHELL, CURSOR_CMD, CURSOR_PS1], {
+          env: { ...envWithPathFirst(CURSOR_DIR), PATHEXT: '.COM;.EXE;.BAT;.PS1;.CMD' },
+        });
+        h.fire(CREATE({ cwd: 'C:\\project', windowsShell: choice, launchCommand: CURSOR_LAUNCH }));
+
+        expect(h.spawnCalls).toHaveLength(1);
+        expect(h.spawnCalls[0]?.args).toEqual(
+          composeWindowsShellLaunchArgs(executable, { executable: CURSOR_CMD, args: [] }),
+        );
+      },
+    );
+
+    test('a chosen Windows PowerShell is handed the .cmd of a CLI whose .ps1 sits in an earlier PATH folder', () => {
+      const scriptDir = 'C:\\Users\\alice\\scripts';
+      const h = windowsHost([...EVERY_SHELL, `${scriptDir}\\cursor-agent.ps1`, CURSOR_CMD], {
+        env: { ...env, PATH: `${scriptDir};${CURSOR_DIR};C:\\Windows\\System32` },
+      });
+      h.fire(
+        CREATE({
+          cwd: 'C:\\project',
+          windowsShell: 'windows_powershell',
+          launchCommand: CURSOR_LAUNCH,
+        }),
+      );
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(WINDOWS_POWERSHELL, { executable: CURSOR_CMD, args: [] }),
+      );
+    });
+
+    test('a chosen Windows PowerShell is handed the .exe of a CLI whose .ps1 is beside it, even in a folder with a space', () => {
+      const toolDir = 'C:\\Program Files\\Tool';
+      const h = windowsHost([...EVERY_SHELL, `${toolDir}\\tool.exe`, `${toolDir}\\tool.ps1`], {
+        env: envWithPathFirst(toolDir),
+      });
+      h.fire(
+        CREATE({
+          cwd: 'C:\\project',
+          windowsShell: 'windows_powershell',
+          launchCommand: { executable: 'tool', args: ['chat'] },
+        }),
+      );
+
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(WINDOWS_POWERSHELL, {
+          executable: `${toolDir}\\tool.exe`,
+          args: ['chat'],
+        }),
+      );
+    });
+
+    test('a chosen Windows PowerShell runs the .cmd, not the .ps1, of a CLI in a folder whose name has a space', () => {
+      const spacedDir = 'C:\\Users\\Alice Smith\\AppData\\Local\\cursor-agent';
+      const spacedCmd = `${spacedDir}\\cursor-agent.cmd`;
+      const h = windowsHost([...EVERY_SHELL, spacedCmd, `${spacedDir}\\cursor-agent.ps1`], {
+        env: envWithPathFirst(spacedDir),
+      });
+      h.fire(
+        CREATE({
+          cwd: 'C:\\project',
+          windowsShell: 'windows_powershell',
+          launchCommand: CURSOR_LAUNCH,
+        }),
+      );
+
+      expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.file).toBe(WINDOWS_POWERSHELL);
+      const args = h.spawnCalls[0]?.args;
+      if (!Array.isArray(args)) throw new Error('expected PowerShell argv');
+      expect(Buffer.from(args[2] ?? '', 'base64').toString('utf16le')).toContain(
+        `& ${psQuoteArg(spacedCmd)}`,
+      );
+    });
+
+    test.each([
+      'C:\\Users\\Jo&Co\\AppData\\Local\\cursor-agent',
+      'C:\\Users\\Jo Smith@Work\\AppData\\Local\\cursor-agent',
+    ])('a chosen Windows PowerShell keeps the bare name of a CLI whose .cmd sits in %s', (dir) => {
+      const h = windowsHost(
+        [...EVERY_SHELL, `${dir}\\cursor-agent.cmd`, `${dir}\\cursor-agent.ps1`],
+        { env: envWithPathFirst(dir) },
+      );
+      h.fire(
+        CREATE({
+          cwd: 'C:\\project',
+          windowsShell: 'windows_powershell',
+          launchCommand: CURSOR_LAUNCH,
+        }),
+      );
+
+      expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.file).toBe(WINDOWS_POWERSHELL);
+      expect(h.spawnCalls[0]?.args).toEqual(
+        composeWindowsShellLaunchArgs(WINDOWS_POWERSHELL, CURSOR_LAUNCH),
+      );
+    });
+  });
+
+  describe('a terminal sign-in through the managed npx.cmd under a profile folder whose name has a space', () => {
+    const MANAGED_NPX =
+      'C:\\Users\\Jo Smith\\.openknowledge\\runtimes\\node\\v24.18.0\\node-v24.18.0-win-x64\\npx.cmd';
+    const SIGN_IN = {
+      executable: MANAGED_NPX,
+      args: [
+        '-y',
+        '@agentclientprotocol/claude-agent-acp@0.114.0',
+        '--cli',
+        'auth',
+        'login',
+        '--claudeai',
+      ],
+    };
+
+    test.each([
+      { choice: 'cmd', executable: CMD },
+      { choice: 'pwsh', executable: PWSH },
+      { choice: 'windows_powershell', executable: WINDOWS_POWERSHELL },
+      { choice: 'git_bash', executable: GIT_BASH },
+    ] as const)('a chosen $choice starts the sign-in', ({ choice, executable }) => {
+      const h = windowsHost(EVERY_SHELL);
+      h.fire(CREATE({ cwd: 'C:\\project', windowsShell: choice, launchCommand: SIGN_IN }));
+
+      expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
+      expect(h.spawnCalls).toHaveLength(1);
+      expect(h.spawnCalls[0]?.file).toBe(executable);
+    });
+  });
+
+  test.each(['darwin', 'linux'] as const)(
+    'on %s a chosen Windows shell leaves $SHELL in charge',
+    (platform) => {
+      const h = makeHarness({
+        platform,
+        env: { SHELL: '/bin/zsh', PATH: '/usr/bin' },
+        shellExists: () => true,
+      });
+      h.fire(CREATE({ windowsShell: 'git_bash' }));
+
+      expect(h.spawnCalls.map((call) => call.file)).toEqual(['/bin/zsh']);
+      expect(h.posted).not.toContainEqual(
+        expect.objectContaining({ notice: 'chosen-shell-unavailable' }),
+      );
+    },
+  );
+
+  test.each([
+    { choice: 'pwsh', command: 'pwsh', onPath: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
+    { choice: 'git_bash', command: 'git', onPath: 'C:\\Program Files\\Git\\cmd\\git.exe' },
+  ] as const)(
+    'a second $choice tab in the same host starts no new PATH lookup',
+    ({ choice, command, onPath }) => {
+      const lookups: string[] = [];
+      const h = windowsHost([...EVERY_SHELL, onPath], {
+        pathProbe: (probed) => {
+          lookups.push(probed);
+          return probed === command ? onPath : null;
+        },
+      });
+      h.fire(CREATE({ ptyId: 'p1', cwd: 'C:\\project', windowsShell: choice }));
+      const firstTabLookups = lookups.length;
+      h.fire(CREATE({ ptyId: 'p2', cwd: 'C:\\project', windowsShell: choice }));
+
+      expect(lookups.slice(0, firstTabLookups)).toEqual([command]);
+      expect(lookups).toHaveLength(firstTabLookups);
+      expect(h.spawnCalls).toHaveLength(2);
+      expect(h.spawnCalls[1]?.file).toBe(h.spawnCalls[0]?.file);
+    },
+  );
+
+  test('a missing chosen shell looks each command up on PATH once for its tab', () => {
+    const lookups: string[] = [];
+    const h = windowsHost([CMD], {
+      pathProbe: (command) => {
+        lookups.push(command);
+        return null;
+      },
+    });
+    h.fire(CREATE({ cwd: 'C:\\project', windowsShell: 'pwsh' }));
+
+    expect(h.spawnCalls.map((call) => call.file)).toEqual([CMD]);
+    expect(lookups).toEqual(['pwsh']);
+  });
+});
+
+test('buildShellArgs uses empty argv for the native Windows shells', () => {
   expect(
     buildShellArgs('win32', 'C:\\Program Files\\PowerShell\\7\\pwsh.exe', undefined, []),
   ).toEqual([]);
   expect(buildShellArgs('win32', 'C:\\Windows\\System32\\cmd.exe', undefined, [])).toEqual([]);
-  expect(buildShellArgs('win32', 'C:\\Program Files\\Git\\bin\\bash.exe', undefined, [])).toEqual(
-    [],
-  );
+});
+
+test('a plain Git Bash tab starts a login interactive Bash', () => {
+  expect(buildShellArgs('win32', 'C:\\Program Files\\Git\\bin\\bash.exe', undefined, [])).toEqual([
+    '--login',
+    '-i',
+  ]);
 });
 
 describe('buildShellArgs Windows launch composition', () => {
@@ -2813,7 +3725,9 @@ describe('buildShellArgs Windows launch composition', () => {
         },
         [],
       ),
-    ).toBe('/K claude');
+    ).toBe(
+      '/K C:\\Windows\\System32\\cmd.exe /d /v:on /c "set "NoDefaultCurrentDirectoryInExePath=openknowledge" & claude"',
+    );
   });
 
   test('Git Bash preserves the structured launch through parser-inert base64 arguments', () => {
@@ -2861,109 +3775,18 @@ describe('buildShellArgs Windows launch composition', () => {
     });
   });
 
-  test('an unsupported override degrades a structured launch to a plain interactive shell', () => {
-    const warnings: Record<string, unknown>[] = [];
-    const h = makeHarness({
-      platform: 'win32',
-      env: { SystemRoot: 'C:\\Windows', ProgramFiles: 'C:\\Program Files' },
-      shellExists: (path) => ['C:\\Tools\\fish.exe', 'C:\\Tools\\pwsh.exe'].includes(path),
-      logger: { warn: (entry) => warnings.push(entry) },
-    });
-
-    h.fire(
-      CREATE({
-        shell: 'C:\\Tools\\fish.exe',
-        launchCommand: {
-          executable: 'claude',
-          args: ['--settings', '.ok/local/terminal/claude-settings-mcp-tools.json'],
-          supportFile: {
-            kind: 'claude-settings',
-            relativePath: '.ok/local/terminal/claude-settings-mcp-tools.json',
-            contents: '{"enabledMcpjsonServers":["open-knowledge"]}',
-          },
-        },
-      }),
-    );
-
-    expect(h.spawnCalls).toHaveLength(1);
-    expect(h.spawnCalls[0]?.file).toBe('C:\\Tools\\fish.exe');
-    expect(h.spawnCalls[0]?.args).toEqual([]);
-    expect(h.materializedSupportFiles).toHaveLength(0);
-    expect(h.posted).toContainEqual({
-      type: 'shell-notice',
-      ptyId: 'p1',
-      notice: 'invalid-shell-override',
-      reason: 'unsupported-family',
-    });
-    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
-    expect(warnings).toContainEqual(
-      expect.objectContaining({
-        event: 'pty-host-launch-degraded-unsupported-shell',
-        platform: 'win32',
-        rung: 'override',
-      }),
-    );
-
-    h.fire(
-      CREATE({
-        ptyId: 'p2',
-        shell: 'C:\\Tools\\pwsh.exe',
-        launchCommand: { executable: 'claude', args: [] },
-      }),
-    );
-    expect(h.spawnCalls).toHaveLength(2);
-    expect(h.spawnCalls[1]?.file).toBe('C:\\Tools\\pwsh.exe');
-    expect(h.spawnCalls[1]?.args).not.toEqual([]);
-  });
-
-  test('an unsupported override also degrades a managed command tab to a plain shell', () => {
-    const h = makeHarness({
-      platform: 'win32',
-      env: { SystemRoot: 'C:\\Windows' },
-      shellExists: (path) => ['C:\\Tools\\fish.exe', 'C:\\Tools\\pwsh.exe'].includes(path),
-    });
-
-    h.fire(
-      CREATE({
-        shell: 'C:\\Tools\\fish.exe',
-        launchCommand: { executable: 'git', args: ['status'] },
-      }),
-    );
-
-    expect(h.spawnCalls).toHaveLength(1);
-    expect(h.spawnCalls[0]).toMatchObject({ file: 'C:\\Tools\\fish.exe', args: [] });
-    expect(h.posted).toContainEqual({
-      type: 'shell-notice',
-      ptyId: 'p1',
-      notice: 'invalid-shell-override',
-      reason: 'unsupported-family',
-    });
-    expect(h.posted).not.toContainEqual(expect.objectContaining({ type: 'spawn-error' }));
-
-    h.fire(
-      CREATE({
-        ptyId: 'p2',
-        shell: 'C:\\Tools\\pwsh.exe',
-        launchCommand: { executable: 'git', args: ['status'] },
-      }),
-    );
-    expect(h.spawnCalls).toHaveLength(2);
-    expect(h.spawnCalls[1]?.file).toBe('C:\\Tools\\pwsh.exe');
-    expect(h.spawnCalls[1]?.args).not.toEqual([]);
-  });
-
   test('a structured launch composition failure aborts only that create request', () => {
     const warnings: Record<string, unknown>[] = [];
     const h = makeHarness({
       platform: 'win32',
       env: { SystemRoot: 'C:\\Windows' },
       shellExists: (path) => path === 'C:\\Tools\\pwsh.exe',
+      pathProbe: () => 'C:\\Tools\\pwsh.exe',
       logger: { warn: (entry) => warnings.push(entry) },
     });
 
     h.fire(
       CREATE({
-        shell: 'C:\\Tools\\pwsh.exe',
         launchCommand: { executable: 'agent.cmd', args: ['safe', '" & calc & "'] },
       }),
     );
@@ -2983,42 +3806,14 @@ describe('buildShellArgs Windows launch composition', () => {
       expect.objectContaining({
         event: 'pty-host-launch-compose-failed',
         platform: 'win32',
-        rung: 'override',
+        rung: 'pwsh-path',
         launchFailure: 'unsafe-argument',
       }),
     );
 
-    h.fire(CREATE({ ptyId: 'p2', shell: 'C:\\Tools\\pwsh.exe' }));
+    h.fire(CREATE({ ptyId: 'p2' }));
     expect(h.spawnCalls).toHaveLength(1);
     expect(h.spawnCalls[0]?.file).toBe('C:\\Tools\\pwsh.exe');
-  });
-
-  test('an unsupported override keeps plain tabs usable with a capability notice', () => {
-    const warnings: Record<string, unknown>[] = [];
-    const h = makeHarness({
-      platform: 'win32',
-      env: { SystemRoot: 'C:\\Windows' },
-      shellExists: (path) => path === 'C:\\Tools\\fish.exe',
-      logger: { warn: (entry) => warnings.push(entry) },
-    });
-
-    h.fire(CREATE({ shell: 'C:\\Tools\\fish.exe' }));
-
-    expect(h.spawnCalls[0]?.file).toBe('C:\\Tools\\fish.exe');
-    expect(h.posted).toContainEqual({
-      type: 'shell-notice',
-      ptyId: 'p1',
-      notice: 'invalid-shell-override',
-      reason: 'unsupported-family',
-    });
-    expect(h.posted).not.toContainEqual(
-      expect.objectContaining({ type: 'shell-notice', notice: 'shell-resolved' }),
-    );
-    expect(warnings).toContainEqual({
-      event: 'pty-host-shell-override-capability-limited',
-      platform: 'win32',
-      reason: 'unsupported-family',
-    });
   });
 });
 
@@ -3098,6 +3893,7 @@ function makeReapHandle(): { handle: PtyHostHandle; killCount: () => number } {
       killActive() {
         count += 1;
       },
+      shutdown() {},
     },
     killCount: () => count,
   };
@@ -3142,6 +3938,181 @@ describe('installHostReaping', () => {
     proc.emit('SIGINT');
     expect(killCount()).toBe(1);
     expect(proc.exitCodes).toEqual([0, 0]);
+  });
+});
+
+function makeParentWatch(opts: {
+  parentPid: number;
+  currentParentPid: () => number;
+  probeError?: () => NodeJS.ErrnoException | null;
+}) {
+  let tick: (() => void) | null = null;
+  let cleared = 0;
+  let unrefed = 0;
+  const probes: Array<{ pid: number; signal: 0 }> = [];
+  const warnings: Record<string, unknown>[] = [];
+  return {
+    watch: {
+      parentPid: opts.parentPid,
+      currentParentPid: opts.currentParentPid,
+      probeParent: (pid: number, signal: 0) => {
+        probes.push({ pid, signal });
+        const error = opts.probeError?.() ?? null;
+        if (error) throw error;
+      },
+      setInterval: (cb: () => void, _ms: number) => {
+        tick = cb;
+        return {
+          unref: () => {
+            unrefed += 1;
+          },
+          clear: () => {
+            cleared += 1;
+          },
+        };
+      },
+      logger: { warn: (data: Record<string, unknown>) => warnings.push(data) },
+    },
+    tick: () => tick?.(),
+    probes,
+    warnings,
+    cleared: () => cleared,
+    unrefed: () => unrefed,
+  };
+}
+
+function errno(code: string): NodeJS.ErrnoException {
+  return Object.assign(new Error(code), { code });
+}
+
+describe('installParentExitShutdown', () => {
+  test('a parent that goes away shuts the host down: every session is killed, then the host exits once', () => {
+    const a = makeFakePty();
+    const b = makeFakePty();
+    const ptys = [a, b];
+    const exitCodes: number[] = [];
+    const order: string[] = [];
+    let n = 0;
+    const h = makeHarness({
+      spawn: () => ptys[n++] ?? makeFakePty(),
+      exitHost: (code) => {
+        order.push('exit');
+        exitCodes.push(code);
+      },
+      flushLogger: () => order.push('flush'),
+    });
+    h.fire(CREATE({ ptyId: 'a' }));
+    h.fire(CREATE({ ptyId: 'b' }));
+    let ppid = 4100;
+    const parent = makeParentWatch({ parentPid: 4100, currentParentPid: () => ppid });
+    installParentExitShutdown(h.handle, parent.watch);
+    expect(parent.unrefed()).toBe(1);
+
+    parent.tick();
+    expect(a.killCount).toBe(0);
+    expect(exitCodes).toEqual([]);
+    expect(parent.warnings).toEqual([]);
+
+    ppid = 1;
+    parent.tick();
+    expect(a.killCount).toBe(1);
+    expect(b.killCount).toBe(1);
+    expect(parent.cleared()).toBe(1);
+    expect(parent.warnings).toEqual([
+      {
+        event: 'pty-host-parent-gone',
+        reason: 'ppid-changed',
+        parentPid: 4100,
+        currentParentPid: 1,
+      },
+    ]);
+    a.emitExit({ exitCode: 0 });
+    b.emitExit({ exitCode: 0 });
+    expect(exitCodes).toEqual([0]);
+    expect(order).toEqual(['flush', 'exit']);
+  });
+
+  test('the watch stops itself on the first detection and asks the host to shut down exactly once', () => {
+    let shutdowns = 0;
+    const parent = makeParentWatch({ parentPid: 4100, currentParentPid: () => 1 });
+    installParentExitShutdown(
+      {
+        shutdown: () => {
+          shutdowns += 1;
+        },
+      },
+      parent.watch,
+    );
+    parent.tick();
+    expect(shutdowns).toBe(1);
+    expect(parent.cleared()).toBe(1);
+  });
+
+  test('a parent the liveness probe no longer finds counts as gone even when the parent pid is unchanged', () => {
+    for (const code of ['ESRCH', 'EPERM']) {
+      const pty = makeFakePty();
+      const exitCodes: number[] = [];
+      const h = makeHarness({ pty, exitHost: (exit) => exitCodes.push(exit) });
+      h.fire(CREATE());
+      let gone = false;
+      const parent = makeParentWatch({
+        parentPid: 4100,
+        currentParentPid: () => 4100,
+        probeError: () => (gone ? errno(code) : null),
+      });
+      installParentExitShutdown(h.handle, parent.watch);
+
+      parent.tick();
+      expect(pty.killCount).toBe(0);
+      gone = true;
+      parent.tick();
+      expect(pty.killCount).toBe(1);
+      expect(parent.probes.every((probe) => probe.pid === 4100 && probe.signal === 0)).toBe(true);
+      expect(parent.warnings).toEqual([
+        { event: 'pty-host-parent-gone', reason: code, parentPid: 4100 },
+      ]);
+      pty.emitExit({ exitCode: 0 });
+      expect(exitCodes).toEqual([0]);
+    }
+  });
+
+  test('an unexpected probe error leaves a parent whose pid is unchanged alive and is logged once while it persists', () => {
+    const pty = makeFakePty();
+    const exitCodes: number[] = [];
+    const h = makeHarness({ pty, exitHost: (exit) => exitCodes.push(exit) });
+    h.fire(CREATE());
+    let probeCode: string | null = 'EINVAL';
+    const parent = makeParentWatch({
+      parentPid: 4100,
+      currentParentPid: () => 4100,
+      probeError: () => (probeCode ? errno(probeCode) : null),
+    });
+    installParentExitShutdown(h.handle, parent.watch);
+    parent.tick();
+    parent.tick();
+    parent.tick();
+    expect(pty.killCount).toBe(0);
+    expect(exitCodes).toEqual([]);
+    expect(parent.cleared()).toBe(0);
+    expect(parent.warnings).toEqual([
+      { event: 'pty-host-parent-probe-unexpected-errno', code: 'EINVAL', parentPid: 4100 },
+    ]);
+
+    probeCode = null;
+    parent.tick();
+    probeCode = 'EINVAL';
+    parent.tick();
+    expect(parent.warnings).toHaveLength(2);
+    expect(pty.killCount).toBe(0);
+  });
+
+  test('a host with no sessions exits as soon as its parent is gone', () => {
+    const exitCodes: number[] = [];
+    const h = makeHarness({ exitHost: (exit) => exitCodes.push(exit) });
+    const parent = makeParentWatch({ parentPid: 4100, currentParentPid: () => 1 });
+    installParentExitShutdown(h.handle, parent.watch);
+    parent.tick();
+    expect(exitCodes).toEqual([0]);
   });
 });
 

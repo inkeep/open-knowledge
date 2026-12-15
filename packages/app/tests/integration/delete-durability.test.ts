@@ -2,15 +2,18 @@ import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { parseAuthRejectionWire } from '@inkeep/open-knowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
+  agentWriteMdRequest,
+  cliFetch,
   createRestartableServer,
   createTestClient,
   createTestServer,
+  expectAuthRejection,
   getServerState,
+  pollUntil,
   type RestartableServer,
   type TestServer,
 } from './test-harness';
@@ -29,16 +32,12 @@ async function assertStaysAbsent(filePath: string, windowMs: number): Promise<vo
 }
 
 async function writeMd(port: number, docName: string, markdown: string): Promise<void> {
-  const res = await fetch(`http://127.0.0.1:${port}/api/agent-write-md`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ docName, markdown, position: 'replace' }),
-  });
+  const res = await agentWriteMdRequest(port, { docName, markdown, position: 'replace' });
   if (!res.ok) throw new Error(`agent-write-md failed for ${docName}: ${res.status}`);
 }
 
 async function deletePath(port: number, path: string): Promise<number> {
-  const res = await fetch(`http://127.0.0.1:${port}/api/delete-path`, {
+  const res = await cliFetch(`http://127.0.0.1:${port}/api/delete-path`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'file', path }),
@@ -47,7 +46,7 @@ async function deletePath(port: number, path: string): Promise<number> {
 }
 
 async function renamePath(port: number, fromPath: string, toPath: string): Promise<number> {
-  const res = await fetch(`http://127.0.0.1:${port}/api/rename-path`, {
+  const res = await cliFetch(`http://127.0.0.1:${port}/api/rename-path`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'file', fromPath, toPath }),
@@ -61,6 +60,7 @@ async function connectBareClient(
   doc: Y.Doc,
 ): Promise<HocuspocusProvider> {
   const provider = new HocuspocusProvider({
+    token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
     name: docName,
     document: doc,
@@ -76,38 +76,6 @@ async function connectBareClient(
     });
   });
   return provider;
-}
-
-async function expectAuthRejection(
-  port: number,
-  docName: string,
-): Promise<ReturnType<typeof parseAuthRejectionWire>> {
-  const doc = new Y.Doc();
-  const provider = new HocuspocusProvider({
-    url: `ws://127.0.0.1:${port}/collab`,
-    name: docName,
-    document: doc,
-  });
-  try {
-    const reason = await new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error(`authenticationFailed did not fire for ${docName}`)),
-        15_000,
-      );
-      provider.on('authenticationFailed', (payload: { reason: string }) => {
-        clearTimeout(timer);
-        resolve(payload.reason);
-      });
-      provider.on('synced', () => {
-        clearTimeout(timer);
-        reject(new Error(`connection to ${docName} was unexpectedly admitted`));
-      });
-    });
-    return parseAuthRejectionWire(reason);
-  } finally {
-    provider.destroy();
-    doc.destroy();
-  }
 }
 
 async function waitIntoArmedQuiescentWindow(): Promise<void> {
@@ -218,20 +186,10 @@ describe('delete durability — across server restart with a stale client', () =
     try {
       await writeMd(rs.port, oldName, '# Migrant\n\nbody\n');
 
-      const cachePath = join(rs.contentDir, '.ok', 'local', 'cache', 'main', 'backlinks.json');
-      const cacheDeadline = Date.now() + 10_000;
-      while (true) {
-        if (existsSync(cachePath) && readFileSync(cachePath, 'utf-8').includes(oldName)) break;
-        if (Date.now() > cacheDeadline) throw new Error('backlink cache never persisted the doc');
-        await wait(100);
-      }
-      const staleCacheBytes = readFileSync(cachePath);
-
       expect(await renamePath(rs.port, oldName, newName)).toBe(200);
       const port = rs.port;
       await rs.shutdown();
       rs = null;
-      writeFileSync(cachePath, staleCacheBytes);
 
       rs = await createRestartableServer({
         contentDir: contentDirHolder.dir,
@@ -307,15 +265,12 @@ describe('delete durability — across server restart with a stale client', () =
     try {
       expect(clientDoc.getText('source').toString()).toContain(marker);
 
-      const cachePath = join(rs.contentDir, '.ok', 'local', 'cache', 'main', 'backlinks.json');
-      const cacheDeadline = Date.now() + 10_000;
-      while (true) {
-        if (existsSync(cachePath) && readFileSync(cachePath, 'utf-8').includes(docName)) break;
-        if (Date.now() > cacheDeadline) {
-          throw new Error('backlink cache never persisted the doc');
-        }
-        await wait(100);
-      }
+      await pollUntil(
+        () => existsSync(filePath) && readFileSync(filePath, 'utf-8').includes(marker),
+        10_000,
+        100,
+        `${docName} to be projected to disk`,
+      );
 
       const restarting = rs.killAndRestartOnSamePort({ downtimeMs: 900 });
       await rs.exited;

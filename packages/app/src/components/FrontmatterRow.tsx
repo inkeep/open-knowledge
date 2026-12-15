@@ -1,25 +1,22 @@
-// oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
-
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   type FrontmatterType,
   type FrontmatterValue,
   isFrontmatterValueEmpty,
-} from '@inkeep/open-knowledge-core/frontmatter/schema';
+} from '@inkeep/openknowledge-core/frontmatter/schema';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { AlertTriangle, GripVertical, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, GripVertical, Trash2, X } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
-import { useEffect, useRef } from 'react';
-import {
-  type AddPropertyFieldSuggestion,
-  AddPropertyNameField,
-} from '@/components/AddPropertyNameField';
+import { useEffect, useId, useRef, useState } from 'react';
+import { AddPropertyNameField } from '@/components/AddPropertyNameField';
 import { ArrayOfObjectsWidget } from '@/components/ArrayOfObjectsWidget';
 import { ObjectWidget } from '@/components/ObjectWidget';
 import { PageCoverWidget, PageIconWidget } from '@/components/PageHeaderWidgets';
 import {
   BooleanWidget,
+  type CommitHandler,
   ComplexValueWidget,
   DateWidget,
   isArrayOfObjectsValue,
@@ -31,25 +28,43 @@ import {
   TYPE_ICON,
   TypeIconButton,
 } from '@/components/PropertyWidgets';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import type { PageCoverScope } from '@/components/pending-page-covers';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  PROPERTY_LABEL_WIDTH_CLASS,
+  PROPERTY_ROW_LINE_CLASS,
+  PROPERTY_VALUE_INSET_CLASS,
+  PROPERTY_VALUE_WRAP_CLASS,
+} from '@/components/property-row-layout';
+import { Button } from '@/components/ui/base-button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from '@/components/ui/base-dropdown-menu';
+import { Input } from '@/components/ui/input';
 
 export interface AddDraft {
   name: string;
   type: FrontmatterType;
-  value: FrontmatterValue;
+  value: FrontmatterValue | null;
   error: string | null;
+  errorField?: 'name' | 'value';
 }
 
 const ADD_ROW_PATH: ReadonlyArray<string | number> = ['__add__'] as const;
+
+type DraftValueFields = 'value' | 'error' | 'errorField';
+
+export function withDraftValue<T extends AddDraft>(
+  draft: T,
+  value: FrontmatterValue | null,
+): Omit<T, DraftValueFields> & Pick<AddDraft, DraftValueFields> {
+  const filled = value !== null && !isFrontmatterValueEmpty(value);
+  if (draft.errorField === 'value' && filled) {
+    return { ...draft, value, error: null, errorField: undefined };
+  }
+  return { ...draft, value };
+}
 
 export interface RenameDraft {
   key: string;
@@ -69,8 +84,8 @@ interface FrontmatterRowProps {
   keyName: string;
   value: FrontmatterValue;
   declared: FrontmatterType;
-  enumConstraint?: { values: string[]; multi: boolean };
   error?: string | null;
+  notice?: string | null;
   resetCounter?: number;
   sortableId?: string;
   rename?: FrontmatterRowRenameApi;
@@ -78,18 +93,22 @@ interface FrontmatterRowProps {
   badge?: ReactNode;
   isPlaceholder?: boolean;
   path?: ReadonlyArray<string | number>;
-  onCommit: (next: FrontmatterValue) => void;
+  coverScope?: PageCoverScope;
+  onCommit: CommitHandler<FrontmatterValue>;
   onChangeType: (next: FrontmatterType) => void;
   onRemove?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   actionSlot?: ReactNode;
+  readOnly?: boolean;
 }
 
 export function FrontmatterRow({
   keyName,
   value,
   declared,
-  enumConstraint,
   error,
+  notice,
   resetCounter = 0,
   sortableId,
   rename,
@@ -97,10 +116,14 @@ export function FrontmatterRow({
   badge,
   isPlaceholder = false,
   path,
+  coverScope,
   onCommit,
   onChangeType,
   onRemove,
+  onMoveUp,
+  onMoveDown,
   actionSlot,
+  readOnly = false,
 }: FrontmatterRowProps) {
   const { t } = useLingui();
   const isComplex = isComplexValue(value);
@@ -112,12 +135,15 @@ export function FrontmatterRow({
       declared={declared}
       error={error}
       isDuplicate={isDuplicate}
-      isPlaceholder={isPlaceholder}
+      readOnly={readOnly}
+      reservesHandleSpace={isPlaceholder || readOnly}
       isComplex={isComplex}
+      onMoveUp={onMoveUp}
+      onMoveDown={onMoveDown}
     >
       {(dragHandle) => (
         <>
-          <div className="flex items-start gap-1 @max-[26rem]/prow:flex-wrap">
+          <div className={PROPERTY_ROW_LINE_CLASS}>
             {dragHandle}
             <div className="flex items-center gap-1" data-testid="property-row-identity">
               {isPlaceholder ? (
@@ -126,10 +152,12 @@ export function FrontmatterRow({
                 <>
                   {isComplex ? (
                     <ComplexValueTypeIcon keyName={keyName} type={declared} />
+                  ) : readOnly ? (
+                    <ReadOnlyTypeIcon keyName={keyName} type={declared} />
                   ) : (
                     <TypeIconButton keyName={keyName} type={declared} onChangeType={onChangeType} />
                   )}
-                  <div className="w-32 shrink-0 @max-[26rem]/prow:w-auto">
+                  <div className={PROPERTY_LABEL_WIDTH_CLASS}>
                     {rename?.state ? (
                       <RenameInput
                         keyName={keyName}
@@ -160,33 +188,19 @@ export function FrontmatterRow({
                 <AlertTriangle className="size-3.5" />
               </span>
             ) : null}
-            <div className="min-w-0 flex-1 @max-[26rem]/prow:order-last @max-[26rem]/prow:mt-0.5 @max-[26rem]/prow:basis-full @max-[26rem]/prow:pl-[3.25rem]">
-              {enumConstraint && !isComplex && !enumConstraint.multi ? (
-                <EnumSelectWidget
-                  key={`widget-${resetCounter}`}
-                  keyName={keyName}
-                  value={value}
-                  values={enumConstraint.values}
-                  onCommit={onCommit}
-                />
-              ) : enumConstraint && !isComplex && enumConstraint.multi ? (
-                <EnumMultiSelectWidget
-                  key={`widget-${resetCounter}`}
-                  keyName={keyName}
-                  value={value}
-                  values={enumConstraint.values}
-                  onCommit={onCommit}
-                />
-              ) : (
-                <Widget
-                  key={`widget-${resetCounter}`}
-                  keyName={keyName}
-                  value={value}
-                  widgetType={declared}
-                  path={rowPath}
-                  onCommit={onCommit}
-                />
-              )}
+            <div
+              className={`min-w-0 flex-1 @max-[26rem]/prow:order-last ${PROPERTY_VALUE_WRAP_CLASS}`}
+            >
+              <Widget
+                key={`widget-${resetCounter}`}
+                keyName={keyName}
+                value={value}
+                widgetType={declared}
+                path={rowPath}
+                coverScope={coverScope}
+                readOnly={readOnly}
+                onCommit={onCommit}
+              />
             </div>
             {badge ? <div className="shrink-0 min-h-7 flex items-center">{badge}</div> : null}
             {actionSlot}
@@ -199,7 +213,7 @@ export function FrontmatterRow({
                 onClick={onRemove}
                 variant="ghost"
                 size="icon-sm"
-                className="flex shrink-0 items-center justify-center rounded text-muted-foreground/0 hover:bg-muted hover:text-foreground focus-visible:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:text-muted-foreground"
+                className="flex shrink-0 items-center justify-center rounded text-muted-foreground/0 hover:bg-muted hover:text-foreground focus-visible:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover:text-muted-foreground pointer-coarse:text-muted-foreground pointer-coarse:not-group-focus-within/property:sr-only"
               >
                 <Trash2 className="size-3.5" />
               </Button>
@@ -210,11 +224,21 @@ export function FrontmatterRow({
               role="alert"
               data-testid="property-error"
               data-key={keyName}
-              className="pl-9 text-[10px] text-destructive @max-[26rem]/prow:pl-[3.25rem]"
+              className={`ps-9 text-[10px] text-destructive ${PROPERTY_VALUE_INSET_CLASS}`}
             >
               {error}
             </div>
           ) : null}
+          {notice === undefined ? null : (
+            <div
+              role="status"
+              data-testid="property-notice"
+              data-key={keyName}
+              className={`ps-9 text-[10px] text-muted-foreground ${PROPERTY_VALUE_INSET_CLASS}`}
+            >
+              {notice}
+            </div>
+          )}
         </>
       )}
     </SortableShell>
@@ -227,8 +251,11 @@ function SortableShell({
   declared,
   error,
   isDuplicate,
-  isPlaceholder,
+  readOnly,
+  reservesHandleSpace,
   isComplex,
+  onMoveUp,
+  onMoveDown,
   children,
 }: {
   sortableId: string | undefined;
@@ -236,8 +263,11 @@ function SortableShell({
   declared: FrontmatterType;
   error?: string | null;
   isDuplicate: boolean;
-  isPlaceholder: boolean;
+  readOnly: boolean;
+  reservesHandleSpace: boolean;
   isComplex: boolean;
+  onMoveUp: (() => void) | undefined;
+  onMoveDown: (() => void) | undefined;
   children: (dragHandle: ReactNode) => ReactNode;
 }) {
   if (sortableId) {
@@ -249,18 +279,24 @@ function SortableShell({
         error={error}
         isDuplicate={isDuplicate}
         isComplex={isComplex}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
       >
         {children}
       </SortableRowBody>
     );
   }
-  const dragHandleSlot = isPlaceholder ? <span aria-hidden className="h-7 w-4 shrink-0" /> : null;
+  const dragHandleSlot = reservesHandleSpace ? (
+    <span aria-hidden className="h-7 w-4 shrink-0" />
+  ) : null;
   return (
     <div
-      className="group @container/prow py-0.5"
+      tabIndex={-1}
+      className="group group/property @container/prow relative py-0.5 outline-none"
       data-testid="property-row"
       data-key={keyName}
       data-widget-type={declared}
+      data-read-only={readOnly || undefined}
       data-error={error ?? undefined}
       data-duplicate={isDuplicate || undefined}
       data-complex-value={isComplex || undefined}
@@ -270,13 +306,22 @@ function SortableShell({
   );
 }
 
+const MENU_FOCUS_BY_KEY: Partial<Record<string, 'first' | 'last'>> = {
+  ArrowDown: 'first',
+  ArrowUp: 'last',
+};
+
+const SORTABLE_ROW_BEING_DRAGGED = '[aria-roledescription="sortable"][aria-pressed="true"]';
+
 function SortableRowBody({
   sortableId,
-  keyName,
+  keyName: rawKeyName,
   declared,
   error,
   isDuplicate,
   isComplex,
+  onMoveUp,
+  onMoveDown,
   children,
 }: {
   sortableId: string;
@@ -285,12 +330,43 @@ function SortableRowBody({
   error?: string | null;
   isDuplicate: boolean;
   isComplex: boolean;
+  onMoveUp: (() => void) | undefined;
+  onMoveDown: (() => void) | undefined;
   children: (dragHandle: ReactNode) => ReactNode;
 }) {
   const { t } = useLingui();
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: sortableId,
-  });
+  const keyName = escapeNameForDisplay(rawKeyName);
+  const { active, attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: sortableId });
+  const gripRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuFocusOnOpen = useRef<'first' | 'last' | null>(null);
+  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
+  const movable = onMoveUp !== undefined || onMoveDown !== undefined;
+  if (moveMenuOpen && !movable) setMoveMenuOpen(false);
+
+  const openMoveMenu = (focus: 'first' | 'last' | null): boolean => {
+    if (!movable || active !== null || document.querySelector(SORTABLE_ROW_BEING_DRAGGED)) {
+      return false;
+    }
+    menuFocusOnOpen.current = focus;
+    setMoveMenuOpen(true);
+    return true;
+  };
+
+  useEffect(() => {
+    const focus = menuFocusOnOpen.current;
+    menuFocusOnOpen.current = null;
+    if (!moveMenuOpen || focus === null) return;
+    const frame = requestAnimationFrame(() => {
+      const items = menuRef.current?.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([aria-disabled="true"])',
+      );
+      if (!items || items.length === 0) return;
+      items[focus === 'first' ? 0 : items.length - 1]?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [moveMenuOpen]);
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -298,27 +374,57 @@ function SortableRowBody({
     zIndex: isDragging ? 1 : undefined,
   };
   const dragHandle = (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      data-testid="property-drag-handle"
-      data-key={keyName}
-      aria-label={t`Drag ${keyName} to reorder`}
-      {...attributes}
-      {...listeners}
-      className="h-7 w-4 shrink-0 cursor-grab touch-none px-0 text-muted-foreground/0 hover:text-foreground focus-visible:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing group-hover:text-muted-foreground/60"
-    >
-      <GripVertical className="size-3.5" />
-    </Button>
+    <>
+      <Button
+        ref={gripRef}
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        data-testid="property-drag-handle"
+        data-key={rawKeyName}
+        aria-label={t`Drag ${keyName} to reorder`}
+        aria-haspopup={movable ? 'menu' : undefined}
+        aria-expanded={movable ? moveMenuOpen : undefined}
+        aria-keyshortcuts={movable ? 'ArrowDown ArrowUp' : undefined}
+        {...attributes}
+        {...listeners}
+        onKeyDown={(event) => {
+          listeners?.onKeyDown?.(event);
+          const focus = MENU_FOCUS_BY_KEY[event.key];
+          if (focus !== undefined && openMoveMenu(focus)) event.preventDefault();
+        }}
+        onClick={() => openMoveMenu(null)}
+        className="h-7 w-4 shrink-0 cursor-grab touch-none px-0 text-muted-foreground/0 hover:text-foreground focus-visible:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing aria-expanded:text-foreground group-hover:text-muted-foreground/60 pointer-coarse:text-muted-foreground"
+      >
+        <GripVertical className="size-3.5" />
+      </Button>
+      <DropdownMenu open={moveMenuOpen} onOpenChange={setMoveMenuOpen}>
+        <DropdownMenuContent
+          ref={menuRef}
+          anchor={gripRef}
+          finalFocus={gripRef}
+          aria-label={t`Move ${keyName}`}
+        >
+          <DropdownMenuItem disabled={onMoveUp === undefined} onClick={onMoveUp}>
+            <ArrowUp aria-hidden />
+            <Trans>Move up</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={onMoveDown === undefined} onClick={onMoveDown}>
+            <ArrowDown aria-hidden />
+            <Trans>Move down</Trans>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className="group @container/prow py-0.5"
+      tabIndex={-1}
+      className="group group/property @container/prow relative py-0.5 outline-none"
       data-testid="property-row"
-      data-key={keyName}
+      data-key={rawKeyName}
       data-widget-type={declared}
       data-error={error ?? undefined}
       data-duplicate={isDuplicate || undefined}
@@ -343,6 +449,21 @@ function ComplexValueTypeIcon({ keyName, type }: { keyName: string; type: Frontm
       className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground"
     >
       <Icon className="size-3.5" aria-hidden="true" />
+    </span>
+  );
+}
+
+function ReadOnlyTypeIcon({ keyName, type }: { keyName: string; type: FrontmatterType }) {
+  const Icon = TYPE_ICON[type];
+  return (
+    <span
+      aria-hidden
+      data-testid="type-icon-static"
+      data-key={keyName}
+      data-type={type}
+      className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground"
+    >
+      <Icon className="size-3.5" />
     </span>
   );
 }
@@ -439,7 +560,7 @@ function PlaceholderIdentity({ keyName, type }: { keyName: string; type: Frontma
       >
         <Icon className="size-3.5" />
       </span>
-      <div className="w-32 shrink-0 @max-[26rem]/prow:w-auto">
+      <div className={PROPERTY_LABEL_WIDTH_CLASS}>
         <span
           data-testid="property-placeholder-name"
           data-key={keyName}
@@ -456,14 +577,12 @@ interface AddPropertyRowProps {
   draft: AddDraft;
   onChangeName: (next: string) => void;
   onChangeType: (next: FrontmatterType) => void;
-  onChangeValue: (next: FrontmatterValue) => void;
-  onCommit: (valueOverride?: FrontmatterValue) => void;
+  onChangeValue: (next: FrontmatterValue | null) => void;
+  onCommit: (valueOverride?: FrontmatterValue | null) => void;
   onCancel: () => void;
   rowId?: string;
-  autoFocus?: 'name' | 'value' | 'none';
-  enumConstraint?: { values: string[]; multi: boolean };
-  fieldSuggestions?: readonly AddPropertyFieldSuggestion[];
-  onPickField?: (suggestion: AddPropertyFieldSuggestion) => void;
+  autoFocus?: 'name' | 'none';
+  notice?: string | null;
 }
 
 export function AddPropertyRow({
@@ -475,35 +594,24 @@ export function AddPropertyRow({
   onCancel,
   rowId = '__add__',
   autoFocus = 'name',
-  enumConstraint,
-  fieldSuggestions = [],
-  onPickField,
+  notice = null,
 }: AddPropertyRowProps) {
   const { t } = useLingui();
-  const errorId = draft.error ? `add-property-error-${rowId}` : undefined;
+  const errorIdBase = useId();
+  const errorId = draft.error ? `add-property-error-${errorIdBase}` : undefined;
+  const valueInvalid = draft.error !== null && draft.errorField === 'value';
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const valueCellRef = useRef<HTMLDivElement>(null);
-
-  const wantsValueFocus = autoFocus === 'value';
-  const valueFocusClaimed = useRef(false);
-  useEffect(() => {
-    if (!wantsValueFocus || valueFocusClaimed.current) return;
-    valueFocusClaimed.current = true;
-    const focusable = valueCellRef.current?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]), select, textarea, button, [tabindex]:not([tabindex="-1"])',
-    );
-    focusable?.focus();
-  }, [wantsValueFocus]);
-
-  function handlePickField(suggestion: AddPropertyFieldSuggestion): void {
-    if (onPickField) {
-      onPickField(suggestion);
-      return;
-    }
-    onChangeName(suggestion.name);
-    onChangeType(suggestion.type);
-  }
   const isAddDisabled = draft.name.trim() === '' || isFrontmatterValueEmpty(draft.value);
+
+  function restoreNameFocus(): false {
+    queueMicrotask(() => {
+      const input = nameInputRef.current;
+      if (input && input.ownerDocument.activeElement === input.ownerDocument.body) {
+        input.focus({ preventScroll: true });
+      }
+    });
+    return false;
+  }
 
   return (
     <div
@@ -511,57 +619,36 @@ export function AddPropertyRow({
       data-testid="add-property-row"
       data-key={rowId}
     >
-      <div className="flex items-start gap-1 @max-[26rem]/prow:flex-wrap">
+      <div className={PROPERTY_ROW_LINE_CLASS}>
         <TypeIconButton
           keyName="__add__"
           type={draft.type}
           onChangeType={onChangeType}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            nameInputRef.current?.focus();
-          }}
+          finalFocus={restoreNameFocus}
         />
         <AddPropertyNameField
           rowId={rowId}
           value={draft.name}
-          suggestions={fieldSuggestions}
           inputRef={nameInputRef}
           autoFocus={autoFocus === 'name'}
-          error={draft.error !== null}
-          errorId={errorId}
+          error={draft.error !== null && !valueInvalid}
+          errorId={valueInvalid ? undefined : errorId}
           onChange={onChangeName}
-          onPick={handlePickField}
           onCommit={onCommit}
           onCancel={onCancel}
         />
-        <div
-          ref={valueCellRef}
-          className="min-w-0 flex-1 @max-[26rem]/prow:order-last @max-[26rem]/prow:mt-0.5 @max-[26rem]/prow:basis-full @max-[26rem]/prow:pl-[2rem]"
-        >
-          {enumConstraint && !enumConstraint.multi ? (
-            <EnumSelectWidget
-              keyName="__add__"
-              value={draft.value}
-              values={enumConstraint.values}
-              onCommit={onChangeValue}
-            />
-          ) : enumConstraint ? (
-            <EnumMultiSelectWidget
-              keyName="__add__"
-              value={draft.value}
-              values={enumConstraint.values}
-              onCommit={onChangeValue}
-            />
-          ) : (
-            <Widget
-              keyName="__add__"
-              value={draft.value}
-              widgetType={draft.type}
-              path={ADD_ROW_PATH}
-              onCommit={onChangeValue}
-              onSubmit={onCommit}
-            />
-          )}
+        <div className="min-w-0 flex-1 @max-[26rem]/prow:order-last @max-[26rem]/prow:mt-0.5 @max-[26rem]/prow:basis-full @max-[26rem]/prow:ps-[2rem]">
+          <Widget
+            keyName="__add__"
+            value={draft.value}
+            widgetType={draft.type}
+            path={ADD_ROW_PATH}
+            onCommit={onChangeValue}
+            onSubmit={onCommit}
+            onClear={() => onChangeValue(null)}
+            invalid={valueInvalid}
+            describedBy={valueInvalid ? errorId : undefined}
+          />
         </div>
 
         <Button
@@ -591,169 +678,151 @@ export function AddPropertyRow({
           id={errorId}
           role="alert"
           data-testid="add-property-error"
-          className="mt-0.5 pl-7 text-[10px] text-destructive"
+          className="mt-0.5 ps-7 text-[10px] text-destructive"
         >
           {draft.error}
         </div>
       ) : null}
+      <div
+        role="status"
+        data-testid="add-property-notice"
+        className="mt-0.5 ps-7 text-[10px] text-muted-foreground empty:mt-0"
+      >
+        {notice}
+      </div>
     </div>
   );
 }
 
 interface WidgetProps {
   keyName: string;
-  value: FrontmatterValue;
+  value: FrontmatterValue | null;
   widgetType: FrontmatterType;
   path: ReadonlyArray<string | number>;
-  onCommit: (next: FrontmatterValue) => void;
-  onSubmit?: (next: FrontmatterValue) => void;
+  coverScope?: PageCoverScope;
+  readOnly?: boolean;
+  onCommit: CommitHandler<FrontmatterValue>;
+  onSubmit?: (next: FrontmatterValue | null) => void;
+  onClear?: () => void;
+  invalid?: boolean;
+  describedBy?: string;
 }
 
-function Widget({ keyName, value, widgetType, path, onCommit, onSubmit }: WidgetProps) {
+function Widget({
+  keyName,
+  value,
+  widgetType,
+  path,
+  coverScope,
+  readOnly = false,
+  onCommit,
+  onSubmit,
+  onClear,
+  invalid,
+  describedBy,
+}: WidgetProps) {
   if (keyName === 'icon') {
     const str = typeof value === 'string' ? value : '';
-    return <PageIconWidget keyName={keyName} value={str} onCommit={onCommit} />;
+    return <PageIconWidget keyName={keyName} value={str} readOnly={readOnly} onCommit={onCommit} />;
   }
   if (keyName === 'cover' || keyName === 'banner') {
     const str = typeof value === 'string' ? value : '';
-    return <PageCoverWidget keyName={keyName} value={str} onCommit={onCommit} />;
-  }
-  if (isPlainObjectValue(value)) {
-    return <ObjectWidget keyName={keyName} value={value} path={path} depth={path.length - 1} />;
-  }
-  if (isArrayOfObjectsValue(value)) {
     return (
-      <ArrayOfObjectsWidget keyName={keyName} value={value} path={path} depth={path.length - 1} />
+      <PageCoverWidget
+        keyName={keyName}
+        value={str}
+        readOnly={readOnly}
+        onCommit={onCommit}
+        coverScope={coverScope ?? null}
+      />
     );
   }
-  if (isComplexValue(value)) {
-    return <ComplexValueWidget keyName={keyName} value={value} />;
+  const known = value ?? '';
+  if (isPlainObjectValue(known)) {
+    return (
+      <ObjectWidget
+        keyName={keyName}
+        value={known}
+        path={path}
+        depth={path.length - 1}
+        readOnly={readOnly}
+      />
+    );
+  }
+  if (isArrayOfObjectsValue(known)) {
+    return (
+      <ArrayOfObjectsWidget
+        keyName={keyName}
+        value={known}
+        path={path}
+        depth={path.length - 1}
+        readOnly={readOnly}
+      />
+    );
+  }
+  if (isComplexValue(known)) {
+    return <ComplexValueWidget keyName={keyName} value={known} />;
   }
   if (widgetType === 'list') {
     const arr = Array.isArray(value)
       ? value.filter((entry): entry is string => typeof entry === 'string')
       : [];
-    return <ListWidget keyName={keyName} value={arr} onCommit={onCommit} />;
+    return (
+      <ListWidget
+        keyName={keyName}
+        value={arr}
+        readOnly={readOnly}
+        onCommit={onCommit}
+        invalid={invalid}
+        describedBy={describedBy}
+      />
+    );
   }
   if (widgetType === 'boolean') {
     const bool = typeof value === 'boolean' ? value : false;
-    return <BooleanWidget keyName={keyName} value={bool} onCommit={onCommit} />;
+    return <BooleanWidget keyName={keyName} value={bool} readOnly={readOnly} onCommit={onCommit} />;
   }
   if (widgetType === 'number') {
-    const num = typeof value === 'number' ? value : 0;
-    return <NumberWidget keyName={keyName} value={num} onCommit={onCommit} onSubmit={onSubmit} />;
+    const num = typeof value === 'number' || value === null ? value : 0;
+    return (
+      <NumberWidget
+        keyName={keyName}
+        value={num}
+        readOnly={readOnly}
+        onCommit={onCommit}
+        onSubmit={onSubmit}
+        onClear={onClear}
+        invalid={invalid}
+        describedBy={describedBy}
+      />
+    );
   }
   if (widgetType === 'date') {
     const str = typeof value === 'string' ? value : '';
-    return <DateWidget keyName={keyName} value={str} onCommit={onCommit} onSubmit={onSubmit} />;
+    return (
+      <DateWidget
+        keyName={keyName}
+        value={str}
+        readOnly={readOnly}
+        onCommit={onCommit}
+        onSubmit={onSubmit}
+        onClear={onClear}
+        invalid={invalid}
+        describedBy={describedBy}
+      />
+    );
   }
   const str =
-    typeof value === 'string' ? value : Array.isArray(value) ? value.join(', ') : String(value);
-  return <TextWidget keyName={keyName} value={str} onCommit={onCommit} onSubmit={onSubmit} />;
-}
-
-export function InheritedBadge({
-  source,
-  target = 'frontmatter.yml',
-}: {
-  source: string;
-  target?: string;
-}) {
-  const { t } = useLingui();
-  const path = source === '' ? `.ok/${target}` : `${source}/.ok/${target}`;
+    typeof known === 'string' ? known : Array.isArray(known) ? known.join(', ') : String(known);
   return (
-    <Badge
-      variant="gray"
-      data-testid="property-inherited-badge"
-      title={t`Inherited from ${path}`}
-      className="text-2xs"
-    >
-      <Trans>inherited</Trans>
-    </Badge>
-  );
-}
-
-function EnumSelectWidget({
-  keyName,
-  value,
-  values,
-  onCommit,
-}: {
-  keyName: string;
-  value: FrontmatterValue;
-  values: string[];
-  onCommit: (next: FrontmatterValue) => void;
-}) {
-  const { t } = useLingui();
-  const current = typeof value === 'string' ? value : '';
-  const options = current !== '' && !values.includes(current) ? [current, ...values] : values;
-  return (
-    <Select value={current} onValueChange={(next) => onCommit(next)}>
-      <SelectTrigger
-        className="h-7 w-full"
-        aria-label={t`Value for ${keyName}`}
-        data-testid="property-enum-select"
-        data-key={keyName}
-      >
-        <SelectValue placeholder={t`Select a value`} />
-      </SelectTrigger>
-      <SelectContent>
-        {options.map((option) => (
-          <SelectItem key={option} value={option}>
-            {option}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function EnumMultiSelectWidget({
-  keyName,
-  value,
-  values,
-  onCommit,
-}: {
-  keyName: string;
-  value: FrontmatterValue;
-  values: string[];
-  onCommit: (next: FrontmatterValue) => void;
-}) {
-  const { t } = useLingui();
-  const selected = Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === 'string')
-    : [];
-  const extras = selected.filter((entry) => !values.includes(entry));
-  const toggle = (option: string) => {
-    const next = selected.includes(option)
-      ? selected.filter((entry) => entry !== option)
-      : [...selected, option];
-    onCommit(next);
-  };
-  return (
-    <fieldset
-      className="m-0 flex min-h-7 flex-wrap items-center gap-1 border-0 p-0"
-      aria-label={t`Values for ${keyName}`}
-      data-testid="property-enum-multi"
-      data-key={keyName}
-    >
-      {[...values, ...extras].map((option) => {
-        const on = selected.includes(option);
-        return (
-          <Button
-            key={option}
-            type="button"
-            size="sm"
-            variant={on ? 'secondary' : 'outline'}
-            aria-pressed={on}
-            className="h-6 px-2 text-xs"
-            onClick={() => toggle(option)}
-            data-testid={`property-enum-option-${option}`}
-          >
-            {option}
-          </Button>
-        );
-      })}
-    </fieldset>
+    <TextWidget
+      keyName={keyName}
+      value={str}
+      readOnly={readOnly}
+      onCommit={onCommit}
+      onSubmit={onSubmit}
+      invalid={invalid}
+      describedBy={describedBy}
+    />
   );
 }

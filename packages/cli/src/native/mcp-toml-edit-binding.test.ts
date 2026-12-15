@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as nativeConfig from '@inkeep/open-knowledge-native-config';
+import * as nativeConfig from '@inkeep/openknowledge-native-config';
 import { describe, expect, test } from 'vitest';
 
 interface McpEditResult {

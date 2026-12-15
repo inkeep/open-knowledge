@@ -16,13 +16,12 @@ async function sourceText(page: Page): Promise<string> {
 test('PRD-6955(b) wedge: Y→PM apply dropped + local touch → does stale PM resurrect over the fix?', async ({
   page,
   api,
-  baseURL,
 }) => {
   const docName = `prd-6955-wedge-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([
     { name: docName, markdown: '# Wedge probe\n\nstate one STALE marker.\n\ntail para.\n' },
   ]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)').last()).toContainText(
     'state one STALE marker.',
@@ -60,16 +59,7 @@ test('PRD-6955(b) wedge: Y→PM apply dropped + local touch → does stale PM re
   console.log('[wedge] dispatch patch:', patched);
   expect(patched).toBe('patched');
 
-  const res = await fetch(`${baseURL}/api/agent-patch`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      docName,
-      find: 'state one STALE marker.',
-      replace: 'state two FIXED marker.',
-    }),
-  });
-  expect(res.ok).toBe(true);
+  await api.patchDoc(docName, 'state one STALE marker.', 'state two FIXED marker.');
 
   await expect
     .poll(() => sourceText(page), { timeout: 10_000 })

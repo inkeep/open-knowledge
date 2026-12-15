@@ -1,9 +1,13 @@
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ProblemType } from '@inkeep/open-knowledge-core';
+import { hasTextDocumentExtension } from '@inkeep/openknowledge-core/constants/upload';
+import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
+import { DocumentSchema } from '@inkeep/openknowledge-core/schemas/api';
 import { test as base } from '@playwright/test';
-import { resetContentToFixtureBaseline, resetTemplateInventory } from './content-reset.ts';
+import { uploadOverV1, type V1UploadTarget } from '../../../../server/src/v1-upload.test-helper.ts';
+import { listedDocumentNames, readBrainListing } from '../../brain-listing.test-helper.ts';
+import { writeDocumentAt } from '../../write-document.test-helper.ts';
+import { resetContentToFixtureBaseline } from './content-reset.ts';
 import { coverageFixture, type E2eCoverage } from './e2e-coverage/e2e-coverage.ts';
 import { gotoWhileLoadProgresses, requireDeadlineAt } from './load-progress.ts';
 import { type WorkerServing, workerServingFor } from './prebuilt/prebuilt-serving.ts';
@@ -16,6 +20,7 @@ import {
   type ProductionShellLaunch,
 } from './production-shell-server.ts';
 import { checkServerLease, leaseWorkerServer, type ServerLease } from './reuse/lease-fixture.ts';
+import { assertServesExpectedHost } from './served-host.ts';
 import {
   type BoundViteEndpoint,
   beginViteStartup,
@@ -33,32 +38,48 @@ import {
 } from './server-process.ts';
 import { declareSetupNonResult } from './setup-non-result.ts';
 import { removeAllDuringTeardown, runTeardownPhases } from './teardown-fs.ts';
+import { trackWorkerContent } from './worker-content-guard.ts';
+import { observeWorkerContentRequests } from './worker-content-requests.ts';
+import { createWorkerSandbox, type WorkerSandbox } from './worker-sandbox.ts';
+import {
+  WORKER_SERVER_BUDGET_RESERVES,
+  WORKER_SERVER_BUDGET_TOTAL_MS,
+} from './worker-server-budget.ts';
 import {
   acquireWorkerServer,
   completeWorkerServerRelease,
   stopWorkerServer,
   type WorkerServerProcess,
   workerServerCommandPid,
+  workerServerLifetimeHistory,
 } from './worker-server-lifetime.ts';
 
 interface ProblemError extends Error {
   status?: number;
-  type?: string;
+  code?: string;
 }
-
-const CONCURRENT_OVERWRITE_REFUSED_TYPE: ProblemType = 'urn:ok:error:concurrent-overwrite-refused';
 
 export function isConcurrentOverwriteRefusal(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  const { status, type } = error as ProblemError;
-  return status === 409 && type === CONCURRENT_OVERWRITE_REFUSED_TYPE;
+  const { status, code } = error as ProblemError;
+  return status === 409 && code === 'CONCURRENT_OVERWRITE_REFUSED';
 }
 
 async function problemError(res: Response, message: string): Promise<ProblemError> {
-  let body: { type?: unknown; title?: unknown; detail?: unknown } | null = null;
+  let body: {
+    type?: unknown;
+    title?: unknown;
+    detail?: unknown;
+    code?: unknown;
+  } | null = null;
   let parseFailure: unknown;
   try {
-    body = (await res.json()) as { type?: unknown; title?: unknown; detail?: unknown };
+    body = (await res.json()) as {
+      type?: unknown;
+      title?: unknown;
+      detail?: unknown;
+      code?: unknown;
+    };
   } catch (error) {
     parseFailure = error;
   }
@@ -71,7 +92,7 @@ async function problemError(res: Response, message: string): Promise<ProblemErro
       ? new Error(fullMessage)
       : new Error(fullMessage, { cause: parseFailure });
   err.status = res.status;
-  if (typeof body?.type === 'string') err.type = body.type;
+  if (typeof body?.code === 'string') err.code = body.code;
   return err;
 }
 
@@ -79,20 +100,81 @@ export interface WorkerServer {
   port: number;
   baseURL: string;
   contentDir: string;
+  readonly serverLogPath?: string;
+  readonly serverLifetimeHistory?: () => ReturnType<typeof workerServerLifetimeHistory>;
   launch?: ProductionShellLaunch;
+}
+
+function documentEditPath(docName: string): string {
+  return /\.mdx?$/i.test(docName) || hasTextDocumentExtension(docName) ? docName : `${docName}.md`;
 }
 
 export interface AgentIdentity {
   agentId: string;
   agentName: string;
-  clientName?: string;
-  colorSeed?: string;
+}
+
+export type DiagnosticBody =
+  | { state: 'complete' | 'truncated'; text: string; bytesRead: number }
+  | { state: 'unavailable'; reason: string };
+
+export interface CreatePageObservation {
+  readonly path: string;
+  readonly status: number;
+  readonly returnedAt: string;
+  readonly requestId: string | null;
+  readonly body: Promise<DiagnosticBody>;
+}
+
+export async function readDiagnosticBody(
+  response: Response,
+  options: { maxBytes: number; signal: AbortSignal },
+): Promise<DiagnosticBody> {
+  const reader = response.body?.getReader();
+  if (!reader) return { state: 'complete', text: '', bytesRead: 0 };
+  const chunks: Uint8Array[] = [];
+  let bytesRead = 0;
+  const cancel = () => {
+    void reader.cancel(options.signal.reason).catch(() => undefined);
+  };
+  options.signal.addEventListener('abort', cancel, { once: true });
+  try {
+    for (;;) {
+      options.signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      options.signal.throwIfAborted();
+      if (done) {
+        return { state: 'complete', text: Buffer.concat(chunks).toString('utf8'), bytesRead };
+      }
+      const remaining = options.maxBytes - bytesRead;
+      chunks.push(value.subarray(0, remaining));
+      bytesRead += value.byteLength;
+      if (bytesRead > options.maxBytes) {
+        await reader.cancel();
+        return { state: 'truncated', text: Buffer.concat(chunks).toString('utf8'), bytesRead };
+      }
+    }
+  } catch (error) {
+    return { state: 'unavailable', reason: error instanceof Error ? error.message : String(error) };
+  } finally {
+    options.signal.removeEventListener('abort', cancel);
+    reader.releaseLock();
+  }
 }
 
 export interface ApiHelpers {
-  createPage(path: string): Promise<void>;
+  createPage(
+    path: string,
+    options?: { observe: (observation: CreatePageObservation) => void },
+  ): Promise<void>;
   replaceDoc(docName: string, markdown: string): Promise<void>;
-  writeAsAgent(docName: string, markdown: string, identity: AgentIdentity): Promise<void>;
+  upload(bytes: Uint8Array, target: V1UploadTarget): Promise<string>;
+  appendDoc(docName: string, markdown: string): Promise<void>;
+  writeAsAgent(docName: string, markdown: string, identity: AgentIdentity): Promise<Response>;
+  patchDoc(docName: string, find: string, replace: string): Promise<void>;
+  documentId(path: string): Promise<string>;
+  newestVersion(path: string): Promise<string>;
+  restoreVersion(path: string, version: string): Promise<void>;
   testReset(docName?: string): Promise<void>;
   seedDocs(docs: Array<{ name: string; markdown: string }>): Promise<void>;
 }
@@ -105,23 +187,14 @@ type WorkerFixtures = {
 
 type TestFixtures = {
   api: ApiHelpers;
+  workerContent: Pick<ReturnType<typeof observeWorkerContentRequests>, 'watchRequestContext'>;
   serverLeaseCheck: undefined;
   e2eCoverage: E2eCoverage;
-  templateInventory: undefined;
 };
 
-export const WORKER_SERVER_BUDGET_TOTAL_MS = 240_000;
-const API_CALL_TIMEOUT_MS = 30_000;
+export { WORKER_SERVER_BUDGET_RESERVES, WORKER_SERVER_BUDGET_TOTAL_MS };
 
-export const WORKER_SERVER_BUDGET_RESERVES = {
-  apiConfig: 2_000,
-  collabSync: 10_000,
-  warmupGoto: 60_000,
-  warmupVisible: 60_000,
-  devServerReap: 5_000,
-  setupOverhead: 15_000,
-  teardown: 15_000,
-} as const;
+const API_CALL_TIMEOUT_MS = 30_000;
 
 export function isReserveTable(value: unknown): value is Readonly<Record<string, number>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
@@ -288,13 +361,14 @@ export async function checkApiConfig(baseURL: string, timeoutMs: number): Promis
 }
 
 function productionShellStartupOf(started: StartedWorkerServer): ProductionShellStartup {
-  const { pending, proc, contentDir } = started;
+  const { pending, proc, sandbox } = started;
   return {
     host: pending.request.host,
     port: pending.request.candidatePort,
-    contentDir,
+    contentDir: sandbox.contentDir,
     proc,
     commandPid: () => workerServerCommandPid(proc),
+    lifetimeHistory: () => workerServerLifetimeHistory(proc),
     startedAt: pending.startedAt,
   };
 }
@@ -434,33 +508,27 @@ async function waitForSeededPagesSettled(baseURL: string, seededNames: string[])
   const RESCUE_AFTER_MS = 8_000;
   const started = Date.now();
   let rescued = false;
-  let lastState = '(no /api/pages response yet)';
+  let lastState = '(no project listing response yet)';
   while (true) {
     const remaining = SETTLE_TIMEOUT_MS - (Date.now() - started);
     if (remaining <= 0) break;
-    const res = await fetch(`${baseURL}/api/pages`, {
-      signal: AbortSignal.timeout(remaining),
-    }).catch((err: unknown) => {
-      lastState = `fetch error: ${err instanceof Error ? err.message : String(err)}`;
+    const listing = await readBrainListing(
+      baseURL,
+      {},
+      { signal: AbortSignal.timeout(remaining) },
+    ).catch((err: unknown) => {
+      lastState = `listing error: ${err instanceof Error ? err.message : String(err)}`;
       return null;
     });
-    if (res?.ok) {
-      let body: { pages?: Array<{ docName: string }> } | null = null;
-      try {
-        body = (await res.json()) as { pages?: Array<{ docName: string }> };
-      } catch {
-        lastState = '/api/pages returned 200 with a non-JSON body';
-      }
-      if (body) {
-        const docNames = (body.pages ?? []).map((p) => p.docName).filter((n) => !n.startsWith('.'));
-        const missing = docNames.reduce((set, n) => {
-          set.delete(n);
-          return set;
-        }, new Set(missingSet));
-        const extras = docNames.filter((n) => !allowedTopSegments.has(n.split('/')[0] ?? n));
-        if (missing.size === 0 && extras.length === 0) return;
-        lastState = `missing=[${[...missing].join(', ')}] extras=[${extras.join(', ')}]`;
-      }
+    if (listing) {
+      const docNames = listedDocumentNames(listing).filter((n) => !n.startsWith('.'));
+      const missing = docNames.reduce((set, n) => {
+        set.delete(n);
+        return set;
+      }, new Set(missingSet));
+      const extras = docNames.filter((n) => !allowedTopSegments.has(n.split('/')[0] ?? n));
+      if (missing.size === 0 && extras.length === 0) return;
+      lastState = `missing=[${[...missing].join(', ')}] extras=[${extras.join(', ')}]`;
     }
     if (!rescued && Date.now() - started > RESCUE_AFTER_MS) {
       rescued = true;
@@ -478,7 +546,7 @@ async function waitForSeededPagesSettled(baseURL: string, seededNames: string[])
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(
-    `seeded docs did not settle in /api/pages within ${SETTLE_TIMEOUT_MS}ms: ${lastState}`,
+    `seeded docs did not settle in the project listing within ${SETTLE_TIMEOUT_MS}ms: ${lastState}`,
   );
 }
 
@@ -490,13 +558,19 @@ export interface ServerLogTail {
   readonly close: () => void;
 }
 
-export function holdServerLogTail(serverLog: ServerLog): ServerLogTail {
+export function holdServerLogTail(
+  serverLog: ServerLog,
+  detail: 'tail' | 'full' = 'tail',
+): ServerLogTail {
   const fd = openSync(serverLog.path, 'r');
   const chunks: Buffer[] = [];
   return {
     report: () => {
       chunks.push(readFileSync(fd));
       const lines = Buffer.concat(chunks).toString('utf-8').split('\n');
+      if (detail === 'full') {
+        return `--- production server startup log (${serverLog.path}) ---\n${lines.join('\n')}`;
+      }
       const tail = `--- dev server log tail (${serverLog.path}) ---\n${lines.slice(-SERVER_LOG_TAIL_LINES).join('\n')}`;
       const records = lines.filter((line) => line.startsWith(WORKER_SERVER_LIFETIME_RECORD));
       return records.length === 0
@@ -517,7 +591,7 @@ export function seedRequiredFixtureFiles(contentDir: string): void {
 export function spawnWorkerDevServer(
   request: ViteStartupRequest,
   workerServerEnv: Readonly<Record<string, string>>,
-  contentDir: string,
+  sandbox: WorkerSandbox,
   viteCacheDir: string,
   serverLog: ServerLog,
   serving: WorkerServing,
@@ -525,7 +599,7 @@ export function spawnWorkerDevServer(
   return acquireWorkerServer(
     request,
     workerServerEnv,
-    contentDir,
+    sandbox,
     viteCacheDir,
     serverLog,
     serving,
@@ -535,7 +609,7 @@ export function spawnWorkerDevServer(
 
 export interface StartedWorkerServer {
   pending: PendingViteStartup;
-  contentDir: string;
+  sandbox: WorkerSandbox;
   viteCacheDir: string;
   serverLog: ServerLog;
   proc: WorkerServerProcess;
@@ -543,7 +617,9 @@ export interface StartedWorkerServer {
 }
 
 function setupResidueOf(started: StartedWorkerServer): string {
-  return `the detached dev server started with candidate port ${started.pending.request.candidatePort}, the content dir ${started.contentDir} and the vite cache dir ${started.viteCacheDir} are reaped and removed by whichever of the failure path and the teardown path this worker reaches`;
+  const port = started.pending.request.candidatePort;
+  const portChoice = port === 0 ? 'automatic port assignment' : `candidate port ${port}`;
+  return `the detached ${started.serving.kind} process started with ${portChoice}, the sandbox ${started.sandbox.root} holding its content dir and the vite cache dir ${started.viteCacheDir} are reaped and removed by whichever of the failure path and the teardown path this worker reaches`;
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -551,13 +627,60 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   serverLease: [leaseWorkerServer, { scope: 'worker', timeout: WORKER_SERVER_BUDGET_TOTAL_MS }],
   serverLeaseCheck: [checkServerLease, { auto: true }],
   e2eCoverage: [coverageFixture, { auto: true }],
-  templateInventory: [
-    async ({ workerServer }, use) => {
-      await resetTemplateInventory(workerServer.baseURL, API_CALL_TIMEOUT_MS);
-      await use(undefined);
+  workerContent: [
+    async ({ workerServer, browser, e2eCoverage: _coverage }, use) => {
+      const tracker = trackWorkerContent(workerServer.contentDir);
+      if (workerServer.port === 0) {
+        await use({ watchRequestContext: () => {} });
+        return;
+      }
+      const requests = observeWorkerContentRequests({
+        baseURL: workerServer.baseURL,
+        browser,
+        tracker,
+      });
+      let useFailure: unknown;
+      try {
+        await use({ watchRequestContext: requests.watchRequestContext });
+      } catch (error: unknown) {
+        useFailure = error;
+      } finally {
+        await requests.dispose();
+      }
+      const settled = await fetch(`${workerServer.baseURL}/api/test-settle`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(API_CALL_TIMEOUT_MS),
+      }).catch((cause: unknown) => {
+        throw new Error(
+          `POST /api/test-settle failed (timeout=${API_CALL_TIMEOUT_MS}ms, port=${workerServer.port}): ${String(cause)}`,
+          { cause },
+        );
+      });
+      if (!settled.ok)
+        throw await problemError(
+          settled,
+          `Worker content settlement request failed: POST /api/test-settle returned ${settled.status} (timeout=${API_CALL_TIMEOUT_MS}ms, port=${workerServer.port})`,
+        );
+      const { leftovers } = tracker.check();
+      if (leftovers.length > 0) {
+        const observationFailures = requests.failures();
+        throw new Error(
+          [
+            `Worker content leftovers: ${leftovers.join(', ')}. Each path is new in the worker content dir since this test started and did not appear while an observed server content request ran. Remove every path the test writes, directly or through the app, before the test ends (an afterEach or a finally), so the next test in this worker starts from the same content.`,
+            ...(observationFailures.length > 0
+              ? [`Worker content observer failures: ${observationFailures.join('; ')}`]
+              : []),
+          ].join('\n'),
+        );
+      }
+      if (useFailure !== undefined) throw useFailure;
     },
     { auto: true },
   ],
+  request: async ({ request, workerContent }, use) => {
+    workerContent.watchRequestContext(request);
+    await use(request);
+  },
   page: async ({ page, e2eCoverage }, use) => {
     e2eCoverage.watchContext(page.context());
     await e2eCoverage.watchPage(page);
@@ -586,26 +709,32 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           const request = createViteStartupRequest('127.0.0.1');
           releaseSetupResources.push(() => request.dispose());
 
-          const contentDir = mkdtempSync(join(tmpdir(), `ok-w${workerInfo.workerIndex}-`));
-          releaseSetupResources.push(() => removeAllDuringTeardown(contentDir));
+          const sandbox = createWorkerSandbox(`ok-w${workerInfo.workerIndex}-`);
+          releaseSetupResources.push(() => removeAllDuringTeardown(sandbox.root));
 
           const viteCacheDir = prepareViteCacheDir(`w${workerInfo.workerIndex}`);
           releaseSetupResources.push(() => removeAllDuringTeardown(viteCacheDir));
 
-          seedRequiredFixtureFiles(contentDir);
-          const serving = workerServingFor(workerServerEnv, process.env, request);
-          if (serving.kind === 'production-shell') initProductionShellContent(contentDir);
+          seedRequiredFixtureFiles(sandbox.contentDir);
+          const servingRequest = {
+            ...request,
+            candidatePort: 0,
+          };
+          const serving = workerServingFor(workerServerEnv, process.env, servingRequest);
+          const launchRequest = serving.kind === 'production-shell' ? servingRequest : request;
+          if (serving.kind === 'production-shell') initProductionShellContent(sandbox.contentDir);
 
           const serverLog = openServerLog(`w${workerInfo.workerIndex}`);
           releaseSetupResources.push(() => closeServerLog(serverLog));
-          const heldTail = holdServerLogTail(serverLog);
-          serverLogTail = heldTail;
-          releaseSetupResources.push(heldTail.close);
+          serverLogTail = holdServerLogTail(
+            serverLog,
+            serving.kind === 'production-shell' ? 'full' : 'tail',
+          );
 
           const proc = spawnWorkerDevServer(
-            request,
-            workerServerEnv,
-            contentDir,
+            launchRequest,
+            { ...workerServerEnv, OK_TEST_ENABLE_ROUTES: '1' },
+            sandbox,
             viteCacheDir,
             serverLog,
             serving,
@@ -620,8 +749,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           });
 
           return {
-            pending: beginViteStartup(request, proc),
-            contentDir,
+            pending: beginViteStartup(launchRequest, proc),
+            sandbox,
             viteCacheDir,
             serverLog,
             proc,
@@ -633,6 +762,10 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         reportBudgetOverrun(setupOverhead, workerInfo.workerIndex, residue);
 
         endpoint = await waitForServerReady(started);
+        assertServesExpectedHost(
+          { ...process.env, ...workerServerEnv },
+          started.sandbox.contentDir,
+        );
         await warmupAppFirstLoad(
           browser,
           endpoint.baseURL,
@@ -643,10 +776,6 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         refuseStarvedBudgetSlot(setupOverhead, Date.now() - fixtureStartedAt, residue);
       } catch (err) {
         const reason = err instanceof Error ? err.message : String(err);
-        const tail =
-          serverLogTail === undefined
-            ? '--- no dev server log was open when this failure ended the setup ---'
-            : serverLogTail.report();
         const borrowed = budgetPhaseOverrunMessage(
           setupOverhead,
           'this failure reaps the dev server and removes the dirs the setup had created',
@@ -666,6 +795,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
               ? completionFailure
               : `${drainFailure}\n${completionFailure}`;
         }
+        const tail =
+          serverLogTail === undefined
+            ? '--- no dev server log was open when this failure ended the setup ---'
+            : serverLogTail.report();
+        serverLogTail?.close();
         declareSetupNonResult(base.info(), reason);
         throw new Error(
           `${reason}${borrowed === undefined ? '' : `\n${borrowed}`}${drainFailure === undefined ? '' : `\n${drainFailure}`}\n${tail}`,
@@ -673,11 +807,13 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       }
 
       serverLogTail?.close();
-      const { contentDir, viteCacheDir, serverLog, proc, pending, serving } = started;
+      const { sandbox, viteCacheDir, serverLog, proc, pending, serving } = started;
 
       await use({
         ...endpoint,
-        contentDir,
+        contentDir: sandbox.contentDir,
+        serverLogPath: serverLog.path,
+        serverLifetimeHistory: () => workerServerLifetimeHistory(proc),
         ...(serving.kind === 'production-shell' ? { launch: serving.launch } : {}),
       });
 
@@ -690,7 +826,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
             closeServerLog(serverLog);
             removeAllDuringTeardown(
               serverLog.path,
-              contentDir,
+              sandbox.root,
               viteCacheDir,
               pending.request.receiptDir,
             );
@@ -700,7 +836,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       reportBudgetOverrun(
         teardown,
         workerInfo.workerIndex,
-        `the dev server was reaped and ${serverLog.path}, ${contentDir}, ${viteCacheDir} and ${pending.request.receiptDir} were removed before this report`,
+        `the dev server was reaped and ${serverLog.path}, ${sandbox.root}, ${viteCacheDir} and ${pending.request.receiptDir} were removed before this report`,
       );
     },
     { scope: 'worker', timeout: WORKER_SERVER_BUDGET_TOTAL_MS },
@@ -712,24 +848,71 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
   api: async ({ workerServer }, use) => {
     const { baseURL } = workerServer;
-    async function post(path: string, body?: unknown): Promise<Response> {
+    const observedBodies: { controller: AbortController; body: Promise<DiagnosticBody> }[] = [];
+    async function send(url: string, init: RequestInit): Promise<Response> {
       try {
-        return await fetch(`${baseURL}${path}`, {
-          method: 'POST',
-          ...(body !== undefined
-            ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
-            : {}),
+        const headers = new Headers(init.headers);
+        if (!headers.has('openknowledge-connection-type'))
+          headers.set('openknowledge-connection-type', 'browser');
+        return await fetch(url, {
+          ...init,
+          headers,
           signal: AbortSignal.timeout(API_CALL_TIMEOUT_MS),
         });
       } catch (err) {
         const name = (err as { name?: string })?.name;
         if (name === 'TimeoutError' || name === 'AbortError') {
           throw new Error(
-            `POST ${path} timed out after ${API_CALL_TIMEOUT_MS}ms — server stalled mid-test (port ${workerServer.port})`,
+            `${init.method ?? 'GET'} ${url.slice(baseURL.length)} timed out after ${API_CALL_TIMEOUT_MS}ms — server stalled mid-test (port ${workerServer.port})`,
           );
         }
         throw err;
       }
+    }
+    function post(
+      path: string,
+      body?: unknown,
+      headers: Record<string, string> = {},
+    ): Promise<Response> {
+      return send(`${baseURL}${path}`, {
+        method: 'POST',
+        ...(body !== undefined
+          ? {
+              headers: { 'Content-Type': 'application/json', ...headers },
+              body: JSON.stringify(body),
+            }
+          : {}),
+      });
+    }
+    function writeDocument(
+      docName: string,
+      markdown: string,
+      position: 'replace' | 'append',
+      identity?: AgentIdentity,
+    ): Promise<Response> {
+      return writeDocumentAtPath(documentEditPath(docName), markdown, position, identity);
+    }
+    function writeDocumentAtPath(
+      path: string,
+      markdown: string,
+      position: 'replace' | 'append',
+      identity?: AgentIdentity,
+    ): Promise<Response> {
+      return writeDocumentAt(
+        `${baseURL}/v1/brains/local`,
+        path,
+        { content: markdown, mode: position },
+        {
+          send,
+          headers:
+            identity === undefined
+              ? {}
+              : {
+                  [SESSION_ID_HEADER]: identity.agentId,
+                  [SESSION_NAME_HEADER]: identity.agentName,
+                },
+        },
+      );
     }
     async function postTestReset(
       query: { scope: 'document'; docName?: string } | { scope: 'presence' },
@@ -739,34 +922,99 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       if (!res.ok) throw await problemError(res, `test-reset?${search} failed: ${res.status}`);
     }
     const helpers: ApiHelpers = {
-      async createPage(path: string): Promise<void> {
-        const res = await post('/api/create-page', { path });
+      async upload(bytes, target): Promise<string> {
+        const uploaded = await uploadOverV1(baseURL, bytes, { target });
+        if (uploaded.path === undefined)
+          throw new Error(`upload of ${JSON.stringify(target)} ended ${uploaded.kind}`);
+        return uploaded.path;
+      },
+      async createPage(path, options): Promise<void> {
+        const res = await post('/v1/brains/local/documents', { path, content: '' });
+        if (options) {
+          const returnedAt = new Date().toISOString();
+          const controller = new AbortController();
+          const body = readDiagnosticBody(res, { maxBytes: 16 * 1024, signal: controller.signal });
+          observedBodies.push({ controller, body });
+          options.observe({
+            path,
+            status: res.status,
+            returnedAt,
+            requestId: res.headers.get('x-request-id'),
+            body,
+          });
+        }
         if (res.status === 409) return;
         if (!res.ok) {
           throw new Error(`create-page failed for ${path}: ${res.status}`);
         }
       },
       async replaceDoc(docName: string, markdown: string): Promise<void> {
-        const res = await post('/api/agent-write-md', { docName, markdown, position: 'replace' });
+        const res = await writeDocument(docName, markdown, 'replace');
         if (!res.ok) {
-          throw await problemError(res, `agent-write-md failed for ${docName}: ${res.status}`);
+          throw await problemError(res, `replace failed for ${docName}: ${res.status}`);
         }
       },
-      async writeAsAgent(docName: string, markdown: string, identity): Promise<void> {
-        const res = await post('/api/agent-write-md', {
-          docName,
-          markdown,
-          position: 'replace',
-          agentId: identity.agentId,
-          agentName: identity.agentName,
-          clientName: identity.clientName,
-          colorSeed: identity.colorSeed,
-        });
+      async appendDoc(docName: string, markdown: string): Promise<void> {
+        const res = await writeDocument(docName, markdown, 'append');
+        if (!res.ok) {
+          throw await problemError(res, `append failed for ${docName}: ${res.status}`);
+        }
+      },
+      async writeAsAgent(docName: string, markdown: string, identity): Promise<Response> {
+        const res = await writeDocument(docName, markdown, 'replace', identity);
         if (!res.ok) {
           throw await problemError(
             res,
             `writeAsAgent failed for ${docName} / ${identity.agentId}: ${res.status}`,
           );
+        }
+        return res;
+      },
+      async patchDoc(docName: string, find: string, replace: string): Promise<void> {
+        const documentId = await helpers.documentId(documentEditPath(docName));
+        const res = await post(
+          `/v1/brains/local/documents/${encodeURIComponent(documentId)}/content/find-replace`,
+          { find, replace },
+        );
+        if (!res.ok) {
+          throw await problemError(res, `patch failed for ${docName}: ${res.status}`);
+        }
+      },
+      async documentId(path: string): Promise<string> {
+        const query = new URLSearchParams({ path }).toString();
+        const res = await fetch(`${baseURL}/v1/brains/local/documents/lookup?${query}`, {
+          headers: { 'openknowledge-connection-type': 'browser' },
+          signal: AbortSignal.timeout(API_CALL_TIMEOUT_MS),
+        });
+        if (!res.ok) {
+          throw await problemError(res, `lookup failed for ${path}: ${res.status}`);
+        }
+        return DocumentSchema.parse(await res.json()).id;
+      },
+      async newestVersion(path: string): Promise<string> {
+        const documentId = await helpers.documentId(path);
+        const res = await fetch(
+          `${baseURL}/v1/brains/local/documents/${encodeURIComponent(documentId)}/versions?limit=1`,
+          {
+            headers: { 'openknowledge-connection-type': 'browser' },
+            signal: AbortSignal.timeout(API_CALL_TIMEOUT_MS),
+          },
+        );
+        if (!res.ok) {
+          throw await problemError(res, `history listing failed for ${path}: ${res.status}`);
+        }
+        const [newest] = ((await res.json()) as { items: { version: string }[] }).items;
+        if (newest === undefined) throw new Error(`${path} listed no version`);
+        return newest.version;
+      },
+      async restoreVersion(path: string, version: string): Promise<void> {
+        const documentId = await helpers.documentId(path);
+        const res = await post(
+          `/v1/brains/local/documents/${encodeURIComponent(documentId)}/versions/${encodeURIComponent(version)}/restore`,
+          {},
+        );
+        if (!res.ok) {
+          throw await problemError(res, `restore failed for ${path}: ${res.status}`);
         }
       },
       async testReset(docName?: string): Promise<void> {
@@ -776,10 +1024,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         await resetContentToFixtureBaseline(baseURL, workerServer.contentDir);
         await helpers.testReset();
         const docNameOf = (name: string) => name.replace(/\.(md|mdx)$/i, '');
+        const pathOf = (name: string) => (/\.(md|mdx)$/i.test(name) ? name : `${name}.md`);
+        for (const d of docs) await helpers.createPage(pathOf(d.name));
         for (const d of docs) {
-          await helpers.createPage(/\.(md|mdx)$/i.test(d.name) ? d.name : `${d.name}.md`);
+          const res = await writeDocumentAtPath(pathOf(d.name), d.markdown, 'replace');
+          if (!res.ok) throw await problemError(res, `seed failed for ${d.name}: ${res.status}`);
         }
-        for (const d of docs) await helpers.replaceDoc(docNameOf(d.name), d.markdown);
         await postTestReset({ scope: 'presence' });
         await waitForSeededPagesSettled(
           baseURL,
@@ -787,7 +1037,13 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         );
       },
     };
-    await use(helpers);
+    try {
+      await use(helpers);
+    } finally {
+      for (const { controller } of observedBodies)
+        controller.abort(new Error('API fixture released'));
+      await Promise.all(observedBodies.map(({ body }) => body));
+    }
   },
 });
 

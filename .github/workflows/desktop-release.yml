@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Builds + signs + publishes EVERY desktop installer for an Open Knowledge
+# Builds + signs + publishes EVERY desktop installer for an OpenKnowledge
 # release — macOS DMG/ZIP, Windows NSIS x64/arm64, Linux deb/rpm x64/arm64 —
 # then promotes the GitHub Release from draft → published so it appears in
 # the .atom feed.
@@ -210,7 +210,7 @@ jobs:
             echo "::error::Tag $RELEASE_TAG is missing the .N suffix — beta releases must be tagged -beta.N (e.g. -beta.0, -beta.1) so electron-updater's cascade walk can order them. See packages/desktop/README.md beta-channel runbook."
             exit 1
           elif [[ "$VERSION" == *-* ]]; then
-            echo "::error::Unsupported prerelease ID in tag $RELEASE_TAG — desktop releases accept only -beta.N."
+            echo "::error::Unsupported prerelease ID in tag $RELEASE_TAG — this public publisher accepts only -beta.N. Cloud prereleases are built and published here by agents-private's ok-cloud workflow."
             exit 1
           else
             {
@@ -465,7 +465,7 @@ jobs:
 
       - name: Build workspace (produces packages/cli/dist for extraResources)
         run: |
-          pnpm exec turbo run build --filter=@inkeep/open-knowledge --cache=local:,remote:
+          pnpm exec turbo run build --filter='@inkeep/open-knowledge-desktop^...' --cache=local:,remote:
 
       - name: Assert the native-config binary set
         env:
@@ -483,10 +483,10 @@ jobs:
       #
       # core/server dist are load-bearing: `build:desktop` (electron-vite) in
       # the packaging jobs bundles the desktop main process + app renderer
-      # source, which import `@inkeep/open-knowledge-core` and
-      # `@inkeep/open-knowledge-server`. Those resolve via `exports` to
+      # source, which import `@inkeep/openknowledge-core` and
+      # `@inkeep/openknowledge-server`. Those resolve via `exports` to
       # `./dist/index.mjs`; without the built dist here, electron-vite fails
-      # with "Rolldown failed to resolve import @inkeep/open-knowledge-core".
+      # with "Rolldown failed to resolve import @inkeep/openknowledge-core".
       # The packaging jobs can't rebuild them (the Windows job's default shell
       # can't run the CLI build chain's `cp -r` bash-isms), so prepare builds
       # everything once and ships the dist forward.
@@ -498,6 +498,9 @@ jobs:
             packages/cli/dist/
             packages/core/dist/
             packages/server/dist/
+            packages/daemon/dist/
+            packages/local-brain/dist/
+            packages/sqlite-storage/dist/
             packages/native-config/index.js
             packages/native-config/index.d.ts
             packages/native-config/*.node
@@ -536,6 +539,7 @@ jobs:
       # (job outputs from non-skipped steps are still exported).
       smoke_verdict: ${{ steps.dmg_smoke.outputs.verdict }}
       smoke_reason: ${{ steps.dmg_smoke.outputs.reason }}
+      post_sign_verdict: ${{ steps.post_sign_smoke.outputs.verdict }}
     steps:
       - name: Start packaging deadline
         env:
@@ -581,6 +585,7 @@ jobs:
               echo "variant=stable"
               echo "version=$VERSION"
             } >> "$GITHUB_OUTPUT"
+            echo "OK_DESKTOP_VARIANT=stable" >> "$GITHUB_ENV"
           fi
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
@@ -637,7 +642,7 @@ jobs:
 
       - name: Build workspace (produces packages/cli/dist/public for extraResources)
         run: |
-          pnpm exec turbo run build --filter=@inkeep/open-knowledge --cache=local:,remote:
+          pnpm exec turbo run build --filter='@inkeep/open-knowledge-desktop^...' --cache=local:,remote:
 
       - name: Assert the native-config binary set
         run: |
@@ -684,6 +689,8 @@ jobs:
 
       - name: Build desktop main/preload/renderer
         working-directory: packages/desktop
+        env:
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
       - name: Validate variant provisioning profile
@@ -1055,6 +1062,25 @@ jobs:
           # on both non-pass verdicts without any branching here.
           node "$DRIVER" "$DMG"
 
+      - name: Post-sign smoke of the nested apps, the keychain and the login item
+        id: post_sign_smoke
+        working-directory: packages/desktop
+        env:
+          PRODUCT_NAME: ${{ matrix.variant == 'beta' && 'OpenKnowledge Beta' || 'OpenKnowledge' }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f scripts/menubar.mjs ]]; then
+            echo "verdict=exempt" >> "$GITHUB_OUTPUT"
+            echo "::notice::This release ref predates the menu bar in public builds, so this build ships without the post-sign smoke."
+            exit 0
+          fi
+          if node scripts/post-sign-smoke.mjs "dist-desktop/mac-arm64/${PRODUCT_NAME}.app" "$PRODUCT_NAME"; then
+            echo "verdict=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "verdict=fail" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
       # Stage the smoked outputs for the fan-in publisher. The channel
       # manifest glob (`*-mac.yml`) matches exactly the file the channel flag
       # produced (latest-mac.yml or beta-mac.yml) — electron-builder writes no
@@ -1190,6 +1216,8 @@ jobs:
 
       - name: Build desktop main/preload/renderer
         working-directory: packages/desktop
+        env:
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
       # Signing is REQUIRED here, unlike desktop-build-win-linux.yml's
@@ -1540,6 +1568,8 @@ jobs:
 
       - name: Build desktop main/preload/renderer
         working-directory: packages/desktop
+        env:
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
       # electron-builder downloads its own `fpm`, but fpm shells out to the
@@ -1559,11 +1589,19 @@ jobs:
       # rpm targets need `fpm`; electron-builder 26 downloads a native
       # `linux-arm64v8` build of it (see app-builder-lib's `getFpmPath`), so no
       # emulation or system fpm is involved.
+      # The Electron SQLite binding must link against the packaged app's glibc
+      # floor (2.31), not this runner's, so it is compiled inside a bullseye
+      # container before electron-builder's beforePack hook looks for it.
+      - name: Build the Electron SQLite binding at the glibc floor
+        working-directory: packages/desktop
+        run: node scripts/build-sqlite-linux-floor.mjs
+
       - name: Package ${{ matrix.targets }}
         working-directory: packages/desktop
         env:
           LINUX_TARGETS: ${{ matrix.targets }}
           VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.version }}
           GITHUB_WORKFLOW_SHA: ${{ github.workflow_sha }}
           PKG_CMD: 'rm -rf dist-desktop && pnpm exec node "$DESKTOP_PACKAGER" --linux ${LINUX_TARGETS} --publish never --config.extraMetadata.version="${VERSION}"'
         run: |
@@ -2379,6 +2417,7 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           SMOKE_VERDICT: ${{ needs.build-macos.outputs.smoke_verdict }}
           SMOKE_REASON: ${{ needs.build-macos.outputs.smoke_reason }}
+          POST_SIGN_VERDICT: ${{ needs.build-macos.outputs.post_sign_verdict }}
           RESULT_PREPARE: ${{ needs.prepare.result }}
           RESULT_MACOS: ${{ needs.build-macos.result }}
           RESULT_WINDOWS: ${{ needs.build-windows.result }}
@@ -2417,7 +2456,11 @@ jobs:
           blocked=()
           [[ "${RESULT_PREPARE}" == "failure" ]] && blocked+=("release preparation")
           if [[ "${RESULT_MACOS}" == "failure" || "${RESULT_MACOS}" == "cancelled" ]] && is_required mac; then
-            blocked+=("macOS packaging")
+            if [[ "${POST_SIGN_VERDICT:-}" == "fail" ]]; then
+              blocked+=("macOS post-sign smoke")
+            else
+              blocked+=("macOS packaging")
+            fi
           fi
           if [[ "${RESULT_WINDOWS}" == "failure" || "${RESULT_WINDOWS}" == "cancelled" ]] && is_required windows; then
             blocked+=("Windows packaging")

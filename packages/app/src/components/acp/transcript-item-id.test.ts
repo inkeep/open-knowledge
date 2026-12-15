@@ -34,8 +34,15 @@ describe('transcriptItemId', () => {
     expect(new Set(items.map(transcriptItemId)).size).toBe(items.length);
   });
 
-  it('is stable for a coalesced message re-rendered at the same index', () => {
-    expect(transcriptItemId(msg('default'), 3)).toBe(transcriptItemId(msg('default'), 3));
+  it('keeps the same row ID as an agent message streams in', () => {
+    const message: RenderedItem = {
+      kind: 'message',
+      role: 'agent',
+      messageId: 'default',
+      text: 'Hel',
+    };
+    const rowId = transcriptItemId(message, 3);
+    expect(transcriptItemId({ ...message, text: 'Hello' }, 3)).toBe(rowId);
   });
 
   it('distinguishes two identical runtime warnings and a failure notice at the same positions', () => {

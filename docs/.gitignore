@@ -1,4 +1,5 @@
 .next/
+/static-script-policy.generated.json
 .source/
 # Second content build, emitted by vitest.real-source.config.mts in the Vite
 # flavour that `.source/` must never hold.

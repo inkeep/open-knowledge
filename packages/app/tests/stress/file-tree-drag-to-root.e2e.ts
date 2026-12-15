@@ -1,113 +1,19 @@
-import type { Page } from '@playwright/test';
-import { expect, resetContentToFixtureBaseline, test } from './_helpers';
-
-async function dragRowToEmptyRootArea(
-  page: Page,
-  sourcePath: string,
-  isFolder: boolean,
-): Promise<void> {
-  const setup = await page.evaluate(
-    ({ sourcePath, isFolder }) => {
-      const host = document
-        .querySelector('[data-slot="sidebar-container"]')
-        ?.querySelector('file-tree-container');
-      const shadow = (host as Element & { shadowRoot: ShadowRoot | null })?.shadowRoot;
-      if (!shadow) return { ok: false as const, reason: 'no-shadow-root' };
-
-      const rows = Array.from(shadow.querySelectorAll<HTMLElement>('[data-type="item"]'));
-      const sourceRow = rows.find((r) => {
-        const path = (r.dataset.itemPath ?? '').replace(/\/$/, '').replace(/\.(md|mdx)$/i, '');
-        const rowIsFolder = r.dataset.itemType === 'folder';
-        return rowIsFolder === isFolder && path === sourcePath;
-      });
-      const scroll = shadow.querySelector<HTMLElement>('[data-file-tree-virtualized-scroll]');
-      if (!sourceRow || !scroll) {
-        return {
-          ok: false as const,
-          reason: 'missing-elements',
-          paths: rows.map((r) => `${r.dataset.itemPath}|${r.dataset.itemType}`),
-        };
-      }
-
-      const dataTransfer = new DataTransfer();
-      const fire = (el: Element, type: string, extra: DragEventInit = {}) =>
-        el.dispatchEvent(
-          new DragEvent(type, {
-            bubbles: true,
-            cancelable: true,
-            composed: true,
-            dataTransfer,
-            ...extra,
-          }),
-        );
-
-      const rect = scroll.getBoundingClientRect();
-      const x = rect.left + rect.width / 2;
-      const y = rect.bottom - 4;
-      (window as unknown as { __dndState: unknown }).__dndState = {
-        dataTransfer,
-        sourceRow,
-        scroll,
-        x,
-        y,
-        fire,
-      };
-
-      fire(sourceRow, 'dragstart', { clientX: 0, clientY: 0 });
-      fire(scroll, 'dragover', { clientX: x, clientY: y });
-      return { ok: true as const };
-    },
-    { sourcePath, isFolder },
-  );
-
-  expect(setup.ok, `drag setup failed: ${JSON.stringify(setup)}`).toBe(true);
-
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const host = document
-            .querySelector('[data-slot="sidebar-container"]')
-            ?.querySelector('file-tree-container');
-          const shadow = (host as Element & { shadowRoot: ShadowRoot | null })?.shadowRoot;
-          return !!shadow?.querySelector(
-            '[data-file-tree-virtualized-root][data-file-tree-root-drag-target="true"]',
-          );
-        }),
-      { timeout: 5_000 },
-    )
-    .toBe(true);
-
-  await page.evaluate(() => {
-    const state = (
-      window as unknown as {
-        __dndState: {
-          sourceRow: Element;
-          scroll: Element;
-          x: number;
-          y: number;
-          fire: (el: Element, type: string, extra?: DragEventInit) => void;
-        };
-      }
-    ).__dndState;
-    state.fire(state.scroll, 'drop', { clientX: state.x, clientY: state.y });
-    state.fire(state.sourceRow, 'dragend', { clientX: state.x, clientY: state.y });
-  });
-}
+import { listingEntryPath, readBrainListing } from '../brain-listing.test-helper';
+import {
+  dragTreeRowToEmptyRootArea,
+  expect,
+  resetContentToFixtureBaseline,
+  test,
+} from './_helpers';
+import { browserTabSessionStorageKey } from './_helpers/tab-session-storage-key.ts';
 
 async function expectDocNames(
-  page: Page,
   baseURL: string,
   { present, absent }: { present: string; absent: string },
 ): Promise<void> {
   await expect(async () => {
-    const docs = await page.evaluate(async (url) => {
-      const r = await fetch(`${url}/api/documents`);
-      return r.ok ? await r.json() : null;
-    }, baseURL);
-    const names: string[] = (docs?.documents ?? [])
-      .map((d: { docName?: string; path?: string }) => d.docName ?? d.path ?? '')
-      .filter(Boolean);
+    const { items } = await readBrainListing(baseURL, { recursive: true });
+    const names = items.map(listingEntryPath).filter(Boolean);
     expect(names).toContain(present);
     expect(names).not.toContain(absent);
   }).toPass({ timeout: 15_000 });
@@ -118,7 +24,7 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
     await resetContentToFixtureBaseline(workerServer.baseURL, workerServer.contentDir);
   });
 
-  test('dropping a nested folder on empty tree space promotes it to the project root', async ({
+  test('dropping a nested folder on empty tree space promotes it to the brain root', async ({
     page,
     api,
     workerServer,
@@ -138,12 +44,31 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
       timeout: 10_000,
     });
 
-    await dragRowToEmptyRootArea(page, 'parent/child', true);
+    await sidebar.getByRole('treeitem', { name: 'child', exact: true }).click();
+    await sidebar.getByRole('treeitem', { name: 'note.md', exact: true }).dblclick();
+    await expect(page).toHaveURL(/parent\/child\/note\.md$/);
+    const sessionKey = await browserTabSessionStorageKey(workerServer.baseURL);
+    const active = () =>
+      page.evaluate((key) => {
+        const session = JSON.parse(localStorage.getItem(key) ?? '{}');
+        const id = session.panes?.[0]?.activeTabId;
+        return { id, name: session.tabAddresses?.[id] };
+      }, sessionKey);
+    await expect.poll(active).toMatchObject({ name: 'parent/child/note' });
+    const before = await active();
 
-    await expectDocNames(page, workerServer.baseURL, {
+    await dragTreeRowToEmptyRootArea(page, 'parent/child', true);
+
+    await expectDocNames(workerServer.baseURL, {
       present: 'child/note',
       absent: 'parent/child/note',
     });
+
+    await expect(page).toHaveURL(/#\/child\/note\.md$/);
+    await expect.poll(active).toEqual({ id: before.id, name: 'child/note' });
+    await page.reload();
+    await expect(page).toHaveURL(/#\/child\/note\.md$/);
+    await expect.poll(active).toEqual({ id: before.id, name: 'child/note' });
 
     await expect(sidebar.locator('[role="treeitem"][data-item-path="child/"]')).toBeVisible({
       timeout: 10_000,
@@ -153,7 +78,7 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
     });
   });
 
-  test('dropping a nested file on empty tree space promotes it to the project root', async ({
+  test('dropping a nested file on empty tree space promotes it to the brain root', async ({
     page,
     api,
     workerServer,
@@ -173,9 +98,9 @@ test.describe('file-tree drag-to-root (PRD-7043)', () => {
       timeout: 10_000,
     });
 
-    await dragRowToEmptyRootArea(page, 'folder/note', false);
+    await dragTreeRowToEmptyRootArea(page, 'folder/note', false);
 
-    await expectDocNames(page, workerServer.baseURL, { present: 'note', absent: 'folder/note' });
+    await expectDocNames(workerServer.baseURL, { present: 'note', absent: 'folder/note' });
 
     await expect(sidebar.locator('[role="treeitem"][data-item-path="note.md"]')).toBeVisible({
       timeout: 10_000,

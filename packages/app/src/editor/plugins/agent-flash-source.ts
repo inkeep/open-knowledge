@@ -7,12 +7,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import type * as Y from 'yjs';
-import {
-  evictStaleEntries,
-  FLASH_DEBOUNCE_MS,
-  FLASH_DURATION_MS,
-  hasNewEntries,
-} from './flash-shared';
+import { FLASH_DEBOUNCE_MS, FLASH_DURATION_MS, hasNewEntries } from './flash-shared';
 
 const addFlash = StateEffect.define<{ from: number; to: number }>();
 
@@ -74,8 +69,6 @@ export function createAgentFlashSourceExtension(doc: Y.Doc): Extension {
     }
 
     const activityObserver = (_event: Y.YMapEvent<unknown>) => {
-      evictStaleEntries(activityMap);
-
       if (!hasNewEntries(activityMap, lastSeenTimestamp)) return;
 
       lastSeenTimestamp = Date.now();

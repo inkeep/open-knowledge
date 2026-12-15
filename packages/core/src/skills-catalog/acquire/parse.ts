@@ -1,15 +1,16 @@
-import { createHash } from 'node:crypto';
 import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
+import { byRelPath, skillBundleContentHash } from '../bundle-hash.ts';
 import {
   SKILL_IMPORT_MAX_BUNDLE_FILES,
   SKILL_IMPORT_MAX_FILE_BYTES,
   SKILL_IMPORT_MAX_TOTAL_BYTES,
 } from '../import-limits.ts';
 import { readSkillManifestMeta } from '../manifest-meta.ts';
+import { BUNDLE_WALK_IGNORE } from '../served-skill.ts';
 
-export const BUNDLE_WALK_IGNORE: ReadonlySet<string> = new Set(['.git', 'node_modules']);
+export { BUNDLE_WALK_IGNORE };
 
 const DISCOVER_WALK_IGNORE: ReadonlySet<string> = new Set([
   ...BUNDLE_WALK_IGNORE,
@@ -40,10 +41,6 @@ function acquiredFile(relPath: string, buf: Buffer): AcquiredFile {
 function bundleRelPath(dir: string, abs: string): string | null {
   const relPath = relative(dir, abs).split('\\').join('/');
   return relPath === 'SKILL.md' ? null : relPath;
-}
-
-function byRelPath(a: AcquiredFile, b: AcquiredFile): number {
-  return a.relPath.localeCompare(b.relPath);
 }
 
 function readBundleFiles(dir: string): AcquiredFile[] {
@@ -178,16 +175,7 @@ export async function parseSkillDirAsync(dir: string): Promise<AcquiredSkill | n
 
 function acquiredSkill(dir: string, skillMd: string, files: AcquiredFile[]): AcquiredSkill {
   const { name, description } = readSkillManifestMeta(skillMd, basename(dir));
-
-  const hash = createHash('sha256');
-  hash.update(`SKILL.md\n${skillMd}\n`);
-  for (const f of files) {
-    hash.update(`${f.relPath}\n`);
-    hash.update(f.bytes ?? f.content ?? '');
-    hash.update('\n');
-  }
-
-  return { name, description, skillMd, files, contentHash: hash.digest('hex') };
+  return { name, description, skillMd, files, contentHash: skillBundleContentHash(skillMd, files) };
 }
 
 function hasSkillFile(dir: string): boolean {

@@ -1,223 +1,233 @@
 import { describe, expect, test } from 'vitest';
 import {
-  buildPrecedentManifest,
-  entriesFromManifest,
-  parsePrecedentEntries,
-  parsePrecedentOutline,
-  precedentOutlineFrom,
-  PRECEDENT_MANIFEST_VERSION,
+  citedPrecedents,
   PrecedentManifestError,
   PrecedentRegistry,
+  parsePrecedentList,
+  precedentEntriesFrom,
+  precedentListFrom,
   UnvalidatedPrecedentRegistry,
 } from './precedents.mjs';
 
 const SOUND = [
   '# Registry',
   '',
-  'Two numbered slots, one active.',
+  'A preamble that says how to cite.',
   '',
-  '## Conventions (precedents 1-2)',
+  '- a bullet in the preamble is not a precedent',
   '',
-  '1. **A live rule.** Body text.',
-  '2. ~~**A withdrawn rule.**~~ **RETRACTED 2026-01-01** for citation stability.',
+  '## Conventions',
   '',
-  '## A section that is itself the entry (precedent 3)',
+  '- [`a-live-rule`](precedents/a-live-rule.md): A live rule.',
+  '- `a-bare-rule`: A rule listed without a link. Sub-rules: `first-part`, `second-part`.',
   '',
-  '**The rule states itself in the section body.**',
+  '## Another section',
+  '',
+  '- [`a-rule-with-code`](precedents/a-rule-with-code.md): A rule about `parse(ytext)`. Sub-rules: `only-part`.',
   '',
 ].join('\n');
 
 const problemKinds = (markdown) =>
-  parsePrecedentEntries(markdown).problems.map((problem) => problem.kind);
+  parsePrecedentList(markdown).problems.map((problem) => problem.kind);
 
-const numbered = (markdown) =>
-  parsePrecedentEntries(markdown).entries.map((entry) => entry.number);
-
-describe('the registry parser reads numbered entries, not heading ranges', () => {
-  test('an entry carries its number, its form and whether it was retracted', () => {
-    const { entries, problems } = parsePrecedentEntries(SOUND);
+describe('the list parser reads each precedent line under its section', () => {
+  test('a line carries its name, its rule and its sub-rule names, linked or not', () => {
+    const { sections, problems } = parsePrecedentList(SOUND);
 
     expect(problems).toStrictEqual([]);
-    expect(entries).toStrictEqual([
-      { number: 1, form: 'list', retracted: false },
-      { number: 2, form: 'list', retracted: true },
-      { number: 3, form: 'heading', retracted: false },
-    ]);
-  });
-
-  test('a heading that claims a range and writes every slot needs no per-slot heading', () => {
-    expect(numbered(SOUND)).toStrictEqual([1, 2, 3]);
-  });
-
-  test('a heading claiming one slot with a list entry under it is a list entry, not a heading entry', () => {
-    const markdown = SOUND.replace(
-      '**The rule states itself in the section body.**',
-      '3. **The rule is a list item.** Body.',
-    );
-
-    expect(parsePrecedentEntries(markdown).entries.at(-1)).toStrictEqual({
-      number: 3,
-      form: 'list',
-      retracted: false,
-    });
-  });
-
-  test('an empty section claiming a slot writes no entry, so the slot reads as unwritten', () => {
-    const markdown = SOUND.replace('**The rule states itself in the section body.**', '');
-
-    expect(numbered(markdown)).toStrictEqual([1, 2]);
-    expect(problemKinds(markdown)).toStrictEqual(['claimed-but-unwritten']);
-  });
-
-  test('a number written twice is a problem, because no reader can tell which entry it means', () => {
-    const markdown = SOUND.replace('2. ~~**A withdrawn', '1. ~~**A withdrawn');
-    const [problem] = parsePrecedentEntries(markdown).problems;
-
-    expect(problem.kind).toBe('duplicate');
-    expect(problem.number).toBe(1);
-    expect(problem.detail).toMatch(/line/);
-  });
-
-  test('an entry no heading claims is a problem, the other half of a renumbering', () => {
-    const markdown = SOUND.replace('1. **A live rule.**', '9. **A live rule.**');
-
-    expect(problemKinds(markdown).sort()).toStrictEqual(['claimed-but-unwritten', 'unclaimed']);
-  });
-
-  test('gaps in the numbering are a repository convention, not a parse problem', () => {
-    const markdown = SOUND.replace('(precedents 1-2)', '(precedents 1, 2)').replace(
-      '## A section that is itself the entry (precedent 3)',
-      '## A section that is itself the entry (precedent 9)',
-    );
-
-    expect(numbered(markdown)).toStrictEqual([1, 2, 9]);
-    expect(problemKinds(markdown)).toStrictEqual([]);
-  });
-});
-
-describe('the registry answers both questions the classifier asks of it', () => {
-  const registry = new PrecedentRegistry(parsePrecedentEntries(SOUND).entries);
-
-  test('a written slot exists and a fabricated one does not', () => {
-    expect(registry.has(1)).toBe(true);
-    expect(registry.has(999)).toBe(false);
-  });
-
-  test('a retracted slot still exists, and says so separately', () => {
-    expect(registry.has(2)).toBe(true);
-    expect(registry.isRetracted(2)).toBe(true);
-    expect(registry.isRetracted(1)).toBe(false);
-  });
-
-  test('the registry a foreign root gets validates nothing and retracts nothing', () => {
-    const unvalidated = new UnvalidatedPrecedentRegistry();
-
-    expect(unvalidated.has(999)).toBe(true);
-    expect(unvalidated.isRetracted(2)).toBe(false);
-    expect([...unvalidated]).toStrictEqual([]);
-  });
-});
-
-describe('the shipped manifest is versioned, and an older reader survives a newer one', () => {
-  const entries = parsePrecedentEntries(SOUND).entries;
-
-  test('a manifest carries its schema major beside the entries', () => {
-    expect(buildPrecedentManifest(entries)).toStrictEqual({
-      version: PRECEDENT_MANIFEST_VERSION,
-      entries,
-    });
-  });
-
-  test('keys this reader does not know are additive, so a newer manifest still loads', () => {
-    const newer = {
-      version: PRECEDENT_MANIFEST_VERSION,
-      generatedFrom: 'PRECEDENTS.md',
-      entries: entries.map((entry) => ({ ...entry, title: 'a title this reader ignores' })),
-    };
-
-    expect(entriesFromManifest(newer, 'newer.json')).toStrictEqual(entries);
-  });
-
-  test('a schema major this reader does not recognize is named, never silently ignored', () => {
-    const future = { ...buildPrecedentManifest(entries), version: PRECEDENT_MANIFEST_VERSION + 1 };
-
-    expect(() => entriesFromManifest(future, 'future.json')).toThrow(PrecedentManifestError);
-    expect(() => entriesFromManifest(future, 'future.json')).toThrow('future.json');
-    expect(() => entriesFromManifest(future, 'future.json')).toThrow(
-      new RegExp(`version ${PRECEDENT_MANIFEST_VERSION + 1}`),
-    );
-  });
-
-  test('the flat number array of the previous schema is rejected by name, not coerced', () => {
-    expect(() => entriesFromManifest([1, 2, 3], 'legacy.json')).toThrow(PrecedentManifestError);
-    expect(() => entriesFromManifest([1, 2, 3], 'legacy.json')).toThrow('legacy.json');
-  });
-
-  test('an entry missing a field the classifier reads is rejected rather than defaulted', () => {
-    const broken = { version: PRECEDENT_MANIFEST_VERSION, entries: [{ number: 1, form: 'list' }] };
-
-    expect(() => entriesFromManifest(broken, 'broken.json')).toThrow(PrecedentManifestError);
-    expect(() => entriesFromManifest(broken, 'broken.json')).toThrow(/retracted/);
-  });
-});
-
-describe('the parser also reads the title of each entry, which is its bold lead', () => {
-  const outline = () => parsePrecedentOutline(SOUND);
-
-  test('every section keeps its heading line and the entries written under it', () => {
-    expect(outline().sections.map((section) => section.heading)).toStrictEqual([
-      '## Conventions (precedents 1-2)',
-      '## A section that is itself the entry (precedent 3)',
-    ]);
-    expect(outline().sections.map((section) => section.entries.map((entry) => entry.number))).toStrictEqual([
-      [1, 2],
-      [3],
-    ]);
-  });
-
-  test('an entry carries its title beside the fields the manifest reads', () => {
-    expect(outline().sections.flatMap((section) => section.entries)).toStrictEqual([
-      { number: 1, form: 'list', retracted: false, title: 'A live rule.' },
-      { number: 2, form: 'list', retracted: true, title: 'A withdrawn rule.' },
+    expect(
+      sections.map(({ heading, entries }) => ({
+        heading,
+        entries: entries.map(({ name, title, subRules }) => ({ name, title, subRules })),
+      })),
+    ).toStrictEqual([
       {
-        number: 3,
-        form: 'heading',
-        retracted: false,
-        title: 'The rule states itself in the section body.',
+        heading: '## Conventions',
+        entries: [
+          { name: 'a-live-rule', title: 'A live rule.', subRules: [] },
+          {
+            name: 'a-bare-rule',
+            title: 'A rule listed without a link.',
+            subRules: ['first-part', 'second-part'],
+          },
+        ],
+      },
+      {
+        heading: '## Another section',
+        entries: [
+          {
+            name: 'a-rule-with-code',
+            title: 'A rule about `parse(ytext)`.',
+            subRules: ['only-part'],
+          },
+        ],
       },
     ]);
   });
 
-  test('a title that wraps across lines reads as one line', () => {
-    const wrapped = SOUND.replace(
-      '**The rule states itself in the section body.**',
-      '**The rule states itself\nin the section body.**',
-    );
-
-    expect(parsePrecedentOutline(wrapped).sections.at(-1).entries[0].title).toBe(
-      'The rule states itself in the section body.',
+  test('a list checked out with CRLF line endings reads the same as with LF', () => {
+    expect(parsePrecedentList(SOUND.replaceAll('\n', '\r\n'))).toStrictEqual(
+      parsePrecedentList(SOUND),
     );
   });
 
-  test('an entry with no bold lead is a problem, because the stub would have nothing to show', () => {
-    const untitled = SOUND.replace('1. **A live rule.** Body text.', '1. A live rule with no lead.');
+  test('a list item that is not a precedent line is a problem, not a silent skip', () => {
+    for (const line of [
+      '- `Not_A_Name`: A rule.',
+      '- `a-rule-with-no-colon`',
+      '12. **A numbered entry.** Body.',
+      '* [`starred`](precedents/starred.md): A rule.',
+    ]) {
+      expect(
+        problemKinds(
+          SOUND.replace('- [`a-live-rule`](precedents/a-live-rule.md): A live rule.', line),
+        ),
+      ).toStrictEqual(['unreadable-entry']);
+    }
+  });
 
-    expect(parsePrecedentOutline(untitled).problems.map((problem) => problem.kind)).toStrictEqual([
-      'untitled',
+  test('a name never reads as a number, so a numbered name is not a precedent line', () => {
+    expect(problemKinds(SOUND.replace('`a-bare-rule`', '`38`'))).toStrictEqual([
+      'unreadable-entry',
     ]);
   });
 
-  test('reading titles does not change what the numbers path reports', () => {
-    const untitled = SOUND.replace('1. **A live rule.** Body text.', '1. A live rule with no lead.');
-
-    expect(parsePrecedentEntries(untitled).problems).toStrictEqual([]);
-    expect(numbered(untitled)).toStrictEqual([1, 2, 3]);
+  test('a link to another precedent file is a problem', () => {
+    expect(
+      problemKinds(SOUND.replace('(precedents/a-live-rule.md)', '(precedents/a-bare-rule.md)')),
+    ).toStrictEqual(['link-mismatch']);
   });
 
-  test('a registry the parser cannot read soundly is refused by name before any title is used', () => {
-    const duplicated = SOUND.replace('2. ~~**A withdrawn', '1. ~~**A withdrawn');
+  test('a name listed twice is a problem, because no reader can tell which line it means', () => {
+    const markdown = SOUND.replace(
+      '`a-rule-with-code`](precedents/a-rule-with-code.md)',
+      '`a-live-rule`](precedents/a-live-rule.md)',
+    );
+    const [problem] = parsePrecedentList(markdown).problems;
 
-    expect(() => precedentOutlineFrom(duplicated, 'duplicated.md')).toThrow(PrecedentManifestError);
-    expect(() => precedentOutlineFrom(duplicated, 'duplicated.md')).toThrow('duplicated.md');
+    expect(problem.kind).toBe('duplicate');
+    expect(problem.detail).toContain('a-live-rule');
+  });
+
+  test('a sub-rule named twice on one line is a problem', () => {
+    expect(problemKinds(SOUND.replace('`second-part`', '`first-part`'))).toStrictEqual([
+      'duplicate-sub-rule',
+    ]);
+  });
+
+  test('a list the parser cannot read soundly is refused by name', () => {
+    const duplicated = SOUND.replace('`a-bare-rule`', '`a-live-rule`');
+
+    expect(() => precedentListFrom(duplicated, 'duplicated.md')).toThrow(PrecedentManifestError);
+    expect(() => precedentListFrom(duplicated, 'duplicated.md')).toThrow('duplicated.md');
+  });
+
+  test('a list with no precedent lines is refused rather than read as empty', () => {
+    const empty = SOUND.split('\n')
+      .filter((line) => !line.startsWith('- [') && !line.startsWith('- `'))
+      .join('\n');
+
+    expect(parsePrecedentList(empty).problems).toStrictEqual([]);
+    expect(() => precedentEntriesFrom(empty, 'empty.md')).toThrow(PrecedentManifestError);
+    expect(() => precedentEntriesFrom(empty, 'empty.md')).toThrow('lists no precedents');
+  });
+});
+
+describe('the registry answers both questions the classifier asks of it', () => {
+  const registry = new PrecedentRegistry(precedentEntriesFrom(SOUND, 'sound.md'));
+
+  test('a listed name exists and an unlisted one does not', () => {
+    expect(registry.has('a-live-rule')).toBe(true);
+    expect(registry.has('a-retired-rule')).toBe(false);
+    expect([...registry]).toStrictEqual(['a-live-rule', 'a-bare-rule', 'a-rule-with-code']);
+  });
+
+  test('a sub-rule exists only under the precedent whose line names it', () => {
+    expect(registry.hasSubRule('a-bare-rule', 'first-part')).toBe(true);
+    expect(registry.hasSubRule('a-bare-rule', 'only-part')).toBe(false);
+    expect(registry.hasSubRule('a-live-rule', 'first-part')).toBe(false);
+    expect(registry.subRulesOf('a-bare-rule')).toStrictEqual(['first-part', 'second-part']);
+  });
+
+  test('the registry a foreign root gets validates nothing', () => {
+    const unvalidated = new UnvalidatedPrecedentRegistry();
+
+    expect(unvalidated.has('anything-at-all')).toBe(true);
+    expect(unvalidated.hasSubRule('anything-at-all', 'any-part')).toBe(true);
+    expect([...unvalidated]).toStrictEqual([]);
+  });
+});
+
+describe('a comment cites a precedent by name, and a sub-rule in parentheses after it', () => {
+  test('each citation keeps what it cited, its name and its sub-rule names', () => {
+    expect(
+      citedPrecedents(
+        'per precedent #a-live-rule and Precedent #a-bare-rule(first-part, second-part)',
+      ),
+    ).toStrictEqual([
+      { cited: 'a-live-rule', name: 'a-live-rule', subRules: [], malformed: false },
+      {
+        cited: 'a-bare-rule(first-part, second-part)',
+        name: 'a-bare-rule',
+        subRules: ['first-part', 'second-part'],
+        malformed: false,
+      },
+    ]);
+  });
+
+  test('a possessive or a sentence end is not part of the name', () => {
+    expect(
+      citedPrecedents("precedent #a-live-rule's cache.").map(({ name }) => name),
+    ).toStrictEqual(['a-live-rule']);
+  });
+
+  test('a parenthesis after a space is prose, not a sub-rule', () => {
+    expect(citedPrecedents('precedent #a-live-rule (the live one)')).toStrictEqual([
+      { cited: 'a-live-rule', name: 'a-live-rule', subRules: [], malformed: false },
+    ]);
+  });
+
+  test('a name run on, or a sub-rule list left open, is malformed and names no precedent', () => {
+    expect(citedPrecedents('precedent #a-live-rule_typo')).toStrictEqual([
+      { cited: 'a-live-rule_typo', name: null, subRules: [], malformed: true },
+    ]);
+    expect(citedPrecedents('precedent #a-bare-rule(no-such-part')).toStrictEqual([
+      { cited: 'a-bare-rule(no-such-part', name: null, subRules: [], malformed: true },
+    ]);
+    expect(
+      citedPrecedents('precedent #a-bare-rule(first-part,\n second-part)').map(({ name }) => name),
+    ).toStrictEqual([null]);
+  });
+
+  test('a hyphen run on past a name or a closed sub-rule list is malformed and names no precedent', () => {
+    expect(citedPrecedents('precedent #a-live-rule--typo')).toStrictEqual([
+      { cited: 'a-live-rule--typo', name: null, subRules: [], malformed: true },
+    ]);
+    expect(citedPrecedents('precedent #a-live-rule- and more')).toStrictEqual([
+      { cited: 'a-live-rule-', name: null, subRules: [], malformed: true },
+    ]);
+    expect(citedPrecedents('precedent #a-bare-rule(first-part)-x')).toStrictEqual([
+      { cited: 'a-bare-rule(first-part)-x', name: null, subRules: [], malformed: true },
+    ]);
+    expect(
+      citedPrecedents('precedent #a-live-rule - the live one').map(({ name }) => name),
+    ).toStrictEqual(['a-live-rule']);
+  });
+
+  test('punctuation after a name or a closed sub-rule list ends the citation', () => {
+    expect(
+      citedPrecedents(
+        '(precedent #a-live-rule), then precedent #a-bare-rule(first-part), and precedent #a-live-rule.',
+      ).map(({ name, subRules }) => ({ name, subRules })),
+    ).toStrictEqual([
+      { name: 'a-live-rule', subRules: [] },
+      { name: 'a-bare-rule', subRules: ['first-part'] },
+      { name: 'a-live-rule', subRules: [] },
+    ]);
+  });
+
+  test('the word alone, or a hash with no name, cites nothing', () => {
+    expect(citedPrecedents('a precedent for this, see #a-live-rule')).toStrictEqual([]);
+    expect(citedPrecedents('precedent # a-live-rule')).toStrictEqual([]);
   });
 });

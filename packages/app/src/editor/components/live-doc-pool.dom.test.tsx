@@ -11,7 +11,7 @@ class FakeProvider {
   destroyed = false;
   private syncedListeners: SyncedListener[] = [];
 
-  constructor(opts: { url: string; name: string; document: Y.Doc }) {
+  constructor(opts: { name: string; document: Y.Doc }) {
     this.document = opts.document;
     this.name = opts.name;
     FakeProvider.instances.push(this);
@@ -30,10 +30,20 @@ class FakeProvider {
   }
 }
 
-vi.doMock('@hocuspocus/provider', () => ({ HocuspocusProvider: FakeProvider }));
-vi.doMock('@/lib/use-collab-url', () => ({
-  useCollabUrl: () => ({ collabUrl: 'ws://test/collab' }),
+const session = {
+  id: 'test-session',
+  createProvider: (configuration: { name: string; document: Y.Doc }) =>
+    new FakeProvider(configuration),
+} as unknown as import('@/lib/collaboration-session').CollaborationSession;
+vi.doMock('@/lib/collaboration-session-context', () => ({
+  useCollaborationSession: () => session,
 }));
+vi.doMock('@/lib/managed-collaboration-provider', () => ({
+  createCollaborationProvider: (configuration: { name: string; document: Y.Doc }) =>
+    new FakeProvider(configuration),
+  manageCollaborationProvider: () => ({ suspended: false, dispose: () => {} }),
+}));
+vi.doMock('@hocuspocus/provider', () => ({ HocuspocusProvider: FakeProvider }));
 
 const {
   __liveDocPoolSize,
@@ -173,13 +183,6 @@ describe('useLiveDocText', () => {
     expect(result.current).toEqual({ kind: 'ready', text: '{"elements":[]}' });
   });
 
-  test('an inadmissible docName maps to unreachable without a provider', () => {
-    const { result } = renderHook(() => useLiveDocText('__config__/project'));
-    expect(result.current).toEqual({ kind: 'unreachable' });
-    expect(FakeProvider.instances.length).toBe(0);
-    expect(__liveDocPoolSize()).toBe(0);
-  });
-
   test('a null docName maps to unreachable', () => {
     const { result } = renderHook(() => useLiveDocText(null));
     expect(result.current).toEqual({ kind: 'unreachable' });
@@ -201,18 +204,20 @@ describe('useLiveDocText', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       for (let i = 0; i < LIVE_DOC_POOL_MAX; i++) {
-        const acquired = acquireLiveDocProvider('ws://test/collab', `tests/fill-${i}.excalidraw`);
+        const acquired = acquireLiveDocProvider(`tests/fill-${i}.excalidraw`, session);
         expect(acquired.ok).toBe(true);
       }
       expect(__liveDocPoolSize()).toBe(LIVE_DOC_POOL_MAX);
 
-      const overflow = acquireLiveDocProvider('ws://test/collab', 'tests/one-more.excalidraw');
+      const overflow = acquireLiveDocProvider('tests/one-more.excalidraw', session);
       expect(overflow).toEqual({ ok: false, reason: 'at-capacity' });
       expect(__liveDocPoolSize()).toBe(LIVE_DOC_POOL_MAX);
 
-      const shared = acquireLiveDocProvider('ws://test/collab', 'tests/fill-0.excalidraw');
-      expect(shared.ok).toBe(true);
-      releaseLiveDocProvider('ws://test/collab', 'tests/fill-0.excalidraw');
+      const shared = acquireLiveDocProvider('tests/fill-0.excalidraw', session);
+      if (!shared.ok) throw new Error('expected the existing entry to be shared');
+      expect(shared.entry.refcount).toBe(2);
+      releaseLiveDocProvider('tests/fill-0.excalidraw', session);
+      expect(shared.entry.refcount).toBe(1);
 
       const { result } = renderHook(() => useLiveDocText('tests/overflow.excalidraw'));
       expect(result.current).toEqual({ kind: 'at-capacity' });

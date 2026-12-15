@@ -11,10 +11,12 @@ export function prebuiltModuleChunksPlugin(appRoot: string): Plugin {
       for (const output of Object.values(bundle)) {
         if (output.type !== 'chunk') continue;
         for (const id of output.moduleIds) {
-          const path = id.split('?')[0] ?? '';
+          const queryAt = id.indexOf('?');
+          const path = queryAt === -1 ? id : id.slice(0, queryAt);
           if (!isAbsolute(path)) continue;
-          const source = relative(appRoot, path).split(sep).join('/');
-          if (source.startsWith('../')) continue;
+          const file = relative(appRoot, path).split(sep).join('/');
+          if (file.startsWith('../')) continue;
+          const source = queryAt === -1 ? file : `${file}${id.slice(queryAt)}`;
           const carrier = chunks.get(source);
           if (carrier !== undefined && carrier !== output.fileName) {
             this.error(`${source} is bundled into both ${carrier} and ${output.fileName}`);

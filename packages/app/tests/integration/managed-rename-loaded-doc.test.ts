@@ -1,14 +1,15 @@
 /**
  * Loaded-Y.Doc rewrite path through a real Hocuspocus server: a connected client's Y.Text mutates
  * from `[[old]]` to `[[new]]`, the disk file matches, and Y.Text and XmlFragment converge through
- * the server-authoritative Observer A path (precedent #14).
+ * the server-authoritative Observer A path (precedent #single-writer-cross-crdt-sync).
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { createInspectableServer, createMultiClientContext, pollUntil } from './test-harness';
+import { createMultiClientContext } from './renderer-harness.test-helper';
+import { cliFetch, createInspectableServer, pollUntil } from './test-harness';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -54,7 +55,7 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
     expect(ytext.toString()).toContain('[[old]]');
     expect(ytext.toString()).not.toContain('[[new]]');
 
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
+    const res = await cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind: 'file', fromPath: 'old', toPath: 'new' }),

@@ -1,32 +1,40 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import {
-  evictStaleEntries,
   FLASH_DEBOUNCE_MS,
   FLASH_DURATION_MS,
   hasNewEntries,
-} from '@inkeep/open-knowledge-core/constants/activity';
-import { sharedExtensions as coreExtensions } from '@inkeep/open-knowledge-core/extensions/shared';
-import { MarkdownManager } from '@inkeep/open-knowledge-core/markdown';
-import type { AgentFlashEntry } from '@inkeep/open-knowledge-core/types/awareness';
-import { deriveIconColor } from '@inkeep/open-knowledge-core/utils/identity';
-import { randomUUID } from '@inkeep/open-knowledge-core/utils/random-uuid';
+  latestActivityEntry,
+} from '@inkeep/openknowledge-core/constants/activity';
+import type { AgentFlashEntry } from '@inkeep/openknowledge-core/types/awareness';
+import { deriveIconColor, humanCaretColor } from '@inkeep/openknowledge-core/utils/identity';
+import { randomUUID } from '@inkeep/openknowledge-core/utils/random-uuid';
 import { t } from '@lingui/core/macro';
 import { type AnyExtension, Editor, type EditorOptions, Extension, isMacOS } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
 import Placeholder from '@tiptap/extension-placeholder';
-import { initProseMirrorDoc, yCursorPlugin, ySyncPluginKey } from '@tiptap/y-tiptap';
+import { Plugin } from '@tiptap/pm/state';
+import type { ColumnResizingOptions } from '@tiptap/pm/tables';
+import { initProseMirrorDoc, ySyncPluginKey } from '@tiptap/y-tiptap';
 import { type FC, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { SelectionAnnouncer } from '@/components/editor/SelectionAnnouncer';
+import { currentRoute, subscribeRoute } from '@/lib/app-route';
 import { useEditorPaneOnScreen } from '@/lib/use-editor-pane-on-screen';
+import { canEditDocument, DocumentEditsContext, useDocumentAccess } from './document-access';
 import {
+  claimTiptapEditor,
   clearRenameSnapshot,
   editorScrollContainerOf,
-  parkTiptapEditor,
   peekRenameSnapshot,
+  releaseTiptapEditor,
 } from './editor-cache';
 import { InteractionLayerView } from './interaction-layer';
 import { getInteractionLayer } from './interaction-layer-host';
+import {
+  isReadOnlyDocumentProvider,
+  isReceivingReadOnlyDocumentUpdate,
+} from './read-only-document';
+import { claimRenameFocus, finishRenameFocus } from './rename-focus-intent';
 
 const editorCtorStartTimes = new WeakMap<object, number>();
 
@@ -36,53 +44,85 @@ import { CommentAnchorLayer } from '@/comments/anchor-decorations';
 import { CommentMarginRail } from '@/comments/CommentMarginRail';
 import { CommentSelectionAffordance } from '@/comments/CommentSelectionAffordance';
 import { CommentsBoundary } from '@/comments/CommentsBoundary';
-import { loadFollowFilePref } from '@/components/acp/follow-file';
+import { useCommentDocumentId } from '@/comments/document-id';
+import { noteWritableEditorFocused } from '@/components/launcher/creation-timing';
 import {
   OUTLINE_NAV_BREADCRUMB,
   OUTLINE_NAV_EVENT,
   OUTLINE_NAV_SETTLED_BREADCRUMB,
   type OutlineNavDetail,
 } from '@/components/OutlinePanel';
+import {
+  arrivalSelectionFor,
+  claimArrivalEditorFocus,
+  handFocusToMovedPage,
+  isMovingArrivalPage,
+  subscribeArrivalEditorFocus,
+} from '@/lib/arrival-editor-focus';
+import { getBrainScope } from '@/lib/brain-scope';
 import { emitDiagnosticBreadcrumb } from '@/lib/diagnostic-breadcrumb';
 import { anchorFromHash } from '@/lib/doc-hash';
 import { claimNoteWindowInitialFocus } from '@/lib/note-window-focus';
 import { mark } from '@/lib/perf';
 import { wrapExtensionsWithTiming } from '@/lib/perf/cold-mount-instrumentation';
 import { useSingleFileMode } from '@/lib/single-file-mode';
+import {
+  agentFlashFollowWriter,
+  followAgentEdit,
+  mayFollowAgentEdit,
+} from '../presence/follow-target-store';
 import { useIdentity } from '../presence/identity';
 import { registerEditor, unregisterEditor } from './active-editor';
-import { changedRangeIsOnScreen } from './agent-follow-scroll';
+import { changedRangeIsOnScreen, followPlacement, scrollTargetOf } from './agent-follow-scroll';
 import { REPEAT_ANCHOR_NAV_EVENT } from './anchor-navigation-event';
 import { findAnchorTarget } from './anchor-target';
-import { applyLintFixes } from './apply-lint-fix.ts';
 import { getAwarenessHeartbeat } from './awareness-heartbeat-runtime';
-import { buildAwarenessUser } from './awareness-user';
+import { buildAwarenessUser, buildEditorAwarenessState } from './awareness-user';
 import { bindingStalenessGuardPlugin, type WedgeDetail } from './binding-staleness-guard';
+import { AskAiSelectionBox } from './bubble-menu/AskAiSelectionBox';
 import { BubbleMenuBar } from './bubble-menu/BubbleMenuBar';
-import { attachCaretLabel, caretLabelLayerPlugin } from './caret-label-layer';
+import { createEditorClipboard, type EditorClipboard } from './clipboard/index.ts';
 import {
-  createClipboardHtmlSerializer,
-  createClipboardTextSerializer,
-  createCopyCutHandler,
-  createHandleDrop,
-  createHandlePaste,
-} from './clipboard/index.ts';
+  collaborationCursorOverlayPlugin,
+  type RemoteCaretElements,
+  type RemoteCursorUser,
+} from './collaboration-cursor-overlay';
+import {
+  bindCaretClickActivity,
+  bindTemporaryCaretLabels,
+  revealCaretLabel,
+} from './cursor-label-visibility';
 import { useDocumentContext } from './DocumentContext';
+import { recordWysiwygEditOperations } from './diagnostic-edit-operations';
+import { EditorDocumentActivityProvider } from './document-activity-context';
 import { EditorContent } from './EditorContent';
-import { isUserIntentOrigin } from './extensions/autonomous-fragment-edit.ts';
+import {
+  isLocalUserActivityOrigin,
+  isUserIntentOrigin,
+} from './extensions/autonomous-fragment-edit.ts';
 import { createBareHtmlImageDecoration } from './extensions/bare-html-image-decoration';
-import { setEditorDocName } from './extensions/doc-context.ts';
+import { setEditorDocName, setEditorDocument } from './extensions/doc-context.ts';
 import { setEditorSingleFileMode, setEditorSourceMode } from './extensions/editor-mode-context.ts';
 import { FrozenTableHeaders } from './extensions/frozen-table-headers.ts';
-import { MarkdownLintDecorations } from './extensions/markdown-lint-decorations.ts';
+import { LineNavigation } from './extensions/line-navigation.ts';
+import { takePastedImageFiles } from './extensions/pasted-file-upload.ts';
 import { scopeExtensionsToDocument, sharedExtensions } from './extensions/shared.ts';
+import { SidebarDropInsert } from './extensions/sidebar-drop-insert';
 import { SkillPathLinks } from './extensions/skill-path-links';
+import { cachedUserMentionName } from './extensions/user-mention';
+import { startHeadingLanding } from './heading-landing';
+import {
+  markHumanPresenceActivity,
+  registerHumanPresenceActivityPublisher,
+  retainBrainHumanPresence,
+} from './human-presence-activity';
 import { uploadDecorationPlugin } from './image-upload/index.ts';
-import type { LandingHandle } from './landing-controller';
+import { type LandingHandle, startLanding } from './landing-controller';
 import { startWysiwygLanding } from './mode-switch-landing';
 import { getMountId } from './mount-id-registry';
 import { mountTiptapEditorPromise } from './mount-promise';
 import { markUserTyping } from './observers';
+import { editorOutline, editorRowIndex, outlineRowHeadings } from './outline-heading-target';
 import {
   AGENT_INSERT_FLASH_ACTIVATION_MS,
   AGENT_INSERT_FLASH_MS,
@@ -92,8 +132,12 @@ import {
   createAgentInsertFlashPlugin,
 } from './plugins/agent-insert-flash';
 import { isUserIntentPmTransaction, requestPreviewTabPromotion } from './preview-tab-promotion';
-import { isScrollRestoreSuppressed, runScrollNavigation } from './scroll-restore-coordination';
-import { publishSelectionContext, selectionSnapshotFromWysiwyg } from './selection-context';
+import { isScrollRestoreSuppressed } from './scroll-restore-coordination';
+import {
+  markSelectionContextPending,
+  publishSelectionContext,
+  selectionSnapshotFromWysiwyg,
+} from './selection-context';
 import {
   publishSelectionStats,
   SELECTION_STATS_DEBOUNCE_MS,
@@ -109,19 +153,28 @@ import { editorVisibleBand } from './utils/editor-visible-region';
 import { getEditorView } from './utils/get-editor-view';
 import { walkCurrencyExtension } from './walk-currency-extension';
 
-function renderCursor(user: Record<string, string>): HTMLElement {
-  const cursor = document.createElement('span');
-  cursor.classList.add('collaboration-cursor__caret');
-  cursor.style.borderColor = user.color;
+function renderCursor(user: RemoteCursorUser, clientId: number): RemoteCaretElements {
+  const caret = document.createElement('span');
+  caret.classList.add('collaboration-cursor__caret');
+  caret.style.setProperty('--presence-caret', humanCaretColor(user.color));
+  caret.style.setProperty('--presence-fill', user.color);
+  if (user.principalId) caret.dataset.presencePrincipalId = user.principalId;
+  caret.dataset.presenceClientId = String(clientId);
 
   const label = document.createElement('div');
   label.classList.add('collaboration-cursor__label');
   label.style.backgroundColor = user.color;
   label.style.color = deriveIconColor(user.color);
   label.textContent = user.name;
-  attachCaretLabel(cursor, label);
+  revealCaretLabel(label);
 
-  return cursor;
+  return { caret, label };
+}
+
+function renderSelection(user: RemoteCursorUser): { class: string; style?: string } {
+  return /^#[0-9a-f]{6}$/i.test(user.color)
+    ? { class: 'collaboration-cursor__selection', style: `--presence-fill: ${user.color}` }
+    : { class: 'collaboration-cursor__selection' };
 }
 
 interface AgentFlashState {
@@ -142,14 +195,17 @@ const INITIAL_FLASH_STATE: AgentFlashState = {
 
 function freshestFlashEntry(
   activityMap: { entries(): IterableIterator<[string, unknown]> },
-  since: number,
+  sinceMs: number,
 ): { key: string; entry: AgentFlashEntry } | null {
   let best: { key: string; entry: AgentFlashEntry } | null = null;
+  let bestStamp = Number.NEGATIVE_INFINITY;
   for (const [id, value] of activityMap.entries()) {
     const entry = value as AgentFlashEntry;
-    if (typeof entry?.timestamp !== 'number' || entry.timestamp <= since) continue;
-    if (best === null || entry.timestamp > best.entry.timestamp) {
-      best = { key: `${id}:${entry.timestamp}`, entry };
+    const stamp = entry?.timestamp;
+    if (typeof stamp !== 'number' || stamp <= sinceMs) continue;
+    if (stamp > bestStamp) {
+      best = { key: `${id}:${stamp}`, entry };
+      bestStamp = stamp;
     }
   }
   return best;
@@ -157,8 +213,6 @@ function freshestFlashEntry(
 
 const ANCHOR_SCROLL_MAX_ATTEMPTS = 100;
 const ANCHOR_SCROLL_RETRY_MS = 100;
-const ANCHOR_SCROLL_FOLLOW_UP_ATTEMPTS = 3;
-const ANCHOR_SCROLL_FOLLOW_UP_MS = 250;
 
 const OUTLINE_NAV_SETTLE_MS = 600;
 
@@ -167,9 +221,9 @@ interface TiptapEditorProps {
   placeholder?: string;
   isSourceMode: boolean;
   portalTarget: HTMLElement;
+  canClaimRenameFocus?: boolean;
+  renameFocusSettled?: boolean;
 }
-
-type ClipboardState = ReturnType<typeof buildClipboardState>;
 
 type EditorContentBindingState = Editor & {
   contentComponent: unknown | null;
@@ -204,22 +258,17 @@ function repairDetachedEditorContent(editor: Editor, portalTarget: HTMLElement):
 
 type ProsemirrorMapping = ReturnType<typeof initProseMirrorDoc>['mapping'];
 
-function buildClipboardState() {
-  const mdManager = new MarkdownManager({ extensions: coreExtensions });
-  return {
-    mdManager,
-    text: createClipboardTextSerializer({ mdManager }),
-    html: createClipboardHtmlSerializer({ mdManager }),
-    paste: createHandlePaste({ mdManager }),
-    copy: createCopyCutHandler({ mdManager }),
-    drop: createHandleDrop({ mdManager }),
-  };
+function buildClipboardState(): EditorClipboard {
+  return createEditorClipboard({
+    resolveUserMentionName: cachedUserMentionName,
+    takePastedImageFiles,
+  });
 }
 
 interface BuildEditorOptionsArgs {
   provider: HocuspocusProvider;
   placeholder?: string;
-  clipboard: ClipboardState;
+  clipboard: EditorClipboard;
   ctorStart: number;
   prebuiltMapping?: ProsemirrorMapping;
   onWedged?: (detail: WedgeDetail) => void;
@@ -251,18 +300,74 @@ function buildPrewarmBoundCollaboration(
   };
 }
 
+function isRemoteDocumentChange(transaction: PMTransaction): boolean {
+  const syncMeta = transaction.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean } | undefined;
+  return syncMeta?.isChangeOrigin === true;
+}
+
+// UPSTREAM(@tiptap/extension-table@3.22.3): Table gives a non-editable editor no table node view until 3.23.0, whose Table.addNodeView installs this same View and takes precedence over this plugin, so remove this extension with that upgrade
+const ReadOnlyTableView = Extension.create({
+  name: 'readOnlyTableView',
+  addProseMirrorPlugins() {
+    if (this.editor.isEditable) return [];
+    const table = this.editor.extensionManager.extensions.find(
+      (extension) => extension.name === 'table',
+    );
+    const options: Pick<Required<ColumnResizingOptions>, 'View' | 'cellMinWidth'> | undefined =
+      table?.options;
+    if (!options?.View) return [];
+    const { View, cellMinWidth } = options;
+    return [
+      new Plugin({
+        props: { nodeViews: { table: (node, view) => new View(node, cellMinWidth, view) } },
+      }),
+    ];
+  },
+});
+
 export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[] {
   const { provider, placeholder, prebuiltMapping, onWedged } = args;
   const { collaboration, guard } = buildPrewarmBoundCollaboration(provider, prebuiltMapping);
   return [
     ...scopeExtensionsToDocument(sharedExtensions, provider.configuration.name ?? ''),
+    ReadOnlyTableView,
     createBareHtmlImageDecoration(provider.configuration.name ?? ''),
     Placeholder.configure({
       placeholder: () => placeholder ?? t`Type '/' for commands`,
       showOnlyCurrent: true,
     }),
     SkillPathLinks.configure({ docName: provider.configuration.name ?? '' }),
+    SidebarDropInsert.configure({ docName: provider.configuration.name ?? '' }),
     collaboration,
+    ...(isReadOnlyDocumentProvider(provider)
+      ? [
+          Extension.create({
+            name: 'readOnlyDocument',
+            addProseMirrorPlugins() {
+              return [
+                new Plugin({
+                  filterTransaction: (transaction) =>
+                    !transaction.docChanged || isReceivingReadOnlyDocumentUpdate(provider),
+                }),
+              ];
+            },
+          }),
+        ]
+      : [
+          Extension.create({
+            name: 'viewOnlyDocument',
+            addProseMirrorPlugins() {
+              return [
+                new Plugin({
+                  filterTransaction: (transaction) =>
+                    canEditDocument(provider) ||
+                    !transaction.docChanged ||
+                    isRemoteDocumentChange(transaction),
+                }),
+              ];
+            },
+          }),
+        ]),
     Extension.create({
       name: 'imageUploadDecoration',
       addProseMirrorPlugins() {
@@ -279,10 +384,10 @@ export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[]
           );
         }
         return [
-          yCursorPlugin(awareness, {
-            cursorBuilder: renderCursor,
+          collaborationCursorOverlayPlugin(awareness, {
+            caretBuilder: renderCursor,
+            selectionBuilder: renderSelection,
           }),
-          caretLabelLayerPlugin(),
         ];
       },
     }),
@@ -300,10 +405,9 @@ export function buildExtensionList(args: BuildEditorOptionsArgs): AnyExtension[]
     }),
     ...guard,
     FrozenTableHeaders,
-    MarkdownLintDecorations.configure({
+    LineNavigation.configure({
       docName: provider.configuration.name ?? '',
       getSource: () => provider.document.getText('source').toString(),
-      applyFix: (fixes) => applyLintFixes(provider, fixes, provider.configuration.name ?? ''),
     }),
   ];
 }
@@ -369,11 +473,12 @@ function admitFocusedTextCaret(view: PMEditorView, event: KeyboardEvent): void {
 function buildEditorOptions(args: BuildEditorOptionsArgs): Partial<EditorOptions> {
   const { provider, placeholder, clipboard, ctorStart } = args;
   return {
+    editable: canEditDocument(provider),
     onBeforeCreate: ({ editor }) => {
       editorCtorStartTimes.set(editor, ctorStart);
     },
     onCreate: ({ editor }) => {
-      clipboard.html.setView(editor.view);
+      clipboard.attach(editor.view);
       const start = editorCtorStartTimes.get(editor);
       editorCtorStartTimes.delete(editor);
       if (start == null) return;
@@ -392,23 +497,13 @@ function buildEditorOptions(args: BuildEditorOptionsArgs): Partial<EditorOptions
         class: 'pt-4 pb-4 h-full',
         ...(placeholder === undefined ? {} : { 'data-empty-placeholder': placeholder }),
       },
-      clipboardTextParser: (text, _context, _plain, view) => {
-        const json = clipboard.mdManager.parse(text);
-        const node = view.state.schema.nodeFromJSON(json);
-        // biome-ignore lint/suspicious/noExplicitAny: TipTap's clipboardTextParser expects a Slice-like return but ProseMirror Fragment works at runtime; no public type expresses the union
-        return node.content as any;
-      },
-      clipboardTextSerializer: (slice, view) => clipboard.text(slice, view),
-      clipboardSerializer: clipboard.html.serializer,
-      handlePaste: (view, event) => clipboard.paste(view, event),
-      handleDrop: clipboard.drop,
+      ...clipboard.editorProps,
       handleDOMEvents: {
-        keydown: (view, event) => {
-          admitFocusedTextCaret(view, event);
+        ...clipboard.editorProps.handleDOMEvents,
+        keydown: (view, event: Event) => {
+          if (event instanceof KeyboardEvent) admitFocusedTextCaret(view, event);
           return false;
         },
-        copy: (view, event) => clipboard.copy(view, event as ClipboardEvent, false),
-        cut: (view, event) => clipboard.copy(view, event as ClipboardEvent, true),
       },
     },
     extensions: wrapExtensionsWithTiming(buildExtensionList(args)),
@@ -418,7 +513,7 @@ function buildEditorOptions(args: BuildEditorOptionsArgs): Partial<EditorOptions
 interface BuildPatternDConstructorOptionsArgs {
   provider: HocuspocusProvider;
   placeholder?: string;
-  clipboard: ClipboardState;
+  clipboard: EditorClipboard;
   ctorStart: number;
   onWedged?: (detail: WedgeDetail) => void;
 }
@@ -440,8 +535,13 @@ export function buildPatternDConstructorOptions(
     onWedged,
   });
   const baseOnBeforeCreate = baseOptions.onBeforeCreate;
+  const baseOnFocus = baseOptions.onFocus;
   return {
     ...baseOptions,
+    onFocus: (props) => {
+      baseOnFocus?.(props);
+      noteWritableEditorFocused();
+    },
     onBeforeCreate: (props) => {
       baseOnBeforeCreate?.(props);
       const { editor } = props;
@@ -457,7 +557,7 @@ export function buildPatternDConstructorOptions(
 
 /**
  * The only editor mount path in the app: Suspense plus `use(mountTiptapEditorPromise(...))` per
- * precedent #18(d), so `<EditorContent>` only ever sees a fully mounted editor and a mount
+ * precedent #activity-suspense-use-promise(module-promise-cache), so `<EditorContent>` only ever sees a fully mounted editor and a mount
  * failure surfaces through `DocumentErrorBoundary`.
  */
 export const TiptapEditor: FC<TiptapEditorProps> = ({
@@ -465,11 +565,14 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
   placeholder,
   isSourceMode,
   portalTarget,
+  canClaimRenameFocus = false,
+  renameFocusSettled = true,
 }) => {
+  const [mountToken] = useState(() => ({}));
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const flashStateRef = useRef(INITIAL_FLASH_STATE);
   const identity = useIdentity();
-  const { principal, activeDocName, recycleDocument } = useDocumentContext();
+  const { principal, activeDocName, recycleDocument, systemProvider } = useDocumentContext();
   const docName = provider.configuration.name ?? '';
 
   const [clipboard] = useState(buildClipboardState);
@@ -504,10 +607,26 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
   const editor = entry.editor;
 
   useEffect(() => {
+    const awareness = provider.awareness;
+    if (!awareness) return;
+    return bindTemporaryCaretLabels(awareness);
+  }, [provider]);
+
+  useEffect(() => {
+    const awareness = provider.awareness;
+    if (!awareness) return;
+    return bindCaretClickActivity(editor.view.dom, awareness);
+  }, [editor, provider]);
+
+  useLayoutEffect(() => {
+    claimTiptapEditor(entry, mountToken);
+  }, [entry, mountToken]);
+
+  useEffect(() => {
     return () => {
-      parkTiptapEditor(entry);
+      releaseTiptapEditor(entry, mountToken);
     };
-  }, [entry]);
+  }, [entry, mountToken]);
 
   return (
     <TiptapEditorChrome
@@ -517,10 +636,14 @@ export const TiptapEditor: FC<TiptapEditorProps> = ({
       activeDocName={activeDocName}
       identity={identity}
       principal={principal}
+      systemProvider={systemProvider}
       editor={editor}
       wrapperRef={wrapperRef}
       flashStateRef={flashStateRef}
       portalTarget={portalTarget}
+      canClaimRenameFocus={canClaimRenameFocus}
+      renameFocusSettled={renameFocusSettled}
+      mountToken={mountToken}
     />
   );
 };
@@ -532,10 +655,14 @@ interface TiptapEditorChromeProps {
   activeDocName: string | null;
   identity: ReturnType<typeof useIdentity>;
   principal: ReturnType<typeof useDocumentContext>['principal'];
+  systemProvider: ReturnType<typeof useDocumentContext>['systemProvider'];
   editor: Editor;
   wrapperRef: React.RefObject<HTMLDivElement | null>;
   flashStateRef: React.RefObject<AgentFlashState>;
   portalTarget: HTMLElement;
+  canClaimRenameFocus: boolean;
+  renameFocusSettled: boolean;
+  mountToken: object;
 }
 
 const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
@@ -545,27 +672,31 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
   activeDocName,
   identity,
   principal,
+  systemProvider,
   editor,
   wrapperRef,
   flashStateRef,
   portalTarget,
+  canClaimRenameFocus,
+  renameFocusSettled,
+  mountToken,
 }) => {
+  const access = useDocumentAccess(provider);
+  useEffect(() => {
+    editor.setEditable(access.canEdit, false);
+  }, [editor, access.canEdit]);
   const editorPaneOnScreen = useEditorPaneOnScreen();
   const portalSlotRef = useRef<HTMLDivElement | null>(null);
+  const commentDocId = useCommentDocumentId(provider);
   const singleFile = useSingleFileMode();
   const [editorContentRevision, setEditorContentRevision] = useState(0);
   useLayoutEffect(() => {
     const slot = portalSlotRef.current;
     if (!slot) return;
-    slot.appendChild(portalTarget);
-    return () => {
-      if (portalTarget.parentNode === slot) {
-        slot.removeChild(portalTarget);
-      }
-    };
+    if (portalTarget.parentNode !== slot) slot.appendChild(portalTarget);
   }, [portalTarget]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (repairDetachedEditorContent(editor, portalTarget)) {
       setEditorContentRevision((revision) => revision + 1);
     }
@@ -573,8 +704,10 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
   useEffect(() => {
     const docName = provider.configuration.name ?? null;
     setEditorDocName(editor, docName);
+    setEditorDocument(editor, provider.document, provider);
     return () => {
       setEditorDocName(editor, null);
+      setEditorDocument(editor, null);
     };
   }, [editor, provider]);
 
@@ -631,6 +764,9 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     const schedule = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(publish, SELECTION_STATS_DEBOUNCE_MS);
+      markSelectionContextPending(docName, 'wysiwyg', () =>
+        selectionSnapshotFromWysiwyg(editor, docName),
+      );
     };
     publish();
     editor.on('selectionUpdate', schedule);
@@ -642,6 +778,12 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       publishSelectionStats(docName, 'wysiwyg', null);
       publishSelectionContext(docName, 'wysiwyg', null);
     };
+  }, [editor, provider]);
+
+  useEffect(() => {
+    const docName = provider.configuration.name;
+    if (!docName) return;
+    return recordWysiwygEditOperations(editor, docName);
   }, [editor, provider]);
 
   useEffect(() => {
@@ -722,22 +864,59 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     };
   }, [editor, provider]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const focusIfClaimed = () => {
       if (editor.isDestroyed || !getEditorView(editor)) return;
-      if (claimNoteWindowInitialFocus()) editor.commands.focus();
+      if (claimNoteWindowInitialFocus()) {
+        editor.commands.focus();
+        return;
+      }
+      const brainPath = getBrainScope().brainPath;
+      const awaited = arrivalSelectionFor(brainPath, docName);
+      if (awaited !== null && editor.state.doc.content.size < awaited.head) return;
+      const arrival = claimArrivalEditorFocus(brainPath, docName);
+      if (arrival === null) return;
+      if (arrival.selection === null) {
+        editor.commands.focus();
+        return;
+      }
+      const end = editor.state.doc.content.size;
+      editor.commands.setTextSelection({
+        from: Math.min(arrival.selection.anchor, end),
+        to: Math.min(arrival.selection.head, end),
+      });
+      const view = getEditorView(editor);
+      view?.focus();
+      if (view?.hasFocus() !== true) editor.commands.focus();
     };
     if (getEditorView(editor)) {
       focusIfClaimed();
     } else {
       editor.on('create', focusIfClaimed);
     }
-    return () => {
-      editor.off('create', focusIfClaimed);
+    const stopClaiming = subscribeArrivalEditorFocus(focusIfClaimed);
+    editor.on('update', focusIfClaimed);
+    let focused = editor.isFocused;
+    const noteFocus = () => {
+      focused = true;
     };
-  }, [editor]);
+    const noteBlur = () => {
+      if (!isMovingArrivalPage(docName)) focused = false;
+    };
+    editor.on('focus', noteFocus);
+    editor.on('blur', noteBlur);
+    return () => {
+      stopClaiming();
+      editor.off('update', focusIfClaimed);
+      editor.off('create', focusIfClaimed);
+      editor.off('focus', noteFocus);
+      editor.off('blur', noteBlur);
+      const { anchor, head } = editor.state.selection;
+      handFocusToMovedPage(getBrainScope().brainPath, docName, focused ? { anchor, head } : null);
+    };
+  }, [editor, docName]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let fired = false;
     const consume = () => {
       if (fired || editor.isDestroyed) return;
@@ -764,6 +943,18 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         }
       }
       clearRenameSnapshot(docName);
+      const view = getEditorView(editor);
+      if (view?.dom.isConnected && (editorContentRevision > 0 || portalTarget.contains(view.dom))) {
+        claimRenameFocus(
+          docName,
+          'wysiwyg',
+          canClaimRenameFocus,
+          mountToken,
+          view.dom,
+          renameFocusSettled,
+          () => view.focus(),
+        );
+      }
     };
     if (getEditorView(editor)) {
       consume();
@@ -773,7 +964,41 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     return () => {
       editor.off('create', consume);
     };
-  }, [editor, docName]);
+  }, [
+    editor,
+    docName,
+    canClaimRenameFocus,
+    editorContentRevision,
+    portalTarget,
+    renameFocusSettled,
+    mountToken,
+  ]);
+
+  useEffect(() => {
+    if (!canClaimRenameFocus || !renameFocusSettled) return;
+    const view = getEditorView(editor);
+    if (!view?.dom.isConnected || !(editorContentRevision > 0 || portalTarget.contains(view.dom))) {
+      return;
+    }
+    claimRenameFocus(
+      docName,
+      'wysiwyg',
+      canClaimRenameFocus,
+      mountToken,
+      view.dom,
+      renameFocusSettled,
+      () => view.focus(),
+    );
+    finishRenameFocus(mountToken, view.dom);
+  }, [
+    editor,
+    docName,
+    canClaimRenameFocus,
+    renameFocusSettled,
+    mountToken,
+    editorContentRevision,
+    portalTarget,
+  ]);
 
   useEffect(() => {
     const activityMap = provider.document.getMap('agent-flash');
@@ -788,29 +1013,13 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       type: string;
       description?: string;
     } | null => {
-      let latest: {
-        agentId: string;
-        type: string;
-        description?: string;
-        timestamp: number;
-      } | null = null;
-      for (const [, value] of activityMap.entries()) {
-        const entry = value as {
-          agentId?: string;
-          timestamp?: number;
-          type?: string;
-          description?: string;
-        };
-        if (entry.timestamp && (!latest || entry.timestamp > latest.timestamp)) {
-          latest = {
-            agentId: entry.agentId ?? 'unknown',
-            timestamp: entry.timestamp,
-            type: entry.type ?? 'insert',
-            description: entry.description,
-          };
-        }
-      }
-      return latest;
+      const latest = latestActivityEntry(activityMap);
+      if (!latest) return null;
+      return {
+        agentId: latest.agentId ?? 'unknown',
+        type: latest.type ?? 'insert',
+        description: latest.description,
+      };
     };
 
     const applyFlashStateToDom = (state: AgentFlashState) => {
@@ -861,8 +1070,6 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     applyFlashStateToDom(INITIAL_FLASH_STATE);
 
     const observer = () => {
-      evictStaleEntries(activityMap);
-
       if (!hasNewEntries(activityMap, lastSeenTimestamp)) return;
 
       if (document.visibilityState !== 'visible') return;
@@ -921,6 +1128,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       editor.registerPlugin(plugin);
     });
     const followUpTimers: number[] = [];
+    let followLanding: LandingHandle | null = null;
     const liveView = (): PMEditorView | null =>
       (editor as unknown as { editorView?: PMEditorView }).editorView ?? null;
 
@@ -929,6 +1137,8 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       from: number,
       to: number,
       followChange: boolean,
+      writer: string | null,
+      live: boolean,
     ): void => {
       view.dispatch(
         view.state.tr.setMeta(agentInsertFlashKey, { add: { from, to }, now: Date.now() }),
@@ -943,19 +1153,19 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         );
       }, AGENT_INSERT_FLASH_MS + 50);
 
-      if (!followChange || !loadFollowFilePref()) return;
+      if (!followChange || writer === null) return;
       if (document.visibilityState !== 'visible') return;
       if (view.hasFocus()) return;
       if (view.dom.closest('[data-editor-pane-panel][inert]')) return;
-      const elementAtPos = (sv: PMEditorView, pos: number): HTMLElement | null => {
+      if (!mayFollowAgentEdit(writer)) return;
+      if (live) followAgentEdit(writer);
+      const clampedPos = (sv: PMEditorView, pos: number): number =>
+        Math.max(0, Math.min(pos, sv.state.doc.content.size - 1));
+      const changedExtent = (sv: PMEditorView): { top: number; bottom: number } | null => {
         try {
-          const domRef = sv.domAtPos(pos);
-          const node = domRef.node;
-          const raw =
-            node.nodeType === Node.TEXT_NODE
-              ? node.parentElement
-              : (node.childNodes[domRef.offset] ?? node);
-          return raw instanceof HTMLElement ? raw : (raw?.parentElement ?? null);
+          const start = sv.coordsAtPos(clampedPos(sv, from));
+          const end = sv.coordsAtPos(clampedPos(sv, to));
+          return { top: Math.min(start.top, end.top), bottom: Math.max(start.bottom, end.bottom) };
         } catch {
           return null;
         }
@@ -969,25 +1179,33 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
           sv.dom.closest('[data-editor-pane-panel][inert]')
         )
           return;
-        if (isScrollRestoreSuppressed(docName)) return;
-        const docSize = sv.state.doc.content.size;
-        const clamp = (pos: number): number => Math.max(0, Math.min(pos, docSize - 1));
-        let start: { top: number; bottom: number };
-        let end: { top: number; bottom: number };
-        try {
-          start = sv.coordsAtPos(clamp(from));
-          end = sv.coordsAtPos(clamp(to));
-        } catch {
-          return;
-        }
-        const range = {
-          top: Math.min(start.top, end.top),
-          bottom: Math.max(start.bottom, end.bottom),
-        };
-        if (changedRangeIsOnScreen(range, editorVisibleBand(editor))) return;
-        const target = elementAtPos(sv, clamp(Math.floor((from + to) / 2)));
-        if (target === null) return;
-        target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (followLanding !== null || isScrollRestoreSuppressed(docName)) return;
+        const range = changedExtent(sv);
+        if (range === null) return;
+        const region = editorVisibleBand(editor, clampedPos(sv, from));
+        if (changedRangeIsOnScreen(range, region)) return;
+        const container = editorScrollContainerOf(sv.dom);
+        if (container === null) return;
+        followLanding = startLanding({
+          docName,
+          container,
+          contentColumn: sv.dom,
+          measureTarget: () => {
+            const extent = changedExtent(sv);
+            if (extent === null) return null;
+            return scrollTargetOf(extent, {
+              top: container.getBoundingClientRect().top,
+              scrollTop: container.scrollTop,
+            });
+          },
+          placement: followPlacement(range, region),
+          intent: 'toggle',
+          grade: 'exact',
+          landedMode: 'wysiwyg',
+          onOutcome: () => {
+            followLanding = null;
+          },
+        });
       };
       requestAnimationFrame(scrollToChange);
       followUpTimers.push(
@@ -1011,7 +1229,14 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       const view = liveView();
       if (view == null) return;
       if (fresh !== null) lastAgentFlashKeyRef.current = fresh.key;
-      flashAndScroll(view, range.from, range.to, true);
+      flashAndScroll(
+        view,
+        range.from,
+        range.to,
+        true,
+        fresh === null ? null : agentFlashFollowWriter(fresh.entry),
+        true,
+      );
     };
     editor.on('transaction', onTransaction);
 
@@ -1031,6 +1256,8 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         range.from,
         range.to,
         view.dom.closest('[data-editor-pane-projected]') === null,
+        agentFlashFollowWriter(fresh.entry),
+        false,
       );
     };
     const activationRaf = requestAnimationFrame(replayFromEntry);
@@ -1046,6 +1273,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       cancelAnimationFrame(activationRaf);
       if (sweepTimeout !== null) clearTimeout(sweepTimeout);
       for (const timer of followUpTimers) clearTimeout(timer);
+      followLanding?.cancel('superseded');
       editor.unregisterPlugin(agentInsertFlashKey);
     };
   }, [editor, provider.document, docName, activeDocName, provider.on, provider.off]);
@@ -1057,6 +1285,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     let pendingAnchor: string | null = null;
     let pendingHash: string | null = null;
     let handledHash: string | null = null;
+    let landing: LandingHandle | null = null;
 
     function retryOrGiveUp() {
       if (attempts < ANCHOR_SCROLL_MAX_ATTEMPTS) {
@@ -1073,23 +1302,18 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       const realView = getEditorView(editor);
       const el = realView ? findAnchorTarget(realView.dom, anchor) : null;
       if (!el) return false;
-      return runScrollNavigation(docName, 'deep-link', () => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
-    }
-
-    function scheduleFollowUpScroll(anchor: string, hash: string) {
-      let remaining = ANCHOR_SCROLL_FOLLOW_UP_ATTEMPTS;
-      const followUp = () => {
-        timeoutId = undefined;
-        if (docName !== activeDocName || window.location.hash !== hash) return;
-        scrollAnchorIntoView(anchor);
-        remaining -= 1;
-        if (remaining > 0) {
-          timeoutId = window.setTimeout(followUp, ANCHOR_SCROLL_FOLLOW_UP_MS);
-        }
-      };
-      timeoutId = window.setTimeout(followUp, ANCHOR_SCROLL_FOLLOW_UP_MS);
+      const view = getEditorView(editor);
+      if (!view) return false;
+      landing?.cancel('superseded');
+      const started = startHeadingLanding(
+        docName,
+        el,
+        editorScrollContainerOf(view.dom),
+        view.dom,
+        'deep-link',
+      );
+      landing = started.landing;
+      return started.accepted;
     }
 
     function tryScroll() {
@@ -1106,7 +1330,6 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         pendingAnchor = null;
         pendingHash = null;
         attempts = 0;
-        scheduleFollowUpScroll(anchor, hash);
       } else {
         retryOrGiveUp();
       }
@@ -1114,7 +1337,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
 
     function scheduleScrollFromHash() {
       if (docName !== activeDocName) return;
-      const hash = window.location.hash;
+      const hash = currentRoute();
       if (!pendingAnchor && handledHash === hash) return;
       const anchor = anchorFromHash(hash);
       if (!anchor) {
@@ -1124,6 +1347,8 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       pendingAnchor = anchor;
       pendingHash = hash;
       attempts = 0;
+      landing?.cancel('superseded');
+      landing = null;
       if (timeoutId !== undefined) {
         clearTimeout(timeoutId);
         timeoutId = undefined;
@@ -1146,16 +1371,32 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     }
 
     scheduleScrollFromHash();
+    function onOutlineNavigation(event: Event) {
+      const detail = (event as CustomEvent<OutlineNavDetail>).detail;
+      if (detail?.docName !== docName || detail.mode !== 'wysiwyg') return;
+      handledHash = currentRoute();
+      landing?.cancel('superseded');
+      landing = null;
+      pendingAnchor = null;
+      pendingHash = null;
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+    }
+    window.addEventListener(OUTLINE_NAV_EVENT, onOutlineNavigation);
     provider.on('synced', retryPendingOrSchedule);
     editor.on('transaction', retryPendingOrSchedule);
-    window.addEventListener('hashchange', scheduleScrollFromHash);
+    const unsubscribeRoute = subscribeRoute(scheduleScrollFromHash);
     window.addEventListener(REPEAT_ANCHOR_NAV_EVENT, repeatScrollFromHash);
 
     return () => {
+      landing?.cancel('mode-flip');
       if (timeoutId !== undefined) clearTimeout(timeoutId);
       provider.off('synced', retryPendingOrSchedule);
       editor.off('transaction', retryPendingOrSchedule);
-      window.removeEventListener('hashchange', scheduleScrollFromHash);
+      unsubscribeRoute();
+      window.removeEventListener(OUTLINE_NAV_EVENT, onOutlineNavigation);
       window.removeEventListener(REPEAT_ANCHOR_NAV_EVENT, repeatScrollFromHash);
     };
   }, [provider, editor, docName, activeDocName, isSourceMode]);
@@ -1163,6 +1404,7 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
   useEffect(() => {
     if (isSourceMode) return;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let landing: LandingHandle | null = null;
 
     function onNav(e: Event) {
       const detail = (e as CustomEvent<OutlineNavDetail>).detail;
@@ -1175,14 +1417,14 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
         return;
       }
       const scroller = editorScrollContainerOf(realView.dom);
-      const headings = realView.dom.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6');
+      const outline = editorOutline(realView.state.doc);
       const resolved = {
         ...trace,
         scrollTopBefore: scroller?.scrollTop,
-        domHeadingCount: headings.length,
-        slugFoundAt: Array.from(headings).findIndex((h) => h.id === detail.slug),
+        editorRowCount: outline.rows.length,
+        editorRowAt: editorRowIndex(outline, detail),
       };
-      const target = headings[detail.index];
+      const [target] = outlineRowHeadings(realView, [detail]);
       if (!target) {
         emitDiagnosticBreadcrumb(OUTLINE_NAV_BREADCRUMB, { ...resolved, outcome: 'no-target' });
         return;
@@ -1193,9 +1435,10 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
           : Math.round(target.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
       const targetTopBefore = targetTop();
       const scrollHeightBefore = scroller?.scrollHeight;
-      const claimed = runScrollNavigation(docName, 'outline', () => {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+      landing?.cancel('superseded');
+      const started = startHeadingLanding(docName, target, scroller, realView.dom, 'outline');
+      landing = started.landing;
+      const claimed = started.accepted;
       emitDiagnosticBreadcrumb(OUTLINE_NAV_BREADCRUMB, {
         ...resolved,
         outcome: claimed ? 'scrolled' : 'declined',
@@ -1221,27 +1464,55 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
     }
     window.addEventListener(OUTLINE_NAV_EVENT, onNav);
     return () => {
+      landing?.cancel('mode-flip');
       window.removeEventListener(OUTLINE_NAV_EVENT, onNav);
       clearTimeout(settleTimer);
     };
   }, [editor, docName, isSourceMode]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const awareness = provider.awareness;
     if (!awareness) return;
     if (docName !== activeDocName) {
       awareness.setLocalState(null);
       return;
     }
-    awareness.setLocalState({
-      user: buildAwarenessUser({ principal, identity }),
-      mode: isSourceMode ? 'source' : 'wysiwyg',
+    const releaseBrainPresence = systemProvider && retainBrainHumanPresence(systemProvider);
+    const user = buildAwarenessUser({ principal, identity });
+    const publishPresence = (lastActiveAt: number) => {
+      if (!isSourceMode) awareness.setLocalStateField('lastActiveAt', lastActiveAt);
+      systemProvider?.awareness?.setLocalState({
+        user,
+        humanPresence: { user, currentDoc: docName, lastActiveAt },
+      });
+    };
+    const lastActiveAt = Date.now();
+    awareness.setLocalState(buildEditorAwarenessState(user, isSourceMode, lastActiveAt));
+    publishPresence(lastActiveAt);
+    const unregisterActivityPublisher = registerHumanPresenceActivityPublisher(docName, () => {
+      publishPresence(Date.now());
     });
     const heartbeat = getAwarenessHeartbeat();
     heartbeat.start();
-    heartbeat.setAwareness(awareness);
-    return () => heartbeat.clearAwareness(awareness);
-  }, [provider, docName, activeDocName, identity, principal, isSourceMode]);
+    if (!isSourceMode) heartbeat.setAwareness(awareness);
+    return () => {
+      releaseBrainPresence?.();
+      unregisterActivityPublisher();
+      heartbeat.clearAwareness(awareness);
+    };
+  }, [provider, systemProvider, docName, activeDocName, identity, principal, isSourceMode]);
+
+  useEffect(() => {
+    if (docName !== activeDocName || isSourceMode) return;
+    const markActivity = ({ transaction }: { transaction: PMTransaction }) => {
+      if (!isLocalUserActivityOrigin(transaction)) return;
+      markHumanPresenceActivity(docName);
+    };
+    editor.on('selectionUpdate', markActivity);
+    return () => {
+      editor.off('selectionUpdate', markActivity);
+    };
+  }, [editor, docName, activeDocName, isSourceMode]);
 
   useEffect(() => {
     setEditorSourceMode(editor, isSourceMode);
@@ -1264,35 +1535,50 @@ const TiptapEditorChrome: FC<TiptapEditorChromeProps> = ({
       data-agent-flash-position="append"
       data-agent-flash-agent-id=""
     >
-      {!isSourceMode && editorPaneOnScreen && (
-        <BubbleMenuBar editor={editor} shortcutEnabled={docName === activeDocName} />
+      {(access.canEdit || (access.writeHold !== null && access.canComment)) &&
+        !isSourceMode &&
+        editorPaneOnScreen && (
+          <BubbleMenuBar
+            editor={editor}
+            shortcutEnabled={docName === activeDocName}
+            commentOnly={!access.canEdit}
+          />
+        )}
+      {access.canEdit && !isSourceMode && (
+        <AskAiSelectionBox editor={editor} docName={docName} active={docName === activeDocName} />
       )}
-      {!isSourceMode && (
+      {access.canComment && !isSourceMode && (
         <CommentsBoundary>
           <CommentSelectionAffordance
             editor={editor}
             docName={docName}
+            docId={commentDocId}
             shortcutEnabled={docName === activeDocName}
           />
-          <CommentAnchorLayer editor={editor} docName={docName} />
-          {docName === activeDocName && <CommentMarginRail editor={editor} docName={docName} />}
+          <CommentAnchorLayer editor={editor} docId={commentDocId} />
+          {docName === activeDocName && (
+            <CommentMarginRail editor={editor} docName={docName} docId={commentDocId} />
+          )}
         </CommentsBoundary>
       )}
-      {!isSourceMode && <TableCellHandles editor={editor} />}
+      {access.canEdit && !isSourceMode && <TableCellHandles editor={editor} />}
       <div ref={portalSlotRef} style={{ display: 'contents' }} />
-      {createPortal(
-        // oxlint-disable-next-line ok/no-unportaled-editor-content -- canonical portaled site — H6 fix per PRECEDENTS.md #44
-        <EditorContent
-          key={editorContentRevision}
-          editor={editor}
-          className="tiptap-editor-portal-content h-full"
-        />,
-        portalTarget,
-      )}
+      <EditorDocumentActivityProvider active={docName === activeDocName} docName={docName}>
+        <DocumentEditsContext value={access.canEdit}>
+          {createPortal(
+            <EditorContent
+              key={editorContentRevision}
+              editor={editor}
+              className="tiptap-editor-portal-content h-full"
+            />,
+            portalTarget,
+          )}
+        </DocumentEditsContext>
+      </EditorDocumentActivityProvider>
       <SelectionAnnouncer editor={editor} />
       <InteractionLayerView
         /**
-         * RawMdxFallback renders inline via `RawMdxFallbackCMView` (precedent #30) and never
+         * RawMdxFallback renders inline via `RawMdxFallbackCMView` (precedent #no-hidden-content) and never
          * registers with InteractionLayer.
          */
         store={getInteractionLayer(editor).store}

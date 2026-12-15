@@ -2,7 +2,7 @@ import { Node } from '@tiptap/core';
 import { renderInlineObjectText } from './input-rule-text.ts';
 
 /**
- * `content: 'text*'` per Precedent #10 preserves Y.Item identity on per-keystroke text mutation
+ * `content: 'text*'` per Precedent #opaque-content-bearing-nodes preserves Y.Item identity on per-keystroke text mutation
  * (thin-shape path uses children for the raw JSX source).
  */
 export const JsxInline = Node.create({

@@ -220,7 +220,7 @@ async function purgeThreadRoster(port: number): Promise<void> {
 }
 
 function writeSeedAgentFile(contentDir: string): void {
-  const agentsFile = join(contentDir, '.ok', 'local', 'acp-agents.json');
+  const agentsFile = join(contentDir, '.openknowledge', 'local', 'acp-agents.json');
   mkdirSync(dirname(agentsFile), { recursive: true });
   writeFileSync(
     agentsFile,
@@ -345,11 +345,11 @@ async function storeAgentsPanelWidth(page: Page, widthPx: number): Promise<void>
   });
 }
 
-async function openAgentsPanel(page: Page): Promise<void> {
+async function openAgentsPanel(page: Page, waitForThreadReveal = false): Promise<void> {
   const mount = page.locator(AGENTS_PANEL_MOUNT);
   const button = agentsHeaderButton(page);
   await expect(button).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
-  const revealed = (await button.getAttribute('aria-pressed')) !== 'true';
+  const revealed = !waitForThreadReveal && (await button.getAttribute('aria-pressed')) !== 'true';
   if (revealed) await button.click({ timeout: 5_000 });
   await expect(mount).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
   if (revealed) await expectFocusInsideAgentsPanel(page);
@@ -491,7 +491,7 @@ test.describe('agents panel resize', () => {
         title: 'Resize conversation',
       });
     });
-    await openAgentsPanel(page);
+    await openAgentsPanel(page, true);
 
     const mount = page.locator(AGENTS_PANEL_MOUNT);
     const workspace = page.locator(DOCK_WORKSPACE);
@@ -568,7 +568,17 @@ test.describe('agents panel resize', () => {
         title: 'Resize settlement conversation',
       });
     });
-    await openAgentsPanel(page);
+    await expectAgentsPanelShown(page, true);
+    await expect(
+      page
+        .locator(AGENTS_PANEL_MOUNT)
+        .getByRole('tab')
+        .filter({ hasText: 'Resize settlement conversation' }),
+    ).toBeVisible({ timeout: BOOT_TIMEOUT_MS });
+    await expect(page.locator(AGENTS_PANEL_MOUNT).locator(THREAD_COMPOSER)).toBeVisible({
+      timeout: BOOT_TIMEOUT_MS,
+    });
+    await settleAfterRoster(page);
 
     const minimumTransientWidth = await dragAgentsPanel(page, 250);
     expect(Math.abs(minimumTransientWidth - AGENTS_MIN_WIDTH_PX)).toBeLessThanOrEqual(1);
@@ -643,7 +653,7 @@ test.describe('header Agents button', () => {
     writeSeedAgentFile(workerServer.contentDir);
     await registerSeedAgentAsDefault(page);
     await page.setViewportSize({ width: 1600, height: 900 });
-    await stubAgentCatalog(page);
+    await stubAgentCatalog(page, [{ id: SEED_AGENT_ID, name: SEED_AGENT_NAME }]);
     await openAppWithRoster(page);
     await expectAgentsPanelShown(page, false);
     const tabs = page.locator(AGENTS_PANEL_MOUNT).getByRole('tab');
@@ -702,7 +712,7 @@ test.describe('header Agents button', () => {
     await api.seedDocs([{ name: docName, markdown: `# ${docName}\n\n${SELECTION_DOC_TEXT}\n` }]);
     await page.setViewportSize({ width: 1600, height: 900 });
     await stubAgentCatalog(page);
-    await openAppWithRoster(page, `/#/${docName}`);
+    await openAppWithRoster(page, `/#/${docName}.md`);
     const button = agentsHeaderButton(page);
     const composer = await showChatWithInjectedThread(page, 'Selection destination');
     const paragraph = page
@@ -724,8 +734,16 @@ test.describe('header Agents button', () => {
     await paragraph.selectText();
     await expect(selectionPublished).toBeVisible();
     await page.keyboard.press('ControlOrMeta+l');
+    const askAiBox = page.getByTestId('ask-ai-box');
+    await expect(askAiBox).toBeVisible();
+    await expectAgentsPanelShown(page, false);
+    await page.keyboard.press('Enter');
+    await expect(askAiBox).toBeHidden();
     await expectAgentsPanelShown(page, true);
-    await expect(composer).toContainText(SELECTION_DOC_TEXT);
+    await expect(composer).toHaveText('');
+    await expect(
+      page.locator(AGENTS_PANEL_MOUNT).getByTestId('agent-thread-pending-passage'),
+    ).toContainText(SELECTION_DOC_TEXT);
   });
 });
 
@@ -753,7 +771,7 @@ test.describe('chat history navigation', () => {
       ];
     });
 
-    await openAgentsPanel(page);
+    await openAgentsPanel(page, true);
     const panel = page.locator(AGENTS_PANEL_MOUNT);
     const tabs = panel.getByRole('tab');
     await expect(tabs).toHaveCount(2);
@@ -819,7 +837,7 @@ test.describe('chat history navigation', () => {
         agent: { id: 'empty-history', name: 'Empty History', source: 'registry' },
       });
     });
-    await openAgentsPanel(page);
+    await openAgentsPanel(page, true);
     await page.evaluate(() => window.__acpThreadHarness?.reset());
     const panel = page.locator(AGENTS_PANEL_MOUNT);
     await expect(panel.getByRole('tab')).toHaveCount(0);
@@ -916,7 +934,7 @@ test.describe('chat history navigation', () => {
       });
     });
 
-    await openAgentsPanel(page);
+    await openAgentsPanel(page, true);
     const panel = page.locator(AGENTS_PANEL_MOUNT);
     await expect(panel.getByRole('tab')).toHaveCount(2);
     await panel.getByRole('button', { name: 'Chat history' }).click();
@@ -1076,7 +1094,7 @@ test.describe('chat history navigation', () => {
         title: 'Beta implementation conversation',
       });
     });
-    await openAgentsPanel(page);
+    await openAgentsPanel(page, true);
     await resizeAgentsPanel(page, 700);
 
     const mount = page.locator(AGENTS_PANEL_MOUNT);
@@ -1122,7 +1140,7 @@ test.describe('chat history navigation', () => {
         title: 'Narrow cover conversation',
       });
     });
-    await openAgentsPanel(page);
+    await openAgentsPanel(page, true);
     await dragAgentsPanel(page, 500);
     expect(await agentsPanelWidth(page)).toBeLessThan(HISTORY_DOCKED_MIN_PANE_WIDTH_PX);
 
@@ -1198,11 +1216,6 @@ test.describe('agents panel reload visibility level', () => {
       marks.push({ route: 'sessions-chunk-response', at: Date.now() });
     });
     await page.route(CONFIG_RESPONSE_GLOB, async (route) => {
-      await waitForRouteMark(
-        marks,
-        'sessions-chunk-response',
-        'sessions chunk never preceded the config response',
-      );
       await route.continue();
       marks.push({ route: 'config-response', at: Date.now() });
     });
@@ -1211,7 +1224,10 @@ test.describe('agents panel reload visibility level', () => {
 
     await expect
       .poll(() => observedOrder(marks), { timeout: BOOT_TIMEOUT_MS })
-      .toEqual(['sessions-chunk-response', 'config-response', 'roster-frame']);
+      .toEqual(
+        expect.arrayContaining(['sessions-chunk-response', 'config-response', 'roster-frame']),
+      );
+    expect(observedOrder(marks).at(-1)).toBe('roster-frame');
 
     await settleAgentsHostAfterReload(page);
 

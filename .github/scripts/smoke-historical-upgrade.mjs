@@ -9,7 +9,6 @@ import { pathToFileURL } from 'node:url';
 import { withMountedDmg } from './dmg-mount.mjs';
 
 export async function smokeHistoricalUpgrade(argv = process.argv.slice(2)) {
-  // biome-ignore lint/suspicious/noUndeclaredEnvVars: Invoked directly by GitHub Actions, outside Turbo.
   if (process.platform !== 'darwin' || process.env.GITHUB_ACTIONS !== 'true') {
     throw new Error('Historical upgrade verification requires an isolated GitHub macOS runner.');
   }
@@ -54,7 +53,11 @@ export async function smokeHistoricalUpgrade(argv = process.argv.slice(2)) {
       const launch = async () => {
         application = await _electron.launch({
           executablePath,
-          env: { ...process.env, OK_UPDATER_FEED_URL: feedUrl },
+          env: {
+            ...process.env,
+            OK_UPDATER_FEED_URL: feedUrl,
+            OPENKNOWLEDGE_UPDATER_FEED_URL: feedUrl,
+          },
           timeout: 90_000,
         });
         const page = await application.firstWindow();
@@ -68,7 +71,14 @@ export async function smokeHistoricalUpgrade(argv = process.argv.slice(2)) {
       await expect.poll(() => manifestRequests, { timeout: 60_000 }).toBeGreaterThan(0);
       await application.close();
       application = undefined;
-      writeFileSync(statePath, JSON.stringify({ ...state(), lastUsedProjectParent: appPath }));
+      writeFileSync(
+        statePath,
+        JSON.stringify({
+          ...state(),
+          lastUsedBrainParent: undefined,
+          lastUsedProjectParent: appPath,
+        }),
+      );
 
       available = true;
       const page = await launch();
@@ -96,7 +106,7 @@ export async function smokeHistoricalUpgrade(argv = process.argv.slice(2)) {
         .toBe(manifest.version);
       await expect.poll(() => state().lastSeenVersion, { timeout: 90_000 }).toBe(manifest.version);
       assert.equal(
-        state().lastUsedProjectParent,
+        state().lastUsedBrainParent,
         appPath,
         'An upgrade must preserve existing app settings.',
       );

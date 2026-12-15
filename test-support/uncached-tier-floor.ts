@@ -1,7 +1,13 @@
+// UPSTREAM(turbo@2.11.13): a named cache: false root task runs on every invocation and fails the run, and a `with` task stops when its parent exits; on a Turbo upgrade, re-run reports/turborepo-latest-applicability/meta/upgrade-probes/spike-tier-designs.mjs.
 import type { Plugin } from 'vitest/config';
 import type { Reporter, TestCase, TestRunEndReason, VitestPluginContext } from 'vitest/node';
-import { UNCACHED_TIER_CONFIG } from './uncached-tier';
-import { executed, sumAcrossFiles, tallyVitestRun, type VitestFileTally } from './vitest-run-tally';
+import { UNCACHED_TIER_CONFIG } from './uncached-tier.ts';
+import {
+  executed,
+  sumAcrossFiles,
+  tallyVitestRun,
+  type VitestFileTally,
+} from './vitest-run-tally.ts';
 
 const UNCACHED_TIER_AUTHOR_RULE =
   'A tier test must execute wherever the tier runs; if its subject is absent from the public mirror, name the file <name>.private.uncached.test.ts; never skip a test, or condition its definition or body, on a presence probe.';

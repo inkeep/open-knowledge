@@ -1,5 +1,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 
 const realDataLayer = await import('./internal-doc-preview.ts');
 
@@ -9,14 +11,17 @@ vi.doMock('./internal-doc-preview.ts', () => ({
   loadBacklinkCount: (docName: string) => Promise.resolve(docName === 'a.md' ? 3 : 5),
 }));
 
-vi.doMock('../../components/PageListContext', () => ({
-  usePageList: () => ({
+const pageListValue = () =>
+  pageListDouble({
     pageTitles: new Map<string, string>([
       ['a.md', 'Doc A'],
       ['b.md', 'Doc B'],
     ]),
-    pageMeta: new Map(),
-  }),
+  });
+
+vi.doMock('../../components/PageListContext', () => ({
+  usePageList: pageListValue,
+  useOptionalPageList: pageListValue,
 }));
 
 const { useInternalDocPreview } = await import('./use-internal-doc-preview.ts');
@@ -75,3 +80,5 @@ describe('useInternalDocPreview target binding', () => {
     expect(mixed).toHaveLength(0);
   });
 });
+
+expectPageListDoublesToConform('useOptionalPageList', 'usePageList');

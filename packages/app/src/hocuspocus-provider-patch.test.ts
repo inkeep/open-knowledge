@@ -5,10 +5,8 @@ import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/pro
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 const PACKAGE_NAME = '@hocuspocus/provider';
-const PATCH_FILE = '@hocuspocus%2Fprovider@4.0.0-rc.1.patch';
-const PATCHED_VERSION = '4.0.0-rc.1';
-
-const PATCH_MARKER = 'OK patch: forced-close emits close.';
+const PATCH_FILE = '@hocuspocus__provider@4.7.1.patch';
+const PATCHED_VERSION = '4.7.1';
 
 const UPSTREAM_DIRECT_ONCLOSE = /this\.onClose\(\s*\{/;
 
@@ -62,6 +60,17 @@ function forcedCloseBranch(source: string, label: string): string {
   return source.slice(start, end);
 }
 
+function closedProviderSocket() {
+  const socket = new HocuspocusProviderWebsocket({
+    url: 'ws://localhost:1/collab',
+    autoConnect: false,
+    jitter: false,
+  });
+  const connect = vi.spyOn(socket, 'connect').mockImplementation(() => {});
+  socket.shouldConnect = true;
+  return { socket, connect };
+}
+
 describe('@hocuspocus/provider forced-close patch verification', () => {
   test('the direct-onClose matcher matches the upstream shape it guards against', () => {
     const upstreamSource = 'this.onClose({\n\t\t\t\tevent: {\n\t\t\t\t\tcode: 4408,';
@@ -94,7 +103,6 @@ describe('@hocuspocus/provider forced-close patch verification', () => {
       const path = artifact.relativePath.join('/');
       expect(patchContent, `${path} missing from the patch file`).toContain(path);
     }
-    expect(patchContent).toContain(PATCH_MARKER);
     expect(patchContent).toContain('this.emit("close"');
   });
 
@@ -104,7 +112,6 @@ describe('@hocuspocus/provider forced-close patch verification', () => {
         const path = join(installedPackageDir(), ...artifact.relativePath);
         const branch = forcedCloseBranch(readFileSync(path, 'utf8'), path);
 
-        expect(branch).toContain(PATCH_MARKER);
         expect(branch).toContain('this.emit("close"');
         expect(branch).not.toMatch(UPSTREAM_DIRECT_ONCLOSE);
 
@@ -132,6 +139,40 @@ describe('@hocuspocus/provider forced-close patch verification', () => {
         provider.destroy();
       } catch {}
     }
+  });
+
+  test('a closed provider websocket runs its queued reconnect', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const { socket, connect } = closedProviderSocket();
+
+    try {
+      socket.onClose({ event: { code: 1006, reason: 'closed' } });
+
+      await vi.runOnlyPendingTimersAsync();
+
+      expect(connect).toHaveBeenCalledTimes(1);
+    } finally {
+      socket.destroy();
+    }
+  });
+
+  test('a destroyed provider websocket does not run a queued reconnect', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    const baseline = vi.getTimerCount();
+    const { socket, connect } = closedProviderSocket();
+    const constructed = vi.getTimerCount();
+
+    socket.onClose({ event: { code: 1006, reason: 'closed' } });
+    expect(vi.getTimerCount()).toBe(constructed + 1);
+
+    socket.destroy();
+    expect(vi.getTimerCount()).toBe(baseline);
+
+    await vi.runOnlyPendingTimersAsync();
+
+    expect(connect).not.toHaveBeenCalled();
   });
 });
 
@@ -196,6 +237,8 @@ describe('@hocuspocus/provider destroy-reconnect patch verification', () => {
     const first = OwnedWebSocket.instances[0];
     if (!first) throw new Error('expected first socket');
     first.emit('open', {});
+    first.emit('message', { data: new Uint8Array([9]).buffer });
+    await Promise.resolve();
     const timersBeforeClose = vi.getTimerCount();
     first.emit('close', { code: 1006, reason: 'fixture-drop' });
     expect(

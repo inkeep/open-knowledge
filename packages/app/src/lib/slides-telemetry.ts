@@ -1,6 +1,6 @@
 import { trace } from '@opentelemetry/api';
 
-const TRACER_NAME = 'open-knowledge-app';
+const TRACER_NAME = 'openknowledge-app';
 
 function emitMarker(name: string): void {
   try {

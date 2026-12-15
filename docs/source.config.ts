@@ -4,6 +4,11 @@ import { defineConfig, defineDocs, frontmatterSchema } from 'fumadocs-mdx/config
 import { remarkAutoTypeTable } from 'fumadocs-typescript';
 import { mdxSnippet } from 'remark-mdx-snippets';
 import { z } from 'zod';
+import {
+  isHtmlPreview,
+  type PreviewNode,
+  reviewedHtmlPreviewId,
+} from './src/lib/html-preview-catalogue';
 
 export const docs = defineDocs({
   dir: 'content',
@@ -17,36 +22,26 @@ export const docs = defineDocs({
 });
 
 function remarkHtmlPreview() {
-  return (tree: unknown) => {
-    const visit = (node: { children?: unknown[] } | null) => {
+  return (tree: unknown, file: { path?: string }) => {
+    const visit = (node: PreviewNode | null) => {
       if (!node || !Array.isArray(node.children)) return;
       for (let i = 0; i < node.children.length; i++) {
-        const child = node.children[i] as {
-          type?: string;
-          lang?: string;
-          meta?: string;
-          value?: string;
-          children?: unknown[];
-        };
-        if (
-          child.type === 'code' &&
-          child.lang === 'html' &&
-          typeof child.meta === 'string' &&
-          /(^|\s)preview(\s|$)/.test(child.meta)
-        ) {
-          const b64 = Buffer.from(child.value ?? '', 'utf8').toString('base64');
+        const child = node.children[i] as PreviewNode;
+        if (isHtmlPreview(child)) {
+          const source = file.path ? path.relative(process.cwd(), file.path) : undefined;
+          const id = reviewedHtmlPreviewId(child.value ?? '', source);
           node.children[i] = {
             type: 'mdxJsxFlowElement',
             name: 'HtmlPreview',
-            attributes: [{ type: 'mdxJsxAttribute', name: 'code', value: b64 }],
+            attributes: [{ type: 'mdxJsxAttribute', name: 'id', value: id }],
             children: [],
           } as unknown;
         } else {
-          visit(child as { children?: unknown[] });
+          visit(child);
         }
       }
     };
-    visit(tree as { children?: unknown[] });
+    visit(tree as PreviewNode);
   };
 }
 

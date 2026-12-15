@@ -1,8 +1,12 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from './_helpers';
 
 test.describe('command-palette — file rows (real cmdk)', () => {
+  test.afterEach(({ workerServer }) => {
+    rmSync(join(workerServer.contentDir, 'boards'), { recursive: true, force: true });
+  });
+
   test('a long file-extension badge stays inside the palette', async ({
     page,
     api,
@@ -20,6 +24,7 @@ test.describe('command-palette — file rows (real cmdk)', () => {
     await page.keyboard.press('ControlOrMeta+k');
     const list = page.locator('[data-slot="command-list"]');
     await expect(list).toBeVisible({ timeout: 5_000 });
+    await expect(page.locator('[data-slot="command-input"]')).toBeFocused();
     await page.keyboard.type('sync-plan');
 
     const row = page.getByTestId('command-palette-nav-file-boards/sync-plan.excalidraw');

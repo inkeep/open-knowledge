@@ -1,6 +1,9 @@
-import { COMMAND_IDENTITIES, MENU_LABELS } from '@inkeep/open-knowledge-core';
+import { COMMAND_IDENTITIES, MENU_LABELS } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { matchesCommandQuery } from '@/components/command-palette-search';
+import { rankCommandQuery } from '@/components/command-palette-search';
+
+const matchesCommandQuery = (label: string, query: string, keywords: readonly string[] = []) =>
+  rankCommandQuery(label, query, keywords) !== null;
 
 const renderableLabels = (command: (typeof COMMAND_IDENTITIES)[number]): string[] => {
   const keys = [
@@ -53,7 +56,6 @@ const INTENTS: ReadonlyArray<readonly [string, string]> = [
   ['new note', 'new-file'],
   ['new directory', 'new-folder'],
   ['create directory', 'new-folder'],
-  ['create from template', 'new-from-template'],
   ['create project', 'new-project'],
   ['create skill', 'new-skill'],
   ['open single file', 'open-file'],
@@ -80,19 +82,12 @@ const INTENTS: ReadonlyArray<readonly [string, string]> = [
   ['show graph', 'open-graph'],
   ['graph view', 'open-graph'],
 
-  ['change project', 'switch-project'],
   ['open project', 'open-folder'],
-  ['create worktree', 'new-worktree'],
-  ['change branch', 'switch-worktree'],
-  ['checkout branch', 'switch-worktree'],
 
   ['expand folders', 'expand-all-tree'],
   ['collapse folders', 'collapse-all-tree'],
   ['show dotfiles', 'toggle-show-hidden-files'],
   ['hidden files', 'toggle-show-hidden-files'],
-  ['only markdown', 'toggle-show-only-markdown-files'],
-  ['skills section', 'toggle-show-skills-section'],
-  ['show ok folders', 'toggle-show-ok-folders'],
   ['show sidebar', 'toggle-sidebar'],
   ['hide document panel', 'toggle-doc-panel'],
   ['hide agents', 'toggle-agent-panel'],
@@ -108,13 +103,11 @@ const INTENTS: ReadonlyArray<readonly [string, string]> = [
   ['open repo', 'open-github'],
   ['setup mcp', 'set-up-integrations'],
   ['configure claude', 'set-up-integrations'],
-  ['install claude', 'install-claude-desktop'],
   ['give feedback', 'send-feedback'],
   ['send suggestion', 'send-feedback'],
   ['spell check', 'toggle-spell-check'],
   ['new window', 'open-in-new-window'],
   ['pop out', 'open-in-new-window'],
-  ['starter pack', 'initialize-starter-pack'],
   ['close window', 'close-tab'],
   ['go back', 'navigate-back'],
   ['go forward', 'navigate-forward'],
@@ -145,7 +138,7 @@ describe('command palette vocabulary', () => {
 
   test('a broad single word stays inside a committed ceiling', () => {
     const ceilings: ReadonlyArray<readonly [string, number]> = [
-      ['open', 13],
+      ['open', 14],
       ['file', 11],
       ['show', 12],
       ['new', 9],

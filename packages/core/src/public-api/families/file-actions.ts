@@ -1,0 +1,487 @@
+import * as z from 'zod';
+import {
+  ASSET_RENAME_REFERENCE_CEILING,
+  LINK_CANDIDATE_PAGE_CAP,
+} from '../../constants/asset-links.ts';
+import {
+  AssetDeletedSchema,
+  AssetDuplicatedSchema,
+  AssetMovedSchema,
+  DocumentDeletedSchema,
+  DocumentDuplicatedSchema,
+  DocumentMovedSchema,
+  FolderCreatedSchema,
+  FolderDeletedSchema,
+  FolderDuplicatedSchema,
+  FolderMovedSchema,
+  SymlinkDeletedSchema,
+} from '../../schemas/api/file-actions.ts';
+import {
+  AssetIdSchema,
+  FolderIdSchema,
+  filePathSchema,
+  SymlinkIdSchema,
+} from '../../schemas/api/file-item-fields.ts';
+import { AGENT_IDENTITY_HEADERS } from '../agent-headers.ts';
+import { booleanQuery } from '../boolean-query.ts';
+import { createDocuments, editBrain, uploadFiles } from '../brain/actions.ts';
+import { procedure } from '../define.ts';
+import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
+import { brainAction, brainActionsLimitedByWrite } from '../permission.ts';
+import { detailedInputHeaders, NotFoundResourceSchema } from '../schemas.ts';
+import { FolderNotFoundSchema, SymlinkNotFoundSchema } from './files.ts';
+import {
+  assetMoveTooLarge,
+  brainBase,
+  brainEditAction,
+  brainRef,
+  changeSummary,
+  documentIdBase,
+  documentIdRef,
+  fileChangeIdempotencyKey,
+  keyedChangeErrors,
+  operationTooLarge,
+  writeErrors,
+} from './shared.ts';
+
+const foldersBase = `${brainBase}/folders`;
+const folderIdBase = `${foldersBase}/{folderId}`;
+const assetIdBase = `${brainBase}/assets/{assetId}`;
+const symlinkIdBase = `${brainBase}/symlinks/{symlinkId}`;
+
+const FileMoveRequestSchema = z
+  .strictObject({
+    path: filePathSchema(
+      'Full brain-relative path the item moves to, with its extension for a document or asset, such as `guides/setup.md`.',
+    ).max(4096),
+    summary: changeSummary,
+    idempotencyKey: fileChangeIdempotencyKey,
+  })
+  .meta({ id: 'FileMoveRequest', description: 'Where a document, folder or asset moves to.' });
+
+const FileDuplicateRequestSchema = z
+  .strictObject({ summary: changeSummary, idempotencyKey: fileChangeIdempotencyKey })
+  .optional()
+  .meta({
+    id: 'FileDuplicateRequest',
+    description: 'A copy of a document, folder or asset, made next to the original.',
+  });
+
+const FolderCreateRequestSchema = z
+  .strictObject({
+    path: filePathSchema(
+      'Full brain-relative path of the new folder, with no trailing slash, such as `guides/setup`.',
+    ).max(4096),
+    summary: changeSummary,
+    idempotencyKey: fileChangeIdempotencyKey,
+  })
+  .meta({ id: 'FolderCreateRequest', description: 'The folder to create.' });
+
+const AssetNotFoundSchema = z
+  .object({
+    resource: z.enum(['asset', 'brain']).meta({
+      description:
+        'What was not found: `asset` when no asset has that ID, or `brain` when no brain matches `brainId`.',
+    }),
+  })
+  .meta({ id: 'AssetResource', description: 'Which resource was not found.' });
+
+const DocumentNotFoundSchema = NotFoundResourceSchema;
+
+const params = {
+  document: z.strictObject(documentIdRef),
+  folder: z.strictObject({ ...brainRef, folderId: FolderIdSchema }),
+  asset: z.strictObject({ ...brainRef, assetId: AssetIdSchema }),
+  symlink: z.strictObject({ ...brainRef, symlinkId: SymlinkIdSchema }),
+};
+
+const permanentQuery = booleanQuery.optional().meta({
+  description:
+    'When true, deletes for good instead of trashing; nothing deleted this way can be restored, and a Cloud brain may erase its history, versions and comments. Where the brain keeps no trash, every delete is for good.',
+});
+
+const includeQuery = (description: string) => booleanQuery.optional().meta({ description });
+
+const noBody = z.undefined().optional();
+
+const noQuery = z.strictObject({}).optional();
+
+const missing = {
+  document: 'A missing or trashed document answers `404` with `data.resource` `document`.',
+  folder:
+    'A missing or trashed folder answers `404` with `data.resource` `folder`; the brain root cannot be moved, copied or deleted.',
+  asset: 'A missing or trashed asset answers `404` with `data.resource` `asset`.',
+  symlink: 'A missing link answers `404` with `data.resource` `symlink`.',
+} as const;
+
+const moveLinks =
+  'Links to it are rewritten (see `links`); until they are indexed, the move answers `503` `LINKS_NOT_READY`. An occupied destination answers `409`; a refused move moves nothing.';
+
+const deleteTrash =
+  'Unless `permanent=true`, the item goes to the trash, kept seven days on Cloud, and `trashEntry` restores it. A repeat answers `404`; `brains_trash_list` finds the entry of a lost answer.';
+
+const notFound = <S extends z.ZodType>(data: S) => ({
+  ...writeErrors,
+  ...keyedChangeErrors,
+  NOT_FOUND: { data },
+});
+
+const { STORAGE_FULL: _deletesIgnoreStorage, ...deleteErrorsBase } = writeErrors;
+const deleteErrors = <S extends z.ZodType>(data: S) => ({
+  ...deleteErrorsBase,
+  ...keyedChangeErrors,
+  NOT_FOUND: { data },
+});
+
+const deletePermission = brainAction(
+  editBrain,
+  'You can delete items even at the storage limit. Local requests need no credentials.',
+);
+
+export const moveDocument = procedure(
+  {
+    method: 'POST',
+    inputStructure: 'detailed',
+    path: `${documentIdBase}/move`,
+    operationId: 'brains_documents_move',
+    summary: 'Move or rename a document',
+    description: `Moves or renames the document to \`path\`, keeping its ID and history; a new extension can change \`documentType\`. A Markdown document moved to a name without a document extension keeps its extension, so \`image.png\` becomes \`image.png.md\`; a text document answers \`400\` instead. ${moveLinks} ${missing.document}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(notFound(DocumentNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.document,
+      query: noQuery,
+      body: FileMoveRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(DocumentMovedSchema);
+
+export const moveFolder = procedure(
+  {
+    method: 'POST',
+    inputStructure: 'detailed',
+    path: `${folderIdBase}/move`,
+    operationId: 'brains_folders_move',
+    summary: 'Move or rename a folder',
+    description: `Moves or renames the folder to \`path\`, with everything in it; every item keeps its ID. ${moveLinks} On a local folder brain, a busy or conflicted folder answers \`503\`. ${missing.folder}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(notFound(FolderNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.folder,
+      query: z
+        .strictObject({
+          includeMoved: includeQuery(
+            'When true, the answer lists in `moved` the folders, documents and assets the folder held both just before and just after the move, each with its path before the move.',
+          ),
+        })
+        .optional(),
+      body: FileMoveRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(FolderMovedSchema);
+
+export const moveAsset = procedure(
+  {
+    method: 'POST',
+    inputStructure: 'detailed',
+    path: `${assetIdBase}/move`,
+    operationId: 'brains_assets_move',
+    summary: 'Move or rename an asset',
+    description: `Moves or renames the asset to \`path\`, keeping its ID. A new document name answers \`400\`, except skill companions in a live skill folder. An asset linked from over ${ASSET_RENAME_REFERENCE_CEILING} documents, or on Cloud possibly mentioned by over ${LINK_CANDIDATE_PAGE_CAP.toLocaleString('en-US')}, answers \`409\` \`RENAME_TOO_MANY_DOCUMENTS\`. ${moveLinks} ${missing.asset}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'action',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors({ ...notFound(AssetNotFoundSchema), ...assetMoveTooLarge })
+  .input(
+    z.strictObject({
+      params: params.asset,
+      query: noQuery,
+      body: FileMoveRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(AssetMovedSchema);
+
+export const duplicateDocument = procedure(
+  {
+    method: 'POST',
+    inputStructure: 'detailed',
+    path: `${documentIdBase}/duplicate`,
+    operationId: 'brains_documents_duplicate',
+    summary: 'Duplicate a document',
+    description: `Copies the document next to the original under a free name, as a new document with its own ID. The copy's \`title\`, \`size\` and \`version\` can lag its source for about 20 seconds, as for a created document. ${missing.document}`,
+    successStatus: 201,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainActionsLimitedByWrite(
+      [createDocuments],
+      'Copying a document requires `createDocument`. Local requests need no credentials.',
+    ),
+    stability: 'beta',
+    effect: 'create',
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors({ ...notFound(DocumentNotFoundSchema), ...operationTooLarge })
+  .input(
+    z.strictObject({
+      params: params.document,
+      query: noQuery,
+      body: FileDuplicateRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(DocumentDuplicatedSchema);
+
+export const duplicateFolder = procedure(
+  {
+    method: 'POST',
+    inputStructure: 'detailed',
+    path: `${folderIdBase}/duplicate`,
+    operationId: 'brains_folders_duplicate',
+    summary: 'Duplicate a folder',
+    description: `Copies the folder, with the folders, documents and assets in it, next to the original under a free name; every copy gets its own ID. Links and unfinished uploads are not copied. ${missing.folder}`,
+    successStatus: 201,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainActionsLimitedByWrite(
+      [createDocuments, uploadFiles],
+      'Copying documents requires `createDocument`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.',
+    ),
+    stability: 'beta',
+    effect: 'create',
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors({ ...notFound(FolderNotFoundSchema), ...operationTooLarge })
+  .input(
+    z.strictObject({
+      params: params.folder,
+      query: z
+        .strictObject({
+          includeCreated: includeQuery(
+            'When true, the answer lists in `created` the items in the new folder, read just after the copy.',
+          ),
+        })
+        .optional(),
+      body: FileDuplicateRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(FolderDuplicatedSchema);
+
+export const duplicateAsset = procedure(
+  {
+    method: 'POST',
+    inputStructure: 'detailed',
+    path: `${assetIdBase}/duplicate`,
+    operationId: 'brains_assets_duplicate',
+    summary: 'Duplicate an asset',
+    description: `Copies the asset next to the original under a free name, as a new asset with its own ID. An asset still uploading answers \`409\` \`ASSET_UPLOADING\`. ${missing.asset}`,
+    successStatus: 201,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainActionsLimitedByWrite(
+      [uploadFiles],
+      'Copying an asset requires `upload`. Local requests need no credentials.',
+    ),
+    stability: 'beta',
+    effect: 'create',
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(notFound(AssetNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.asset,
+      query: noQuery,
+      body: FileDuplicateRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(AssetDuplicatedSchema);
+
+export const deleteDocument = procedure(
+  {
+    method: 'DELETE',
+    inputStructure: 'detailed',
+    path: documentIdBase,
+    operationId: 'brains_documents_delete',
+    summary: 'Delete a document',
+    description: `Deletes the document. ${deleteTrash} ${missing.document}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: deletePermission,
+    stability: 'beta',
+    effect: 'delete',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(deleteErrors(DocumentNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.document,
+      query: z.strictObject({ permanent: permanentQuery }).optional(),
+      body: noBody,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(DocumentDeletedSchema);
+
+export const deleteFolder = procedure(
+  {
+    method: 'DELETE',
+    inputStructure: 'detailed',
+    path: folderIdBase,
+    operationId: 'brains_folders_delete',
+    summary: 'Delete a folder',
+    description: `Deletes the folder and its contents as one trash entry. ${deleteTrash} Locally, ignored contents such as \`node_modules\`, \`.git\` and \`.env\` stay on disk; a busy, conflicted or Git-locked folder is refused. ${missing.folder}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: deletePermission,
+    stability: 'beta',
+    effect: 'delete',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(deleteErrors(FolderNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.folder,
+      query: z
+        .strictObject({
+          permanent: permanentQuery,
+          includeDeleted: includeQuery(
+            'When true, the answer lists in `deleted` the folders, documents and assets the folder held just before the delete.',
+          ),
+        })
+        .optional(),
+      body: noBody,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(FolderDeletedSchema);
+
+export const deleteAsset = procedure(
+  {
+    method: 'DELETE',
+    inputStructure: 'detailed',
+    path: assetIdBase,
+    operationId: 'brains_assets_delete',
+    summary: 'Delete an asset',
+    description: `Deletes the asset. ${deleteTrash} Deleting an upload that did not finish removes it for good, and \`trashEntry\` is null. An asset still uploading answers \`409\` \`ASSET_UPLOADING\`. Locally, Git holding the folder answers \`409\` \`GIT_OPERATION_IN_PROGRESS\`. ${missing.asset}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: deletePermission,
+    stability: 'beta',
+    effect: 'delete',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(deleteErrors(AssetNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.asset,
+      query: z.strictObject({ permanent: permanentQuery }).optional(),
+      body: noBody,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(AssetDeletedSchema);
+
+export const deleteSymlink = procedure(
+  {
+    method: 'DELETE',
+    inputStructure: 'detailed',
+    path: symlinkIdBase,
+    operationId: 'brains_symlinks_delete',
+    summary: 'Delete a link',
+    description: `Deletes the link itself, never what it points to. A link holds no content, so it does not go to the trash. ${missing.symlink}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: deletePermission,
+    stability: 'beta',
+    effect: 'delete',
+    idempotent: true,
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors(deleteErrors(SymlinkNotFoundSchema))
+  .input(
+    z.strictObject({
+      params: params.symlink,
+      query: noQuery,
+      body: noBody,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(SymlinkDeletedSchema);
+
+export const createFolder = procedure(
+  {
+    method: 'POST',
+    path: foldersBase,
+    inputStructure: 'detailed',
+    operationId: 'brains_folders_create',
+    summary: 'Create a folder',
+    description:
+      'Creates an empty folder at `path`. A folder or file already at `path` answers `409` (`DOC_ALREADY_EXISTS` or `NAME_COLLISION`). A `503` with `committed: true` means the folder was made but its answer could not be built: list its parent rather than sending the request again under a new key.',
+    successStatus: 201,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainEditAction,
+    stability: 'beta',
+    effect: 'create',
+    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+  },
+)
+  .errors({ ...writeErrors, ...keyedChangeErrors })
+  .input(
+    z.strictObject({
+      params: z.strictObject(brainRef),
+      query: noQuery,
+      body: FolderCreateRequestSchema,
+      headers: detailedInputHeaders,
+    }),
+  )
+  .output(FolderCreatedSchema);

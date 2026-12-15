@@ -1,27 +1,30 @@
-import { BinaryConsentPrompt } from './BinaryConsentPrompt';
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { deriveAgentPosture } from '@inkeep/open-knowledge-core/acp/agent-posture';
+import { deriveAgentPosture } from '@inkeep/openknowledge-core/acp/agent-posture';
 import {
   type AttachmentPart,
   exitStderrWindow,
   type QueuedMessage,
   type SessionConfigOption,
   type ThreadAuthMethod,
+  type ThreadConsentDecision,
+  type ThreadEvent,
   type ThreadExitDiagnosis,
   type ThreadFailureDetail,
   type ThreadInfo,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
+import { isSameAgent, threadAgentSessionId } from '@inkeep/openknowledge-core/types/awareness';
 import { plural } from '@lingui/core/macro';
 import { Plural, useLingui } from '@lingui/react/macro';
+import type { JSONContent } from '@tiptap/core';
 import {
   ArrowUp,
   Check,
   ChevronDown,
   ChevronRight,
-  CircleCheck,
   Download,
+  File as FileIcon,
   FileText,
   FolderInput,
   Globe,
@@ -32,8 +35,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Settings2,
-  Share2,
   ShieldAlert,
   Shuffle,
   Sparkles,
@@ -47,7 +48,6 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  type ComponentProps,
   Fragment,
   type ReactNode,
   type RefObject,
@@ -55,57 +55,47 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
-import { toast } from 'sonner';
+import { Composer } from '@/components/Composer';
 import {
-  type CommentDocTally,
-  composeCommentBatchInstruction,
-  QueuedCommentsChip,
-  toCommentBatchItem,
-  useSelectedCommentCount,
-  useSelectedCommentDocs,
-} from '@/comments/comment-chips';
-import { subscribeSendInThread } from '@/comments/open-chat-send';
-import { dispatchComments, subscribeCommentPosted } from '@/comments/store';
-import {
-  ComposerAddMenu,
-  ComposerCommandsMenuItem,
-  ComposerCommentsMenuItem,
-  ComposerFilesMenuItem,
-  ComposerMentionMenuItem,
-  ComposerTooltipProvider,
-} from '@/components/ComposerAddMenu';
-import { ComposerContextChips } from '@/components/ComposerContextChips';
-import { CopyButton } from '@/components/CopyButton';
+  COMPOSER_SETTINGS_TONE_TEXT,
+  ComposerSettingsSummary,
+  ComposerSettingsTrigger,
+} from '@/components/ComposerSettingsTrigger';
+import { AGENT_DEFAULT_VALUE, composerSettingsParts } from '@/components/composer-settings-parts';
+import { CopyButton } from '@/components/copy/CopyButton';
+import { CopyContent } from '@/components/copy/CopyContent';
 import { isExternalFileDrag } from '@/components/file-tree-adapter';
-import { focusComposerInputOnCardPointer } from '@/components/focus-composer-on-card-pointer';
 import { subscribeToSignInTerminalExits } from '@/components/handoff/sign-in-terminal-events';
 import {
   requestTerminalCommandLaunch,
   requestTerminalLaunch,
 } from '@/components/handoff/terminal-launch-events';
-import { useOptionalPageList } from '@/components/PageListContext';
+import {
+  type ListedPageFilenames,
+  ListedPageFilenamesContext,
+  useOptionalPageList,
+} from '@/components/PageListContext';
 import { ReportBugDialog } from '@/components/ReportBugDialog';
 import { RotatingComposerPlaceholder } from '@/components/RotatingComposerPlaceholder';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/base-badge';
+import { Button } from '@/components/ui/base-button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/base-dialog';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
+import { Progress } from '@/components/ui/base-progress';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -115,47 +105,37 @@ import {
   MessageScrollerViewport,
   useMessageScroller,
 } from '@/components/ui/message-scroller';
-import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useListedDocExt } from '@/components/use-document-editor-kind';
 import { WorkingAvatar } from '@/components/WorkingAvatar';
+import type { ComposerMentionInputHandle } from '@/editor/ComposerMentionInput';
+import { composerDocHasContent } from '@/editor/composer-mention/composer-doc';
+import { type MentionRecency, OPEN_BRAIN_PAGES } from '@/editor/composer-mention/composer-mention';
+import { useOptionalDocumentContext } from '@/editor/DocumentContext';
+import { isAuthoritativeListing } from '@/editor/listed-file-targets';
+import { currentDocumentIndex, subscribeDocumentIndex } from '@/editor/page-list-cache';
 import {
-  ComposerMentionInput,
-  type ComposerMentionInputHandle,
-} from '@/editor/ComposerMentionInput';
-import type { MentionRecency } from '@/editor/composer-mention/composer-mention';
-import { useDocumentContext } from '@/editor/DocumentContext';
+  type RefusedComposerAttachment,
+  useComposerAttachments,
+} from '@/editor/use-composer-attachments';
 import { agentDisplayName } from '@/lib/acp/agent-display';
-import {
-  agentSettingsKey,
-  rememberAgentConfigOption,
-  rememberAgentContextWindow,
-  rememberAgentMode,
-} from '@/lib/acp/agent-settings-store';
-import { configValueHint, resolveDefaultOptionLabel } from '@/lib/acp/config-value-hints';
+import { launchChat } from '@/lib/acp/chat-launch';
+import { chatOpenTimings, clickStamp } from '@/lib/acp/chat-open-timing';
 import { exitSummary } from '@/lib/acp/exit-summary';
+import { formatCompactTokens } from '@/lib/acp/format-compact-tokens';
 import { terminalLaunchAvailable, useHarnessTerminalCli } from '@/lib/acp/harness-terminal-cli';
-import {
-  type AttachmentRefusal,
-  attachmentBudgetKb,
-  collectAllFiles,
-  collectImageFiles,
-  describeAttachmentRefusals,
-  describeImageError,
-  embeddedAttachmentBytes,
-  fileToAttachment,
-  isAttachmentRefusal,
-  logAttachmentRejection,
-  MAX_TOTAL_ATTACHMENT_BYTES,
-  rejectedPart,
-  totalEmbeddedAttachmentBytes,
-} from '@/lib/acp/image-attachment';
+import { collectAllFiles, logAttachmentRejection } from '@/lib/acp/image-attachment';
 import { computeDiffRows } from '@/lib/acp/inline-diff';
-import { launchAgentThread } from '@/lib/acp/launch-agent-thread';
-import { contextChoicesForModel, useModelCandidates } from '@/lib/acp/model-candidates';
+import {
+  type BrainFileAttachment,
+  isOpenPage,
+  openFileAttachment,
+  openFileDocName,
+  withOpenFile,
+} from '@/lib/acp/open-file-attachment';
+import { isPassageAttachment } from '@/lib/acp/passage-attachment';
 import { formatShellCommand, revealHiddenCharacters } from '@/lib/acp/shell-command-format';
 import { parseSignInOutput, shortenUrl } from '@/lib/acp/sign-in-output';
 import { renderTerminalText } from '@/lib/acp/terminal-text';
@@ -163,10 +143,13 @@ import { thoughtPreview } from '@/lib/acp/thought-preview';
 import { threadAttachmentPaths } from '@/lib/acp/thread-attachment-paths';
 import {
   getAgentThreadClient,
-  ThreadContextWindowError,
+  ThreadChannelUnavailableError,
   ThreadResumeError,
   ThreadRetryError,
+  threadInstallFailureOf,
+  threadRefusalOf,
   useAgentThread,
+  useAgentThreadDeliversOpenFile,
   useAgentThreadModel,
 } from '@/lib/acp/thread-client';
 import {
@@ -176,7 +159,9 @@ import {
   subscribeStagedThreadDraft,
   subscribeStagedThreadDraftContent,
 } from '@/lib/acp/thread-draft-staging';
+import { loadStoredThreadDraft, useThreadDraftAutosave } from '@/lib/acp/thread-draft-storage';
 import {
+  isUnfinishedToolStatus,
   type PermissionOutcome,
   type RenderedItem,
   type RenderedPermission,
@@ -185,6 +170,17 @@ import {
   resolvePermissionOutcome,
   threadHasUserMessage,
 } from '@/lib/acp/thread-event-model';
+import {
+  sessionSetupExplanation,
+  threadInstallFailureCopy,
+  threadInstallFailureHeadline,
+} from '@/lib/acp/thread-install-failure-copy';
+import { threadMachineTelemetry } from '@/lib/acp/thread-machine-telemetry';
+import {
+  threadChannelDroppedCopy,
+  threadChannelUnavailableCopy,
+  threadRefusalCopy,
+} from '@/lib/acp/thread-refusal-copy';
 import {
   describeToolCall,
   describeToolPurpose,
@@ -201,16 +197,55 @@ import {
   type ToolOutputMode,
   toolOutputMode,
 } from '@/lib/acp/tool-output-format';
+import {
+  dropFirstMessage,
+  sendHeldFirstMessage,
+  sendHeldFirstMessageInNewChat,
+  useFirstMessageView,
+} from '@/lib/acp/unsent-first-message';
+import { currentRoute, routeHref } from '@/lib/app-route';
+import { useShownBrain } from '@/lib/brain-scope';
 import { useBugReport } from '@/lib/bug-report-capture';
-import { docNameFromHash, filePathToDocName, hashFromDocName } from '@/lib/doc-hash';
+import {
+  docNameFromHash,
+  hashFromDocPath,
+  hashFromListedDoc,
+  pushPreviewHash,
+} from '@/lib/doc-hash';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
+import type { AgentSendOutcome } from '@/lib/local-diagnostics/diagnostic-entry';
+import { recordAgentSend } from '@/lib/local-diagnostics/recorder';
+import { recordOnboardingUsedAgents } from '@/lib/onboarding-signals';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
+import { toast } from '@/lib/toast';
 import { formatToolList, formatUnitList } from '@/lib/tool-list-format';
-import { useWorkspace } from '@/lib/use-workspace';
+import { useBrain } from '@/lib/use-brain';
 import { cn } from '@/lib/utils';
+import {
+  followAgentForMessage,
+  registerChatDrivenFollow,
+  releaseMessageStartedFollow,
+  stopFollowingAgent,
+  useFollowedAgent,
+} from '@/presence/follow-target-store';
+import { AgentChoiceSub } from './AgentChoiceSub';
 import { AgentMarkdown } from './AgentMarkdown';
 import { AgentNoticeAnnouncer } from './AgentNoticeAnnouncer';
+import { BinaryConsentPrompt } from './BinaryConsentPrompt';
+import { setChatFileLinkScope } from './chat-file-links';
+import {
+  COMPOSER_SEND_MACHINE,
+  composerSendBusy,
+  composerSendLabel,
+  isLatestDispatch,
+  sentPayloadKey,
+} from './composer-send-state';
+import {
+  ConfigOptionRows,
+  deriveModeSurface,
+  isShowableConfigOption,
+  selectOptionHeaderText,
+} from './config-menu-items';
 import { buildDocPathResolver, setDocPathResolver } from './doc-path-links';
 import { DocPathResolverReadyContext } from './doc-path-links-context';
 import {
@@ -220,13 +255,17 @@ import {
   latestFollowTarget,
   loadFollowFilePref,
   saveFollowFilePref,
+  useFollowFilePref,
 } from './follow-file';
+import { fileMentionLinks } from './mention-links';
 import { MentionRecencyContext } from './mention-recency-context';
+import { NewChatSettingsItems, StaleSettingsNotice, useNewChatSettings } from './new-chat-settings';
+import { PassageCard } from './PassageCard';
 import { type ImagePreview, ImagePreviewContext, PendingImageStrip } from './PendingImageStrip';
 import { PlanChecklist } from './PlanChecklist';
-import { appendPresenceWrite, latestAgentWrite, type PresenceWrite } from './presence-follow';
+import { appendPresenceWrite, latestThreadWrite, type PresenceWrite } from './presence-follow';
 import { RegisteredAgentIcon } from './RegisteredAgentIcon';
-import { ReferenceRulesContext } from './reference-links-context';
+import { ThreadSavedLogNotice } from './ThreadSavedLogNotice';
 import {
   clickableAuthMethods,
   isThreadResumable,
@@ -239,11 +278,25 @@ import {
   threadAuthOffer,
   threadAuthOfferWithoutSignInMethods,
 } from './thread-auth-offer';
+import {
+  type RecoveryFailureCode,
+  recoveryInFlight,
+  runningRecoveryAction,
+  THREAD_RECOVERY_MACHINE,
+} from './thread-recovery-state';
+import { claimSignInAnnouncement } from './thread-sign-in-announcement';
+import {
+  isSignInWaitingStatus,
+  threadStartState,
+  transitionThreadStart,
+} from './thread-start-state';
+import { type PlanAnswer, stopRequested, TURN_REQUEST_MACHINE } from './thread-turn-request-state';
 import { transcriptItemId } from './transcript-item-id';
+import { UnsentFirstMessageBar } from './UnsentFirstMessageBar';
 import { type ResendTarget, UserMessageActions, UserMessageEditor } from './UserMessageActions';
 import { useDelayedInstallStatus } from './use-delayed-install-status';
 import { useMinutesSince } from './use-minutes-since';
-import { useReferenceRules } from './use-reference-rules';
+import { useThreadMachine } from './use-thread-machine';
 import { activeToolKind, useThinkingLine, workingStatusText } from './working-status';
 
 const CANCEL_STALL_MS = 10_000;
@@ -260,12 +313,9 @@ const TOOL_ICONS: Record<ToolCallGlyph, typeof Wrench> = {
   think: Sparkles,
   fetch: Globe,
   switch_mode: Shuffle,
-  check: CircleCheck,
   link: Link2,
   history: History,
-  share: Share2,
   install: Download,
-  settings: Settings2,
   restore: RotateCcw,
   other: Wrench,
 };
@@ -274,12 +324,37 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function describeFailure(err: unknown, agentName: string): string {
+  if (err instanceof ThreadChannelUnavailableError)
+    return err.code === 'channel-dropped'
+      ? threadChannelDroppedCopy()
+      : threadChannelUnavailableCopy();
+  const reason = threadRefusalOf(err);
+  if (reason !== null) return threadRefusalCopy(reason, agentName);
+  const installReason = threadInstallFailureOf(err);
+  return installReason === null
+    ? errorText(err)
+    : `${threadInstallFailureCopy(installReason, agentName)} ${errorText(err)}`;
+}
+
 function isAgentExitedError(err: unknown): boolean {
   return err instanceof Error && 'code' in err && err.code === 'agent-exited';
 }
 
 function isRetryFailureShownInThread(err: unknown): boolean {
   return err instanceof ThreadRetryError && err.code === 'spawn-failed';
+}
+
+function channelFailureCode(err: unknown): RecoveryFailureCode {
+  return err instanceof ThreadChannelUnavailableError ? err.code : 'internal';
+}
+
+function resumeFailureCode(err: unknown): RecoveryFailureCode {
+  return err instanceof ThreadResumeError ? err.code : channelFailureCode(err);
+}
+
+function retryFailureCode(err: unknown): RecoveryFailureCode {
+  return err instanceof ThreadRetryError ? err.code : channelFailureCode(err);
 }
 
 const RETRYABLE_FAILURE_REASONS: ReadonlySet<ThreadFailureDetail['reason']> = new Set([
@@ -323,15 +398,11 @@ function highlightStderr(machineDetail: string): ReactNode {
   });
 }
 
-function isSignInWaitingStatus(status: ThreadInfo['status']): boolean {
-  return status === 'auth_required' || status === 'authenticating';
-}
-
 interface StrandedMessage {
-  readonly messageId: string;
   readonly text: string;
+  readonly sentText?: string;
   readonly attachments: readonly AttachmentPart[];
-  readonly foldedIndex: number;
+  readonly seq: number;
 }
 
 function latestSignInNoticeIndex(items: readonly RenderedItem[]): number {
@@ -362,6 +433,19 @@ function latestOfferNoticeIndex(
   return -1;
 }
 
+function latestStartFailureHeadline(
+  items: readonly RenderedItem[],
+  agentName: string,
+): string | null {
+  const notice = items.findLast(
+    (item) => item.kind === 'notice' && item.superseded !== true && item.failure !== null,
+  );
+  return notice?.kind === 'notice' && notice.failure !== null
+    ? (sessionSetupExplanation(notice.failure) ??
+        threadInstallFailureHeadline(notice.failure, agentName))
+    : null;
+}
+
 function latestCrashExit(items: readonly RenderedItem[]): ThreadExitDiagnosis | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
@@ -374,25 +458,32 @@ function latestCrashExit(items: readonly RenderedItem[]): ThreadExitDiagnosis | 
 }
 
 function strandedMessageBeforeSignIn(items: readonly RenderedItem[]): StrandedMessage | null {
-  const noticeIndex = latestSignInNoticeIndex(items);
-  if (noticeIndex === -1) return null;
-  for (let index = noticeIndex - 1; index >= 0; index -= 1) {
-    const item = items[index];
-    if (item?.kind !== 'message' || item.role !== 'user') continue;
-    let foldedIndex = 0;
-    for (let before = 0; before < index; before += 1) {
-      const earlier = items[before];
-      if (earlier?.kind === 'notice' && earlier.superseded === true) continue;
-      foldedIndex += 1;
-    }
-    return {
-      messageId: item.messageId,
-      text: item.text,
-      attachments: item.attachments ?? [],
-      foldedIndex,
-    };
-  }
-  return null;
+  const notice = items[latestSignInNoticeIndex(items)];
+  const seq = notice?.kind === 'notice' ? notice.shownUserMessageSeq : undefined;
+  if (seq === undefined) return null;
+  const item = items.find(
+    (candidate) =>
+      candidate.kind === 'message' && candidate.role === 'user' && candidate.seq === seq,
+  );
+  if (item?.kind !== 'message' || item.role !== 'user') return null;
+  return {
+    text: item.text,
+    ...(item.sentText === undefined ? {} : { sentText: item.sentText }),
+    attachments: item.attachments ?? [],
+    seq,
+  };
+}
+
+function latestSignInRequest(items: readonly RenderedItem[]): {
+  readonly index: number;
+  readonly attempts: number;
+  readonly authMethods: readonly ThreadAuthMethod[];
+} | null {
+  const index = latestSignInNoticeIndex(items);
+  const notice = items[index];
+  return notice?.kind === 'notice'
+    ? { index, attempts: notice.attempts, authMethods: notice.failure?.authMethods ?? [] }
+    : null;
 }
 
 function latestTerminalAuthMethod(items: readonly RenderedItem[]): ThreadAuthMethod | null {
@@ -402,39 +493,11 @@ function latestTerminalAuthMethod(items: readonly RenderedItem[]): ThreadAuthMet
   return terminalAuthMethods(methods)[0] ?? null;
 }
 
-function isStartingStatus(status: ThreadInfo['status']): boolean {
-  return status === 'installing' || status === 'spawning' || isSignInWaitingStatus(status);
-}
-
-function nextStartOutcome(
-  status: ThreadInfo['status'],
-  previous: ThreadInfo['status'],
-  announced: 'ready' | 'failed' | null,
-): 'ready' | 'failed' | null {
-  if (isStartingStatus(previous)) {
-    if (status === 'ready') return 'ready';
-    if (status === 'error' || status === 'exited') return 'failed';
+function latestTurnStart(events: readonly ThreadEvent[]): number {
+  for (let seq = events.length - 1; seq >= 0; seq -= 1) {
+    if (events[seq]?.kind === 'turn_started') return seq;
   }
-  switch (status) {
-    case 'installing':
-    case 'spawning':
-    case 'auth_required':
-    case 'authenticating':
-      return null;
-    case 'ready':
-      return announced;
-    case 'error':
-    case 'exited':
-      return announced === 'failed' ? 'failed' : null;
-    case 'running':
-    case 'awaiting_permission':
-      return null;
-    default: {
-      const exhaustive: never = status;
-      void exhaustive;
-      return null;
-    }
-  }
+  return -1;
 }
 
 function composerInstruction(handle: ComposerMentionInputHandle | null): string {
@@ -451,33 +514,43 @@ export function ThreadView({
   const { t } = useLingui();
   const state = useAgentThread(info.threadId);
   const client = getAgentThreadClient();
-  const workspace = useWorkspace();
+  const workspace = useBrain();
   const composerRef = useRef<ComposerMentionInputHandle>(null);
-  const [pendingAttachments, setPendingAttachments] = useState<readonly AttachmentPart[]>([]);
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
   const [imagePreview, setImagePreview] = useState<ImagePreview | null>(null);
   const [expandedToolRuns, setExpandedToolRuns] = useState<ReadonlySet<string>>(
     () => new Set<string>(),
   );
+  const [pendingToolFocus, setPendingToolFocus] = useState<string | null>(null);
+  const clearPendingToolFocus = () => setPendingToolFocus(null);
   const openImagePreview = (preview: ImagePreview) => setImagePreview(preview);
-  const [pendingUploads, setPendingUploads] = useState<
-    readonly { readonly id: string; readonly name: string; readonly mimeType: string }[]
-  >([]);
   const [dragActive, setDragActive] = useState(false);
   const [dropNotice, setDropNotice] = useState<{ text: string; id: number } | null>(null);
   const dropNoticeIdRef = useRef(0);
-  const attachmentsRef = useRef<readonly AttachmentPart[]>([]);
-  const attachmentsGenerationRef = useRef(0);
-  const commitPendingAttachments = (next: readonly AttachmentPart[], generation: number): void => {
-    if (generation !== attachmentsGenerationRef.current) return;
-    attachmentsRef.current = next;
-    setPendingAttachments(next);
-  };
-  const clearPendingAttachments = (): void => {
-    attachmentsGenerationRef.current += 1;
-    attachmentsRef.current = [];
-    setPendingAttachments([]);
-    setPendingUploads([]);
-  };
+  const attachments = useComposerAttachments({
+    threadId: info.threadId,
+    threadDraftId: info.attachmentDraftId,
+    surface: 'agent-chat',
+    absPathOf: window.okDesktop?.getPathForFile,
+    workspaceContentDir: workspace?.contentDir,
+    pathSeparator: workspace?.pathSeparator,
+    onError: (text) => {
+      dropNoticeIdRef.current += 1;
+      setDropNotice({ text, id: dropNoticeIdRef.current });
+    },
+  });
+  const {
+    pendingAttachments,
+    pendingUploads,
+    refusedAttachments,
+    removeRefused,
+    removeAt: removePendingAttachment,
+    clear: clearPendingAttachments,
+  } = attachments;
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => chatOpenTimings.markPainted(info.threadId));
+    return () => cancelAnimationFrame(frame);
+  }, [info.threadId]);
   useEffect(() => {
     if (dropNotice === null) return;
     const timer = setTimeout(() => setDropNotice(null), 4000);
@@ -486,116 +559,51 @@ export function ThreadView({
   const imagesAccepted = info.promptCapabilities?.image === true;
   const uploadsPending = pendingUploads.length > 0;
   const composerText = (): string => composerInstruction(composerRef.current);
-  const composerAttachments = (): readonly AttachmentPart[] => {
-    const chips = composerRef.current?.getContent().attachments ?? [];
-    return [...chips, ...pendingAttachments];
+  const saveDraftSoon = useThreadDraftAutosave(info.threadId);
+  const restoreStoredDraft = (): void => {
+    const composer = composerRef.current;
+    if (composer === null || composerDocHasContent(composer.getDoc())) return;
+    const stored = loadStoredThreadDraft(info.threadId);
+    if (stored !== null) composer.setDoc(stored);
   };
   const ingestFiles = async (files: readonly File[]): Promise<void> => {
-    const absPathOf =
-      typeof window !== 'undefined' && window.okDesktop
-        ? window.okDesktop.getPathForFile
-        : undefined;
-    const workspaceContentDir = workspace?.contentDir;
-    const pathSeparator = workspace?.pathSeparator;
-    const accepted: File[] = [];
-    let rejectedImageCount = 0;
-    for (const file of files) {
-      const isImage = (file.type || '').startsWith('image/');
-      if (isImage && !imagesAccepted) {
-        rejectedImageCount += 1;
-        logAttachmentRejection('agent-chat', file, { kind: 'images-not-accepted' });
-      } else {
-        accepted.push(file);
-      }
-    }
-    if (rejectedImageCount > 0) {
+    if (window.okDesktop !== undefined || imagesAccepted) return attachments.ingestFiles(files);
+    const accepted = files.filter((file) => {
+      if (!file.type.startsWith('image/')) return true;
+      logAttachmentRejection('agent-chat', file, { kind: 'images-not-accepted' });
+      return false;
+    });
+    if (accepted.length !== files.length) {
       const agentName = agentDisplayName(info.agent.name);
-      toast.error(t`${agentName} doesn't accept image attachments.`);
+      toast.show({ title: t`${agentName} doesn't accept image attachments.`, tone: 'error' });
     }
-    if (accepted.length === 0) return;
-    const placeholders = accepted.map((file) => ({
-      id: `${file.name}:${file.size}:${file.lastModified ?? 0}:${Math.random().toString(36).slice(2, 8)}`,
-      name: file.name || 'attachment',
-      mimeType: file.type || '',
-    }));
-    const generation = attachmentsGenerationRef.current;
-    const report = (message: string): void => {
-      if (generation === attachmentsGenerationRef.current) toast.error(message);
-    };
-    setPendingUploads((previous) => [...previous, ...placeholders]);
-    const refusals: AttachmentRefusal[] = [];
-    let tooLargeTotalCount = 0;
-    for (let i = 0; i < accepted.length; i += 1) {
-      const file = accepted[i];
-      const placeholderId = placeholders[i]?.id;
-      if (file === undefined || placeholderId === undefined) continue;
-      try {
-        const outcome = await fileToAttachment(file, {
-          absPathOf,
-          workspaceContentDir,
-          pathSeparator,
-          imageBudgetBytes:
-            MAX_TOTAL_ATTACHMENT_BYTES - totalEmbeddedAttachmentBytes(attachmentsRef.current),
-        });
-        setPendingUploads((previous) => previous.filter((p) => p.id !== placeholderId));
-        if (outcome.ok) {
-          const current = attachmentsRef.current;
-          if (
-            totalEmbeddedAttachmentBytes(current) + embeddedAttachmentBytes(outcome.part) >
-            MAX_TOTAL_ATTACHMENT_BYTES
-          ) {
-            tooLargeTotalCount += 1;
-            logAttachmentRejection('agent-chat', rejectedPart(outcome.part), {
-              kind: 'total-too-large',
-              limitBytes: MAX_TOTAL_ATTACHMENT_BYTES,
-            });
-          } else {
-            commitPendingAttachments([...current, outcome.part], generation);
-          }
-        } else {
-          logAttachmentRejection('agent-chat', file, outcome.error);
-          if (isAttachmentRefusal(outcome.error)) refusals.push(outcome.error);
-          else report(describeImageError(outcome.error));
-        }
-      } catch (err) {
-        setPendingUploads((previous) => previous.filter((p) => p.id !== placeholderId));
-        const fileName = file.name || 'attachment';
-        console.error('[ingestFiles] failed to read attachment', fileName, err);
-        report(t`Couldn't read ${fileName}.`);
-      }
-    }
-    const notices = describeAttachmentRefusals(refusals);
-    if (tooLargeTotalCount > 0) {
-      const budgetKb = attachmentBudgetKb();
-      notices.push(
-        t`${plural(tooLargeTotalCount, {
-          one: `Skipped # file — attachments can't total more than ${budgetKb} KB per message.`,
-          other: `Skipped # files — attachments can't total more than ${budgetKb} KB per message.`,
-        })}`,
-      );
-    }
-    if (notices.length > 0 && generation === attachmentsGenerationRef.current) {
-      dropNoticeIdRef.current += 1;
-      setDropNotice({ text: notices.join(' '), id: dropNoticeIdRef.current });
-    }
+    return attachments.ingestFiles(accepted);
   };
-  const removePendingAttachment = (index: number): void => {
-    commitPendingAttachments(
-      attachmentsRef.current.filter((_, i) => i !== index),
-      attachmentsGenerationRef.current,
-    );
-  };
-  const [followFile, setFollowFile] = useState(loadFollowFilePref);
+  const followFile = useFollowFilePref();
+  const followedAgent = useFollowedAgent();
+  const followingAgent =
+    followedAgent !== null &&
+    isSameAgent(followedAgent.agentId, threadAgentSessionId(info.threadId));
   const scrollApiRef = useRef<ReturnType<typeof useMessageScroller> | null>(null);
   const initialSeqRef = useRef<number | null>(null);
   const followNavRef = useRef<FollowNavState>(INITIAL_FOLLOW_NAV_STATE);
   const prevTurnActiveRef = useRef(false);
+  const prevFollowingAgentRef = useRef(followingAgent);
+
+  const readPendingAttachments = useEffectEvent(() => attachments.getAttachments());
+  const appendStagedAttachments = useEffectEvent((parts: readonly AttachmentPart[]) =>
+    attachments.appendParts(parts),
+  );
+  const replacePendingAttachments = useEffectEvent((parts: readonly AttachmentPart[]) => {
+    clearPendingAttachments();
+    attachments.appendParts(parts);
+  });
 
   useEffect(() => {
     return registerThreadDraftReader(info.threadId, () => ({
       text: composerInstruction(composerRef.current),
       doc: composerRef.current?.getDoc() ?? null,
-      attachments: attachmentsRef.current,
+      attachments: readPendingAttachments(),
       uploadsPending,
     }));
   }, [info.threadId, uploadsPending]);
@@ -605,10 +613,10 @@ export function ThreadView({
       return composerRef.current?.appendText(text) ?? false;
     });
     const stopStagingContent = subscribeStagedThreadDraftContent(info.threadId, (content) => {
-      const accepted = composerRef.current?.setDoc(content.doc) ?? false;
+      const accepted =
+        content.doc === undefined || (composerRef.current?.setDoc(content.doc) ?? false);
       if (accepted && content.attachments.length > 0) {
-        attachmentsRef.current = [...attachmentsRef.current, ...content.attachments];
-        setPendingAttachments(attachmentsRef.current);
+        appendStagedAttachments(content.attachments);
       }
       return accepted;
     });
@@ -619,13 +627,12 @@ export function ThreadView({
   }, [info.threadId]);
 
   useEffect(() => {
-    if (info.promptCapabilities == null || imagesAccepted) return;
+    if (window.okDesktop !== undefined || info.promptCapabilities == null || imagesAccepted) return;
     const kept = pendingAttachments.filter((part) => part.kind !== 'image');
     if (kept.length === pendingAttachments.length) return;
-    attachmentsRef.current = kept;
-    setPendingAttachments(kept);
+    replacePendingAttachments(kept);
     const agentName = agentDisplayName(info.agent.name);
-    toast.error(t`${agentName} doesn't accept image attachments.`);
+    toast.show({ title: t`${agentName} doesn't accept image attachments.`, tone: 'error' });
   }, [info.promptCapabilities, imagesAccepted, pendingAttachments, info.agent.name, t]);
 
   const model = useAgentThreadModel(info.threadId);
@@ -634,20 +641,15 @@ export function ThreadView({
   const archived = info.archived === true;
   const turnActive = model?.turnActive === true && !archived;
   const thinkingLine = useThinkingLine(turnActive);
-  const [resumePending, setResumePending] = useState(false);
-  const [newChatPending, setNewChatPending] = useState(false);
-  const [resumeError, setResumeError] = useState<ThreadResumeError | null>(null);
+  const [machineTelemetry] = useState(() => threadMachineTelemetry(info.threadId));
+  const { state: recovery, send: sendRecovery } = useThreadMachine(
+    THREAD_RECOVERY_MACHINE,
+    machineTelemetry,
+  );
   const displayedStartStatus = useDelayedInstallStatus(status);
-  const [startState, setStartState] = useState<{
-    seen: ThreadInfo['status'];
-    outcome: 'ready' | 'failed' | null;
-  }>({ seen: status, outcome: null });
-  if (startState.seen !== status) {
-    setStartState({
-      seen: status,
-      outcome: nextStartOutcome(status, startState.seen, startState.outcome),
-    });
-  }
+  const [startState, setStartState] = useState(() => threadStartState(status));
+  const nextStartState = transitionThreadStart(startState, status);
+  if (nextStartState !== startState) setStartState(nextStartState);
   const startOutcome = startState.outcome;
   const startStatusMessage =
     displayedStartStatus === 'installing'
@@ -657,7 +659,8 @@ export function ThreadView({
         : startOutcome === 'ready'
           ? t`${agentName} is ready`
           : startOutcome === 'failed'
-            ? t`${agentName} couldn't start`
+            ? (latestStartFailureHeadline(model?.items ?? [], agentName) ??
+              t`${agentName} couldn't start`)
             : '';
   const [startRegionMounted, setStartRegionMounted] = useState(false);
   useEffect(() => {
@@ -673,29 +676,88 @@ export function ThreadView({
     );
   const resumable = isThreadResumable(info);
   const canPrompt = archived
-    ? !resumePending && resumable
+    ? !recoveryInFlight(recovery) && resumable
     : (status === 'ready' || hasRecoverablePromptFailure) && !turnActive;
   const signingIn = status === 'authenticating';
   const awaitingSignIn = isSignInWaitingStatus(status);
   const canRetry = !archived && (status === 'error' || awaitingSignIn);
   const terminalCli = useHarnessTerminalCli(info.agent.id);
   const terminalAvailable = terminalLaunchAvailable();
-  const [retryPending, setRetryPending] = useState(false);
-  const [retryFailure, setRetryFailure] = useState<string | null>(null);
-  const retryAttemptRef = useRef(0);
-  const leftFailedSinceRetryRef = useRef(false);
-  const [revertedPositions, setRevertedPositions] = useState<ReadonlySet<number>>(new Set());
+  const transcriptCaughtUp = state !== null && state.lastSeq >= info.lastSeq;
+  const signInRequest =
+    archived || status !== 'auth_required' || !transcriptCaughtUp
+      ? null
+      : latestSignInRequest(model?.items ?? []);
+  const signInRequestKey =
+    signInRequest === null
+      ? null
+      : `${info.threadId}:${signInRequest.index}:${signInRequest.attempts}`;
+  const [announcedSignInKey, setAnnouncedSignInKey] = useState<string | null>(null);
+  if (signInRequestKey === null && announcedSignInKey !== null) setAnnouncedSignInKey(null);
+  const startStatusRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!active || signInRequestKey === null) return;
+    const announceOnceExposed = () => {
+      if (startStatusRef.current?.closest('[inert], [hidden]') !== null) {
+        frame = requestAnimationFrame(announceOnceExposed);
+        return;
+      }
+      if (claimSignInAnnouncement(signInRequestKey)) setAnnouncedSignInKey(signInRequestKey);
+    };
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(announceOnceExposed);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, signInRequestKey]);
+  const signInAnnouncement =
+    signInRequest !== null && announcedSignInKey === signInRequestKey
+      ? threadAuthOffer({
+          authMethods: signInRequest.authMethods,
+          agentName,
+          terminalCli,
+          terminalAvailable,
+        }).headline
+      : '';
+  const [revertedModelIndices, setRevertedModelIndices] = useState<ReadonlySet<number>>(new Set());
   const canQueue = !archived && turnActive;
   const pageList = useOptionalPageList();
-  const pages =
-    pageList !== null && !pageList.loading && pageList.pages.size > 0 ? pageList.pages : null;
-  const docPathResolver = pages === null ? null : buildDocPathResolver({ workspace, pages });
+  const shownBrain = useShownBrain();
+  const listedPageFilenames = use(ListedPageFilenamesContext);
+  const cloudPageFilenames =
+    workspace === null &&
+    shownBrain?.kind === 'cloud' &&
+    pageList &&
+    isAuthoritativeListing(pageList)
+      ? listedPageFilenames
+      : undefined;
+  const docPathResolver =
+    pageList === null || pageList.loading
+      ? null
+      : buildDocPathResolver({ workspace, documentIndex: pageList.documentIndex });
   setDocPathResolver(docPathResolver);
+  setChatFileLinkScope({
+    workspace,
+    isListedFile: (relPath) =>
+      pageList?.assetPaths.has(relPath) === true || pageList?.filePaths.has(relPath) === true,
+  });
   const resolverReady = docPathResolver !== null;
-  const referenceRules = useReferenceRules();
   const transcriptFollowTarget = model !== null ? latestFollowTarget(model.items, workspace) : null;
 
-  const { systemProvider, activeDocName } = useDocumentContext();
+  const documentContext = useOptionalDocumentContext();
+  const systemProvider = documentContext?.systemProvider ?? null;
+  const activeDocName = documentContext?.activeDocName ?? null;
+  const activeTarget = documentContext?.activeTarget ?? null;
+  const [removedOpenFilePath, setRemovedOpenFilePath] = useState<string | null>(null);
+  const openDocExt = useListedDocExt(openFileDocName(activeTarget));
+  const currentOpenFile = openFileAttachment(activeTarget, openDocExt);
+  if (removedOpenFilePath !== null && currentOpenFile?.path !== removedOpenFilePath) {
+    setRemovedOpenFilePath(null);
+  }
+  const hostDeliversOpenFile = useAgentThreadDeliversOpenFile();
+  const openFile =
+    hostDeliversOpenFile && currentOpenFile !== null && currentOpenFile.path !== removedOpenFilePath
+      ? currentOpenFile
+      : null;
   const [presenceWrites, setPresenceWrites] = useState<ReadonlyArray<PresenceWrite>>([]);
   useEffect(() => {
     if (!turnActive) {
@@ -704,7 +766,7 @@ export function ThreadView({
     }
     const awareness: unknown = systemProvider?.awareness;
     const observe = () => {
-      const write = latestAgentWrite(awareness, Date.now());
+      const write = latestThreadWrite(awareness, info.threadId, Date.now());
       if (write !== null) setPresenceWrites((previous) => appendPresenceWrite(previous, write));
     };
     observe();
@@ -720,55 +782,94 @@ export function ThreadView({
         : null;
     listenable?.on('change', observe);
     return () => listenable?.off('change', observe);
-  }, [turnActive, systemProvider]);
+  }, [turnActive, systemProvider, info.threadId]);
 
   const followTarget =
     transcriptFollowTarget ??
     (presenceWrites.length > 0 ? (presenceWrites[presenceWrites.length - 1]?.doc ?? null) : null);
   const lastSeq = state?.lastSeq ?? null;
-  const [cancelPending, setCancelPending] = useState(false);
-  const [cancelStalled, setCancelStalled] = useState(false);
+  const {
+    state: turnRequest,
+    send: sendTurnRequest,
+    snapshot: currentTurnRequest,
+  } = useThreadMachine(TURN_REQUEST_MACHINE, machineTelemetry);
+  const cancelPending = stopRequested(turnRequest);
+  const cancelStalled = turnRequest.kind === 'stop-stalled';
   const stalledMinutes = useMinutesSince(info.stalledSince);
-  const [planApprovalPending, setPlanApprovalPending] = useState(false);
 
+  const currentTurn = latestTurnStart(state?.events ?? []);
   useEffect(() => {
-    if (!turnActive) {
-      setCancelPending(false);
-      setCancelStalled(false);
-    }
-  }, [turnActive]);
+    sendTurnRequest({ kind: 'turn-observed', turn: currentTurn, active: turnActive });
+  }, [currentTurn, turnActive, sendTurnRequest]);
 
+  const stopping = turnRequest.kind === 'stopping';
   useEffect(() => {
-    if (turnActive) setPlanApprovalPending(false);
-  }, [turnActive]);
-
-  useEffect(() => {
-    if (!cancelPending || !turnActive) return;
-    const timer = setTimeout(() => setCancelStalled(true), CANCEL_STALL_MS);
+    if (!stopping || !turnActive) return;
+    const timer = setTimeout(
+      () => sendTurnRequest({ kind: 'stop-stall-elapsed' }),
+      CANCEL_STALL_MS,
+    );
     return () => clearTimeout(timer);
-  }, [cancelPending, turnActive]);
+  }, [stopping, turnActive, sendTurnRequest]);
 
   const requestCancel = (): void => {
+    if (sendTurnRequest({ kind: 'stop-requested', turn: currentTurn }) === null) return;
+    if (client.cancel(info.threadId) === 'channel-unavailable') {
+      sendTurnRequest({ kind: 'stop-not-sent' });
+      return;
+    }
     const rescued = [
-      ...(info.steer !== undefined ? [info.steer.content] : []),
-      ...(info.queue ?? []).map((message) => message.content),
+      ...(info.steer !== undefined ? [info.steer.shownAs ?? info.steer.content] : []),
+      ...(info.queue ?? []).map((message) => message.shownAs ?? message.content),
     ];
     if (rescued.length > 0) {
       composerRef.current?.appendText(rescued.join('\n\n'));
     }
-    client.cancel(info.threadId);
-    setCancelPending(true);
   };
 
-  const requestSteer = (): void => {
+  const requestSteer = async (): Promise<void> => {
     if (uploadsPending) return;
-    const text = composerText();
-    const attachments = composerAttachments();
-    if (text === '' && attachments.length === 0) return;
-    client.steer(info.threadId, text, attachments.length > 0 ? attachments : undefined);
-    composerRef.current?.clear();
-    clearPendingAttachments();
-    scrollApiRef.current?.scrollToEnd();
+    const doc = JSON.stringify(composerRef.current?.getDoc());
+    const draftKey = JSON.stringify([doc, attachments.getAttachments()]);
+    if (sendComposer({ kind: 'draft-submitted', draftKey, via: 'steer' }) === null) return;
+    const operation = async () => {
+      const text = composerText();
+      const content = composerRef.current?.getContent();
+      const ready =
+        window.okDesktop?.chatAttachments === undefined &&
+        window.okDesktop?.project?.checkTargetExists === undefined
+          ? pendingAttachments
+          : await attachments.prepareToSend();
+      if (ready === null) return;
+      const parts = [...(content?.attachments ?? []), ...ready];
+      if (text === '' && parts.length === 0) return;
+      sendComposer({ kind: 'draft-dispatched', draftKey });
+      const outgoing = withOpenFile(parts, openFile);
+      const receipt = await client.steerAndConfirm(
+        info.threadId,
+        text,
+        outgoing.length > 0 ? outgoing : undefined,
+      );
+      if (receipt.kind !== 'accepted') {
+        sendComposer({
+          kind: 'message-not-sent',
+          notSent: receipt,
+          payloadKey: sentPayloadKey(text, parts),
+        });
+        return;
+      }
+      if (
+        isLatestDispatch(currentComposerSend(), draftKey) &&
+        doc === JSON.stringify(composerRef.current?.getDoc())
+      ) {
+        composerRef.current?.clear();
+        attachments.clearSent(ready);
+      }
+      sendComposer({ kind: 'message-accepted' });
+      followAgentOnSend();
+      scrollApiRef.current?.scrollToEnd();
+    };
+    await operation().finally(() => sendComposer({ kind: 'draft-settled', draftKey }));
   };
 
   useEffect(() => {
@@ -776,86 +877,234 @@ export function ThreadView({
   }, [lastSeq]);
 
   useEffect(() => {
-    if (canRetry) return;
-    leftFailedSinceRetryRef.current = true;
-    setRetryPending(false);
-    setRetryFailure(null);
-  }, [canRetry]);
+    if (!canRetry) sendRecovery({ kind: 'retry-withdrawn' });
+  }, [canRetry, sendRecovery]);
+
+  const releaseSendFollow = useEffectEvent(() => {
+    releaseMessageStartedFollow(threadAgentSessionId(info.threadId));
+  });
 
   useEffect(() => {
     if (turnActive && !prevTurnActiveRef.current) {
       followNavRef.current = { ...followNavRef.current, yielded: false, reArmed: true };
     }
+    if (!turnActive && prevTurnActiveRef.current) releaseSendFollow();
     prevTurnActiveRef.current = turnActive;
   }, [turnActive]);
 
   useEffect(() => {
-    if (!active || !followFile || followTarget === null || !turnActive) return;
+    if (followingAgent && !prevFollowingAgentRef.current) {
+      followNavRef.current = INITIAL_FOLLOW_NAV_STATE;
+    }
+    prevFollowingAgentRef.current = followingAgent;
+  }, [followingAgent]);
+
+  useEffect(() => {
+    if (!active) return;
+    return registerChatDrivenFollow(info.threadId);
+  }, [active, info.threadId]);
+
+  const followDocumentIndex = useSyncExternalStore(
+    subscribeDocumentIndex,
+    currentDocumentIndex,
+    currentDocumentIndex,
+  );
+  useEffect(() => {
+    if (!active || !followingAgent || followTarget === null || !turnActive) return;
     if (initialSeqRef.current === null || lastSeq === null || lastSeq <= initialSeqRef.current) {
       return;
     }
     if (isOverlayLayerOpen()) return;
-    const currentDoc = docNameFromHash(window.location.hash);
+    const currentDoc = docNameFromHash(currentRoute(), followDocumentIndex);
     const decision = decideFollowNavigation(followTarget, currentDoc, followNavRef.current);
+    const hash =
+      decision.navigateTo === null
+        ? null
+        : hashFromListedDoc(followDocumentIndex, decision.navigateTo);
+    if (decision.navigateTo !== null && hash === null) return;
     followNavRef.current = decision.state;
-    if (decision.navigateTo !== null) {
-      window.location.assign(hashFromDocName(decision.navigateTo));
-    }
-  }, [active, followFile, followTarget, turnActive, lastSeq]);
+    if (hash !== null) pushPreviewHash(hash);
+  }, [active, followingAgent, followTarget, turnActive, lastSeq, followDocumentIndex]);
+
+  const followAgentOnSend = (): void => {
+    if (!loadFollowFilePref()) return;
+    followAgentForMessage({
+      agentId: threadAgentSessionId(info.threadId),
+      name: agentDisplayName(info.agent.name),
+    });
+  };
 
   const toggleFollow = (): void => {
     const next = !followFile;
-    setFollowFile(next);
     saveFollowFilePref(next);
-    if (next) {
-      followNavRef.current = INITIAL_FOLLOW_NAV_STATE;
-    }
+    if (!next) stopFollowingAgent(threadAgentSessionId(info.threadId));
   };
 
-  const [failedPrompt, setFailedPrompt] = useState<string | null>(null);
-
-  const selectedCommentCount = useSelectedCommentCount();
-  const selectedCommentDocs = useSelectedCommentDocs();
-  const [commentsAttached, setCommentsAttached] = useState(true);
-  const hasQueuedComments = selectedCommentCount > 0 && commentsAttached;
-  useEffect(() => subscribeCommentPosted(() => setCommentsAttached(true)), []);
+  const {
+    state: composerSend,
+    send: sendComposer,
+    snapshot: currentComposerSend,
+  } = useThreadMachine(COMPOSER_SEND_MACHINE, machineTelemetry);
+  const showSubmissionPending = composerSendBusy(composerSend);
+  const agentStarting = !archived && (status === 'installing' || status === 'spawning');
+  const canHoldUntilReady = agentStarting && !composerSend.heldUntilReady;
+  const sendError =
+    composerSend.notSent === null
+      ? null
+      : composerSend.notSent.kind === 'not-sent'
+        ? t`Message not sent. Your draft was kept. Reconnect and try again.`
+        : composerSend.notSent.kind === 'unconfirmed'
+          ? t`Your message may already have been sent. Check the chat before you send it again.`
+          : composerSend.notSent.reason === null
+            ? composerSend.notSent.message
+            : threadRefusalCopy(composerSend.notSent.reason, agentName);
 
   const resumeThreadNow = (
     text?: string,
     failureText: string | null = null,
     attachments?: readonly AttachmentPart[],
   ): Promise<boolean> => {
-    setResumePending(true);
-    setResumeError(null);
-    setFailedPrompt(null);
+    const clickedAt = clickStamp();
+    if (sendRecovery({ kind: 'resume-requested', prompt: failureText }) === null) {
+      return Promise.resolve(false);
+    }
     scrollApiRef.current?.scrollToEnd();
-    return client
-      .resumeThread(info.threadId, text, attachments)
-      .then(() => true)
-      .catch((err) => {
-        setResumeError(
-          err instanceof ThreadResumeError
-            ? err
-            : new ThreadResumeError('internal', err instanceof Error ? err.message : String(err)),
-        );
-        setFailedPrompt(failureText);
+    return client.resumeThread(info.threadId, text, attachments, clickedAt).then(
+      () => {
+        sendRecovery({ kind: 'resume-succeeded' });
+        return true;
+      },
+      (err: unknown) => {
+        sendRecovery({
+          kind: 'resume-failed',
+          code: resumeFailureCode(err),
+          message: describeFailure(err, agentName),
+        });
         return false;
-      })
-      .finally(() => setResumePending(false));
+      },
+    );
   };
 
   const sendText = (
     text: string,
     failureText: string | null = text,
     attachments: readonly AttachmentPart[] = [],
+    {
+      shownAs,
+      payloadKey = sentPayloadKey(text, attachments, shownAs),
+      resendOfSeq,
+    }: {
+      readonly shownAs?: string;
+      readonly payloadKey?: string;
+      readonly resendOfSeq?: number;
+    } = {},
   ): Promise<boolean> => {
     const parts = attachments.length > 0 ? attachments : undefined;
     if (!archived) {
-      client.prompt(info.threadId, text, parts);
-      scrollApiRef.current?.scrollToEnd();
-      return Promise.resolve(true);
+      const confirmed =
+        resendOfSeq !== undefined
+          ? client.promptAndConfirm(info.threadId, text, parts, shownAs, resendOfSeq)
+          : shownAs === undefined
+            ? client.promptAndConfirm(info.threadId, text, parts)
+            : client.promptAndConfirm(info.threadId, text, parts, shownAs);
+      return confirmed.then((receipt) => {
+        if (receipt.kind !== 'accepted') {
+          sendComposer({
+            kind: 'message-not-sent',
+            notSent: receipt,
+            payloadKey,
+          });
+          return false;
+        }
+        sendComposer({ kind: 'message-accepted' });
+        followAgentOnSend();
+        scrollApiRef.current?.scrollToEnd();
+        return true;
+      });
     }
-    return resumeThreadNow(text, failureText, parts);
+    return resumeThreadNow(text, failureText, parts).then((resumed) => {
+      if (resumed) followAgentOnSend();
+      return resumed;
+    });
+  };
+
+  const firstMessageRegionRef = useRef<HTMLDivElement>(null);
+  const firstMessageFocusedRef = useRef(false);
+  const focusStillWithFirstMessage = (): boolean => {
+    if (!firstMessageFocusedRef.current) return false;
+    const focused = document.activeElement;
+    return (
+      focused === null ||
+      focused === document.body ||
+      firstMessageRegionRef.current?.contains(focused) === true
+    );
+  };
+  const focusAfterFirstMessage = (): void => {
+    firstMessageFocusedRef.current = false;
+    if (!archived && status === 'exited') {
+      firstMessageRegionRef.current
+        ?.closest<HTMLElement>('[data-agent-thread-root]')
+        ?.querySelector<HTMLElement>('[data-auth-offer-kind]')
+        ?.focus();
+      return;
+    }
+    composerRef.current?.focus();
+  };
+  useEffect(() => {
+    const region = firstMessageRegionRef.current;
+    if (region === null) return;
+    const focusIn = (): void => {
+      firstMessageFocusedRef.current = true;
+    };
+    const focusOut = (event: FocusEvent): void => {
+      if (event.relatedTarget instanceof Node && !region.contains(event.relatedTarget))
+        firstMessageFocusedRef.current = false;
+    };
+    region.addEventListener('focusin', focusIn);
+    region.addEventListener('focusout', focusOut);
+    return () => {
+      region.removeEventListener('focusin', focusIn);
+      region.removeEventListener('focusout', focusOut);
+    };
+  }, []);
+  const firstMessage = useFirstMessageView(
+    info.threadId,
+    {
+      events: state?.events ?? [],
+      archived,
+      exited: status === 'exited',
+      transcriptCaughtUp,
+      historyIncomplete: info.savedLog?.state === 'incomplete',
+      canPrompt,
+      composerBusy: composerSendBusy(composerSend),
+      rosterCount: () => client.getRosterCount(),
+      agentName,
+    },
+    () => {
+      recordOnboardingUsedAgents();
+      if (focusStillWithFirstMessage()) focusAfterFirstMessage();
+      else firstMessageFocusedRef.current = false;
+    },
+  );
+  const unsentFirstMessage = firstMessage.unsent;
+
+  const sendFirstMessage = (): void =>
+    sendHeldFirstMessage(info.threadId, client, state?.events.length ?? 0, (settle) => {
+      const refocus = focusStillWithFirstMessage();
+      settle();
+      recordOnboardingUsedAgents();
+      followAgentOnSend();
+      scrollApiRef.current?.scrollToEnd();
+      if (refocus) focusAfterFirstMessage();
+    });
+
+  const sendFirstMessageInNewChat = (): void =>
+    sendHeldFirstMessageInNewChat(info, client, launchChat, state?.events.length ?? 0);
+
+  const discardFirstMessage = (): void => {
+    const refocus = focusStillWithFirstMessage();
+    dropFirstMessage(info.threadId);
+    if (refocus) focusAfterFirstMessage();
   };
 
   const resendMessage = async (
@@ -866,104 +1115,118 @@ export function ThreadView({
     if (target.kind === 'this-thread') {
       return sendText(text, null, attachments);
     }
-    const outcome = await launchAgentThread(
-      { source: target.agent.source, id: target.agent.id },
-      text,
-      null,
-      null,
-      null,
-      attachments,
-    );
-    if (outcome === 'deduped') {
-      toast.error(t`Already starting a chat with this agent — try again in a moment.`);
-    }
-    return outcome === 'started';
-  };
-
-  const submit = (): void => {
-    if (uploadsPending) return;
-    const text = composerText();
-    const attachments = composerAttachments();
-    if (!(canPrompt || canQueue)) return;
-    if (hasQueuedComments) {
-      submitQueuedComments(text).catch((err) => {
-        console.warn('[acp] queued-comment send rejected unexpectedly', err);
-      });
-      return;
-    }
-    if (text === '' && attachments.length === 0) return;
-    void sendText(text, text, attachments);
-    composerRef.current?.clear();
-    clearPendingAttachments();
-  };
-
-  const submitQueuedComments = async (
-    instruction: string,
-    threadIds?: readonly string[],
-  ): Promise<void> => {
-    const queuedBehindTurn = canQueue;
-    const shipped = await dispatchComments({
-      threadIds,
-      resolve: !queuedBehindTurn,
-      compose: (items) =>
-        sendText(
-          composeCommentBatchInstruction(
-            items.map((item) => toCommentBatchItem(item.payload)),
-            instruction,
-          ),
-          null,
-        ),
+    const launched = await launchChat({
+      agent: { source: target.agent.source, id: target.agent.id },
+      agentName: target.agent.name,
+      entryPoint: 'thread-view',
+      prompt: text,
+      attachments: attachments,
     });
-    if (shipped.length === 0) return;
-    if (queuedBehindTurn) {
-      toast.info(
-        t`Your comments are waiting behind the running turn — they stay queued until the agent picks the message up.`,
-      );
-    }
-    composerRef.current?.clear();
-    setCommentsAttached(true);
+    return launched.kind === 'started';
   };
 
-  const sendCommentsFromPanel = useEffectEvent((threadIds?: readonly string[]) => {
-    if (!(canPrompt || canQueue)) return;
-    submitQueuedComments(composerText(), threadIds).catch((err) => {
-      console.warn('[acp] panel comment send rejected unexpectedly', err);
-    });
+  const submit = async (): Promise<void> => {
+    const record = (outcome: AgentSendOutcome): void =>
+      recordAgentSend({ composer: 'thread', outcome, status, archived });
+    if (uploadsPending) return record('uploads-pending');
+    if (!(canPrompt || canQueue) && agentStarting) {
+      const content = composerRef.current?.getContent();
+      const hasDraft =
+        composerText() !== '' ||
+        (content?.attachments.length ?? 0) > 0 ||
+        attachments.getAttachments().length > 0;
+      if (hasDraft) sendComposer({ kind: 'send-held' });
+      return record(hasDraft ? 'held' : 'empty');
+    }
+    const doc = JSON.stringify(composerRef.current?.getDoc());
+    const draftKey = JSON.stringify([doc, attachments.getAttachments()]);
+    if (sendComposer({ kind: 'draft-submitted', draftKey, via: 'send' }) === null)
+      return record('duplicate');
+    const operation = async (): Promise<AgentSendOutcome> => {
+      const text = composerText();
+      const content = composerRef.current?.getContent();
+      const ready =
+        window.okDesktop?.chatAttachments === undefined &&
+        window.okDesktop?.project?.checkTargetExists === undefined
+          ? pendingAttachments
+          : await attachments.prepareToSend();
+      if (ready === null) return 'attachments-failed';
+      const parts = [...(content?.attachments ?? []), ...ready];
+      if (!(canPrompt || canQueue)) return 'unavailable';
+      if (text === '' && parts.length === 0) return 'empty';
+      sendComposer({ kind: 'draft-dispatched', draftKey });
+      if (
+        !(await sendText(text, text, withOpenFile(parts, openFile), {
+          payloadKey: sentPayloadKey(text, parts),
+        }))
+      )
+        return 'not-sent';
+      recordOnboardingUsedAgents();
+      if (
+        isLatestDispatch(currentComposerSend(), draftKey) &&
+        doc === JSON.stringify(composerRef.current?.getDoc())
+      ) {
+        composerRef.current?.clear();
+        attachments.clearSent(ready);
+      }
+      return 'sent';
+    };
+    await operation()
+      .then(record, (error: unknown) => {
+        record('failed');
+        throw error;
+      })
+      .finally(() => sendComposer({ kind: 'draft-settled', draftKey }));
+  };
+
+  const sendHeldDraft = useEffectEvent(() => {
+    void submit();
   });
-
+  const heldUntilReady = composerSend.heldUntilReady;
   useEffect(() => {
-    return subscribeSendInThread((sendTo, threadIds) => {
-      if (sendTo !== info.threadId) return;
-      sendCommentsFromPanel(threadIds);
-    });
-  }, [info.threadId]);
+    if (!heldUntilReady) return;
+    if (canPrompt || canQueue) {
+      if (uploadsPending) return;
+      sendComposer({ kind: 'hold-released' });
+      sendHeldDraft();
+    } else if (archived || status === 'error' || status === 'exited') {
+      sendComposer({ kind: 'hold-released' });
+      recordAgentSend({ composer: 'thread', outcome: 'hold-dropped', status, archived });
+    }
+  }, [heldUntilReady, canPrompt, canQueue, archived, status, uploadsPending, sendComposer]);
 
   const retryThread = (): void => {
+    const retrying = sendRecovery({ kind: 'retry-requested' });
+    if (retrying?.kind !== 'retrying') return;
+    const { attempt } = retrying;
     const stranded =
       awaitingSignIn && model !== null ? strandedMessageBeforeSignIn(model.items) : null;
-    retryAttemptRef.current += 1;
-    const attempt = retryAttemptRef.current;
-    leftFailedSinceRetryRef.current = false;
-    setRetryPending(true);
-    setRetryFailure(null);
-    void client
-      .retryThread(info.threadId)
-      .then((next) => {
+    void client.retryThread(info.threadId).then(
+      (next) => {
+        sendRecovery({ kind: 'retry-settled', attempt });
         if (stranded === null || next.status !== 'ready') return;
-        setRevertedPositions((prev) => new Set(prev).add(stranded.foldedIndex));
-        void sendText(stranded.text, stranded.text, stranded.attachments);
-      })
-      .catch((err: unknown) => {
-        if (isRetryFailureShownInThread(err)) return;
-        if (attempt !== retryAttemptRef.current || leftFailedSinceRetryRef.current) return;
-        setRetryFailure(errorText(err));
-      })
-      .finally(() => setRetryPending(false));
+        void sendText(stranded.sentText ?? stranded.text, stranded.text, stranded.attachments, {
+          ...(stranded.sentText === undefined ? {} : { shownAs: stranded.text }),
+          resendOfSeq: stranded.seq,
+        });
+      },
+      (err: unknown) => {
+        sendRecovery(
+          isRetryFailureShownInThread(err)
+            ? { kind: 'retry-settled', attempt }
+            : {
+                kind: 'retry-failed',
+                attempt,
+                code: retryFailureCode(err),
+                detail: describeFailure(err, agentName),
+              },
+        );
+      },
+    );
   };
 
   const retryAfterSignInTerminal = useEffectEvent(() => {
-    if (!awaitingSignIn || retryPending) return;
-    retryThread();
+    if (awaitingSignIn) retryThread();
   });
   useEffect(
     () =>
@@ -978,38 +1241,30 @@ export function ThreadView({
   };
 
   const startFreshThread = (): void => {
-    if (newChatPending) return;
-    const bannerBeforeNewChat = resumeError;
-    const promptBeforeNewChat = failedPrompt;
+    const starting = sendRecovery({ kind: 'new-chat-requested' });
+    if (starting?.kind !== 'starting-new-chat') return;
+    const undeliveredPrompt = starting.fallback?.prompt ?? null;
     const draftText = composerText();
-    setNewChatPending(true);
-    setResumeError(null);
-    setFailedPrompt(null);
-    void launchAgentThread(
-      { source: info.agent.source, id: info.agent.id },
-      promptBeforeNewChat,
-      null,
-      null,
-      promptBeforeNewChat === null && draftText !== '' ? draftText : null,
-    )
-      .then((outcome) => {
-        if (outcome === 'started') return;
-        if (outcome === 'deduped') {
-          toast.error(t`Already starting a chat with this agent — try again in a moment.`);
-        }
-        setResumeError((current) => current ?? bannerBeforeNewChat);
-        setFailedPrompt((current) => current ?? promptBeforeNewChat);
-      })
-      .finally(() => setNewChatPending(false));
+    void launchChat({
+      agent: { source: info.agent.source, id: info.agent.id },
+      agentName: info.agent.name,
+      entryPoint: 'thread-view',
+      ...(undeliveredPrompt === null && draftText !== ''
+        ? { stageDraft: draftText }
+        : { prompt: undeliveredPrompt }),
+    }).then((launched) => {
+      sendRecovery({ kind: 'new-chat-settled', started: launched.kind === 'started' });
+    });
   };
 
-  const runningAuthAction: ThreadAuthActionKind | null = resumePending
-    ? 'resume'
-    : retryPending
-      ? 'retry'
-      : newChatPending
-        ? 'new-chat'
-        : null;
+  const runningAuthAction = runningRecoveryAction(recovery);
+  const composerDisabled = archived ? runningAuthAction !== null : status === 'exited';
+  const answerPlan = (answer: PlanAnswer, text: string): void => {
+    if (sendTurnRequest({ kind: 'plan-answered', answer, turn: currentTurn }) === null) return;
+    void sendText(text).then((accepted) => {
+      if (!accepted) sendTurnRequest({ kind: 'plan-answer-not-sent' });
+    });
+  };
   const authActionAnnouncement = (kind: ThreadAuthActionKind): string => {
     switch (kind) {
       case 'resume':
@@ -1052,7 +1307,10 @@ export function ThreadView({
               });
             })
             .catch((err: unknown) => {
-              toast.error(t`Sign-in failed: ${errorText(err)}`);
+              toast.show({
+                title: t`Sign-in failed: ${describeFailure(err, agentName)}`,
+                tone: 'error',
+              });
             });
         } else if (terminalCli !== null) {
           requestTerminalLaunch('', terminalCli, { signInThreadId: info.threadId });
@@ -1070,22 +1328,42 @@ export function ThreadView({
     model === null
       ? []
       : model.items.flatMap((item, modelIndex) =>
-          item.kind !== 'notice' || item.superseded !== true ? [{ item, modelIndex }] : [],
+          (item.kind === 'notice' && item.superseded === true) ||
+          (item.kind === 'message' && item.role === 'user' && item.unsent === true)
+            ? []
+            : [{ item, modelIndex }],
         );
-  const foldedItems = foldedEntries.map((entry) => entry.item);
-  const visibleEntries = foldedEntries.filter((_, index) => !revertedPositions.has(index));
+  const visibleEntries = foldedEntries.filter(
+    (entry) =>
+      !revertedModelIndices.has(entry.modelIndex) &&
+      !(
+        entry.item.kind === 'permission' &&
+        entry.item.mergedIntoToolCall &&
+        entry.item.resolved !== null
+      ),
+  );
   const visibleItems = visibleEntries.map((entry) => entry.item);
-  const toolRunByIndex = new Map<number, { runId: string; run: ToolRun; isHead: boolean }>();
+  const toolRunByIndex = new Map<
+    number,
+    { runId: string; run: ToolRun; isHead: boolean; expanded: boolean }
+  >();
   for (const run of adjacentToolRuns(visibleItems, (item) =>
-    item.kind === 'tool_call' && item.status === 'completed' ? toolRunKey(item) : null,
+    item.kind === 'tool_call' && (item.status === 'completed' || item.status === 'failed')
+      ? `${item.status}:${toolRunKey(item)}`
+      : null,
   )) {
-    const head = visibleItems[run.start];
+    const members = visibleItems.slice(run.start, run.start + run.size);
+    const head = members[0];
     if (head?.kind !== 'tool_call') continue;
+    const expanded = members.some(
+      (member) => member.kind === 'tool_call' && expandedToolRuns.has(member.toolCallId),
+    );
     for (let offset = 0; offset < run.size; offset += 1) {
       toolRunByIndex.set(run.start + offset, {
         runId: head.toolCallId,
         run,
         isHead: offset === 0,
+        expanded,
       });
     }
   }
@@ -1128,33 +1406,24 @@ export function ThreadView({
     }
   }
   const restoreFailedPromptToComposer = (visibleNoticeIndex: number): void => {
-    const foldedNoticeIndex = mapVisibleToFolded(visibleNoticeIndex);
-    if (foldedNoticeIndex === -1) return;
-    for (let index = foldedNoticeIndex - 1; index >= 0; index -= 1) {
-      const item = foldedItems[index];
+    const noticeModelIndex = visibleEntries[visibleNoticeIndex]?.modelIndex;
+    if (noticeModelIndex === undefined || model === null) return;
+    for (let index = noticeModelIndex - 1; index >= 0; index -= 1) {
+      const item = model.items[index];
       if (item?.kind === 'message' && item.role === 'user') {
         if (item.text !== '') {
           composerRef.current?.appendText(item.text);
           scrollApiRef.current?.scrollToEnd();
         }
-        setRevertedPositions((prev) => {
+        setRevertedModelIndices((prev) => {
           const next = new Set(prev);
           next.add(index);
-          next.add(foldedNoticeIndex);
+          next.add(noticeModelIndex);
           return next;
         });
         return;
       }
     }
-  };
-  const mapVisibleToFolded = (target: number): number => {
-    let seen = -1;
-    for (let index = 0; index < foldedItems.length; index += 1) {
-      if (revertedPositions.has(index)) continue;
-      seen += 1;
-      if (seen === target) return index;
-    }
-    return -1;
   };
 
   let lastUserTurnIndex = -1;
@@ -1166,12 +1435,18 @@ export function ThreadView({
     }
   }
 
+  const resumeFailure =
+    recovery.kind === 'resume-failed'
+      ? recovery.failure
+      : recovery.kind === 'starting-new-chat'
+        ? recovery.fallback
+        : null;
   const resumeFailureMessage = !archived
     ? ''
     : !resumable
       ? t`${agentName} can't pick this chat back up. The transcript is kept, so start a new chat to continue.`
-      : resumeError !== null
-        ? t`Couldn't resume this chat: ${resumeError.message}`
+      : resumeFailure !== null
+        ? t`Couldn't resume this chat: ${resumeFailure.message}`
         : '';
 
   const newChatOfferInTranscript = authOffer.kind === 'new-chat' && authOfferNoticeIndex !== -1;
@@ -1188,6 +1463,12 @@ export function ThreadView({
   const signInNotice = signInNoticeIndex === -1 ? undefined : items[signInNoticeIndex];
   const authPrompt: ThreadFailureDetail | null =
     signInNotice?.kind === 'notice' ? signInNotice.failure : null;
+  const switchesInPlace =
+    !archived &&
+    model !== null &&
+    !threadHasUserMessage(model) &&
+    firstMessage.held === null &&
+    (info.queue ?? []).length === 0;
 
   return (
     <MentionRecencyContext value={mentionRecency}>
@@ -1199,6 +1480,9 @@ export function ThreadView({
         <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- drop-target — keyboard/AT users have the + picker button in the composer; drop is a pointer-only affordance.
           className="relative flex min-h-0 flex-1 flex-col text-(--ok-agent-thread-text)"
           data-agent-thread-root=""
+          data-thread-recovery-state={recovery.kind}
+          data-thread-turn-request-state={turnRequest.kind}
+          data-composer-send-state={composerSendLabel(composerSend)}
           onDragEnter={(event) => {
             if (isExternalFileDrag(event)) {
               event.preventDefault();
@@ -1234,348 +1518,470 @@ export function ThreadView({
           }}
         >
           <DocPathResolverReadyContext value={resolverReady}>
-            <ReferenceRulesContext value={referenceRules}>
-              <ThreadHeader info={info} followFile={followFile} onToggleFollow={toggleFollow} />
-              <AgentNoticeAnnouncer
-                notices={agentNotices}
-                agentName={agentName}
-                replayThroughSeq={state?.replayThroughSeq ?? Number.POSITIVE_INFINITY}
+            <ThreadHeader info={info} followFile={followFile} onToggleFollow={toggleFollow} />
+            <AgentNoticeAnnouncer
+              notices={agentNotices}
+              agentName={agentName}
+              replayThroughSeq={state?.replayThroughSeq ?? Number.POSITIVE_INFINITY}
+            />
+            {model !== null && model.plan.length > 0 ? (
+              <PlanChecklist
+                plan={model.plan}
+                focusAnswer={turnRequest.kind === 'plan-answer-unsent' ? turnRequest.answer : null}
+                approval={
+                  canPrompt && !archived && turnRequest.kind !== 'answering-plan'
+                    ? {
+                        onApprove: () =>
+                          answerPlan('approve', 'Approve. Please proceed with the plan.'),
+                        onAskChanges: () => {
+                          const prefix = t`In the plan above, please `;
+                          const composer = composerRef.current;
+                          if (
+                            composer !== null &&
+                            !composer.getContent().instruction.endsWith(prefix)
+                          ) {
+                            composer.appendText(prefix);
+                          }
+                          composer?.focusEnd();
+                        },
+                        onReject: () =>
+                          answerPlan(
+                            'reject',
+                            'Reject. Please stop and do not proceed with this plan.',
+                          ),
+                      }
+                    : undefined
+                }
               />
-              {model !== null && model.plan.length > 0 ? (
-                <PlanChecklist
-                  plan={model.plan}
-                  approval={
-                    canPrompt && !archived && !planApprovalPending
-                      ? {
-                          onApprove: () => {
-                            setPlanApprovalPending(true);
-                            void sendText('Approve. Please proceed with the plan.');
-                          },
-                          onAskChanges: () => {
-                            const prefix = t`In the plan above, please `;
-                            const composer = composerRef.current;
-                            if (
-                              composer !== null &&
-                              !composer.getContent().instruction.endsWith(prefix)
-                            ) {
-                              composer.appendText(prefix);
-                            }
-                            composer?.focusEnd();
-                          },
-                          onReject: () => {
-                            setPlanApprovalPending(true);
-                            void sendText('Reject. Please stop and do not proceed with this plan.');
-                          },
-                        }
-                      : undefined
-                  }
-                />
-              ) : null}
-              {authPrompt !== null || model === null || visibleItems.length === 0 ? (
-                <div
-                  className="min-h-0 flex-1 overflow-y-auto px-3 py-2 subtle-scrollbar scroll-fade-mask"
-                  data-testid="agent-thread-transcript"
-                >
-                  {authPrompt !== null ? (
-                    <div className="flex min-h-full items-center justify-center">
-                      <ThreadAuthPrompt
-                        failure={authPrompt}
-                        offer={threadAuthOffer({
-                          authMethods: authPrompt.authMethods ?? [],
-                          agentName,
-                          terminalCli,
-                          terminalAvailable,
-                        })}
-                        agent={info.agent}
-                        agentName={agentName}
-                        signingIn={signingIn}
-                        signInOutput={info.signInOutput}
-                        showRetry={canRetry}
-                        retryPending={retryPending}
-                        onRetry={retryThread}
-                        onAuthAction={runAuthAction}
-                        runningAuthAction={runningAuthAction}
-                        onAuthenticate={authenticateThread}
-                      />
-                    </div>
-                  ) : (
-                    <ThreadEmptyState
-                      status={status}
-                      displayedStartStatus={displayedStartStatus}
-                      justSettled={startOutcome === 'ready'}
-                      archived={archived}
+            ) : null}
+            {authPrompt !== null || model === null || visibleItems.length === 0 ? (
+              <div
+                className={cn(
+                  'min-h-0 flex-1 overflow-y-auto px-3 py-2 subtle-scrollbar scroll-fade-mask',
+                  unsentFirstMessage !== null && 'min-h-20',
+                )}
+                data-testid="agent-thread-transcript"
+              >
+                {authPrompt !== null ? (
+                  <div className="flex min-h-full items-center justify-center">
+                    <ThreadAuthPrompt
+                      failure={authPrompt}
+                      offer={threadAuthOffer({
+                        authMethods: authPrompt.authMethods ?? [],
+                        agentName,
+                        terminalCli,
+                        terminalAvailable,
+                      })}
                       agent={info.agent}
-                      authOffer={authOffer}
+                      agentName={agentName}
+                      signingIn={signingIn}
+                      signInOutput={info.signInOutput}
+                      showRetry={canRetry}
+                      onRetry={retryThread}
                       onAuthAction={runAuthAction}
                       runningAuthAction={runningAuthAction}
+                      onAuthenticate={authenticateThread}
                     />
-                  )}
-                </div>
-              ) : (
-                <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
-                  <ScrollToEndBridge apiRef={scrollApiRef} />
-                  <MessageScroller className="min-h-0 flex-1">
-                    <MessageScrollerViewport
-                      aria-label={t`Agent transcript`}
-                      className="px-3 py-2 subtle-scrollbar scroll-fade-mask"
-                      data-testid="agent-thread-transcript"
-                    >
-                      <MessageScrollerContent className="gap-2 [&>[data-tool-call]+[data-tool-call]]:-mt-1">
-                        {visibleEntries.map(({ item, modelIndex }, index) => {
-                          const id = transcriptItemId(item, modelIndex);
-                          const group = toolRunByIndex.get(index);
-                          const collapsed =
-                            group !== undefined && !expandedToolRuns.has(group.runId);
-                          if (collapsed && !group.isHead) return null;
-                          if (collapsed && group.isHead) {
-                            const runId = group.runId;
-                            return (
-                              <MessageScrollerItem
-                                key={id}
-                                messageId={id}
-                                className="flex flex-col"
-                                data-tool-call=""
-                              >
-                                <ToolCallGroupRow
-                                  calls={visibleItems
-                                    .slice(group.run.start, group.run.start + group.run.size)
-                                    .filter(
-                                      (candidate): candidate is RenderedToolCall =>
-                                        candidate.kind === 'tool_call',
-                                    )}
-                                  onExpand={() =>
-                                    setExpandedToolRuns((previous) => new Set(previous).add(runId))
-                                  }
-                                />
-                              </MessageScrollerItem>
-                            );
-                          }
+                  </div>
+                ) : (
+                  <ThreadEmptyState
+                    status={status}
+                    displayedStartStatus={displayedStartStatus}
+                    justSettled={startOutcome === 'ready'}
+                    archived={archived}
+                    replayPending={state === null || state.lastSeq < state.replayThroughSeq}
+                    agent={info.agent}
+                    authOffer={authOffer}
+                    onAuthAction={runAuthAction}
+                    runningAuthAction={runningAuthAction}
+                  />
+                )}
+              </div>
+            ) : (
+              <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
+                <ScrollToEndBridge apiRef={scrollApiRef} />
+                <MessageScroller
+                  className={cn('min-h-0 flex-1', unsentFirstMessage !== null && 'min-h-20')}
+                >
+                  <MessageScrollerViewport
+                    aria-label={t`Agent transcript`}
+                    className="px-3 py-2 subtle-scrollbar scroll-fade-mask"
+                    data-testid="agent-thread-transcript"
+                  >
+                    <MessageScrollerContent className="gap-2 [&>[data-tool-call]+[data-tool-call]]:-mt-1">
+                      {visibleEntries.map(({ item, modelIndex }, index) => {
+                        const id = transcriptItemId(item, modelIndex);
+                        const group = toolRunByIndex.get(index);
+                        const collapsed = group !== undefined && !group.expanded;
+                        if (collapsed && !group.isHead) return null;
+                        if (collapsed && group.isHead) {
+                          const runId = group.runId;
                           return (
                             <MessageScrollerItem
                               key={id}
                               messageId={id}
                               className="flex flex-col"
-                              scrollAnchor={item.kind === 'message' && item.role === 'user'}
-                              data-tool-call={item.kind === 'tool_call' ? '' : undefined}
+                              data-tool-call=""
                             >
-                              <ThreadItem
-                                item={item}
-                                threadId={info.threadId}
-                                agent={info.agent}
-                                actionable={!archived && status !== 'exited' && status !== 'error'}
-                                streaming={turnActive && index === visibleItems.length - 1}
-                                terminals={model.terminals}
-                                permissionsByToolCall={model.permissionsByToolCall}
-                                showRetry={index === retryNoticeIndex}
-                                retryPending={retryPending}
-                                onRetry={retryThread}
-                                showRestore={index === restoreNoticeIndex}
-                                onRestore={() => restoreFailedPromptToComposer(index)}
-                                authOffer={
-                                  index === authOfferNoticeIndex ? authOffer : authHistoryOffer
-                                }
-                                onAuthAction={runAuthAction}
-                                runningAuthAction={runningAuthAction}
-                                onResend={resendMessage}
-                                canSendHere={canPrompt || canQueue}
-                                isLatestUserTurn={index === lastUserTurnIndex}
+                              <ToolCallGroupRow
+                                calls={visibleItems
+                                  .slice(group.run.start, group.run.start + group.run.size)
+                                  .filter(
+                                    (candidate): candidate is RenderedToolCall =>
+                                      candidate.kind === 'tool_call',
+                                  )}
+                                onExpand={() => {
+                                  setExpandedToolRuns((previous) => new Set(previous).add(runId));
+                                  setPendingToolFocus(runId);
+                                }}
                               />
                             </MessageScrollerItem>
                           );
-                        })}
-                        {turnActive ? (
-                          status === 'awaiting_permission' ? (
-                            <div
-                              className="flex items-center gap-2 px-1 py-1 text-muted-foreground text-sm shimmer"
-                              data-testid="agent-thread-awaiting-permission"
-                            >
-                              <span>{t`Waiting for your approval`}</span>
-                            </div>
-                          ) : (
-                            <WorkingAvatar
-                              status={workingStatusText(activeToolKind(model.items), thinkingLine)}
-                              className="px-1 py-1"
-                              testId="agent-thread-working"
-                            />
-                          )
-                        ) : status === 'installing' || status === 'spawning' ? (
-                          <div
-                            className="flex items-center gap-2 px-1 py-1 text-muted-foreground text-sm"
-                            data-testid="agent-thread-starting"
+                        }
+                        return (
+                          <MessageScrollerItem
+                            key={id}
+                            messageId={id}
+                            className="flex flex-col"
+                            scrollAnchor={item.kind === 'message' && item.role === 'user'}
+                            data-tool-call={item.kind === 'tool_call' ? '' : undefined}
                           >
-                            <Spinner className="size-3.5" aria-hidden="true" />
-                            <span className="shimmer">{startStatusMessage}</span>
+                            <ThreadItem
+                              cloudPageFilenames={cloudPageFilenames}
+                              item={item}
+                              threadId={info.threadId}
+                              agent={info.agent}
+                              actionable={!archived && status !== 'exited' && status !== 'error'}
+                              toolsLive={!archived && !cancelPending}
+                              streaming={turnActive && index === visibleItems.length - 1}
+                              terminals={model.terminals}
+                              permissionsByToolCall={model.permissionsByToolCall}
+                              inToolRun={group !== undefined}
+                              takeToolFocus={
+                                item.kind === 'tool_call' && item.toolCallId === pendingToolFocus
+                              }
+                              onToolFocusTaken={clearPendingToolFocus}
+                              showRetry={index === retryNoticeIndex}
+                              onRetry={retryThread}
+                              showRestore={index === restoreNoticeIndex}
+                              onRestore={() => restoreFailedPromptToComposer(index)}
+                              authOffer={
+                                index === authOfferNoticeIndex ? authOffer : authHistoryOffer
+                              }
+                              onAuthAction={runAuthAction}
+                              runningAuthAction={runningAuthAction}
+                              onResend={resendMessage}
+                              canSendHere={canPrompt || canQueue}
+                              isLatestUserTurn={index === lastUserTurnIndex}
+                            />
+                          </MessageScrollerItem>
+                        );
+                      })}
+                      {turnActive ? (
+                        status === 'awaiting_permission' ? (
+                          <div
+                            className="flex items-center gap-2 px-1 py-1 text-muted-foreground text-sm shimmer"
+                            data-testid="agent-thread-awaiting-permission"
+                          >
+                            <span>{t`Waiting for your approval`}</span>
                           </div>
-                        ) : null}
-                      </MessageScrollerContent>
-                    </MessageScrollerViewport>
-                    <MessageScrollerButton direction="end" />
-                  </MessageScroller>
-                </MessageScrollerProvider>
-              )}
-              <div role="status" aria-live="polite" data-testid="agent-thread-drop-notice">
-                {dropNotice !== null ? (
-                  <div
-                    key={dropNotice.id}
-                    className="border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
-                  >
-                    {dropNotice.text}
-                  </div>
-                ) : uploadsPending ? (
-                  <p className="sr-only">
-                    <Plural
-                      value={pendingUploads.length}
-                      one="Uploading # attachment"
-                      other="Uploading # attachments"
-                    />
-                  </p>
-                ) : null}
-              </div>
-              <div role="status" aria-live="polite" data-testid="agent-thread-stalled-region">
-                {info.stalledSince !== undefined &&
-                turnActive &&
-                !cancelPending &&
-                !cancelStalled ? (
-                  <div
-                    className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                    data-testid="agent-thread-stalled"
-                  >
-                    <span className="flex-1">
-                      {t`Nothing from ${agentName} for ${plural(stalledMinutes, {
-                        one: '# minute',
-                        other: '# minutes',
-                      })}. If it looks stuck, Stop and try again.`}
-                    </span>
-                  </div>
-                ) : null}
-              </div>
-              {info.steer !== undefined && !archived ? (
+                        ) : (
+                          <WorkingAvatar
+                            status={
+                              cancelPending
+                                ? t`Stopping…`
+                                : workingStatusText(activeToolKind(model.items), thinkingLine)
+                            }
+                            className="px-1 py-1"
+                            testId="agent-thread-working"
+                          />
+                        )
+                      ) : status === 'installing' || status === 'spawning' ? (
+                        <div
+                          className="flex items-center gap-2 px-1 py-1 text-muted-foreground text-sm"
+                          data-testid="agent-thread-starting"
+                        >
+                          <Spinner className="size-3.5" aria-hidden="true" />
+                          <span className="shimmer">{startStatusMessage}</span>
+                        </div>
+                      ) : null}
+                    </MessageScrollerContent>
+                  </MessageScrollerViewport>
+                  <MessageScrollerButton direction="end" />
+                </MessageScroller>
+              </MessageScrollerProvider>
+            )}
+            <div role="status" aria-live="polite" data-testid="agent-thread-drop-notice">
+              {sendError !== null ? (
+                <div role="alert" className="text-sm text-destructive">
+                  {sendError}
+                </div>
+              ) : null}
+              {dropNotice !== null ? (
                 <div
-                  className="flex items-center gap-2 border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
-                  data-testid="agent-thread-steer-pending"
+                  key={dropNotice.id}
+                  className="border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
                 >
-                  <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="shrink-0">{t`Steering — waiting for the current run to stop…`}</span>
-                  <span className="min-w-0 flex-1 truncate text-foreground/80">
-                    {info.steer.content}
+                  {dropNotice.text}
+                </div>
+              ) : uploadsPending ? (
+                <p className="sr-only">
+                  <Plural
+                    value={pendingUploads.length}
+                    one="Uploading # attachment"
+                    other="Uploading # attachments"
+                  />
+                </p>
+              ) : null}
+            </div>
+            <div role="status" aria-live="polite" data-testid="agent-thread-stalled-region">
+              {info.stalledSince !== undefined && turnActive && !cancelPending && !cancelStalled ? (
+                <div
+                  className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
+                  data-testid="agent-thread-stalled"
+                >
+                  <span className="flex-1">
+                    {t`Nothing from ${agentName} for ${plural(stalledMinutes, {
+                      one: '# minute',
+                      other: '# minutes',
+                    })}. If it looks stuck, Stop and try again.`}
                   </span>
                 </div>
               ) : null}
-              {cancelStalled && turnActive ? (
+            </div>
+            <ThreadSavedLogNotice issue={info.savedLog} />
+            <StaleSettingsNotice info={info} />
+            {info.steer !== undefined && !archived ? (
+              <div
+                className="flex items-center gap-2 border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
+                data-testid="agent-thread-steer-pending"
+              >
+                <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="shrink-0">{t`Steering — waiting for the current run to stop…`}</span>
+                <span className="min-w-0 flex-1 truncate text-foreground/80">
+                  {info.steer.shownAs ?? info.steer.content}
+                </span>
+              </div>
+            ) : null}
+            <div role="status" aria-live="polite" data-testid="agent-thread-send-held-region">
+              {composerSend.heldUntilReady ? (
                 <div
-                  className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                  data-testid="agent-thread-cancel-stalled"
+                  className="flex items-center gap-2 border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
+                  data-testid="agent-thread-send-held"
                 >
-                  <span className="flex-1">
-                    {t`The agent isn't stopping. Force stop closes this chat and quits the agent.`}
-                  </span>
+                  <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="flex-1">{t`Sends when ${agentName} is ready`}</span>
                   <Button
                     type="button"
                     size="sm"
-                    variant="destructive"
-                    className="h-6 text-xs"
-                    onClick={() => client.closeThread(info.threadId)}
-                    data-testid="agent-thread-force-stop"
+                    variant="ghost"
+                    className="h-6 shrink-0 text-xs"
+                    onClick={() => {
+                      sendComposer({ kind: 'hold-released' });
+                      recordAgentSend({
+                        composer: 'thread',
+                        outcome: 'hold-withdrawn',
+                        status,
+                        archived,
+                      });
+                      composerRef.current?.focus();
+                    }}
+                    data-testid="agent-thread-send-held-cancel"
                   >
-                    {t`Force stop`}
+                    {t`Keep as draft`}
                   </Button>
                 </div>
               ) : null}
-              <span
-                className="sr-only"
-                role="status"
-                aria-live="polite"
-                data-testid="agent-thread-auth-status"
-              >
-                {runningAuthAction === null ? '' : authActionAnnouncement(runningAuthAction)}
-              </span>
-              <span
-                className="sr-only"
-                role="status"
-                aria-live="polite"
-                data-testid="agent-thread-resume-status"
-              >
-                {resumeFailureMessage}
-              </span>
-              <span
-                className="sr-only"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                data-testid="agent-thread-start-status"
-              >
-                {announcedStartStatus}
-              </span>
-              <span
-                className="sr-only"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                data-testid="agent-thread-crash-status"
-              >
-                {crashAnnouncement}
-              </span>
-              {retryFailure !== null && canRetry && !retryPending ? (
-                <RetryFailedNotice key={retryFailure} agentName={agentName} detail={retryFailure} />
+            </div>
+            <span
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="agent-thread-unsent-first-message-status"
+            >
+              {firstMessage.announcement}
+            </span>
+            <div
+              ref={firstMessageRegionRef}
+              className="min-h-0 overflow-y-auto subtle-scrollbar"
+              data-testid="agent-thread-unsent-first-message-region"
+            >
+              {unsentFirstMessage !== null ? (
+                <UnsentFirstMessageBar
+                  message={unsentFirstMessage.message}
+                  headline={unsentFirstMessage.headline}
+                  note={unsentFirstMessage.note}
+                  offer={unsentFirstMessage.offer}
+                  sending={unsentFirstMessage.sending}
+                  problem={unsentFirstMessage.problem}
+                  onSend={
+                    unsentFirstMessage.offer === 'new-chat'
+                      ? sendFirstMessageInNewChat
+                      : sendFirstMessage
+                  }
+                  onDiscard={discardFirstMessage}
+                />
               ) : null}
-              {resumeFailureMessage !== '' && !newChatOfferInTranscript ? (
+            </div>
+            <div role="status" aria-live="polite" data-testid="agent-thread-stop-unsent-region">
+              {turnRequest.kind === 'stop-unsent' && turnActive ? (
                 <div
                   className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                  data-testid="agent-thread-resume-failed"
+                  data-testid="agent-thread-stop-unsent"
                 >
-                  <span className="flex-1">{resumeFailureMessage}</span>
+                  <span className="flex-1">
+                    {t`Couldn't reach ${agentName} to stop it. Check your connection, then try again.`}
+                  </span>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     className="h-6 shrink-0 text-xs"
-                    disabled={runningAuthAction !== null}
-                    aria-busy={runningAuthAction === 'new-chat'}
-                    onClick={startFreshThread}
-                    data-testid="agent-thread-resume-fallback-new"
+                    onClick={() => {
+                      requestCancel();
+                      if (currentTurnRequest().kind !== 'stop-unsent') composerRef.current?.focus();
+                    }}
+                    data-testid="agent-thread-stop-retry"
                   >
-                    {runningAuthAction === 'new-chat' ? (
-                      <Spinner className="size-3" aria-hidden="true" />
-                    ) : null}
-                    {t`New chat with ${agentName}`}
+                    {t`Try again`}
                   </Button>
                 </div>
               ) : null}
-              <ThreadComposer
-                info={info}
-                hasStartedWork={threadHasUserMessage({ items })}
-                onNewChat={startFreshThread}
-                composerRef={composerRef}
-                onComposerReady={() => {
-                  flushStagedThreadDraft(info.threadId);
-                  flushStagedThreadDraftContent(info.threadId);
-                }}
-                mentionRecency={mentionRecency}
-                onSubmit={submit}
-                canPrompt={canPrompt}
-                canQueue={canQueue}
-                turnActive={turnActive}
-                cancelPending={cancelPending}
-                onCancel={requestCancel}
-                onSteer={requestSteer}
-                status={status}
-                archived={archived}
-                resumePending={resumePending}
-                usage={model?.tokenUsage ?? null}
-                selectedCommentCount={selectedCommentCount}
-                selectedCommentDocs={selectedCommentDocs}
-                hasQueuedComments={hasQueuedComments}
-                onAttachComments={() => setCommentsAttached(true)}
-                onDismissComments={() => setCommentsAttached(false)}
-                pendingAttachments={pendingAttachments}
-                pendingUploads={pendingUploads}
-                imagesAccepted={imagesAccepted}
-                onIngestImageFiles={ingestFiles}
-                onIngestAllFiles={ingestFiles}
-                onRemovePendingAttachment={removePendingAttachment}
+            </div>
+            {cancelStalled && turnActive ? (
+              <div
+                className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
+                data-testid="agent-thread-cancel-stalled"
+              >
+                <span className="flex-1">
+                  {t`The agent isn't stopping. Force stop closes this chat and quits the agent.`}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  className="h-6 text-xs"
+                  onClick={() => client.closeThread(info.threadId)}
+                  data-testid="agent-thread-force-stop"
+                >
+                  {t`Force stop`}
+                </Button>
+              </div>
+            ) : null}
+            <span
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              data-testid="agent-thread-auth-status"
+            >
+              {runningAuthAction === null ? '' : authActionAnnouncement(runningAuthAction)}
+            </span>
+            <span
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              data-testid="agent-thread-resume-status"
+            >
+              {resumeFailureMessage}
+            </span>
+            <span
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="agent-thread-start-status"
+              ref={startStatusRef}
+            >
+              {signInAnnouncement === '' ? announcedStartStatus : signInAnnouncement}
+            </span>
+            <span
+              className="sr-only"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              data-testid="agent-thread-crash-status"
+            >
+              {crashAnnouncement}
+            </span>
+            {recovery.kind === 'retry-failed' && canRetry ? (
+              <RetryFailedNotice
+                key={recovery.attempt}
+                agentName={agentName}
+                detail={recovery.detail}
               />
-              {dragActive ? <ChatPanelDropOverlay onDismiss={() => setDragActive(false)} /> : null}
-            </ReferenceRulesContext>
+            ) : null}
+            {resumeFailureMessage !== '' && !newChatOfferInTranscript ? (
+              <div
+                className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
+                data-testid="agent-thread-resume-failed"
+              >
+                <span className="flex-1">{resumeFailureMessage}</span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-6 shrink-0 text-xs"
+                  disabled={runningAuthAction !== null}
+                  aria-busy={runningAuthAction === 'new-chat'}
+                  onClick={startFreshThread}
+                  data-testid="agent-thread-resume-fallback-new"
+                >
+                  {runningAuthAction === 'new-chat' ? (
+                    <Spinner className="size-3" aria-hidden="true" />
+                  ) : null}
+                  <span>{t`New chat with ${agentName}`}</span>
+                </Button>
+              </div>
+            ) : null}
+            <ThreadComposer
+              info={info}
+              composerRef={composerRef}
+              settingsTriggerRef={settingsTriggerRef}
+              composerDisabled={composerDisabled}
+              onComposerReady={() => {
+                flushStagedThreadDraft(info.threadId);
+                flushStagedThreadDraftContent(info.threadId);
+                restoreStoredDraft();
+              }}
+              onComposerContentChange={saveDraftSoon}
+              mentionRecency={mentionRecency}
+              onSubmit={submit}
+              submissionBusy={showSubmissionPending}
+              canPrompt={canPrompt}
+              canQueue={canQueue}
+              canHoldUntilReady={canHoldUntilReady}
+              turnActive={turnActive}
+              cancelPending={cancelPending}
+              onCancel={requestCancel}
+              onSteer={requestSteer}
+              status={status}
+              archived={archived}
+              runningAuthAction={runningAuthAction}
+              usage={model?.tokenUsage ?? null}
+              pendingAttachments={pendingAttachments}
+              pendingUploads={pendingUploads}
+              refusedAttachments={refusedAttachments}
+              onRemoveRefused={removeRefused}
+              imagesAccepted={info.promptCapabilities?.image}
+              onIngestImageFiles={ingestFiles}
+              onIngestAllFiles={ingestFiles}
+              onRemovePendingAttachment={removePendingAttachment}
+              openFile={openFile}
+              onRemoveOpenFile={(path) => {
+                setRemovedOpenFilePath(path);
+                composerRef.current?.focus();
+              }}
+              agentRow={
+                <AgentChoiceSub
+                  threadId={info.threadId}
+                  agent={info.agent}
+                  inPlace={switchesInPlace}
+                  uploading={uploadsPending}
+                />
+              }
+            />
+            {dragActive ? <ChatPanelDropOverlay onDismiss={() => setDragActive(false)} /> : null}
           </DocPathResolverReadyContext>
         </div>
       </ImagePreviewContext.Provider>
@@ -1591,17 +1997,19 @@ function PermissionPostureBadge({ info }: { info: ThreadInfo }): ReactNode {
     'inline-flex rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a status indicator whose detail lives in its tooltip must be focusable or keyboard users can never surface it — same rationale as the tooltip-on-disabled-button span wrapper.
-          tabIndex={0}
-          role="img"
-          aria-label={label}
-          className={focusRing}
-        >
-          <span className="inline-flex shrink-0 text-warning" data-testid="agent-thread-posture">
-            <ShieldAlert className="size-3.5" aria-hidden="true" />
-          </span>
+      <TooltipTrigger
+        render={
+          <span
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a status indicator whose detail lives in its tooltip must be focusable or keyboard users can never surface it — same rationale as the tooltip-on-disabled-button span wrapper.
+            tabIndex={0}
+            role="img"
+            aria-label={label}
+            className={focusRing}
+          />
+        }
+      >
+        <span className="inline-flex shrink-0 text-warning" data-testid="agent-thread-posture">
+          <ShieldAlert className="size-3.5" aria-hidden="true" />
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-64">
@@ -1636,160 +2044,67 @@ function ThreadHeader({
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <PermissionPostureBadge info={info} />
         <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className={cn(
-                'rounded-md',
-                followFile
-                  ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
-                  : 'text-muted-foreground',
-              )}
-              aria-pressed={followFile}
-              aria-label={t`Follow the agent's edits`}
-              onClick={onToggleFollow}
-              data-testid="agent-thread-follow-toggle"
-            >
-              <MousePointer2 className="size-3.5" aria-hidden="true" />
-            </Button>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className={cn(
+                  'rounded-md',
+                  followFile
+                    ? 'bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
+                    : 'text-muted-foreground',
+                )}
+                aria-pressed={followFile}
+                aria-label={t`Follow the agent's edits`}
+                onClick={onToggleFollow}
+                data-testid="agent-thread-follow-toggle"
+              />
+            }
+          >
+            <MousePointer2
+              className={cn('size-3.5', followFile && 'fill-current')}
+              aria-hidden="true"
+            />
           </TooltipTrigger>
-          <TooltipContent side="bottom">
-            {followFile ? t`Following the agent's edits` : t`Follow the agent's edits`}
-          </TooltipContent>
+          <TooltipContent side="bottom">{t`Follow the agent's edits`}</TooltipContent>
         </Tooltip>
       </div>
     </div>
   );
 }
 
-type SelectConfigOption = Extract<SessionConfigOption, { type: 'select' }>;
-type BooleanConfigOption = Extract<SessionConfigOption, { type: 'boolean' }>;
-
-function currentSelectEntry(
-  option: SelectConfigOption,
-): { value: string; name: string } | undefined {
-  for (const entry of option.options) {
-    if ('value' in entry) {
-      if (entry.value === option.currentValue) return entry;
-      continue;
-    }
-    const current = entry.options.find((candidate) => candidate.value === option.currentValue);
-    if (current !== undefined) return current;
-  }
-  return undefined;
-}
-
-function humanizeValueId(id: string): string {
-  const spaced = id
-    .replace(/[_-]+/g, ' ')
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .trim();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
-function selectOptionName(option: SelectConfigOption): string {
-  return currentSelectEntry(option)?.name ?? humanizeValueId(option.currentValue);
-}
-
-function selectOptionHeaderText(option: SelectConfigOption): string {
-  const entry = currentSelectEntry(option);
-  if (entry === undefined) return humanizeValueId(option.currentValue);
-  return resolveDefaultOptionLabel(option) ?? entry.name;
-}
-
-function selectOptionSummary(agentId: string, option: SelectConfigOption): string {
-  const entry = currentSelectEntry(option);
-  if (entry === undefined) return humanizeValueId(option.currentValue);
-  return configValueHint(agentId, option.id, entry.value) ?? selectOptionHeaderText(option);
-}
-
-function hasSelectValues(option: SelectConfigOption): boolean {
-  return option.options.some((entry) => ('value' in entry ? true : entry.options.length > 0));
-}
-
-function flattenSelectValues(option: SelectConfigOption): Array<{ id: string; name: string }> {
-  const flat: Array<{ id: string; name: string }> = [];
-  for (const entry of option.options) {
-    if ('value' in entry) flat.push({ id: entry.value, name: entry.name });
-    else for (const grouped of entry.options) flat.push({ id: grouped.value, name: grouped.name });
-  }
-  return flat;
-}
-
-interface ModeSurface {
-  configId: string | null;
-  currentId: string;
-  currentName: string;
-  values: ReadonlyArray<{ id: string; name: string }>;
-}
-
-function deriveModeSurface(info: ThreadInfo): ModeSurface | null {
-  const modeOption = (info.configOptions ?? []).find(
-    (option): option is SelectConfigOption =>
-      option.type === 'select' && option.category === 'mode' && hasSelectValues(option),
-  );
-  if (modeOption !== undefined) {
-    return {
-      configId: modeOption.id,
-      currentId: modeOption.currentValue,
-      currentName: selectOptionName(modeOption),
-      values: flattenSelectValues(modeOption),
-    };
-  }
-  const modes = info.modes;
-  if (modes != null && modes.availableModes.length > 1) {
-    return {
-      configId: null,
-      currentId: modes.currentModeId,
-      currentName:
-        modes.availableModes.find((mode) => mode.id === modes.currentModeId)?.name ??
-        humanizeValueId(modes.currentModeId),
-      values: modes.availableModes.map((mode) => ({ id: mode.id, name: mode.name })),
-    };
-  }
-  return null;
-}
-
 function AgentSettingsPopover({
   info,
-  hasStartedWork,
-  onNewChat,
+  agentRow,
   onReportProblem,
   triggerRef,
 }: {
   info: ThreadInfo;
-  hasStartedWork: boolean;
-  onNewChat: () => void;
+  agentRow: ReactNode;
   onReportProblem?: () => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 }): ReactNode {
   const { i18n, t } = useLingui();
-  const reasonId = useId();
+  const agentLogo = (
+    <RegisteredAgentIcon
+      agentId={info.agent.id}
+      iconUrl={info.agent.iconUrl}
+      className="size-3.5"
+    />
+  );
   const client = getAgentThreadClient();
-  const settingsKey = agentSettingsKey(info.agent);
-  const modelCandidates = useModelCandidates(info.agent.id);
-  const selectedModel =
-    (info.configOptions ?? []).find(
-      (option) => option.type === 'select' && option.category === 'model',
-    )?.currentValue ?? null;
-  const contextChoices = contextChoicesForModel(
-    modelCandidates,
-    typeof selectedModel === 'string' ? selectedModel : null,
-  );
-  const currentContextWindow = info.contextWindow ?? null;
-  const canChangeContextWindow = info.archived !== true && !hasStartedWork;
+  const newChats = useNewChatSettings(info);
   const applyConfig = (option: SessionConfigOption, value: string | boolean): void => {
-    client.setConfigOption(info.threadId, option.id, value);
-    rememberAgentConfigOption(settingsKey, option.id, value);
+    newChats.pickedOption(option, value, client.setConfigOption(info.threadId, option.id, value));
   };
-  const configOptions = (info.configOptions ?? []).filter(
-    (option) => option.type === 'boolean' || hasSelectValues(option),
-  );
+  const configOptions = (info.configOptions ?? []).filter(isShowableConfigOption);
   const modeSurface = deriveModeSurface(info);
   const showLegacyModes = modeSurface !== null && modeSurface.configId === null;
+  const agentName = agentDisplayName(info.agent.name);
   if (configOptions.length === 0 && !showLegacyModes) {
+    const headerSummary = agentName;
     const settled =
       info.status === 'ready' ||
       info.status === 'running' ||
@@ -1798,83 +2113,60 @@ function AgentSettingsPopover({
     const reason = settled
       ? t`${info.agent.name} doesn't offer any settings to adjust`
       : t`${info.agent.name} hasn't reported its settings yet`;
-    const tone: AgentSettingsTone = onReportProblem === undefined ? 'disabled' : 'muted';
-    const trigger = (
-      <AgentSettingsTrigger
-        ref={triggerRef}
-        label={t`Agent settings`}
-        tone={tone}
-        className="max-w-48 gap-1"
-        aria-describedby={tone === 'disabled' ? reasonId : undefined}
-      >
-        <span className={cn('truncate', AGENT_SETTINGS_TONE_TEXT[tone])}>{t`Settings`}</span>
-      </AgentSettingsTrigger>
-    );
-    if (onReportProblem !== undefined) {
-      return (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="w-60"
-            data-bug-report-launcher=""
-            data-testid="agent-thread-settings-popover"
-          >
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <ComposerSettingsTrigger
+              ref={triggerRef}
+              label={t`Agent settings — ${headerSummary}`}
+              testId="agent-thread-settings"
+              tone="muted"
+              className="max-w-48 gap-1"
+            />
+          }
+        >
+          {agentLogo}
+          <span className={cn('truncate', COMPOSER_SETTINGS_TONE_TEXT.muted)}>{t`Settings`}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-60"
+          data-bug-report-launcher=""
+          data-testid="agent-thread-settings-popover"
+        >
+          {agentRow}
+          <DropdownMenuGroup>
             <DropdownMenuLabel className="font-normal text-muted-foreground">
               {reason}
             </DropdownMenuLabel>
-            <ReportProblemItem onSelect={onReportProblem} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      );
-    }
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex cursor-not-allowed">
-            {trigger}
-            <span id={reasonId} className="sr-only">
-              {reason}
-            </span>
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{reason}</TooltipContent>
-      </Tooltip>
+          </DropdownMenuGroup>
+          {onReportProblem !== undefined ? <ReportProblemItem onSelect={onReportProblem} /> : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   }
 
   const legacyModeName = showLegacyModes ? modeSurface.currentName : undefined;
 
-  const effortSelect = configOptions.find(
-    (option): option is SelectConfigOption =>
-      option.type === 'select' && option.category === 'thought_level',
-  );
-  const primarySelect =
-    configOptions.find(
-      (option): option is SelectConfigOption =>
-        option.type === 'select' && option.category === 'model',
-    ) ?? configOptions.find((option): option is SelectConfigOption => option.type === 'select');
-  const fastToggle = configOptions.find(
-    (option): option is BooleanConfigOption =>
-      option.type === 'boolean' && option.category === 'model_config' && /fast/i.test(option.id),
-  );
+  const {
+    primary: primarySelect,
+    effort: effortSelect,
+    fast: fastToggle,
+  } = composerSettingsParts(configOptions);
   const triggerText =
     primarySelect !== undefined
-      ? selectOptionHeaderText(primarySelect)
+      ? selectOptionHeaderText(info.agent.id, primarySelect)
       : (legacyModeName ?? t`Settings`);
   const effortText =
-    effortSelect !== undefined && effortSelect !== primarySelect
-      ? selectOptionHeaderText(effortSelect)
+    effortSelect !== undefined && effortSelect.currentValue !== AGENT_DEFAULT_VALUE
+      ? selectOptionHeaderText(info.agent.id, effortSelect)
       : null;
   const fastOn = fastToggle?.currentValue === true;
-  const readOnlyShellOn = info.chatGrants?.includes('read_only_shell') === true;
   const headerSummary = formatUnitList(
-    [
-      triggerText,
-      fastOn ? t`Fast` : null,
-      effortText,
-      readOnlyShellOn ? t`Read-only allowed` : null,
-    ].filter((part): part is string => part !== null),
+    [agentName, triggerText, fastOn ? t`Fast` : null, effortText].filter(
+      (part): part is string => part !== null,
+    ),
     i18n.locale,
   );
   const settingsLabel =
@@ -1884,32 +2176,23 @@ function AgentSettingsPopover({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <AgentSettingsTrigger
-          ref={triggerRef}
-          label={settingsLabel}
-          className="min-w-0 max-w-sm shrink gap-1.5"
-        >
-          <span className="min-w-0 truncate">{triggerText}</span>
-          {fastOn ? (
-            <span className="shrink-0 text-muted-foreground" data-testid="agent-thread-fast">
-              {t`Fast`}
-            </span>
-          ) : null}
-          {effortText !== null ? (
-            <span className="shrink-0 text-muted-foreground" data-testid="agent-thread-effort">
-              {effortText}
-            </span>
-          ) : null}
-          {readOnlyShellOn ? (
-            <span
-              className="shrink-0 text-muted-foreground"
-              data-testid="agent-thread-read-only-shell"
-            >
-              {t`Read-only allowed`}
-            </span>
-          ) : null}
-        </AgentSettingsTrigger>
+      <DropdownMenuTrigger
+        render={
+          <ComposerSettingsTrigger
+            ref={triggerRef}
+            label={settingsLabel}
+            testId="agent-thread-settings"
+            className="min-w-0 max-w-sm shrink gap-1.5"
+          />
+        }
+      >
+        {agentLogo}
+        <ComposerSettingsSummary
+          primary={triggerText}
+          fast={fastOn}
+          effort={effortText}
+          testIdPrefix="agent-thread"
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
@@ -1918,124 +2201,29 @@ function AgentSettingsPopover({
         data-testid="agent-thread-settings-popover"
       >
         {info.archived === true ? (
-          <DropdownMenuLabel
-            className="font-normal text-muted-foreground"
-            data-testid="agent-thread-settings-archived-hint"
-          >
-            {t`Applies when you pick this conversation back up`}
-          </DropdownMenuLabel>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel
+              className="font-normal text-muted-foreground"
+              data-testid="agent-thread-settings-archived-hint"
+            >
+              {t`Applies when you pick this conversation back up`}
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
         ) : null}
-        {configOptions.map((option) =>
-          option.type === 'select' ? (
-            <ConfigSelectSub
-              key={option.id}
-              agentId={info.agent.id}
-              option={option}
-              onSelect={(value) => applyConfig(option, value)}
-            />
-          ) : (
-            <ConfigBooleanItem
-              key={option.id}
-              option={option}
-              onCheckedChange={(value) => applyConfig(option, value)}
-            />
-          ),
-        )}
-        <ContextWindowSub
-          choices={contextChoices}
-          currentTokens={currentContextWindow}
-          canApply={canChangeContextWindow}
-          onSelect={(tokens) => {
-            void client.setContextWindow(info.threadId, tokens).then(
-              () => rememberAgentContextWindow(settingsKey, tokens),
-              (err: unknown) => {
-                const code = err instanceof ThreadContextWindowError ? err.code : null;
-                if (code === 'spawn-failed') {
-                  toast.error(
-                    t`${info.agent.name} couldn't restart on that context window. Use Try again to bring it back.`,
-                  );
-                  return;
-                }
-                if (code === 'timeout') {
-                  toast.error(
-                    t`${info.agent.name} didn't confirm the context window change. Check the conversation before picking again.`,
-                  );
-                  return;
-                }
-                toast.error(t`${info.agent.name} kept its current context window.`);
-              },
-            );
+        {agentRow}
+        <ConfigOptionRows
+          agentId={info.agent.id}
+          options={configOptions}
+          legacyModes={showLegacyModes ? modeSurface : null}
+          onSelectOption={applyConfig}
+          onSelectMode={(modeId) => {
+            newChats.pickedMode(modeId, client.setMode(info.threadId, modeId));
           }}
-          onNewChat={onNewChat}
         />
-        {showLegacyModes ? (
-          <ConfigSelectSub
-            agentId={info.agent.id}
-            option={{
-              id: 'legacy-mode',
-              name: t`Agent mode`,
-              category: 'mode',
-              type: 'select',
-              currentValue: modeSurface.currentId,
-              options: modeSurface.values.map((mode) => ({ value: mode.id, name: mode.name })),
-            }}
-            onSelect={(modeId) => {
-              client.setMode(info.threadId, modeId);
-              rememberAgentMode(settingsKey, modeId);
-            }}
-          />
-        ) : null}
-        {info.chatGrants?.includes('read_only_shell') ? (
-          <DropdownMenuItem
-            onSelect={() => client.setChatGrant(info.threadId, 'read_only_shell', false)}
-            data-testid="agent-thread-settings-read-only-shell"
-          >
-            <span className="flex min-w-0 flex-col">
-              <span>{t`Ask again before read-only commands`}</span>
-              <span className="text-muted-foreground text-xs">{t`They run without asking while this chat is open`}</span>
-            </span>
-          </DropdownMenuItem>
-        ) : null}
+        <NewChatSettingsItems info={info} settings={newChats} />
         {onReportProblem !== undefined ? <ReportProblemItem onSelect={onReportProblem} /> : null}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-type AgentSettingsTone = 'normal' | 'muted' | 'disabled';
-
-const AGENT_SETTINGS_TONE_TEXT: Record<AgentSettingsTone, string | undefined> = {
-  normal: undefined,
-  muted: 'text-muted-foreground',
-  disabled: 'text-muted-foreground/50',
-};
-
-function AgentSettingsTrigger({
-  ref,
-  label,
-  tone = 'normal',
-  className,
-  children,
-  ...buttonProps
-}: ComponentProps<typeof Button> & { label: string; tone?: AgentSettingsTone }): ReactNode {
-  return (
-    <Button
-      {...buttonProps}
-      ref={ref}
-      type="button"
-      variant="ghost"
-      className={cn('h-7 rounded-md pl-1.5 pr-1! text-xs', className)}
-      aria-label={label}
-      aria-disabled={tone === 'disabled' || undefined}
-      data-testid="agent-thread-settings"
-    >
-      {children}
-      <ChevronDown
-        className={cn('size-3.5', AGENT_SETTINGS_TONE_TEXT[tone])}
-        data-icon="inline-end"
-        aria-hidden="true"
-      />
-    </Button>
   );
 }
 
@@ -2044,199 +2232,10 @@ function ReportProblemItem({ onSelect }: { onSelect: () => void }): ReactNode {
   return (
     <>
       <DropdownMenuSeparator />
-      <DropdownMenuItem onSelect={onSelect} data-testid="agent-thread-report-problem">
+      <DropdownMenuItem onClick={onSelect} data-testid="agent-thread-report-problem">
         {t`Report a problem with this chat…`}
       </DropdownMenuItem>
     </>
-  );
-}
-
-function ContextWindowSub({
-  choices,
-  currentTokens,
-  canApply,
-  onSelect,
-  onNewChat,
-}: {
-  choices: readonly number[];
-  currentTokens: number | null;
-  canApply: boolean;
-  onSelect: (tokens: number) => void;
-  onNewChat: () => void;
-}): ReactNode {
-  const { t } = useLingui();
-  if (choices.length < 2) return null;
-  const summary = currentTokens === null ? t`Default` : formatContextTokens(currentTokens);
-  const contextWindowLabel = t`Context window`;
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger className="gap-2" data-testid="agent-thread-context-window">
-        <span className="min-w-0 truncate" title={contextWindowLabel}>
-          {contextWindowLabel}
-        </span>
-        <span
-          className="min-w-16 flex-1 truncate text-end text-1sm text-muted-foreground"
-          title={summary}
-        >
-          {summary}
-        </span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-w-72 overscroll-contain">
-        <DropdownMenuLabel>{t`Context window`}</DropdownMenuLabel>
-        {canApply ? (
-          <DropdownMenuRadioGroup
-            value={currentTokens === null ? undefined : String(currentTokens)}
-            onValueChange={(next) => onSelect(Number(next))}
-          >
-            {choices.map((tokens) => (
-              <DropdownMenuRadioItem
-                key={tokens}
-                value={String(tokens)}
-                data-testid={`agent-thread-context-window-${tokens}`}
-              >
-                {formatContextTokens(tokens)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        ) : (
-          <>
-            <DropdownMenuLabel
-              className="font-normal text-muted-foreground"
-              data-testid="agent-thread-context-window-locked"
-            >
-              {t`This conversation keeps the window it started with. A new chat can use a different one.`}
-            </DropdownMenuLabel>
-            <DropdownMenuItem
-              onSelect={onNewChat}
-              data-testid="agent-thread-context-window-new-chat"
-            >
-              {t`New chat with a different window`}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
-  );
-}
-
-function formatContextTokens(tokens: number): string {
-  if (tokens >= 1_000_000) {
-    const millions = tokens / 1_000_000;
-    return `${Number.isInteger(millions) ? millions : millions.toFixed(1)}M`;
-  }
-  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
-  return String(tokens);
-}
-
-function ConfigSelectSub({
-  agentId,
-  option,
-  onSelect,
-}: {
-  agentId: string;
-  option: SelectConfigOption;
-  onSelect: (valueId: string) => void;
-}): ReactNode {
-  const withHint = <E extends { value: string; name: string; description?: string | null }>(
-    entry: E,
-  ): E =>
-    entry.description
-      ? entry
-      : { ...entry, description: configValueHint(agentId, option.id, entry.value) ?? undefined };
-  const entries: ReadonlyArray<(typeof option.options)[number]> = option.options;
-  const flat = entries.filter(
-    (entry): entry is Extract<(typeof entries)[number], { value: string }> => 'value' in entry,
-  );
-  const groups = entries.filter(
-    (entry): entry is Extract<(typeof entries)[number], { group: string }> => 'group' in entry,
-  );
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger className="gap-2" data-testid={`agent-thread-config-${option.id}`}>
-        <span className="min-w-0 truncate" title={option.name}>
-          {option.name}
-        </span>
-        <span
-          className="min-w-16 flex-1 truncate text-end text-1sm text-muted-foreground"
-          title={selectOptionSummary(agentId, option)}
-        >
-          {selectOptionSummary(agentId, option)}
-        </span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="max-h-[min(22rem,var(--radix-dropdown-menu-content-available-height))] max-w-72 overscroll-contain">
-        <DropdownMenuLabel>{option.name}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={option.currentValue} onValueChange={onSelect}>
-          {flat.map((entry) => (
-            <ConfigRadioItem key={entry.value} entry={withHint(entry)} />
-          ))}
-          {groups.map((group) => (
-            <Fragment key={group.group}>
-              {group.name !== option.name ? (
-                <DropdownMenuLabel className="font-normal text-muted-foreground">
-                  {group.name}
-                </DropdownMenuLabel>
-              ) : null}
-              {group.options.map((entry) => (
-                <ConfigRadioItem key={entry.value} entry={withHint(entry)} />
-              ))}
-            </Fragment>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
-  );
-}
-
-function ConfigRadioItem({
-  entry,
-}: {
-  entry: { value: string; name: string; description?: string | null };
-}): ReactNode {
-  return (
-    <DropdownMenuRadioItem
-      value={entry.value}
-      className="items-start"
-      data-testid={`agent-thread-config-option-${entry.value}`}
-    >
-      <div className="flex min-w-0 flex-col">
-        <span className="wrap-anywhere">{entry.name}</span>
-        {entry.description ? (
-          <span className="line-clamp-2 text-1sm text-muted-foreground">{entry.description}</span>
-        ) : null}
-      </div>
-    </DropdownMenuRadioItem>
-  );
-}
-
-function ConfigBooleanItem({
-  option,
-  onCheckedChange,
-}: {
-  option: Extract<SessionConfigOption, { type: 'boolean' }>;
-  onCheckedChange: (value: boolean) => void;
-}): ReactNode {
-  return (
-    <DropdownMenuCheckboxItem
-      checked={option.currentValue}
-      onCheckedChange={onCheckedChange}
-      onSelect={(event) => event.preventDefault()}
-      className="items-start justify-between gap-4 pr-2 [&_[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
-      data-testid={`agent-thread-config-${option.id}`}
-    >
-      <div className="flex min-w-0 flex-col">
-        <span>{option.name}</span>
-        {option.description ? (
-          <span className="text-1sm text-muted-foreground">{option.description}</span>
-        ) : null}
-      </div>
-      <Switch
-        checked={option.currentValue}
-        size="sm"
-        aria-hidden="true"
-        tabIndex={-1}
-        className="pointer-events-none mt-0.5"
-      />
-    </DropdownMenuCheckboxItem>
   );
 }
 
@@ -2274,10 +2273,12 @@ function ThreadTranscriptSkeleton(): ReactNode {
 
 function ThreadAuthOfferButton({
   offer,
+  describedBy,
   runningAuthAction,
   onAction,
 }: {
   offer: ThreadAuthOfferWithoutSignIn;
+  describedBy?: string;
   runningAuthAction: ThreadAuthActionKind | null;
   onAction: (kind: ThreadAuthActionKind) => void;
 }): ReactNode {
@@ -2291,6 +2292,7 @@ function ThreadAuthOfferButton({
       className="h-6 text-xs"
       disabled={runningAuthAction !== null}
       aria-busy={busy}
+      aria-describedby={describedBy}
       onClick={() => onAction(offer.kind)}
       data-testid="agent-thread-auth-action"
       data-auth-offer-kind={offer.kind}
@@ -2306,6 +2308,7 @@ function ThreadEmptyState({
   displayedStartStatus,
   justSettled,
   archived,
+  replayPending,
   agent,
   authOffer,
   onAuthAction,
@@ -2315,6 +2318,7 @@ function ThreadEmptyState({
   displayedStartStatus: ThreadInfo['status'];
   justSettled: boolean;
   archived: boolean;
+  replayPending: boolean;
   agent: ThreadInfo['agent'];
   authOffer: ThreadAuthOfferWithoutSignIn;
   onAuthAction: (kind: ThreadAuthActionKind) => void;
@@ -2330,7 +2334,7 @@ function ThreadEmptyState({
   }
 
   if (archived) {
-    return <ThreadTranscriptSkeleton />;
+    return replayPending ? <ThreadTranscriptSkeleton /> : null;
   }
 
   if (status === 'ready') {
@@ -2411,15 +2415,19 @@ function ScrollToEndBridge({
 }
 
 function ThreadItem({
+  cloudPageFilenames,
   item,
   threadId,
   agent,
   actionable,
+  toolsLive,
   streaming,
   terminals,
   permissionsByToolCall,
+  inToolRun,
+  takeToolFocus,
+  onToolFocusTaken,
   showRetry,
-  retryPending,
   onRetry,
   showRestore,
   onRestore,
@@ -2430,15 +2438,19 @@ function ThreadItem({
   canSendHere,
   isLatestUserTurn,
 }: {
+  cloudPageFilenames?: ListedPageFilenames;
   item: RenderedItem;
   threadId: string;
   agent: ThreadInfo['agent'];
   actionable: boolean;
+  toolsLive: boolean;
   streaming: boolean;
   terminals: Record<string, RenderedTerminal>;
   permissionsByToolCall: Record<string, RenderedPermission>;
+  inToolRun: boolean;
+  takeToolFocus: boolean;
+  onToolFocusTaken: () => void;
   showRetry: boolean;
-  retryPending: boolean;
   onRetry: () => void;
   showRestore: boolean;
   onRestore: () => void;
@@ -2457,6 +2469,7 @@ function ThreadItem({
     case 'message':
       return (
         <MessageBubble
+          cloudPageFilenames={cloudPageFilenames}
           item={item}
           streaming={streaming}
           agent={agent}
@@ -2468,28 +2481,42 @@ function ThreadItem({
     case 'tool_call':
       return (
         <ToolCallCard
-          call={item}
+          call={
+            toolsLive || !isUnfinishedToolStatus(item.status)
+              ? item
+              : { ...item, status: 'stopped' }
+          }
           terminals={terminals}
           permission={permissionsByToolCall[item.toolCallId]}
+          inToolRun={inToolRun}
+          takeFocus={takeToolFocus}
+          onFocusTaken={onToolFocusTaken}
         />
       );
     case 'permission':
-      return item.mergedIntoToolCall && item.resolved !== null ? null : (
-        <PermissionPrompt item={item} threadId={threadId} actionable={actionable} />
-      );
+      return <PermissionPrompt item={item} threadId={threadId} actionable={actionable} />;
     case 'binary_consent':
       return <BinaryConsentPrompt item={item} threadId={threadId} actionable={actionable} />;
     case 'runtime_consent':
-      return <RuntimeConsentPrompt item={item} threadId={threadId} />;
+      return (
+        <RuntimeConsentPrompt
+          item={actionable || item.resolved !== null ? item : { ...item, resolved: 'closed' }}
+          threadId={threadId}
+        />
+      );
     case 'pi_bridge':
-      return <PiBridgeConsentPrompt item={item} threadId={threadId} />;
+      return (
+        <PiBridgeConsentPrompt
+          item={actionable || item.decision !== null ? item : { ...item, decision: 'closed' }}
+          threadId={threadId}
+        />
+      );
     case 'notice':
       return (
         <ThreadNotice
           item={item}
           agentName={agentDisplayName(agent.name)}
           showRetry={showRetry}
-          retryPending={retryPending}
           onRetry={onRetry}
           showRestore={showRestore}
           onRestore={onRestore}
@@ -2500,28 +2527,7 @@ function ThreadItem({
       );
     case 'agent_notice':
       return <AgentNoticeCard item={item} />;
-    case 'browser_unavailable':
-      return <BrowserUnavailableNotice item={item} />;
   }
-}
-
-function BrowserUnavailableNotice({
-  item,
-}: {
-  item: Extract<RenderedItem, { kind: 'browser_unavailable' }>;
-}): ReactNode {
-  const { t } = useLingui();
-  return (
-    <div
-      role="note"
-      className="rounded-md border border-border bg-muted/40 px-2 py-1.5 text-muted-foreground text-xs"
-      data-testid="agent-thread-browser-unavailable"
-    >
-      {item.reason === 'no-node'
-        ? t`The browser isn't available in this chat because no Node.js install that can start it was found. Install Node.js, then start a new chat.`
-        : t`The browser isn't available in this chat because it couldn't be set up. OpenKnowledge's log has the details.`}
-    </div>
-  );
 }
 
 function AgentNoticeCard({
@@ -2572,7 +2578,7 @@ function ThoughtBlock({
         ) : (
           <ChevronRight className="size-3" aria-hidden="true" />
         )}
-        {t`Thinking`}
+        <span>{t`Thinking`}</span>
         {open ? null : (
           <span className="min-w-0 flex-1 truncate text-left font-normal text-xs normal-case italic tracking-normal">
             {thoughtPreview(item.text, streaming)}
@@ -2580,7 +2586,7 @@ function ThoughtBlock({
         )}
       </Button>
       {open ? (
-        <div className="px-1 text-muted-foreground text-xs italic **:font-normal! **:text-xs!">
+        <div className="px-1 text-muted-foreground text-xs italic **:not-[.katex,.katex_*]:font-normal! **:not-[.katex,.katex_*]:text-xs!">
           <AgentMarkdown text={item.text} />
         </div>
       ) : null}
@@ -2590,30 +2596,13 @@ function ThoughtBlock({
 
 function SignInOutput({ output }: { output?: string[] }): ReactNode {
   const { t } = useLingui();
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COMPLETION_CHECK_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
   const parsed = output === undefined || output.length === 0 ? null : parseSignInOutput(output);
-  const empty =
+  if (
     parsed === null ||
-    (parsed.code === undefined && parsed.url === undefined && parsed.lines.length === 0);
-
-  const copyCode = (value: string): void => {
-    void navigator.clipboard
-      ?.writeText(value)
-      .then(() => setCopied(true))
-      .catch(() => {});
-  };
-
-  const liveRegion = (
-    <div className="sr-only" role="status" aria-live="polite">
-      {copied ? t`Code copied` : ''}
-    </div>
-  );
-  if (empty) return liveRegion;
+    (parsed.code === undefined && parsed.url === undefined && parsed.lines.length === 0)
+  ) {
+    return null;
+  }
   const { code, url, lines } = parsed;
 
   return (
@@ -2621,19 +2610,14 @@ function SignInOutput({ output }: { output?: string[] }): ReactNode {
       className="mt-1 flex flex-col items-center gap-1.5"
       data-testid="agent-thread-sign-in-output"
     >
-      {liveRegion}
       {code !== undefined ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto w-full select-text py-1.5 font-mono text-base tracking-[0.2em]"
-          onClick={() => copyCode(code)}
-          aria-label={t`Copy the code ${code}`}
-          data-testid="agent-thread-sign-in-code"
+        <CopyContent
+          text={code}
+          label={t`Copy the code ${code}`}
+          className="h-auto py-1.5 font-mono text-base tracking-[0.2em]"
         >
-          {copied ? <Check className="size-3.5" aria-hidden="true" /> : null}
           {code}
-        </Button>
+        </CopyContent>
       ) : null}
       {url !== undefined ? (
         <a
@@ -2663,7 +2647,6 @@ function ThreadAuthPrompt({
   signingIn,
   signInOutput,
   showRetry,
-  retryPending,
   onRetry,
   onAuthenticate,
   onAuthAction,
@@ -2676,7 +2659,6 @@ function ThreadAuthPrompt({
   signingIn: boolean;
   signInOutput?: string[];
   showRetry: boolean;
-  retryPending: boolean;
   onRetry: () => void;
   onAuthenticate: (methodId: string) => Promise<void>;
   onAuthAction: (kind: ThreadAuthActionKind) => void;
@@ -2685,6 +2667,7 @@ function ThreadAuthPrompt({
   const { t } = useLingui();
   const [showDetail, setShowDetail] = useState(false);
   const [authPending, setAuthPending] = useState<string | null>(null);
+  const guidanceId = useId();
   const authMethods = failure.authMethods ?? [];
   const signInMethods = clickableAuthMethods(authMethods);
   const manualMethods = manualAuthMethods(authMethods);
@@ -2700,7 +2683,7 @@ function ThreadAuthPrompt({
     void onAuthenticate(methodId)
       .catch((err: unknown) => {
         if (isAgentExitedError(err)) return;
-        toast.error(t`Sign-in failed: ${errorText(err)}`);
+        toast.show({ title: t`Sign-in failed: ${describeFailure(err, agentName)}`, tone: 'error' });
       })
       .finally(() => setAuthPending(null));
   };
@@ -2751,11 +2734,19 @@ function ThreadAuthPrompt({
         </div>
       ) : null}
       {!signingIn && signInMethods.length === 0 && offer.kind === 'terminal-sign-in' ? (
-        <ThreadAuthOfferButton
-          offer={offer}
-          runningAuthAction={runningAuthAction}
-          onAction={onAuthAction}
-        />
+        <>
+          <ThreadAuthOfferButton
+            offer={offer}
+            describedBy={offer.guidance !== undefined ? guidanceId : undefined}
+            runningAuthAction={runningAuthAction}
+            onAction={onAuthAction}
+          />
+          {offer.guidance !== undefined ? (
+            <p id={guidanceId} className="select-text text-muted-foreground text-xs wrap-anywhere">
+              {offer.guidance}
+            </p>
+          ) : null}
+        </>
       ) : null}
       {!signingIn && manualMethods.length > 0 ? (
         <ul className="flex flex-col gap-1 text-muted-foreground text-xs">
@@ -2779,14 +2770,14 @@ function ThreadAuthPrompt({
               variant="link-muted"
               size="xs"
               className="h-auto p-0"
-              disabled={retryPending}
+              disabled={runningAuthAction !== null}
               onClick={onRetry}
               data-testid="agent-thread-retry"
             >
-              {retryPending ? (
+              {runningAuthAction === 'retry' ? (
                 <>
                   <Spinner className="size-3" aria-hidden="true" />
-                  {t`Retrying…`}
+                  <span>{t`Retrying…`}</span>
                 </>
               ) : (
                 t`Try again`
@@ -2868,7 +2859,6 @@ function ThreadNotice({
   item,
   agentName,
   showRetry,
-  retryPending,
   onRetry,
   showRestore,
   onRestore,
@@ -2879,7 +2869,6 @@ function ThreadNotice({
   item: Extract<RenderedItem, { kind: 'notice' }>;
   agentName: string;
   showRetry: boolean;
-  retryPending: boolean;
   onRetry: () => void;
   showRestore: boolean;
   onRestore: () => void;
@@ -2890,27 +2879,27 @@ function ThreadNotice({
   const { t } = useLingui();
   const [showDetail, setShowDetail] = useState(false);
   const failure = item.failure;
-  const failureHeadline = (reason: ThreadFailureDetail['reason']): string => {
-    switch (reason) {
+  const failureHeadline = (detail: ThreadFailureDetail): string => {
+    switch (detail.reason) {
       case 'auth-required':
         return authOffer.headline;
       case 'connect':
-        return t`${agentName} couldn't start.`;
+        return threadInstallFailureHeadline(detail, agentName) ?? t`${agentName} couldn't start.`;
       case 'session-setup':
         return t`${agentName} couldn't start a conversation.`;
       case 'prompt':
         return t`Your message didn't reach ${agentName}.`;
       case 'exited':
         return t`${agentName} stopped unexpectedly.`;
-      default: {
-        const exhaustive: never = reason;
-        return String(exhaustive);
-      }
+      default:
+        detail satisfies never;
+        return t`${agentName} couldn't start.`;
     }
   };
-  const headline = failure === null ? null : failureHeadline(failure.reason);
+  const headline = failure === null ? null : failureHeadline(failure);
+  const explanation = sessionSetupExplanation(failure);
   const rootCauseLine =
-    failure?.machineDetail !== undefined && failure.machineDetail !== ''
+    explanation === null && failure?.machineDetail !== undefined && failure.machineDetail !== ''
       ? extractRootCauseLine(
           failure.reason === 'exited'
             ? exitStderrWindow(failure.machineDetail)
@@ -2940,7 +2929,9 @@ function ThreadNotice({
               </span>
             ) : null}
           </p>
-          {failure.agentMessage !== undefined && failure.agentMessage !== '' ? (
+          {explanation !== null ? (
+            <p className="mt-1 opacity-80">{explanation}</p>
+          ) : failure.agentMessage !== undefined && failure.agentMessage !== '' ? (
             <p className="mt-1 opacity-80">{failure.agentMessage}</p>
           ) : null}
           {failure.reason === 'exited' && failure.exit !== undefined ? (
@@ -2996,14 +2987,14 @@ function ThreadNotice({
                 variant="outline"
                 size="sm"
                 className="h-6 text-xs"
-                disabled={retryPending}
+                disabled={runningAuthAction !== null}
                 onClick={onRetry}
                 data-testid="agent-thread-retry"
               >
-                {retryPending ? (
+                {runningAuthAction === 'retry' ? (
                   <>
                     <Spinner className="size-3" aria-hidden="true" />
-                    {t`Retrying…`}
+                    <span>{t`Retrying…`}</span>
                   </>
                 ) : (
                   t`Try again`
@@ -3032,6 +3023,7 @@ function ThreadNotice({
 }
 
 function MessageBubble({
+  cloudPageFilenames,
   item,
   streaming,
   agent,
@@ -3039,6 +3031,7 @@ function MessageBubble({
   canSendHere,
   isLatestUserTurn,
 }: {
+  cloudPageFilenames?: ListedPageFilenames;
   item: Extract<RenderedItem, { kind: 'message' }>;
   streaming?: boolean;
   agent: ThreadInfo['agent'];
@@ -3071,7 +3064,7 @@ function MessageBubble({
         className="w-full wrap-break-word text-sm text-foreground"
         data-testid="agent-thread-agent-message"
       >
-        <AgentMarkdown text={item.text} />
+        <AgentMarkdown text={item.text} cloudPageFilenames={cloudPageFilenames} />
       </div>
     );
   }
@@ -3105,7 +3098,7 @@ function MessageBubble({
           />
         ) : (
           <>
-            <AgentMarkdown text={item.text} />
+            <AgentMarkdown text={item.text} mentionLinks={fileMentionLinks(attachments ?? [])} />
             {attachments !== undefined && attachments.length > 0 ? (
               <UserMessageAttachments attachments={attachments} />
             ) : null}
@@ -3125,6 +3118,44 @@ function MessageBubble({
   );
 }
 
+function OpenFileChip({
+  file,
+  onRemove,
+}: {
+  file: BrainFileAttachment;
+  onRemove: () => void;
+}): ReactNode {
+  const { t } = useLingui();
+  const page = isOpenPage(file);
+  const Icon = page ? FileText : FileIcon;
+  const name = file.name;
+  return (
+    <div className="flex px-3 pt-2" data-testid="agent-thread-open-file">
+      <span
+        className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border border-input bg-muted py-0.5 ps-2 pe-0.5 text-xs"
+        title={file.path}
+      >
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="min-w-0 truncate font-medium">{name}</span>
+        <span className="shrink-0 text-muted-foreground">
+          {page ? t`Current page` : t`Current file`}
+        </span>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          onClick={onRemove}
+          aria-label={t`Don't send ${name}`}
+          className="size-5 rounded-sm p-0"
+          data-testid="agent-thread-open-file-remove"
+        >
+          <X className="size-3" aria-hidden="true" />
+        </Button>
+      </span>
+    </div>
+  );
+}
+
 function ImagePreviewDialog({
   preview,
   onOpenChange,
@@ -3133,22 +3164,26 @@ function ImagePreviewDialog({
   onOpenChange: (open: boolean) => void;
 }): ReactNode {
   const { t } = useLingui();
+  const [shown, setShown] = useState(preview);
+  if (preview !== null && preview !== shown) setShown(preview);
   return (
     <Dialog open={preview !== null} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="flex max-h-[min(90dvh,900px)] items-center justify-center bg-background p-2 sm:max-w-[min(90vw,1000px)]"
-        data-testid="agent-thread-image-preview"
-      >
-        <DialogTitle className="sr-only">{preview?.name ?? t`Image preview`}</DialogTitle>
-        {preview !== null ? (
+      {shown === null ? null : (
+        <DialogContent
+          className="flex [--ok-dialog-max-height:min(90dvh,900px)] items-center justify-center bg-background p-2 sm:max-w-[min(90vw,1000px)]"
+          data-testid="agent-thread-image-preview"
+        >
+          <DialogTitle className="sr-only">
+            {shown.name === '' ? t`Image preview` : shown.name}
+          </DialogTitle>
           <img
-            src={preview.src}
-            alt={preview.name}
+            src={shown.src}
+            alt={shown.name}
             className="max-h-[min(85dvh,850px)] max-w-full rounded object-contain"
             draggable={false}
           />
-        ) : null}
-      </DialogContent>
+        </DialogContent>
+      )}
     </Dialog>
   );
 }
@@ -3171,7 +3206,7 @@ function UserMessageAttachments({
 }): ReactNode {
   const { t } = useLingui();
   const openPreview = use(ImagePreviewContext);
-  const pages = useOptionalPageList()?.pages ?? null;
+  const documentIndex = useOptionalPageList()?.documentIndex ?? null;
   return (
     <div
       className="mt-1.5 flex flex-wrap justify-end gap-1.5"
@@ -3202,6 +3237,16 @@ function UserMessageAttachments({
             </Button>
           );
         }
+        if (isPassageAttachment(attachment)) {
+          return (
+            <PassageCard
+              key={key}
+              passage={attachment}
+              placement="message"
+              testId="agent-thread-user-message-passage"
+            />
+          );
+        }
         if (attachment.kind === 'blob') {
           return (
             <span
@@ -3214,13 +3259,21 @@ function UserMessageAttachments({
             </span>
           );
         }
-        const label = `@${attachment.name || attachment.path}`;
-        const docName = attachment.kind === 'file' ? filePathToDocName(attachment.path) : null;
-        if (docName !== null && docName !== attachment.path && pages?.has(docName) === true) {
+        const label =
+          attachment.kind === 'project-file' && attachment.open === true
+            ? `${attachment.name || attachment.path} · ${isOpenPage(attachment) ? t`Current page` : t`Current file`}`
+            : `@${attachment.name || attachment.path}`;
+        const path =
+          (attachment.kind === 'file' || attachment.kind === 'project-file') &&
+          attachment.path !== ''
+            ? DocumentPathSchema.parse(attachment.path)
+            : null;
+        const docName = path === null ? undefined : documentIndex?.docNameAt(path);
+        if (path !== null && docName !== undefined) {
           return (
             <a
               key={key}
-              href={hashFromDocName(docName)}
+              href={routeHref(hashFromDocPath(path))}
               className="composer-mention-chip text-primary! underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title={t`Open ${docName}`}
               data-attachment-kind={attachment.kind}
@@ -3253,7 +3306,7 @@ interface ToolTooltipText {
 }
 
 function toolTooltipText(
-  call: { title: string; toolKind: string; rawInput: unknown },
+  call: Pick<RenderedToolCall, 'title' | 'toolKind' | 'rawInput' | 'identity'>,
   labelText: string,
 ): ToolTooltipText | null {
   const purpose = describeToolPurpose(call);
@@ -3273,11 +3326,14 @@ function ToolTooltipContent({ text }: { text: ToolTooltipText }): ReactNode {
       align="start"
       sideOffset={6}
       arrow={false}
-      className="max-w-72 border border-border bg-popover text-popover-foreground shadow-md"
+      className="max-w-72 flex-col items-start border border-border bg-popover text-popover-foreground shadow-md"
       data-testid="agent-thread-tool-tooltip"
     >
-      {text.purpose !== null ? <span className="block">{text.purpose}</span> : null}
-      <span className="block font-mono text-[10px] text-muted-foreground" dir="ltr">
+      {text.purpose !== null ? <span className="font-medium">{text.purpose}</span> : null}
+      <span
+        className="line-clamp-3 font-mono text-[10px] text-muted-foreground wrap-anywhere"
+        dir="ltr"
+      >
         {text.id}
       </span>
     </TooltipContent>
@@ -3311,17 +3367,19 @@ function ToolOutputBlock({ text, mode }: { text: string; mode: ToolOutputMode })
 function CappedToolBody({ children }: { children: ReactNode }): ReactNode {
   const { t } = useLingui();
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const [overflowing, setOverflowing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   useEffect(() => {
     if (showAll) return;
-    const el = bodyRef.current;
-    if (el === null) return;
-    const measure = (): void => setOverflowing(el.scrollHeight > el.clientHeight + 1);
+    const body = bodyRef.current;
+    const content = contentRef.current;
+    if (body === null || content === null) return;
+    const measure = (): void => setOverflowing(body.scrollHeight > body.clientHeight + 1);
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
-    observer.observe(el);
+    observer.observe(content);
     return () => observer.disconnect();
   }, [showAll]);
   const capped = !showAll && overflowing;
@@ -3330,14 +3388,15 @@ function CappedToolBody({ children }: { children: ReactNode }): ReactNode {
       <div
         ref={bodyRef}
         className={cn(
-          'flex flex-col gap-1.5',
           !showAll && 'max-h-80 overflow-y-auto subtle-scrollbar',
           capped && 'scroll-fade-mask-bottom',
         )}
         data-testid="agent-thread-tool-body"
         data-capped={capped ? 'true' : undefined}
       >
-        {children}
+        <div ref={contentRef} className="flex flex-col gap-1.5">
+          {children}
+        </div>
       </div>
       {overflowing ? (
         <Button
@@ -3417,13 +3476,18 @@ function ToolCallGroupRow({
       data-testid="agent-thread-tool-group-expand"
     >
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="shrink-0 truncate">{t`${calls.length} × ${label}`}</span>
+      <span className="min-w-0 truncate">{t`${calls.length} × ${label}`}</span>
       {summary === '' ? null : (
         <span className="min-w-0 flex-1 truncate text-left text-muted-foreground/70">
           {summary}
         </span>
       )}
-      <ChevronRight className="ml-auto size-3 shrink-0 text-muted-foreground" aria-hidden />
+      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        {head.status === 'failed' ? (
+          <ToolStatusIndicator status="failed" completedLive={false} checkVisible={false} />
+        ) : null}
+        <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+      </span>
     </Button>
   );
   return (
@@ -3432,7 +3496,7 @@ function ToolCallGroupRow({
         button
       ) : (
         <Tooltip>
-          <TooltipTrigger asChild>{button}</TooltipTrigger>
+          <TooltipTrigger render={button} />
           <ToolTooltipContent text={tooltip} />
         </Tooltip>
       )}
@@ -3444,22 +3508,67 @@ function ToolCallCard({
   call,
   terminals,
   permission,
+  inToolRun,
+  takeFocus,
+  onFocusTaken,
 }: {
   call: RenderedToolCall;
   terminals: Record<string, RenderedTerminal>;
   permission?: RenderedPermission;
+  inToolRun: boolean;
+  takeFocus: boolean;
+  onFocusTaken: () => void;
 }): ReactNode {
   const { t } = useLingui();
-  const [open, setOpen] = useState(call.status === 'failed');
-  const userToggledRef = useRef(false);
+  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
+  const open = chosenOpen ?? (call.status === 'failed' && !inToolRun);
   const prevStatusRef = useRef(call.status);
+  const rowButtonRef = useRef<HTMLButtonElement>(null);
+  const focusedInBodyRef = useRef<Element | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [completedLive, setCompletedLive] = useState(false);
   const [checkVisible, setCheckVisible] = useState(false);
+  useEffect(() => {
+    const card = cardRef.current;
+    if (card === null) return;
+    const noteFocus = (event: FocusEvent) => {
+      const target = event.target instanceof Element ? event.target : null;
+      focusedInBodyRef.current =
+        target !== null && rowButtonRef.current?.contains(target) !== true ? target : null;
+    };
+    const noteLeave = (event: FocusEvent) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && card.contains(next)) return;
+      if (next !== null) {
+        focusedInBodyRef.current = null;
+        return;
+      }
+      const left = event.target;
+      queueMicrotask(() => {
+        if (left instanceof Element && left.isConnected && focusedInBodyRef.current === left)
+          focusedInBodyRef.current = null;
+      });
+    };
+    card.addEventListener('focusin', noteFocus);
+    card.addEventListener('focusout', noteLeave);
+    return () => {
+      card.removeEventListener('focusin', noteFocus);
+      card.removeEventListener('focusout', noteLeave);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (open) return;
+    const focused = focusedInBodyRef.current;
+    focusedInBodyRef.current = null;
+    if (focused === null || focused.isConnected) return;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      rowButtonRef.current?.focus();
+    }
+  }, [open]);
   useEffect(() => {
     const prev = prevStatusRef.current;
     prevStatusRef.current = call.status;
     if (prev === call.status) return;
-    if (call.status === 'failed' && !userToggledRef.current) setOpen(true);
     if (prev !== 'completed' && call.status === 'completed') {
       setCompletedLive(true);
       setCheckVisible(true);
@@ -3467,9 +3576,14 @@ function ToolCallCard({
       return () => clearTimeout(timer);
     }
   }, [call.status]);
+  const reportFocusTaken = useEffectEvent(onFocusTaken);
+  useEffect(() => {
+    if (!takeFocus) return;
+    rowButtonRef.current?.focus();
+    reportFocusTaken();
+  }, [takeFocus]);
   const toggleOpen = (): void => {
-    userToggledRef.current = true;
-    setOpen((value) => !value);
+    setChosenOpen(!open);
   };
   const display = describeToolCall(call);
   const Icon = TOOL_ICONS[display.glyph];
@@ -3519,6 +3633,7 @@ function ToolCallCard({
       className="h-auto w-full justify-start gap-1.5 rounded-md px-2 py-1.5 font-normal"
       onClick={toggleOpen}
       aria-expanded={open}
+      ref={rowButtonRef}
     >
       {row}
     </Button>
@@ -3528,13 +3643,14 @@ function ToolCallCard({
       className={cn('text-xs', expanded && 'rounded-md border border-border/60')}
       data-tool-call=""
       data-testid="agent-thread-tool-call"
+      ref={cardRef}
     >
       {hasBody ? (
         tooltip === null ? (
           rowButton
         ) : (
           <Tooltip>
-            <TooltipTrigger asChild>{rowButton}</TooltipTrigger>
+            <TooltipTrigger render={rowButton} />
             <ToolTooltipContent text={tooltip} />
           </Tooltip>
         )
@@ -3554,7 +3670,11 @@ function ToolCallCard({
               <InlineDiff key={index} diff={diff} />
             ))}
             {callTerminals.map((terminal) => (
-              <TerminalBlock key={terminal.terminalId} terminal={terminal} />
+              <TerminalBlock
+                key={terminal.terminalId}
+                terminal={terminal}
+                stopped={call.status === 'stopped'}
+              />
             ))}
             {call.content.map((text, index) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: content blocks are positional
@@ -3564,13 +3684,7 @@ function ToolCallCard({
               <div className="flex items-center gap-2" data-testid="agent-thread-tool-failure-help">
                 <span className="flex-1 text-muted-foreground">{failureHint}</span>
                 {failureText !== '' ? (
-                  <CopyButton
-                    copyContent={failureText}
-                    clipboardWrite={scheduleClipboardWrite}
-                    size="icon-xs"
-                    ariaLabel={t`Copy error`}
-                    testId="agent-thread-tool-failure-copy"
-                  />
+                  <CopyButton text={failureText} label={t`Copy error`} />
                 ) : null}
               </div>
             ) : null}
@@ -3584,7 +3698,7 @@ function ToolCallCard({
                     className="rounded bg-muted/50 px-1 py-0.5 font-mono text-[11px]"
                   >
                     {loc.path}
-                    {loc.line !== undefined ? `:${loc.line}` : ''}
+                    {loc.line !== undefined ? <span>{`:${loc.line}`}</span> : ''}
                   </span>
                 ))}
               </div>
@@ -3658,32 +3772,72 @@ function ToolStatusIndicator({
   checkVisible: boolean;
 }): ReactNode {
   const { t } = useLingui();
-  const label =
-    status === 'completed'
-      ? t`done`
-      : status === 'failed'
-        ? t`failed`
-        : status === 'in_progress'
-          ? t`running`
-          : t`pending`;
+  const labels: Record<RenderedToolCall['status'], string> = {
+    pending: t`pending`,
+    in_progress: t`running`,
+    completed: t`done`,
+    failed: t`failed`,
+    stopped: t`stopped`,
+  };
+  const label = labels[status];
   return (
     <span className="flex shrink-0 items-center">
       <span className="sr-only">{label}</span>
-      {status === 'failed' ? (
+      <ToolStatusMark
+        status={status}
+        label={label}
+        completedLive={completedLive}
+        checkVisible={checkVisible}
+      />
+    </span>
+  );
+}
+
+function ToolStatusMark({
+  status,
+  label,
+  completedLive,
+  checkVisible,
+}: {
+  status: RenderedToolCall['status'];
+  label: string;
+  completedLive: boolean;
+  checkVisible: boolean;
+}): ReactNode {
+  switch (status) {
+    case 'failed':
+      return (
         <Badge
           variant="destructive"
-          className="rounded-sm px-1.5 py-0 text-[10px]"
+          className="px-1.5 py-0 text-[10px]"
+          aria-hidden="true"
           data-testid="agent-thread-tool-failed"
         >
           {label}
         </Badge>
-      ) : status === 'in_progress' || status === 'pending' ? (
+      );
+    case 'stopped':
+      return (
+        <Badge
+          variant="gray"
+          className="px-1.5 py-0 text-[10px]"
+          aria-hidden="true"
+          data-testid="agent-thread-tool-stopped"
+        >
+          {label}
+        </Badge>
+      );
+    case 'pending':
+    case 'in_progress':
+      return (
         <Spinner
           className="size-3.5 text-muted-foreground"
           aria-hidden="true"
           data-testid="agent-thread-tool-spinner"
         />
-      ) : completedLive ? (
+      );
+    case 'completed':
+      return completedLive ? (
         <Check
           className={cn(
             'size-3.5 text-muted-foreground/70 transition-opacity duration-500 motion-reduce:transition-none',
@@ -3692,9 +3846,13 @@ function ToolStatusIndicator({
           aria-hidden="true"
           data-testid="agent-thread-tool-check"
         />
-      ) : null}
-    </span>
-  );
+      ) : null;
+    default: {
+      const exhaustive: never = status;
+      void exhaustive;
+      return null;
+    }
+  }
 }
 
 function InlineDiff({
@@ -3742,7 +3900,13 @@ function InlineDiff({
   );
 }
 
-function TerminalBlock({ terminal }: { terminal: RenderedTerminal }): ReactNode {
+function TerminalBlock({
+  terminal,
+  stopped,
+}: {
+  terminal: RenderedTerminal;
+  stopped: boolean;
+}): ReactNode {
   const { t } = useLingui();
   const commandLine = [terminal.command, ...terminal.args].join(' ');
   const text = renderTerminalText(terminal.output);
@@ -3759,7 +3923,14 @@ function TerminalBlock({ terminal }: { terminal: RenderedTerminal }): ReactNode 
           {commandLine}
         </span>
         <span className="ml-auto shrink-0">
-          {exit === null ? (
+          {exit === null && stopped ? (
+            <span
+              className="text-[10px] text-muted-foreground"
+              data-testid="agent-thread-terminal-stopped"
+            >
+              {t`stopped`}
+            </span>
+          ) : exit === null ? (
             <span className="flex items-center gap-1 text-[10px] text-muted-foreground shimmer">
               <Spinner className="size-3" aria-hidden="true" />
               {t`running`}
@@ -3767,7 +3938,7 @@ function TerminalBlock({ terminal }: { terminal: RenderedTerminal }): ReactNode 
           ) : (
             <Badge
               variant={failed ? 'destructive' : 'secondary'}
-              className="px-1.5 py-0 font-mono text-[10px] rounded-sm"
+              className="px-1.5 py-0 font-mono text-[10px]"
               data-testid="agent-thread-terminal-exit"
             >
               {exit.signal !== null ? exit.signal : t`exit ${exit.exitCode ?? 0}`}
@@ -3777,8 +3948,8 @@ function TerminalBlock({ terminal }: { terminal: RenderedTerminal }): ReactNode 
       </div>
       {text.trim() !== '' || terminal.truncated ? (
         <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2 py-1 font-mono text-[11px] leading-snug">
-          {terminal.truncated ? `${t`… earlier output trimmed`}\n` : null}
-          {text}
+          {terminal.truncated ? <span>{`${t`… earlier output trimmed`}\n`}</span> : null}
+          <span>{text}</span>
         </pre>
       ) : null}
     </div>
@@ -3803,7 +3974,7 @@ function RawInputBlock({ text }: { text: string }): ReactNode {
         ) : (
           <ChevronRight className="size-3" aria-hidden="true" />
         )}
-        {t`Input`}
+        <span>{t`Input`}</span>
       </Button>
       {open ? (
         <AgentMarkdown text={jsonMarkdown(text)} className={TOOL_MARKDOWN_CLASS} untrusted />
@@ -3868,15 +4039,10 @@ function PermissionPrompt({
   const selectOption = (optionId: string): void => {
     client.respondPermission(threadId, item.requestId, { kind: 'selected', optionId });
   };
-  const allowReadOnlyShell = (optionId: string): void => {
-    client.setChatGrant(threadId, 'read_only_shell', true);
-    selectOption(optionId);
-  };
 
   const allowOptions = item.options.filter((option) => option.kind.startsWith('allow'));
   const rejectOptions = item.options.filter((option) => option.kind.startsWith('reject'));
   const primaryAllow = allowOptions.find((o) => o.kind === 'allow_once') ?? allowOptions[0];
-  const readOnlyOffer = item.readOnlyShell && primaryAllow !== undefined;
   const secondaryAllows = allowOptions.filter((option) => option !== primaryAllow);
   const primaryReject = rejectOptions.find((o) => o.kind === 'reject_once') ?? rejectOptions[0];
   const denyOptions =
@@ -3923,41 +4089,26 @@ function PermissionPrompt({
         </div>
       ) : !actionable ? (
         <div className="text-muted-foreground text-xs">{t`This request is no longer active.`}</div>
-      ) : allowOptions.length > 1 || denyOptions.length > 1 || readOnlyOffer ? (
+      ) : allowOptions.length > 1 || denyOptions.length > 1 ? (
         <div className="flex flex-col gap-1" data-testid="agent-thread-permission-stack">
           {(primaryAllow !== undefined ? [primaryAllow, ...secondaryAllows] : allowOptions).map(
             (option) => {
               const isPrimary = option === primaryAllow;
               return (
-                <Fragment key={option.optionId}>
-                  <Button
-                    ref={isPrimary ? primaryRef : undefined}
-                    aria-describedby={isPrimary ? describedBy : undefined}
-                    type="button"
-                    size="sm"
-                    variant={isPrimary ? 'default' : 'outline'}
-                    className="h-auto w-full justify-start whitespace-normal py-1.5 text-left text-xs normal-case font-sans"
-                    onClick={() => selectOption(option.optionId)}
-                    data-testid={isPrimary ? 'agent-thread-permission-allow' : undefined}
-                    data-permission-kind={option.kind}
-                  >
-                    {option.name}
-                  </Button>
-                  {isPrimary && readOnlyOffer ? (
-                    <Button
-                      aria-describedby={describedBy}
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="h-auto w-full justify-start whitespace-normal py-1.5 text-left text-xs normal-case font-sans"
-                      onClick={() => allowReadOnlyShell(option.optionId)}
-                      data-testid="agent-thread-permission-allow-read-only"
-                      data-permission-kind="chat_read_only_shell"
-                    >
-                      {t`Allow read-only commands while this chat is open`}
-                    </Button>
-                  ) : null}
-                </Fragment>
+                <Button
+                  key={option.optionId}
+                  ref={isPrimary ? primaryRef : undefined}
+                  aria-describedby={isPrimary ? describedBy : undefined}
+                  type="button"
+                  size="sm"
+                  variant={isPrimary ? 'default' : 'outline'}
+                  className="h-auto w-full justify-start whitespace-normal py-1.5 text-left text-xs normal-case font-sans"
+                  onClick={() => selectOption(option.optionId)}
+                  data-testid={isPrimary ? 'agent-thread-permission-allow' : undefined}
+                  data-permission-kind={option.kind}
+                >
+                  {option.name}
+                </Button>
               );
             },
           )}
@@ -4061,6 +4212,8 @@ function PermissionPrompt({
   );
 }
 
+type RefusedConsent = Exclude<ThreadConsentDecision, 'granted'>;
+
 function RuntimeConsentPrompt({
   item,
   threadId,
@@ -4072,15 +4225,18 @@ function RuntimeConsentPrompt({
   const client = getAgentThreadClient();
   const downloadLabelId = useId();
 
-  if (item.resolved === 'declined' || item.resolved === 'timeout') {
+  if (item.resolved !== null && item.resolved !== 'granted') {
+    const refused: Record<RefusedConsent, string> = {
+      declined: t`Skipped downloading ${item.displayName}.`,
+      timeout: t`The ${item.displayName} download request timed out.`,
+      closed: t`The ${item.displayName} download request ended when the agent stopped.`,
+    };
     return (
       <div
         className="rounded-md border border-border/60 bg-muted/20 px-2.5 py-2 text-muted-foreground text-xs"
         data-testid="agent-thread-runtime-consent"
       >
-        {item.resolved === 'declined'
-          ? t`Skipped downloading ${item.displayName}.`
-          : t`The ${item.displayName} download request timed out.`}
+        {refused[item.resolved]}
       </div>
     );
   }
@@ -4121,7 +4277,7 @@ function RuntimeConsentPrompt({
           value={pct}
           indeterminateFillPercent={40}
           aria-labelledby={downloadLabelId}
-          className="h-1.5"
+          className="[&_[data-slot=progress-track]]:h-1.5"
         />
         {pct !== null ? (
           <div
@@ -4148,10 +4304,10 @@ function RuntimeConsentPrompt({
       </div>
       <p className="mb-2 text-muted-foreground text-xs">
         {item.reason === 'damaged'
-          ? t`Open Knowledge's own copy of ${item.displayName} is damaged and won't run. It can download a fresh copy of ${item.displayName} ${item.version} (about ${item.approxSizeMB} MB from ${item.sourceHost}) to replace it.`
+          ? t`OpenKnowledge's own copy of ${item.displayName} is damaged and won't run. It can download a fresh copy of ${item.displayName} ${item.version} (about ${item.approxSizeMB} MB from ${item.sourceHost}) to replace it.`
           : item.reason === 'broken'
-            ? t`This agent runs through ${item.provides}, which is installed but won't run — its ${item.displayName} looks broken. Open Knowledge can download a private copy of ${item.displayName} ${item.version} (about ${item.approxSizeMB} MB from ${item.sourceHost}) that won't touch the rest of your system.`
-            : t`This agent runs through ${item.provides}, which isn't installed. Open Knowledge can download a private copy of ${item.displayName} ${item.version} (about ${item.approxSizeMB} MB from ${item.sourceHost}) that won't touch the rest of your system.`}
+            ? t`This agent runs through ${item.provides}, which is installed but won't run — its ${item.displayName} looks broken. OpenKnowledge can download a private copy of ${item.displayName} ${item.version} (about ${item.approxSizeMB} MB from ${item.sourceHost}) that won't touch the rest of your system.`
+            : t`This agent runs through ${item.provides}, which isn't installed. OpenKnowledge can download a private copy of ${item.displayName} ${item.version} (about ${item.approxSizeMB} MB from ${item.sourceHost}) that won't touch the rest of your system.`}
       </p>
       <div className="flex flex-wrap gap-1.5">
         <Button
@@ -4168,7 +4324,7 @@ function RuntimeConsentPrompt({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="outline-mono"
           className="h-7 text-xs"
           onClick={() =>
             client.respondRuntimeConsent(threadId, item.requestId, { kind: 'declined' })
@@ -4202,16 +4358,16 @@ function PiBridgeOutcomeRow({
         ) : null}
         <span>
           {outcome.state === 'ready'
-            ? t`Open Knowledge tools are available in this thread.`
+            ? t`OpenKnowledge tools are available in this thread.`
             : outcome.state === 'foreign-file'
-              ? t`Open Knowledge tools are unavailable: a file Open Knowledge didn't write is already at ${bridgePath}.`
+              ? t`OpenKnowledge tools are unavailable: a file OpenKnowledge didn't write is already at ${bridgePath}.`
               : outcome.state === 'unreadable-file'
-                ? t`Open Knowledge tools are unavailable: something is already at ${bridgePath} but couldn't be read, so Open Knowledge left it alone.`
+                ? t`OpenKnowledge tools are unavailable: something is already at ${bridgePath} but couldn't be read, so OpenKnowledge left it alone.`
                 : outcome.state === 'project-path-unavailable'
-                  ? t`Open Knowledge tools are unavailable because the project folder is missing, inaccessible, or has changed. Check its location and permissions, then retry.`
+                  ? t`OpenKnowledge tools are unavailable because the brain folder is missing, inaccessible, or has changed. Check its location and permissions, then retry.`
                   : outcome.state === 'trust-failed'
-                    ? t`Wrote the Open Knowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no Open Knowledge tools.`
-                    : t`Couldn't write the Open Knowledge extension. This thread has no Open Knowledge tools.`}
+                    ? t`Wrote the OpenKnowledge extension, but couldn't mark the folder trusted, so it won't load. This thread has no OpenKnowledge tools.`
+                    : t`Couldn't write the OpenKnowledge extension. This thread has no OpenKnowledge tools.`}
         </span>
       </div>
       {outcome.detail !== null ? (
@@ -4238,15 +4394,18 @@ function PiBridgeConsentPrompt({
     return <PiBridgeOutcomeRow outcome={item.outcome} bridgePath={item.bridgePath} />;
   }
 
-  if (item.decision === 'declined' || item.decision === 'timeout') {
+  if (item.decision !== null && item.decision !== 'granted') {
+    const refused: Record<RefusedConsent, string> = {
+      declined: t`Skipped enabling OpenKnowledge tools. This thread runs without them.`,
+      timeout: t`The request to enable OpenKnowledge tools timed out. This thread runs without them.`,
+      closed: t`The request to enable OpenKnowledge tools ended when the agent stopped.`,
+    };
     return (
       <div
         className="rounded-md border border-border/60 bg-muted/20 px-2.5 py-2 text-muted-foreground text-xs"
         data-testid="agent-thread-pi-bridge"
       >
-        {item.decision === 'declined'
-          ? t`Skipped enabling Open Knowledge tools. This thread runs without them.`
-          : t`The request to enable Open Knowledge tools timed out. This thread runs without them.`}
+        {refused[item.decision]}
       </div>
     );
   }
@@ -4258,7 +4417,7 @@ function PiBridgeConsentPrompt({
         data-testid="agent-thread-pi-bridge"
       >
         <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
-        <span>{t`Enabling Open Knowledge tools`}</span>
+        <span>{t`Enabling OpenKnowledge tools`}</span>
       </div>
     );
   }
@@ -4272,17 +4431,17 @@ function PiBridgeConsentPrompt({
     >
       <div className="mb-1 flex items-center gap-1.5 font-medium">
         <Wrench className="size-4 shrink-0" aria-hidden="true" />
-        <span>{t`Enable Open Knowledge tools for ${prompt.agentName}?`}</span>
+        <span>{t`Enable OpenKnowledge tools for ${prompt.agentName}?`}</span>
       </div>
       <p className="mb-1.5 text-muted-foreground text-xs">
-        {t`${prompt.agentName} has no way to read or edit your documents on its own. Approving writes the Open Knowledge extension to ${item.bridgePath} and leaves it there, so this session and later ones in this project have the Open Knowledge tools.`}
+        {t`${prompt.agentName} has no way to read or edit your documents on its own. Approving writes the OpenKnowledge extension to ${item.bridgePath} and leaves it there, so this session and later ones in this brain have the OpenKnowledge tools.`}
       </p>
       <p className="mb-2 text-muted-foreground text-xs">
-        {t`It also marks ${prompt.cwd} as trusted, which is what makes the extension load. That trust covers the whole folder — ${prompt.agentName} will load every extension in it, not only Open Knowledge's — and both stay until you remove Open Knowledge from this project.`}
+        {t`It also marks ${prompt.cwd} as trusted, which is what makes the extension load. That trust covers the whole folder — ${prompt.agentName} will load every extension in it, not only OpenKnowledge's — and both stay until you remove OpenKnowledge from this brain.`}
       </p>
       {otherExtensions !== '' ? (
         <p className="mb-2 text-muted-foreground text-xs">
-          {t`That folder already holds code Open Knowledge didn't write, which the same trust would let ${prompt.agentName} run: ${otherExtensions}.`}
+          {t`That folder already holds code OpenKnowledge didn't write, which the same trust would let ${prompt.agentName} run: ${otherExtensions}.`}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-1.5">
@@ -4300,7 +4459,7 @@ function PiBridgeConsentPrompt({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="outline-mono"
           className="h-7 text-xs"
           onClick={() =>
             client.respondPiBridgeConsent(threadId, prompt.requestId, { kind: 'declined' })
@@ -4319,16 +4478,6 @@ function consentPercent(
 ): number | null {
   if (progress === null || progress.totalBytes === null || progress.totalBytes <= 0) return null;
   return Math.min(100, Math.round((progress.receivedBytes / progress.totalBytes) * 100));
-}
-
-function formatCompactTokens(value: number): string {
-  const thousands = Math.round(value / 1_000);
-  if (thousands >= 1_000) {
-    const millions = value / 1_000_000;
-    return `${millions % 1 === 0 ? millions.toFixed(0) : millions.toFixed(1)}M`;
-  }
-  if (value >= 1_000) return `${thousands}k`;
-  return String(value);
 }
 
 function ContextUsageRing({
@@ -4394,66 +4543,73 @@ function ContextUsageRing({
 
 function ThreadComposer({
   info,
-  hasStartedWork,
-  onNewChat,
   composerRef,
+  settingsTriggerRef,
+  composerDisabled,
   onComposerReady,
+  onComposerContentChange,
   mentionRecency,
   onSubmit,
+  submissionBusy,
   canPrompt,
   canQueue,
+  canHoldUntilReady,
   turnActive,
   cancelPending,
   onCancel,
   onSteer,
   status,
   archived,
-  resumePending,
+  runningAuthAction,
   usage,
-  selectedCommentCount,
-  selectedCommentDocs,
-  hasQueuedComments,
-  onAttachComments,
-  onDismissComments,
   pendingAttachments,
   pendingUploads,
+  refusedAttachments,
+  onRemoveRefused,
   imagesAccepted,
   onIngestImageFiles,
   onIngestAllFiles,
   onRemovePendingAttachment,
+  openFile,
+  onRemoveOpenFile,
+  agentRow,
 }: {
   info: ThreadInfo;
-  hasStartedWork: boolean;
-  onNewChat: () => void;
   composerRef: RefObject<ComposerMentionInputHandle | null>;
+  settingsTriggerRef: RefObject<HTMLButtonElement | null>;
+  composerDisabled: boolean;
   onComposerReady: () => void;
+  onComposerContentChange: (doc: JSONContent) => void;
   mentionRecency: MentionRecency;
   onSubmit: () => void;
+  submissionBusy: boolean;
   canPrompt: boolean;
   canQueue: boolean;
+  canHoldUntilReady: boolean;
   turnActive: boolean;
   cancelPending: boolean;
   onCancel: () => void;
   onSteer: () => void;
   status: ThreadInfo['status'];
   archived: boolean;
-  resumePending: boolean;
+  runningAuthAction: ThreadAuthActionKind | null;
   usage: { used?: number; size?: number } | null;
-  selectedCommentCount: number;
-  selectedCommentDocs: readonly CommentDocTally[];
-  hasQueuedComments: boolean;
-  onAttachComments: () => void;
-  onDismissComments: () => void;
+  refusedAttachments: readonly RefusedComposerAttachment[];
+  onRemoveRefused: (id: string) => void;
+  imagesAccepted?: boolean;
   pendingAttachments: readonly AttachmentPart[];
   pendingUploads: readonly {
     readonly id: string;
     readonly name: string;
     readonly mimeType: string;
   }[];
-  imagesAccepted: boolean;
+
   onIngestImageFiles: (files: readonly File[]) => Promise<void>;
   onIngestAllFiles: (files: readonly File[]) => Promise<void>;
   onRemovePendingAttachment: (index: number) => void;
+  openFile: BrainFileAttachment | null;
+  onRemoveOpenFile: (path: string) => void;
+  agentRow: ReactNode;
 }): ReactNode {
   const bugReport = useBugReport();
   const canReportProblem = typeof window !== 'undefined' && window.okDesktop != null;
@@ -4461,9 +4617,6 @@ function ThreadComposer({
   const agentName = agentDisplayName(info.agent.name);
 
   const [isEmpty, setIsEmpty] = useState(true);
-  const settingsTriggerRef = useRef<HTMLButtonElement>(null);
-
-  const composerDisabled = archived ? resumePending : status === 'exited';
 
   const usagePercent =
     usage !== null && usage.used !== undefined && usage.size !== undefined && usage.size > 0
@@ -4472,7 +4625,7 @@ function ThreadComposer({
 
   const queue = info.queue ?? [];
 
-  const hasSendableContent = !isEmpty || hasQueuedComments || pendingAttachments.length > 0;
+  const hasSendableContent = !isEmpty || pendingAttachments.length > 0;
 
   const agentHasCommands = (info.availableCommands ?? []).length > 0;
   const composerHintId = useId();
@@ -4486,9 +4639,11 @@ function ThreadComposer({
     ? [t`Message ${agentName}`, mentionHint, ...(agentHasCommands ? [commandHint] : [])]
     : [
         archived
-          ? resumePending
+          ? runningAuthAction === 'resume'
             ? t`Resuming the chat`
-            : t`Pick up where you left off`
+            : runningAuthAction === 'new-chat'
+              ? t`Starting ${agentName}…`
+              : t`Pick up where you left off`
           : status === 'auth_required'
             ? t`Sign in to ${agentName} first`
             : status === 'authenticating'
@@ -4501,12 +4656,26 @@ function ThreadComposer({
       type="button"
       size="icon-sm"
       className="rounded-lg"
-      disabled={!(canPrompt || canQueue) || !hasSendableContent || pendingUploads.length > 0}
+      disabled={
+        !(canPrompt || canQueue || canHoldUntilReady) ||
+        !hasSendableContent ||
+        pendingUploads.length > 0
+      }
+      aria-busy={submissionBusy}
+      aria-disabled={submissionBusy || undefined}
       onClick={onSubmit}
-      aria-label={canQueue ? t`Queue message` : t`Send`}
+      aria-label={
+        canQueue
+          ? t`Queue message`
+          : canHoldUntilReady
+            ? t`Send when ${agentName} is ready`
+            : t`Send`
+      }
       data-testid="agent-thread-send"
     >
-      {canQueue ? (
+      {submissionBusy ? (
+        <Spinner className="size-4" aria-hidden="true" />
+      ) : canQueue ? (
         <ListPlus className="size-4" aria-hidden="true" />
       ) : (
         <ArrowUp className="size-4" aria-hidden="true" />
@@ -4514,47 +4683,61 @@ function ThreadComposer({
     </Button>
   );
 
+  const pasteFiles = (files: readonly File[]): void => {
+    if (window.okDesktop === undefined && !imagesAccepted) {
+      toast.show({ title: t`${agentName} doesn't accept image attachments.`, tone: 'error' });
+      return;
+    }
+    void onIngestImageFiles(files);
+  };
+
   return (
-    <ComposerTooltipProvider>
+    <Composer.Provider
+      state={{
+        empty: isEmpty,
+        commands: info.availableCommands ?? null,
+        pages: OPEN_BRAIN_PAGES,
+      }}
+      actions={{ attachFiles: onIngestAllFiles }}
+      meta={{ inputRef: composerRef }}
+    >
       <div className="p-2">
+        <span
+          role="status"
+          aria-live="polite"
+          className="sr-only"
+          data-testid="composer-submission-status"
+        >
+          {submissionBusy ? t`Sending` : ''}
+        </span>
+
         {queue.length > 0 && !archived ? (
           <QueuedMessageList threadId={info.threadId} queue={queue} turnActive={turnActive} />
         ) : null}
-        <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- pointer-only affordance — pressing the card's whitespace focuses the composer input; keyboard/AT users reach it via Tab. See focus-composer-on-card-pointer.ts.
-          onMouseDown={(event) => focusComposerInputOnCardPointer(event, composerRef)}
-          onPaste={(event) => {
-            const files = collectImageFiles(event.clipboardData);
-            if (files.length === 0) return;
-            event.preventDefault();
-            if (!imagesAccepted) {
-              toast.error(t`${agentName} doesn't accept image attachments.`);
-              return;
-            }
-            void onIngestImageFiles(files);
-          }}
-          className="relative cursor-text rounded-lg border border-input bg-transparent transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30"
+        <Composer.Frame
+          onPasteFiles={pasteFiles}
+          className="relative rounded-lg border border-input bg-transparent dark:bg-input/30"
         >
-          {hasQueuedComments ? (
-            <ComposerContextChips className="px-3 pt-2 pb-1">
-              <QueuedCommentsChip
-                count={selectedCommentCount}
-                docs={selectedCommentDocs}
-                onDismiss={onDismissComments}
-              />
-            </ComposerContextChips>
+          {openFile !== null ? (
+            <OpenFileChip file={openFile} onRemove={() => onRemoveOpenFile(openFile.path)} />
           ) : null}
-          {pendingAttachments.length > 0 || pendingUploads.length > 0 ? (
+          {pendingAttachments.length > 0 ||
+          pendingUploads.length > 0 ||
+          refusedAttachments.length > 0 ? (
             <PendingImageStrip
               testIdPrefix="agent-thread"
               images={pendingAttachments}
+              refused={refusedAttachments}
+              onRemoveRefused={onRemoveRefused}
+              imagesAccepted={imagesAccepted}
               uploads={pendingUploads}
               onRemove={onRemovePendingAttachment}
             />
           ) : null}
           <div className="relative">
-            <ComposerMentionInput
-              ref={composerRef}
+            <Composer.Input
               onReady={onComposerReady}
+              onContentChange={onComposerContentChange}
               ariaLabel={t`Message ${agentName}`}
               ariaDescribedBy={placeholderRotating ? composerHintId : undefined}
               onEmptyChange={setIsEmpty}
@@ -4564,7 +4747,6 @@ function ThreadComposer({
                 if (turnActive && !cancelPending) onCancel();
               }}
               disabled={composerDisabled}
-              slashCommands={info.availableCommands ?? null}
               mentionRecency={mentionRecency}
               className={cn(
                 'max-h-40 overflow-y-auto px-2.5 pt-1 text-base md:text-sm',
@@ -4587,14 +4769,12 @@ function ThreadComposer({
             ) : null}
           </div>
           <div className="flex items-center gap-0.5 px-1.5 pt-1 pb-1.5">
-            <ComposerAddMenu
-              composerRef={composerRef}
+            <Composer.AddMenu
               disabled={composerDisabled}
               disabledFocusTargetRef={settingsTriggerRef}
               testId="agent-thread-add-to-prompt"
             >
-              <ComposerFilesMenuItem
-                onFiles={onIngestAllFiles}
+              <Composer.AttachFiles
                 attachmentMode={
                   info.promptCapabilities !== null &&
                   info.promptCapabilities !== undefined &&
@@ -4603,23 +4783,12 @@ function ThreadComposer({
                     : 'embedded'
                 }
               />
-              {selectedCommentCount > 0 && !hasQueuedComments ? (
-                <ComposerCommentsMenuItem
-                  count={selectedCommentCount}
-                  onSelect={onAttachComments}
-                />
-              ) : null}
-              <ComposerMentionMenuItem onSelect={() => composerRef.current?.openMentionPicker()} />
-              {agentHasCommands && isEmpty ? (
-                <ComposerCommandsMenuItem
-                  onSelect={() => composerRef.current?.openSlashCommandPicker()}
-                />
-              ) : null}
-            </ComposerAddMenu>
+              <Composer.Mention />
+              <Composer.Commands />
+            </Composer.AddMenu>
             <AgentSettingsPopover
               info={info}
-              hasStartedWork={hasStartedWork}
-              onNewChat={onNewChat}
+              agentRow={agentRow}
               {...(canReportProblem
                 ? { onReportProblem: () => bugReport.start({ launcherBorne: true }) }
                 : {})}
@@ -4629,7 +4798,11 @@ function ThreadComposer({
               <ReportBugDialog
                 capture={bugReport.capture}
                 onClose={bugReport.close}
-                agentChat={{ threadId: info.threadId }}
+                agentChat={{
+                  threadId: info.threadId,
+                  title: info.title,
+                  agent: { id: info.agent.id, iconUrl: info.agent.iconUrl },
+                }}
               />
             ) : null}
             <div className="ml-auto flex items-center gap-1.5">
@@ -4638,22 +4811,24 @@ function ThreadComposer({
               ) : null}
               {turnActive && (cancelPending || !hasSendableContent) ? (
                 <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      size="icon-sm"
-                      className="rounded-lg"
-                      disabled={cancelPending}
-                      onClick={onCancel}
-                      aria-label={cancelPending ? t`Stopping` : t`Stop`}
-                      data-testid="agent-thread-cancel"
-                    >
-                      {cancelPending ? (
-                        <Spinner className="size-3.5" aria-hidden="true" />
-                      ) : (
-                        <Square className="size-3 fill-current" aria-hidden="true" />
-                      )}
-                    </Button>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        className="rounded-lg"
+                        disabled={cancelPending}
+                        onClick={onCancel}
+                        aria-label={cancelPending ? t`Stopping` : t`Stop`}
+                        data-testid="agent-thread-cancel"
+                      />
+                    }
+                  >
+                    {cancelPending ? (
+                      <Spinner className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      <Square className="size-3 fill-current" aria-hidden="true" />
+                    )}
                   </TooltipTrigger>
                   <TooltipContent side="top">{t`Stop (Esc)`}</TooltipContent>
                 </Tooltip>
@@ -4661,25 +4836,27 @@ function ThreadComposer({
                 <>
                   {!isEmpty ? (
                     <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="outline"
-                          className="rounded-lg"
-                          disabled={pendingUploads.length > 0}
-                          onClick={onSteer}
-                          aria-label={t`Steer now`}
-                          data-testid="agent-thread-steer"
-                        >
-                          <Zap className="size-4" aria-hidden="true" />
-                        </Button>
+                      <TooltipTrigger
+                        render={
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="outline"
+                            className="rounded-lg"
+                            disabled={pendingUploads.length > 0}
+                            onClick={onSteer}
+                            aria-label={t`Steer now`}
+                            data-testid="agent-thread-steer"
+                          />
+                        }
+                      >
+                        <Zap className="size-4" aria-hidden="true" />
                       </TooltipTrigger>
                       <TooltipContent side="top">{t`Stops the current run and sends this instead`}</TooltipContent>
                     </Tooltip>
                   ) : null}
                   <Tooltip>
-                    <TooltipTrigger asChild>{sendButton}</TooltipTrigger>
+                    <TooltipTrigger render={sendButton} />
                     <TooltipContent side="top">{t`Queues behind the running turn`}</TooltipContent>
                   </Tooltip>
                 </>
@@ -4688,9 +4865,9 @@ function ThreadComposer({
               )}
             </div>
           </div>
-        </div>
+        </Composer.Frame>
       </div>
-    </ComposerTooltipProvider>
+    </Composer.Provider>
   );
 }
 
@@ -4736,12 +4913,13 @@ function QueuedMessageRow({
   const [value, setValue] = useState('');
 
   const held = message.held === true;
+  const shown = message.shownAs ?? message.content;
 
   const release = (): void => client.holdQueued(threadId, message.id, false);
 
   const startEdit = (): void => {
     client.holdQueued(threadId, message.id, true);
-    setValue(message.content);
+    setValue(shown);
     setEditing(true);
   };
   const cancelEdit = (): void => {
@@ -4755,12 +4933,15 @@ function QueuedMessageRow({
       return;
     }
     setEditing(false);
-    if (trimmed === message.content) {
+    if (trimmed === shown) {
       release();
       return;
     }
     void client.editQueued(threadId, message.id, trimmed).catch(() => {
-      toast.error(t`That message already went out — your edit wasn't applied.`);
+      toast.show({
+        title: t`That message already went out — your edit wasn't applied.`,
+        tone: 'error',
+      });
     });
   };
 
@@ -4832,7 +5013,7 @@ function QueuedMessageRow({
           held ? 'text-muted-foreground/60' : 'text-muted-foreground',
         )}
       >
-        {message.content}
+        {shown}
       </span>
       {held ? (
         <>
@@ -4854,18 +5035,20 @@ function QueuedMessageRow({
       ) : null}
       {turnActive ? (
         <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              className="size-6 shrink-0 text-muted-foreground"
-              onClick={() => client.sendQueuedNow(threadId, message.id)}
-              aria-label={t`Send now`}
-              data-testid="agent-thread-queued-send-now"
-            >
-              <Zap className="size-3.5" aria-hidden="true" />
-            </Button>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="size-6 shrink-0 text-muted-foreground"
+                onClick={() => client.sendQueuedNow(threadId, message.id)}
+                aria-label={t`Send now`}
+                data-testid="agent-thread-queued-send-now"
+              />
+            }
+          >
+            <Zap className="size-3.5" aria-hidden="true" />
           </TooltipTrigger>
           <TooltipContent side="top">{t`Stops the current run and sends this instead`}</TooltipContent>
         </Tooltip>
@@ -4909,9 +5092,11 @@ function ChatPanelDropOverlay({ onDismiss }: { onDismiss: () => void }): ReactNo
         <Plus className="size-8" aria-hidden="true" />
         <div className="flex flex-col gap-1">
           <span className="font-medium text-base">{t`Drop a file to attach`}</span>
-          <span className="text-muted-foreground text-xs">
-            {t`Images from anywhere · non-image files must be in the workspace`}
-          </span>
+          {window.okDesktop === undefined ? (
+            <span className="text-muted-foreground text-xs">
+              {t`Images from anywhere · non-image files must be in the workspace`}
+            </span>
+          ) : null}
         </div>
       </div>
     </div>

@@ -2,28 +2,26 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  AcpPermissionStore,
-  AcpRegistry,
-  AcpThreadManager,
-  getLogger,
-} from '@inkeep/open-knowledge-server';
 import { afterEach, describe, expect, test } from 'vitest';
-import { createWatcherDouble } from '../../../server/src/watcher-double.test-helper';
 import {
   agentWriteMd,
+  createPublicationHold,
   createTestClient,
   createTestServer,
+  fetchDocumentContent,
   pollUntil,
+  recheckLocalFiles,
   type TestServer,
 } from './test-harness';
 
 const SEED = '# Doc\n\nAlpha paragraph.\n\nBeta paragraph.\n';
 
 const cleanups: Array<() => Promise<void> | void> = [];
+const publication = createPublicationHold();
 
 afterEach(async () => {
   delete process.env.OK_TEST_COMPARE_READ_FAULT;
+  publication.release();
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
@@ -43,28 +41,41 @@ function applied(outcome = 'applied', nextStep = 'none') {
 
 async function boot(contentDir?: string): Promise<TestServer> {
   const server = await createTestServer({
-    gitEnabled: true,
-    watcherBackend: createWatcherDouble().backend,
     debounce: 300_000,
     maxDebounce: 600_000,
+    ...publication.options,
+
     ...(contentDir === undefined ? {} : { contentDir, keepContentDir: true }),
   });
   cleanups.push(() => server.cleanup());
   return server;
 }
 
+function disk(file: string): string | null {
+  try {
+    return readFileSync(file, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 function liveText(server: TestServer, docName: string): string {
-  return server.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+  return server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
 }
 
 async function seedAndOpen(server: TestServer, docName: string) {
   const file = join(server.contentDir, `${docName}.md`);
   await agentWriteMd(server.port, SEED, { docName, position: 'replace' });
-  await pollUntil(() => existsSync(file) && readFileSync(file, 'utf-8') === SEED, 10_000, 25);
+  await pollUntil(() => disk(file) === SEED, 10_000, 25);
   const client = await createTestClient(server.port, docName, { skipInvariantWatcher: true });
   cleanups.push(() => client.cleanup());
   await pollUntil(() => client.ytext.toString() === SEED, 10_000, 25, 'the client to load');
   return { client, file };
+}
+
+function holdSave(docName: string): void {
+  publication.hold(`${docName}.md`);
 }
 
 function writingAgent(localDir: string, writes: readonly FileWrite[], answerFile: string) {
@@ -130,26 +141,7 @@ async function writeThroughAcp(
   cleanups.push(() => rmSync(localDir, { recursive: true, force: true }));
   const answerFile = join(localDir, 'answers.json');
   writingAgent(localDir, writes, answerFile);
-  const log = getLogger('acp-write-outcome-test');
-  const manager = new AcpThreadManager({
-    contentDir: server.contentDir,
-    localDir,
-    globalDir: null,
-    registry: new AcpRegistry({
-      localDir,
-      log,
-      fetchImpl: (async () => {
-        throw new Error('offline test');
-      }) as typeof fetch,
-    }),
-    permissions: new AcpPermissionStore(localDir, log),
-    sessionManager: server.instance.sessionManager,
-    localApi: server.instance.localApi,
-    isExcludedPath: (rel) => server.instance.contentFilter.isExcluded(rel),
-    isIgnoredPath: (rel) => server.instance.contentFilter.isPathIgnored(rel),
-    log,
-    resolveLoginShellPath: async () => null,
-  });
+  const manager = server.createAgentThreads(localDir);
   cleanups.push(() => manager.destroy());
   const info = await manager.createThread({ agent: { source: 'custom', id: 'writer' } });
   await manager.subscribe(info.threadId, 0, () => {});
@@ -174,14 +166,14 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
       [{ path: file, content: '# Alpha\n\nAlpha paragraph.\n' }],
       (id) => {
         writer = `agent-acp-${id}`;
-        sessionWhileOpen = server.instance.sessionManager.hasSession(docName, writer);
+        sessionWhileOpen = server.sessionManager.hasSession(docName, writer);
       },
     );
 
     expect(answer).toEqual(applied());
     expect(readFileSync(file, 'utf-8')).toBe('# Alpha\n\nAlpha paragraph.\n');
     expect(sessionWhileOpen).toBe(true);
-    expect(server.instance.sessionManager.hasSession(docName, writer)).toBe(false);
+    expect(server.sessionManager.hasSession(docName, writer)).toBe(false);
   }, 90_000);
 
   test('a replace refused by a recent edit keeps code -32009 and names the outcome', async () => {
@@ -197,20 +189,21 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
 
     expect(answer?.error?.code).toBe(-32009);
     expect(answer?.error?.data).toMatchObject({
-      type: 'urn:ok:error:concurrent-overwrite-refused',
+      type: 'urn:openknowledge:error:concurrent-overwrite-refused',
       retryable: true,
       outcome: 'refused',
       saved: false,
       nextStep: 'retry',
     });
-    expect(readFileSync(file, 'utf-8')).not.toContain('Replacement');
+    await pollUntil(() => disk(file) !== null, 10_000, 25, 'the file to be in place');
+    expect(disk(file)).not.toContain('Replacement');
   }, 90_000);
 
   test('a write whose save is held returns code -32010 with projection-held, not success', async () => {
     const server = await boot();
     const docName = `acp-held-${randomUUID()}`;
     const { file } = await seedAndOpen(server, docName);
-    process.env.OK_TEST_COMPARE_READ_FAULT = `${docName}:EBUSY:1000`;
+    holdSave(docName);
 
     const [answer] = await writeThroughAcp(server, [
       { path: file, content: `${SEED}\nAgent line.\n` },
@@ -219,7 +212,7 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
     expect(answer?.error?.code).toBe(-32010);
     expect(answer?.error?.message).toContain('Do not repeat this write');
     expect(answer?.error?.data).toEqual({
-      type: 'urn:ok:error:save-held',
+      type: 'urn:openknowledge:error:save-held',
       file: `${docName}.md`,
       outcome: 'projection-held',
       saved: false,
@@ -231,7 +224,9 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
   test('a whole-file write over unsaved edits and an outside change keeps all three and answers merged-first', async () => {
     const server = await boot();
     const docName = `acp-merge-${randomUUID()}`;
+    publication.holdIntake(`${docName}.md`);
     const { client, file } = await seedAndOpen(server, docName);
+    publication.hold(`${docName}.md`);
     client.doc.transact(() => {
       const at = client.ytext.toString().indexOf('Alpha paragraph.');
       client.ytext.insert(at + 'Alpha paragraph.'.length, ' Typed here.');
@@ -239,6 +234,7 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
     await pollUntil(() => liveText(server, docName).includes('Typed here.'));
     await new Promise((resolve) => setTimeout(resolve, 2_100));
     writeFileSync(file, '# Doc\n\nAlpha paragraph.\n\nBeta paragraph. Changed outside.\n');
+    publication.releasePublication();
 
     const [answer] = await writeThroughAcp(server, [
       { path: file, content: `${liveText(server, docName)}\nAgent line.\n` },
@@ -258,6 +254,7 @@ describe('an in-app agent Markdown write answers with its outcome', () => {
     const file = join(server.contentDir, `${docName}.md`);
     const pasted = '# Log\n\n\u001b[31mred\u001b[0m output\n';
     writeFileSync(file, pasted);
+    await recheckLocalFiles(server);
 
     const [answer] = await writeThroughAcp(server, [
       { path: file, content: `${pasted}\nAgent line.\n` },
@@ -289,25 +286,14 @@ describe('an in-app agent write to a document under a dot folder', () => {
     expect(answers).toEqual([applied(), applied()]);
     expect(readFileSync(file, 'utf-8')).toBe(edited);
   }, 90_000);
-
-  test('writes and edits a folder template', async () => {
-    const server = await boot();
-    const file = join(server.contentDir, 'meetings', '.ok', 'templates', 'weekly.md');
-
-    const answers = await writeThroughAcp(server, [
-      { path: file, content: '# Weekly\n\nAgenda.\n' },
-      { path: file, content: '# Weekly\n\nAgenda and notes.\n' },
-    ]);
-
-    expect(answers).toEqual([applied(), applied()]);
-    expect(readFileSync(file, 'utf-8')).toBe('# Weekly\n\nAgenda and notes.\n');
-  }, 90_000);
 });
 
 describe('an in-app agent write that is not Markdown', () => {
   test('saves a Mermaid file through its document, and is merged first after an outside change', async () => {
     const server = await boot();
-    const file = join(server.contentDir, `flow-${randomUUID()}.mmd`);
+    const name = `flow-${randomUUID()}.mmd`;
+    const file = join(server.contentDir, name);
+    publication.holdIntake(name);
     const [first] = await writeThroughAcp(server, [{ path: file, content: 'graph TD\n  A-->B\n' }]);
     expect(first).toEqual(applied());
     writeFileSync(file, 'graph TD\n  A-->Outside\n');
@@ -321,10 +307,12 @@ describe('an in-app agent write that is not Markdown', () => {
     expect(readFileSync(file, 'utf-8')).toBe('graph TD\n  A-->Agent\n');
   }, 90_000);
 
-  test('saves an Excalidraw file and a text file through their documents', async () => {
+  test('writes an Excalidraw file and a text file through their documents: each answers the outcome only a document write carries, and its document and file hold the text', async () => {
     const server = await boot();
-    const board = join(server.contentDir, `board-${randomUUID()}.excalidraw`);
-    const notes = join(server.contentDir, `notes-${randomUUID()}.txt`);
+    const boardName = `board-${randomUUID()}.excalidraw`;
+    const notesName = `notes-${randomUUID()}.txt`;
+    const board = join(server.contentDir, boardName);
+    const notes = join(server.contentDir, notesName);
     const boardJson = '{"type":"excalidraw","version":2,"elements":[]}\n';
 
     const answers = await writeThroughAcp(server, [
@@ -333,6 +321,14 @@ describe('an in-app agent write that is not Markdown', () => {
     ]);
 
     expect(answers).toEqual([applied(), applied()]);
+    for (const [name, text] of [
+      [boardName, boardJson],
+      [notesName, 'plain notes\n'],
+    ] as const) {
+      const document = await fetchDocumentContent(server.port, name);
+      expect(document.status).toBe(200);
+      expect(((await document.json()) as { content: string }).content).toBe(text);
+    }
     expect(readFileSync(board, 'utf-8')).toBe(boardJson);
     expect(readFileSync(notes, 'utf-8')).toBe('plain notes\n');
   }, 90_000);

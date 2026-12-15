@@ -1,17 +1,18 @@
 import { useLingui } from '@lingui/react/macro';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 
 type TerminalStartFailureReason =
   | 'not-started'
   | 'unknown-session'
   | 'host-unavailable'
   | 'host-exited'
-  | 'launch-unsupported';
+  | 'launch-unsupported'
+  | 'agent-folder-unavailable';
 
 export type TerminalExitInfo =
   | {
       readonly phase: 'exit';
-      readonly exitCode: number;
+      readonly exitCode: number | null;
       readonly signal: number | null;
       readonly error?: string;
       readonly hostExited?: true;
@@ -47,6 +48,8 @@ export function TerminalExitNotice({ info, onRestart }: TerminalExitNoticeProps)
         return t`The shell for this session was never started.`;
       case 'launch-unsupported':
         return t`The terminal can't run this command in the configured shell.`;
+      case 'agent-folder-unavailable':
+        return t`The folder this agent works in couldn't be prepared.`;
     }
   };
 
@@ -57,7 +60,7 @@ export function TerminalExitNotice({ info, onRestart }: TerminalExitNoticeProps)
     message = t`The terminal stopped unexpectedly.`;
   } else if (info.signal != null && info.signal !== 0) {
     message = t`The terminal session ended (signal ${info.signal}).`;
-  } else if (info.exitCode !== 0) {
+  } else if (info.exitCode !== null && info.exitCode !== 0) {
     message = t`The terminal session ended (exit code ${info.exitCode}).`;
   } else {
     message = t`The terminal session ended.`;

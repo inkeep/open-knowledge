@@ -9,7 +9,7 @@ function collect(doc: string): Array<{ text: string; path: string | undefined }>
     doc,
     extensions: [markdown({ base: markdownLanguage, extensions: [GFM] })],
   });
-  const set = buildSkillPathDecorations(state, [{ from: 0, to: state.doc.length }]);
+  const set = buildSkillPathDecorations(state, [{ from: 0, to: state.doc.length }], null);
   const out: Array<{ text: string; path: string | undefined }> = [];
   const cursor = set.iter();
   while (cursor.value) {

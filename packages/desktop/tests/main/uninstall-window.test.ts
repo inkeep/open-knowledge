@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  loadUninstallEntry,
   noticeCloseIsConfirm,
-  resolveUninstallEntryTarget,
   resolveUninstallWindowTheme,
-  type UninstallEntryDeps,
+  uninstallPageUrl,
 } from '../../src/main/uninstall-window.ts';
-
-const PACKAGED: UninstallEntryDeps = {
-  devServerUrl: null,
-  isPackaged: true,
-  resourcesPath: '/Applications/OpenKnowledge.app/Contents/Resources',
-  mainDir: '/Applications/OpenKnowledge.app/Contents/Resources/app.asar/out/main',
-};
-
-const UNPACKAGED: UninstallEntryDeps = {
-  devServerUrl: null,
-  isPackaged: false,
-  resourcesPath: '/tmp/unused',
-  mainDir: '/repo/packages/desktop/out/main',
-};
 
 describe('noticeCloseIsConfirm', () => {
   it('closing a one-button acknowledgement (no cancelLabel) confirms it', () => {
@@ -39,81 +23,15 @@ describe('resolveUninstallWindowTheme', () => {
   });
 });
 
-describe('resolveUninstallEntryTarget', () => {
-  it('prefers the electron-vite dev server when one is exported', () => {
-    const target = resolveUninstallEntryTarget(
-      { ...UNPACKAGED, devServerUrl: 'http://localhost:5173' },
-      'dark',
+describe('uninstallPageUrl', () => {
+  it('addresses the uninstall page at the app’s address with the theme main resolved', () => {
+    expect(uninstallPageUrl('dark')).toBe('ok-app://localhost/uninstall.html?theme=dark');
+    expect(uninstallPageUrl('light')).toBe('ok-app://localhost/uninstall.html?theme=light');
+  });
+
+  it('carries the locale the result window was handed', () => {
+    expect(uninstallPageUrl('light', 'pt-BR')).toBe(
+      'ok-app://localhost/uninstall.html?theme=light&locale=pt-BR',
     );
-    expect(target).toEqual({ kind: 'url', url: 'http://localhost:5173/uninstall.html?theme=dark' });
-  });
-
-  it('does not double the separator when the dev URL carries a trailing slash', () => {
-    const target = resolveUninstallEntryTarget(
-      { ...UNPACKAGED, devServerUrl: 'http://localhost:5173/' },
-      'light',
-    );
-    expect(target).toEqual({
-      kind: 'url',
-      url: 'http://localhost:5173/uninstall.html?theme=light',
-    });
-  });
-
-  it('loads from the copied renderer under Resources in a packaged build', () => {
-    expect(resolveUninstallEntryTarget(PACKAGED, 'dark')).toEqual({
-      kind: 'file',
-      path: '/Applications/OpenKnowledge.app/Contents/Resources/app/uninstall.html',
-      query: { theme: 'dark' },
-    });
-  });
-
-  it('falls back to out/renderer when running the unpackaged build with no dev server', () => {
-    expect(resolveUninstallEntryTarget(UNPACKAGED, 'light')).toEqual({
-      kind: 'file',
-      path: '/repo/packages/desktop/out/renderer/uninstall.html',
-      query: { theme: 'light' },
-    });
-  });
-
-  it('treats an empty dev URL as absent', () => {
-    const target = resolveUninstallEntryTarget({ ...UNPACKAGED, devServerUrl: '' }, 'light');
-    expect(target.kind).toBe('file');
-  });
-});
-
-describe('loadUninstallEntry', () => {
-  function recordingLoader() {
-    const calls: Array<{ method: 'loadURL' | 'loadFile'; args: unknown[] }> = [];
-    return {
-      calls,
-      loadURL: async (url: string) => {
-        calls.push({ method: 'loadURL', args: [url] });
-      },
-      loadFile: async (path: string, options?: { query?: Record<string, string> }) => {
-        calls.push({ method: 'loadFile', args: [path, options] });
-      },
-    };
-  }
-
-  it('navigates the dev server target with loadURL', async () => {
-    const loader = recordingLoader();
-    await loadUninstallEntry(loader, { kind: 'url', url: 'http://localhost:5173/uninstall.html' });
-    expect(loader.calls).toEqual([
-      { method: 'loadURL', args: ['http://localhost:5173/uninstall.html'] },
-    ]);
-  });
-
-  it('passes the theme query through loadFile so it survives into location.search', async () => {
-    const loader = recordingLoader();
-    await loadUninstallEntry(loader, resolveUninstallEntryTarget(PACKAGED, 'dark'));
-    expect(loader.calls).toEqual([
-      {
-        method: 'loadFile',
-        args: [
-          '/Applications/OpenKnowledge.app/Contents/Resources/app/uninstall.html',
-          { query: { theme: 'dark' } },
-        ],
-      },
-    ]);
   });
 });

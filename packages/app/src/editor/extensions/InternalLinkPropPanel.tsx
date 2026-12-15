@@ -1,55 +1,66 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
 import {
   type ClassifiedLinkTarget,
   classifyMarkdownHref,
   isExternalHref,
-} from '@inkeep/open-knowledge-core/utils/link-targets';
+} from '@inkeep/openknowledge-core/utils/link-targets';
+import { decodeHrefAnchor } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/core';
 import { posToDOMRect } from '@tiptap/core';
-import { CircleAlert, File, FolderOpen, Globe, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CircleAlert, File, FolderOpen, Globe, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { toast } from 'sonner';
+import { useFileLinkAccess } from '@/cloud-web/use-file-link-access';
+import {
+  HeldTooltipLabel,
+  heldControlProps,
+  useWriteHoldNotice,
+} from '@/components/BrainOpenStatus';
+import { CopyButton } from '@/components/copy/CopyButton';
 import { Spinner } from '@/components/ui/spinner';
+import { useDocumentAccess } from '@/editor/document-access';
+import { useLocalSingleFileHost } from '@/lib/local-single-file-host';
 import { InteractionPropPanel } from '../../components/InteractionPropPanel';
 import { resolveLinkTargetIntent } from '../../components/link-target-intent';
 import { usePageList } from '../../components/PageListContext';
-import { Button } from '../../components/ui/button';
+import { Button } from '../../components/ui/base-button';
 import {
   Dialog,
   DialogBody,
-  DialogClose,
+  DialogCancel,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '../../components/ui/dialog';
+} from '../../components/ui/base-dialog';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/base-tooltip';
 import { Input } from '../../components/ui/input';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
-import { useConfigContext } from '../../lib/config-provider';
-import { type CreatePageSeed, createPageFromSeedAndUpdate } from '../../lib/create-page';
-import { hashFromDocName } from '../../lib/doc-hash';
+import { hrefOfRoute, routeHref } from '../../lib/app-route';
+import { getBrainScopeGeneration } from '../../lib/brain-scope';
+import {
+  type CreatePageSeed,
+  createPageFromSeedAndUpdate,
+  showCreatePageFailure,
+  writeCreatedPageHash,
+} from '../../lib/create-page';
+import { hashFromDocPath } from '../../lib/doc-hash';
 import { normalizeDocNameInput } from '../../lib/doc-paths';
-import { dispatchExternalLinkClick } from '../../lib/external-link';
 import { cn } from '../../lib/utils';
+import { editorOpensFileUrlLinks, opensFileUrlLink } from '../file-url-link-click';
 import {
   buildCurrentRelativeMarkdownHref,
+  type ChipLinkNavigation,
+  chipLinkActivation,
   classifyCurrentMarkdownHref,
-  handleChipLinkClick,
-  toInternalHashHref,
+  sectionHashHref,
+  toMarkdownTargetHashHref,
 } from '../internal-link-helpers';
-import {
-  type LinkPathSuggestion,
-  LinkPathSuggestionInput,
-  preventLinkPathSuggestionDialogDismiss,
-} from '../link-path-suggestions';
-import { ExternalLinkPreviewCard } from '../link-preview/ExternalLinkPreviewCard.tsx';
+import { type LinkPathSuggestion, LinkPathSuggestionInput } from '../link-path-suggestions';
+import { CloudPagePreview } from '../link-preview/CloudPagePreview';
 import { InternalDocPreviewCard } from '../link-preview/InternalDocPreviewCard.tsx';
-import { useExternalLinkPreview } from '../link-preview/use-external-link-preview.ts';
 import { useInternalDocPreview } from '../link-preview/use-internal-doc-preview.ts';
 import { isSafeNavigationUrl } from '../safe-navigation-url';
-import { CopyButton } from './LinkPropPanelCopy';
+import { linksToAnotherFile } from '../single-file-link-click';
 import { consumePendingLinkEdit } from './link-edit-autoopen';
 import { isResolvedAssetHref } from './link-resolution';
 import { getCurrentMarkInfo } from './mark-interaction-bridge';
@@ -166,13 +177,7 @@ function EditMarkdownLinkDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="sm:max-w-xl"
-        data-ok-layer-spawned=""
-        onPointerDownOutside={preventLinkPathSuggestionDialogDismiss}
-        onFocusOutside={preventLinkPathSuggestionDialogDismiss}
-        onInteractOutside={preventLinkPathSuggestionDialogDismiss}
-      >
+      <DialogContent className="sm:max-w-xl" data-ok-layer-spawned="">
         <DialogHeader>
           <DialogTitle>
             <Trans>Edit markdown link</Trans>
@@ -182,7 +187,7 @@ function EditMarkdownLinkDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <DialogBody className="space-y-6 pb-1">
+        <DialogBody className="space-y-6 pb-2">
           <div>
             <label className="mb-1.5 inline-block text-sm font-medium" htmlFor={targetId}>
               {docTargetMode ? <Trans>Page</Trans> : <Trans>Link target</Trans>}
@@ -266,11 +271,9 @@ function EditMarkdownLinkDialog({
         </DialogBody>
 
         <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">
-              <Trans>Cancel</Trans>
-            </Button>
-          </DialogClose>
+          <DialogCancel>
+            <Trans>Cancel</Trans>
+          </DialogCancel>
           <Button onClick={handleSave} disabled={!editTarget.trim()}>
             <Trans>Save</Trans>
           </Button>
@@ -285,7 +288,7 @@ interface InternalLinkPropPanelProps {
   nodeId: string;
   sourceDocName: string;
   onClose: () => void;
-  onNavigate: (newTab: boolean) => boolean;
+  onNavigate: ChipLinkNavigation;
 }
 
 export function InternalLinkPropPanel({
@@ -319,6 +322,8 @@ export function InternalLinkPropPanel({
     loading,
   } = usePageList();
   const { t } = useLingui();
+  const singleFileHost = useLocalSingleFileHost();
+  const browserNoteId = useId();
 
   const target = href ? classifyMarkdownHref(href, sourceDocName) : null;
   const namesTrackedFile =
@@ -333,6 +338,11 @@ export function InternalLinkPropPanel({
           pagesByBasename,
         })
       : null;
+  const readOnly = !useDocumentAccess().canEdit;
+  const hold = useWriteHoldNotice('edit');
+  const fileLink = useFileLinkAccess(
+    target?.kind === 'doc' && !namesTrackedFile ? [target.docName] : null,
+  );
   const docPreview = useInternalDocPreview({
     docName:
       target?.kind === 'doc' &&
@@ -342,11 +352,6 @@ export function InternalLinkPropPanel({
         : null,
     anchor: target?.kind === 'doc' ? target.anchor : null,
     enabled: true,
-  });
-  const { projectLocalConfig } = useConfigContext();
-  const externalPreview = useExternalLinkPreview({
-    url: target?.kind === 'external' ? target.url : null,
-    enabled: projectLocalConfig?.linkPreviews?.enabled ?? false,
   });
 
   if (!info) {
@@ -449,8 +454,11 @@ export function InternalLinkPropPanel({
       .run();
   }
 
+  const isExternalLink =
+    target?.kind === 'external' && (singleFileHost !== 'desktop' || target.url[1] !== ':');
   let stateLabel: { icon: React.ReactNode; text: string; className: string };
   let isUnresolved = false;
+  let isFileBesideNote = false;
   let isFolder = false;
   let missingCreateSeed: CreatePageSeed | null = null;
 
@@ -466,7 +474,7 @@ export function InternalLinkPropPanel({
       text: t`Asset reference`,
       className: 'text-muted-foreground',
     };
-  } else if (target?.kind === 'external') {
+  } else if (isExternalLink) {
     stateLabel = {
       icon: <Globe className="size-3.5 shrink-0" aria-hidden="true" />,
       text: t`External link`,
@@ -478,9 +486,34 @@ export function InternalLinkPropPanel({
       text: t`Anchor in this page`,
       className: 'text-muted-foreground',
     };
+  } else if (target?.kind === 'doc' && fileLink?.kind === 'checking') {
+    stateLabel = {
+      icon: <Spinner className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`Loading`,
+      className: 'text-muted-foreground/80',
+    };
+  } else if (target?.kind === 'doc' && fileLink?.kind === 'no-access') {
+    stateLabel = {
+      icon: <Lock className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`You don't have access to this page.`,
+      className: 'text-muted-foreground',
+    };
+  } else if (target?.kind === 'doc' && fileLink?.kind === 'could-not-check') {
+    stateLabel = {
+      icon: <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`Couldn't check this link.`,
+      className: 'text-muted-foreground',
+    };
+  } else if (target?.kind === 'doc' && fileLink?.kind === 'open') {
+    stateLabel = {
+      icon: <File className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`Page link`,
+      className: 'text-muted-foreground',
+    };
   } else if (target?.kind === 'doc') {
     isFolder = docIntent?.kind === 'navigate' && docIntent.displayState === 'folder';
-    isUnresolved = docIntent?.kind === 'create';
+    isUnresolved = docIntent?.kind === 'create' && singleFileHost === null;
+    isFileBesideNote = docIntent?.kind === 'create' && singleFileHost !== null;
     missingCreateSeed =
       docIntent?.kind === 'create'
         ? { initialDir: docIntent.initialDir, suggestedName: docIntent.suggestedName }
@@ -504,6 +537,16 @@ export function InternalLinkPropPanel({
         className: 'text-muted-foreground',
       };
     }
+  } else if (
+    singleFileHost !== null &&
+    linksToAnotherFile({ text: href, kind: 'markdown' }, sourceDocName)
+  ) {
+    isFileBesideNote = true;
+    stateLabel = {
+      icon: <File className="size-3.5 shrink-0" aria-hidden="true" />,
+      text: t`Page link`,
+      className: 'text-muted-foreground',
+    };
   } else {
     stateLabel = {
       icon: <CircleAlert className="size-3.5 shrink-0" aria-hidden="true" />,
@@ -512,25 +555,46 @@ export function InternalLinkPropPanel({
     };
   }
 
-  const isExternalLink = target?.kind === 'external';
   const linkHref =
-    target?.kind === 'doc'
-      ? toInternalHashHref({
-          docName: docIntent?.kind === 'navigate' ? docIntent.hashDocName : target.docName,
-          anchor: target.anchor,
-        })
-      : target?.kind === 'anchor'
-        ? toInternalHashHref({ docName: sourceDocName, anchor: target.anchor })
-        : target?.kind === 'external' && isSafeNavigationUrl(target.url)
-          ? target.url
-          : null;
-  const externalHref = isExternalLink ? linkHref : null;
+    target?.kind === 'doc' && fileLink?.kind === 'open'
+      ? fileLink.path === null
+        ? null
+        : routeHref(
+            hashFromDocPath(
+              fileLink.path,
+              target.anchor === null ? null : decodeHrefAnchor(target.anchor),
+            ),
+          )
+      : target?.kind === 'doc'
+        ? hrefOfRoute(
+            toMarkdownTargetHashHref({
+              docName: docIntent?.kind === 'navigate' ? docIntent.hashDocName : target.docName,
+              anchor: target.anchor,
+            }),
+          )
+        : target?.kind === 'anchor'
+          ? hrefOfRoute(sectionHashHref(target.anchor, sourceDocName))
+          : target?.kind === 'external' &&
+              (isSafeNavigationUrl(target.url) ||
+                (editorOpensFileUrlLinks(editor) && opensFileUrlLink(target.url)))
+            ? target.url
+            : null;
+  const opensFileBesideNote =
+    singleFileHost === 'desktop' && (isFileBesideNote || target?.kind === 'asset');
+  const chipHref = linkHref ?? (opensFileBesideNote ? href : null);
   const navigable =
     !loading &&
-    linkHref !== null &&
-    (target?.kind === 'anchor' ||
+    chipHref !== null &&
+    (opensFileBesideNote ||
+      target?.kind === 'anchor' ||
       target?.kind === 'external' ||
-      (target?.kind === 'doc' && !isUnresolved && !isFolder));
+      (target?.kind === 'doc' &&
+        !isUnresolved &&
+        !isFileBesideNote &&
+        !isFolder &&
+        fileLink?.kind !== 'checking' &&
+        fileLink?.kind !== 'no-access' &&
+        fileLink?.kind !== 'could-not-check'));
 
   const triggerReference = {
     getBoundingClientRect: () => {
@@ -548,18 +612,19 @@ export function InternalLinkPropPanel({
   async function handleCreatePage() {
     if (!missingCreateSeed || isCreating) return;
     setIsCreating(true);
+    const createStartedInScopeGeneration = getBrainScopeGeneration();
     try {
       await createPageFromSeedAndUpdate(missingCreateSeed, {
         addPage,
-        onCreated(docName) {
+        onCreated(docName, requestedPath) {
           updateMissingLinkHref(docName);
-          window.location.hash = hashFromDocName(docName);
+          writeCreatedPageHash(docName, requestedPath, createStartedInScopeGeneration);
           onClose();
         },
       });
       setIsCreating(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t`Failed to create page`);
+      showCreatePageFailure(err);
       setIsCreating(false);
     }
   }
@@ -567,18 +632,23 @@ export function InternalLinkPropPanel({
   const iconNode = (
     <span className={cn('flex shrink-0', stateLabel.className)}>{stateLabel.icon}</span>
   );
-  const iconElement = isUnresolved ? (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="flex shrink-0" data-slot="internal-link-prop-panel-icon-trigger">
+  const showsBrowserNote =
+    !loading && singleFileHost === 'browser' && (isFileBesideNote || target?.kind === 'asset');
+  const iconElement =
+    isUnresolved || isFileBesideNote ? (
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <span className="flex shrink-0" data-slot="internal-link-prop-panel-icon-trigger" />
+          }
+        >
           {iconNode}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{stateLabel.text}</TooltipContent>
-    </Tooltip>
-  ) : (
-    iconNode
-  );
+        </TooltipTrigger>
+        <TooltipContent>{stateLabel.text}</TooltipContent>
+      </Tooltip>
+    ) : (
+      iconNode
+    );
 
   return (
     <>
@@ -587,6 +657,7 @@ export function InternalLinkPropPanel({
       <InteractionPropPanel
         kind="internal-link"
         ariaLabel={`${stateLabel.text}: ${displayHref}`}
+        ariaDescribedBy={showsBrowserNote ? browserNoteId : undefined}
         onDeactivate={onClose}
         triggerReference={triggerReference}
         className="w-96"
@@ -595,94 +666,134 @@ export function InternalLinkPropPanel({
           {iconElement}
           <div className="min-w-0 flex-1">
             <Tooltip>
-              <TooltipTrigger asChild>
-                {navigable ? (
-                  <a
-                    href={linkHref ?? undefined}
-                    {...(isExternalLink ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                    onClick={(e) => handleChipLinkClick(e, onNavigate, onClose)}
-                    onAuxClick={(e) => {
-                      if (e.button === 1 && externalHref)
-                        dispatchExternalLinkClick(e, externalHref);
-                    }}
-                    data-slot="internal-link-prop-panel-text"
-                    className="block truncate text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
-                  >
-                    {displayHref}
-                  </a>
-                ) : (
-                  <span
-                    data-slot="internal-link-prop-panel-text"
-                    className={cn(
-                      'block truncate text-sm font-medium',
-                      isUnresolved ? 'text-muted-foreground' : 'text-foreground',
-                    )}
-                  >
-                    {displayHref}
-                  </span>
-                )}
-              </TooltipTrigger>
+              <TooltipTrigger
+                render={
+                  navigable ? (
+                    <a
+                      href={chipHref ?? undefined}
+                      {...(isExternalLink ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                      {...chipLinkActivation(onNavigate, onClose, chipHref)}
+                      data-slot="internal-link-prop-panel-text"
+                      className="block truncate text-sm font-medium text-foreground underline-offset-2 hover:underline focus-visible:underline"
+                    >
+                      {displayHref}
+                    </a>
+                  ) : (
+                    <span
+                      data-slot="internal-link-prop-panel-text"
+                      className={cn(
+                        'block truncate text-sm font-medium',
+                        isUnresolved ? 'text-muted-foreground' : 'text-foreground',
+                      )}
+                    >
+                      {displayHref}
+                    </span>
+                  )
+                }
+              />
               <TooltipContent className="max-w-80 break-all">{displayHref}</TooltipContent>
             </Tooltip>
           </div>
 
           <div className="flex shrink-0 items-center gap-0.5">
-            {isUnresolved ? (
+            {isUnresolved && !readOnly ? (
               <Button
                 type="button"
                 size="sm"
                 variant="link"
+                {...heldControlProps(hold)}
                 disabled={isCreating}
-                onClick={() => void handleCreatePage()}
+                onClick={() => {
+                  if (hold === null) void handleCreatePage();
+                }}
                 data-slot="internal-link-prop-panel-create"
-                className="flex items-center text-foreground"
+                className="flex items-center text-foreground aria-disabled:opacity-50"
               >
                 <Plus className="size-3.5" aria-hidden="true" />
                 {isCreating ? <Trans>Creating...</Trans> : <Trans>Create page</Trans>}
               </Button>
             ) : null}
-            {canEditDestination ? (
-              <Tooltip disableHoverableContent>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t`Edit`}
-                    onClick={() => setEditDialogOpen(true)}
-                    data-slot="internal-link-prop-panel-edit"
-                  >
-                    <Pencil className="size-3.5" aria-hidden="true" />
-                  </Button>
+            {canEditDestination && !readOnly ? (
+              <Tooltip disableHoverablePopup>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t`Edit`}
+                      {...heldControlProps(hold)}
+                      onClick={() => {
+                        if (hold === null) setEditDialogOpen(true);
+                      }}
+                      data-slot="internal-link-prop-panel-edit"
+                      className="aria-disabled:opacity-50"
+                    />
+                  }
+                >
+                  <Pencil className="size-3.5" aria-hidden="true" />
                 </TooltipTrigger>
                 <TooltipContent>
-                  <Trans>Edit</Trans>
+                  <HeldTooltipLabel hold={hold}>
+                    <Trans>Edit</Trans>
+                  </HeldTooltipLabel>
                 </TooltipContent>
               </Tooltip>
             ) : null}
-            <CopyButton copyContent={href} />
-            <Tooltip disableHoverableContent>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t`Remove`}
-                  onClick={handleRemove}
-                  data-slot="internal-link-prop-panel-remove"
+            <CopyButton text={href} label={t`Copy link`} size="icon-sm" />
+            {readOnly ? null : (
+              <Tooltip disableHoverablePopup>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t`Remove`}
+                      {...heldControlProps(hold)}
+                      onClick={() => {
+                        if (hold === null) handleRemove();
+                      }}
+                      data-slot="internal-link-prop-panel-remove"
+                      className="aria-disabled:opacity-50"
+                    />
+                  }
                 >
                   <Trash2 className="size-3.5" aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <Trans>Remove</Trans>
-              </TooltipContent>
-            </Tooltip>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <HeldTooltipLabel hold={hold}>
+                    <Trans>Remove</Trans>
+                  </HeldTooltipLabel>
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
         </div>
 
+        {target?.kind === 'doc' && fileLink?.kind === 'no-access' ? (
+          <p className="mt-1 text-sm text-muted-foreground">{stateLabel.text}</p>
+        ) : null}
+        {target?.kind === 'doc' && fileLink?.kind === 'could-not-check' ? (
+          <div className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+            <p>{stateLabel.text}</p>
+            <Button type="button" variant="outline" size="sm" onClick={fileLink.retry}>
+              <Trans>Try again</Trans>
+            </Button>
+          </div>
+        ) : null}
+        {showsBrowserNote ? (
+          <p id={browserNoteId} className="mt-1 text-sm text-muted-foreground">
+            <Trans>This link won't open in the browser.</Trans>
+          </p>
+        ) : null}
+        {hold !== null && !readOnly ? (
+          <p id={hold.reasonId} className="mt-1 text-sm text-muted-foreground">
+            {hold.reason}
+          </p>
+        ) : null}
+        {target?.kind === 'external' ? <CloudPagePreview key={nodeId} href={target.url} /> : null}
         {docPreview ? <InternalDocPreviewCard preview={docPreview} /> : null}
-        {externalPreview ? <ExternalLinkPreviewCard metadata={externalPreview} /> : null}
       </InteractionPropPanel>
     </>
   );

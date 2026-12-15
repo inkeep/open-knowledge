@@ -1,3 +1,4 @@
+import type { FileTree as PierreFileTreeModel } from '@pierre/trees';
 import { describe, expect, test } from 'vitest';
 import type { FileTreeTarget } from './file-tree-operations';
 import {
@@ -8,6 +9,8 @@ import {
   isAgentTreePath,
   markdownTreeExtension,
   parseAlreadyExistsRenamePath,
+  resolveDuplicableKeyboardTarget,
+  resolveKeyboardDeleteTargets,
   selectedTreePathsToDeleteTargets,
 } from './file-tree-path-helpers';
 import type { FileEntry } from './file-tree-utils';
@@ -35,6 +38,34 @@ const asset = (path: string): FileEntry => ({
   size: 1,
   modified: '2026-04-13T00:00:00.000Z',
 });
+
+const diskOnlyFolder = (path: string): FileEntry => ({
+  kind: 'folder',
+  path,
+  size: 0,
+  modified: '',
+  hasChildren: true,
+  localOnly: true,
+});
+
+const diskOnlyFile = (path: string): FileEntry => ({
+  kind: 'asset',
+  path,
+  assetExt: 'env',
+  mediaKind: null,
+  size: 1,
+  modified: '',
+  localOnly: true,
+});
+
+function treeModelFocusedOn(treePath: string): PierreFileTreeModel {
+  const item = { getPath: () => treePath, isDirectory: () => treePath.endsWith('/') };
+  return {
+    getFocusedPath: () => treePath,
+    getSelectedPaths: () => [treePath],
+    getItem: (path: string) => (path === treePath ? item : null),
+  } as unknown as PierreFileTreeModel;
+}
 
 describe('file-tree-path-helpers', () => {
   test('parseAlreadyExistsRenamePath extracts the quoted path', () => {
@@ -79,9 +110,9 @@ describe('file-tree-path-helpers', () => {
       expect(targets[0].path).toBe('docs/notes');
     });
 
-    test('excludes read-only .ok rows', () => {
+    test('excludes read-only .openknowledge rows', () => {
       const targets = selectedTreePathsToDeleteTargets(
-        ['docs/notes.md', 'docs/.ok/templates/trip.md'],
+        ['docs/notes.md', 'docs/.openknowledge/templates/trip.md'],
         documents,
       );
       expect(targets.map((t) => t.path)).toEqual(['docs/notes']);
@@ -92,6 +123,21 @@ describe('file-tree-path-helpers', () => {
       expect(targets).toHaveLength(1);
       expect(targets[0].kind).toBe('folder');
       expect(targets[0].path).toBe('docs');
+    });
+
+    test('a selection that includes a disk-only row yields no delete targets at all', () => {
+      const withDiskOnly: FileEntry[] = [
+        ...documents,
+        diskOnlyFile('.env'),
+        diskOnlyFolder('.git'),
+        diskOnlyFile('.git/HEAD'),
+      ];
+      expect(selectedTreePathsToDeleteTargets(['.env'], withDiskOnly)).toEqual([]);
+      expect(selectedTreePathsToDeleteTargets(['.git/'], withDiskOnly)).toEqual([]);
+      expect(selectedTreePathsToDeleteTargets(['docs/notes.md', '.env'], withDiskOnly)).toEqual([]);
+      expect(
+        selectedTreePathsToDeleteTargets(['docs/notes.md', '.git/HEAD'], withDiskOnly),
+      ).toEqual([]);
     });
   });
 
@@ -180,6 +226,105 @@ describe('file-tree-path-helpers', () => {
       const second = folder('dup');
       const index = buildRowDecorationIndex([first, second]);
       expect(index.foldersByTreeDirectoryPath.get('dup/')).toBe(first);
+    });
+  });
+
+  describe('resolveDuplicableKeyboardTarget', () => {
+    const documents: FileEntry[] = [
+      doc('docs/notes', '.md'),
+      folder('docs'),
+      asset('docs/image.png'),
+      doc('docs/.openknowledge/templates/trip', '.md'),
+    ];
+    const assetTreePaths = new Set(['docs/image.png']);
+
+    test('a disk-only row resolves to no duplicate or copy target', () => {
+      const withDiskOnly: FileEntry[] = [
+        ...documents,
+        diskOnlyFile('.env'),
+        diskOnlyFolder('.git'),
+      ];
+      const withDiskOnlyAssets = new Set([...assetTreePaths, '.env']);
+      expect(
+        resolveDuplicableKeyboardTarget(
+          treeModelFocusedOn('.env'),
+          withDiskOnly,
+          withDiskOnlyAssets,
+        ),
+      ).toBeNull();
+      expect(
+        resolveDuplicableKeyboardTarget(
+          treeModelFocusedOn('.git/'),
+          withDiskOnly,
+          withDiskOnlyAssets,
+        ),
+      ).toBeNull();
+    });
+
+    test('an asset row resolves to an asset target so the shortcut is claimed', () => {
+      expect(
+        resolveDuplicableKeyboardTarget(
+          treeModelFocusedOn('docs/image.png'),
+          documents,
+          assetTreePaths,
+        ),
+      ).toEqual({ kind: 'asset', path: 'docs/image.png', name: 'image.png' });
+    });
+
+    test('document and folder rows keep their own target kinds', () => {
+      expect(
+        resolveDuplicableKeyboardTarget(
+          treeModelFocusedOn('docs/notes.md'),
+          documents,
+          assetTreePaths,
+        ),
+      ).toMatchObject({ kind: 'file', path: 'docs/notes' });
+      expect(
+        resolveDuplicableKeyboardTarget(treeModelFocusedOn('docs/'), documents, assetTreePaths),
+      ).toMatchObject({ kind: 'folder', path: 'docs' });
+    });
+
+    test('a .openknowledge row resolves to nothing', () => {
+      expect(
+        resolveDuplicableKeyboardTarget(
+          treeModelFocusedOn('docs/.openknowledge/templates/trip.md'),
+          documents,
+          assetTreePaths,
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe('resolveKeyboardDeleteTargets', () => {
+    const documents: FileEntry[] = [
+      folder('first-folder'),
+      doc('first-folder/child', '.md'),
+      doc('guide', '.md'),
+      doc('pending/restored', '.md'),
+    ];
+
+    function treeModel(selectedPaths: string[], focusedPath: string): PierreFileTreeModel {
+      return {
+        getFocusedPath: () => focusedPath,
+        getSelectedPaths: () => selectedPaths,
+        getItem: (path: string) => ({
+          getPath: () => path,
+          isDirectory: () => path.endsWith('/'),
+        }),
+      } as unknown as PierreFileTreeModel;
+    }
+
+    test('a deliberate multi-selection is deleted as selected while focus is on another row', () => {
+      const model = treeModel(['first-folder/', 'pending/restored.md'], 'guide.md');
+      expect(
+        resolveKeyboardDeleteTargets(model, documents, null).map(({ kind, path }) => ({
+          kind,
+          path,
+        })),
+      ).toEqual([
+        { kind: 'folder', path: 'first-folder' },
+        { kind: 'file', path: 'pending/restored' },
+      ]);
     });
   });
 });

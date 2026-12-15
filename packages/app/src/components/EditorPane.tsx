@@ -1,10 +1,8 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import type { AttachmentPart } from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { isEditableTextDocFile } from '@inkeep/open-knowledge-core/constants/code-languages';
-import type { TerminalCli, TerminalLaunchCommand } from '@inkeep/open-knowledge-core/handoff';
-import type { TerminalPlacement } from '@inkeep/open-knowledge-core/terminal-layout';
+import { passageNoteForAgent } from '@inkeep/openknowledge-core/comments-api';
+import type { BrainReadRoute } from '@inkeep/openknowledge-core/handoff';
+import type { TerminalPlacement } from '@inkeep/openknowledge-core/terminal-layout';
 import {
-  lazy,
   type ReactNode,
   Suspense,
   useEffect,
@@ -12,7 +10,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import { getEditorForDoc } from '@/editor/active-editor';
 import { EmojiInsertPopover } from '@/editor/components/EmojiInsertPopover';
@@ -21,62 +18,81 @@ import { useDocumentContext } from '@/editor/DocumentContext';
 import { RAW_MDX_NAV_EVENT, type RawMdxNavDetail } from '@/editor/extensions/raw-mdx-nav-event';
 import { captureModeSwitchAnchor, requestViewInSource } from '@/editor/mode-switch-landing';
 import { requestPreviewTabPromotion } from '@/editor/preview-tab-promotion';
-import { getSelectionContext, subscribeSelectionContext } from '@/editor/selection-context';
-import { editingSurfaceFor } from '@/editor/selection-stats';
+import {
+  getSelectionContext,
+  readCurrentSelectionContext,
+  type SelectionSnapshot,
+  subscribeSelectionContext,
+} from '@/editor/selection-context';
+import type { EditorSurface } from '@/editor/selection-stats';
 import { rememberPendingSourceNavigation } from '@/editor/source-editor-navigation';
-import { type EditorModeValue, useEditorMode } from '@/editor/use-editor-mode';
+import { usePageEditingSurface } from '@/editor/use-editing-surface';
+import {
+  announceSourceModeHeld,
+  type EditorModeValue,
+  sourceModeHeld,
+  useEditorMode,
+  useHeldEditorMode,
+} from '@/editor/use-editor-mode';
 import { VIEW_IN_SOURCE_EVENT, type ViewInSourceDetail } from '@/editor/view-in-source-event';
-import { useGitSyncStatus } from '@/hooks/use-git-sync-status';
 import { useInstalledClis } from '@/hooks/use-installed-clis';
-import { useNoPushPermissionToast } from '@/hooks/use-no-push-permission-toast';
-import { useSyncAuthPrompt } from '@/hooks/use-sync-auth-prompt';
-import { useWorktreeAutoSyncNotice } from '@/hooks/use-worktree-autosync-notice';
+import { useNarrowViewport } from '@/hooks/use-narrow-viewport';
+import { useHostsAgentChats } from '@/lib/acp/agent-host';
+import { isAgentSetupShortcut, useOffersAgentSetup } from '@/lib/acp/agent-setup';
 import { LAUNCHER_KIND_PANE } from '@/lib/acp/launcher-selection';
+import { type PassageNote, passageAttachment } from '@/lib/acp/passage-attachment';
+import { useAskAiPassageCards } from '@/lib/acp/use-ask-ai-passage-cards';
 import { usePreferredSessionSelection } from '@/lib/acp/use-preferred-session-selection';
-import type { AuthPromptStep } from '@/lib/auth-prompt-store';
-import { loadBoolPref, saveBoolPref } from '@/lib/bool-pref';
-import { useConfigContext } from '@/lib/config-provider';
+import { useHasLinkGraph, useHasLocalFs } from '@/lib/brain-capabilities';
 import {
   type DockArrangement,
-  dockArrangementStorageKey,
   dockTerminalPlacement,
   legacyDockArrangement,
-  readDockArrangement,
+  readShownDockArrangement,
+  useShownDockArrangementName,
   withDockPaneAtEdge,
   withDockTerminalPlacement,
   withDockTree,
-  writeDockArrangement,
+  writeShownDockArrangement,
 } from '@/lib/dock-arrangement-store';
 import { type DockPaneMove, subscribeDockPaneMoves } from '@/lib/dock-move-requests';
 import { readWebDockSessionOrder } from '@/lib/dock-session-persistence';
 import type { DockEdge, DockNode } from '@/lib/dock-tree';
-import { focusAwayFromHiddenEditor } from '@/lib/editor-hidden-focus';
+import { focusAwayFromHiddenEditor, focusIsOnEditorButton } from '@/lib/editor-hidden-focus';
 import { matchesKeyboardShortcut, matchesRendererShortcut } from '@/lib/keyboard-shortcuts';
 import { subscribeLocalMenuAction } from '@/lib/local-menu-action-bus';
 import {
   isExplicitInitialDocumentNavigation,
-  narrowWorkspaceSessionKey,
-  readNarrowWorkspaceSession,
-  writeNarrowWorkspaceSession,
+  readShownNarrowWorkspaceSession,
+  useShownNarrowWorkspaceName,
+  writeShownNarrowWorkspaceSession,
 } from '@/lib/narrow-workspace-session';
 import { isNoteWindow } from '@/lib/note-window-mode';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import {
   assertNeverPaneId,
+  type HideablePaneId,
   isPaneId,
   type PaneId,
   paneVisibilityStore,
 } from '@/lib/pane-visibility-store';
 import { RESTORE_SETTLE_TIMEOUT_MS } from '@/lib/restore-settle-timeout';
+import {
+  armRestoreVisibilityGate,
+  consumeRestoreVisibilityGate,
+  makeRestoreVisibilityGate,
+  noteRestoreVisibilityLevel,
+  type RestoreVisibilityGate,
+  resetRestoreVisibilityGate,
+} from '@/lib/restore-visibility-gate';
 import { revealEditorBeforeActing } from '@/lib/reveal-editor';
-import { useSingleFileMode } from '@/lib/single-file-mode';
 import { recordTerminalOpened } from '@/lib/terminal-telemetry';
-import { useWorkspace } from '@/lib/use-workspace';
-import { setViewMenuState } from '@/lib/view-menu-state-store';
+import { useBrain } from '@/lib/use-brain';
+import { useDeckSource } from '@/lib/use-deck-source';
+import { setViewMenuState, useTerminalAvailable } from '@/lib/view-menu-state-store';
 import { useSyncStatus } from '@/presence/use-sync-status';
-import { AuthModal } from './AuthModal';
-import { AutoSyncOnboardingDialog } from './AutoSyncOnboardingDialog';
-import { resolveAutoSyncOnboarding } from './auto-sync-onboarding-gate';
+import { LazyAgentThreadClientBinder, LazySessionsHost } from './AgentsPanel';
+import { useAgentThreadLaunches } from './acp/launch/use-agent-thread-launches';
 import { type PanelTab, TABS } from './DocPanel';
 import {
   EditorArea,
@@ -87,58 +103,35 @@ import {
 import { EditorHeader } from './EditorHeader';
 import { EditorModeToggle } from './EditorModeToggle';
 import { EditorSidebarsContextMenu } from './EditorSidebarsContextMenu';
+import {
+  type AskAiAboutSelectionRequest,
+  requestAskAiBox,
+  subscribeToAskAiAboutSelection,
+} from './handoff/ask-ai-selection-events';
 import { composeTerminalSelectionPaste } from './handoff/compose-terminal-selection';
 import { requestPreferredSession } from './handoff/preferred-session-events';
+import {
+  createSelectedTerminalShortcutHandoff,
+  type SelectedTerminalShortcut,
+} from './handoff/selected-terminal-shortcut';
 import {
   subscribeToTerminalCommandRequests,
   type TerminalCommandId,
 } from './handoff/terminal-command-events';
 import { requestActiveTerminalInput } from './handoff/terminal-input-events';
-import { subscribeToTerminalLaunchRequests } from './handoff/terminal-launch-events';
 import {
-  type AgentThreadLaunchDetail,
-  subscribeToAgentThreadLaunchRequests,
-} from './handoff/thread-launch-events';
+  subscribeToTerminalLaunchRequests,
+  type TerminalLaunchIntent,
+  terminalLaunchIntent,
+} from './handoff/terminal-launch-events';
+import { useDocumentEditorKind } from './use-document-editor-kind';
 
-const AgentThreadClientBinder = lazy(() =>
-  import('./acp/AgentThreadClientBinder').then((mod) => ({
-    default: mod.AgentThreadClientBinder,
-  })),
-);
-const SessionsHost = lazy(() =>
-  import('./SessionsHost').then((mod) => ({ default: mod.SessionsHost })),
-);
-
-export interface TerminalCliLaunchIntent {
-  readonly prompt: string | null;
-  readonly cli: TerminalCli;
-  readonly nonce: number;
-  readonly stagePaste?: string;
-  readonly command?: undefined;
-  readonly signInThreadId?: string;
-}
-
-interface TerminalCommandLaunchIntent {
-  readonly prompt: null;
-  readonly cli: null;
-  readonly nonce: number;
-  readonly command: TerminalLaunchCommand;
-  readonly label: string;
-  readonly stagePaste?: undefined;
-  readonly signInThreadId?: string;
-}
-
-export type TerminalLaunchIntent = TerminalCliLaunchIntent | TerminalCommandLaunchIntent;
-
-export interface ThreadLaunchIntent {
-  readonly agentSource: 'registry' | 'custom';
-  readonly agentId: string;
-  readonly prompt: string | null;
-  readonly docName: string | null;
-  readonly titleHint: string | null;
-  readonly attachments: readonly AttachmentPart[] | null;
-  readonly nonce: number;
-}
+const EDITOR_PANE_MENU_ACTIONS = [
+  'toggle-terminal',
+  'move-terminal',
+  'new-terminal',
+  'toggle-agent-panel',
+] as const;
 
 export type EditorMode = EditorModeValue;
 
@@ -156,6 +149,10 @@ function useModeChangeHandler(state: ModeChangeState) {
     current.current = state;
   });
   const [handleModeChange] = useState(() => (mode: EditorModeValue) => {
+    if (mode === 'source' && sourceModeHeld()) {
+      announceSourceModeHeld();
+      return;
+    }
     const currentState = current.current;
     if (currentState.docName && currentState.provider && currentState.mode !== mode) {
       captureModeSwitchAnchor({
@@ -176,15 +173,13 @@ type PaneSelectionState = {
   exclusive: boolean;
   readyNarrowSessionKey: string | null;
   narrowSessionKey: string | null;
-  narrowSelection: PaneId | null;
-  agentsVisible: boolean;
+  narrowSelection: PaneId;
   terminalAvailable: boolean;
-  terminalVisible: boolean;
   lastInteractedPaneRef: { current: PaneId | null };
   narrowRecentPanesRef: { current: PaneId[] };
-  narrowHiddenPanesRef: { current: Set<PaneId> };
+  narrowHiddenPanesRef: { current: Set<HideablePaneId> };
   narrowInteractedSinceMountRef: { current: boolean };
-  setNarrowSelection: (selected: PaneId | null) => void;
+  setNarrowSelection: (selected: PaneId) => void;
 };
 
 type NarrowRecordState = Pick<
@@ -197,14 +192,14 @@ type NarrowRecordState = Pick<
   | 'narrowHiddenPanesRef'
 >;
 
-function persistNarrowSessionForState(state: NarrowRecordState, selected: PaneId | null) {
+function persistNarrowSessionForState(state: NarrowRecordState, selected: PaneId) {
   if (
     !state.exclusive ||
     state.readyNarrowSessionKey !== state.narrowSessionKey ||
     state.narrowSessionKey === null
   )
     return;
-  writeNarrowWorkspaceSession(state.narrowSessionKey, {
+  writeShownNarrowWorkspaceSession({
     selected,
     lastInteracted: state.lastInteractedPaneRef.current,
     recent: state.narrowRecentPanesRef.current,
@@ -215,7 +210,7 @@ function persistNarrowSessionForState(state: NarrowRecordState, selected: PaneId
 function selectPaneForState(state: PaneSelectionState, pane: PaneId) {
   state.narrowInteractedSinceMountRef.current = true;
   state.lastInteractedPaneRef.current = pane;
-  state.narrowHiddenPanesRef.current.delete(pane);
+  if (pane !== 'editor') state.narrowHiddenPanesRef.current.delete(pane);
   state.narrowRecentPanesRef.current = [
     pane,
     ...state.narrowRecentPanesRef.current.filter((recent) => recent !== pane),
@@ -226,37 +221,23 @@ function selectPaneForState(state: PaneSelectionState, pane: PaneId) {
   }
 }
 
-function hidePaneForState(state: PaneSelectionState, pane: PaneId) {
+function hidePaneForState(state: PaneSelectionState, pane: HideablePaneId) {
   state.narrowInteractedSinceMountRef.current = true;
   state.narrowHiddenPanesRef.current.add(pane);
   if (!state.exclusive) return;
-  if (state.narrowSelection !== pane) {
-    persistNarrowSessionForState(state, state.narrowSelection);
-    return;
+  if (state.narrowSelection === pane) selectPaneForState(state, 'editor');
+  else persistNarrowSessionForState(state, state.narrowSelection);
+}
+
+function drainPreferredSessionQueue(owner: { active: boolean; pending: number }) {
+  if (!owner.active) return;
+  while (owner.pending > 0) {
+    owner.pending -= 1;
+    if (!requestPreferredSession()) {
+      owner.pending += 1;
+      return;
+    }
   }
-  if (pane !== 'editor') {
-    selectPaneForState(state, 'editor');
-    return;
-  }
-  const eligible = (candidate: PaneId) =>
-    candidate !== 'editor' &&
-    !state.narrowHiddenPanesRef.current.has(candidate) &&
-    (candidate === 'agents'
-      ? state.agentsVisible || state.narrowRecentPanesRef.current.includes('agents')
-      : state.terminalAvailable &&
-        (state.terminalVisible || state.narrowRecentPanesRef.current.includes('terminal')));
-  const fallbackOrder: readonly PaneId[] = [
-    ...state.narrowRecentPanesRef.current,
-    'agents',
-    'terminal',
-  ];
-  const next = fallbackOrder.find(eligible);
-  if (next === undefined) {
-    state.setNarrowSelection(null);
-    persistNarrowSessionForState(state, null);
-    return;
-  }
-  selectPaneForState(state, next);
 }
 
 type PreferredRequestCancellationState = {
@@ -275,7 +256,7 @@ function cancelPendingPreferredSessionsForState(
 
 type PaneVisibilityState = {
   selection: PaneSelectionState;
-  cancellation: PreferredRequestCancellationState;
+  cancelPendingRequests: (pane: HideablePaneId) => void;
   setAgentsVisible: (visible: boolean) => void;
   setTerminalVisible: (visible: boolean) => void;
 };
@@ -288,24 +269,20 @@ function usePaneVisibilityHandlers(state: PaneVisibilityState) {
   const [selectPane] = useState(() => (pane: PaneId) => {
     selectPaneForState(current.current.selection, pane);
   });
-  const [hidePane] = useState(() => (pane: PaneId) => {
-    hidePaneForState(current.current.selection, pane);
-  });
-  const [applyPaneRequest] = useState(() => (pane: PaneId, open: boolean) => {
+  const [applyPaneRequest] = useState(() => (pane: HideablePaneId, open: boolean) => {
     const currentState = current.current;
     if (open) {
       selectPaneForState(currentState.selection, pane);
       return;
     }
-    cancelPendingPreferredSessionsForState(currentState.cancellation, pane);
+    currentState.cancelPendingRequests(pane);
     hidePaneForState(currentState.selection, pane);
   });
   const [handleAgentsVisibleChange] = useState(
     () => (visible: boolean, reason?: 'session-close') => {
       const currentState = current.current;
       const selection = currentState.selection;
-      if (!visible && reason !== 'session-close')
-        cancelPendingPreferredSessionsForState(currentState.cancellation, 'agents');
+      if (!visible && reason !== 'session-close') currentState.cancelPendingRequests('agents');
       if (!selection.exclusive) {
         if (visible) selectPaneForState(selection, 'agents');
         else hidePaneForState(selection, 'agents');
@@ -321,8 +298,7 @@ function usePaneVisibilityHandlers(state: PaneVisibilityState) {
     () => (visible: boolean, reason?: 'session-close') => {
       const currentState = current.current;
       const selection = currentState.selection;
-      if (!visible && reason !== 'session-close')
-        cancelPendingPreferredSessionsForState(currentState.cancellation, 'terminal');
+      if (!visible && reason !== 'session-close') currentState.cancelPendingRequests('terminal');
       if (!selection.exclusive) {
         if (visible && selection.terminalAvailable) selectPaneForState(selection, 'terminal');
         else if (!visible) hidePaneForState(selection, 'terminal');
@@ -336,7 +312,6 @@ function usePaneVisibilityHandlers(state: PaneVisibilityState) {
   );
   return {
     selectPane,
-    hidePane,
     applyPaneRequest,
     handleAgentsVisibleChange,
     handleTerminalVisibleChange,
@@ -345,8 +320,11 @@ function usePaneVisibilityHandlers(state: PaneVisibilityState) {
 
 type SelectionHandoffState = {
   activeDocName: string | null;
-  editingSurface: ReturnType<typeof editingSurfaceFor>;
+  editingSurface: EditorSurface;
   effectiveEditorVisible: boolean;
+  askAiPassageCards: boolean;
+  cliCommandName: string | null;
+  holdShortcut: (selection: SelectedTerminalShortcut) => boolean;
 };
 
 function useSelectionHandoffHandlers(state: SelectionHandoffState) {
@@ -354,18 +332,58 @@ function useSelectionHandoffHandlers(state: SelectionHandoffState) {
   useLayoutEffect(() => {
     current.current = state;
   });
+  const [stageSelection] = useState(
+    () =>
+      (
+        snapshot: SelectionSnapshot,
+        options: { newTab: boolean; target?: 'agents'; note?: PassageNote },
+      ) => {
+        const { newTab, target, note } = options;
+        const { askAiPassageCards, cliCommandName, holdShortcut } = current.current;
+        const noteForAgent =
+          note === undefined ? '' : passageNoteForAgent(note.text, note.mentions);
+        const pasteFor = (route?: BrainReadRoute) =>
+          `${composeTerminalSelectionPaste(snapshot.docName, snapshot.markdown, route)}\n\n${noteForAgent}`;
+        const text = pasteFor();
+        const selection = {
+          ...(askAiPassageCards ? { passage: passageAttachment(snapshot, note) } : {}),
+          ...(cliCommandName === null
+            ? {}
+            : { scratchText: pasteFor({ kind: 'command', command: cliCommandName }) }),
+        };
+        if (newTab && target === undefined && holdShortcut({ text, ...selection })) return;
+        requestActiveTerminalInput(text, { newTab, submit: false, target, ...selection });
+      },
+  );
   const [sendSelectionToTerminal] = useState(() => (newTab: boolean, target?: 'agents') => {
     const { activeDocName, editingSurface, effectiveEditorVisible } = current.current;
     if (!effectiveEditorVisible || activeDocName == null) return false;
-    const snapshot = getSelectionContext(activeDocName, editingSurface);
-    const selectionMarkdown = snapshot?.markdown ?? '';
-    if (selectionMarkdown.trim() === '') return false;
-    const staged = `${composeTerminalSelectionPaste(activeDocName, selectionMarkdown)}\n\n`;
-    requestActiveTerminalInput(staged, { newTab, submit: false, target });
+    const snapshot = readCurrentSelectionContext(activeDocName, editingSurface);
+    if (snapshot === null || snapshot.markdown.trim() === '') return false;
+    stageSelection(snapshot, { newTab, target });
     return true;
   });
-  const [sendSelectionToAgents] = useState(() => () => sendSelectionToTerminal(false, 'agents'));
-  return { sendSelectionToTerminal, sendSelectionToAgents };
+  const [sendSelectionToAgents] = useState(() => (): boolean => {
+    const { askAiPassageCards, editingSurface, effectiveEditorVisible } = current.current;
+    if (
+      askAiPassageCards &&
+      effectiveEditorVisible &&
+      editingSurface === 'wysiwyg' &&
+      requestAskAiBox()
+    )
+      return true;
+    return sendSelectionToTerminal(false, 'agents');
+  });
+  const [askAiAboutSelection] = useState(
+    () =>
+      ({ snapshot, note }: AskAiAboutSelectionRequest) =>
+        stageSelection(snapshot, {
+          newTab: false,
+          target: 'agents',
+          ...(note === undefined ? {} : { note }),
+        }),
+  );
+  return { sendSelectionToTerminal, sendSelectionToAgents, askAiAboutSelection };
 }
 
 type PaneExtentPublisherState = {
@@ -374,6 +392,7 @@ type PaneExtentPublisherState = {
   agentsVisible: boolean;
   terminalVisible: boolean;
   terminalAvailable: boolean;
+  agentsAvailable: boolean;
   noteWindow: boolean;
   exclusive: boolean;
 };
@@ -392,12 +411,13 @@ function usePaneExtentPublisher(state: PaneExtentPublisherState) {
     };
     paneVisibilityStore.publish(
       {
-        editor: latest.noteWindow
-          ? null
-          : { open: latest.editorVisible, onScreen: latest.editorVisible },
-        agents: latest.noteWindow
-          ? null
-          : { open: latest.agentsVisible, onScreen: latest.agentsVisible && onScreen.agents },
+        editor: latest.exclusive
+          ? { open: latest.editorVisible, onScreen: latest.editorVisible }
+          : null,
+        agents:
+          latest.noteWindow || !latest.agentsAvailable
+            ? null
+            : { open: latest.agentsVisible, onScreen: latest.agentsVisible && onScreen.agents },
         terminal: latest.terminalAvailable
           ? {
               open: latest.terminalVisible,
@@ -413,18 +433,22 @@ function usePaneExtentPublisher(state: PaneExtentPublisherState) {
 
 function NoteWindowModeToggle({
   provider,
+  docName,
   editorMode,
   onModeChange,
 }: {
   provider: HocuspocusProvider | null;
+  docName: string | null;
   editorMode: EditorModeValue;
   onModeChange: (mode: EditorModeValue) => void;
 }) {
   const syncStatus = useSyncStatus(provider);
+  const deckSource = useDeckSource(provider, docName);
   return (
     <EditorModeToggle
-      isSourceMode={editorMode === 'source'}
-      onModeChange={onModeChange}
+      deckSourceOnly={deckSource.isLiveDeck}
+      isSourceMode={editorMode === 'source' || deckSource.forcesSource}
+      onModeChange={(mode) => deckSource.chooseMode(mode, onModeChange)}
       sourceDisabled={syncStatus !== 'connected' && syncStatus !== 'synced'}
     />
   );
@@ -443,24 +467,27 @@ function WorkspaceHeader({
   leading,
   trailing,
   sidebarSwap,
+  fileActionsRef,
   state,
 }: {
   tabs: ReactNode;
   leading: ReactNode;
   trailing: ReactNode;
   sidebarSwap: boolean;
+  fileActionsRef: WorkspaceHeaderChrome['fileActionsRef'];
   state: WorkspaceHeaderState;
 }) {
+  const activeEditorKind = useDocumentEditorKind(state.activeDocName);
   const header = (
     <EditorHeader
       leading={leading}
       trailing={trailing}
+      fileActionsRef={fileActionsRef}
       noteModeToggle={
-        state.noteWindow &&
-        state.activeDocName !== null &&
-        !isEditableTextDocFile(state.activeDocName) ? (
+        state.noteWindow && activeEditorKind !== null && activeEditorKind !== 'text' ? (
           <NoteWindowModeToggle
             provider={state.activeProvider}
+            docName={state.activeDocName}
             editorMode={state.editorMode}
             onModeChange={state.onModeChange}
           />
@@ -480,120 +507,62 @@ function createWorkspaceHeaderRenderer(state: WorkspaceHeaderState) {
       leading={chrome.leading}
       trailing={chrome.trailing}
       sidebarSwap={chrome.sidebarSwap}
+      fileActionsRef={chrome.fileActionsRef}
       state={state}
     />
   );
 }
 
-interface RestoreVisibilityGate {
-  pendingWithhold: boolean;
-  levelEstablished: boolean;
-  lastLevel: boolean;
-}
-
 const RESTORE_UNESTABLISHED_LEVEL = false;
-const WEB_EDITOR_VISIBLE_KEY = 'ok-editor-visible-v1';
-const NARROW_WORKSPACE_QUERY = '(width < 48rem)';
 
-function subscribeNarrowWorkspace(listener: () => void): () => void {
-  const query = window.matchMedia(NARROW_WORKSPACE_QUERY);
-  query.addEventListener('change', listener);
-  return () => query.removeEventListener('change', listener);
-}
-
-function narrowWorkspaceSnapshot(): boolean {
-  return window.matchMedia(NARROW_WORKSPACE_QUERY).matches;
-}
-
-interface ProjectDock {
-  readonly key: string;
+interface BrainDock {
+  readonly key: string | null;
   readonly arrangement: DockArrangement;
   readonly edited: boolean;
 }
 
-function loadDockArrangement(key: string): DockArrangement {
+function loadDockArrangement(key: string | null): DockArrangement {
   return (
-    readDockArrangement(key) ??
+    (key === null ? null : readShownDockArrangement()) ??
     legacyDockArrangement({ widthPx: window.innerWidth, heightPx: window.innerHeight })
   );
 }
 
-function makeRestoreVisibilityGate(mountLevel: boolean): RestoreVisibilityGate {
-  return { pendingWithhold: false, levelEstablished: false, lastLevel: mountLevel };
-}
-
-function armRestoreVisibilityGate(gate: { current: RestoreVisibilityGate }): void {
-  gate.current.pendingWithhold = true;
-}
-
-function resetRestoreVisibilityGate(gate: { current: RestoreVisibilityGate }): void {
-  gate.current.pendingWithhold = false;
-  gate.current.levelEstablished = false;
-}
-
-function noteRestoreVisibilityLevel(
-  gate: { current: RestoreVisibilityGate },
-  visible: boolean,
-): void {
-  if (gate.current.lastLevel === visible) return;
-  gate.current.lastLevel = visible;
-  gate.current.levelEstablished = true;
-}
-
-function consumeRestoreVisibilityGate(gate: { current: RestoreVisibilityGate }): boolean {
-  if (!gate.current.pendingWithhold) return true;
-  gate.current.pendingWithhold = false;
-  return gate.current.levelEstablished;
+function isInCodeEditor(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('.cm-editor') !== null;
 }
 
 export function EditorPane() {
+  const readOnly = useDocumentContext().readOnlyDocument !== undefined;
+  const localFolder = useHasLocalFs();
+  const linkGraph = useHasLinkGraph();
+  const agentChatsHosted = useHostsAgentChats();
+  const chatsAvailable = !readOnly && agentChatsHosted;
+  const offersAgentSetup = useOffersAgentSetup() && !readOnly;
+  const agentsAvailable = chatsAvailable || offersAgentSetup;
+  const askAiPassageCards = useAskAiPassageCards();
   const [persistedMode, setPersistedMode] = useEditorMode();
-  const [editorMode, setEditorMode] = useState<EditorMode>(persistedMode);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authInitialStep, setAuthInitialStep] = useState<AuthPromptStep>('auth');
-  const syncStatus = useGitSyncStatus();
-  useSyncAuthPrompt(syncStatus?.remote, (step) => {
-    setAuthInitialStep(step);
-    setAuthModalOpen(true);
-  });
+  const [editorMode, setEditorMode] = useHeldEditorMode(persistedMode);
   const [activeTab, setActiveTab] = useState<PanelTab>(TABS[0].id);
-  const [autoSyncOnboardingDismissed, setAutoSyncOnboardingDismissed] = useState(false);
   const desktopBridge = typeof window !== 'undefined' ? (window.okDesktop ?? null) : null;
   const noteWindow = isNoteWindow();
-  const singleFile = useSingleFileMode();
-  const workspace = useWorkspace();
-  const belowMainBreakpoint = useSyncExternalStore(
-    subscribeNarrowWorkspace,
-    narrowWorkspaceSnapshot,
-    () => false,
-  );
+  const workspace = useBrain();
+  const belowMainBreakpoint = useNarrowViewport();
   const exclusive = belowMainBreakpoint && !noteWindow;
-  const [narrowSelection, setNarrowSelection] = useState<PaneId | null>('editor');
+  const [narrowSelection, setNarrowSelection] = useState<PaneId>('editor');
   const [readyNarrowSessionKey, setReadyNarrowSessionKey] = useState<string | null>(null);
   const lastInteractedPaneRef = useRef<PaneId | null>(null);
   const narrowRecentPanesRef = useRef<PaneId[]>([]);
-  const narrowHiddenPanesRef = useRef<Set<PaneId>>(new Set());
+  const narrowHiddenPanesRef = useRef<Set<HideablePaneId>>(new Set());
   const narrowInteractedSinceMountRef = useRef(false);
   const loadedNarrowSessionKeyRef = useRef<string | null>(null);
   const initialExclusiveRef = useRef(exclusive);
   const [layoutRestoreFocusHold, setLayoutRestoreFocusHold] = useState(false);
   const layoutRestoreFocusHoldRef = useRef(false);
   const wasExclusiveRef = useRef(exclusive);
-  const editorToggleable = !noteWindow && !singleFile;
-  const [editorShown, setEditorShown] = useState(() =>
-    desktopBridge == null ? loadBoolPref(WEB_EDITOR_VISIBLE_KEY, true) : true,
-  );
-  const editorChosenSinceMountRef = useRef(false);
-  const editorVisible = !editorToggleable || editorShown;
-  const terminalAvailable =
-    !noteWindow &&
-    desktopBridge != null &&
-    desktopBridge.terminal != null &&
-    desktopBridge.config.ptyAvailable === true;
-  const narrowSessionKey =
-    workspace === null
-      ? null
-      : narrowWorkspaceSessionKey(workspace.contentDir, desktopBridge === null ? 'web' : 'desktop');
+  const terminalCapable = useTerminalAvailable(desktopBridge);
+  const terminalAvailable = !noteWindow && terminalCapable;
+  const narrowSessionKey = useShownNarrowWorkspaceName();
   const preferredSessionOwnerKey = workspace?.contentDir ?? null;
   useEffect(() => {
     if (narrowSessionKey === null || loadedNarrowSessionKeyRef.current === narrowSessionKey) return;
@@ -603,17 +572,19 @@ export function EditorPane() {
         lastInteractedPaneRef.current = 'editor';
         setNarrowSelection('editor');
       } else {
-        const stored = readNarrowWorkspaceSession(narrowSessionKey, terminalAvailable);
+        const stored = offersAgentSetup
+          ? undefined
+          : readShownNarrowWorkspaceSession(terminalAvailable);
         if (stored !== undefined) {
           lastInteractedPaneRef.current = stored.lastInteracted;
           narrowRecentPanesRef.current = stored.recent;
           narrowHiddenPanesRef.current = new Set(stored.hidden);
-          setNarrowSelection(singleFile && stored.selected === null ? 'editor' : stored.selected);
+          setNarrowSelection(stored.selected);
         }
       }
     }
     setReadyNarrowSessionKey(narrowSessionKey);
-  }, [narrowSessionKey, terminalAvailable, singleFile]);
+  }, [narrowSessionKey, terminalAvailable, offersAgentSetup]);
   useEffect(() => {
     persistNarrowSessionForState(
       {
@@ -629,10 +600,8 @@ export function EditorPane() {
   }, [exclusive, readyNarrowSessionKey, narrowSessionKey, narrowSelection]);
   const [terminalVisible, setTerminalVisible] = useState<boolean>(RESTORE_UNESTABLISHED_LEVEL);
   const [terminalRestoreRevealNonce, setTerminalRestoreRevealNonce] = useState(0);
-  const dockArrangementKey = dockArrangementStorageKey(
-    desktopBridge === null ? null : (workspace?.contentDir ?? null),
-  );
-  const [dock, setDock] = useState<ProjectDock>(() => ({
+  const dockArrangementKey = useShownDockArrangementName();
+  const [dock, setDock] = useState<BrainDock>(() => ({
     key: dockArrangementKey,
     arrangement: loadDockArrangement(dockArrangementKey),
     edited: false,
@@ -645,7 +614,7 @@ export function EditorPane() {
     });
   }
   useEffect(() => {
-    if (dock.edited) writeDockArrangement(dock.key, dock.arrangement);
+    if (dock.edited) writeShownDockArrangement(dock.arrangement);
   }, [dock]);
   function updateDockArrangement(update: (current: DockArrangement) => DockArrangement) {
     setDock((current) => {
@@ -676,7 +645,7 @@ export function EditorPane() {
     const edge: DockEdge =
       side === 'top' || side === 'bottom' ? side : (side === 'left') !== rtl ? 'start' : 'end';
     updateDockArrangement((current) => withDockPaneAtEdge(current, pane, edge));
-    paneVisibilityStore.request(pane, true);
+    paneVisibilityStore.request(pane, true, 'user');
   });
   useEffect(() => {
     if (noteWindow) return;
@@ -693,31 +662,32 @@ export function EditorPane() {
       const candidates: readonly PaneId[] = [
         ...(last === null ? [] : [last]),
         ...narrowRecentPanesRef.current,
-        'editor',
-        ...(agentsVisible ? ['agents' as const] : []),
-        ...(terminalVisible ? ['terminal' as const] : []),
       ];
       const next = candidates.find(
         (pane) =>
-          !narrowHiddenPanesRef.current.has(pane) && (pane !== 'terminal' || terminalAvailable),
+          pane === 'editor' ||
+          (!narrowHiddenPanesRef.current.has(pane) &&
+            (pane === 'terminal' ? terminalAvailable : agentsAvailable)),
       );
-      setNarrowSelection(next ?? null);
+      setNarrowSelection(next ?? 'editor');
     } else if (!exclusive && wasExclusiveRef.current) {
       layoutRestoreFocusHoldRef.current = true;
       setLayoutRestoreFocusHold(true);
     }
     wasExclusiveRef.current = exclusive;
-  }, [exclusive, terminalAvailable, agentsVisible, terminalVisible]);
-  const effectiveEditorVisible = exclusive ? narrowSelection === 'editor' : editorVisible;
-  const effectiveAgentsVisible = exclusive ? narrowSelection === 'agents' : agentsVisible;
+  }, [exclusive, terminalAvailable, agentsAvailable]);
+  const effectiveAgentsVisible =
+    agentsAvailable && (exclusive ? narrowSelection === 'agents' : agentsVisible);
   const effectiveTerminalVisible = exclusive
     ? narrowSelection === 'terminal' && terminalAvailable
     : terminalVisible;
+  const effectiveEditorVisible =
+    !exclusive || (!effectiveAgentsVisible && !effectiveTerminalVisible);
   const installedClis = useInstalledClis();
   const preferredSessionSelection = usePreferredSessionSelection({
     installedClis,
     terminalAvailable,
-    threadsAvailable: true,
+    threadsAvailable: chatsAvailable,
   });
   const lastPreferredSessionKindRef = useRef(preferredSessionSelection.kind);
   const preferredRequestOwnerRef = useRef<{
@@ -758,20 +728,10 @@ export function EditorPane() {
       owner.readyCallback = null;
     };
   }, []);
-  const drainPreferredSessions = useEffectEvent(() => {
-    const owner = preferredRequestOwnerRef.current;
-    if (!owner.active) return;
-    while (owner.pending > 0) {
-      owner.pending -= 1;
-      if (!requestPreferredSession()) {
-        owner.pending += 1;
-        return;
-      }
-    }
-  });
   const onPreferredSessionHostReady = () => {
-    if (preferredRequestOwnerRef.current.readyCallback !== onPreferredSessionHostReady) return;
-    drainPreferredSessions();
+    const owner = preferredRequestOwnerRef.current;
+    if (owner.readyCallback !== onPreferredSessionHostReady) return;
+    drainPreferredSessionQueue(owner);
   };
   useLayoutEffect(() => {
     preferredRequestOwnerRef.current.readyCallback = onPreferredSessionHostReady;
@@ -779,7 +739,7 @@ export function EditorPane() {
   useEffect(() => {
     if (lastPreferredSessionKindRef.current === preferredSessionSelection.kind) return;
     lastPreferredSessionKindRef.current = preferredSessionSelection.kind;
-    drainPreferredSessions();
+    drainPreferredSessionQueue(preferredRequestOwnerRef.current);
   }, [preferredSessionSelection.kind]);
   const [dockRestoreSettled, setDockRestoreSettled] = useState(false);
   const restoreRevealRef = useRef(false);
@@ -789,17 +749,28 @@ export function EditorPane() {
   const agentsRestoreGateRef = useRef<RestoreVisibilityGate>(
     makeRestoreVisibilityGate(agentsVisible),
   );
-  const editorRestoreGateRef = useRef<RestoreVisibilityGate>(
-    makeRestoreVisibilityGate(editorShown),
-  );
   const [terminalLaunch, setTerminalLaunch] = useState<TerminalLaunchIntent | null>(null);
+  const [selectedShortcut] = useState(createSelectedTerminalShortcutHandoff);
+  useLayoutEffect(() => selectedShortcut.clear, [selectedShortcut]);
+  useLayoutEffect(() => {
+    if (!terminalAvailable) selectedShortcut.cancel('terminal');
+    if (!chatsAvailable) selectedShortcut.cancel('agents');
+  }, [selectedShortcut, terminalAvailable, chatsAvailable]);
   const [terminalCommand, setTerminalCommand] = useState<{
     id: TerminalCommandId;
     nonce: number;
   } | null>(null);
-  const [threadLaunch, setThreadLaunch] = useState<ThreadLaunchIntent | null>(null);
-  const threadLaunchNonceRef = useRef(0);
   const [agentsFocusRevealNonce, setAgentsFocusRevealNonce] = useState(0);
+  const [terminalFocusRevealNonce, setTerminalFocusRevealNonce] = useState(0);
+  const agentsHostRendered = chatsAvailable && !noteWindow;
+  const [agentsRevealNonceWithoutHost, setAgentsRevealNonceWithoutHost] = useState(0);
+  const [terminalRevealNonceWithoutHost, setTerminalRevealNonceWithoutHost] = useState(0);
+  useLayoutEffect(() => {
+    if (!agentsHostRendered) setAgentsRevealNonceWithoutHost(agentsFocusRevealNonce);
+  }, [agentsHostRendered, agentsFocusRevealNonce]);
+  useLayoutEffect(() => {
+    if (!terminalAvailable) setTerminalRevealNonceWithoutHost(terminalFocusRevealNonce);
+  }, [terminalAvailable, terminalFocusRevealNonce]);
   const [placements, setPlacements] = useState<SessionPlacements>({
     terminal: { container: null, isShowing: false },
     agents: { container: null, isShowing: false },
@@ -813,9 +784,7 @@ export function EditorPane() {
     readyNarrowSessionKey,
     narrowSessionKey,
     narrowSelection,
-    agentsVisible,
     terminalAvailable,
-    terminalVisible,
     lastInteractedPaneRef,
     narrowRecentPanesRef,
     narrowHiddenPanesRef,
@@ -827,18 +796,16 @@ export function EditorPane() {
     ownerRef: preferredRequestOwnerRef,
   };
 
-  const {
-    selectPane,
-    hidePane,
-    applyPaneRequest,
-    handleAgentsVisibleChange,
-    handleTerminalVisibleChange,
-  } = usePaneVisibilityHandlers({
-    selection: paneSelectionState,
-    cancellation: preferredCancellationState,
-    setAgentsVisible,
-    setTerminalVisible,
-  });
+  const { selectPane, applyPaneRequest, handleAgentsVisibleChange, handleTerminalVisibleChange } =
+    usePaneVisibilityHandlers({
+      selection: paneSelectionState,
+      cancelPendingRequests: (pane) => {
+        selectedShortcut.cancel(pane);
+        cancelPendingPreferredSessionsForState(preferredCancellationState, pane);
+      },
+      setAgentsVisible,
+      setTerminalVisible,
+    });
 
   useEffect(() => {
     if (exclusive || noteWindow) return;
@@ -867,8 +834,21 @@ export function EditorPane() {
   }, [exclusive, noteWindow, selectPane]);
 
   useEffect(() => {
-    if (exclusive && singleFile && narrowSelection === null) selectPane('editor');
-  }, [exclusive, singleFile, narrowSelection, selectPane]);
+    if (
+      (narrowSelection === 'agents' && !agentsAvailable) ||
+      (narrowSelection === 'terminal' && !terminalAvailable)
+    ) {
+      if (exclusive) selectPane('editor');
+      else setNarrowSelection('editor');
+    }
+  }, [exclusive, agentsAvailable, terminalAvailable, narrowSelection, selectPane]);
+
+  const keepFocusWithoutEditorButton = useEffectEvent(() => {
+    if (focusIsOnEditorButton()) placements.editorRegion?.focus();
+  });
+  useLayoutEffect(() => {
+    if (!exclusive) keepFocusWithoutEditorButton();
+  }, [exclusive]);
 
   const publishPaneVisibility = usePaneExtentPublisher({
     editorAreaRef,
@@ -876,6 +856,7 @@ export function EditorPane() {
     agentsVisible: effectiveAgentsVisible,
     terminalVisible: effectiveTerminalVisible,
     terminalAvailable,
+    agentsAvailable,
     noteWindow,
     exclusive,
   });
@@ -885,20 +866,21 @@ export function EditorPane() {
   useLayoutEffect(() => {
     return paneVisibilityStore.subscribeRequests(({ pane, open, reason }) => {
       if (noteWindow) return;
+      if (pane === 'editor') {
+        if (open) selectPane('editor');
+        return;
+      }
+      if (pane === 'agents' && !agentsAvailable) return;
       if (pane === 'agents' && open && reason === 'user')
         setAgentsFocusRevealNonce((nonce) => nonce + 1);
+      if (pane === 'terminal' && terminalAvailable && open && reason === 'user')
+        setTerminalFocusRevealNonce((nonce) => nonce + 1);
       if (exclusive) {
         if (pane === 'terminal' && !terminalAvailable) return;
         applyPaneRequest(pane, open);
         return;
       }
       switch (pane) {
-        case 'editor':
-          if (!editorToggleable) return;
-          applyPaneRequest(pane, open);
-          editorChosenSinceMountRef.current = true;
-          setEditorShown(open);
-          return;
         case 'agents':
           applyPaneRequest(pane, open);
           setAgentsVisible(open);
@@ -911,7 +893,7 @@ export function EditorPane() {
           return assertNeverPaneId(pane);
       }
     });
-  }, [noteWindow, terminalAvailable, editorToggleable, exclusive, applyPaneRequest]);
+  }, [noteWindow, terminalAvailable, agentsAvailable, exclusive, selectPane, applyPaneRequest]);
 
   function focusEditorOrFallback() {
     if (effectiveEditorVisible) placements.editorRegion?.focus();
@@ -922,26 +904,28 @@ export function EditorPane() {
     if (!requestPreferredSession()) preferredRequestOwnerRef.current.pending += 1;
   }
 
-  const { projectConfig, projectLocalConfig, projectLocalSynced, projectSynced } =
-    useConfigContext();
-
   const { activeDocName, activeProvider } = useDocumentContext();
-  const editingSurface = editingSurfaceFor(activeDocName, editorMode);
-  const { sendSelectionToTerminal, sendSelectionToAgents } = useSelectionHandoffHandlers({
+  const { deckSource: activeDeckSource, fixedSurface: fixedEditingSurface } = usePageEditingSurface(
     activeDocName,
-    editingSurface,
-    effectiveEditorVisible,
-  });
-
-  const autoSyncOnboardingVariant = resolveAutoSyncOnboarding({
-    autoSyncOnboardingDismissed,
-    hasRemote: syncStatus?.hasRemote,
-    projectLocalSynced,
-    projectSynced,
-    projectLocalConfig,
-    projectConfig,
-    pushPermissionCheckStatus: syncStatus?.pushPermission?.checkStatus,
-  });
+    activeProvider,
+  );
+  const editingSurface = fixedEditingSurface ?? editorMode;
+  const { sendSelectionToTerminal, sendSelectionToAgents, askAiAboutSelection } =
+    useSelectionHandoffHandlers({
+      activeDocName,
+      editingSurface,
+      effectiveEditorVisible,
+      askAiPassageCards,
+      cliCommandName: desktopBridge?.cliCommandName ?? null,
+      holdShortcut: (selection) => {
+        if (desktopBridge === null || noteWindow) return false;
+        const panes = [
+          ...(terminalAvailable ? (['terminal'] as const) : []),
+          ...(chatsAvailable ? (['agents'] as const) : []),
+        ];
+        return selectedShortcut.hold(selection, panes);
+      },
+    });
 
   useEffect(() => {
     function onRawMdxNav(e: Event) {
@@ -953,48 +937,40 @@ export function EditorPane() {
     }
     window.addEventListener(RAW_MDX_NAV_EVENT, onRawMdxNav);
     return () => window.removeEventListener(RAW_MDX_NAV_EVENT, onRawMdxNav);
-  }, [activeDocName]);
+  }, [activeDocName, setEditorMode]);
 
   const launchNewChatEvent = useEffectEvent(() => launchNewChat());
-  const toggleEditorEvent = useEffectEvent(() => {
-    if (!editorToggleable) return;
-    if (exclusive) {
-      if (effectiveEditorVisible) hidePane('editor');
-      else selectPane('editor');
-      return;
-    }
-    editorChosenSinceMountRef.current = true;
-    if (editorShown) hidePane('editor');
-    else selectPane('editor');
-    setEditorShown(!editorShown);
-  });
   const toggleAgentsEvent = useEffectEvent(() => {
     const next = !effectiveAgentsVisible;
     if (next) setAgentsFocusRevealNonce((nonce) => nonce + 1);
+    else if (offersAgentSetup && placements.agents.container?.contains(document.activeElement))
+      focusEditorOrFallback();
     handleAgentsVisibleChange(next);
   });
-  const toggleTerminalEvent = useEffectEvent(() =>
-    handleTerminalVisibleChange(!effectiveTerminalVisible),
-  );
-  const showTerminalEvent = useEffectEvent(() => handleTerminalVisibleChange(true));
+  const showTerminalEvent = useEffectEvent(() => {
+    if (!effectiveTerminalVisible) setTerminalFocusRevealNonce((nonce) => nonce + 1);
+    handleTerminalVisibleChange(true);
+  });
+  const toggleTerminalEvent = useEffectEvent(() => {
+    if (effectiveTerminalVisible) handleTerminalVisibleChange(false);
+    else showTerminalEvent();
+  });
 
   useEffect(() => {
     if (noteWindow) return;
-    return subscribeLocalMenuAction((action) => {
-      if (action === 'toggle-terminal') {
+    return subscribeLocalMenuAction(EDITOR_PANE_MENU_ACTIONS, (action) => {
+      if (action === 'toggle-terminal' && terminalAvailable) {
         toggleTerminalEvent();
-      } else if (action === 'move-terminal') {
+      } else if (action === 'move-terminal' && terminalAvailable) {
         moveTerminalEvent();
-      } else if (action === 'new-terminal') {
+      } else if (action === 'new-terminal' && terminalAvailable) {
         showTerminalEvent();
-      } else if (action === 'toggle-agent-panel') {
-        if (sendSelectionToAgents()) return;
+      } else if (action === 'toggle-agent-panel' && agentsAvailable) {
+        if (chatsAvailable && sendSelectionToAgents()) return;
         toggleAgentsEvent();
-      } else if (action === 'toggle-editor') {
-        toggleEditorEvent();
       }
     });
-  }, [noteWindow, sendSelectionToAgents]);
+  }, [noteWindow, terminalAvailable, agentsAvailable, chatsAvailable, sendSelectionToAgents]);
 
   useEffect(() => {
     const hasNativeMenu = window.okDesktop != null;
@@ -1010,19 +986,38 @@ export function EditorPane() {
   }, [terminalAvailable]);
 
   useEffect(() => {
-    if (window.okDesktop != null) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (!matchesKeyboardShortcut(event, 'toggle-agent-panel')) return;
-      if (isOverlayLayerOpen()) return;
-      event.preventDefault();
-      if (sendSelectionToAgents()) return;
-      toggleAgentsEvent();
-    }
-    window.addEventListener('keydown', handleKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [sendSelectionToAgents]);
+    if (!chatsAvailable) return;
+    return subscribeToAskAiAboutSelection((request) => {
+      askAiAboutSelection(request);
+    });
+  }, [chatsAvailable, askAiAboutSelection]);
 
   useEffect(() => {
+    if (!agentsAvailable || window.okDesktop != null) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      const pressed = chatsAvailable
+        ? matchesKeyboardShortcut(event, 'toggle-agent-panel')
+        : isAgentSetupShortcut(event);
+      if (!pressed) return;
+      if (isOverlayLayerOpen()) return;
+      if (!chatsAvailable && event.defaultPrevented) return;
+      event.preventDefault();
+      if (chatsAvailable && sendSelectionToAgents()) return;
+      toggleAgentsEvent();
+    }
+    function handleKeyDownBeforeTarget(event: KeyboardEvent) {
+      if (chatsAvailable || !isInCodeEditor(event.target)) handleKeyDown(event);
+    }
+    window.addEventListener('keydown', handleKeyDownBeforeTarget, { capture: true });
+    if (!chatsAvailable) window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDownBeforeTarget, { capture: true });
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [agentsAvailable, chatsAvailable, sendSelectionToAgents]);
+
+  useEffect(() => {
+    if (!localFolder && !terminalAvailable) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (!matchesKeyboardShortcut(event, 'new-terminal-tab')) return;
       if (isOverlayLayerOpen()) return;
@@ -1031,9 +1026,10 @@ export function EditorPane() {
     }
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     return () => window.removeEventListener('keydown', handleKeyDown, { capture: true });
-  }, [sendSelectionToTerminal]);
+  }, [localFolder, terminalAvailable, sendSelectionToTerminal]);
 
   useEffect(() => {
+    if (!localFolder && !terminalAvailable) return;
     return subscribeToTerminalCommandRequests((id) => {
       if (!terminalAvailable) return;
       selectPane('terminal');
@@ -1041,57 +1037,26 @@ export function EditorPane() {
       launchNonceRef.current += 1;
       setTerminalCommand({ id, nonce: launchNonceRef.current });
     });
-  }, [exclusive, terminalAvailable, selectPane]);
+  }, [localFolder, exclusive, terminalAvailable, selectPane]);
 
   useEffect(() => {
+    if (!localFolder && !terminalAvailable) return;
     return subscribeToTerminalLaunchRequests((request) => {
       if (!terminalAvailable) return;
       selectPane('terminal');
       if (!exclusive) setTerminalVisible(true);
       launchNonceRef.current += 1;
-      const nonce = launchNonceRef.current;
-      const signIn =
-        request.signInThreadId === undefined ? {} : { signInThreadId: request.signInThreadId };
-      setTerminalLaunch(
-        request.kind === 'command'
-          ? {
-              prompt: null,
-              cli: null,
-              command: request.command,
-              label: request.label,
-              nonce,
-              ...signIn,
-            }
-          : {
-              prompt: request.stage ? null : request.prompt,
-              cli: request.cli,
-              nonce,
-              stagePaste: request.stage ? request.prompt : undefined,
-              ...signIn,
-            },
-      );
+      setTerminalLaunch(terminalLaunchIntent(request, launchNonceRef.current));
     });
-  }, [exclusive, terminalAvailable, selectPane]);
+  }, [localFolder, exclusive, terminalAvailable, selectPane]);
 
-  useEffect(() => {
-    return subscribeToAgentThreadLaunchRequests((detail: AgentThreadLaunchDetail) => {
-      selectPane('agents');
-      if (!exclusive) {
-        if (agentsVisible) paneVisibilityStore.request('agents', true);
-        else setAgentsVisible(true);
-      }
-      threadLaunchNonceRef.current += 1;
-      setThreadLaunch({
-        agentSource: detail.agentSource,
-        agentId: detail.agentId,
-        prompt: detail.prompt,
-        docName: detail.docName,
-        titleHint: detail.titleHint,
-        attachments: detail.attachments ?? null,
-        nonce: threadLaunchNonceRef.current,
-      });
-    });
-  }, [exclusive, agentsVisible, selectPane]);
+  const chatLaunches = useAgentThreadLaunches(chatsAvailable, () => {
+    selectPane('agents');
+    if (!exclusive) {
+      if (agentsVisible) paneVisibilityStore.request('agents', true);
+      else setAgentsVisible(true);
+    }
+  });
 
   useEffect(() => {
     if (!terminalVisible) setTerminalLaunch(null);
@@ -1102,7 +1067,7 @@ export function EditorPane() {
     noteRestoreVisibilityLevel(terminalRestoreGateRef, terminalVisible);
     if (!dockRestoreSettled) return;
     if (!consumeRestoreVisibilityGate(terminalRestoreGateRef)) return;
-    window.okDesktop.editor.notifyViewMenuStateChanged({
+    window.okDesktop.editor?.notifyViewMenuStateChanged?.({
       terminalVisible: effectiveTerminalVisible,
       wideIntent: { terminalVisible },
     });
@@ -1112,7 +1077,7 @@ export function EditorPane() {
     if (window.okDesktop == null) return;
     if (!dockRestoreSettled) return;
     setViewMenuState({ terminalPlacement });
-    window.okDesktop.editor.notifyViewMenuStateChanged({ terminalPlacement });
+    window.okDesktop?.editor?.notifyViewMenuStateChanged?.({ terminalPlacement });
   }, [terminalPlacement, dockRestoreSettled]);
 
   useEffect(() => {
@@ -1120,35 +1085,18 @@ export function EditorPane() {
     noteRestoreVisibilityLevel(agentsRestoreGateRef, agentsVisible);
     if (!dockRestoreSettled) return;
     if (!consumeRestoreVisibilityGate(agentsRestoreGateRef)) return;
-    window.okDesktop.editor.notifyViewMenuStateChanged({
+    window.okDesktop.editor?.notifyViewMenuStateChanged?.({
       agentPanelVisible: effectiveAgentsVisible,
       wideIntent: { agentPanelVisible: agentsVisible },
     });
   }, [agentsVisible, effectiveAgentsVisible, dockRestoreSettled]);
 
   useEffect(() => {
-    if (desktopBridge != null || !editorToggleable) return;
-    saveBoolPref(WEB_EDITOR_VISIBLE_KEY, editorShown, true);
-  }, [desktopBridge, editorToggleable, editorShown]);
-
-  useEffect(() => {
-    if (window.okDesktop == null || !editorToggleable) return;
-    noteRestoreVisibilityLevel(editorRestoreGateRef, editorShown);
-    if (!dockRestoreSettled && !editorChosenSinceMountRef.current) return;
-    if (dockRestoreSettled && !consumeRestoreVisibilityGate(editorRestoreGateRef)) return;
-    window.okDesktop.editor.notifyViewMenuStateChanged({
-      editorVisible: effectiveEditorVisible,
-      wideIntent: { editorVisible: editorShown },
-    });
-  }, [editorShown, effectiveEditorVisible, dockRestoreSettled, editorToggleable]);
-
-  useEffect(() => {
     setViewMenuState({
-      editorVisible: effectiveEditorVisible,
       agentPanelVisible: effectiveAgentsVisible,
       terminalVisible: effectiveTerminalVisible,
     });
-  }, [effectiveEditorVisible, effectiveAgentsVisible, effectiveTerminalVisible]);
+  }, [effectiveAgentsVisible, effectiveTerminalVisible]);
 
   useEffect(() => {
     let last: boolean | null = null;
@@ -1182,26 +1130,16 @@ export function EditorPane() {
       abandoned = true;
       armRestoreVisibilityGate(terminalRestoreGateRef);
       armRestoreVisibilityGate(agentsRestoreGateRef);
-      armRestoreVisibilityGate(editorRestoreGateRef);
       console.warn(
-        `[dock] dock-state restore exceeded its ${RESTORE_SETTLE_TIMEOUT_MS}ms bound; the agents panel and terminal start closed and the editor starts shown until the read lands; a read that still lands reveals nothing, and hides the editor only when the saved layout had no pane open and the user has not chosen an editor level since mount; each level still unrestored is withheld from the view menu and the dock record, so a later reveal or toggle still publishes`,
+        `[dock] dock-state restore exceeded its ${RESTORE_SETTLE_TIMEOUT_MS}ms bound; the agents panel and terminal start closed; a read that still lands reveals nothing; each level still unrestored is withheld from the view menu and the dock record, so a later reveal or toggle still publishes`,
       );
       setDockRestoreSettled(true);
     }, RESTORE_SETTLE_TIMEOUT_MS);
     void bridge.terminal
       .getDockState()
       .then((state) => {
-        if (cancelled) return;
-        if (abandoned) {
-          const savedLayoutHadNoPaneOpen =
-            state.editorVisible === false &&
-            !state.terminalVisible &&
-            state.agentPanelVisible !== true;
-          if (savedLayoutHadNoPaneOpen && !editorChosenSinceMountRef.current) setEditorShown(false);
-          return;
-        }
+        if (cancelled || abandoned) return;
         setAgentsVisible((current) => (current ? current : state.agentPanelVisible === true));
-        if (!editorChosenSinceMountRef.current) setEditorShown(state.editorVisible !== false);
         if (!state.terminalVisible) return;
         restoreRevealRef.current = true;
         setTerminalRestoreRevealNonce((nonce) => nonce + 1);
@@ -1212,10 +1150,9 @@ export function EditorPane() {
         if (!abandoned) {
           armRestoreVisibilityGate(terminalRestoreGateRef);
           armRestoreVisibilityGate(agentsRestoreGateRef);
-          armRestoreVisibilityGate(editorRestoreGateRef);
         }
         console.error(
-          '[dock] dock-state restore failed; the agents panel and terminal start closed and the editor starts shown without its saved state applied; each un-restored level is withheld from the view menu and the dock record, so a later reveal or toggle still publishes:',
+          '[dock] dock-state restore failed; the agents panel and terminal start closed without their saved state applied; each un-restored level is withheld from the view menu and the dock record, so a later reveal or toggle still publishes:',
           err,
         );
       })
@@ -1229,7 +1166,6 @@ export function EditorPane() {
       window.clearTimeout(restoreDeadline);
       resetRestoreVisibilityGate(terminalRestoreGateRef);
       resetRestoreVisibilityGate(agentsRestoreGateRef);
-      resetRestoreVisibilityGate(editorRestoreGateRef);
     };
   }, [noteWindow]);
 
@@ -1242,25 +1178,30 @@ export function EditorPane() {
     if (terminalVisible) recordTerminalOpened();
   }, [terminalVisible]);
 
-  useNoPushPermissionToast(syncStatus?.pausedReason);
-
-  useWorktreeAutoSyncNotice();
-
   const handleModeChange = useModeChangeHandler({
     docName: activeDocName,
     provider: activeProvider,
-    mode: editorMode,
+    mode: activeDeckSource.mode === 'latched' ? 'source' : editorMode,
     setMode: setEditorMode,
     setPersistedMode,
   });
 
   const toggleEditorModeEvent = useEffectEvent(() => {
+    if (activeDeckSource.mode === 'latched') {
+      activeDeckSource.chooseMode('wysiwyg', handleModeChange);
+      return;
+    }
+    if (fixedEditingSurface !== null) return;
     handleModeChange(editorMode === 'source' ? 'wysiwyg' : 'source');
   });
   const canViewInSource =
-    editorMode === 'wysiwyg' && Boolean(activeDocName) && Boolean(activeProvider);
+    editingSurface === 'wysiwyg' && Boolean(activeDocName) && Boolean(activeProvider);
 
   const requestViewInSourceEvent = useEffectEvent(() => {
+    if (sourceModeHeld()) {
+      announceSourceModeHeld();
+      return;
+    }
     if (!canViewInSource || !activeDocName || !activeProvider) return;
     revealEditorBeforeActing();
     const editor = getEditorForDoc(activeDocName);
@@ -1295,8 +1236,8 @@ export function EditorPane() {
   }, []);
 
   useEffect(() => {
-    return subscribeLocalMenuAction((action) => {
-      if (action === 'toggle-source') requestViewInSourceEvent();
+    return subscribeLocalMenuAction(['toggle-source'], () => {
+      requestViewInSourceEvent();
     });
   }, []);
 
@@ -1307,13 +1248,11 @@ export function EditorPane() {
     }
     window.addEventListener(VIEW_IN_SOURCE_EVENT, onViewInSource);
     return () => window.removeEventListener(VIEW_IN_SOURCE_EVENT, onViewInSource);
-  }, [activeDocName]);
+  }, [activeDocName, setEditorMode]);
 
   return (
     <>
-      <Suspense fallback={null}>
-        <AgentThreadClientBinder />
-      </Suspense>
+      <Suspense fallback={null}>{chatsAvailable && <LazyAgentThreadClientBinder />}</Suspense>
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <EditorArea
@@ -1325,8 +1264,9 @@ export function EditorPane() {
             onActiveTabChange={setActiveTab}
             terminalBridge={terminalAvailable ? desktopBridge : null}
             editorVisible={effectiveEditorVisible}
-            terminalVisible={noteWindow ? false : effectiveTerminalVisible}
-            agentsVisible={noteWindow ? false : effectiveAgentsVisible}
+            terminalVisible={noteWindow || !terminalAvailable ? false : effectiveTerminalVisible}
+            agentsVisible={!agentsAvailable || noteWindow ? false : effectiveAgentsVisible}
+            agentsFocusRevealNonce={agentsFocusRevealNonce}
             dockTree={dockTree}
             onDockTreeChange={changeDockTree}
             onSessionPlacements={setPlacements}
@@ -1340,9 +1280,9 @@ export function EditorPane() {
           />
         </div>
       </div>
-      {noteWindow ? null : (
+      {!agentsHostRendered ? null : (
         <Suspense fallback={null}>
-          <SessionsHost
+          <LazySessionsHost
             surface="agents-panel"
             bridge={desktopBridge}
             terminalCapable={terminalAvailable}
@@ -1350,9 +1290,10 @@ export function EditorPane() {
             wideVisible={agentsVisible}
             onVisibleChange={handleAgentsVisibleChange}
             onPreferredSessionHostReady={onPreferredSessionHostReady}
+            selectedShortcut={selectedShortcut}
             agentsVisibilityRestoreSettled={desktopBridge == null || dockRestoreSettled}
-            threadLaunch={threadLaunch}
-            focusRevealRequestNonce={agentsFocusRevealNonce}
+            chatLaunches={chatLaunches}
+            focusRevealRequestNonce={agentsFocusRevealNonce - agentsRevealNonceWithoutHost}
             installedClis={installedClis}
             container={placements.agents.container}
             isShowing={placements.agents.isShowing}
@@ -1363,7 +1304,7 @@ export function EditorPane() {
       )}
       {terminalAvailable ? (
         <Suspense fallback={null}>
-          <SessionsHost
+          <LazySessionsHost
             surface="terminal-dock"
             terminalPlacement={terminalPlacement}
             onTerminalPlacementChange={placeTerminal}
@@ -1371,8 +1312,10 @@ export function EditorPane() {
             terminalCapable
             visible={effectiveTerminalVisible}
             terminalRestoreRevealNonce={terminalRestoreRevealNonce}
+            focusRevealRequestNonce={terminalFocusRevealNonce - terminalRevealNonceWithoutHost}
             onVisibleChange={handleTerminalVisibleChange}
             onPreferredSessionHostReady={onPreferredSessionHostReady}
+            selectedShortcut={selectedShortcut}
             launch={terminalLaunch}
             commandLaunch={terminalCommand}
             installedClis={installedClis}
@@ -1383,21 +1326,8 @@ export function EditorPane() {
           />
         </Suspense>
       ) : null}
-      <AuthModal
-        open={authModalOpen}
-        onOpenChange={setAuthModalOpen}
-        identityPrompt={authInitialStep === 'identity'}
-        onSuccess={() => {
-          setAuthModalOpen(false);
-        }}
-      />
-      <AutoSyncOnboardingDialog
-        open={autoSyncOnboardingVariant !== null}
-        variant={autoSyncOnboardingVariant ?? 'full'}
-        onResolved={() => setAutoSyncOnboardingDismissed(true)}
-      />
-      <TagDialog />
-      <EmojiInsertPopover />
+      {!readOnly && linkGraph && <TagDialog />}
+      {!readOnly && <EmojiInsertPopover />}
     </>
   );
 }

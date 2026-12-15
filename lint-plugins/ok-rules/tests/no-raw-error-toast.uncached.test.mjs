@@ -18,34 +18,32 @@ function fires() {
 }
 
 describe(`${RULE} oxlint rule`, () => {
-  test('fires at exactly its 25 raw-error toast arguments, by its own code, and on no negative case', () => {
+  test('fires at exactly its raw-error toast arguments, by its own code, and on no negative case', () => {
     const found = fires();
     expect(found.map((fire) => fire.position)).toEqual([
-      '27:15',
-      '28:15',
-      '29:15',
-      '30:15',
-      '31:15',
-      '32:15',
-      '33:15',
-      '34:15',
-      '35:15',
-      '36:15',
-      '37:17',
-      '38:14',
-      '39:9',
-      '40:17',
-      '41:17',
-      '42:17',
-      '43:58',
-      '44:64',
-      '45:21',
-      '46:22',
-      '47:15',
-      '48:15',
-      '49:15',
-      '50:15',
-      '51:60',
+      '27:23',
+      '28:23',
+      '29:23',
+      '30:23',
+      '31:23',
+      '32:23',
+      '33:23',
+      '34:23',
+      '35:23',
+      '36:23',
+      '37:23',
+      '38:23',
+      '39:64',
+      '40:70',
+      '41:24',
+      '42:31',
+      '43:23',
+      '44:23',
+      '45:23',
+      '46:23',
+      '47:66',
+      '71:24',
+      '72:63',
     ]);
     for (const fire of found) {
       expect(fire.message).toContain('Raw error text in a toast');

@@ -1,8 +1,32 @@
 diff --git a/dist/index.js b/dist/index.js
-index 2d0d314a00082c458d2f551d715572cd1fa1b5c3..a93a36e2d9d35f7c4545fe77ab7c9fe2c0f53c95 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -373,7 +373,7 @@ var TooltipContentImpl = React.forwardRef(
+@@ -139,7 +139,7 @@
+     onChange: (open2) => {
+       if (open2) {
+         providerContext.onOpen();
+-        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN));
++        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: { contentId } }));
+       } else {
+         providerContext.onClose();
+       }
+@@ -352,9 +352,12 @@
+     const popperScope = usePopperScope(__scopeTooltip);
+     const { onClose } = context;
+     React.useEffect(() => {
+-      document.addEventListener(TOOLTIP_OPEN, onClose);
+-      return () => document.removeEventListener(TOOLTIP_OPEN, onClose);
+-    }, [onClose]);
++      const handleOpen = (event) => {
++        if (event.detail.contentId !== context.contentId) onClose();
++      };
++      document.addEventListener(TOOLTIP_OPEN, handleOpen);
++      return () => document.removeEventListener(TOOLTIP_OPEN, handleOpen);
++    }, [context.contentId, onClose]);
+     React.useEffect(() => {
+       if (context.trigger) {
+         const handleScroll = (event) => {
+@@ -373,7 +376,7 @@
          onEscapeKeyDown,
          onPointerDownOutside,
          onFocusOutside: (event) => event.preventDefault(),
@@ -12,10 +36,34 @@ index 2d0d314a00082c458d2f551d715572cd1fa1b5c3..a93a36e2d9d35f7c4545fe77ab7c9fe2
            PopperPrimitive.Content,
            {
 diff --git a/dist/index.mjs b/dist/index.mjs
-index 568389bf3ce8123fa6de6d298878b32d613e25cf..1fa56355918e2cdc6f4b9d9ca9e07cc756681eeb 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -326,7 +326,7 @@ var TooltipContentImpl = React.forwardRef(
+@@ -92,7 +92,7 @@
+     onChange: (open2) => {
+       if (open2) {
+         providerContext.onOpen();
+-        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN));
++        document.dispatchEvent(new CustomEvent(TOOLTIP_OPEN, { detail: { contentId } }));
+       } else {
+         providerContext.onClose();
+       }
+@@ -305,9 +305,12 @@
+     const popperScope = usePopperScope(__scopeTooltip);
+     const { onClose } = context;
+     React.useEffect(() => {
+-      document.addEventListener(TOOLTIP_OPEN, onClose);
+-      return () => document.removeEventListener(TOOLTIP_OPEN, onClose);
+-    }, [onClose]);
++      const handleOpen = (event) => {
++        if (event.detail.contentId !== context.contentId) onClose();
++      };
++      document.addEventListener(TOOLTIP_OPEN, handleOpen);
++      return () => document.removeEventListener(TOOLTIP_OPEN, handleOpen);
++    }, [context.contentId, onClose]);
+     React.useEffect(() => {
+       if (context.trigger) {
+         const handleScroll = (event) => {
+@@ -326,7 +329,7 @@
          onEscapeKeyDown,
          onPointerDownOutside,
          onFocusOutside: (event) => event.preventDefault(),

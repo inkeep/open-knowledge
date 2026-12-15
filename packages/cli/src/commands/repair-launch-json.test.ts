@@ -6,7 +6,7 @@ import { type LaunchJsonRepairLogEvent, repairLaunchJson } from './repair-launch
 
 describe('repairLaunchJson (remove sweep)', () => {
   let testDir: string;
-  let projectDir: string;
+  let brainDir: string;
   let logEvents: LaunchJsonRepairLogEvent[];
   const logger = (event: LaunchJsonRepairLogEvent) => {
     logEvents.push(event);
@@ -17,8 +17,8 @@ describe('repairLaunchJson (remove sweep)', () => {
       tmpdir(),
       `repair-launch-json-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     );
-    projectDir = join(testDir, 'project');
-    mkdirSync(projectDir, { recursive: true });
+    brainDir = join(testDir, 'project');
+    mkdirSync(brainDir, { recursive: true });
     logEvents = [];
   });
 
@@ -27,7 +27,7 @@ describe('repairLaunchJson (remove sweep)', () => {
   });
 
   function writeLaunchJson(content: unknown): string {
-    const dir = join(projectDir, '.claude');
+    const dir = join(brainDir, '.claude');
     mkdirSync(dir, { recursive: true });
     const path = join(dir, 'launch.json');
     writeFileSync(path, `${JSON.stringify(content, null, 2)}\n`);
@@ -37,7 +37,7 @@ describe('repairLaunchJson (remove sweep)', () => {
   const OK_ENTRY = {
     name: 'open-knowledge-ui',
     runtimeExecutable: '/bin/sh',
-    runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec ok start'],
+    runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec open-knowledge start'],
     port: 39848,
   };
   const FOREIGN = {
@@ -46,10 +46,10 @@ describe('repairLaunchJson (remove sweep)', () => {
     runtimeArgs: ['./server.js'],
   };
 
-  it("removes OK's entry, preserving co-located configurations", () => {
+  it("removes OpenKnowledge's entry, preserving co-located configurations", () => {
     const configPath = writeLaunchJson({ version: '0.0.1', configurations: [FOREIGN, OK_ENTRY] });
 
-    const result = repairLaunchJson({ projectDir, logger });
+    const result = repairLaunchJson({ brainDir, logger });
 
     expect(result.outcome.outcome).toBe('removed');
     expect(result.outcome.configPath).toBe(configPath);
@@ -65,10 +65,10 @@ describe('repairLaunchJson (remove sweep)', () => {
     });
   });
 
-  it("keeps the file when OK's entry was the only configuration", () => {
+  it("keeps the file when OpenKnowledge's entry was the only configuration", () => {
     const configPath = writeLaunchJson({ version: '0.0.1', configurations: [OK_ENTRY] });
 
-    const result = repairLaunchJson({ projectDir, logger });
+    const result = repairLaunchJson({ brainDir, logger });
 
     expect(result.outcome.outcome).toBe('removed');
     expect(result.repairedCount).toBe(1);
@@ -77,12 +77,12 @@ describe('repairLaunchJson (remove sweep)', () => {
   });
 
   it('reports not-present when no launch.json exists, and does not create one', () => {
-    const result = repairLaunchJson({ projectDir, logger });
+    const result = repairLaunchJson({ brainDir, logger });
 
     expect(result.outcome.outcome).toBe('not-present');
-    expect(result.outcome.configPath).toBe(join(projectDir, '.claude', 'launch.json'));
+    expect(result.outcome.configPath).toBe(join(brainDir, '.claude', 'launch.json'));
     expect(result.repairedCount).toBe(0);
-    expect(existsSync(join(projectDir, '.claude', 'launch.json'))).toBe(false);
+    expect(existsSync(join(brainDir, '.claude', 'launch.json'))).toBe(false);
     expect(logEvents).toHaveLength(0);
   });
 
@@ -90,18 +90,18 @@ describe('repairLaunchJson (remove sweep)', () => {
     const configPath = writeLaunchJson({ version: '0.0.1', configurations: [FOREIGN] });
     const before = readFileSync(configPath, 'utf-8');
 
-    const result = repairLaunchJson({ projectDir, logger });
+    const result = repairLaunchJson({ brainDir, logger });
 
     expect(result.outcome.outcome).toBe('not-present');
     expect(result.repairedCount).toBe(0);
     expect(readFileSync(configPath, 'utf-8')).toBe(before);
   });
 
-  it('OK_RECLAIM_DISABLE=1 short-circuits with a structured event and no removal', () => {
+  it('OPENKNOWLEDGE_RECLAIM_DISABLE=1 short-circuits with a structured event and no removal', () => {
     const configPath = writeLaunchJson({ version: '0.0.1', configurations: [OK_ENTRY] });
     const before = readFileSync(configPath, 'utf-8');
 
-    const result = repairLaunchJson({ projectDir, logger, reclaimDisableEnv: '1' });
+    const result = repairLaunchJson({ brainDir, logger, reclaimDisableEnv: '1' });
 
     expect(result.outcome.outcome).toBe('skipped-reclaim-disabled');
     expect(result.outcome.configPath).toBe(configPath);
@@ -113,7 +113,7 @@ describe('repairLaunchJson (remove sweep)', () => {
   });
 
   it('skipped-reclaim-disabled fires even when no launch.json exists', () => {
-    const result = repairLaunchJson({ projectDir, logger, reclaimDisableEnv: '1' });
+    const result = repairLaunchJson({ brainDir, logger, reclaimDisableEnv: '1' });
     expect(result.outcome.outcome).toBe('skipped-reclaim-disabled');
     expect(logEvents).toEqual([
       { event: 'launch-json-repair-skipped', severity: 'info', reason: 'reclaim-disabled' },
@@ -125,7 +125,7 @@ describe('repairLaunchJson (write failure)', () => {
   it('warns with the config path when the removal throws, and reports write-failed', () => {
     const events: LaunchJsonRepairLogEvent[] = [];
     const result = repairLaunchJson({
-      projectDir: '/nowhere/project',
+      brainDir: '/nowhere/project',
       logger: (event) => events.push(event),
       removeOwnLaunchEntryFn: () => {
         throw new Error('EACCES: permission denied');

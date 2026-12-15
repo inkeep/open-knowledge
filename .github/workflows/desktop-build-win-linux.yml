@@ -130,7 +130,7 @@ jobs:
 
       - name: Build workspace (produces packages/cli/dist for extraResources)
         run: |
-          pnpm exec turbo run build --filter=@inkeep/open-knowledge --cache=local:,remote:
+          pnpm exec turbo run build --filter='@inkeep/open-knowledge-desktop^...' --cache=local:,remote:
 
       - name: Assert the native-config binary set
         env:
@@ -142,16 +142,16 @@ jobs:
           node "$RUNNER_TEMP/assert-native-set.mjs" platforms "$NATIVE_SET_PLATFORMS"
 
       # Hand the platform-neutral build products to the packaging jobs:
-      # the full bundled CLI tree + core/server dist + the native-config addon
+      # the full bundled CLI tree + core/server/daemon dist + the native-config addon
       # dir the electron-builder `../native-config` extraResources rule reads
       # (index.js loader + package.json + every staged .node).
       #
       # core/server dist are load-bearing: `build:desktop` (electron-vite) in
       # the packaging jobs bundles the desktop main process + app renderer
-      # source, which import `@inkeep/open-knowledge-core` and
-      # `@inkeep/open-knowledge-server`. Those resolve via `exports` to
+      # source, which import `@inkeep/openknowledge-core` and
+      # `@inkeep/openknowledge-server`. Those resolve via `exports` to
       # `./dist/index.mjs`; without the built dist here, electron-vite fails
-      # with "Rolldown failed to resolve import @inkeep/open-knowledge-core".
+      # with "Rolldown failed to resolve import @inkeep/openknowledge-core".
       # The packaging jobs can't rebuild them (the Windows job's default shell
       # can't run the CLI build chain's `cp -r` bash-isms), so prepare builds
       # everything once and ships the dist forward.
@@ -163,6 +163,9 @@ jobs:
             packages/cli/dist/
             packages/core/dist/
             packages/server/dist/
+            packages/daemon/dist/
+            packages/local-brain/dist/
+            packages/sqlite-storage/dist/
             packages/native-config/index.js
             packages/native-config/index.d.ts
             packages/native-config/*.node
@@ -253,6 +256,8 @@ jobs:
 
       - name: Build desktop main/preload/renderer
         working-directory: packages/desktop
+        env:
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
       # Signing is optional (see header). Secrets: AZURE_TENANT_ID /
@@ -536,6 +541,8 @@ jobs:
 
       - name: Build desktop main/preload/renderer
         working-directory: packages/desktop
+        env:
+          OK_CLOUD_ORIGIN: ${{ vars.OK_CLOUD_ORIGIN || 'https://app.openknowledge.com' }}
         run: pnpm run build:desktop
 
       # electron-builder downloads its own `fpm`, but fpm shells out to the
@@ -555,6 +562,13 @@ jobs:
       # rpm targets need `fpm`; electron-builder 26 downloads a native
       # `linux-arm64v8` build of it (see app-builder-lib's `getFpmPath`), so no
       # emulation or system fpm is involved.
+      # The Electron SQLite binding must link against the packaged app's glibc
+      # floor (2.31), not this runner's, so it is compiled inside a bullseye
+      # container before electron-builder's beforePack hook looks for it.
+      - name: Build the Electron SQLite binding at the glibc floor
+        working-directory: packages/desktop
+        run: node scripts/build-sqlite-linux-floor.mjs
+
       - name: Package ${{ matrix.targets }}
         working-directory: packages/desktop
         # The variant wrapper turns off the native-rebuild pass for `--linux`

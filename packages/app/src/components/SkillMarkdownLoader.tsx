@@ -1,8 +1,8 @@
-import { skillFileLiveDocName, skillLiveDocName } from '@inkeep/open-knowledge-core/constants/cc1';
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+import { skillFileLiveDocName, skillLiveDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { SkillMarkdownViewer } from '@/components/SkillMarkdownViewer';
 import { ViewerErrorPane, ViewerLoadingPane } from '@/components/ViewerStatusPane';
-import { loadSkillFileText } from '@/lib/skills-api';
+import type { loadSkillFileText } from '@/lib/skills-api';
 import { useViewerText } from './use-viewer-text';
 
 const DATA_ATTR = 'data-skill-markdown';
@@ -11,18 +11,16 @@ export function SkillMarkdownLoader({
   scope,
   name,
   path,
-  host,
   fileName,
+  loadText,
 }: {
   scope: SkillScope;
   name: string;
   path: string;
-  host?: string;
   fileName: string;
+  loadText: (signal: AbortSignal) => ReturnType<typeof loadSkillFileText>;
 }) {
-  const fetchState = useViewerText({
-    loadText: (signal) => loadSkillFileText({ scope, name, path, host }, signal),
-  });
+  const fetchState = useViewerText({ loadText });
 
   if (fetchState.status === 'loading') {
     return <ViewerLoadingPane fileName={fileName} dataAttr={DATA_ATTR} />;

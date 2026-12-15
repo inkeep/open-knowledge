@@ -1,6 +1,6 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { getGitHubStars } from '@inkeep/open-knowledge-core/utils/github-stars';
+import { getGitHubStars } from '@inkeep/openknowledge-core/utils/github-stars';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -13,28 +13,32 @@ import {
   Megaphone,
   MessageSquare,
   RefreshCw,
+  ScrollText,
+  Sparkle,
   Star,
 } from 'lucide-react';
 import type { ComponentProps, FC, ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { useHasEarlierVersionContent } from '@/components/home/upgrade/use-earlier-version';
 import { ReportBugDialog } from '@/components/ReportBugDialog';
 import { SubscribeForm } from '@/components/SubscribeForm';
-import { Button } from '@/components/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { V1UpgradeHelpCallout } from '@/components/V1UpgradeNotice';
-import { useBugReport } from '@/lib/bug-report-capture';
+import { ThirdPartyNoticesDialog } from '@/components/ThirdPartyNoticesDialog';
+import { Button } from '@/components/ui/base-button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import type { OkAboutInfo } from '@/lib/desktop-bridge-types';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
-import { feedbackNudgeStore } from '@/lib/feedback-nudge-store';
+import { isMobileBrowser } from '@/lib/mobile-browser';
+import { proactiveCardsSession } from '@/lib/proactive-cards-store';
+import { useOfferCloudReportInMenu, useReportBug } from '@/lib/report-bug';
 import { DISCORD_INVITE_URL, DOCS_URL, GITHUB_REPO_URL, X_PROFILE_URL } from '@/lib/social-links';
-import { subscribeCardStore } from '@/lib/subscribe-card-store';
-import { openAboutSettings } from '@/lib/use-settings-route';
+import { useMarketingSubscription } from '@/lib/use-marketing-subscription';
+import { useOpenAboutSettings } from '@/lib/use-settings-route';
 import { cn } from '@/lib/utils';
 import { FeedbackFormDialog } from './FeedbackFormDialog';
-import { DiscordIcon } from './icons/discord';
-import { GithubIcon } from './icons/github';
-import { XTwitterIcon } from './icons/x-twitter';
+import DiscordIcon from './icons/discord.svg?react';
+import GithubIcon from './icons/github.svg?react';
+import XTwitterIcon from './icons/x-twitter.svg?react';
 
 interface ResourceLink {
   label: string | MessageDescriptor;
@@ -48,13 +52,15 @@ interface ResourceSection {
   links: ResourceLink[];
 }
 
+const DOWNLOAD_APP_HREF = 'https://openknowledge.ai/download';
+
 const sections: ResourceSection[] = [
   {
     key: 'resources',
     heading: msg`Resources`,
     links: [
       { label: msg`Docs`, href: DOCS_URL, icon: BookOpen },
-      { label: msg`Download app`, href: 'https://openknowledge.ai/download', icon: Download },
+      { label: msg`Download app`, href: DOWNLOAD_APP_HREF, icon: Download },
     ],
   },
   {
@@ -71,7 +77,7 @@ const sections: ResourceSection[] = [
 const WHATS_NEW_HREF = `${GITHUB_REPO_URL}/releases`;
 
 const rowClassName =
-  'group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-sidebar-hover dark:hover:bg-sidebar-hover hover:text-sidebar-hover-foreground';
+  'group flex items-center gap-2.5 rounded-md px-2 py-1.5 pointer-coarse:min-h-10 text-sm text-muted-foreground transition-colors hover:bg-sidebar-hover dark:hover:bg-sidebar-hover hover:text-sidebar-hover-foreground';
 
 function formatStarCount(count: number): string {
   if (count < 1000) return String(count);
@@ -132,22 +138,36 @@ const ActionRow: FC<{
   </li>
 );
 
+function MigrationMenuRow({ onSelect }: { onSelect: () => void }) {
+  const found = useHasEarlierVersionContent();
+  return found ? (
+    <ActionRow icon={Sparkle} onSelect={onSelect}>
+      <Trans>Migrate projects</Trans>
+    </ActionRow>
+  ) : null;
+}
+
 const SectionHeading: FC<{ children: ReactNode }> = ({ children }) => (
   <p className="font-mono tracking-wide uppercase text-muted-foreground text-xs mb-1">{children}</p>
 );
 
 export const HelpPopover: FC = () => {
+  const openAboutSettings = useOpenAboutSettings();
   const { t } = useLingui();
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [subscribeOpen, setSubscribeOpen] = useState(false);
-  const bugReport = useBugReport();
+  const [subscribedNow, setSubscribedNow] = useState(false);
+  const { subscribed, recordSubscribed } = useMarketingSubscription();
+  const bugReport = useReportBug();
+  useOfferCloudReportInMenu(bugReport.kind === 'web' && bugReport.available);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [starCount, setStarCount] = useState<number | null>(null);
   const [about, setAbout] = useState<OkAboutInfo | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
 
   const bridge = typeof window !== 'undefined' ? (window.okDesktop ?? null) : null;
-  const hasDesktopBridge = bridge != null;
+  const offersDownload = bridge == null && !isMobileBrowser(navigator);
   const appVersion = bridge?.appVersion;
   const whatsNewHref = about?.releasesUrl ?? WHATS_NEW_HREF;
 
@@ -182,25 +202,30 @@ export const HelpPopover: FC = () => {
         open={popoverOpen}
         onOpenChange={(open) => {
           setPopoverOpen(open);
-          if (!open) setSubscribeOpen(false);
+          if (open) return;
+          setSubscribeOpen(false);
+          setSubscribedNow(false);
         }}
       >
         <Tooltip>
-          <TooltipTrigger asChild>
-            <PopoverTrigger asChild>
-              <Button
-                ref={triggerRef}
-                data-testid="help-popover-trigger"
-                variant="ghost"
-                size="icon"
-                className="size-7 hover:bg-accent text-muted-foreground"
-              >
-                <CircleHelp className="size-4" />
-                <span className="sr-only">
-                  <Trans>Resources</Trans>
-                </span>
-              </Button>
-            </PopoverTrigger>
+          <TooltipTrigger
+            render={
+              <PopoverTrigger
+                render={
+                  <Button
+                    ref={triggerRef}
+                    variant="ghost"
+                    size="icon"
+                    className="size-7 hover:bg-accent text-muted-foreground pointer-coarse:size-10"
+                  />
+                }
+              />
+            }
+          >
+            <CircleHelp className="size-4" />
+            <span className="sr-only">
+              <Trans>Resources</Trans>
+            </span>
           </TooltipTrigger>
           <TooltipContent>
             <Trans>Resources</Trans>
@@ -210,27 +235,29 @@ export const HelpPopover: FC = () => {
           align="end"
           aria-label={t`Resources`}
           data-bug-report-launcher=""
-          className="w-56 p-3 subtle-scrollbar max-h-(--radix-popover-content-available-height) overflow-y-auto data-[state=closed]:overflow-hidden"
+          className="block w-56 p-3 subtle-scrollbar max-h-(--available-height) overflow-y-auto data-closed:overflow-hidden"
         >
           {sections.map((section, index) => (
             <div key={section.key} className={cn(index > 0 && 'mt-3')}>
               <SectionHeading>{t(section.heading)}</SectionHeading>
               <nav aria-label={t(section.heading)}>
                 <ul className="space-y-0.5">
-                  {section.links.map((link) => (
-                    <ResourceLinkRow
-                      key={link.href}
-                      link={link}
-                      trailing={
-                        link.href === GITHUB_REPO_URL && starCount !== null ? (
-                          <StarCount count={starCount} />
-                        ) : undefined
-                      }
-                    />
-                  ))}
+                  {section.links
+                    .filter((link) => offersDownload || link.href !== DOWNLOAD_APP_HREF)
+                    .map((link) => (
+                      <ResourceLinkRow
+                        key={link.href}
+                        link={link}
+                        trailing={
+                          link.href === GITHUB_REPO_URL && starCount !== null ? (
+                            <StarCount count={starCount} />
+                          ) : undefined
+                        }
+                      />
+                    ))}
                   {section.key === 'resources' && (
                     <>
-                      {hasDesktopBridge && (
+                      {bugReport.available && (
                         <ActionRow
                           icon={Bug}
                           onSelect={() =>
@@ -262,6 +289,17 @@ export const HelpPopover: FC = () => {
             </SectionHeading>
             <nav aria-label={t`Product updates`}>
               <ul className="space-y-0.5">
+                {bridge?.landing && (
+                  <MigrationMenuRow
+                    onSelect={() => {
+                      setPopoverOpen(false);
+                      void bridge.landing?.land({
+                        kind: 'this-mac-home',
+                        arrival: { kind: 'migrate-projects' },
+                      });
+                    }}
+                  />
+                )}
                 <ResourceLinkRow
                   link={{ label: msg`What's new`, href: whatsNewHref, icon: Megaphone }}
                 />
@@ -278,27 +316,40 @@ export const HelpPopover: FC = () => {
                     <Trans>Check for updates</Trans>
                   </ActionRow>
                 ) : null}
-                <li>
-                  <Popover open={subscribeOpen} onOpenChange={setSubscribeOpen}>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        className={cn(rowClassName, 'h-auto w-full justify-start font-normal')}
+                {subscribed && !subscribedNow ? null : (
+                  <li>
+                    <Popover open={subscribeOpen} onOpenChange={setSubscribeOpen}>
+                      <PopoverTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            className={cn(rowClassName, 'h-auto w-full justify-start font-normal')}
+                          />
+                        }
                       >
                         <Mail aria-hidden="true" className="size-4 shrink-0" />
                         <Trans>Subscribe</Trans>
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent side="left" align="center" sideOffset={20} className="w-80">
-                      <SubscribeForm
-                        source="resources_menu"
-                        autoFocus
-                        onDismiss={() => setSubscribeOpen(false)}
-                        onSuccess={() => subscribeCardStore.markSubscribed()}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </li>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        side="left"
+                        align="center"
+                        sideOffset={20}
+                        className="w-80 p-4"
+                      >
+                        <SubscribeForm
+                          source="resources_menu"
+                          autoFocus
+                          onDismiss={() => setSubscribeOpen(false)}
+                          onSuccess={() => {
+                            proactiveCardsSession.complete('newsletter', Date.now());
+                            setSubscribedNow(true);
+                            recordSubscribed();
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </li>
+                )}
               </ul>
             </nav>
           </div>
@@ -323,23 +374,33 @@ export const HelpPopover: FC = () => {
                 </span>
               </Button>
             </div>
-          ) : null}
-
-          <V1UpgradeHelpCallout
-            onBeforeOpen={() => {
-              triggerRef.current?.focus();
-              setPopoverOpen(false);
-            }}
-          />
+          ) : (
+            <ul className="mt-3 border-t pt-2">
+              <ActionRow
+                icon={ScrollText}
+                onSelect={() => {
+                  setPopoverOpen(false);
+                  setNoticesOpen(true);
+                }}
+              >
+                <Trans>Third-party notices</Trans>
+              </ActionRow>
+            </ul>
+          )}
         </PopoverContent>
       </Popover>
-      {hasDesktopBridge && (
+      {bugReport.kind === 'desktop' && (
         <ReportBugDialog capture={bugReport.capture} onClose={bugReport.close} />
       )}
       <FeedbackFormDialog
         open={feedbackOpen}
         onOpenChange={setFeedbackOpen}
-        onSuccess={() => feedbackNudgeStore.dismiss()}
+        onSuccess={() => proactiveCardsSession.complete('feedback', Date.now())}
+      />
+      <ThirdPartyNoticesDialog
+        open={noticesOpen}
+        onOpenChange={setNoticesOpen}
+        finalFocus={triggerRef}
       />
     </>
   );

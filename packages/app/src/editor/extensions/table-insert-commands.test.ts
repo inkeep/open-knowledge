@@ -1,4 +1,4 @@
-import { sharedExtensions } from '@inkeep/open-knowledge-core';
+import { sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { EditorState } from '@tiptap/pm/state';

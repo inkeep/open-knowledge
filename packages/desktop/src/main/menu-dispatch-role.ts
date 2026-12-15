@@ -1,10 +1,12 @@
 import type { BrowserWindow, WebContents } from 'electron';
 import type { MenuDispatchRole } from '../shared/ipc-channels.ts';
+import type { WindowReload } from './window-reload.ts';
 
 export interface MenuDispatchRoleDeps {
   quit(): void;
   showAboutPanel(): void;
   resolveWindow(sender: WebContents): BrowserWindow | null;
+  reload(win: BrowserWindow, reload: WindowReload): void;
   readonly devToolsAllowed: boolean;
 }
 
@@ -44,10 +46,10 @@ export function applyMenuDispatchRole(
       wc.selectAll();
       return;
     case 'reload':
-      wc.reload();
+      deps.reload(win, 'reload');
       return;
     case 'forceReload':
-      wc.reloadIgnoringCache();
+      deps.reload(win, 'reload-ignoring-cache');
       return;
     case 'toggleDevTools':
       if (deps.devToolsAllowed) {

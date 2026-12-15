@@ -1,14 +1,12 @@
-// oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
-
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ThumbsDown, ThumbsUp, X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'sonner';
+import { ThumbsDown, ThumbsUp } from 'lucide-react';
+import { useId } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
+import { useKnownSignedInEmail } from '@/cloud-web/shell-data';
 import { commitContactEmail, contactEmailStore } from '@/lib/contact-email-store';
 import { submitFeedback, toFeedbackAttachmentPayloads } from '@/lib/feedback';
 import {
@@ -16,18 +14,20 @@ import {
   MAX_IMAGE_ATTACHMENTS,
   MAX_IMAGE_ATTACHMENTS_TOTAL_BYTES,
 } from '@/lib/image-attachments';
+import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { ImageAttachmentTextarea, useImageAttachmentIntake } from './ImageAttachments';
-import { Button } from './ui/button';
-import { Checkbox } from './ui/checkbox';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from './ui/form';
+import { Button } from './ui/base-button';
+import { Checkbox } from './ui/base-checkbox';
+import { Field, FieldError, FieldLabel } from './ui/base-field';
+import { CardRadioGroup, CardRadioItem } from './ui/base-radio-group';
+import { ToggleGroup, ToggleGroupItem } from './ui/base-toggle-group';
 import { Input } from './ui/input';
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group';
 
 const REASONS: { value: string; label: MessageDescriptor }[] = [
-  { value: 'too-slow', label: msg`Too slow` },
-  { value: 'hard-to-use', label: msg`Hard to use` },
   { value: 'missing-feature', label: msg`Missing a feature` },
+  { value: 'hard-to-use', label: msg`Hard to use` },
+  { value: 'too-slow', label: msg`Too slow` },
   { value: 'something-broke', label: msg`Something broke` },
   { value: 'formatting', label: msg`Formatting looked wrong` },
   { value: 'other', label: msg`Other` },
@@ -35,27 +35,29 @@ const REASONS: { value: string; label: MessageDescriptor }[] = [
 
 const MAX_ATTACHMENTS = MAX_IMAGE_ATTACHMENTS;
 
-const selectedStateClassName =
-  'data-[state=on]:border-primary data-[state=on]:bg-primary/5 data-[state=on]:text-primary';
+const pillClassName =
+  'rounded-full border border-input bg-transparent px-3 data-pressed:border-primary data-pressed:bg-primary/5 data-pressed:text-primary';
 
-const pillClassName = `rounded-full border border-input bg-transparent px-3 ${selectedStateClassName}`;
+const ratingClassName =
+  'flex-row items-center justify-center gap-2 border-input bg-transparent py-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-checked:text-primary';
+
+export type FeedbackRating = 'positive' | 'negative';
 
 export const FeedbackForm = ({
   onSuccess,
+  successToast = true,
   source = 'resources_menu',
   compact,
-  title,
-  onDismiss,
-  className,
 }: {
-  onSuccess?: () => void;
+  onSuccess?: (rating: FeedbackRating) => void;
+  successToast?: boolean;
   source?: string;
   compact?: boolean;
-  title?: ReactNode;
-  onDismiss?: () => void;
-  className?: string;
 }) => {
   const { t } = useLingui();
+  const emailErrorId = useId();
+  const reasonsLabelId = useId();
+  const accountEmail = useKnownSignedInEmail({ load: true });
 
   const schema = z
     .object({
@@ -78,10 +80,14 @@ export const FeedbackForm = ({
       shareEmail: z.boolean(),
       email: z.string(),
     })
-    .refine((data) => !data.shareEmail || z.email().safeParse(data.email).success, {
-      path: ['email'],
-      message: t`Please enter a valid email.`,
-    });
+    .refine(
+      (data) =>
+        accountEmail !== null || !data.shareEmail || z.email().safeParse(data.email).success,
+      {
+        path: ['email'],
+        error: t`Please enter a valid email.`,
+      },
+    );
 
   const rememberedEmail = contactEmailStore.getSnapshot().email;
 
@@ -114,7 +120,7 @@ export const FeedbackForm = ({
 
   const onSubmit = async (data: z.infer<typeof schema>) => {
     try {
-      const email = data.shareEmail && data.email ? data.email : undefined;
+      const email = accountEmail ?? (data.shareEmail && data.email ? data.email : undefined);
       const attachments = await toFeedbackAttachmentPayloads(data.attachments);
       const result = await submitFeedback({
         kind: 'general',
@@ -126,8 +132,8 @@ export const FeedbackForm = ({
         source,
       });
       if (result.ok) {
-        toast.success(t`Thanks for the feedback!`);
-        commitContactEmail(data.shareEmail, data.email);
+        if (successToast) toast.show({ title: t`Thanks for the feedback!`, tone: 'success' });
+        if (accountEmail === null) commitContactEmail(data.shareEmail, data.email);
         const remembered = contactEmailStore.getSnapshot().email;
         form.reset({
           rating: undefined,
@@ -137,206 +143,173 @@ export const FeedbackForm = ({
           shareEmail: remembered !== null,
           email: remembered ?? '',
         });
-        onSuccess?.();
+        onSuccess?.(data.rating);
         return;
       }
       if (result.reason === 'unavailable') {
-        toast.error(t`Feedback isn't available right now. Please try again later.`);
+        toast.show({
+          title: t`Feedback isn't available right now. Please try again later.`,
+          tone: 'error',
+        });
         return;
       }
-      toast.error(t`Something went wrong sending your feedback. Please try again.`);
+      toast.show({
+        title: t`Something went wrong sending your feedback. Please try again.`,
+        tone: 'error',
+      });
     } catch (err) {
       console.warn(
         `[feedback] action=submit result=unexpected-error message=${err instanceof Error ? err.message : String(err)}`,
       );
-      toast.error(t`Something went wrong sending your feedback. Please try again.`);
+      toast.show({
+        title: t`Something went wrong sending your feedback. Please try again.`,
+        tone: 'error',
+      });
     }
   };
 
   const ratingSection = (
-    <>
-      {(title || onDismiss) && (
-        <div className="flex items-start justify-between gap-2">
-          {title ? (
-            <p className={cn('font-medium', compact ? 'text-sm' : 'text-1sm')}>{title}</p>
-          ) : (
-            <span />
-          )}
-          {onDismiss ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={onDismiss}
-              aria-label={t`Close`}
-              className={cn(
-                '-mr-1.5 size-7 shrink-0 text-muted-foreground opacity-60',
-                compact ? '-my-1' : '-mt-1',
-              )}
-            >
-              <X className="size-4" />
-            </Button>
-          ) : null}
-        </div>
+    <Controller
+      control={form.control}
+      name="rating"
+      render={({ field, fieldState }) => (
+        <Field invalid={fieldState.invalid} className="gap-2">
+          <CardRadioGroup
+            aria-label={t`Rate your experience`}
+            value={field.value ?? null}
+            onValueChange={(value) => {
+              field.onChange(value);
+              if (value === 'positive') form.setValue('reasons', []);
+            }}
+            className="grid-cols-2 gap-2"
+          >
+            <CardRadioItem value="positive" className={cn(ratingClassName, compact && 'text-1sm')}>
+              <ThumbsUp className="size-4" />
+              <Trans>Good</Trans>
+            </CardRadioItem>
+            <CardRadioItem value="negative" className={cn(ratingClassName, compact && 'text-1sm')}>
+              <ThumbsDown className="size-4" />
+              <Trans>Not great</Trans>
+            </CardRadioItem>
+          </CardRadioGroup>
+          {fieldState.invalid ? <FieldError match>{fieldState.error?.message}</FieldError> : null}
+        </Field>
       )}
-      <FormField
-        control={form.control}
-        name="rating"
-        render={({ field }) => (
-          <FormItem>
-            <FormControl>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                spacing={2}
-                aria-label={t`Rate your experience`}
-                value={field.value ?? ''}
-                onValueChange={(value) => {
-                  if (!value) return;
-                  field.onChange(value);
-                  if (value === 'positive') form.setValue('reasons', []);
-                }}
-                className="w-full"
-              >
-                <ToggleGroupItem
-                  value="positive"
-                  className={cn(
-                    'h-auto flex-1 justify-center gap-2 py-2',
-                    compact && 'text-1sm',
-                    selectedStateClassName,
-                  )}
-                >
-                  <ThumbsUp className="size-4" />
-                  <Trans>Good</Trans>
-                </ToggleGroupItem>
-                <ToggleGroupItem
-                  value="negative"
-                  className={cn(
-                    'h-auto flex-1 justify-center gap-2 py-2',
-                    compact && 'text-1sm',
-                    selectedStateClassName,
-                  )}
-                >
-                  <ThumbsDown className="size-4" />
-                  <Trans>Not great</Trans>
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        )}
-      />
-    </>
+    />
   );
 
   return (
-    <Form {...form}>
-      <form
-        onSubmit={form.handleSubmit(onSubmit)}
-        onPaste={attachmentIntake.onPaste}
-        className={cn(compact ? 'flex flex-col gap-5' : 'space-y-5', className)}
-      >
-        {compact ? <div className="flex flex-col gap-2">{ratingSection}</div> : ratingSection}
-        {showBeyondRating && (
-          <>
-            <div className={compact ? 'space-y-5' : 'space-y-3'}>
-              {rating === 'negative' && (
-                <FormField
-                  control={form.control}
-                  name="reasons"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        <Trans>What got in the way?</Trans>
-                      </FormLabel>
-                      <FormControl>
-                        <ToggleGroup
-                          type="multiple"
-                          variant="outline"
-                          spacing={2}
-                          value={field.value}
-                          onValueChange={field.onChange}
-                          className="w-full flex-wrap justify-start"
-                        >
-                          {REASONS.map((reason) => (
-                            <ToggleGroupItem
-                              key={reason.value}
-                              value={reason.value}
-                              className={cn(pillClassName, compact && 'text-1sm')}
-                            >
-                              {t(reason.label)}
-                            </ToggleGroupItem>
-                          ))}
-                        </ToggleGroup>
-                      </FormControl>
-                    </FormItem>
-                  )}
-                />
-              )}
-
-              <FormField
+    <form
+      onSubmit={form.handleSubmit(onSubmit)}
+      onPaste={attachmentIntake.onPaste}
+      className={compact ? 'flex flex-col gap-5' : 'space-y-5'}
+    >
+      {compact ? <div className="flex flex-col gap-2">{ratingSection}</div> : ratingSection}
+      {showBeyondRating && (
+        <>
+          <div className={compact ? 'space-y-5' : 'space-y-3'}>
+            {rating === 'negative' && (
+              <Controller
                 control={form.control}
-                name="message"
+                name="reasons"
                 render={({ field }) => (
-                  <FormItem>
-                    <ImageAttachmentTextarea
-                      {...field}
-                      intake={attachmentIntake}
-                      error={attachmentsError?.message ?? null}
-                      placeholder={t`Tell us more (optional)`}
-                      className={compact ? 'min-h-16' : 'min-h-20'}
-                    />
-                  </FormItem>
+                  <Field className="gap-2">
+                    <FieldLabel id={reasonsLabelId} className="leading-none">
+                      <Trans>What got in the way?</Trans>
+                    </FieldLabel>
+                    <ToggleGroup
+                      aria-labelledby={reasonsLabelId}
+                      multiple
+                      variant="outline"
+                      spacing={2}
+                      value={field.value}
+                      onValueChange={(value) => field.onChange(value)}
+                      className="w-full flex-wrap justify-start"
+                    >
+                      {REASONS.map((reason) => (
+                        <ToggleGroupItem
+                          key={reason.value}
+                          value={reason.value}
+                          className={cn(pillClassName, compact && 'text-1sm')}
+                        >
+                          {t(reason.label)}
+                        </ToggleGroupItem>
+                      ))}
+                    </ToggleGroup>
+                  </Field>
                 )}
               />
-            </div>
+            )}
+
+            <Controller
+              control={form.control}
+              name="message"
+              render={({ field }) => (
+                <ImageAttachmentTextarea
+                  {...field}
+                  intake={attachmentIntake}
+                  error={attachmentsError?.message ?? null}
+                  placeholder={t`Tell us more (optional)`}
+                  className={compact ? 'min-h-16' : 'min-h-20'}
+                />
+              )}
+            />
+          </div>
+          {accountEmail === null && (
             <div className="space-y-2">
-              <FormField
+              <Controller
                 control={form.control}
                 name="shareEmail"
                 render={({ field }) => (
-                  <FormItem className="flex flex-row items-center gap-2 space-y-0">
-                    <FormControl>
-                      <Checkbox
-                        checked={field.value}
-                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                      />
-                    </FormControl>
-                    <FormLabel className="font-normal">
+                  <Field className="flex-row items-center gap-2">
+                    <Checkbox
+                      checked={field.value}
+                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                    />
+                    <FieldLabel className="font-normal leading-none">
                       <Trans>Share your email for followups</Trans>
-                    </FormLabel>
-                  </FormItem>
+                    </FieldLabel>
+                  </Field>
                 )}
               />
 
               {shareEmail && (
-                <FormField
+                <Controller
                   control={form.control}
                   name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <Input {...field} type="email" placeholder={t`you@company.com`} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+                  render={({ field, fieldState }) => (
+                    <Field invalid={fieldState.invalid} className="gap-2">
+                      <Input
+                        {...field}
+                        type="email"
+                        aria-label={t`Email address`}
+                        placeholder={t`you@company.com`}
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={fieldState.invalid ? emailErrorId : undefined}
+                      />
+                      {fieldState.invalid ? (
+                        <FieldError id={emailErrorId} match>
+                          {fieldState.error?.message}
+                        </FieldError>
+                      ) : null}
+                    </Field>
                   )}
                 />
               )}
             </div>
+          )}
 
-            <div className="flex justify-end">
-              <Button
-                type="submit"
-                size={compact ? 'sm' : 'default'}
-                disabled={form.formState.isSubmitting}
-              >
-                {form.formState.isSubmitting ? <Trans>Sending</Trans> : <Trans>Send</Trans>}
-              </Button>
-            </div>
-          </>
-        )}
-      </form>
-    </Form>
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              size={compact ? 'sm' : 'default'}
+              disabled={form.formState.isSubmitting}
+            >
+              {form.formState.isSubmitting ? <Trans>Sending</Trans> : <Trans>Send</Trans>}
+            </Button>
+          </div>
+        </>
+      )}
+    </form>
   );
 };

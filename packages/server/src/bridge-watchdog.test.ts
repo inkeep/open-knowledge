@@ -5,7 +5,7 @@ import {
   setToleranceTelemetryHook,
   sharedExtensions,
   type ToleranceFireRecord,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   __getSplitBrainRateTupleCountForTests,
@@ -20,6 +20,7 @@ import {
   shouldEmitObserverAPathBFired,
   shouldThrowOnBridgeInvariantViolation,
 } from './bridge-watchdog.ts';
+import './logger.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 
 beforeEach(() => {
@@ -914,6 +915,7 @@ describe('assertBridgeInvariant — return value reflects normalize-equality', (
 describe('assertBridgeInvariant — parse-equivalence fallback (canonicalizeBody opt)', () => {
   const mgr = new MarkdownManager({ extensions: sharedExtensions });
   const canonicalizeBody = (body: string): string => mgr.serialize(mgr.parseWithFallback(body));
+  const readRespelledMarkup = (body: string) => mgr.readRespelledMarkup(body);
 
   const LAZY_RAW = '- item one continues here,\nlazily on the next line.\n';
 
@@ -926,6 +928,7 @@ describe('assertBridgeInvariant — parse-equivalence fallback (canonicalizeBody
       site: 'persistence',
       docName: 'lazy-doc',
       canonicalizeBody,
+      readRespelledMarkup,
     });
     expect(result).toBe(true);
     expect(getMetrics().bridgeInvariantViolations).toBe(0);
@@ -944,6 +947,7 @@ describe('assertBridgeInvariant — parse-equivalence fallback (canonicalizeBody
         site: 'persistence',
         docName: 'lazy-doc',
         canonicalizeBody,
+        readRespelledMarkup,
       });
     } finally {
       console.warn = originalWarn;
@@ -966,6 +970,7 @@ describe('assertBridgeInvariant — parse-equivalence fallback (canonicalizeBody
         site: 'observer-b',
         docName: 'diverged-doc',
         canonicalizeBody,
+        readRespelledMarkup,
       });
     }).toThrow(BridgeInvariantViolationError);
   });
@@ -978,6 +983,7 @@ describe('assertBridgeInvariant — parse-equivalence fallback (canonicalizeBody
         site: 'observer-b',
         docName: 'fm-diverged-doc',
         canonicalizeBody,
+        readRespelledMarkup,
       });
     }).toThrow(BridgeInvariantViolationError);
   });

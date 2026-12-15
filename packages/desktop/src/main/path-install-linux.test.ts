@@ -1,14 +1,16 @@
-import * as fs from 'node:fs';
-import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
-import { createTempDirFactory } from '../../../../test-support/temp-dir.test-helper.ts';
+import * as fs from './path-install.test-helper.ts';
 import {
   computePathInstallDescriptor,
+  computePathInstallStatus,
+  createTempDirFactory,
+  dirname,
   ensureCliOnPath,
-  isPathShimInstalled,
+  isTerminalCommandOn,
+  join,
   pathInstallMarkerPath,
   removePathShimFromRcFiles,
-} from './path-install.ts';
+} from './path-install.test-helper.ts';
 
 const makeTempDir = createTempDirFactory(afterAll);
 const DECLINED = { status: 'declined', at: '2026-07-02T00:00:00.000Z' } as const;
@@ -29,8 +31,8 @@ function linuxOptions(home: string, xdg?: string): Options {
 }
 
 async function seedLegacy(home: string) {
-  const options = linuxOptions(home);
-  expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+  const options: Options = { ...linuxOptions(home), consentDecision: GRANTED };
+  expect((await ensureCliOnPath(options)).status).toBe('installed');
   const current = join(home, '.config', 'OpenKnowledge', 'path-install.json');
   const legacy = join(home, 'Library', 'Application Support', 'OpenKnowledge', 'path-install.json');
   const marker = {
@@ -46,41 +48,49 @@ async function seedLegacy(home: string) {
   return { options, current, legacy, marker, bytes };
 }
 
+function readJson(path: string): Record<string, unknown> {
+  return JSON.parse(fs.readFileSync(path, 'utf8'));
+}
+
 describe('Stable Linux PATH markers', () => {
   test.each(['unset', 'empty', 'custom'])(
     'stores the marker under XDG with %s configuration',
     async (mode) => {
       const home = makeTempDir('ok-linux-marker-');
       const xdg = mode === 'custom' ? join(home, 'settings') : mode === 'empty' ? '' : undefined;
-      const options = linuxOptions(home, xdg);
+      const options = { ...linuxOptions(home, xdg), consentDecision: GRANTED };
       const expected = join(xdg || join(home, '.config'), 'OpenKnowledge', 'path-install.json');
       expect(pathInstallMarkerPath(home, 'linux', options.env)).toBe(expected);
-      expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
-      expect(JSON.parse(fs.readFileSync(expected, 'utf8')).version).toBe(1);
+      expect((await ensureCliOnPath(options)).status).toBe('installed');
+      expect(readJson(expected).version).toBe(1);
       expect(fs.existsSync(join(home, 'Library'))).toBe(false);
-      expect((await ensureCliOnPath(options)).status).toBe('healthy-current');
+      expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
     },
   );
 
-  test('migrates legacy bytes once without changing consent, opt-outs or unknown fields', async () => {
+  test('a launch reads a legacy marker where it is, and a grant moves it under XDG', async () => {
     const home = makeTempDir('ok-linux-migrate-');
     const { options, current, legacy, bytes } = await seedLegacy(home);
-    expect((await ensureCliOnPath(options)).status).toBe('healthy-current');
-    expect(fs.readFileSync(current, 'utf8')).toBe(bytes);
+    const launch = { ...options, consentDecision: undefined };
+
+    expect((await ensureCliOnPath(launch)).status).toBe('skipped');
+    expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
+    expect(fs.existsSync(current)).toBe(false);
+    expect(isTerminalCommandOn(launch)).toBe(false);
+
+    expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
     expect(fs.existsSync(legacy)).toBe(false);
     expect(fs.existsSync(join(home, 'Library'))).toBe(false);
-    expect(fs.existsSync(join(home, '.bashrc'))).toBe(false);
-    expect((await ensureCliOnPath(options)).status).toBe('healthy-current');
-    expect(fs.readFileSync(current, 'utf8')).toBe(bytes);
+    expect(readJson(current).consent).toEqual(GRANTED);
   });
 
   test('keeps nonempty legacy directories and their unrelated files', async () => {
     const home = makeTempDir('ok-linux-preserve-');
-    const { options, current, legacy, bytes } = await seedLegacy(home);
+    const { options, current, legacy } = await seedLegacy(home);
     const unrelated = join(dirname(legacy), 'keep.txt');
     fs.writeFileSync(unrelated, 'not managed by OpenKnowledge');
-    expect((await ensureCliOnPath(options)).status).toBe('healthy-current');
-    expect(fs.readFileSync(current, 'utf8')).toBe(bytes);
+    expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+    expect(readJson(current).version).toBe(1);
     expect(fs.existsSync(legacy)).toBe(false);
     expect(fs.readFileSync(unrelated, 'utf8')).toBe('not managed by OpenKnowledge');
   });
@@ -88,29 +98,29 @@ describe('Stable Linux PATH markers', () => {
   test('does not overwrite an existing current marker', async () => {
     const home = makeTempDir('ok-linux-current-');
     const { options, current, legacy, marker, bytes } = await seedLegacy(home);
-    const currentBytes = JSON.stringify({ ...marker, futureField: 'current-wins' });
-    fs.writeFileSync(current, currentBytes);
-    expect((await ensureCliOnPath(options)).status).toBe('healthy-current');
-    expect(fs.readFileSync(current, 'utf8')).toBe(currentBytes);
+    const currentOnly = join(home, '.current-only-rc');
+    fs.writeFileSync(current, JSON.stringify({ ...marker, rcFiles: [currentOnly] }));
+    expect((await ensureCliOnPath(options)).status).toBe('installed-silent');
+    expect(readJson(current).rcFiles).toContain(currentOnly);
     expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
   });
 
   test('does not overwrite a current marker created between lookup and copy', async () => {
     const home = makeTempDir('ok-linux-race-');
     const { options, current, legacy, marker, bytes } = await seedLegacy(home);
-    const currentBytes = JSON.stringify({ ...marker, futureField: 'other-writer' });
+    const otherWriter = join(home, '.other-writer-rc');
     const result = await ensureCliOnPath({
       ...options,
       fs: {
         ...fs,
         copyFileSync: (source, destination, flags) => {
-          fs.writeFileSync(destination, currentBytes);
+          fs.writeFileSync(destination, JSON.stringify({ ...marker, rcFiles: [otherWriter] }));
           fs.copyFileSync(source, destination, flags);
         },
       },
     });
-    expect(result.status).toBe('healthy-current');
-    expect(fs.readFileSync(current, 'utf8')).toBe(currentBytes);
+    expect(result.status).toBe('installed-silent');
+    expect(readJson(current).rcFiles).toContain(otherWriter);
     expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
   });
 
@@ -133,13 +143,13 @@ describe('Stable Linux PATH markers', () => {
       },
       logger: { event: (event: unknown) => events.push(event) },
     };
-    expect((await ensureCliOnPath(opts)).status).toBe('healthy-current');
-    expect(fs.readFileSync(current, 'utf8')).toBe(bytes);
+    expect((await ensureCliOnPath(opts)).status).toBe('installed-silent');
+    expect(readJson(current).consent).toEqual(GRANTED);
     expect(fs.readFileSync(legacy, 'utf8')).toBe(bytes);
     expect(events).toContainEqual(
       expect.objectContaining({ event: 'path-install-legacy-marker-retained', path: legacy }),
     );
-    expect((await ensureCliOnPath(opts)).status).toBe('healthy-current');
+    expect((await ensureCliOnPath(opts)).status).toBe('installed-silent');
     expect(unlinkAttempts).toBe(1);
   });
 
@@ -158,9 +168,9 @@ describe('Stable Linux PATH markers', () => {
     const options = { ...linuxOptions(home, join(home, 'settings')), consentDecision: GRANTED };
     expect((await ensureCliOnPath(options)).status).toBe('installed');
     expect(computePathInstallDescriptor(options).alreadyInstalled).toBe(true);
-    expect(isPathShimInstalled(options)).toBe(true);
+    expect(computePathInstallStatus(options).state).toBe('installed');
     expect(removePathShimFromRcFiles(options).status).toBe('removed');
-    expect(isPathShimInstalled(options)).toBe(false);
+    expect(computePathInstallStatus(options).state).toBe('not-installed');
     const path = pathInstallMarkerPath(home, 'linux', options.env);
     expect(JSON.parse(fs.readFileSync(path, 'utf8')).consent.status).toBe('declined');
     expect(fs.existsSync(join(home, 'Library'))).toBe(false);

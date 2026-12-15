@@ -7,19 +7,11 @@ case "$1" in
     upgrade | failed-upgrade | abort-upgrade | [1-9]*) exit 0 ;;
 esac
 
-if type update-alternatives >/dev/null 2>&1; then
-    update-alternatives --remove '${executable}' '/usr/bin/${executable}'
-else
-    rm -f '/usr/bin/${executable}'
-fi
-
 rm -f '/etc/apparmor.d/${executable}-userns' '/etc/apparmor.d/${executable}'
 
-for link in /usr/bin/ok /usr/bin/open-knowledge; do
-  if [ -L "$link" ]; then
-    target=$(readlink "$link")
-    case "$target" in
-      '/opt/${sanitizedProductName}/'*) rm -f "$link" ;;
-    esac
-  fi
-done
+CLI_LINK=/usr/bin/openknowledge
+if [ -L "$CLI_LINK" ]; then
+  case "$(readlink "$CLI_LINK")" in
+    '/opt/${sanitizedProductName}/'*) rm -f "$CLI_LINK" ;;
+  esac
+fi

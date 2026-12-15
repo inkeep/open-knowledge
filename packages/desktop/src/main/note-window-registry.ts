@@ -1,84 +1,72 @@
-export type NoteWindowEntryPoint = 'tab-menu' | 'palette' | 'window-menu';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { type BrainIdentity, type BrainKey, brainKey } from '@inkeep/openknowledge-core/names';
+import type { AppWindowId } from './app-windows/registry.ts';
 
-export interface NoteWindowContext {
-  readonly projectRoot: string;
-  readonly collabUrl: string;
-  readonly apiOrigin: string;
-  readonly currentDocName: string;
+export type { NoteWindowEntryPoint } from '@inkeep/openknowledge-core/desktop-bridge';
+
+export interface NoteWindowEntry<W> {
+  readonly id: AppWindowId;
+  readonly window: W;
+  readonly brain: BrainIdentity;
+  readonly path: DocumentPath;
 }
 
-interface NoteWindowRecord {
-  readonly projectRoot: string;
-  readonly collabUrl: string;
-  readonly apiOrigin: string;
-  currentDocName: string;
-  touchSeq: number;
+export interface NoteWindowTable<W> {
+  add(entry: NoteWindowEntry<W>): void;
+  remove(id: AppWindowId): void;
+  get(id: AppWindowId): NoteWindowEntry<W> | undefined;
+  showDoc(id: AppWindowId, path: DocumentPath): boolean;
+  touch(id: AppWindowId): void;
+  findForDoc(brain: BrainIdentity, path: DocumentPath): NoteWindowEntry<W> | undefined;
+  ofBrain(brain: BrainIdentity): readonly NoteWindowEntry<W>[];
+  all(): readonly NoteWindowEntry<W>[];
 }
 
-const noteWindows = new Map<number, NoteWindowRecord>();
-let touchCounter = 0;
-
-export function registerNoteWindow(windowId: number, context: NoteWindowContext): void {
-  touchCounter += 1;
-  noteWindows.set(windowId, { ...context, touchSeq: touchCounter });
+interface TableRow<W> {
+  entry: NoteWindowEntry<W>;
+  readonly key: BrainKey;
+  touched: number;
 }
 
-export function getNoteWindowContext(windowId: number): NoteWindowContext | undefined {
-  const record = noteWindows.get(windowId);
-  if (!record) return undefined;
-  const { touchSeq: _touchSeq, ...context } = record;
-  return context;
-}
+export function createNoteWindowTable<W>(): NoteWindowTable<W> {
+  const rows = new Map<AppWindowId, TableRow<W>>();
+  let touches = 0;
+  const byTouch = (): readonly TableRow<W>[] =>
+    [...rows.values()].sort((a, b) => a.touched - b.touched);
 
-export function unregisterNoteWindow(windowId: number): void {
-  noteWindows.delete(windowId);
-}
-
-export function setNoteWindowDoc(windowId: number, docName: string): boolean {
-  const record = noteWindows.get(windowId);
-  if (!record) return false;
-  record.currentDocName = docName;
-  return true;
-}
-
-export function touchNoteWindow(windowId: number): void {
-  const record = noteWindows.get(windowId);
-  if (!record) return;
-  touchCounter += 1;
-  record.touchSeq = touchCounter;
-}
-
-export function findNoteWindowForDoc(projectRoot: string, docName: string): number | undefined {
-  let bestId: number | undefined;
-  let bestSeq = -1;
-  for (const [windowId, record] of noteWindows) {
-    if (record.projectRoot !== projectRoot) continue;
-    if (record.currentDocName !== docName) continue;
-    if (record.touchSeq > bestSeq) {
-      bestSeq = record.touchSeq;
-      bestId = windowId;
-    }
-  }
-  return bestId;
-}
-
-export function listNoteWindowsForProject(projectRoot: string): number[] {
-  return [...noteWindows.entries()]
-    .filter(([, record]) => record.projectRoot === projectRoot)
-    .sort((a, b) => a[1].touchSeq - b[1].touchSeq)
-    .map(([windowId]) => windowId);
-}
-
-export function listNoteWindows(): Array<{ windowId: number; context: NoteWindowContext }> {
-  return [...noteWindows.entries()]
-    .sort((a, b) => a[1].touchSeq - b[1].touchSeq)
-    .map(([windowId, record]) => {
-      const { touchSeq: _touchSeq, ...context } = record;
-      return { windowId, context };
-    });
-}
-
-export function __resetNoteWindowRegistryForTests(): void {
-  noteWindows.clear();
-  touchCounter = 0;
+  return {
+    add(entry) {
+      touches += 1;
+      rows.set(entry.id, { entry, key: brainKey(entry.brain), touched: touches });
+    },
+    remove(id) {
+      rows.delete(id);
+    },
+    get: (id) => rows.get(id)?.entry,
+    showDoc(id, path) {
+      const row = rows.get(id);
+      if (row === undefined) return false;
+      row.entry = { ...row.entry, path };
+      return true;
+    },
+    touch(id) {
+      const row = rows.get(id);
+      if (row === undefined) return;
+      touches += 1;
+      row.touched = touches;
+    },
+    findForDoc(brain, path) {
+      const key = brainKey(brain);
+      return byTouch()
+        .filter((row) => row.key === key && row.entry.path === path)
+        .at(-1)?.entry;
+    },
+    ofBrain(brain) {
+      const key = brainKey(brain);
+      return byTouch()
+        .filter((row) => row.key === key)
+        .map((row) => row.entry);
+    },
+    all: () => byTouch().map((row) => row.entry),
+  };
 }

@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -135,10 +144,13 @@ test('the CLI delivers through HTTP, persists success, suppresses repeats and re
 
 describe('the alarm hands the acknowledgement from the job that restores it to the job that pages', () => {
   const OK_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-  const { jobs } = parse(readFileSync(join(OK_ROOT, '.github', 'workflows', 'select-beta-to-promote.yml'), 'utf8'));
+  const { jobs } = parse(
+    readFileSync(join(OK_ROOT, '.github', 'workflows', 'select-beta-to-promote.yml'), 'utf8'),
+  );
   const stepRun = (job, name) => {
     const found = jobs[job].steps.filter((step) => step.name === name);
-    if (found.length !== 1) throw new Error(`select-beta-to-promote.yml#${job} has ${found.length} steps named ${name}`);
+    if (found.length !== 1)
+      throw new Error(`select-beta-to-promote.yml#${job} has ${found.length} steps named ${name}`);
     return found[0].run;
   };
   const handOn = stepRun('read-smoke-incident', 'Hand on the acknowledgement state');
@@ -186,18 +198,27 @@ describe('the alarm hands the acknowledgement from the job that restores it to t
   afterAll(async () => {
     rmSync(scratch, { recursive: true, force: true });
     server.closeAllConnections();
-    await new Promise((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
   });
 
   let runs = 0;
   const runStep = async (script, env) => {
-    const dir = join(scratch, `step-${(runs += 1)}`);
+    runs += 1;
+    const dir = join(scratch, `step-${runs}`);
     mkdirSync(dir);
     const file = join(dir, 'step.sh');
     const output = join(dir, 'github-output');
     writeFileSync(file, script);
     writeFileSync(output, '');
-    const { SLACK_RELEASES_WEBHOOK_URL: _r, SLACK_WEBHOOK_URL: _s, GITHUB_OUTPUT: _o, NODE_OPTIONS: _n, ...base } = process.env;
+    const {
+      SLACK_RELEASES_WEBHOOK_URL: _r,
+      SLACK_WEBHOOK_URL: _s,
+      GITHUB_OUTPUT: _o,
+      NODE_OPTIONS: _n,
+      ...base
+    } = process.env;
     const { status, stderr } = await new Promise((resolve) => {
       execFile(
         'bash',
@@ -205,9 +226,15 @@ describe('the alarm hands the acknowledgement from the job that restores it to t
         {
           cwd: OK_ROOT,
           timeout: 20_000,
-          env: { ...base, PATH: `${dirname(process.execPath)}:${base.PATH}`, GITHUB_OUTPUT: output, ...env },
+          env: {
+            ...base,
+            PATH: `${dirname(process.execPath)}:${base.PATH}`,
+            GITHUB_OUTPUT: output,
+            ...env,
+          },
         },
-        (error, _stdout, err) => resolve({ status: error ? (error.code ?? error.signal) : 0, stderr: err }),
+        (error, _stdout, err) =>
+          resolve({ status: error ? (error.code ?? error.signal) : 0, stderr: err }),
       );
     });
     return { status, stderr, outputs: status === 0 ? readOutputs(output) : {} };
@@ -218,48 +245,101 @@ describe('the alarm hands the acknowledgement from the job that restores it to t
     const res = await runStep(page, {
       SLACK_RELEASES_WEBHOOK_URL: webhook,
       GITHUB_SERVER_URL: 'https://github.com',
-      GITHUB_REPOSITORY: 'inkeep/open-knowledge',
+      GITHUB_REPOSITORY: 'inkeep/openknowledge',
       GITHUB_RUN_ID: '1',
       REASONS: alarm.reasons,
       ALERT_INCIDENT: alarm.incident,
       ALERT_STATE_PATH: statePath,
     });
-    const saved = existsSync(statePath) && !lstatSync(statePath).isDirectory() ? readFileSync(statePath, 'utf8') : null;
-    return { paged: res.status === 0, notified: res.outputs.notified ?? null, sent: [...received], saved, stderr: res.stderr };
+    const saved =
+      existsSync(statePath) && !lstatSync(statePath).isDirectory()
+        ? readFileSync(statePath, 'utf8')
+        : null;
+    return {
+      paged: res.status === 0,
+      notified: res.outputs.notified ?? null,
+      sent: [...received],
+      saved,
+      stderr: res.stderr,
+    };
   };
 
   const singleJob = (restored, alarm) => pageWith(restored, alarm);
   const splitJobs = async (restored, alarm) => {
     const handed = await runStep(handOn, { ALERT_STATE_PATH: restored });
     if (handed.status !== 0) return { readerFailed: true };
-    const statePath = join(scratch, `paging-${(runs += 1)}.json`);
-    const written = await runStep(write, { ALERT_STATE: handed.outputs.state, ALERT_STATE_PATH: statePath });
+    runs += 1;
+    const statePath = join(scratch, `paging-${runs}.json`);
+    const written = await runStep(write, {
+      ALERT_STATE: handed.outputs.state,
+      ALERT_STATE_PATH: statePath,
+    });
     if (written.status !== 0) throw new Error(`the write step failed: ${written.stderr}`);
     return pageWith(statePath, alarm);
   };
 
   const now = Date.now();
   const hour = 3_600_000;
-  const incident = { incident: 'Smoke or dispatch', reasons: '3 consecutive fast-tier attempts did not complete successfully' };
+  const incident = {
+    incident: 'Smoke or dispatch',
+    reasons: '3 consecutive fast-tier attempts did not complete successfully',
+  };
   const recovery = { incident: '', reasons: '' };
   const cases = [
     { name: 'no acknowledgement in the cache', state: undefined, alarm: incident },
-    { name: 'the same incident acknowledged an hour ago', state: { incident: 'Smoke or dispatch', notifiedAt: now - hour }, alarm: incident },
-    { name: 'the same incident acknowledged a day ago', state: { incident: 'Smoke or dispatch', notifiedAt: now - 25 * hour }, alarm: incident },
-    { name: 'a different incident acknowledged', state: { incident: 'Download the candidate\'s DMG', notifiedAt: now - hour }, alarm: incident },
-    { name: 'an open incident that has now recovered', state: { incident: 'Smoke or dispatch', notifiedAt: now - hour }, alarm: recovery },
-    { name: 'a recovery already acknowledged', state: { incident: null, notifiedAt: now - hour }, alarm: recovery },
-    { name: 'an acknowledgement with extra keys', state: { incident: 'Smoke or dispatch', notifiedAt: now - hour, extra: 'x' }, alarm: incident },
-    { name: 'a pretty-printed acknowledgement', raw: `{\n  "incident": "Smoke or dispatch",\n  "notifiedAt": ${now - hour}\n}\n`, alarm: incident },
+    {
+      name: 'the same incident acknowledged an hour ago',
+      state: { incident: 'Smoke or dispatch', notifiedAt: now - hour },
+      alarm: incident,
+    },
+    {
+      name: 'the same incident acknowledged a day ago',
+      state: { incident: 'Smoke or dispatch', notifiedAt: now - 25 * hour },
+      alarm: incident,
+    },
+    {
+      name: 'a different incident acknowledged',
+      state: { incident: "Download the candidate's DMG", notifiedAt: now - hour },
+      alarm: incident,
+    },
+    {
+      name: 'an open incident that has now recovered',
+      state: { incident: 'Smoke or dispatch', notifiedAt: now - hour },
+      alarm: recovery,
+    },
+    {
+      name: 'a recovery already acknowledged',
+      state: { incident: null, notifiedAt: now - hour },
+      alarm: recovery,
+    },
+    {
+      name: 'an acknowledgement with extra keys',
+      state: { incident: 'Smoke or dispatch', notifiedAt: now - hour, extra: 'x' },
+      alarm: incident,
+    },
+    {
+      name: 'a pretty-printed acknowledgement',
+      raw: `{\n  "incident": "Smoke or dispatch",\n  "notifiedAt": ${now - hour}\n}\n`,
+      alarm: incident,
+    },
     { name: 'a garbled acknowledgement', raw: '{"incident":', alarm: incident },
     { name: 'an empty acknowledgement', raw: '', alarm: incident },
-    { name: 'an acknowledgement of the wrong shape', state: { incident: 5, notifiedAt: 0 }, alarm: incident },
-    { name: 'an acknowledgement with no timestamp', state: { incident: 'Smoke or dispatch' }, alarm: incident },
+    {
+      name: 'an acknowledgement of the wrong shape',
+      state: { incident: 5, notifiedAt: 0 },
+      alarm: incident,
+    },
+    {
+      name: 'an acknowledgement with no timestamp',
+      state: { incident: 'Smoke or dispatch' },
+      alarm: incident,
+    },
     { name: 'an acknowledgement that is not an object', raw: '[1,2]', alarm: incident },
   ];
 
   test.each(cases)('$name pages exactly as the single job did', async ({ state, raw, alarm }) => {
-    const restored = join(scratch, `restored-${(runs += 1)}.json`);
+    runs += 1;
+    const restored = join(scratch, `restored-${runs}.json`);
     if (state !== undefined) writeFileSync(restored, JSON.stringify(state));
     if (raw !== undefined) writeFileSync(restored, raw);
     const before = await singleJob(restored, alarm);
@@ -267,23 +347,41 @@ describe('the alarm hands the acknowledgement from the job that restores it to t
     if (raw !== undefined) writeFileSync(restored, raw);
     if (state === undefined && raw === undefined) rmSync(restored, { force: true });
     const after = await splitJobs(restored, alarm);
-    const fresh = (saved) => (saved === null ? null : { ...JSON.parse(saved), notifiedAt: JSON.parse(saved).notifiedAt >= now ? 'now' : JSON.parse(saved).notifiedAt });
-    expect({ ...after, saved: after.paged ? fresh(after.saved) : null, stderr: undefined }).toEqual({
-      ...before,
-      saved: before.paged ? fresh(before.saved) : null,
-      stderr: undefined,
-    });
+    const fresh = (saved) =>
+      saved === null
+        ? null
+        : {
+            ...JSON.parse(saved),
+            notifiedAt: JSON.parse(saved).notifiedAt >= now ? 'now' : JSON.parse(saved).notifiedAt,
+          };
+    expect({ ...after, saved: after.paged ? fresh(after.saved) : null, stderr: undefined }).toEqual(
+      {
+        ...before,
+        saved: before.paged ? fresh(before.saved) : null,
+        stderr: undefined,
+      },
+    );
     if (!before.paged) expect(after.stderr).toBe(before.stderr);
   });
 
   test('the cases cover a page, a reminder, a recovery, silence and every rejection', async () => {
     const outcomes = [];
     for (const { name, state, raw, alarm } of cases) {
-      const restored = join(scratch, `coverage-${(runs += 1)}.json`);
+      runs += 1;
+      const restored = join(scratch, `coverage-${runs}.json`);
       if (state !== undefined) writeFileSync(restored, JSON.stringify(state));
       if (raw !== undefined) writeFileSync(restored, raw);
       const { paged, sent, stderr } = await splitJobs(restored, alarm);
-      outcomes.push([name, paged ? (sent.length > 0 ? [...sent[0]][0] : 'silent') : /Invalid release alert state/.test(stderr) ? 'invalid' : 'unparseable']);
+      outcomes.push([
+        name,
+        paged
+          ? sent.length > 0
+            ? [...sent[0]][0]
+            : 'silent'
+          : /Invalid release alert state/.test(stderr)
+            ? 'invalid'
+            : 'unparseable',
+      ]);
     }
     expect(Object.fromEntries(outcomes)).toEqual({
       'no acknowledgement in the cache': '🚨',
@@ -303,7 +401,8 @@ describe('the alarm hands the acknowledgement from the job that restores it to t
   });
 
   test('a dangling link where the acknowledgement should be reads as no acknowledgement in both shapes', async () => {
-    const restored = join(scratch, `dangling-${(runs += 1)}.json`);
+    runs += 1;
+    const restored = join(scratch, `dangling-${runs}.json`);
     const target = join(scratch, `nowhere-${runs}.json`);
     symlinkSync(target, restored);
     const before = await singleJob(restored, incident);
@@ -314,7 +413,8 @@ describe('the alarm hands the acknowledgement from the job that restores it to t
   });
 
   test('a directory where the acknowledgement should be pages nothing in either shape', async () => {
-    const restored = join(scratch, `directory-${(runs += 1)}`);
+    runs += 1;
+    const restored = join(scratch, `directory-${runs}`);
     mkdirSync(restored);
     const before = await singleJob(restored, incident);
     expect(before).toMatchObject({ paged: false, sent: [] });

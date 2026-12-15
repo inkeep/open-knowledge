@@ -24,21 +24,18 @@ describe('AppState schema-version field — defaults', () => {
 describe('parseAppState — legacy updateChannel tolerance', () => {
   test('silently drops a legacy `updateChannel: "beta"` value', () => {
     const parsed = parseAppState({
-      recentProjects: [{ path: '/tmp/p', name: 'p', lastOpenedAt: '2026-04-01T00:00:00Z' }],
-      lastOpenedProject: '/tmp/p',
+      recentBrains: [],
       updateChannel: 'beta',
       schemaVersion: 1,
     });
     expect(parsed).not.toBeNull();
     expect((parsed as unknown as Record<string, unknown>).updateChannel).toBeUndefined();
-    expect(parsed?.recentProjects.length).toBe(1);
     expect(parsed?.schemaVersion).toBe(1);
   });
 
   test('silently drops a legacy `updateChannel: "latest"` value', () => {
     const parsed = parseAppState({
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       updateChannel: 'latest',
     });
     expect((parsed as unknown as Record<string, unknown>).updateChannel).toBeUndefined();
@@ -46,8 +43,7 @@ describe('parseAppState — legacy updateChannel tolerance', () => {
 
   test('a state.json with no updateChannel key still parses cleanly', () => {
     const parsed = parseAppState({
-      recentProjects: [{ path: '/tmp/p', name: 'p', lastOpenedAt: '2026-04-01T00:00:00Z' }],
-      lastOpenedProject: '/tmp/p',
+      recentBrains: [],
     });
     expect(parsed).not.toBeNull();
     expect((parsed as unknown as Record<string, unknown>).updateChannel).toBeUndefined();
@@ -55,8 +51,7 @@ describe('parseAppState — legacy updateChannel tolerance', () => {
 
   test('a parsed AppState round-trips back to disk without an updateChannel key', () => {
     const parsed = parseAppState({
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       updateChannel: 'beta',
     });
     const reSerialized = JSON.parse(JSON.stringify(parsed));
@@ -65,8 +60,7 @@ describe('parseAppState — legacy updateChannel tolerance', () => {
 
   test('preserves a future schemaVersion verbatim — boot-side check decides what to do', () => {
     const parsed = parseAppState({
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       schemaVersion: 999,
     });
     expect(parsed?.schemaVersion).toBe(999);
@@ -76,8 +70,7 @@ describe('parseAppState — legacy updateChannel tolerance', () => {
     const variants: unknown[] = [null, '1', 1.5, NaN, true];
     for (const input of variants) {
       const parsed = parseAppState({
-        recentProjects: [],
-        lastOpenedProject: null,
+        recentBrains: [],
         schemaVersion: input,
       });
       expect(parsed?.schemaVersion).toBe(1);
@@ -92,15 +85,14 @@ describe('parseAppState — updater staging-age fields', () => {
   });
 
   test('a state.json predating the fields parses cleanly with nulls', () => {
-    const parsed = parseAppState({ recentProjects: [], lastOpenedProject: null });
+    const parsed = parseAppState({ recentBrains: [] });
     expect(parsed?.versionPendingInstallStagedAt).toBeNull();
     expect(parsed?.attemptedInstallStagingAgeMs).toBeNull();
   });
 
   test('preserves persisted values', () => {
     const parsed = parseAppState({
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       versionPendingInstallStagedAt: 1776772800000,
       attemptedInstallStagingAgeMs: 2060,
     });
@@ -115,8 +107,7 @@ describe('parseAppState — updater staging-age fields', () => {
     ['null', null],
   ])('coerces %s to null rather than a plausible-looking number', (_label, value) => {
     const parsed = parseAppState({
-      recentProjects: [],
-      lastOpenedProject: null,
+      recentBrains: [],
       attemptedInstallStagingAgeMs: value,
     });
     expect(parsed?.attemptedInstallStagingAgeMs).toBeNull();

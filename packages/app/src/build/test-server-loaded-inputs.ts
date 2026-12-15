@@ -16,7 +16,7 @@ export function viteRestartInputs({
   envDir,
   mode,
 }: RestartInputConfig): string[] {
-  // UPSTREAM(vite@8.0.0): Vite restarts on the env files getEnvFilesForMode lists, which it does not export; keep these names equal to it
+  // UPSTREAM(vite@8.3.8): Vite restarts on the env files getEnvFilesForMode lists, which it does not export; keep these names equal to it
   const envFiles =
     envDir === false
       ? []

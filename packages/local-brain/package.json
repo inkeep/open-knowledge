@@ -1,0 +1,60 @@
+{
+  "name": "@inkeep/openknowledge-local-brain",
+  "version": "0.0.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "engines": {
+    "node": ">=24.2.0"
+  },
+  "exports": {
+    ".": {
+      "@inkeep/source": "./src/index.ts",
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./brain-file-admission": {
+      "@inkeep/source": "./src/brain-file-admission.ts",
+      "development": "./src/brain-file-admission.ts",
+      "types": "./dist/brain-file-admission.d.mts",
+      "default": "./dist/brain-file-admission.mjs"
+    },
+    "./brain-summary": {
+      "@inkeep/source": "./src/brain-summary.ts",
+      "development": "./src/brain-summary.ts",
+      "types": "./dist/brain-summary.d.mts",
+      "default": "./dist/brain-summary.mjs"
+    },
+    "./imported-folder-check-worker": {
+      "@inkeep/source": "./src/imported-folder-check-worker.ts",
+      "development": "./src/imported-folder-check-worker.ts",
+      "types": "./dist/imported-folder-check-worker.d.mts",
+      "default": "./dist/imported-folder-check-worker.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "probe:runtime": "node --conditions=development --experimental-strip-types scripts/probe-runtime.mjs",
+    "build": "tsdown",
+    "typecheck": "tsrs --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@inkeep/openknowledge-core": "workspace:*",
+    "@inkeep/openknowledge-daemon": "workspace:*",
+    "@inkeep/openknowledge-native-config": "workspace:*",
+    "@inkeep/openknowledge-server": "workspace:*",
+    "@inkeep/openknowledge-sqlite-storage": "workspace:*",
+    "yjs": "^13.6.30",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.7.0",
+    "tsdown": "^0.22.14",
+    "tsrs": "0.20.1-ts7.1.0-beta",
+    "typescript": "~7.0.2"
+  }
+}

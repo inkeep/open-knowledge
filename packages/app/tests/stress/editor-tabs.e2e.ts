@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { isBrainTreeListing, readBrainListing } from '../brain-listing.test-helper';
 import {
   type ApiHelpers,
   createPngBuffer,
@@ -11,6 +12,7 @@ import {
   type WorkerServer,
   waitForActiveProviderSynced,
 } from './_helpers';
+import { browserTabSessionStorageKey, savedPane } from './_helpers/tab-session-storage-key.ts';
 
 function testId(): string {
   return randomUUID().slice(0, 8);
@@ -25,7 +27,7 @@ async function seedDocs(
     await api.createPage(doc.path);
   }
   for (const doc of docs) {
-    await api.replaceDoc(doc.name, doc.markdown);
+    await api.replaceDoc(doc.path, doc.markdown);
   }
 }
 
@@ -50,7 +52,7 @@ async function deletePathIfExists(
 ): Promise<void> {
   const response = await fetch(`${baseURL}/api/delete-path`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind, path }),
   });
   if (response.ok || response.status === 404) return;
@@ -81,25 +83,29 @@ async function installLocalTabSession(
     pinnedTabIds?: string[];
     activeTabId: string | null;
   },
+  storageKey: string,
 ) {
-  await page.addInitScript((sessionState) => {
-    window.localStorage.setItem(
-      `ok-editor-tabs-v1:${window.location.origin}`,
-      JSON.stringify({
-        updatedAt: '2026-05-12T00:00:00.000Z',
-        panes: [
-          {
-            id: 'pane-main',
-            openTabs: sessionState.openTabs,
-            pinnedTabIds: sessionState.pinnedTabIds ?? [],
-            activeTabId: sessionState.activeTabId,
-            size: 100,
-          },
-        ],
-        focusedPaneId: 'pane-main',
-      }),
-    );
-  }, state);
+  await page.addInitScript(
+    ({ sessionState, key }) => {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          updatedAt: '2026-05-12T00:00:00.000Z',
+          panes: [
+            {
+              id: 'pane-main',
+              openTabs: sessionState.openTabs,
+              pinnedTabIds: sessionState.pinnedTabIds ?? [],
+              activeTabId: sessionState.activeTabId,
+              size: 100,
+            },
+          ],
+          focusedPaneId: 'pane-main',
+        }),
+      );
+    },
+    { sessionState: state, key: storageKey },
+  );
 }
 
 function editorTabButtons(page: Page, accessibleLabel: string): Locator {
@@ -150,40 +156,47 @@ async function clickNewTabCloseButton(page: Page, index: number) {
   await closeButton.click();
 }
 
+async function closeDocumentTab(tabButton: Locator) {
+  const chrome = editorTabChrome(tabButton);
+  await chrome.hover();
+  await chrome.getByTestId('editor-tab-close-button').click();
+}
+
+async function openFirstOfTwoTabs(
+  page: Page,
+  api: ApiHelpers,
+  workerServer: WorkerServer,
+  docs: { first: string; last: string; unopened: string[] },
+) {
+  const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
+  await seedMarkdownDocs(
+    api,
+    [docs.first, docs.last, ...docs.unopened].map((name) => ({ name, markdown: `# ${name}` })),
+  );
+  await installLocalTabSession(
+    page,
+    { openTabs: [docs.first, docs.last], activeTabId: docs.first },
+    storageKey,
+  );
+  await page.goto(`/#/${docs.first}.md`);
+  const firstTab = editorTabButtons(page, `${docs.first}.md`);
+  await expect(firstTab).toHaveCount(1, { timeout: 10_000 });
+  await expectActiveTab(firstTab.first());
+  return { firstTab, lastTab: editorTabButtons(page, `${docs.last}.md`) };
+}
+
 async function expectPersistedTabSession(
   page: Page,
   expected: { openTabs: string[]; activeTabId: string | null },
+  storageKey: string,
 ) {
-  await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const raw = window.localStorage.getItem(`ok-editor-tabs-v1:${window.location.origin}`);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as {
-          panes?: Array<{ openTabs?: unknown; activeTabId?: unknown }>;
-        };
-        const pane = parsed.panes?.[0];
-        return {
-          openTabs: Array.isArray(pane?.openTabs) ? pane.openTabs : null,
-          activeTabId: typeof pane?.activeTabId === 'string' ? pane.activeTabId : null,
-        };
-      }),
-    )
-    .toEqual(expected);
+  await expect.poll(() => page.evaluate(savedPane, storageKey)).toMatchObject(expected);
 }
 
-async function expectPersistedPinnedTabs(page: Page, expected: string[]) {
+async function expectPersistedPinnedTabs(page: Page, expected: string[], storageKey: string) {
   await expect
-    .poll(async () =>
-      page.evaluate(() => {
-        const raw = window.localStorage.getItem(`ok-editor-tabs-v1:${window.location.origin}`);
-        if (!raw) return null;
-        const parsed = JSON.parse(raw) as { panes?: Array<{ pinnedTabIds?: unknown }> };
-        const pinnedTabIds = parsed.panes?.[0]?.pinnedTabIds;
-        return Array.isArray(pinnedTabIds) ? pinnedTabIds : null;
-      }),
-    )
-    .toEqual(expected);
+    .poll(() => page.evaluate(savedPane, storageKey))
+    .toMatchObject({ pinnedTabIds: expected });
 }
 
 async function editorTabOrder(page: Page): Promise<string[]> {
@@ -210,11 +223,8 @@ async function expectDocumentListContainsAsset(baseURL: string, assetPath: strin
   await expect
     .poll(
       async () => {
-        const response = await fetch(`${baseURL}/api/documents`);
-        const body = (await response.json()) as {
-          documents?: Array<{ kind?: string; path?: string }>;
-        };
-        return body.documents?.some((entry) => entry.kind === 'asset' && entry.path === assetPath);
+        const { items } = await readBrainListing(baseURL);
+        return items.some((entry) => entry.kind === 'asset' && entry.path === assetPath);
       },
       { timeout: 10_000 },
     )
@@ -230,6 +240,7 @@ async function seedReferencedAssetDoc(
   const markdown = `![Asset tab](${assetPath})\n`;
 
   await api.testReset();
+  ownedContentPaths.push(join(workerServer.contentDir, assetPath));
   writeFileSync(join(workerServer.contentDir, assetPath), createPngBuffer(assetPath));
   await api.createPage(`${docName}.md`);
   await api.replaceDoc(docName, markdown);
@@ -239,6 +250,12 @@ async function seedReferencedAssetDoc(
   await expectDocumentListContainsAsset(workerServer.baseURL, assetPath);
 }
 
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
+
 test.describe('Editor tabs', () => {
   test('clicking New tab repeatedly creates multiple blank tabs', async ({ page, api }) => {
     const id = testId();
@@ -246,7 +263,7 @@ test.describe('Editor tabs', () => {
 
     await seedMarkdownDocs(api, [{ name: docName, markdown: `# New Tab Repeat ${id}` }]);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await expect(editorTabButtons(page, `${docName}.md`)).toHaveCount(1, { timeout: 10_000 });
 
     const newTabButton = editorNewTabButton(page);
@@ -282,13 +299,11 @@ test.describe('Editor tabs', () => {
     const label = `${docName}.md`;
     await seedMarkdownDocs(api, [{ name: docName, markdown: `# Last Doc Close ${id}` }]);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const docTab = editorTabButtons(page, label);
     await expect(docTab).toHaveCount(1, { timeout: 10_000 });
 
-    const chrome = editorTabChrome(docTab.first());
-    await chrome.hover();
-    await chrome.getByTestId('editor-tab-close-button').click();
+    await closeDocumentTab(docTab.first());
 
     await expect(docTab).toHaveCount(0);
     await expect(page.getByTestId('empty-editor-state')).toBeVisible();
@@ -335,7 +350,7 @@ test.describe('Editor tabs', () => {
 
     await seedMarkdownDocs(api, [{ name: docName, markdown: `# New Tab Close ${id}` }]);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const docTab = editorTabButtons(page, label);
     await expect(docTab).toHaveCount(1, { timeout: 10_000 });
     await expectActiveTab(docTab.first());
@@ -367,6 +382,179 @@ test.describe('Editor tabs', () => {
     await expectActiveTab(docTab.first());
   });
 
+  test('closing a new tab returns to the tab that was active when it opened', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const { firstTab, lastTab } = await openFirstOfTwoTabs(page, api, workerServer, {
+      first: `opener-first-${id}`,
+      last: `opener-last-${id}`,
+      unopened: [],
+    });
+
+    await editorNewTabButton(page).click();
+    const newTabs = activateNewTabButtons(page);
+    await expect(newTabs).toHaveCount(1);
+    await expectActiveTab(newTabs.first());
+
+    await clickNewTabCloseButton(page, 0);
+    await expect(newTabs).toHaveCount(0);
+    await expectActiveTab(firstTab.first());
+    await expectInactiveTab(lastTab.first());
+  });
+
+  test('closing a file opened from the sidebar returns to the tab it was opened from', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const openedDoc = `sidebar-opener-opened-${id}`;
+    const { firstTab, lastTab } = await openFirstOfTwoTabs(page, api, workerServer, {
+      first: `sidebar-opener-first-${id}`,
+      last: `sidebar-opener-last-${id}`,
+      unopened: [openedDoc],
+    });
+    const openedTab = editorTabButtons(page, `${openedDoc}.md`);
+
+    await sidebarTreeItem(page, `${openedDoc}.md`).click();
+    await expect(openedTab).toHaveCount(1);
+    await expectActiveTab(openedTab.first());
+
+    await closeDocumentTab(openedTab.first());
+
+    await expect(openedTab).toHaveCount(0);
+    await expectActiveTab(firstTab.first());
+    await expectInactiveTab(lastTab.first());
+  });
+
+  test('closing a new tab that a sidebar file filled returns to the tab it was opened from', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const fillDoc = `filled-opener-fill-${id}`;
+    const { firstTab, lastTab } = await openFirstOfTwoTabs(page, api, workerServer, {
+      first: `filled-opener-first-${id}`,
+      last: `filled-opener-last-${id}`,
+      unopened: [fillDoc],
+    });
+    const filledTab = editorTabButtons(page, `${fillDoc}.md`);
+
+    await editorNewTabButton(page).click();
+    await expect(activateNewTabButtons(page)).toHaveCount(1);
+    await sidebarTreeItem(page, `${fillDoc}.md`).click();
+    await expect(activateNewTabButtons(page)).toHaveCount(0);
+    await expectActiveTab(filledTab.first());
+
+    await closeDocumentTab(filledTab.first());
+
+    await expect(filledTab).toHaveCount(0);
+    await expectActiveTab(firstTab.first());
+    await expectInactiveTab(lastTab.first());
+  });
+
+  test('switching tabs forgets the opener, so a later close picks the neighbor', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const openedDoc = `switch-opener-opened-${id}`;
+    const { firstTab, lastTab } = await openFirstOfTwoTabs(page, api, workerServer, {
+      first: `switch-opener-first-${id}`,
+      last: `switch-opener-last-${id}`,
+      unopened: [openedDoc],
+    });
+    const openedTab = editorTabButtons(page, `${openedDoc}.md`);
+
+    await sidebarTreeItem(page, `${openedDoc}.md`).click();
+    await expectActiveTab(openedTab.first());
+    await firstTab.first().click();
+    await expectActiveTab(firstTab.first());
+
+    await closeDocumentTab(firstTab.first());
+
+    await expect(firstTab).toHaveCount(0);
+    await expectActiveTab(lastTab.first());
+    await expectInactiveTab(openedTab.first());
+  });
+
+  test('a server delete of a file open in a background tab closes the tab', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const first = `bg-delete-first-${id}`;
+    const last = `bg-delete-last-${id}`;
+    await openFirstOfTwoTabs(page, api, workerServer, { first, last, unopened: [] });
+    await editorNewTabButton(page).click();
+    await expect(activateNewTabButtons(page)).toHaveCount(1);
+
+    await deletePathIfExists(workerServer.baseURL, 'file', first);
+
+    await expect.poll(() => editorTabOrder(page)).toEqual([`${last}.md`, 'new-tab']);
+  });
+
+  test('a disk delete of a file open in a background tab closes the tab', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const first = `bg-disk-delete-first-${id}`;
+    const last = `bg-disk-delete-last-${id}`;
+    await openFirstOfTwoTabs(page, api, workerServer, { first, last, unopened: [] });
+    await editorNewTabButton(page).click();
+    await expect(activateNewTabButtons(page)).toHaveCount(1);
+
+    rmSync(join(workerServer.contentDir, `${first}.md`));
+
+    await expect
+      .poll(() => editorTabOrder(page), { timeout: 15_000 })
+      .toEqual([`${last}.md`, 'new-tab']);
+  });
+
+  test('a new tab keeps its new-tab opener when a background file is deleted', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const first = `new-tab-opener-first-${id}`;
+    const last = `new-tab-opener-last-${id}`;
+    const { lastTab } = await openFirstOfTwoTabs(page, api, workerServer, {
+      first,
+      last,
+      unopened: [],
+    });
+    const newTabs = activateNewTabButtons(page);
+    const newTabButton = editorNewTabButton(page);
+
+    await newTabButton.click();
+    await newTabButton.click();
+    await expect(newTabs).toHaveCount(2);
+    await newTabs.nth(0).click();
+    await expectActiveTab(newTabs.nth(0));
+    await newTabButton.click();
+    await expect(newTabs).toHaveCount(3);
+    await expectActiveTab(newTabs.nth(2));
+
+    await deletePathIfExists(workerServer.baseURL, 'file', last);
+    await expect(lastTab).toHaveCount(0);
+    await expectActiveTab(newTabs.nth(2));
+
+    await clickNewTabCloseButton(page, 2);
+
+    await expect(newTabs).toHaveCount(2);
+    await expectActiveTab(newTabs.nth(0));
+    await expectInactiveTab(newTabs.nth(1));
+  });
+
   test('clicking New tab clears the active sidebar file selection', async ({ page, api }) => {
     const id = testId();
     const docName = `new-tab-sidebar-${id}`;
@@ -374,7 +562,7 @@ test.describe('Editor tabs', () => {
 
     await seedMarkdownDocs(api, [{ name: docName, markdown: `# New Tab Sidebar ${id}` }]);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const sidebarItem = sidebarTreeItem(page, label);
     await expect(editorTabButtons(page, label)).toHaveCount(1, { timeout: 10_000 });
     await expect(sidebarItem).toHaveAttribute('aria-selected', 'true');
@@ -402,7 +590,7 @@ test.describe('Editor tabs', () => {
       { name: selectedDoc, markdown: `# Selected ${id}` },
     ]);
 
-    await page.goto(`/#/${firstDoc}`);
+    await page.goto(`/#/${firstDoc}.md`);
     const firstTab = editorTabButtons(page, firstLabel);
     await expect(firstTab).toHaveCount(1, { timeout: 10_000 });
     await expectActiveTab(firstTab.first());
@@ -446,7 +634,7 @@ test.describe('Editor tabs', () => {
       { name: nestedDoc, markdown: `# Nested ${id}` },
     ]);
 
-    await page.goto(`/#/${fileDoc}`);
+    await page.goto(`/#/${fileDoc}.md`);
     const fileTabs = editorTabButtons(page, fileLabel);
     const folderTabs = editorTabButtons(page, folderLabel);
     await expect(fileTabs).toHaveCount(1, { timeout: 10_000 });
@@ -475,7 +663,7 @@ test.describe('Editor tabs', () => {
     await clearVisibleContentEntries(workerServer);
     await seedReferencedAssetDoc(api, workerServer, docName, assetPath);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     const docTab = editorTabButtons(page, docLabel);
     await expect(docTab).toHaveCount(1, { timeout: 10_000 });
     await expectActiveTab(docTab.first());
@@ -491,10 +679,56 @@ test.describe('Editor tabs', () => {
     await expect(page).toHaveURL(new RegExp(`#/__asset__/${assetPath.replace('.', '\\.')}$`));
   });
 
+  test('a stored text file open in a background tab stays open when a file is deleted on disk', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    const id = testId();
+    const keepDoc = `stored-tab-keep-${id}`;
+    const keepLabel = `${keepDoc}.md`;
+    const storedPath = `stored-tab-${id}.txt`;
+    const removedAssetPath = `stored-tab-removed-${id}.png`;
+
+    await clearVisibleContentEntries(workerServer);
+    await seedMarkdownDocs(api, [{ name: keepDoc, markdown: `# Keep ${id}` }]);
+    ownedContentPaths.push(join(workerServer.contentDir, storedPath));
+    writeFileSync(join(workerServer.contentDir, storedPath), Buffer.from([0xff, 0xfe, 0x00, 0x41]));
+    ownedContentPaths.push(join(workerServer.contentDir, removedAssetPath));
+    writeFileSync(
+      join(workerServer.contentDir, removedAssetPath),
+      createPngBuffer(removedAssetPath),
+    );
+    await expectDocumentListContainsAsset(workerServer.baseURL, storedPath);
+    await expectDocumentListContainsAsset(workerServer.baseURL, removedAssetPath);
+
+    await page.goto(`/#/${keepDoc}.md`);
+    const keepTab = editorTabButtons(page, keepLabel);
+    await expect(keepTab).toHaveCount(1, { timeout: 10_000 });
+    await sidebarTreeItem(page, storedPath).dblclick();
+    await expect(editorTabButtons(page, storedPath)).toHaveCount(1, { timeout: 10_000 });
+    await sidebarTreeItem(page, removedAssetPath).dblclick();
+    await expect(editorTabButtons(page, removedAssetPath)).toHaveCount(1, { timeout: 10_000 });
+    await sidebarTreeItem(page, keepLabel).dblclick();
+    await expectActiveTab(keepTab.first());
+    await expect
+      .poll(() => editorTabOrder(page))
+      .toEqual([keepLabel, storedPath, removedAssetPath]);
+
+    rmSync(join(workerServer.contentDir, removedAssetPath));
+
+    await expect
+      .poll(() => editorTabOrder(page), { timeout: 15_000 })
+      .toEqual([keepLabel, storedPath]);
+    await expectActiveTab(keepTab.first());
+  });
+
   test('sidebar folder click focuses the existing folder tab when that folder is already open', async ({
     page,
     api,
+    workerServer,
   }) => {
+    const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const id = testId();
     const folder = `folder-new-tab-${id}`;
     const nestedDoc = `${folder}/nested-${id}`;
@@ -518,10 +752,14 @@ test.describe('Editor tabs', () => {
     await expect(activateNewTabButtons(page)).toHaveCount(0);
     await expect(activeEditorTabButtons(page, folderLabel)).toHaveCount(1);
     await expect.poll(() => editorTabOrder(page)).toEqual([folderLabel]);
-    await expectPersistedTabSession(page, {
-      openTabs: [folderTabId],
-      activeTabId: folderTabId,
-    });
+    await expectPersistedTabSession(
+      page,
+      {
+        openTabs: [folderTabId],
+        activeTabId: folderTabId,
+      },
+      storageKey,
+    );
   });
 
   test('sidebar click focuses the existing foo.md tab instead of duplicating it', async ({
@@ -539,7 +777,7 @@ test.describe('Editor tabs', () => {
       { name: barDoc, markdown: `# Bar ${id}` },
     ]);
 
-    await page.goto(`/#/${fooDoc}`);
+    await page.goto(`/#/${fooDoc}.md`);
     const fooTabs = editorTabButtons(page, fooLabel);
     const barTabs = editorTabButtons(page, barLabel);
     await expect(fooTabs).toHaveCount(1, { timeout: 10_000 });
@@ -562,7 +800,9 @@ test.describe('Editor tabs', () => {
   test('sidebar click from a restored foo.md/bar.md session focuses the existing foo.md tab', async ({
     page,
     api,
+    workerServer,
   }) => {
+    const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const id = testId();
     const fooDoc = `foo-restored-${id}`;
     const barDoc = `bar-restored-${id}`;
@@ -574,12 +814,16 @@ test.describe('Editor tabs', () => {
       { name: barDoc, markdown: `# Bar Restored ${id}` },
     ]);
 
-    await installLocalTabSession(page, {
-      openTabs: [fooDoc, barDoc],
-      activeTabId: barDoc,
-    });
+    await installLocalTabSession(
+      page,
+      {
+        openTabs: [fooDoc, barDoc],
+        activeTabId: barDoc,
+      },
+      storageKey,
+    );
 
-    await page.goto(`/#/${barDoc}`);
+    await page.goto(`/#/${barDoc}.md`);
     const fooTabs = editorTabButtons(page, fooLabel);
     const barTabs = editorTabButtons(page, barLabel);
     await expect(fooTabs).toHaveCount(1, { timeout: 10_000 });
@@ -593,10 +837,14 @@ test.describe('Editor tabs', () => {
     await expect(barTabs).toHaveCount(1);
     await expectActiveTab(fooTabs.first());
     await expectInactiveTab(barTabs.first());
-    await expectPersistedTabSession(page, {
-      openTabs: [fooDoc, barDoc],
-      activeTabId: fooDoc,
-    });
+    await expectPersistedTabSession(
+      page,
+      {
+        openTabs: [fooDoc, barDoc],
+        activeTabId: fooDoc,
+      },
+      storageKey,
+    );
   });
 
   test('sidebar previews replace the previous preview and Keep open promotes it', async ({
@@ -617,7 +865,7 @@ test.describe('Editor tabs', () => {
       { name: bazDoc, markdown: `# Baz Preview ${id}` },
     ]);
 
-    await page.goto(`/#/${fooDoc}`);
+    await page.goto(`/#/${fooDoc}.md`);
     const fooTabs = editorTabButtons(page, fooLabel);
     const barTabs = editorTabButtons(page, barLabel);
     const bazTabs = editorTabButtons(page, bazLabel);
@@ -655,7 +903,7 @@ test.describe('Editor tabs', () => {
       { name: barDoc, markdown: `# Bar Click ${id}` },
     ]);
 
-    await page.goto(`/#/${fooDoc}`);
+    await page.goto(`/#/${fooDoc}.md`);
     const fooTabs = editorTabButtons(page, fooLabel);
     const barTabs = editorTabButtons(page, barLabel);
     await expect(fooTabs).toHaveCount(1, { timeout: 10_000 });
@@ -680,6 +928,7 @@ test.describe('Editor tabs', () => {
     api,
     workerServer,
   }) => {
+    const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const id = testId();
     const folder = `tab-${id}`;
     const barDoc = `${folder}/bar-${id}`;
@@ -694,13 +943,18 @@ test.describe('Editor tabs', () => {
       { name: bazDoc, markdown: `# Baz ${id}` },
       { name: helloDoc, markdown: `# Hello ${id}` },
     ]);
-    await installLocalTabSession(page, {
-      openTabs: [barDoc],
-      activeTabId: barDoc,
-    });
+    await installLocalTabSession(
+      page,
+      {
+        openTabs: [barDoc],
+        activeTabId: barDoc,
+      },
+      storageKey,
+    );
 
-    await page.goto(`/#/${barDoc}`);
+    await page.goto(`/#/${barDoc}.mdx`);
     await expect(editorTabButtons(page, barLabel)).toHaveCount(1, { timeout: 10_000 });
+    await expect(sidebarTreeItem(page, `bar-${id}.mdx`)).toBeVisible({ timeout: 10_000 });
     await waitForActiveProviderSynced(page);
 
     await editorNewTabButton(page).click();
@@ -710,6 +964,10 @@ test.describe('Editor tabs', () => {
     await expectActiveTab(editorTabButtons(page, helloLabel).first());
     await waitForActiveProviderSynced(page);
 
+    const folderRow = sidebarTreeItem(page, folder);
+    await folderRow.focus();
+    await folderRow.press('ArrowRight');
+    await expect(folderRow).toHaveAttribute('aria-expanded', 'true');
     await sidebarTreeItem(page, `bar-${id}.mdx`).click();
 
     const barTabs = editorTabButtons(page, barLabel);
@@ -735,7 +993,7 @@ test.describe('Editor tabs', () => {
       { name: barDoc, markdown: `# Preview Bar ${id}` },
     ]);
 
-    await page.goto(`/#/${baseDoc}`);
+    await page.goto(`/#/${baseDoc}.mdx`);
     await expect(editorTabButtons(page, baseLabel)).toHaveCount(1, { timeout: 10_000 });
     await sidebarTreeItem(page, `bar-${id}.mdx`).click();
 
@@ -752,7 +1010,9 @@ test.describe('Editor tabs', () => {
   test('pinning a tab replaces close with pin and bulk close keeps it open', async ({
     page,
     api,
+    workerServer,
   }) => {
+    const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const id = testId();
     const pinnedDoc = `pinned-${id}`;
     const otherDoc = `other-${id}`;
@@ -764,18 +1024,38 @@ test.describe('Editor tabs', () => {
       { name: otherDoc, markdown: `# Other ${id}` },
     ]);
 
-    await installLocalTabSession(page, {
-      openTabs: [pinnedDoc, otherDoc],
-      activeTabId: otherDoc,
-    });
+    await installLocalTabSession(
+      page,
+      {
+        openTabs: [pinnedDoc, otherDoc],
+        activeTabId: otherDoc,
+      },
+      storageKey,
+    );
 
-    await page.goto(`/#/${otherDoc}`);
+    const listing = Promise.withResolvers<void>();
+    await page.route(isBrainTreeListing, async (route) => {
+      await listing.promise;
+      await route.continue();
+    });
+    await page.goto(`/#/${otherDoc}.md`);
     const pinnedTab = editorTabButtons(page, pinnedLabel);
     const otherTab = editorTabButtons(page, otherLabel);
     await expect(pinnedTab).toHaveCount(1, { timeout: 10_000 });
     await expect(otherTab).toHaveCount(1);
 
     await pinnedTab.click({ button: 'right' });
+    await expect(page.getByTestId('editor-tab-context-pin-toggle')).toBeVisible();
+    listing.resolve();
+    await expect
+      .poll(() =>
+        page.evaluate((key) => {
+          const session = JSON.parse(localStorage.getItem(key) ?? '{}');
+          return Object.values(session.tabAddresses ?? {});
+        }, storageKey),
+      )
+      .toContain(pinnedDoc);
+    await expect(page.getByTestId('editor-tab-context-pin-toggle')).toBeVisible();
     await page.getByTestId('editor-tab-context-pin-toggle').click();
 
     await expect(
@@ -784,7 +1064,8 @@ test.describe('Editor tabs', () => {
     await expect(
       editorTabChrome(pinnedTab.first()).getByTestId('editor-tab-close-button'),
     ).toHaveCount(0);
-    await expectPersistedPinnedTabs(page, [pinnedDoc]);
+    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
+    await expect(page.getByRole('menu')).toHaveCount(0);
 
     await otherTab.click({ button: 'right' });
     await page.getByTestId('editor-tab-context-close-all').click();
@@ -792,14 +1073,18 @@ test.describe('Editor tabs', () => {
     await expect(pinnedTab).toHaveCount(1);
     await expect(otherTab).toHaveCount(0);
     await expectActiveTab(pinnedTab.first());
-    await expectPersistedTabSession(page, {
-      openTabs: [pinnedDoc],
-      activeTabId: pinnedDoc,
-    });
-    await expectPersistedPinnedTabs(page, [pinnedDoc]);
+    await expectPersistedTabSession(
+      page,
+      {
+        openTabs: [pinnedDoc],
+        activeTabId: pinnedDoc,
+      },
+      storageKey,
+    );
+    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
 
     await editorTabChrome(pinnedTab.first()).getByTestId('editor-tab-unpin-button').click();
-    await expectPersistedPinnedTabs(page, []);
+    await expectPersistedPinnedTabs(page, [], storageKey);
     await expect(
       editorTabChrome(pinnedTab.first()).getByTestId('editor-tab-close-button'),
     ).toHaveCount(1);
@@ -810,6 +1095,7 @@ test.describe('Editor tabs', () => {
     api,
     workerServer,
   }) => {
+    const storageKey = await browserTabSessionStorageKey(workerServer.baseURL);
     const id = testId();
     const pinnedDoc = `active-pinned-${id}`;
     const otherDoc = `sidebar-open-${id}`;
@@ -822,12 +1108,16 @@ test.describe('Editor tabs', () => {
       { name: otherDoc, markdown: `# Sidebar Open ${id}` },
     ]);
 
-    await installLocalTabSession(page, {
-      openTabs: [pinnedDoc],
-      activeTabId: pinnedDoc,
-    });
+    await installLocalTabSession(
+      page,
+      {
+        openTabs: [pinnedDoc],
+        activeTabId: pinnedDoc,
+      },
+      storageKey,
+    );
 
-    await page.goto(`/#/${pinnedDoc}`);
+    await page.goto(`/#/${pinnedDoc}.md`);
     const pinnedTab = editorTabButtons(page, pinnedLabel);
     const otherTab = editorTabButtons(page, otherLabel);
     await expect(pinnedTab).toHaveCount(1, { timeout: 10_000 });
@@ -835,7 +1125,7 @@ test.describe('Editor tabs', () => {
 
     await pinnedTab.click({ button: 'right' });
     await page.getByTestId('editor-tab-context-pin-toggle').click();
-    await expectPersistedPinnedTabs(page, [pinnedDoc]);
+    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
 
     await sidebarTreeItem(page, otherLabel).click();
 
@@ -843,10 +1133,14 @@ test.describe('Editor tabs', () => {
     await expect(otherTab).toHaveCount(1);
     await expectInactiveTab(pinnedTab.first());
     await expectActiveTab(otherTab.first());
-    await expectPersistedTabSession(page, {
-      openTabs: [pinnedDoc, otherDoc],
-      activeTabId: otherDoc,
-    });
-    await expectPersistedPinnedTabs(page, [pinnedDoc]);
+    await expectPersistedTabSession(
+      page,
+      {
+        openTabs: [pinnedDoc, otherDoc],
+        activeTabId: otherDoc,
+      },
+      storageKey,
+    );
+    await expectPersistedPinnedTabs(page, [pinnedDoc], storageKey);
   });
 });

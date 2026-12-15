@@ -2,13 +2,25 @@ import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 
 export function DesktopAppName({ displayName }: { displayName: string }): ReactNode {
-  return <Trans>{displayName} Desktop</Trans>;
+  return (
+    <span>
+      <Trans>{displayName} Desktop</Trans>
+    </span>
+  );
 }
 
 export function OpenDesktopAppLabel({ displayName }: { displayName: string }): ReactNode {
-  return <Trans>Open {displayName} Desktop</Trans>;
+  return (
+    <span>
+      <Trans>Open {displayName} Desktop</Trans>
+    </span>
+  );
 }
 
 export function AskAgentNameLabel({ agentName }: { agentName: string }): ReactNode {
-  return <Trans>Ask {agentName}</Trans>;
+  return (
+    <span>
+      <Trans>Ask {agentName}</Trans>
+    </span>
+  );
 }

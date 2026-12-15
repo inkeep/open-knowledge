@@ -3,7 +3,6 @@ import {
   createFileTreeStyle,
   FILE_TREE_DENSITY_OPTIONS,
   FILE_TREE_INDENT_GUIDE_CSS,
-  FILE_TREE_STICKY_HEADER_CSS,
 } from './file-tree-density';
 
 describe('FileTree density configuration', () => {
@@ -82,10 +81,6 @@ describe('FileTree indent-guide CSS', () => {
     }));
   }
 
-  test('targets Pierre indent-guide spacing-item selector', () => {
-    expect(FILE_TREE_INDENT_GUIDE_CSS).toContain(`[data-item-section='spacing-item']`);
-  });
-
   test('resting opacity on the spacing-item is greater than zero (visible at rest)', () => {
     const rules = extractOpacityRules();
     const restingRule = rules.find((r) => r.selector === `[data-item-section='spacing-item']`);
@@ -100,26 +95,5 @@ describe('FileTree indent-guide CSS', () => {
     expect(restingRule?.opacity).toBeDefined();
     expect(hoverRule?.opacity).toBeDefined();
     expect((hoverRule?.opacity ?? 0) > (restingRule?.opacity ?? 0)).toBe(true);
-  });
-});
-
-describe('FileTree sticky-header CSS', () => {
-  test('targets the Pierre sticky overlay-content scope', () => {
-    expect(FILE_TREE_STICKY_HEADER_CSS).toContain(`[data-file-tree-sticky-overlay-content='true']`);
-  });
-
-  test('redefines --trees-bg inside the sticky scope so pinned rows pick up an elevation tint', () => {
-    expect(FILE_TREE_STICKY_HEADER_CSS).toMatch(/--trees-bg:\s*color-mix\(in oklab,/);
-    expect(FILE_TREE_STICKY_HEADER_CSS).not.toMatch(/--trees-bg-muted\s*:/);
-    expect(FILE_TREE_STICKY_HEADER_CSS).not.toMatch(/--trees-selected-bg\s*:/);
-  });
-
-  test('paints a hairline divider via box-shadow keyed to --sidebar-border', () => {
-    expect(FILE_TREE_STICKY_HEADER_CSS).toMatch(/box-shadow:[^;]*var\(--sidebar-border\)/);
-  });
-
-  test('forced-colors fallback paints a CanvasText border-bottom (box-shadow + color-mix tints both suppressed in HCM)', () => {
-    expect(FILE_TREE_STICKY_HEADER_CSS).toMatch(/@media \(forced-colors: active\)/);
-    expect(FILE_TREE_STICKY_HEADER_CSS).toMatch(/border-bottom:[^;]*CanvasText/);
   });
 });

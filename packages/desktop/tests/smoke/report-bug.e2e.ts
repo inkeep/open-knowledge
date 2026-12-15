@@ -1,17 +1,16 @@
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { clickAppMenuItem } from './_helpers/app-menu';
+import { smokeUserHomeDir } from './_helpers/app-product.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
+import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
+import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   homeEnv,
   PLATFORM_SKIP_REASON,
@@ -26,59 +25,29 @@ async function bootEditorWindow(
   captureStderrFor: SmokeFixtures['captureStderrFor'],
 ): Promise<{ app: ElectronApplication; page: Page; tmpHome: string }> {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), 'ok-report-bug-home-')));
-  const projectDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-report-bug-project-')));
-  mkdirSync(join(projectDir, '.ok'), { recursive: true });
-  writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(projectDir, 'start.md'), '# Start\n\nSeed document.\n');
-
-  const userDataDir = join(tmpHome, 'electron-userdata');
-  mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [
-        { path: projectDir, name: 'Report Bug Smoke', lastOpenedAt: new Date().toISOString() },
-      ],
-      lastOpenedProject: projectDir,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-    }),
-  );
+  const brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-report-bug-project-')));
+  writeFileSync(join(brainDir, 'start.md'), '# Start\n\nSeed document.\n');
 
   const app = await electron.launch(
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${userDataDir}`],
+      args: [`--user-data-dir=${join(tmpHome, 'electron-userdata')}`],
       timeout: 30_000,
       env: {
         ...process.env,
         ...homeEnv(tmpHome),
         OK_DESKTOP_E2E_SMOKE: '1',
+        ...pickedFoldersEnv(brainDir),
       },
     }),
   );
-  captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, projectDir] });
+  captureStderrFor(app, { home: tmpHome, cleanupDirs: [tmpHome, brainDir] });
 
-  let editorPage: Page | undefined;
-  await expect(async () => {
-    for (const page of app.windows()) {
-      const mode = await page.evaluate(() => window.okDesktop?.config?.mode).catch(() => undefined);
-      if (mode === 'editor') {
-        editorPage = page;
-        return;
-      }
-    }
-    throw new Error('editor window not ready yet');
-  }).toPass({ timeout: 30_000 });
-  if (!editorPage) throw new Error('editor window vanished after readiness poll');
-  const page = editorPage;
-
+  const page = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(page, brainDir, storedDocumentPath('start.md'));
   await expect(
     page.getByTestId('sidebar-toolbar').getByRole('button', { name: 'New file' }),
   ).toBeVisible({ timeout: 30_000 });
-  await configureDesktopGitRepositories(page, projectDir);
 
   return { app, page, tmpHome };
 }
@@ -117,11 +86,13 @@ async function attachPreview(name: string, dataUrl: string): Promise<void> {
   });
 }
 
-function skipWhenHostCannotCapture(preview: string | null): asserts preview is string {
-  test.skip(
-    preview === null,
-    'This host composites no readable surface for capturePage(), so main returns an empty image and the dialog offers no screenshot — there are no pixels to compare.',
-  );
+function requireScreenshotPreview(preview: string | null, pass: string): string {
+  if (preview === null) {
+    throw new Error(
+      `the report dialog offered no screenshot ${pass}: main's capture of the window came back empty`,
+    );
+  }
+  return preview;
 }
 
 test.describe('Report-a-bug entry points', () => {
@@ -132,7 +103,7 @@ test.describe('Report-a-bug entry points', () => {
   test('Help menu and palette open the dialog; create lands a zip shown in review', async ({
     captureStderrFor,
   }) => {
-    test.setTimeout(140_000);
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const { app, page, tmpHome } = await bootEditorWindow(captureStderrFor);
 
     await clickReportBugMenuItem(app);
@@ -157,7 +128,7 @@ test.describe('Report-a-bug entry points', () => {
     await expect(reviewDialog.getByText(/secrets redacted/)).toBeVisible();
     await expect(reviewDialog.getByRole('button', { name: 'Send report' })).toBeVisible();
 
-    const reportsDir = join(tmpHome, '.ok', 'bug-reports');
+    const reportsDir = join(smokeUserHomeDir(tmpHome), 'bug-reports');
     const zips = readdirSync(reportsDir).filter((name) => name.endsWith('.zip'));
     expect(zips).toHaveLength(1);
     const zipName = zips[0];
@@ -167,10 +138,26 @@ test.describe('Report-a-bug entry points', () => {
     await expect(reviewDialog.getByTitle(zipName)).toBeVisible();
   });
 
+  test('Help > Send feedback and File > New brain open their dialogs in a project window', async ({
+    captureStderrFor,
+  }) => {
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
+    const { app, page } = await bootEditorWindow(captureStderrFor);
+
+    await clickAppMenuItem(app, page, { label: 'Send feedback…', accelerator: null });
+    const feedback = page.getByRole('dialog', { name: 'How do you like OpenKnowledge?' });
+    await expect(feedback).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await expect(feedback).not.toBeVisible();
+
+    await clickAppMenuItem(app, page, { label: 'New brain…', accelerator: null });
+    await expect(page.getByTestId('create-project-dialog')).toBeVisible({ timeout: 15_000 });
+  });
+
   test('a report filed with a context menu open captures the menu', async ({
     captureStderrFor,
   }) => {
-    test.setTimeout(140_000);
+    test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
     const { app, page } = await bootEditorWindow(captureStderrFor);
 
     const composeDialog = page.getByRole('dialog', { name: 'Report a bug' });
@@ -185,11 +172,12 @@ test.describe('Report-a-bug entry points', () => {
 
     await clickReportBugMenuItem(app);
     await expect(composeDialog).toBeVisible({ timeout: 10_000 });
-    const withoutMenu = await readScreenshotPreview(composeDialog);
+    const withoutMenu = requireScreenshotPreview(
+      await readScreenshotPreview(composeDialog),
+      'before the menu opened',
+    );
     await page.keyboard.press('Escape');
     await expect(composeDialog).not.toBeVisible();
-
-    skipWhenHostCannotCapture(withoutMenu);
 
     await page.mouse.click(pointerX, pointerY, { button: 'right' });
     const contextMenu = page
@@ -207,8 +195,10 @@ test.describe('Report-a-bug entry points', () => {
 
     await clickReportBugMenuItem(app);
     await expect(composeDialog).toBeVisible({ timeout: 10_000 });
-    const withMenu = await readScreenshotPreview(composeDialog);
-    if (withMenu === null) throw new Error('the second pass captured nothing while the first did');
+    const withMenu = requireScreenshotPreview(
+      await readScreenshotPreview(composeDialog),
+      'with the menu open',
+    );
     await attachPreview('preview-without-menu', withoutMenu);
     await attachPreview('preview-with-menu', withMenu);
 

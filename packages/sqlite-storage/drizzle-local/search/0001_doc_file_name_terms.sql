@@ -1,0 +1,38 @@
+DROP TRIGGER search_names_insert;--> statement-breakpoint
+DROP TRIGGER search_names_update;--> statement-breakpoint
+CREATE TRIGGER search_names_insert AFTER INSERT ON docs BEGIN
+INSERT OR IGNORE INTO search_name_deletions(deletion,term,doc_id)
+WITH RECURSIVE words(doc_id,rest,term) AS (
+  SELECT doc_id,lower(replace(replace(replace(replace(name,'-',' '),'_',' '),'.',' '),'/',' '))||' ',''
+  FROM (SELECT new.doc_id AS doc_id,substr(new.name,1,length(new.name)-CASE WHEN new.name GLOB '*.mdx' THEN 4 WHEN new.name GLOB '*.md' THEN 3 ELSE 0 END) AS name)
+  UNION ALL SELECT doc_id,substr(rest,instr(rest,' ')+1),substr(rest,1,instr(rest,' ')-1)
+  FROM words WHERE rest<>''
+), positions(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM positions WHERE n<64)
+SELECT DISTINCT CASE WHEN n=0 THEN term ELSE substr(term,1,n-1)||substr(term,n+1) END,term,doc_id
+FROM words JOIN positions ON n<=length(term)
+WHERE length(term) BETWEEN 3 AND 64 AND term NOT GLOB '*[^a-z]*';
+END;--> statement-breakpoint
+CREATE TRIGGER search_names_update AFTER UPDATE OF name ON docs WHEN old.name IS NOT new.name BEGIN
+DELETE FROM search_name_deletions WHERE doc_id=new.doc_id;
+INSERT OR IGNORE INTO search_name_deletions(deletion,term,doc_id)
+WITH RECURSIVE words(doc_id,rest,term) AS (
+  SELECT doc_id,lower(replace(replace(replace(replace(name,'-',' '),'_',' '),'.',' '),'/',' '))||' ',''
+  FROM (SELECT new.doc_id AS doc_id,substr(new.name,1,length(new.name)-CASE WHEN new.name GLOB '*.mdx' THEN 4 WHEN new.name GLOB '*.md' THEN 3 ELSE 0 END) AS name)
+  UNION ALL SELECT doc_id,substr(rest,instr(rest,' ')+1),substr(rest,1,instr(rest,' ')-1)
+  FROM words WHERE rest<>''
+), positions(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM positions WHERE n<64)
+SELECT DISTINCT CASE WHEN n=0 THEN term ELSE substr(term,1,n-1)||substr(term,n+1) END,term,doc_id
+FROM words JOIN positions ON n<=length(term)
+WHERE length(term) BETWEEN 3 AND 64 AND term NOT GLOB '*[^a-z]*';
+END;--> statement-breakpoint
+DELETE FROM search_name_deletions;--> statement-breakpoint
+INSERT OR IGNORE INTO search_name_deletions(deletion,term,doc_id)
+WITH RECURSIVE words(doc_id,rest,term) AS (
+  SELECT doc_id,lower(replace(replace(replace(replace(name,'-',' '),'_',' '),'.',' '),'/',' '))||' ',''
+  FROM (SELECT d.doc_id AS doc_id,substr(d.name,1,length(d.name)-CASE WHEN d.name GLOB '*.mdx' THEN 4 WHEN d.name GLOB '*.md' THEN 3 ELSE 0 END) AS name FROM docs d)
+  UNION ALL SELECT doc_id,substr(rest,instr(rest,' ')+1),substr(rest,1,instr(rest,' ')-1)
+  FROM words WHERE rest<>''
+), positions(n) AS (VALUES(0) UNION ALL SELECT n+1 FROM positions WHERE n<64)
+SELECT DISTINCT CASE WHEN n=0 THEN term ELSE substr(term,1,n-1)||substr(term,n+1) END,term,doc_id
+FROM words JOIN positions ON n<=length(term)
+WHERE length(term) BETWEEN 3 AND 64 AND term NOT GLOB '*[^a-z]*';

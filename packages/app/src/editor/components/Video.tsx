@@ -1,14 +1,18 @@
-import { toDesktopAssetHref } from '@inkeep/open-knowledge-core/utils/asset-href';
-import { isLoomUrl, parseLoomUrl } from '@inkeep/open-knowledge-core/utils/loom-embed';
-import { isVimeoUrl } from '@inkeep/open-knowledge-core/utils/vimeo-embed';
+import { isLoomUrl, parseLoomUrl } from '@inkeep/openknowledge-core/utils/loom-embed';
+import { isVimeoUrl } from '@inkeep/openknowledge-core/utils/vimeo-embed';
 import {
   type ParsedYouTubeUrl,
   parseYouTubeUrl,
-} from '@inkeep/open-knowledge-core/utils/youtube-embed';
+} from '@inkeep/openknowledge-core/utils/youtube-embed';
 import Vimeo from '@u-wave/react-vimeo';
 import { type CSSProperties, useEffect, useRef } from 'react';
 import LiteYouTubeEmbed from 'react-lite-youtube-embed';
 import 'react-lite-youtube-embed/dist/LiteYouTubeEmbed.css';
+import { AssetUploadPlaceholder, PendingLocalAsset } from '@/components/AssetUploadPlaceholder';
+import { MediaNotShared, MediaUnavailable } from '@/components/MediaUnavailable';
+import { useMediaRecovery } from '@/hooks/use-media-recovery';
+import { useFramedAssetRender, useLocalCopyAttempt } from './asset-render-source';
+import { useAssetFileName, useAssetRequest, useAssetRequestHref } from './asset-upload-view';
 
 interface VideoProps {
   src?: string;
@@ -128,6 +132,7 @@ function LoomEmbed(props: VideoProps & { src: string }) {
 }
 
 export function Video(props: VideoProps) {
+  const poster = useAssetRequestHref(props.poster);
   if (props.src !== undefined && isLoomUrl(props.src)) {
     return <LoomEmbed {...props} src={props.src} />;
   }
@@ -149,7 +154,7 @@ export function Video(props: VideoProps) {
           muted={props.muted === true}
           autoplay={props.autoplay === true}
           alwaysLoadIframe={eagerIframe}
-          thumbnail={props.poster !== undefined ? toDesktopAssetHref(props.poster) : undefined}
+          thumbnail={poster}
           aspectWidth={explicitAspect ? Number(props.width) : undefined}
           aspectHeight={explicitAspect ? Number(props.height) : undefined}
           style={buildYouTubeLiteStyle(props)}
@@ -157,17 +162,69 @@ export function Video(props: VideoProps) {
       </div>
     );
   }
+  return <NativeVideo {...props} />;
+}
+
+function NativeVideo(props: VideoProps) {
+  const { local, frame } = useFramedAssetRender(props.src);
+  const fileName = useAssetFileName(props.src);
+  if (frame.kind === 'refused') return null;
+  if (frame.kind === 'not-shared') return <MediaNotShared className="my-2" />;
+  const ready = <ReadyNativeVideo {...props} local={local} />;
+  if (frame.kind === 'bare') return ready;
+  if (frame.kind === 'placeholder')
+    return <AssetUploadPlaceholder view={frame.view} fileName={fileName} className="my-2" />;
+  return (
+    <PendingLocalAsset view={frame.view} fileName={fileName} block>
+      {ready}
+    </PendingLocalAsset>
+  );
+}
+
+function ReadyNativeVideo(props: VideoProps & { local: string | undefined }) {
+  const request = useAssetRequest(props.src);
+  const localCopy = useLocalCopyAttempt(props.local);
+  const src = localCopy.local ?? request.href;
+  const link = localCopy.local === undefined ? request.link : null;
+  const poster = useAssetRequestHref(props.poster);
+  const controls = resolveControls(props.controls);
+  const { mediaRef, status, retry, tabIndex } = useMediaRecovery<HTMLVideoElement>(
+    src,
+    controls,
+    link,
+  );
+  if (request.failed && localCopy.local === undefined)
+    return (
+      <MediaUnavailable
+        className="my-2"
+        onRetry={() => {
+          const cancelFocus = retry();
+          void request.retry().then((result) => {
+            if (result.isError) cancelFocus();
+          });
+        }}
+      />
+    );
+  if (status === 'gave-up') {
+    return <MediaUnavailable className="my-2" onRetry={retry} />;
+  }
   return (
     <video
+      key={link?.attempt}
+      ref={mediaRef}
       className="ok-video"
-      src={props.src === undefined ? undefined : toDesktopAssetHref(props.src)}
+      src={src}
+      onError={() => {
+        if (localCopy.local !== undefined) localCopy.fail(localCopy.local);
+      }}
       title={props.title}
-      controls={resolveControls(props.controls)}
+      controls={controls}
+      tabIndex={tabIndex}
       autoPlay={props.autoplay}
       muted={props.muted}
       loop={props.loop}
       playsInline={props.playsinline}
-      poster={props.poster === undefined ? undefined : toDesktopAssetHref(props.poster)}
+      poster={poster}
       preload={props.preload}
       width={props.width}
       height={props.height}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { Editor } from '@tiptap/core';
 import type { DragHandlePlugin } from '@tiptap/extension-drag-handle';
 import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
@@ -57,6 +57,7 @@ test.each([
     editorProps: { handleScrollToSelection: () => true },
   });
   editors.push(editor);
+  editor.view.focus();
   const options = handleOptions;
   if (!options) throw new Error('Drag controls must mount');
   document.body.appendChild(options.element);
@@ -100,6 +101,8 @@ test.each([
     ending === 'collapsed-caret' ? from + 3 : { from: from + 3, to },
   );
   const transfer = {
+    types: [] as string[],
+    getData: vi.fn(() => ''),
     clearData: vi.fn(),
     setData: vi.fn(),
     setDragImage: vi.fn(),
@@ -171,7 +174,7 @@ test.each([
     document.dispatchEvent(new Event('dragend'));
   } else {
     vi.spyOn(editor.view, 'posAtCoords').mockReturnValue(
-      ending === 'invalid' ? null : { pos: successfulDrop ? 1 : from, inside: -1 },
+      ending === 'invalid' ? null : { pos: successfulDrop ? 1 : from, inside: -1, affinity: 1 },
     );
     const drop = new MouseEvent('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(drop, 'dataTransfer', { value: transfer });

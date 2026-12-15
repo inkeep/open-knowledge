@@ -1,4 +1,4 @@
-/** Exercises `render` + `userEvent` under the jsdom substrate (precedent #43). */
+/** Exercises `render` + `userEvent` under the jsdom substrate (precedent #no-new-jsdom-tests). */
 
 import { FileTree } from '@pierre/trees';
 import { FileTree as PierreFileTree } from '@pierre/trees/react';

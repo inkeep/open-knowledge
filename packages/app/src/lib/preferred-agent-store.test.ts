@@ -1,4 +1,4 @@
-import type { HandoffTarget, InstallState } from '@inkeep/open-knowledge-core';
+import type { HandoffTarget, InstallState } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   PREFERRED_AGENT_KEY,
@@ -25,7 +25,6 @@ function states(
   overrides: Partial<Record<HandoffTarget, boolean | null>>,
 ): Record<HandoffTarget, InstallState> {
   const base: Record<HandoffTarget, boolean | null> = {
-    'claude-cowork': false,
     'claude-code': false,
     codex: false,
     cursor: false,
@@ -51,7 +50,7 @@ describe('readPreferredAgent / writePreferredAgent — device-local round-trip',
     expect(readPreferredAgent(fakeStorage({ [PREFERRED_AGENT_KEY]: 'netscape' }))).toBeNull();
   });
 
-  test('rejects claude-cowork — it is in KNOWN_TARGETS but hidden from every UI surface', () => {
+  test('rejects a claude-cowork value an earlier release stored', () => {
     expect(readPreferredAgent(fakeStorage({ [PREFERRED_AGENT_KEY]: 'claude-cowork' }))).toBeNull();
   });
 

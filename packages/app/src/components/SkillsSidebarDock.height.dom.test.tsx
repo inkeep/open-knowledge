@@ -1,6 +1,9 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { createQueryClient } from '@/lib/data/query-client';
 
 let sectionRows: string[] = [];
 vi.mock('@/components/SkillsSidebarSection', () => ({
@@ -16,8 +19,13 @@ vi.mock('@/hooks/use-create-blank-skill', () => ({
 vi.mock('@/hooks/use-open-skill', () => ({ useOpenSkill: () => vi.fn() }));
 
 const { SkillsSidebarDock } = await import('./SkillsSidebarDock');
-const { __resetSkillsDockExpandedForTests, readSkillsDockHeight } = await import(
-  './skills-dock-expanded-store'
+const readSkillsDockHeight = () => {
+  const stored = localStorage.getItem('ok-skills-dock-height-v1');
+  return stored === null ? null : Number(stored);
+};
+
+const withQueries = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={createQueryClient()}>{children}</QueryClientProvider>
 );
 
 const EMPTY_BOX = 16;
@@ -49,7 +57,7 @@ afterEach(() => {
   cleanup();
   Element.prototype.getBoundingClientRect = originalRect;
   globalThis.ResizeObserver = originalObserver;
-  __resetSkillsDockExpandedForTests();
+  localStorage.clear();
 });
 
 function renderDock(props: { filesOpen?: boolean } = {}) {
@@ -57,12 +65,13 @@ function renderDock(props: { filesOpen?: boolean } = {}) {
     <TooltipProvider>
       <SkillsSidebarDock {...props} />
     </TooltipProvider>,
+    { wrapper: withQueries },
   );
 }
 
 function expand() {
   const dock = screen.getByTestId('skills-dock');
-  if (dock.getAttribute('data-state') !== 'open') {
+  if (!dock.hasAttribute('data-open')) {
     fireEvent.click(screen.getByText('Skills Studio'));
   }
 }
@@ -189,7 +198,7 @@ test('shrinking a dock already at its minimum collapses it instead of doing noth
     fireEvent.keyDown(handle, { key: 'ArrowDown' });
   });
 
-  expect(screen.getByTestId('skills-dock').getAttribute('data-state')).toBe('closed');
+  expect(screen.getByTestId('skills-dock').hasAttribute('data-closed')).toBe(true);
   expect(readSkillsDockHeight()).toBeNull();
   await waitFor(() => {
     expect(document.activeElement?.textContent).toContain('Skills Studio');
@@ -207,7 +216,7 @@ test('ArrowDown above the minimum shrinks by one step without collapsing', () =>
     fireEvent.keyDown(handle, { key: 'ArrowDown' });
   });
   expect(readSkillsDockHeight()).toBe(128);
-  expect(screen.getByTestId('skills-dock').getAttribute('data-state')).toBe('open');
+  expect(screen.getByTestId('skills-dock').hasAttribute('data-open')).toBe(true);
 });
 
 test('a drag released well below the minimum collapses the dock, keeping the prior size', () => {
@@ -226,6 +235,6 @@ test('a drag released well below the minimum collapses the dock, keeping the pri
     fireEvent.pointerUp(window, { clientY: 300 });
   });
 
-  expect(screen.getByTestId('skills-dock').getAttribute('data-state')).toBe('closed');
+  expect(screen.getByTestId('skills-dock').hasAttribute('data-closed')).toBe(true);
   expect(readSkillsDockHeight()).toBe(96);
 });

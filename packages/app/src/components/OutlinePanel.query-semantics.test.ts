@@ -28,7 +28,7 @@ describe('@tanstack/react-query keeps the last successful data beside a refetch 
 
     const unsubscribe = observer.subscribe(() => {});
 
-    await client.fetchQuery({ queryKey: QUERY_KEY, queryFn: async () => headings });
+    await client.query({ queryKey: QUERY_KEY, queryFn: async () => headings });
 
     const ok = observer.getCurrentResult();
     expect((ok.data as unknown[]).length).toBe(7);

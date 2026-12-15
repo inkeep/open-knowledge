@@ -1,13 +1,17 @@
-// oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-import type { SkillsListEntry } from '@inkeep/open-knowledge-core/schemas/api';
-import { useLingui } from '@lingui/react/macro';
-import { useState } from 'react';
-import { toast } from 'sonner';
-import { DeleteConfirmationDialog } from '@/components/DeleteConfirmationDialog';
-import { AlertDialog } from '@/components/ui/alert-dialog';
+import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { Fragment, useState } from 'react';
+import { ConfirmationDialog } from '@/components/confirmation/confirmation';
+import { EntityName } from '@/components/entity-name';
 import { useDocumentContext } from '@/editor/DocumentContext';
 import { tabIdsForSkill } from '@/hooks/use-reconcile-skill-tabs';
+import { toastCutShort, useDeleteUndo } from '@/lib/content-trash';
+import { takeBrainRequestScope } from '@/lib/public-api-client';
+import { brainNameOf } from '@/lib/shown-brain-listing';
+import { skillCopyHost } from '@/lib/skill-scope';
 import { deleteSkill } from '@/lib/skills-api';
+import { toast } from '@/lib/toast';
 
 interface Props {
   skills: readonly SkillsListEntry[] | null;
@@ -17,6 +21,7 @@ interface Props {
 
 export function SkillBulkDeleteDialog({ skills, onOpenChange, onDeleted }: Props) {
   const { t } = useLingui();
+  const toTrash = useDeleteUndo();
   const { closeTabs, openTabs } = useDocumentContext();
   const [deleting, setDeleting] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -25,64 +30,111 @@ export function SkillBulkDeleteDialog({ skills, onOpenChange, onDeleted }: Props
     setDeleting(true);
     setProgress(0);
     let deleted = 0;
+    let unconfirmed = false;
     const warned: { key: string; name: string; text: string }[] = [];
+    const requestScope = takeBrainRequestScope();
+    const { signal } = requestScope;
     for (const target of targets) {
+      if (signal.aborted) break;
       setProgress((n) => n + 1);
-      const result = await deleteSkill(target.scope, target.name, target.hostQualifier);
+      const host = skillCopyHost(target);
+      const result = await deleteSkill(target.scope, target.name, host, requestScope);
       if (!result.ok) {
+        if (signal.aborted) {
+          unconfirmed = result.cut === 'in-flight';
+          break;
+        }
         const { error } = result;
-        toast.error(t`Couldn't delete ${target.name}: ${error}`);
+        const skillName = <EntityName>{target.name}</EntityName>;
+        const detail = <>{error}</>;
+        toast.show({
+          title: (
+            <Trans>
+              Couldn't delete {skillName}: {detail}
+            </Trans>
+          ),
+          tone: 'error',
+        });
         continue;
       }
       deleted += 1;
+      if (signal.aborted) break;
       if (result.warnings.length > 0) {
         warned.push({
-          key: `${target.scope}/${target.name}`,
+          key: `${target.scope}/${target.path}`,
           name: target.name,
           text: result.warnings.join(' '),
         });
       }
-      closeTabs(tabIdsForSkill(openTabs, target.scope, target.name), { force: true });
+      closeTabs(tabIdsForSkill(openTabs, target.scope, target.name, host), { force: true });
+    }
+    if (signal.aborted) {
+      const brain = brainNameOf(requestScope.brain);
+      if (brain !== null)
+        toastCutShort('deleted-skills', deleted, targets.length, brain, unconfirmed);
+      return;
     }
     setDeleting(false);
     if (warned.length > 0) {
-      toast.warning(t`Some skills were deleted with a warning`, {
-        duration: 30_000,
+      toast.show({
+        title: t`Some skills were deleted with a warning`,
+        tone: 'warning',
         description: (
           <ul className="flex list-none flex-col gap-1">
             {warned.map((entry) => (
               <li key={entry.key}>
-                {entry.name}: {entry.text}
+                <EntityName>{entry.name}</EntityName>: {entry.text}
               </li>
             ))}
           </ul>
         ),
+        lifetime: { kind: 'timed', ms: 30_000 },
       });
     } else if (deleted > 0) {
-      toast.success(t`Deleted ${deleted} skills`);
+      toast.show({ title: t`Deleted ${deleted} skills`, tone: 'success' });
     }
     onDeleted();
     onOpenChange(false);
   }
 
-  const names = (skills ?? []).map((s) => s.name).join(', ');
-  const count = skills?.length ?? 0;
+  if (skills === null) return null;
+  const names = (
+    <>
+      {skills.map(({ scope, path, name }, index) => (
+        <Fragment key={`${scope}/${path}`}>
+          <span>{index === 0 ? '' : ', '}</span>
+          <EntityName>{name}</EntityName>
+        </Fragment>
+      ))}
+    </>
+  );
+  const count = skills.length;
+  const itemName = escapeNameForDisplay(t`${count} skills`);
   return (
-    <AlertDialog
-      open={skills !== null}
+    <ConfirmationDialog
+      open
       onOpenChange={(open) => {
-        if (!open && !deleting) onOpenChange(false);
+        if (!open) onOpenChange(false);
       }}
-    >
-      {skills ? (
-        <DeleteConfirmationDialog
-          itemName={t`${count} skills`}
-          isSubmitting={deleting}
-          customConfirmLabelBusy={t`Deleting ${progress} of ${count}`}
-          onDelete={() => handleDelete(skills)}
-          customDescription={t`This permanently removes ${names}. Agents that invoke these skills by name will fail until they're recreated.`}
-        />
-      ) : null}
-    </AlertDialog>
+      pending={deleting}
+      onConfirm={() => handleDelete(skills)}
+      destructive
+      title={t`Delete ${itemName}`}
+      action={t`Delete`}
+      pendingAction={t`Deleting ${progress} of ${count}`}
+      description={
+        toTrash ? (
+          <Trans>
+            This moves {names} to the brain's trash. Agents that invoke these skills by name will
+            fail until they're restored or recreated.
+          </Trans>
+        ) : (
+          <Trans>
+            This permanently removes {names}. Agents that invoke these skills by name will fail
+            until they're recreated.
+          </Trans>
+        )
+      }
+    />
   );
 }

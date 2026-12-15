@@ -1,163 +1,221 @@
-import { stripFrontmatter } from '@inkeep/open-knowledge-core/extensions/frontmatter';
+import { stripFrontmatter } from '@inkeep/openknowledge-core/extensions/frontmatter';
 import {
   diffFrontmatter,
   type FrontmatterDelta,
-} from '@inkeep/open-knowledge-core/frontmatter-diff';
-import { createPatch } from 'diff';
+} from '@inkeep/openknowledge-core/frontmatter-diff';
 import { useEffect, useRef, useState } from 'react';
 import { useDocumentContext } from '@/editor/DocumentContext';
+import { syncPromise } from '@/editor/sync-promise';
+import { cloudUnavailableOfflineCopy, isCloudBrain } from '@/lib/cloud-connection-copy';
+import { isCloudNetworkError } from '@/lib/cloud-network-error';
+import { getDocumentVersion } from '@/lib/document-versions-client';
+import { type HistoryRefusal, historyRefusalOfError } from '@/lib/history-refusal';
 import type { LruStringCache } from '@/lib/lru-string-cache';
+import { markVersionUnreadable } from '@/lib/unreadable-versions-store';
+import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
 
 export const HISTORICAL_CONTENT_CACHE_LIMIT = 32;
+
+export type TimelineDiffError =
+  | { status: 'error'; diff: null; cause: 'offline' | 'failed' }
+  | { status: 'error'; diff: null; cause: 'unavailable'; retrying: boolean }
+  | { status: 'error'; diff: null; cause: 'unreadable' };
+
+export type TimelineParentDiffError =
+  | { status: 'parent-error'; diff: null; cause: 'failed' | 'unreadable'; after: string }
+  | { status: 'parent-error'; diff: null; cause: 'unavailable'; retrying: boolean; after: string };
 
 type UseTimelineEntryDiffResult =
   | { status: 'idle'; diff: null }
   | { status: 'loading'; diff: null }
-  | { status: 'error'; key: string; diff: null }
+  | (TimelineDiffError & { key: string })
+  | (TimelineParentDiffError & { key: string })
   | {
       status: 'ready';
       key: string;
-      diff: string;
-      additions: number;
-      deletions: number;
+      identity: string;
       before: string;
       after: string;
       properties: FrontmatterDelta;
+      identical: boolean;
     };
 
-export function countDiffStat(patch: string): { additions: number; deletions: number } {
-  let additions = 0;
-  let deletions = 0;
-  for (const line of patch.split('\n')) {
-    if (line.startsWith('+') && !line.startsWith('+++')) additions++;
-    else if (line.startsWith('-') && !line.startsWith('---')) deletions++;
-  }
-  return { additions, deletions };
+export function timelineEntryCacheKey(docName: string, version: string): string {
+  return `${docName}\u0000${version}`;
 }
 
-export function timelineEntryCacheKey(docName: string, sha: string): string {
-  return `${docName}\u0000${sha}`;
+export function timelineSnapshots(beforeRaw: string, afterRaw: string) {
+  return {
+    before: stripFrontmatter(beforeRaw).body,
+    after: stripFrontmatter(afterRaw).body,
+    properties: diffFrontmatter(beforeRaw, afterRaw),
+  };
 }
 
-export function computeTimelineDiff(
-  historicalRaw: string,
-  currentRaw: string,
+export type TimelineDiffBase = 'current' | 'previous';
+
+function diffRequestKey(
   docName: string,
+  version: string | null,
+  base: TimelineDiffBase,
+  parentVersion: string | null,
 ): string {
-  const historical = stripFrontmatter(historicalRaw).body;
-  const current = stripFrontmatter(currentRaw).body;
-  if (historical === current) return '';
-  const context = Math.max(historical.split('\n').length, current.split('\n').length);
-  return createPatch(docName, historical, current, '', '', { context });
+  return [docName, version ?? '', base, parentVersion ?? ''].join('\u0000');
 }
 
-export type TimelineDiffMode = 'vs-parent' | 'vs-live';
+function refusedDiff(cause: 'failed' | HistoryRefusal): TimelineDiffError {
+  switch (cause) {
+    case 'unreadable':
+      return { status: 'error', diff: null, cause };
+    case 'unavailable':
+      return { status: 'error', diff: null, cause, retrying: isCloudBrain() };
+    case 'failed':
+      return { status: 'error', diff: null, cause };
+  }
+}
+
+function retriesOnItsOwn(result: UseTimelineEntryDiffResult): boolean {
+  if (result.status === 'parent-error') return result.cause === 'unavailable' && result.retrying;
+  if (result.status !== 'error') return false;
+  return result.cause === 'offline' || (result.cause === 'unavailable' && result.retrying);
+}
 
 export function useTimelineEntryDiff(
-  sha: string | null,
+  version: string | null,
   docName: string,
   cache: LruStringCache,
-  mode: TimelineDiffMode = 'vs-live',
-  parentSha: string | null = null,
+  base: TimelineDiffBase,
+  parentVersion: string | null,
 ): UseTimelineEntryDiffResult {
   const { activeProvider } = useDocumentContext();
   const [result, setResult] = useState<UseTimelineEntryDiffResult>({ status: 'idle', diff: null });
 
+  const [retryGeneration, setRetryGeneration] = useState(0);
+  const [settledGeneration, setSettledGeneration] = useState(0);
+  const retryInFlight = settledGeneration !== retryGeneration;
+  useCloudOfflineRetry(
+    retriesOnItsOwn(result) && !retryInFlight ? cloudUnavailableOfflineCopy() : null,
+    () => setRetryGeneration((generation) => generation + 1),
+    diffRequestKey(docName, version, base, parentVersion),
+  );
+  const loadedRequestRef = useRef<string | null>(null);
   const providerRef = useRef(activeProvider);
   useEffect(() => {
     providerRef.current = activeProvider;
   });
 
   useEffect(() => {
-    if (!sha) {
-      setResult({ status: 'idle', diff: null });
+    const request = diffRequestKey(docName, version, base, parentVersion);
+    const backgroundRetry = loadedRequestRef.current === request;
+    loadedRequestRef.current = request;
+    const generation = retryGeneration;
+    function settle(next: UseTimelineEntryDiffResult): void {
+      setResult(next);
+      setSettledGeneration(generation);
+    }
+    if (!version) {
+      settle({ status: 'idle', diff: null });
       return;
     }
 
-    const activeSha = sha;
+    const activeVersion = version;
+    const resultKey = timelineEntryCacheKey(docName, activeVersion);
     let cancelled = false;
-    setResult({ status: 'loading', diff: null });
+    if (!backgroundRetry) setResult({ status: 'loading', diff: null });
 
-    async function fetchHistoricalContent(versionSha: string): Promise<string | null> {
-      const key = timelineEntryCacheKey(docName, versionSha);
+    async function fetchHistoricalContent(
+      versionId: string,
+    ): Promise<{ ok: true; content: string } | { ok: false; cause: 'failed' | HistoryRefusal }> {
+      const key = timelineEntryCacheKey(docName, versionId);
       const cached = cache.get(key);
-      if (cached !== undefined) return cached;
-      const res = await fetch(`/api/history/${versionSha}?docName=${encodeURIComponent(docName)}`);
-      if (!res.ok) {
-        console.error('[timeline-diff] history fetch returned non-ok response', {
-          sha: versionSha,
+      if (cached !== undefined) return { ok: true, content: cached };
+      let content: string;
+      try {
+        ({ content } = await getDocumentVersion(docName, versionId));
+      } catch (error) {
+        if (isCloudNetworkError(error)) throw error;
+        console.error('[timeline-diff] history fetch failed', {
+          version: versionId,
           docName,
-          status: res.status,
+          error,
         });
-        return null;
+        const refusal = historyRefusalOfError(error);
+        if (refusal === 'unreadable') markVersionUnreadable(docName, versionId);
+        return { ok: false, cause: refusal ?? 'failed' };
       }
-      const body = (await res.json()) as { content?: string };
-      const content = body.content ?? '';
       cache.set(key, content);
-      return content;
+      return { ok: true, content };
     }
 
     async function run() {
       try {
-        const shaContent = await fetchHistoricalContent(activeSha);
+        const versionContent = await fetchHistoricalContent(activeVersion);
         if (cancelled) return;
-        if (shaContent === null) {
-          setResult({
-            status: 'error',
-            key: timelineEntryCacheKey(docName, activeSha),
-            diff: null,
-          });
+        if (!versionContent.ok) {
+          settle({ ...refusedDiff(versionContent.cause), key: resultKey });
           return;
         }
 
         let beforeRaw: string;
-        let afterRaw: string;
-        if (mode === 'vs-parent') {
-          const parentContent = parentSha ? await fetchHistoricalContent(parentSha) : '';
+        if (base === 'previous') {
+          const parentContent = parentVersion
+            ? await fetchHistoricalContent(parentVersion)
+            : ({ ok: true, content: '' } as const);
           if (cancelled) return;
-          if (parentContent === null) {
-            setResult({
-              status: 'error',
-              key: timelineEntryCacheKey(docName, activeSha),
-              diff: null,
-            });
+          if (!parentContent.ok) {
+            const after = stripFrontmatter(versionContent.content).body;
+            settle(
+              parentContent.cause === 'unavailable'
+                ? {
+                    status: 'parent-error',
+                    key: resultKey,
+                    diff: null,
+                    cause: 'unavailable',
+                    retrying: isCloudBrain(),
+                    after,
+                  }
+                : {
+                    status: 'parent-error',
+                    key: resultKey,
+                    diff: null,
+                    cause: parentContent.cause,
+                    after,
+                  },
+            );
             return;
           }
-          beforeRaw = parentContent;
-          afterRaw = shaContent;
+          beforeRaw = parentContent.content;
         } else {
-          beforeRaw = shaContent;
-          afterRaw = providerRef.current?.document.getText('source').toString() ?? '';
+          const provider = providerRef.current;
+          if (provider !== null) await syncPromise(docName, provider);
+          if (cancelled) return;
+          beforeRaw = provider?.document.getText('source').toString() ?? '';
         }
 
-        const before = stripFrontmatter(beforeRaw).body;
-        const after = stripFrontmatter(afterRaw).body;
-        const patchStr = computeTimelineDiff(beforeRaw, afterRaw, docName);
-        const properties = diffFrontmatter(beforeRaw, afterRaw);
-        if (cancelled) return;
-        const { additions, deletions } = countDiffStat(patchStr);
-        setResult({
+        const afterRaw = versionContent.content;
+        const { before, after, properties } = timelineSnapshots(beforeRaw, afterRaw);
+        settle({
           status: 'ready',
-          key: timelineEntryCacheKey(docName, activeSha),
-          diff: patchStr,
-          additions,
-          deletions,
+          key: resultKey,
+          identity: diffRequestKey(docName, activeVersion, base, parentVersion),
           before,
           after,
           properties,
+          identical: beforeRaw === afterRaw,
         });
       } catch (err) {
         if (!cancelled) {
           console.error('[timeline-diff] failed to load entry diff', {
-            sha: activeSha,
+            version: activeVersion,
             docName,
-            mode,
+            base,
             err,
           });
-          setResult({
+          settle({
             status: 'error',
-            key: timelineEntryCacheKey(docName, activeSha),
+            key: resultKey,
             diff: null,
+            cause: isCloudNetworkError(err) ? 'offline' : 'failed',
           });
         }
       }
@@ -167,7 +225,12 @@ export function useTimelineEntryDiff(
     return () => {
       cancelled = true;
     };
-  }, [sha, docName, cache, mode, parentSha]);
+  }, [version, docName, cache, base, parentVersion, retryGeneration]);
 
+  if (
+    result.status === 'ready' &&
+    result.identity !== diffRequestKey(docName, version, base, parentVersion)
+  )
+    return { status: 'loading', diff: null };
   return result;
 }

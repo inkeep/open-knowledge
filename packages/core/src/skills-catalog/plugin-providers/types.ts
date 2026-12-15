@@ -1,3 +1,4 @@
+import type { SkillScope } from '../../schemas/api/tags-search.ts';
 import type { SkillBundle } from '../adapters/shared.ts';
 
 export type PluginProviderId = string;
@@ -10,9 +11,9 @@ export interface PluginProviderHome {
 export interface PluginSourceInspection {
   readonly provider: PluginProviderId;
   readonly plugin: string;
-  readonly version?: string;
-  readonly marketplace?: string;
-  readonly repositoryUrl?: string;
+  readonly version: string | null;
+  readonly marketplace: string | null;
+  readonly repositoryUrl: string | null;
 }
 
 export interface PluginCapabilities {
@@ -25,9 +26,9 @@ export interface PluginCapabilities {
 export interface PluginBundleInspection {
   readonly provider: PluginProviderId;
   readonly plugin: string;
-  readonly version?: string;
-  readonly description?: string;
-  readonly repositoryUrl?: string;
+  readonly version: string | null;
+  readonly description: string | null;
+  readonly repositoryUrl: string | null;
   readonly bundledSkills: readonly string[];
   readonly capabilities: PluginCapabilities;
   readonly setupSupported: boolean;
@@ -36,8 +37,12 @@ export interface PluginBundleInspection {
 export interface PluginProviderAdapter {
   readonly id: PluginProviderId;
   homes(home: string): readonly PluginProviderHome[];
-  enumerate(home: string, harness: string, projectDir?: string): SkillBundle[];
-  inspectSource(source: string): Omit<PluginSourceInspection, 'provider' | 'repositoryUrl'> | null;
+  enumerate(home: string, harness: string, projectDir?: string, scope?: SkillScope): SkillBundle[];
+  inspectSource(source: string): {
+    readonly plugin: string;
+    readonly version?: string;
+    readonly marketplace?: string;
+  } | null;
   repositoryUrl(source: string): string | null;
   resolveUpdateSource(source: string): string;
   detectDir(dir: string): {

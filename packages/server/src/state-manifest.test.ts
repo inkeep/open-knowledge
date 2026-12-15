@@ -1,11 +1,11 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LOCAL_DIR } from '@inkeep/open-knowledge-core';
+import { LOCAL_DIR } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   assertCompatibleStateManifest,
-  detectProjectShape,
+  detectBrainShape,
   readStateManifest,
   STATE_MANIFEST_FILENAME,
   StateManifestError,
@@ -15,7 +15,7 @@ import {
 
 function makeTmp(): { lockDir: string; shadowRepoDir: string; cleanup: () => void } {
   const root = mkdtempSync(join(tmpdir(), 'state-manifest-test-'));
-  const lockDir = join(root, '.ok', LOCAL_DIR);
+  const lockDir = join(root, '.openknowledge', LOCAL_DIR);
   const shadowRepoDir = join(root, '.git', 'ok');
   return {
     lockDir,
@@ -24,11 +24,11 @@ function makeTmp(): { lockDir: string; shadowRepoDir: string; cleanup: () => voi
   };
 }
 
-describe('detectProjectShape', () => {
+describe('detectBrainShape', () => {
   test('returns "fresh" when neither lockDir nor shadowRepoDir exist', () => {
     const { lockDir, shadowRepoDir, cleanup } = makeTmp();
     try {
-      expect(detectProjectShape({ lockDir, shadowRepoDir })).toBe('fresh');
+      expect(detectBrainShape({ lockDir, shadowRepoDir })).toBe('fresh');
     } finally {
       cleanup();
     }
@@ -38,7 +38,7 @@ describe('detectProjectShape', () => {
     const { lockDir, shadowRepoDir, cleanup } = makeTmp();
     try {
       mkdirSync(lockDir, { recursive: true });
-      expect(detectProjectShape({ lockDir, shadowRepoDir })).toBe('fresh');
+      expect(detectBrainShape({ lockDir, shadowRepoDir })).toBe('fresh');
     } finally {
       cleanup();
     }
@@ -48,7 +48,7 @@ describe('detectProjectShape', () => {
     const { lockDir, shadowRepoDir, cleanup } = makeTmp();
     try {
       mkdirSync(shadowRepoDir, { recursive: true });
-      expect(detectProjectShape({ lockDir, shadowRepoDir })).toBe('adopt');
+      expect(detectBrainShape({ lockDir, shadowRepoDir })).toBe('adopt');
     } finally {
       cleanup();
     }
@@ -59,7 +59,7 @@ describe('detectProjectShape', () => {
     try {
       mkdirSync(lockDir, { recursive: true });
       mkdirSync(shadowRepoDir, { recursive: true });
-      expect(detectProjectShape({ lockDir, shadowRepoDir })).toBe('adopt');
+      expect(detectBrainShape({ lockDir, shadowRepoDir })).toBe('adopt');
     } finally {
       cleanup();
     }
@@ -68,15 +68,15 @@ describe('detectProjectShape', () => {
   test('only the configured shadowRepoDir triggers adopt — unrelated dirs nearby do not leak', () => {
     const root = mkdtempSync(join(tmpdir(), 'state-manifest-shadow-only-'));
     try {
-      const lockDir = join(root, '.ok', LOCAL_DIR);
+      const lockDir = join(root, '.openknowledge', LOCAL_DIR);
       const shadowRepoDir = join(root, '.git', 'ok');
       const unrelatedSiblingDir = join(root, '.git', 'some-other-tooling-dir');
 
       mkdirSync(unrelatedSiblingDir, { recursive: true });
-      expect(detectProjectShape({ lockDir, shadowRepoDir })).toBe('fresh');
+      expect(detectBrainShape({ lockDir, shadowRepoDir })).toBe('fresh');
 
       mkdirSync(shadowRepoDir, { recursive: true });
-      expect(detectProjectShape({ lockDir, shadowRepoDir })).toBe('adopt');
+      expect(detectBrainShape({ lockDir, shadowRepoDir })).toBe('adopt');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -141,7 +141,7 @@ describe('readStateManifest', () => {
 });
 
 describe('assertCompatibleStateManifest', () => {
-  test('writes fresh manifest on a genuinely fresh project', () => {
+  test('writes fresh manifest on a genuinely fresh brain', () => {
     const { lockDir, shadowRepoDir, cleanup } = makeTmp();
     try {
       const result = assertCompatibleStateManifest({
@@ -185,7 +185,7 @@ describe('assertCompatibleStateManifest', () => {
     }
   });
 
-  test('writes fresh manifest when only .ok dir exists (no shadow repo)', () => {
+  test('writes fresh manifest when only .openknowledge dir exists (no shadow repo)', () => {
     const { lockDir, shadowRepoDir, cleanup } = makeTmp();
     try {
       mkdirSync(lockDir, { recursive: true });

@@ -31,7 +31,7 @@ describe('resolveDirectoryRoot', () => {
     symlinkSync(target, link, 'dir');
     const diagnostics = diagnosticSpies();
 
-    const resolved = resolveDirectoryRoot(link, { root: 'content', component: 'asset-walk' });
+    const resolved = resolveDirectoryRoot(link, { root: 'content', component: 'file-watcher' });
 
     expect(resolved).toBe(realpathSync.native(target));
     expect(diagnostics()).toEqual([]);
@@ -62,12 +62,16 @@ describe('resolveDirectoryRoot', () => {
 
     const resolved = resolveDirectoryRoot(unresolvable, {
       root: 'project',
-      component: 'persistence',
+      component: 'local-target-index',
     });
 
     expect(resolved).toBe(unresolvable);
     expect(diagnostics()).toEqual([
-      expect.objectContaining({ root: 'project', component: 'persistence', code: 'ENOTDIR' }),
+      expect.objectContaining({
+        root: 'project',
+        component: 'local-target-index',
+        code: 'ENOTDIR',
+      }),
     ]);
   });
 });

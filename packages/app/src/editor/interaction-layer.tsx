@@ -1,4 +1,5 @@
 import { type FC, useEffect, useState } from 'react';
+import { asksForNewWindow } from '@/lib/external-link';
 
 interface InteractionLayerEditor {
   editorView?: { dom: HTMLElement };
@@ -15,6 +16,8 @@ interface InteractionPrimaryContext {
   nodeId: string;
   type: string;
   newTab: boolean;
+  newWindow?: boolean;
+  repeat: boolean;
 }
 
 export interface InteractionControls {
@@ -29,14 +32,22 @@ export interface RegisterParams {
   getPos?: () => number | undefined;
   controls: InteractionControls;
   handlePrimary?: (ctx: InteractionPrimaryContext) => boolean | undefined;
+  onDismiss?: () => void;
+  ownsElement?: (element: Element) => boolean;
+  onClickActivation?: () => void;
+}
+
+interface ActivationOptions {
+  clicked?: boolean;
 }
 
 export interface InteractionLayerHandle {
   register(params: RegisterParams): void;
   deregister(nodeId: string): void;
-  setActiveNode(nodeId: string | null): void;
+  setActiveNode(nodeId: string | null, options?: ActivationOptions): void;
   getActiveNode(): string | null;
   getRegistration(nodeId: string): RegisterParams | undefined;
+  holdActivation(): () => void;
   destroy(): void;
   store: InteractionLayerStore;
 }
@@ -50,6 +61,7 @@ const HOVER_CLOSE_DELAY = 150;
 const LONG_PRESS_DELAY = 500;
 
 interface LayerSnapshot {
+  clicked: boolean;
   activeNodeId: string | null;
   active: RegisterParams | null;
 }
@@ -59,8 +71,9 @@ type Listener = () => void;
 export class InteractionLayerStore {
   private readonly registry = new Map<string, RegisterParams>();
   private _activeNodeId: string | null = null;
+  private readonly activationHolds = new Set<symbol>();
   private readonly listeners = new Set<Listener>();
-  private _snapshot: LayerSnapshot = { activeNodeId: null, active: null };
+  private _snapshot: LayerSnapshot = { activeNodeId: null, active: null, clicked: false };
 
   register(params: RegisterParams): void {
     this.registry.set(params.nodeId, params);
@@ -78,11 +91,30 @@ export class InteractionLayerStore {
     }
   }
 
-  setActiveNode(nodeId: string | null): void {
-    if (this._activeNodeId === nodeId) return;
-    if (nodeId !== null && !this.registry.has(nodeId)) return;
+  setActiveNode(nodeId: string | null, { clicked = false }: ActivationOptions = {}): void {
+    if (this._activeNodeId === nodeId) {
+      if (clicked && !this._snapshot.clicked) this.refreshSnapshot(true);
+      return;
+    }
+    if (nodeId !== null && (this.activationHolds.size > 0 || !this.registry.has(nodeId))) return;
+    this._snapshot.active?.onDismiss?.();
     this._activeNodeId = nodeId;
+    this.refreshSnapshot(clicked);
+  }
+
+  releaseActiveNode(): void {
+    if (this._activeNodeId === null) return;
+    this._activeNodeId = null;
     this.refreshSnapshot();
+  }
+
+  holdActivation(): () => void {
+    const hold = Symbol('activation-hold');
+    this.activationHolds.add(hold);
+    this.setActiveNode(null);
+    return () => {
+      this.activationHolds.delete(hold);
+    };
   }
 
   getActiveNode(): string | null {
@@ -99,6 +131,7 @@ export class InteractionLayerStore {
 
   clear(): void {
     this.registry.clear();
+    this.activationHolds.clear();
     this._activeNodeId = null;
     this.refreshSnapshot();
   }
@@ -114,10 +147,12 @@ export class InteractionLayerStore {
     };
   };
 
-  private refreshSnapshot(): void {
+  private refreshSnapshot(
+    clicked = this._snapshot.clicked && this._snapshot.activeNodeId === this._activeNodeId,
+  ): void {
     const active =
       this._activeNodeId != null ? (this.registry.get(this._activeNodeId) ?? null) : null;
-    this._snapshot = { activeNodeId: this._activeNodeId, active };
+    this._snapshot = { activeNodeId: this._activeNodeId, active, clicked };
     for (const l of this.listeners) l();
   }
 }
@@ -145,14 +180,9 @@ export function resolveClickTargetNodeId(
   return null;
 }
 
-function isInsidePropPanel(target: Element | null): boolean {
-  if (!target) return false;
-  return target.closest('[data-ok-prop-panel]') !== null;
-}
-
 function isLayerSpawnedDialogOpen(): boolean {
   if (typeof document === 'undefined') return false;
-  return document.querySelector('[data-ok-layer-spawned]') !== null;
+  return document.querySelector('[data-ok-layer-spawned]:not([data-closed])') !== null;
 }
 
 interface InteractionLayerRootProps {
@@ -294,6 +324,7 @@ export function createInteractionLayer(
     const owner = focusOwner;
     focusOwner = { kind: 'none' };
     if (typeof document === 'undefined') return;
+    const dom = editorDom ?? getEditorDom(editor);
     if (owner.kind === 'none') {
       const active = document.activeElement;
       if (
@@ -302,11 +333,12 @@ export function createInteractionLayer(
         )
       )
         return;
+    } else if (dom && document.activeElement === dom) {
+      return;
     } else if (document.contains(owner.element) && typeof owner.element.focus === 'function') {
       restoreFocusTo(owner.element);
       return;
     }
-    const dom = editorDom ?? getEditorDom(editor);
     if (dom && typeof (dom as HTMLElement).focus === 'function') {
       restoreFocusTo(dom as HTMLElement);
     }
@@ -335,8 +367,15 @@ export function createInteractionLayer(
     clearHoverOpen();
   };
 
-  const onPointerUpOrCancel = (): void => {
+  const onPointerUpOrCancel = (ev: Event): void => {
     clearLongPress();
+    const pe = ev as PointerEvent;
+    if (
+      pe.type === 'pointerup' &&
+      pe.button === 1 &&
+      resolveClickTargetNodeId(ev.target, store) !== null
+    )
+      pe.preventDefault?.();
   };
 
   const onPointerMove = (ev: Event): void => {
@@ -364,13 +403,19 @@ export function createInteractionLayer(
     const newTab = me.metaKey || me.ctrlKey || me.button === 1;
     const reg = store.getRegistration(id);
     if (reg?.handlePrimary) {
-      const handled = reg.handlePrimary({ nodeId: id, type: reg.type, newTab });
+      const handled = reg.handlePrimary({
+        nodeId: id,
+        type: reg.type,
+        newTab,
+        newWindow: asksForNewWindow(me),
+        repeat: me.detail > 1,
+      });
       if (handled) {
         me.preventDefault?.();
         if (!newTab) {
           clearHoverOpen();
           clearHoverClose();
-          if (store.getActiveNode() === id) store.setActiveNode(null);
+          if (store.getActiveNode() === id) store.releaseActiveNode();
         }
         return;
       }
@@ -378,7 +423,9 @@ export function createInteractionLayer(
     if (newTab) return;
     clearHoverOpen();
     clearHoverClose();
-    store.setActiveNode(id);
+    const clicked = me.button === 0 && me.detail === 1 && !me.shiftKey && !me.altKey;
+    store.setActiveNode(id, { clicked });
+    if (clicked && store.getActiveNode() === id) reg?.onClickActivation?.();
   };
 
   const onKeyDown = (ev: Event): void => {
@@ -423,23 +470,33 @@ export function createInteractionLayer(
     const newTab = false;
     ke.preventDefault?.();
     if (reg?.handlePrimary) {
-      const handled = reg.handlePrimary({ nodeId: id, type: reg.type, newTab });
+      const handled = reg.handlePrimary({
+        nodeId: id,
+        type: reg.type,
+        newTab,
+        newWindow: asksForNewWindow(ke),
+        repeat: ke.repeat,
+      });
       if (handled) {
         clearHoverOpen();
         clearHoverClose();
-        if (store.getActiveNode() === id) store.setActiveNode(null);
+        if (store.getActiveNode() === id) store.releaseActiveNode();
         return;
       }
     }
     store.setActiveNode(id);
   };
 
+  const isInsideActiveControls = (target: Element): boolean =>
+    target.closest('[data-ok-prop-panel]') !== null ||
+    store.getSnapshot().active?.ownsElement?.(target) === true;
+
   const onDocPointerOver = (ev: Event): void => {
     const pe = ev as PointerEvent;
     if (pe.pointerType !== 'mouse') return;
     const target = pe.target;
     if (!(target instanceof Element)) return;
-    if (isInsidePropPanel(target)) {
+    if (isInsideActiveControls(target)) {
       clearHoverClose();
       return;
     }
@@ -457,7 +514,7 @@ export function createInteractionLayer(
     const relatedEl = related instanceof Element ? related : null;
     const fromChipId = resolveClickTargetNodeId(target, store);
     if (fromChipId !== null) {
-      if (relatedEl && isInsidePropPanel(relatedEl)) {
+      if (relatedEl && isInsideActiveControls(relatedEl)) {
         clearHoverClose();
         return;
       }
@@ -468,8 +525,8 @@ export function createInteractionLayer(
       scheduleHoverClose();
       return;
     }
-    if (isInsidePropPanel(target)) {
-      if (relatedEl && isInsidePropPanel(relatedEl)) return;
+    if (isInsideActiveControls(target)) {
+      if (relatedEl && isInsideActiveControls(relatedEl)) return;
       const activeId = store.getActiveNode();
       if (
         activeId !== null &&
@@ -500,7 +557,7 @@ export function createInteractionLayer(
     if (activeId === null) return;
     const next = fe.relatedTarget;
     const nextEl = next instanceof Element ? next : null;
-    if (nextEl && isInsidePropPanel(nextEl)) return;
+    if (nextEl && isInsideActiveControls(nextEl)) return;
     if (nextEl && resolveClickTargetNodeId(nextEl, store) !== null) return;
     scheduleHoverClose();
   };
@@ -512,7 +569,7 @@ export function createInteractionLayer(
     if (editorDom?.contains(target)) return;
     if (target instanceof Element) {
       if (target.closest('[data-ok-interaction-layer]')) return;
-      if (target.closest('[data-ok-prop-panel]')) return;
+      if (isInsideActiveControls(target)) return;
       const spawnedDialog = target.closest('[data-ok-layer-spawned]');
       if (spawnedDialog) return;
     }
@@ -571,14 +628,19 @@ export function createInteractionLayer(
     deregister(id) {
       store.deregister(id);
     },
-    setActiveNode(id) {
-      store.setActiveNode(id);
+    setActiveNode(id, options) {
+      store.setActiveNode(id, options);
     },
     getActiveNode() {
       return store.getActiveNode();
     },
     getRegistration(id) {
       return store.getRegistration(id);
+    },
+    holdActivation() {
+      clearHoverOpen();
+      clearHoverClose();
+      return store.holdActivation();
     },
     destroy() {
       detachListeners();

@@ -169,7 +169,9 @@ export function screenReleaseHold({ target, fastTierCandidate, evaluate, log = (
   if (target) {
     const verdict = evaluate(target);
     if (verdict.held) {
-      log(`::warning::Not dispatching ${target}: ${describeHold(verdict, target)} This tick dispatches nothing.`);
+      log(
+        `::warning::Not dispatching ${target}: ${describeHold(verdict, target)} This tick dispatches nothing.`,
+      );
       screenedTarget = '';
     } else {
       log(describeHold(verdict, target));
@@ -186,7 +188,9 @@ export function screenReleaseHold({ target, fastTierCandidate, evaluate, log = (
     return { target: screenedTarget, fastTierCandidate: '' };
   }
   if (verdict.held) {
-    log(`::warning::Fast tier REFUSED for ${fastTierCandidate}: ${describeHold(verdict, fastTierCandidate)}`);
+    log(
+      `::warning::Fast tier REFUSED for ${fastTierCandidate}: ${describeHold(verdict, fastTierCandidate)}`,
+    );
     return { target: screenedTarget, fastTierCandidate: '' };
   }
   log(describeHold(verdict, fastTierCandidate));
@@ -356,7 +360,9 @@ export function readUnshippedBumps({ betaTags, isAlreadyShipped, git, log = () =
     try {
       computeStablePromotion(beta, reading);
     } catch (err) {
-      log(`::warning::Could not read the changeset bumps of ${beta}; its fast-tier verdict will degrade: ${err.message}`);
+      log(
+        `::warning::Could not read the changeset bumps of ${beta}; its fast-tier verdict will degrade: ${err.message}`,
+      );
     }
   }
   return verdicts;
@@ -467,7 +473,9 @@ async function main() {
   const unheld = screenReleaseHold({
     target: resolved.target,
     fastTierCandidate: resolved.candidate,
-    evaluate: memoizeVerdicts((tag) => evaluateTree({ candidate: `refs/tags/${tag}`, git: holdGit })),
+    evaluate: memoizeVerdicts((tag) =>
+      evaluateTree({ candidate: `refs/tags/${tag}`, git: holdGit }),
+    ),
     log: console.log,
   });
   const shippedFixCheck = createShippedFixCheck();

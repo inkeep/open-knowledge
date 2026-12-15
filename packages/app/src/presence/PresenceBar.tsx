@@ -1,10 +1,9 @@
 // oxlint-disable ok/no-raw-html-interactive-element -- pre-rule backlog — file uses raw <button>/<input>/<textarea> awaiting shadcn migration; tracked at https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-html-interactive-element
-// oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 import {
   type AgentPresenceEntry,
   isPresenceSentinelDocName,
-} from '@inkeep/open-knowledge-core/types/awareness';
-import { computeInitials, deriveIconColor } from '@inkeep/open-knowledge-core/utils/identity';
+} from '@inkeep/openknowledge-core/types/awareness';
+import { deriveIconColor, humanCaretColor } from '@inkeep/openknowledge-core/utils/identity';
 import { plural, t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
@@ -20,16 +19,53 @@ import {
   Squirrel,
   Turtle,
 } from 'lucide-react';
-import { type FC, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type FC,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { AgentIcon } from '@/components/icons/AgentIcon';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/base-avatar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
+import { revealCaretLabels } from '@/editor/cursor-label-visibility';
 import { useDocumentContext } from '@/editor/DocumentContext';
+import { useMentionNames } from '@/hooks/use-mention-name';
+import { getFollowPrincipalId, subscribeFollowPrincipal } from '@/lib/follow-principal';
+import { nameInitial } from '@/lib/name-initial';
+import { messageContent, messageText } from '@/lib/named-message';
+import { cn } from '@/lib/utils';
+import { isAgentAvatarFollowed, toggleAgentAvatarFollow } from './agent-avatar-follow';
+import { agentPresenceLabel, agentTooltipName } from './agent-tooltip-name';
+import {
+  type AgentFollowTarget,
+  stopFollowingAgent,
+  useFollowedAgent,
+} from './follow-target-store';
 import type { AwarenessUser } from './identity.ts';
+import { type FollowTarget, useCollaboratorFollow } from './use-collaborator-follow';
 import type { AgentParticipant, HumanParticipant, Participant, usePresence } from './use-presence';
 
-const M_CURRENT_PRIMARY = 4;
-const K_CROSSDOC_PRIMARY = 3;
+export const MAX_PRESENCE_SLOTS = 5;
+
+const AVATAR_RING = 'ring-[color:var(--presence-ring,var(--color-background))]';
+
+type PlacedParticipant = { participant: Participant; crossDoc: boolean };
+
+export function splitVisibleParticipants<T>(
+  participants: readonly T[],
+  maxSlots: number = MAX_PRESENCE_SLOTS,
+): { visible: T[]; remainder: T[] } {
+  if (participants.length <= maxSlots) return { visible: [...participants], remainder: [] };
+  const avatarSlots = maxSlots - 1;
+  return {
+    visible: participants.slice(0, avatarSlots),
+    remainder: participants.slice(avatarSlots),
+  };
+}
 
 const ANIMAL_ICON_MAP: Record<string, FC<LucideProps>> = {
   Bird,
@@ -60,71 +96,99 @@ export function pickHumanAvatarKind(
   return { kind: 'initials' };
 }
 
-const AGENT_DISPLAY_NAME: Record<string, string> = {
-  claude: 'Claude',
-  cursor: 'Cursor',
-  windsurf: 'Windsurf',
-  openai: 'Codex',
-  github: 'Copilot',
-  cline: 'Cline',
-  bot: 'Agent',
-};
+function isFollowedParticipant(
+  participant: HumanParticipant,
+  target: FollowTarget | null,
+): boolean {
+  if (!target) return false;
+  return participant.user.principalId
+    ? participant.user.principalId === target.user.principalId
+    : participant.user.tabId === target.user.tabId;
+}
+
+export function humanParticipantKey(participant: HumanParticipant): string {
+  return participant.user.principalId
+    ? `principal:${participant.user.principalId}`
+    : `client:${participant.clientId}`;
+}
 
 function HumanAvatar({
-  user,
-  mode,
-  tabCount,
+  participant,
+  following,
+  onToggleFollow,
 }: {
-  user: AwarenessUser;
-  mode: HumanParticipant['mode'];
-  tabCount: number;
+  participant: HumanParticipant;
+  following: boolean;
+  onToggleFollow: (participant: HumanParticipant) => void;
 }) {
-  const { t } = useLingui();
+  const { readOnlyDocument } = useDocumentContext();
+  const followEnabled = readOnlyDocument === undefined;
+  const { user } = participant;
   const avatarKind = pickHumanAvatarKind(user);
   const AnimalIcon = avatarKind.kind === 'animal' ? ANIMAL_ICON_MAP[avatarKind.animal] : undefined;
-  const initials = computeInitials(user.name);
   const iconColor = deriveIconColor(user.color);
   const userName = user.name;
-  const tooltipText =
-    tabCount > 1
-      ? t`${userName} · ${plural(tabCount, { one: '# tab', other: '# tabs' })}`
-      : userName;
-  const ariaLabel =
-    tabCount > 1
-      ? t`${userName}, ${plural(tabCount, { one: '# concurrent tab', other: '# concurrent tabs' })}`
-      : userName;
+  const showCaretLabel = () => revealCaretLabels(user);
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          data-presence-badge="human"
-          data-presence-mode={mode}
-          role="img"
-          aria-label={ariaLabel}
-          className="inline-flex size-7 shrink-0 cursor-default items-center justify-center rounded-full ring-2 ring-background"
-          style={{ backgroundColor: user.color }}
-        >
-          {AnimalIcon ? (
-            <AnimalIcon size={18} color={iconColor} strokeWidth={1.5} />
-          ) : (
-            <span
-              className="font-mono text-2xs font-semibold leading-none"
-              style={{ color: iconColor }}
-            >
-              {initials}
-            </span>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            data-presence-badge="human"
+            data-presence-current-doc={participant.currentDoc ?? undefined}
+            data-presence-following={following ? 'true' : undefined}
+            aria-label={
+              followEnabled
+                ? following
+                  ? t`Stop following ${userName}`
+                  : t`Follow ${userName}`
+                : userName
+            }
+            aria-pressed={followEnabled ? following : undefined}
+            className={cn(
+              'inline-flex size-7 shrink-0 items-center justify-center rounded-full ring-2',
+              followEnabled ? 'cursor-pointer' : 'cursor-default',
+              AVATAR_RING,
+            )}
+            style={
+              {
+                backgroundColor: user.color,
+                '--presence-fill': user.color,
+                '--presence-caret': humanCaretColor(user.color),
+              } as CSSProperties
+            }
+            onFocus={showCaretLabel}
+            onPointerEnter={showCaretLabel}
+            onClick={() => {
+              showCaretLabel();
+              if (followEnabled) onToggleFollow(participant);
+            }}
+          />
+        }
+      >
+        <Avatar className="size-full after:hidden">
+          {user.image === undefined ? null : (
+            <AvatarImage src={user.image} alt="" referrerPolicy="no-referrer" />
           )}
-        </div>
+          <AvatarFallback className="bg-transparent">
+            {AnimalIcon ? (
+              <AnimalIcon size={18} color={iconColor} strokeWidth={1.5} />
+            ) : (
+              <span
+                className="font-sans font-normal text-sm leading-none"
+                style={{ color: iconColor }}
+              >
+                {nameInitial(userName) || '?'}
+              </span>
+            )}
+          </AvatarFallback>
+        </Avatar>
       </TooltipTrigger>
-      <TooltipContent>{tooltipText}</TooltipContent>
+      <TooltipContent>{userName}</TooltipContent>
     </Tooltip>
   );
-}
-
-function agentTooltipName(presence: AgentParticipant['presence']): string {
-  const iconName = AGENT_DISPLAY_NAME[presence.icon];
-  return presence.displayName || iconName || t`Agent`;
 }
 
 export const WRITING_PULSE_MIN_MS = 600;
@@ -158,21 +222,28 @@ function useWritingPulse(mode: AgentPresenceEntry['mode']): boolean {
   return held;
 }
 
+type ToggleAgentFollow = (participant: AgentParticipant, name: string) => void;
+
 function AgentAvatar({
   participant,
   crossDoc,
-  scoped,
-  onClickAgent,
+  following,
+  onToggleFollow,
 }: {
   participant: AgentParticipant;
   crossDoc: boolean;
-  scoped: boolean;
-  onClickAgent: (connectionId: string, targetDoc: string | null) => void;
+  following: boolean;
+  onToggleFollow: ToggleAgentFollow;
 }) {
   const { t } = useLingui();
-  const { activeDocName } = useDocumentContext();
-  const { presence, agentId } = participant;
-  const tooltipName = agentTooltipName(presence);
+  const { presence } = participant;
+  const { principalId } = presence;
+  const owners = useMentionNames(principalId !== undefined);
+  const label = agentPresenceLabel(
+    presence,
+    principalId === undefined ? undefined : owners.nameOf(principalId),
+  );
+  const userName = messageText(label);
   const heldWriting = useWritingPulse(presence.mode);
   const writing = !crossDoc && heldWriting;
 
@@ -181,57 +252,38 @@ function AgentAvatar({
       ? presence.currentDoc
       : null;
 
-  const interactive = activeDocName !== null || realCurrentDoc !== null;
-
-  const sharedClasses = [
-    'inline-flex size-7 shrink-0 items-center justify-center rounded-full ring-2',
-    interactive ? 'cursor-pointer' : 'cursor-default opacity-50',
-    scoped ? 'ring-primary ring-offset-2 ring-offset-background' : 'ring-background',
-    writing && !scoped ? 'ring-primary/40 animate-pulse' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  const dataAttrs = {
-    'data-presence-badge': 'agent',
-    'data-presence-mode': presence.mode,
-    'data-presence-crossdoc': crossDoc ? 'true' : undefined,
-    'data-presence-scoped': scoped ? 'true' : undefined,
-    'data-presence-inert': interactive ? undefined : 'true',
-  };
-
-  const ariaLabel =
-    crossDoc && realCurrentDoc
-      ? t`Open activity panel for ${tooltipName}, editing ${realCurrentDoc}`
-      : t`Open activity panel for ${tooltipName}`;
-
-  const avatar = interactive ? (
-    <button
-      type="button"
-      {...dataAttrs}
-      aria-label={ariaLabel}
-      className={sharedClasses}
-      style={{ backgroundColor: presence.color }}
-      onClick={() => onClickAgent(agentId, realCurrentDoc)}
-    >
-      <AgentIcon icon={presence.icon} width={16} height={16} className="text-white" aria-hidden />
-    </button>
-  ) : (
-    <div
-      {...dataAttrs}
-      role="img"
-      aria-label={tooltipName}
-      className={sharedClasses}
-      style={{ backgroundColor: presence.color }}
-    >
-      <AgentIcon icon={presence.icon} width={16} height={16} className="text-white" aria-hidden />
-    </div>
-  );
-
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{avatar}</TooltipTrigger>
+      <TooltipTrigger
+        render={
+          <button
+            type="button"
+            data-presence-badge="agent"
+            data-presence-mode={presence.mode}
+            data-presence-crossdoc={crossDoc ? 'true' : undefined}
+            data-presence-following={following ? 'true' : undefined}
+            aria-label={t`Follow ${userName}`}
+            aria-pressed={following}
+            className={cn(
+              'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full ring-2',
+              AVATAR_RING,
+              writing && 'ring-primary/40 motion-safe:animate-pulse',
+            )}
+            style={{ backgroundColor: presence.color }}
+            onClick={() => onToggleFollow(participant, agentTooltipName(presence))}
+          >
+            <AgentIcon
+              icon={presence.icon}
+              width={16}
+              height={16}
+              className="text-white"
+              aria-hidden
+            />
+          </button>
+        }
+      />
       <TooltipContent className="flex flex-col gap-0.5">
-        <span className="font-medium">{tooltipName}</span>
+        <span className="font-medium">{messageContent(label)}</span>
         {crossDoc && realCurrentDoc ? (
           <span className="text-xs text-muted-foreground">
             <Trans>editing [[{realCurrentDoc}]]</Trans>
@@ -243,55 +295,52 @@ function AgentAvatar({
 }
 
 function OverflowChip({
-  count,
   remainder,
-  crossDoc,
-  scopedAgentId,
-  onClickAgent,
+  followTarget,
+  onToggleFollow,
+  agentTarget,
+  ownPrincipalId,
+  onToggleAgentFollow,
 }: {
-  count: number;
-  remainder: Participant[];
-  crossDoc: boolean;
-  scopedAgentId: string | null;
-  onClickAgent: (connectionId: string, targetDoc: string | null) => void;
+  remainder: PlacedParticipant[];
+  followTarget: FollowTarget | null;
+  onToggleFollow: (participant: HumanParticipant) => void;
+  agentTarget: AgentFollowTarget | null;
+  ownPrincipalId: string | null;
+  onToggleAgentFollow: ToggleAgentFollow;
 }) {
-  const overflowLabel = crossDoc
-    ? plural(count, {
-        one: '# more cross-doc participant',
-        other: '# more cross-doc participants',
-      })
-    : plural(count, { one: '# more participant', other: '# more participants' });
+  const count = remainder.length;
+  const overflowLabel = plural(count, { one: '# more participant', other: '# more participants' });
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-slot="presence-overflow"
-          data-presence-crossdoc={crossDoc ? 'true' : undefined}
-          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-muted font-medium text-muted-foreground text-xs ring-2 ring-background hover:bg-muted/80"
-          aria-label={overflowLabel}
-        >
-          +{count}
-        </button>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            data-slot="presence-overflow"
+            className={cn(
+              'inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-muted font-medium text-foreground text-xs ring-2',
+              AVATAR_RING,
+            )}
+            aria-label={overflowLabel}
+          />
+        }
+      >
+        +{count}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto max-w-xs p-2">
+      <PopoverContent aria-label={overflowLabel} align="end" className="w-auto max-w-xs p-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          {remainder.map((p) => {
-            if (p.kind === 'human') {
-              return (
-                <HumanAvatar key={p.clientId} user={p.user} mode={p.mode} tabCount={p.tabCount} />
-              );
-            }
-            return (
-              <AgentAvatar
-                key={p.agentId}
-                participant={p}
-                crossDoc={crossDoc}
-                scoped={scopedAgentId === p.agentId}
-                onClickAgent={onClickAgent}
-              />
-            );
-          })}
+          {remainder.map(({ participant, crossDoc }) =>
+            renderParticipant(
+              participant,
+              crossDoc,
+              followTarget,
+              onToggleFollow,
+              agentTarget,
+              ownPrincipalId,
+              onToggleAgentFollow,
+            ),
+          )}
         </div>
       </PopoverContent>
     </Popover>
@@ -300,66 +349,94 @@ function OverflowChip({
 
 function renderParticipant(
   p: Participant,
-  onClickAgent: (connectionId: string, targetDoc: string | null) => void,
   crossDoc: boolean,
-  scopedAgentId: string | null,
+  followTarget: FollowTarget | null,
+  onToggleFollow: (participant: HumanParticipant) => void,
+  agentTarget: AgentFollowTarget | null,
+  ownPrincipalId: string | null,
+  onToggleAgentFollow: ToggleAgentFollow,
 ) {
   if (p.kind === 'human') {
-    return <HumanAvatar key={p.clientId} user={p.user} mode={p.mode} tabCount={p.tabCount} />;
+    return (
+      <HumanAvatar
+        key={humanParticipantKey(p)}
+        participant={p}
+        following={isFollowedParticipant(p, followTarget)}
+        onToggleFollow={onToggleFollow}
+      />
+    );
   }
   return (
     <AgentAvatar
       key={p.agentId}
       participant={p}
       crossDoc={crossDoc}
-      scoped={scopedAgentId === p.agentId}
-      onClickAgent={onClickAgent}
+      following={isAgentAvatarFollowed(p, agentTarget, ownPrincipalId)}
+      onToggleFollow={onToggleAgentFollow}
     />
   );
 }
 
 export function PresenceBar({ current, crossDoc }: ReturnType<typeof usePresence>) {
-  const { openActivityPanel, docPanelMode, docPanelAgentId } = useDocumentContext();
+  const { activeProvider, activeDocName, systemProvider, openDocument, readOnlyDocument } =
+    useDocumentContext();
+  const {
+    target: followTarget,
+    startFollowing,
+    stopFollowing,
+  } = useCollaboratorFollow({
+    enabled: readOnlyDocument === undefined,
+    activeProvider,
+    systemProvider,
+    activeDocName,
+    openDocument,
+  });
+  const agentTarget = useFollowedAgent();
+  const ownPrincipalId = useSyncExternalStore(
+    subscribeFollowPrincipal,
+    getFollowPrincipalId,
+    getFollowPrincipalId,
+  );
+  const togglePersonFollow = (participant: HumanParticipant) => {
+    stopFollowingAgent();
+    startFollowing(participant);
+  };
+  const toggleAgentFollow: ToggleAgentFollow = (participant, name) =>
+    toggleAgentAvatarFollow(participant, name, agentTarget, ownPrincipalId, stopFollowing);
 
   if (current.length === 0 && crossDoc.length === 0) return null;
 
-  const currentPrimary = current.slice(0, M_CURRENT_PRIMARY);
-  const currentRemainder = current.slice(M_CURRENT_PRIMARY);
-  const crossDocPrimary = crossDoc.slice(0, K_CROSSDOC_PRIMARY);
-  const crossDocRemainder = crossDoc.slice(K_CROSSDOC_PRIMARY);
-
-  const onClickAgent = openActivityPanel;
-  const scopedAgentId = docPanelMode === 'agent' ? docPanelAgentId : null;
+  const participants: PlacedParticipant[] = [
+    ...current.map((participant) => ({ participant, crossDoc: false })),
+    ...crossDoc.map((participant) => ({ participant, crossDoc: true })),
+  ];
+  const { visible, remainder } = splitVisibleParticipants(participants);
 
   return (
     <div data-slot="presence-bar" className="flex items-center px-1 py-1.5">
-      <div className="flex items-center gap-1.5" data-presence-section="current">
-        {currentPrimary.map((p) => renderParticipant(p, onClickAgent, false, scopedAgentId))}
-        {currentRemainder.length > 0 ? (
+      <div className="presence-stack flex items-center -space-x-1.5">
+        {visible.map(({ participant, crossDoc: isCrossDoc }) =>
+          renderParticipant(
+            participant,
+            isCrossDoc,
+            followTarget,
+            togglePersonFollow,
+            agentTarget,
+            ownPrincipalId,
+            toggleAgentFollow,
+          ),
+        )}
+        {remainder.length > 0 ? (
           <OverflowChip
-            count={currentRemainder.length}
-            remainder={currentRemainder}
-            crossDoc={false}
-            scopedAgentId={scopedAgentId}
-            onClickAgent={onClickAgent}
+            remainder={remainder}
+            followTarget={followTarget}
+            onToggleFollow={togglePersonFollow}
+            agentTarget={agentTarget}
+            ownPrincipalId={ownPrincipalId}
+            onToggleAgentFollow={toggleAgentFollow}
           />
         ) : null}
       </div>
-
-      {crossDoc.length > 0 ? (
-        <div className="ml-1.5 flex items-center gap-1.5" data-presence-section="crossdoc">
-          {crossDocPrimary.map((p) => renderParticipant(p, onClickAgent, true, scopedAgentId))}
-          {crossDocRemainder.length > 0 ? (
-            <OverflowChip
-              count={crossDocRemainder.length}
-              remainder={crossDocRemainder}
-              crossDoc={true}
-              scopedAgentId={scopedAgentId}
-              onClickAgent={onClickAgent}
-            />
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }

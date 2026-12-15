@@ -3,9 +3,9 @@ import {
   MIN_CARRIED_TRAILING_EMPTIES,
   sharedExtensions,
   stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
-import type { Node as PmNode } from '@tiptap/pm/model';
+import { Fragment, type Node as PmNode } from '@tiptap/pm/model';
 import { commonmark } from 'commonmark.json';
 import * as fc from 'fast-check';
 import { describe, expect, test, vi } from 'vitest';
@@ -69,7 +69,12 @@ describe('invalid-MDX resilience', () => {
   });
 
   test('resolveInSource and resolveInWysiwyg do not throw on invalid source', () => {
-    const anchor: BlockAnchor = { blockIndex: 0, kind: 'paragraph', content: 'Intro paragraph.' };
+    const anchor: BlockAnchor = {
+      space: 'source',
+      blockIndex: 0,
+      kind: 'paragraph',
+      content: 'Intro paragraph.',
+    };
     const { doc } = snap('Intro paragraph.\n\nSecond.');
     expect(() => resolver.resolveInSource(anchor, { source: invalid, doc })).not.toThrow();
     expect(() => resolver.resolveInWysiwyg(anchor, { source: invalid, doc })).not.toThrow();
@@ -115,6 +120,7 @@ describe('confidence grades', () => {
     const source = '# A\n\nthe source paragraph';
     const { doc } = snap(source);
     const anchor: BlockAnchor = {
+      space: 'wysiwyg',
       blockIndex: 1,
       kind: 'paragraph',
       content: 'a different paragraph',
@@ -125,14 +131,24 @@ describe('confidence grades', () => {
   test('same ordinal, different kind resolves ordinal', () => {
     const source = '# A\n\nparagraph';
     const { doc } = snap(source);
-    const anchor: BlockAnchor = { blockIndex: 0, kind: 'list', content: 'a stale list item' };
+    const anchor: BlockAnchor = {
+      space: 'wysiwyg',
+      blockIndex: 0,
+      kind: 'list',
+      content: 'a stale list item',
+    };
     expect(resolver.resolveInSource(anchor, { source, doc })?.confidence).toBe('ordinal');
   });
 
   test('an out-of-range ordinal clamps to the nearest block', () => {
     const source = '# A\n\nonly two blocks';
     const { doc } = snap(source);
-    const anchor: BlockAnchor = { blockIndex: 9, kind: 'paragraph', content: 'gone' };
+    const anchor: BlockAnchor = {
+      space: 'wysiwyg',
+      blockIndex: 9,
+      kind: 'paragraph',
+      content: 'gone',
+    };
     const resolved = present(resolver.resolveInSource(anchor, { source, doc }));
     expect(resolved.confidence).toBe('clamped');
     expect(resolved.blockStart).toBeLessThanOrEqual(source.length);
@@ -147,6 +163,140 @@ describe('count tripwire', () => {
     const anchor = present(resolver.captureFromSource(source, source.indexOf('para one')));
     expect(anchor.content).toBe('para one');
     expect(resolver.resolveInSource(anchor, { source, doc })?.confidence).toBe('ordinal');
+  });
+
+  function withoutSplitParagraph(markdown: string): PmNode {
+    const parsed = snap(markdown).doc;
+    const children: PmNode[] = [];
+    parsed.forEach((child) => {
+      if (child.textContent !== 'split') children.push(child);
+    });
+    return parsed.copy(Fragment.fromArray(children));
+  }
+
+  describe('adjacent lists that the source spells as one list', () => {
+    const source = '- a\n\n- b\n\nX\n\nY\n';
+    const doc = withoutSplitParagraph('- a\n\nsplit\n\n- b\n\nX\n\nY\n');
+
+    test('the fixture diverges: two lists in ProseMirror, one in the source', () => {
+      expect(comparableChildCount(doc)).toBe(4);
+      expect(computeSourceBlocks(source, md).blocks).toHaveLength(3);
+    });
+
+    test('a WYSIWYG anchor past the lists lands on its own block in the source', () => {
+      const anchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, 2)));
+      const resolved = present(resolver.resolveInSource(anchor, { source, doc }));
+      expect(resolved.blockStart).toBe(source.indexOf('X'));
+      expect(resolved.confidence).toBe('ordinal');
+    });
+
+    test('a source anchor past the lists lands on its own block in WYSIWYG', () => {
+      const anchor = present(resolver.captureFromSource(source, source.indexOf('X')));
+      const resolved = present(resolver.resolveInWysiwyg(anchor, { source, doc }));
+      expect(resolved.blockStart).toBe(present(blockRangeToPositions(doc, 2, 3)).from);
+      expect(resolved.confidence).toBe('ordinal');
+    });
+
+    test('a WYSIWYG anchor in either list lands on the merged list in the source', () => {
+      for (const index of [0, 1]) {
+        const anchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, index)));
+        expect(present(resolver.resolveInSource(anchor, { source, doc })).blockStart).toBe(0);
+      }
+    });
+
+    test('an anchor resolved back into the side it was captured on stays on its own block', () => {
+      const sourceAnchor = present(resolver.captureFromSource(source, source.indexOf('X')));
+      expect(present(resolver.resolveInSource(sourceAnchor, { source, doc })).blockStart).toBe(
+        source.indexOf('X'),
+      );
+      const wysiwygAnchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, 2)));
+      expect(present(resolver.resolveInWysiwyg(wysiwygAnchor, { source, doc })).blockStart).toBe(
+        present(blockRangeToPositions(doc, 2, 3)).from,
+      );
+    });
+
+    test('a source anchor in the merged list lands on the first list in WYSIWYG', () => {
+      const anchor = present(resolver.captureFromSource(source, source.indexOf('b')));
+      const resolved = present(resolver.resolveInWysiwyg(anchor, { source, doc }));
+      expect(resolved.blockStart).toBe(present(blockRangeToPositions(doc, 0, 1)).from);
+    });
+  });
+
+  describe.each([
+    ['a wikilink', 'see [[Other Page]]'],
+    ['a tag', 'tagged #topic here'],
+    ['inline math', 'energy $E=mc^2$ here'],
+    ['a link reference definition', 'see [a]\n\n[a]: http://x.com'],
+  ])(
+    'adjacent lists on a page with %s, whose text differs between the two sides',
+    (_label, extra) => {
+      for (const [where, markdown] of [
+        ['after the target', `- a\n\n- b\n\nX\n\n${extra}\n`],
+        ['before the lists', `${extra}\n\n- a\n\n- b\n\nX\n`],
+      ] as const) {
+        const source = markdown;
+        const doc = withoutSplitParagraph(markdown.replace('- a\n\n- b', '- a\n\nsplit\n\n- b'));
+        const xIndex = where === 'after the target' ? 2 : 2 + extra.split('\n\n').length;
+
+        test(`a WYSIWYG anchor on X with the extra block ${where} lands on X in the source`, () => {
+          const anchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, xIndex)));
+          expect(present(resolver.resolveInSource(anchor, { source, doc })).blockStart).toBe(
+            source.indexOf('X'),
+          );
+        });
+
+        test(`a source anchor on X with the extra block ${where} lands on X in WYSIWYG`, () => {
+          const anchor = present(resolver.captureFromSource(source, source.indexOf('X')));
+          expect(present(resolver.resolveInWysiwyg(anchor, { source, doc })).blockStart).toBe(
+            present(blockRangeToPositions(doc, xIndex, xIndex + 1)).from,
+          );
+        });
+      }
+    },
+  );
+
+  describe('adjacent lists where the second list holds no text', () => {
+    const source = '- a\n\n- ![](pic.png)\n\nX\n\nY\n';
+    const doc = withoutSplitParagraph('- a\n\nsplit\n\n- ![](pic.png)\n\nX\n\nY\n');
+
+    test('a WYSIWYG anchor past the lists lands on its own block in the source', () => {
+      const anchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, 2)));
+      expect(present(resolver.resolveInSource(anchor, { source, doc })).blockStart).toBe(
+        source.indexOf('X'),
+      );
+    });
+
+    test('a source anchor past the lists lands on its own block in WYSIWYG', () => {
+      const anchor = present(resolver.captureFromSource(source, source.indexOf('X')));
+      expect(present(resolver.resolveInWysiwyg(anchor, { source, doc })).blockStart).toBe(
+        present(blockRangeToPositions(doc, 2, 3)).from,
+      );
+    });
+  });
+
+  test('a text-free list that ends the page lands on the merged list in the source', () => {
+    const source = '- a\n\n- ![](pic.png)\n';
+    const doc = withoutSplitParagraph('- a\n\nsplit\n\n- ![](pic.png)\n');
+    const anchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, 1)));
+    expect(present(resolver.resolveInSource(anchor, { source, doc })).blockStart).toBe(0);
+  });
+
+  describe('a repeated block after adjacent lists', () => {
+    const source = '- a\n\n- b\n\n---\n\nP\n\n---\n';
+    const doc = withoutSplitParagraph('- a\n\nsplit\n\n- b\n\n---\n\nP\n\n---\n');
+
+    test('a source anchor on the second rule lands on the second rule in WYSIWYG', () => {
+      const anchor = present(resolver.captureFromSource(source, source.lastIndexOf('---')));
+      const resolved = present(resolver.resolveInWysiwyg(anchor, { source, doc }));
+      expect(resolved.blockStart).toBe(present(blockRangeToPositions(doc, 4, 5)).from);
+    });
+
+    test('a WYSIWYG anchor on the second rule lands on the second rule in the source', () => {
+      const anchor = present(resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, 4)));
+      expect(present(resolver.resolveInSource(anchor, { source, doc })).blockStart).toBe(
+        source.lastIndexOf('---'),
+      );
+    });
   });
 
   test('the tripwire counts a trailing empty paragraph, because the source spells it', () => {
@@ -211,6 +361,7 @@ describe('content-equality gating', () => {
     const source = '# A\n\nthe source paragraph';
     const { doc } = snap(source);
     const anchor: BlockAnchor = {
+      space: 'wysiwyg',
       blockIndex: 1,
       kind: 'paragraph',
       content: 'a stale captured paragraph',
@@ -219,6 +370,41 @@ describe('content-equality gating', () => {
     const resolved = present(resolver.resolveInSource(anchor, { source, doc }));
     expect(resolved.confidence).not.toBe('exact');
     expect(resolved.point).toBe(resolved.blockStart);
+  });
+
+  test('maps a source caret through markdown delimiters into WYSIWYG text', () => {
+    const source = 'A **bold** and [linked](https://example.com) sentence.';
+    const { doc } = snap(source);
+    const sourceOffset = source.indexOf('linked') + 3;
+    const anchor = present(resolver.captureFromSource(source, sourceOffset, { refine: true }));
+    const resolved = present(resolver.resolveInWysiwyg(anchor, { source, doc }));
+    expect(resolved.confidence).toBe('exact');
+    const roundTrip = present(resolver.captureFromWysiwyg(doc, resolved.point, { refine: true }));
+    expect(roundTrip.selectionInBlock).toBe(anchor.selectionInBlock);
+  });
+
+  test('maps a WYSIWYG caret into marked source text instead of a delimiter offset', () => {
+    const source = 'A **bold** sentence.';
+    const { doc } = snap(source);
+    const textOffset = doc.textContent.indexOf('bold') + 2;
+    const anchor = present(
+      resolver.captureFromWysiwyg(doc, pmPosOfBlock(doc, 0) + textOffset, { refine: true }),
+    );
+    const resolved = present(resolver.resolveInSource(anchor, { source, doc }));
+    expect(resolved.confidence).toBe('exact');
+    expect(resolved.point).toBe(source.indexOf('bold') + 2);
+  });
+
+  test('maps fenced-code content in both directions', () => {
+    const source = '```ts\nconst answer = 42;\n```';
+    const { doc } = snap(source);
+    const sourceOffset = source.indexOf('answer') + 3;
+    const anchor = present(resolver.captureFromSource(source, sourceOffset, { refine: true }));
+    const wysiwyg = present(resolver.resolveInWysiwyg(anchor, { source, doc }));
+    expect(wysiwyg.confidence).toBe('exact');
+    const roundTrip = present(resolver.captureFromWysiwyg(doc, wysiwyg.point, { refine: true }));
+    expect(roundTrip.selectionInBlock).toBe(anchor.selectionInBlock);
+    expect(present(resolver.resolveInSource(roundTrip, { source, doc })).point).toBe(sourceOffset);
   });
 });
 
@@ -255,7 +441,7 @@ describe('no-anchor and purity', () => {
 
   test('resolving into a body-empty document yields no anchor', () => {
     const { doc } = snap('');
-    const anchor: BlockAnchor = { blockIndex: 0, kind: 'paragraph', content: 'x' };
+    const anchor: BlockAnchor = { space: 'source', blockIndex: 0, kind: 'paragraph', content: 'x' };
     expect(resolver.resolveInWysiwyg(anchor, { source: '', doc })).toBeNull();
   });
 
@@ -402,5 +588,25 @@ describe('fidelity corpus', () => {
 
   test.each(alignedConstructs)('block counts align for $name', ({ src }) => {
     expect(comparableChildCount(snap(src).doc)).toBe(computeSourceBlocks(src, md).blocks.length);
+  });
+});
+
+describe('a page that starts with a byte-order mark', () => {
+  test.each([
+    ['no frontmatter', '\uFEFFIntro\n\nAnother line\n'],
+    ['frontmatter', '\uFEFF---\ntitle: T\n---\n\nIntro\n\nAnother line\n'],
+    [
+      'frontmatter and CRLF line endings',
+      '\uFEFF---\r\ntitle: T\r\n---\r\n\r\nIntro\r\n\r\nAnother line\r\n',
+    ],
+  ])('with %s maps a caret in a later block to the same character both ways', (_name, source) => {
+    const snapshot = snap(source);
+    const caret = source.indexOf('line');
+
+    const anchor = present(resolver.captureFromSource(source, caret, { refine: true }));
+    const back = present(resolver.resolveInSource(anchor, snapshot));
+
+    expect(anchor).toMatchObject({ blockIndex: 1, content: 'Another line', selectionInBlock: 8 });
+    expect(back).toMatchObject({ point: caret, confidence: 'exact' });
   });
 });

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { stringify as stringifyYaml } from 'yaml';
 import { DESKTOP_VARIANTS, parseDesktopVariantName } from '../src/shared/desktop-variant.ts';
 import {
   createLocalEntitlements,
+  createSignedEntitlements,
   createVariantBuilderConfig,
   createVariantHelperInfo,
   createVariantNsisInclude,
@@ -19,15 +21,20 @@ import {
   MAC_UPDATE_MINIMUM_DARWIN_VERSION,
   stampMacUpdateManifests,
 } from './mac-update-manifest.ts';
+import { buildMenuBarApp, withMenuBar } from './menubar.mjs';
 import { UPDATE_MANIFEST_FAILURE_MARKER } from './packaging-diagnostics.mjs';
+import { buildCloudProjectCli, withCloudProjectCli } from './project-cli.mjs';
+import { buildTargetPlatform } from './sqlite-build-targets.mjs';
+import { stageCloudSqliteDrivers, withCloudSqliteDriver } from './sqlite-driver.mjs';
 
 const variantName = parseDesktopVariantName(process.env.OK_DESKTOP_VARIANT);
 const variant = DESKTOP_VARIANTS[variantName];
 const args = process.argv.slice(2);
+execFileSync(process.execPath, ['scripts/prepare-sqlite.mjs', ...args], { stdio: 'inherit' });
 const buildDir = join(process.cwd(), '.variant-build');
 const profilePath = join(process.cwd(), `build/embedded.${variant.name}.provisionprofile`);
 const profileAvailable = variant.name === 'stable' || existsSync(profilePath);
-const packagingMac = args.includes('--mac') || args.includes('--dir');
+const packagingMac = buildTargetPlatform(args) === 'darwin';
 const signingRequested = Boolean(process.env.CSC_LINK || process.env.CSC_KEYCHAIN);
 
 if (packagingMac && signingRequested && !profileAvailable) {
@@ -44,6 +51,7 @@ const postInstallPath = '.variant-build/deb-postinst.sh';
 const postRemovePath = '.variant-build/deb-postrm.sh';
 const postTransactionPath = '.variant-build/rpm-posttrans.sh';
 const localEntitlementsPath = '.variant-build/entitlements.mac.local.plist';
+const signedEntitlementsPath = '.variant-build/entitlements.mac.signed.plist';
 const helperInfoPath = '.variant-build/helper-Info.plist';
 
 const base = parseBuilderConfig(readFileSync('electron-builder.yml', 'utf8'));
@@ -57,12 +65,40 @@ const config = createVariantBuilderConfig(
     postRemovePath,
     postTransactionPath,
     localEntitlementsPath,
+    signedEntitlementsPath,
     helperInfoPath,
     profileAvailable,
   },
   sourceVersion,
 );
 if (args.includes('--linux')) config.npmRebuild = false;
+const product = DESKTOP_PRODUCTS[variant.name];
+if (packagingMac && product.backgroundHost) {
+  const built = await buildMenuBarApp({
+    channel: variant.name,
+    productName: product.productName,
+    appId: product.appId,
+    userHomeDirName: product.userHomeDirName,
+    retiredUserHomeDirName: product.retiredUserHomeDirNames[0],
+    icon: config.mac.icon,
+    version: process.env.BUILD_VERSION?.trim() || config.extraMetadata?.version || sourceVersion,
+    outDir: join(buildDir, 'menubar'),
+  });
+  Object.assign(config, withMenuBar(config, built, product.productName));
+}
+await stageCloudSqliteDrivers(args);
+Object.assign(config, withCloudSqliteDriver(config));
+buildCloudProjectCli();
+Object.assign(config, withCloudProjectCli(config, variantName));
+const releaseVersion = process.env.BUILD_VERSION?.trim();
+if (releaseVersion) {
+  const releaseFile = join(buildDir, 'release.json');
+  writeFileSync(releaseFile, `${JSON.stringify({ version: releaseVersion })}\n`);
+  config.extraResources = [
+    ...(config.extraResources ?? []),
+    { from: releaseFile, to: 'cli/release.json' },
+  ];
+}
 
 writeFileSync(
   includePath,
@@ -83,6 +119,10 @@ writeFileSync(
 writeFileSync(
   localEntitlementsPath,
   createLocalEntitlements(readFileSync('build/entitlements.mac.plist', 'utf8')),
+);
+writeFileSync(
+  signedEntitlementsPath,
+  createSignedEntitlements(readFileSync('build/entitlements.mac.plist', 'utf8'), variantName),
 );
 writeFileSync(
   helperInfoPath,

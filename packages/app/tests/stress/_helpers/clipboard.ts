@@ -1,5 +1,5 @@
 /**
- * Precedent #19 (clipboard pipeline is mdast-canonical with per-view hook mechanisms) is what these
+ * Precedent #mdast-canonical-clipboard (clipboard pipeline is mdast-canonical with per-view hook mechanisms) is what these
  * helpers exercise.
  */
 

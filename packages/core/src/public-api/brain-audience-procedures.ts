@@ -1,0 +1,117 @@
+import * as z from 'zod';
+import { BRAIN_AUDIENCES, BrainAudienceSchema } from './brain-permissions.ts';
+import { BrainPathIdSchema } from './contract-shared.ts';
+import { procedure } from './define.ts';
+import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
+import { causes } from './errors/causes/index.ts';
+import { brainRelationAction } from './permission.ts';
+import { responseEnum } from './response-enum.ts';
+import {
+  BrainIdSchema,
+  BrainMemberRoleSchema,
+  brainAssignments,
+  UserIdSchema,
+  WorkspaceIdSchema,
+} from './schemas.ts';
+
+const audiencePreview = z.string().min(1).max(200).meta({
+  description:
+    'Pass the `preview` from `brains_audience_get` to change the audience. If access changed, review the new preview before trying again.',
+});
+
+const inheritedMembers = z.array(z.object({ userId: UserIdSchema })).max(1000);
+
+export const getBrainAudience = procedure(
+  {
+    method: 'GET',
+    path: '/v1/brains/{brainId}/audience',
+    operationId: 'brains_audience_get',
+    summary: 'Get brain audience',
+    description:
+      'Returns the saved audience and the workspace members who inherit access under that setting. Access changes can take a moment to apply. If the server returns `503`, follow `Retry-After`.',
+  },
+  {
+    credentials: 'api-client',
+    permission: {
+      requires: brainRelationAction('can_view'),
+      text: 'Requires `can_view` on the brain and `can_discover` on the workspace. Workspace Admins without brain access receive `404`.',
+    },
+    stability: 'stable',
+    effect: 'read',
+  },
+)
+  .errors({ NOT_FOUND: {}, ...causes('CONCURRENT_OPERATION') })
+  .input(z.strictObject({ brainId: BrainPathIdSchema }))
+  .output(
+    z.object({
+      brainId: BrainIdSchema,
+      audience: responseEnum(BRAIN_AUDIENCES, {
+        description:
+          'Team gives active workspace members Editor access. Restricted uses assigned roles.',
+      }),
+      workspaceId: WorkspaceIdSchema.meta({
+        description:
+          'The workspace this preview applies to. Check it before changing who can open the brain.',
+      }),
+      preview: audiencePreview,
+      inheritedMembers: inheritedMembers.meta({
+        description:
+          'Active workspace members who inherit access without an assigned brain role. Reflects the saved audience, even while access changes take effect. Empty for Restricted.',
+      }),
+    }),
+  );
+export const updateBrainAudience = procedure(
+  {
+    method: 'PUT',
+    path: '/v1/brains/{brainId}/audience',
+    operationId: 'brains_audience_update',
+    summary: 'Change brain audience',
+    description:
+      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `preview` from `brains_audience_get` (stale: `412`). A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
+  },
+  {
+    credentials: 'api-client',
+    permission: {
+      requires: brainRelationAction('can_manage_owners'),
+      text: 'Requires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.',
+    },
+    stability: 'stable',
+    effect: 'update',
+    idempotent: false,
+  },
+)
+  .errors({
+    ...BRAIN_ACCESS_CAUSES,
+    NOT_FOUND: {},
+    PRECONDITION_FAILED: {},
+    ...causes(
+      'PERSONAL_WORKSPACE',
+      'MEMBERS_INELIGIBLE',
+      'BRAIN_ACCESS_BLOCKED',
+      'MEMBER_LIMIT',
+      'CONCURRENT_OPERATION',
+    ),
+  })
+  .input(
+    z.strictObject({
+      brainId: BrainPathIdSchema,
+      audience: BrainAudienceSchema.meta({
+        description:
+          'Team gives active workspace members Editor access. Restricted uses assigned roles.',
+      }),
+      preview: audiencePreview,
+      keep: brainAssignments(BrainMemberRoleSchema).meta({
+        description:
+          'Members to keep when switching to Restricted, each once with a `role`, assigned without notifications; empty removes all inherited access. Leave it empty for other changes.',
+      }),
+    }),
+  )
+  .output(
+    z.object({
+      brainId: BrainIdSchema,
+      audience: responseEnum(BRAIN_AUDIENCES, {
+        description:
+          'Saved audience after the update. Team gives active workspace members Editor access. Restricted uses assigned roles.',
+      }),
+    }),
+  );

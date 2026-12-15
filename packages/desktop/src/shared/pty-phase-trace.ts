@@ -11,7 +11,6 @@ type PtyPhase =
   | 'shell-resolution'
   | 'paths'
   | 'ipc-create'
-  | 'configured-shell'
   | 'reservation'
   | 'ipc-start'
   | 'ipc-adopt'

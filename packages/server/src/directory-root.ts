@@ -33,12 +33,7 @@ export function resolveDirectoryRoot(
   directory: string,
   site: {
     root: 'content' | 'project';
-    component:
-      | 'persistence'
-      | 'local-target-index'
-      | 'asset-walk'
-      | 'file-watcher'
-      | 'server-factory';
+    component: 'local-target-index' | 'file-watcher';
   },
 ): string {
   try {

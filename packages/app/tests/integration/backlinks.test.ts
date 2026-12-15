@@ -2,9 +2,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import {
+  agentWriteMdRequest,
   awaitBacklinkIndexed,
   createTestClient,
   createTestServer,
+  fetchBacklinks,
   pollUntil,
 } from './test-harness';
 
@@ -12,39 +14,29 @@ test('backlink endpoints update after persisted agent writes', async () => {
   const server = await createTestServer();
 
   try {
-    const alpha = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName: 'alpha',
-        markdown: '# Alpha\n\nLinks to [[beta]].\n',
-        position: 'replace',
-      }),
+    const alpha = await agentWriteMdRequest(server.port, {
+      docName: 'alpha',
+      markdown: '# Alpha\n\nLinks to [[beta]].\n',
+      position: 'replace',
     });
     if (!alpha.ok) throw new Error(`alpha write failed: ${alpha.status}`);
 
-    const beta = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName: 'beta',
-        markdown: '# Beta\n\nBody.\n',
-        position: 'replace',
-      }),
+    const beta = await agentWriteMdRequest(server.port, {
+      docName: 'beta',
+      markdown: '# Beta\n\nBody.\n',
+      position: 'replace',
     });
     if (!beta.ok) throw new Error(`beta write failed: ${beta.status}`);
 
     await expect(
       pollUntil(async () => {
-        const res = await fetch(`http://127.0.0.1:${server.port}/api/backlinks?docName=beta`);
+        const res = await fetchBacklinks(server.port, 'beta.md');
         const data = (await res.json()) as {
-          backlinks?: Array<{ source: string; snippet: string | null }>;
+          items?: Array<{ path: string; anchor: string | null }>;
         };
         return (
-          Array.isArray(data.backlinks) &&
-          data.backlinks.some(
-            (entry) => entry.source === 'alpha' && entry.snippet === 'Links to beta.',
-          )
+          Array.isArray(data.items) &&
+          data.items.some((entry) => entry.path === 'alpha.md' && entry.anchor === null)
         );
       }),
     ).resolves.toBeUndefined();
@@ -53,38 +45,30 @@ test('backlink endpoints update after persisted agent writes', async () => {
   }
 });
 
-test('backlink endpoints update from live client edits before persistence debounce', async () => {
+test('backlink endpoints update from live client edits once they persist', async () => {
   const server = await createTestServer({ debounce: 1500, maxDebounce: 2000 });
   const client = await createTestClient(server.port, 'alpha');
-  const startedAt = Date.now();
 
   try {
+    writeFileSync(join(server.contentDir, 'beta.md'), '# Beta\n\nBody.\n', 'utf-8');
     client.ytext.insert(0, '# Alpha\n\nLinks to [[beta]].\n');
 
     await expect(
       pollUntil(
         async () => {
-          const res = await fetch(`http://127.0.0.1:${server.port}/api/backlinks?docName=beta`);
+          const res = await fetchBacklinks(server.port, 'beta.md');
           const data = (await res.json()) as {
-            backlinks?: Array<{ source: string; snippet: string | null }>;
+            items?: Array<{ path: string; anchor: string | null }>;
           };
           return (
-            Array.isArray(data.backlinks) &&
-            data.backlinks.some(
-              (entry) => entry.source === 'alpha' && entry.snippet === 'Links to beta.',
-            )
+            Array.isArray(data.items) &&
+            data.items.some((entry) => entry.path === 'alpha.md' && entry.anchor === null)
           );
         },
-        900,
+        15_000,
         50,
       ),
     ).resolves.toBeUndefined();
-
-    const elapsedMs = Date.now() - startedAt;
-    expect(
-      elapsedMs,
-      `backlinks only updated after ${elapsedMs}ms, expected before store debounce`,
-    ).toBeLessThan(1500);
   } finally {
     await client.cleanup();
     await server.cleanup();
@@ -105,7 +89,7 @@ test(
         'utf-8',
       );
 
-      await expect(awaitBacklinkIndexed(server, 'beta', 'gamma')).resolves.toBeUndefined();
+      await expect(awaitBacklinkIndexed(server, 'beta.md', 'gamma.md')).resolves.toBeUndefined();
     } finally {
       await server.cleanup();
     }

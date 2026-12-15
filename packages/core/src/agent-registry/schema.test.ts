@@ -31,7 +31,7 @@ function satisfierFixture(overrides: Record<string, unknown> = {}) {
     scope: 'project',
     kind: 'config-entry',
     pathId: 'claude-project-mcp-config',
-    probe: { mode: 'probeable', strictness: ['pre-approval-exact'] },
+    probe: { mode: 'probeable', strictness: ['pre_approval_exact'] },
     attestation: verifiedAttestation,
     audience: 'this-project',
     ...overrides,
@@ -39,13 +39,14 @@ function satisfierFixture(overrides: Record<string, unknown> = {}) {
 }
 
 describe('satisfier kinds', () => {
-  it('has exactly the five kinds a real agent needs', () => {
+  it('has exactly the registered surface and route kinds', () => {
     expect([...SATISFIER_KINDS]).toEqual([
       'config-entry',
       'managed-file',
       'skill-bundle-copy',
       'central-store-copy',
       'session-injection',
+      'cli-route',
     ]);
   });
 
@@ -56,9 +57,15 @@ describe('satisfier kinds', () => {
     );
   });
 
-  it('excludes the one kind that leaves nothing on disk from settings cells', () => {
+  it('keeps only concrete on-disk surfaces in the disk-backed kinds', () => {
+    expect([...DISK_BACKED_SATISFIER_KINDS]).toEqual([
+      'config-entry',
+      'managed-file',
+      'skill-bundle-copy',
+      'central-store-copy',
+    ]);
     expect([...DISK_BACKED_SATISFIER_KINDS]).not.toContain('session-injection');
-    expect(DISK_BACKED_SATISFIER_KINDS).toHaveLength(SATISFIER_KINDS.length - 1);
+    expect([...DISK_BACKED_SATISFIER_KINDS]).not.toContain('cli-route');
   });
 });
 

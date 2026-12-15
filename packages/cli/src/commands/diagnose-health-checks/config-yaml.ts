@@ -1,45 +1,29 @@
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { currentCliCommandName } from '@inkeep/open-knowledge-core';
-import { loadConfig } from '../../config/loader.ts';
-import { CONFIG_FILENAME, OK_DIR } from '../../constants.ts';
+import { currentSetUpCommand } from '@inkeep/openknowledge-core';
+import { brainSettingsFilePath, inspectBrainSettingsPath } from '@inkeep/openknowledge-core/server';
+import {
+  brainSettingsProblemLines,
+  readBrainSettingsProblems,
+} from '../../config/brain-settings-problems.ts';
+import { CONFIG_FILENAME, OPENKNOWLEDGE_DIR } from '../../constants.ts';
 import type { CheckContext, CheckDefinition, CheckResult } from './types.ts';
 
-interface ConfigYamlCheckDeps {
-  loader?: (cwd: string) => { sources: string[]; config: { content: { dir: string } } };
-}
-
-export function makeConfigYamlCheck(deps: ConfigYamlCheckDeps = {}): CheckDefinition {
-  const load = deps.loader ?? loadConfig;
+export function makeConfigYamlCheck(): CheckDefinition {
   return {
     name: 'config-yaml',
     run: async (ctx: CheckContext): Promise<CheckResult> => {
-      const configPath = resolve(ctx.cwd, OK_DIR, CONFIG_FILENAME);
-      if (!existsSync(configPath)) {
+      const configPath = brainSettingsFilePath(ctx.cwd);
+      if (inspectBrainSettingsPath(configPath) === 'missing') {
         return {
           name: 'config-yaml',
           status: 'warn',
-          summary: `${OK_DIR}/${CONFIG_FILENAME} not found (project not initialized)`,
-          remediation: `Run \`${currentCliCommandName()} init\` to scaffold the project.`,
+          summary: `${OPENKNOWLEDGE_DIR}/${CONFIG_FILENAME} not found (brain not initialized)`,
+          remediation: `Run \`${currentSetUpCommand()}\` to scaffold the brain.`,
         };
       }
-      try {
-        const { config, sources } = load(ctx.cwd);
-        return {
-          name: 'config-yaml',
-          status: 'pass',
-          summary: `parses; content.dir = ${config.content.dir}`,
-          detail: `sources: ${sources.join(', ')}`,
-        };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        return {
-          name: 'config-yaml',
-          status: 'fail',
-          summary: `${OK_DIR}/${CONFIG_FILENAME} failed to parse`,
-          detail: message,
-        };
-      }
+      const problems = brainSettingsProblemLines(await readBrainSettingsProblems(ctx.cwd));
+      if (problems.length > 0)
+        return { name: 'config-yaml', status: 'warn', summary: problems.join(' ') };
+      return { name: 'config-yaml', status: 'pass', summary: 'parses' };
     },
   };
 }

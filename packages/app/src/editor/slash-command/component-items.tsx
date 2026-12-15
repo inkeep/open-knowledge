@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/react';
 import { CopyPlus, ExternalLink, FileUp, Hash, Link2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { getFileOpsCapabilities } from '@/lib/file-ops-capability-store';
 import { setPendingLinkEdit } from '../extensions/link-edit-autoopen';
 import { findMarkIdAt } from '../extensions/mark-identity';
 import { admitAssetUpload, uploadAndInsert } from '../image-upload/index.ts';
@@ -39,24 +40,32 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
     props: () => ({ title: t`Click to expand`, defaultOpen: true }),
     children: () => t`Hidden content goes here.`,
   },
+  HtmlAlignBlock: {
+    description: msg`Center or align a block of content.`,
+    render: () => (
+      <div className="w-full rounded-md border border-dashed border-border/50 px-2 py-1.5 text-center text-xs text-muted-foreground">
+        <Trans>This text is centered.</Trans>
+      </div>
+    ),
+  },
   img: {
     description: msg`Embed an image with optional alt text.`,
     props: () => ({ src: imagePreview, alt: t`Sample image` }),
   },
   video: {
-    description: msg`Embed a video with native player controls.`,
+    description: msg`Embed a video with playback controls.`,
     props: () => ({ controls: true, poster: videoPreview }),
   },
   audio: {
-    description: msg`Embed an audio file with native player controls.`,
+    description: msg`Embed an audio file with playback controls.`,
     props: () => ({ controls: true }),
   },
   Math: {
-    description: msg`Block math equation rendered with KaTeX from a LaTeX source string.`,
+    description: msg`A math equation written in LaTeX, shown on its own line.`,
     props: () => ({ formula: 'c = \\pm\\sqrt{a^2 + b^2}' }),
   },
   Excalidraw: {
-    description: msg`Embed a live snapshot of an .excalidraw board from this workspace.`,
+    description: msg`Embed a live snapshot of an Excalidraw board from this brain.`,
     render: () => (
       <div className="flex h-full w-full items-center justify-center rounded-md border border-border bg-background p-3">
         <svg viewBox="0 0 120 60" className="h-full w-auto" aria-hidden="true">
@@ -93,7 +102,7 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
     ),
   },
   Embed: {
-    description: msg`Embed an external page in an inline iframe (docs, demos, Figma, CodeSandbox).`,
+    description: msg`Embed an external page, such as docs, a demo, Figma or CodeSandbox.`,
     render: () => (
       <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-border bg-background">
         <div className="flex items-center gap-1.5 border-b border-border bg-muted/40 px-2 py-1.5">
@@ -114,7 +123,7 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
     ),
   },
   Pdf: {
-    description: msg`Multi-page PDF viewer with toolbar controls (thumbnails, page nav, zoom).`,
+    description: msg`View a PDF with page thumbnails, page navigation and zoom.`,
     render: () => (
       <div className="flex h-full w-full flex-col overflow-hidden rounded-md border border-border bg-background">
         <div className="flex items-center gap-1 border-b border-border bg-muted/40 px-1.5 py-1">
@@ -153,7 +162,7 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
     ),
   },
   MermaidFence: {
-    description: msg`Diagram from Mermaid source — flowchart, sequence, class, state, ER, gantt, pie.`,
+    description: msg`Draw a diagram from Mermaid text, such as a flowchart, sequence diagram or Gantt chart.`,
     render: () => (
       <svg
         viewBox="0 0 200 120"
@@ -240,7 +249,7 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
     ),
   },
   Tabs: {
-    description: msg`Horizontal pill strip + active panel below; click a pill to switch panels.`,
+    description: msg`Split content into tabs. Click a tab to show its content.`,
     render: () => (
       <div className="space-y-1.5">
         <div className="flex gap-1 border-b border-border pb-1">
@@ -250,13 +259,13 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
           <span className="rounded-md px-2 py-0.5 text-xs text-muted-foreground">Tab 2</span>
         </div>
         <p className="px-1 text-xs text-muted-foreground">
-          <Trans>Active panel content for the selected tab shows here.</Trans>
+          <Trans>The selected tab's content shows here.</Trans>
         </p>
       </div>
     ),
   },
   Mirror: {
-    description: msg`Read-only copy of a MirrorSource block from another doc. Edit at the source and it updates live.`,
+    description: msg`A read-only copy of a Mirror Source block from another page. Edit the source and the copy updates live.`,
     render: () => (
       <div className="space-y-1.5">
         <div className="relative rounded-md border border-dashed border-border/40 px-2 py-1.5">
@@ -272,7 +281,7 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
           <span className="mt-1 block h-1.5 w-2/3 rounded-sm bg-muted-foreground/20" />
         </div>
         <p className="px-1 text-[10px] text-muted-foreground">
-          <Trans>Edits at the source land here — no copy-paste drift.</Trans>
+          <Trans>Edit the source and this copy updates.</Trans>
         </p>
       </div>
     ),
@@ -294,7 +303,7 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
           <span className="mt-1 block h-1.5 w-3/5 rounded-sm bg-muted-foreground/20" />
         </div>
         <p className="px-1 text-[10px] text-muted-foreground">
-          <Trans>Authoritative content; mirrored verbatim everywhere it's referenced.</Trans>
+          <Trans>Every Mirror of this block shows the same content.</Trans>
         </p>
       </div>
     ),
@@ -425,6 +434,7 @@ function createInsertCommand(
 export const SLASH_HIDDEN_CANONICALS: ReadonlySet<string> = new Set(['File', 'Tab']);
 
 function getCustomBlockComponentItems(): SlashCommandItem[] {
+  if (!getFileOpsCapabilities().upload) return [];
   return [
     {
       name: 'component-File',
@@ -436,7 +446,7 @@ function getCustomBlockComponentItems(): SlashCommandItem[] {
       insertsBlockComponent: true,
       command: openFilePickerAndUpload,
       preview: {
-        description: t`Inline row for a downloadable file. Drag-drop also works.`,
+        description: t`Attach a file people can download. You can also drag a file in.`,
         render: () => (
           <div className="flex w-full items-baseline gap-2 rounded-md px-2 py-1.5">
             <FileUp className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -494,7 +504,7 @@ function openFilePickerAndUpload({ editor }: SlashCommandContext): void {
       const file = input.files?.[0];
       if (file) {
         const insertPos = editor.state.selection.from;
-        void uploadAndInsert(file, editor, insertPos);
+        void uploadAndInsert(file, editor, insertPos, { entry: 'slash' });
       }
       input.remove();
     },
@@ -569,7 +579,7 @@ export function getInlineComponentItems(): SlashCommandItem[] {
       aliases: ['#', 'hashtag', 'label'],
       description: 'Inline tag (`#tagname`) for cross-doc linking',
       preview: {
-        description: t`Inline hashtag for cross-doc grouping.`,
+        description: t`Add a hashtag that groups this page with others that share it.`,
         render: () => (
           <p className="text-sm leading-7">
             <Trans>

@@ -1,4 +1,4 @@
-import type { FrontmatterDelta, PropertyChange } from '@inkeep/open-knowledge-core';
+import type { FrontmatterDelta, PropertyChange } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -31,7 +31,7 @@ describe('PropertyDiffBlock', () => {
       <PropertyDiffBlock
         delta={delta([
           { key: 'status', kind: 'changed', before: 'draft', after: 'ready' },
-          { key: 'reviewer', kind: 'added', after: 'shagun' },
+          { key: 'reviewer', kind: 'added', after: 'sheila' },
           { key: 'due', kind: 'removed', before: '2026-08-01' },
         ])}
       />,
@@ -58,7 +58,7 @@ describe('PropertyDiffBlock', () => {
     render(
       <PropertyDiffBlock
         delta={delta([
-          { key: 'reviewer', kind: 'added', after: 'shagun' },
+          { key: 'reviewer', kind: 'added', after: 'sheila' },
           { key: 'due', kind: 'removed', before: '2026-08-01' },
           { key: 'status', kind: 'changed', before: 'draft', after: 'ready' },
         ])}
@@ -74,7 +74,7 @@ describe('PropertyDiffBlock', () => {
       <PropertyDiffBlock
         delta={delta([
           { key: 'status', kind: 'changed', before: 'draft', after: 'ready' },
-          { key: 'reviewer', kind: 'added', after: 'shagun' },
+          { key: 'reviewer', kind: 'added', after: 'sheila' },
         ])}
       />,
     );
@@ -98,8 +98,8 @@ describe('PropertyDiffBlock', () => {
           {
             key: 'meta',
             kind: 'changed',
-            before: { owner: 'shagun', tier: '1' },
-            after: { owner: 'shagun', tier: '2' },
+            before: { owner: 'sheila', tier: '1' },
+            after: { owner: 'sheila', tier: '2' },
           },
         ])}
       />,

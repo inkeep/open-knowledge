@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from '@/hooks/use-reduced-motion';
+
 const ALIGN_TARGET_SELECTOR = 'img, .ok-embed, .ok-video';
 
 const FLIP_DURATION_MS = 220;
@@ -7,13 +9,6 @@ const FLIP_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const FLIP_ANIMATION_ID = 'ok-image-align-flip';
 
 const PIXEL_SHIFT_THRESHOLD = 0.5;
-
-function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 function canScheduleAnimation(): boolean {
   return typeof requestAnimationFrame === 'function';

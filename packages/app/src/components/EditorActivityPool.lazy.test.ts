@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
-import { EditorActivityPool, loadSourceEditorModule } from './EditorActivityPool';
+import { loadSourceEditorModule } from '@/editor/source-editor-module';
+import { EditorActivityPool } from './EditorActivityPool';
 
 const sourceEditorModuleLoads = vi.hoisted(() => ({ count: 0 }));
 

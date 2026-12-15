@@ -1,4 +1,4 @@
-import { ContentDivergenceWarningSchema } from '@inkeep/open-knowledge-core';
+import { ContentDivergenceWarningSchema } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   CONTENT_DIVERGENCE_CAP_BYTES,
@@ -73,7 +73,7 @@ describe('content-divergence gate', () => {
     expect(d).toBeDefined();
     if (!d) return;
     const w = toContentDivergenceWarning(d);
-    expect(w.kind).toBe('content-divergence');
+    expect(w.kind).toBe('content_divergence');
     expect(w.intendedBytes).toBe(d.intendedBytes);
     expect(w.actualBytes).toBe(d.actualBytes);
     expect(w.byteDelta).toBe(d.byteDelta);

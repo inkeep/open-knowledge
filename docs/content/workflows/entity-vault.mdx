@@ -12,7 +12,7 @@ An **Entity vault (GBrain-compatible Markdown)** is a Markdown brain organized a
 
 Meetings, originals, and media stay raw records.
 
-OpenKnowledge scaffolds and edits that Markdown. Garry Tan's [`gbrain`](https://github.com/garrytan/gbrain), if you install it, can import/sync the same vault and add its DB-backed retrieval, graph extraction, embedding, and automation. OK does **not** replace `gbrain`; it gives GBrain-style Markdown brains a human cockpit for review, correction, attribution, and Git-visible edits.
+OpenKnowledge edits that Markdown. Garry Tan's [`gbrain`](https://github.com/garrytan/gbrain), if you install it, can import/sync the same vault and add its DB-backed retrieval, graph extraction, embedding, and automation. OK does **not** replace `gbrain`; it gives GBrain-style Markdown brains a human cockpit for review, correction, attribution, and Git-visible edits.
 
 ```html preview
 <div style="padding:18px">
@@ -51,47 +51,15 @@ Founders and investors get a second brain over **people, companies, meetings, an
 
 | Layer | OpenKnowledge | Garry Tan's `gbrain` |
 | --- | --- | --- |
-| Markdown files | Creates, edits, reviews, templates, folder guidance | Imports/syncs as source material |
+| Markdown files | Creates, edits, and reviews Markdown | Imports/syncs as source material |
 | Human correction | WYSIWYG/source editor, activity attribution, version checkpoints | Sees corrections after import/sync |
-| Agent writes | OK MCP tools (`write`, `edit`, `links`, `checkpoint`, `search`, `exec`) | GBrain MCP/skills if you choose to run them separately |
-| Search/retrieval | OK project search and graph tooling | PGLite/Postgres, embeddings, hybrid retrieval, graph/index automation |
+| Agent writes | OK MCP tools (`exec`, `properties`, `links`, `search`) | GBrain MCP/skills if you choose to run them separately |
+| Search/retrieval | OK brain search and graph tooling | PGLite/Postgres, embeddings, hybrid retrieval, graph/index automation |
 | Interop contract | Plain Markdown + Git | `gbrain import` / `gbrain sync --repo` |
-
-## What the pack creates
-
-Seeding needs an initialized project — run [`ok init`](../get-started/quickstart.mdx) first. Pick **Personal CRM** in the starter-pack picker, or run:
-
-```bash
-ok seed --pack entity-vault
-```
-
-By default the pack suggests a `vault/` subfolder and creates:
-
-```txt
-your-project/
-└── vault/
-    ├── USER.md
-    ├── SOUL.md
-    ├── ACCESS_POLICY.md
-    ├── HEARTBEAT.md
-    ├── log.md
-    ├── people/
-    ├── companies/
-    ├── meetings/
-    ├── concepts/
-    ├── originals/
-    └── media/
-```
-
-Each folder includes an `.ok/frontmatter.yml` description that agents see during file listings/searches, plus templates under `.ok/templates/`.
-
-<Callout type="info" title="Seeding also installs a skill">
-  `ok seed --pack entity-vault` installs the **Entity vault** project skill into your agent editors (Claude Code, Cursor, Codex, OpenCode). It's the "how to work here" guidance behind the dossier conventions — compiled-truth vs. append-only timeline, path-qualified links, the correction loop — read automatically, and editable like any other doc. It lands as a single `SKILL.md` in your repo, in your project's skills directory (`.agents/skills/` when you have one, otherwise your editor's), copied into the skills directory of each editor already set up for the project. The copies refresh from the source until you hand-edit one. See [Skills Studio](../features/skills/index.mdx) and [what OpenKnowledge writes to disk](../reference/what-open-knowledge-writes.mdx).
-</Callout>
 
 ## Markdown shape
 
-A person dossier generated from the pack starts in a GBrain-compatible shape:
+A person dossier uses this GBrain-compatible shape.
 
 ```markdown
 ---
@@ -132,7 +100,7 @@ See [Ingest meetings](./meeting-ingestion.mdx) for the recorder list, the `sourc
 
 ## Worked loop: meeting → dossiers → human correction
 
-1. Create `meetings/2026-05-12-jane-founder-coffee.md` from the meeting template.
+1. Create `meetings/2026-05-12-jane-founder-coffee.md`.
 2. Write raw notes with path-qualified links:
 
 ```markdown
@@ -157,7 +125,12 @@ Quote: "the agent runtime is the new kernel."
 
 ```txt
 From meetings/2026-05-12-jane-founder-coffee.md, create or update the
-referenced person, company, and concept dossiers using the Entity vault (GBrain-compatible Markdown) templates. Append dated timeline bullets. Do not rewrite existing timeline entries.
+referenced dossiers in people/, companies/, and concepts/. Set title and
+type in each file's YAML frontmatter. Update its Compiled truth summary.
+Separate it from the Timeline with a --- timeline --- line. Use path-qualified
+links. Preserve existing timeline entries and append a bullet in this format.
+
+- **YYYY-MM-DD** | meeting link | @author — evidence. Confidence: ...
 ```
 
 4. Review the agent edits in OK. If the agent inferred something wrong, correct it in the editor.
@@ -183,7 +156,7 @@ Recommended operating model:
 - Keep OK as the place where humans inspect/correct the Markdown.
 - Keep `gbrain` as the engine that indexes, searches, extracts graph/timeline data, and runs its own automation.
 
-No file collision is required: OK writes Markdown; `gbrain` reads/imports/syncs that Markdown into its own configured storage. If you wire separate GBrain skills or cron jobs, treat that as a separate integration choice rather than something the Entity vault (GBrain-compatible Markdown) pack does by itself.
+No file collision is required: OK writes Markdown; `gbrain` reads/imports/syncs that Markdown into its own configured storage.
 
 ## Power-user demo path
 
@@ -206,12 +179,8 @@ Aha moment: **GBrain makes agent memory useful; OK makes the Markdown memory ins
 | After each meeting | Drop raw notes into `meetings/<date>-<slug>.md`; link mentioned people/companies/concepts. |
 | End of day | Ask an agent to create/update dossiers and append timeline bullets from new meetings. |
 | Weekly | Audit stale dossiers, empty timelines, and compiled truth that conflicts with recent evidence. |
-| Monthly | Run OK's dead-link audit; triage new entities vs typos vs intentional placeholders. |
+| Monthly | Ask an agent for the dead-link list from OK's `links` tool; triage new entities vs typos vs intentional placeholders. |
 | When using `gbrain` | Commit OK edits, then run `gbrain sync --repo <vault>` and `gbrain embed --stale` as needed. |
-
-## Naming note
-
-The starter-pack picker presents the pack as **Personal CRM**; its CLI pack id is `entity-vault`. "Entity vault" names the portable Markdown workflow OK scaffolds. "GBrain-compatible" describes the interop contract with Garry Tan's `gbrain` without claiming ownership of his project or implying OK is a replacement engine.
 
 ## Further reading
 

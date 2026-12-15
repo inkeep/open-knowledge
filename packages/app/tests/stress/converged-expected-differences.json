@@ -1,0 +1,212 @@
+{
+  "capabilities": [
+    {
+      "id": "brainCapabilities.localGit",
+      "store-backed": false,
+      "reason": "The Node server reports local Git for a Git folder because it serves the Git worktree status; the converged host serves no Git procedure, so it reports false",
+      "removedBy": "Remove when the app no longer exposes Git sharing and branches and the legacy Node server is retired."
+    },
+    {
+      "id": "skillsRevision",
+      "store-backed": "reported",
+      "reason": "The folder host sends a skill catalog revision so a reconnecting tab can reuse unchanged skills. The Node server omits it, so tabs reread the catalog.",
+      "removedBy": "Remove when the legacy Node server is retired."
+    },
+    {
+      "id": "legacyConflictRecords",
+      "store-backed": false,
+      "reason": "The folder host reports whether the folder holds a conflict an earlier version of OpenKnowledge saved, so the app can show its notice; the Node server still serves those conflicts from the same files and never sends the field",
+      "removedBy": "Remove when the legacy Node server is retired."
+    },
+    {
+      "id": "documentCreation.initialContent",
+      "store-backed": true,
+      "reason": "The converged host advertises atomic initial-content creation for recovery saves; the legacy Node host omits this capability and cannot perform that operation.",
+      "removedBy": "Remove when the legacy Node server is retired."
+    },
+    {
+      "id": "documentCreation.editorOpenByteLimit",
+      "store-backed": "524288",
+      "reason": "The converged host advertises its editor-open policy alongside atomic creation; the legacy Node host omits this metadata. The folder host enforces the 512 KiB editing line on pages and reports it.",
+      "removedBy": "Remove when the legacy Node server is retired."
+    }
+  ],
+  "surfaces": [],
+  "behaviors": [
+    {
+      "id": "agent-session-id",
+      "reason": "The folder host identifies each /v1 edit by a session derived from the principal, client and session headers. Activity uses agent-<session> from the edit response. The Node server uses agent-<id> even when a session name is supplied. Both display the same session name.",
+      "removedBy": "Remove when /api/agent-write-md is retired."
+    },
+    {
+      "id": "detected-skill-inside-project",
+      "reason": "On the folder host, skills.openExternal answers a detected skill whose folder is inside the project with the project's own document for its SKILL.md, and refuses one the project's ignore rules leave out; the Node server opens both as __extskill__ documents. Kept by design: one writer per file, so the project document is never edited twice",
+      "removedBy": "Remove when the Node server's __extskill__ path for in-project skills is retired."
+    },
+    {
+      "id": "extskill-writes-local-only",
+      "reason": "The folder host makes an __extskill__ connection read-only unless it comes from this machine over a loopback socket, carries no forwarding headers, and has no Origin or a loopback Origin; the Node server has no write guard on __extskill__ documents. Kept by design: a detected skill lives in the user's home, so only this machine edits it",
+      "removedBy": "Remove when the Node server's unguarded __extskill__ documents are retired."
+    },
+    {
+      "id": "attachment-folder-admission",
+      "reason": "The folder host admits supported assets the way a cloud project does (the asset lane, through routeAndAdmit), independently of content.attachmentFolderPath, subject to the usual project and ignore rules; the Node server's ContentFilter admits assets by attachment-folder and Markdown-neighbor rules, applies a config change to the folder at once and keeps the last good folder through a malformed config write. Placement matches on both hosts: each upload reads the setting from disk, a malformed config places at the default ./ and a schema-invalid value refuses the upload. The folder host lists an asset the way a cloud project does too: its sidebar row carries the path and the extension without its dot, and no docName. sidebar-assets.test.ts (\"lists each linked local asset with its media kind and an empty referencedBy\") asserts the folder host's rows",
+      "removedBy": "Remove when the Node server's attachment-folder admission is retired."
+    },
+    {
+      "id": "file-link-to-editable-text-document",
+      "reason": "On the folder host an editable-text file such as package.json is a document, so an old #/__asset__/<path> link to it is replaced with its document link #/<path>, and a file tab left open on it becomes its document tab once the listing loads. It then opens in the plain editable text editor. The Node server lists the same files as file rows and keeps the file view for that link: package.json opens the plain read-only preview. The app decides from the listing, not from the host",
+      "removedBy": "Remove when the Node server's file rows for editable-text documents are retired."
+    },
+    {
+      "id": "disk-reconcile-before-write",
+      "reason": "The folder host does not reconcile a document's file into the store before every agent write, as the Node server does: with the store as truth, reconciling disk first would take the projection's own bytes for an outside edit. A folder-host write reports disk_edit_reconciled only when its own intake takes an outside edit in before filesync does; when filesync takes it in first, it keeps both versions if they conflict and the write finds nothing to merge, so it answers without the warning, and whether an agent is told depends on that order. The Node server reports the warning for every outside edit it reconciles. disk-authority-reconcile.test.ts (arrival-order independence) asserts the filesync-first answer; advisory-warnings.test.ts and node-sqlite-host/src/local-folder.agent-write-outcome.test.ts hold filesync off with holdIntake to assert the write-first warning. The folder host's write and edit tool descriptions say when the warning is absent (pinned in node-sqlite-host/src/legacy-mcp.test.ts)",
+      "removedBy": "Remove when the Node server's disk reconcile is retired."
+    },
+    {
+      "id": "persistence-staleness-watchdog",
+      "reason": "The folder host has no persistence staleness watchdog that re-flushes a stalled store: its SQLite store commits each edit, and filesync's periodic pass and obligation journal retry unsettled projection. local-brain/src/projector.test.ts (\"failed settlement after publication stays pending and retries without losing the file\") asserts that retry",
+      "removedBy": "Remove when the Node server's legacy file persistence and its watchdog are retired."
+    },
+    {
+      "id": "shutdown-merge-at-next-start",
+      "reason": "An outside edit made just before the folder host closes, while an edit is still waiting to be saved, is not merged at close: the file keeps the outside bytes and the edit stays in the store, and the next start takes the outside edit in and writes both to the file. Nothing is lost. The Node server's shutdown flush compares the file and writes the merge at close. write-receipt-compare.test.ts (\"an edit pending at shutdown is merged with an outside edit, never written over it\") asserts the folder host's outcome",
+      "removedBy": "Remove when the Node server's legacy file persistence and its shutdown flush are retired."
+    },
+    {
+      "id": "persistence-fault-surfacing",
+      "reason": "The Node server's /api/agent-write-md answers a failed file persistence with 507 storage-full through the OK_TEST_STORE_FAULT seam in its legacy file persistence; the folder host has no legacy file persistence for that seam to fail. Its SQLite store commits each edit and filesync custody projects it, retrying unsettled projection. No folder-host test owes the 507, because the folder host has no such failure to surface",
+      "removedBy": "Remove when the Node server's legacy file persistence is retired."
+    },
+    {
+      "id": "persistence-disk-write-count",
+      "reason": "The Node server counted its legacy file persistence writes (persistenceDiskWrites) to prove one agent write persists once, with no observer amplification; the folder host has no legacy file persistence, so the counter stays 0. Filesync custody answers it, and node-sqlite-host/src/local-folder-watcher-decisions.test.ts (\"the folder host records its own projection writes as skips and outside edits as dispatches\") proves filesync does not take its own projected write back in",
+      "removedBy": "Remove when the Node server's legacy file persistence is retired."
+    },
+    {
+      "id": "retiring-create-page-adapter",
+      "reason": "On the folder host the retiring /api/create-page adapter answers with brains.documents.create's semantics. A path with no extension creates <path>.md: no-extension writes an empty no-extension.md and answers 200 with docName no-extension. A path with another extension creates that file as an editable-text document: no-ext.txt writes an empty no-ext.txt and answers 200 with docName no-ext.txt. The Node server refuses both with 400 invalid-request. A path with .. segments, a leading /, a backslash or a NUL byte answers 400 invalid-request titled \"Invalid document name.\" where the Node server answers 400 path-escape. Nothing is written on any refusal. create-page.test.ts and api-error-envelope/create-page.test.ts assert each host's answer",
+      "removedBy": "the `/api/create-page` gate in RETIRING_BRAIN_ROUTES removes the adapter"
+    },
+    {
+      "id": "stale-worktree-pointer-fences-writes",
+      "reason": "A linked worktree whose .git file names a Git admin directory that no longer exists (the worktree was moved without git worktree move and the main repository pruned it) still boots on the folder host. Its external Git fence (LocalGitFence in local-brain/src/git-fence.ts) reports repository-malformed-pointer, so every outgoing write is held, the files keep their bytes, and the sync shows \"this folder's .git file points to a Git worktree entry that no longer exists (repository-malformed-pointer:ENOENT); if the main repository moved, run git worktree repair <this folder> from the main repository, otherwise remove the .git file or re-create the worktree\" until the pointer is repaired or removed. The Node server refuses to boot with MalformedGitPointerError and names git worktree prune. node-sqlite-host/src/local-folder-linked-worktree.test.ts (\"a linked worktree moved without Git boots behind a stale pointer, holds every write, and publishes it once the pointer is removed\") asserts the folder host's fence",
+      "removedBy": "Remove when the Node server's boot-time stale-pointer refusal is retired."
+    },
+    {
+      "id": "deleted-page-editor-not-carried",
+      "reason": "An in-app recreation at a just-deleted path answers 409 on the folder host until the delete is taken in, and the deleted page's open editor is marked deleted rather than carried into the recreated page (see recreated-page-after-delete.test.ts), where the Node server adopts the live page into the recreation",
+      "removedBy": "Remove when the Node server's adoption of a deleted page's live editor into its recreation is retired."
+    },
+    {
+      "id": "skill-install-as-project-links",
+      "reason": "On the folder host a project skill installs as a symlink to its one source folder in each host folder, as in Cloud, and a global skill as a plain copy, where the Node server lets either scope choose a copy or a link and also offers custom placement folders such as .team/skills, conversion between the two, choosing which copy is the source, fork resolution and drift display. An install that removes the source copy's host is refused with 400 on both hosts and keeps that copy; only the message differs, where the Node server names SOURCE. Renaming a global skill re-creates each of its editor copies under the new name as it was, a plain copy as a copy and a link as a link, where the Node server re-creates them as copies for an imported skill and as links for any other",
+      "removedBy": "Remove when the Node server's install modes are retired."
+    },
+    {
+      "id": "global-skill-rename-after-move-failures",
+      "reason": "Once a global rename has moved the skill folder, the folder host answers as a rename that happened. When it cannot then read the moved SKILL.md, as when SKILL.md is a relative link that stops resolving once its folder has moved, it leaves the file as it is and answers 500 \"Skill renamed to \"<name>\", but updating its SKILL.md failed\" with detail READ_ERROR, where the Node server rewrites SKILL.md with an empty body and description. When a plain rename's SKILL.md changes between the pre-move check and the move so that its frontmatter can no longer take the new name, it leaves the file as it is and answers 400 with the frontmatter error as detail, where the Node server rewrites the frontmatter as name and description. When it cannot remove an old editor copy or re-create one under the new name, it answers 200 with a warning that names the editors and the step. It still moves the lock entry, and the install record moves listing only the editors whose copies came back, or is removed when none did. In that case the Node server answers 500 \"Failed to move skill.\" after moving the lock entry and removing the install record (server machine-skill-operations.test.ts)",
+      "removedBy": "Remove when the Node server's rename route is retired."
+    },
+    {
+      "id": "builtin-skill-drifted-copy-listing",
+      "reason": "On the folder host a copy of OpenKnowledge's own skill whose bytes differ from the default copy is a document and lists as its own row, as in Cloud, where the Node server lists only the default copy and serves the other only to a read addressed to its host (skill-divergent-host-reads.test.ts)",
+      "removedBy": "Remove when the Node server's one-row built-in listing is retired."
+    },
+    {
+      "id": "builtin-skill-install-through-settings",
+      "reason": "On the folder host a built-in skill that is not installed is not listed and nothing installs it: only a brain copy an earlier version wrote is listed, where the Node server lists a synthesized uninstalled built-in entry",
+      "removedBy": "Remove when the Node server's synthesized built-in entry and BuiltInSkillsSection are retired."
+    },
+    {
+      "id": "agent-focus-replaced-by-presence",
+      "reason": "The folder host publishes no agentFocus map on __system__ awareness: it builds no AgentFocusBroadcaster, so its document edits and undos set no focus entry or writeKind, where the Node server's /api/agent-write-md, /api/agent-patch and /api/agent-undo set one per agent. No client reads agentFocus. Kept by design: agents are shown by agentPresence on __system__ awareness, which the folder host publishes for a /v1 edit that names its agent or connection, under the agent's session key with the document it wrote: the folder host's own packages/node-sqlite-host/src/agent-write-presence.test.ts proves it, and tests/integration/agent-write-presence.test.ts proves it on both hosts",
+      "removedBy": "Remove when the Node server's AgentFocusBroadcaster is retired."
+    },
+    {
+      "id": "symlinked-documents-as-link-rows",
+      "reason": "The folder host keeps a symlink inside the folder as a link row, as a Cloud project does, and lists it as its own symlink entry, where the Node server lists it as an alias document. A read, write, patch, create, rename, move, duplicate, folder create, attachment upload, move or restore, or exec write, copy or move through a folder link reaches the real item, and a first edit over the collaboration socket under a folder link is redirected to the real page. A page name whose own file is a link (foo.md linking to target.md) is not resolved on the folder host: a read of foo answers 404, a write or MCP write or edit to it answers a name collision, a patch answers not-found and a first edit to it is refused as doc-deleted, while the Node server reads and writes the target through it. A symlink pointing outside the folder or looping is never a link row, and a path through it is refused with '<link>' is a link, so it isn't synced. symlink-alias.test.ts, symlink-alias-write-admission.test.ts and the alias read test in single-doc-read-conversion.test.ts assert each host's contract",
+      "removedBy": "Remove when the Node server's alias index is retired."
+    },
+    {
+      "id": "asset-admission-by-content",
+      "reason": "The folder host admits an asset by sniffing its contents, so a file named like an image whose bytes are not that image is no asset there, in single-file mode and project mode alike; the Node server admits it by extension. In single-file mode a text pic.png beside the file lists as [\"asset\",\"pic.png\"] on the Node server and not at all on the folder host. A real image lists and resolves the same on both hosts (single-file-mode.test.ts). Only the folder host serves the asset at a root URL in this test.",
+      "removedBy": "Remove when the Node server's extension-based admission is retired."
+    },
+    {
+      "id": "skill-folder-symlink-plugin-identity",
+      "reason": "The folder host serves a skill only at its real folder, so a project skill whose folder is a symlink into a repo-marketplace plugin (.agents/skills/served -> plugins/tools/skills/served) is not listed and carries no plugin identity, where the Node server's in-place scan follows the symlink and lists it with the plugin. A repo-marketplace plugin whose skills sit in a real skill folder still carries the plugin on both hosts",
+      "removedBy": "Remove when the Node server's symlink-following in-place scan is retired."
+    },
+    {
+      "id": "skill-duplicate-refused-before-copy",
+      "reason": "A project skill duplicate whose source frontmatter cannot take the new name answers 400 with the reason in detail, \"Duplicate failed (<reason>). The source \"project:<name>\" was not touched.\", and leaves nothing behind on both hosts, but the folder host checks the frontmatter before it copies and titles the refusal in plain words, \"The frontmatter of <name> could not be read, so no copy was written.\" for frontmatter that does not parse, where the Node server copies the folder first, removes the copy and titles it \"Failed to write duplicated skill; destination copy removed.\" (skill-import.test.ts)",
+      "removedBy": "Remove when the Node server's copy-then-patch duplicate route is retired."
+    },
+    {
+      "id": "same-stem-markdown-and-mdx",
+      "reason": "A document is one name, so foo.md and foo.mdx in one folder are one document. When both are on disk at the first import the .mdx wins, the Node server's rule (doc-extensions.ts); a sibling that appears beside an adopted document stays hidden. The folder host lists only the winner and leaves the hidden file's bytes untouched on disk, logging once per path that the name has both files and which one wins. The Node server lists both files and opens the hidden one under its full file name. showall-lazy-tree.e2e.ts checks the winner opens and the hidden bytes stay unchanged on both hosts",
+      "removedBy": "Remove when the Node server's file rows for shadowed siblings are retired."
+    },
+    {
+      "id": "skill-link-removal-keeps-its-target",
+      "reason": "Moving a global skill to project scope when its folder in an editor's skills directory is a symlink removes only the link on the folder host, as the folder host's delete does, and leaves the folder it points at in place. The Node server's move removes that folder too, wherever in the home it lives, which can be a checkout the person keeps the skill in",
+      "removedBy": "Remove when the legacy Node server is retired."
+    },
+    {
+      "id": "global-skill-managed-documents",
+      "reason": "The folder host serves no __skill__/global/* managed documents: a global skill is a plain copy in the user's editor skill folder. The folder host serves no global skill route either: its machine skills routes are removed, and global skills are read and written through the background process's /v1/local/device/skills routes, which only the Desktop window reaches, so a window with no background process shows no global skills. The Skills list opens a global skill as a skill file tab that reads and saves the file over those routes, not as a live document. With no unsaved edits the tab picks up an outside change. A save sends the text the edit started from: when the file's text differs from it, or the file changes between that check and the write, the save is refused with 409 concurrent-operation and nothing is written. Nothing is merged, no version is kept beside the edit, and nothing goes to a backup folder (machine-skill-file-outside-change.test.ts runs the app's save against the device routes over a temp home, SkillFileViewer.machine-edit.dom.test.tsx, and device-skills.test.ts in packages/cli covers the route's etag check). A detected skill opened through open-external opens as an __extskill__/<name> document, which applies an outside change live (node-sqlite-host local-external-skills.test.ts) and, at save, keeps both versions with a notice, as the Node server's global-skill document does (managed-skill-outside-change.test.ts runs that case on both hosts). An agent has no write route to a global skill on the folder host: its retired machine skills routes were the only ones, the MCP write tool refuses a global skill (its skill writes go to the project store), and the device routes admit only the app's window. The device route that writes a global skill's frontmatter and body (local_device_skills_update) compares the file with nothing: it replaces the body with the one it is sent, so a change made to the body outside since the caller read it is overwritten, and its answer carries no outcome, saved or nextStep, where the Node server's /api/skill merges a change in another block and keeps both versions of a change to the same block. What still differs for the tab: it is not a live document and has no timeline, so a save keeps no earlier version in history. managed-skill-outside-change.test.ts runs its global-skill tests on both hosts, against __skill__/global/demo on the Node server and __extskill__/demo on the folder host",
+      "removedBy": "Remove when the Node server's __skill__/global/* documents and their watcher are retired."
+    },
+    {
+      "id": "legacy-skill-folder-leftovers",
+      "reason": "A project skill in the project's old .openknowledge/skills folder stays on disk untouched: the folder host neither moves, lists nor serves it, while the Node server keeps serving it. The user gets it back in the Skills list by moving its folder into one of the project's skills folders by hand, as a real folder rather than a link and renamed if the name is taken. Because nothing moves it, deleting a project skill of the same name does not bring the old copy back on the next open. The folder host opens no document from the old folder, so a client, a disk seed or an outside edit there never becomes a live document, where the Node server opens .openknowledge/skills/<name>/SKILL as one (legacy-skill-folder-migration.test.ts)",
+      "removedBy": "Remove when the Node server's serving of the old folder is retired."
+    },
+    {
+      "id": "agent-write-refused-over-a-file-that-is-not-utf-8",
+      "reason": "When an agent write reaches a document whose file now holds bytes that are not UTF-8, the folder host ends it in one of two ways. A write that takes the file in before it (the /v1 document edits the MCP write and edit tools call, also when the in-app agent calls them) is refused with 409 in_conflict before anything is committed, its detail saying the file is not valid UTF-8 text, so the document and the file are both unchanged. A write that takes the file in at its save (the in-app agent's ACP file write, fs/write_text_file) or whose intake was deferred lands in the live document and its save stays in conflict: it answers refused with next step none (200 with the fields on /v1, -32010 save-held over ACP with the Node server's pending-not-utf8 sentence, carried from the intake's refusal reason; the /v1 body and the MCP text name no hold), the document holds the agent's text and the file keeps its bytes until someone saves it as text. The Node server lands every such write in the live document and holds its save, answering refused with next step none (pending-not-utf8, 503 save-held on its /api routes). On both hosts the outside bytes stay on disk and no answer tells the agent to re-read and retry",
+      "removedBy": "Remove when the Node server's held save is retired."
+    },
+    {
+      "id": "agent-write-both-kept-answers-200-on-the-folder-host",
+      "reason": "A write whose outside change was merged with both versions kept answers outcome both-kept, saved true, next step re-read on both hosts, under different statuses. The folder host's /v1 document edit procedures answer 200 with the fields, as the Node server's /v1 project procedures (template writes) do. The Node server's /api/agent-write-md, /api/agent-patch and /api/frontmatter-patch answer 409 urn:openknowledge:error:both-kept carrying the same fields, and its /v1 document edit procedures answer 200 with no outcome fields. The MCP tools read the fields, so the agent is told the same thing on both hosts; only a client that branches on the HTTP status sees the difference. The result tables in mcp.mdx and the shipped skill's conflict-resolution.md list the result as both-kept (409), the row label description-contract.uncached.test.ts pins; the folder host's 200 is stated in the Write outcomes paragraph above the mcp.mdx table and in the sentence after the skill's table",
+      "removedBy": "Remove when the Node server's /api agent write routes are retired."
+    },
+    {
+      "id": "agent-write-held-save-answers-200-on-the-folder-host",
+      "reason": "A write that landed in the document but whose save has not reached the file answers differently on the two hosts. The folder host's /v1 document edits and its /v1 undo answer 200 with saved false: outcome projection-held, next step re-read, for a save held, fenced by Git or still running when the write stops waiting, and outcome refused, next step none, for a save still in conflict, a file that is not UTF-8 included, and for a save the folder holds at the page's path until a person changes it, such as a second hard link, a name that differs from another file only by letter case, or a file where the page's folder should be, where the answer's detail names the hold. The Node server's /api agent write routes answer 503 urn:openknowledge:error:save-held with the same fields and a reason; its /api/agent-undo answers the same 503 for every hold other than pending-unsettled and pending-rename, which keep its 200; its /v1 project procedures (template writes) refuse the procedure with no outcome fields for every hold other than those two; and its /v1 document edits answer 200 with no outcome fields. On both hosts the edit or undo is in the document and no answer asks the agent to repeat it (agent-write-disk.test.ts, local-folder.agent-write-outcome.test.ts, and agent-write-outcome.test.ts for an undo over a file that is not UTF-8)",
+      "removedBy": "Remove when the Node server's /api agent write routes, its /api/agent-undo and its held-save refusals are retired."
+    },
+    {
+      "id": "agent-write-to-a-template-name",
+      "reason": "A write to a __template__/ document name is refused on the folder host with 400 reserved_name before anything is applied, and data.detail says that such a name is reserved and addresses no document. The Node server applies the edit to the live document and then drops its save, answering 409 write-dropped with \"Write the skill by its file path\". Nothing is lost on either host: the folder host writes nothing, and the Node server never saved the edit to any file",
+      "removedBy": "Remove when the Node server's __template__/ documents are retired."
+    },
+    {
+      "id": "agent-patch-over-a-whitespace-only-outside-edit",
+      "reason": "When the file copy of a block changed outside only by trailing whitespace and an agent patches that block, the folder host merges the two: the file holds the agent's patch with the outside whitespace kept, and the patch answers merged-first. The Node server's save finds the block changed on both sides and keeps both versions, answering both-kept. Both hosts keep the outside edit and the patch; only the outcome label differs",
+      "removedBy": "Remove when the Node server's save-time block comparison is retired."
+    },
+    {
+      "id": "file-arriving-for-a-document-never-saved",
+      "reason": "When a file appears for a document that is open but empty and was never saved, and an agent then writes to it, the folder host takes the file in as the document's first version and applies the write on top: it answers merged-first with the file holding both (applied, if the watcher took the file in before the write), or projection-held when the save is held. The Node server has no agreed version to merge against, so it takes the file in as it is, puts the write in the document's history and refuses it with write-replaced (next step re-read), or, with the save held, refuses it with next step none and the replace-on-next-write rule. Nothing is lost on either host, because the document held nothing before the file arrived",
+      "removedBy": "Remove when the Node server's no-agreed-version save path is retired."
+    },
+    {
+      "id": "outside-delete-keeps-unreconciled-edit",
+      "reason": "A file deleted outside the app while its page holds an edit the folder host has not reconciled with the file (typing or an agent write that has not reached disk, so the stored text differs from what the host last matched with the file) does not delete the page on the folder host: the page keeps the edit, its open editor is not told it was deleted, and the file is written back with the edit. The delete wins only when the stored text still matches the last reconciled file, or in single-file mode differs from it only in ways that render the same. The Node server lets the delete stand, tells the open editor deleted-upstream and keeps the edit in history (the rescue list). Kept by design to keep both versions. outside-rename-pairing.test.ts (\"the folder host keeps the typing and writes the file back\") asserts the folder host's outcome for a page, and template-watcher-capabilities.test.ts (\"a template deleted on disk while its edit is unsaved comes back with the edit\") for a template",
+      "removedBy": "Remove when the Node server's delete-with-rescue path is retired."
+    },
+    {
+      "id": "global-skill-graph-refresh",
+      "reason": "Both hosts draw each global skill and its references files as the graph nodes __skill__/global/<name> and __skill__/global/<name>/references/<path>, but the folder host draws only the global skills its machine skill catalog lists, reading each one from the folder the catalog lists it at, and refreshes them only at startup, after each global skill write through that catalog and on the backlink rescan test hook, so a change made in a global skill folder outside those writes, such as an edit in another editor, reaches its graph at the next catalog write, rescan or restart, where the Node server's watcher on those folders refreshes the nodes within about 300 ms; and the Node server, which draws every folder holding a SKILL.md and every references folder under each global skills root it reads, also draws what that catalog does not list: skills kept only in the legacy ~/.openknowledge/skills store, a folder whose SKILL.md the catalog cannot parse or does not admit, the references of a skill copy the catalog does not list, and an OpenKnowledge runtime skill such as openknowledge outside that skill's default folder, which the catalog hides",
+      "removedBy": "Remove when the Node server and its global skill watcher and graph roots are retired."
+    },
+    {
+      "id": "skill-move-scope-failure-states",
+      "reason": "A scope move on the folder host renames the copy's frontmatter before it writes anything, stages its write into an editor's global skills folder, reads the copy and the original back before it removes the original, and removes a global original with every editor copy or not at all, so a failed step answers nothing_written or partially_applied with the copy left in place, never the Node server's destination_removed, destination_stray or destination_unreadable, which come from copying first and cleaning up after. A project original is removed through the project store, whose folder pass runs after the answer, so a project folder the operating system will not let it change does not fail the move, and a failed removal of a global original drops no editor copy, where the Node server's sweep can. Both hosts keep the retained-copy ledger for a move to the global scope (skill-mcp-move.test.ts), but the folder host records the refusal's reason, such as storage_error, where the Node server records its removal error code, and it neither records nor reads the ledger for a move into the project, where the Node server does both",
+      "removedBy": "Remove when the Node server's copy-then-clean-up move is retired."
+    }
+  ]
+}

@@ -1,21 +1,15 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
+import { deviceSkill, serveDeviceSkills } from './device-skills.test-helper';
 import { duplicateSkill } from './skills-api';
 
-const originalFetch = globalThis.fetch;
-
 describe('duplicateSkill', () => {
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-  });
-
   test('requests a server-side complete bundle copy under the next available name', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ name: 'example-copy-2' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
-    );
-    globalThis.fetch = fetchMock;
+    const endpoint = serveDeviceSkills();
+    const sent: unknown[] = [];
+    endpoint.answerLocal('device.skills.duplicate', async (request) => {
+      sent.push(await request.json());
+      return { skill: deviceSkill('example-copy-2') };
+    });
 
     const result = await duplicateSkill({
       scope: 'global',
@@ -24,12 +18,9 @@ describe('duplicateSkill', () => {
     });
 
     expect(result).toEqual({ ok: true, name: 'example-copy-2' });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/skill/duplicate');
-    expect(JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string)).toEqual({
-      scope: 'global',
-      name: 'example',
-      toName: 'example-copy-2',
-    });
+    expect(endpoint.requests.map(({ method, url }) => `${method} ${url.pathname}`)).toEqual([
+      'POST /v1/local/device/skills/example/duplicate',
+    ]);
+    expect(sent).toEqual([{ toName: 'example-copy-2' }]);
   });
 });

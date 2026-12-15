@@ -1,14 +1,16 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
+import { render } from '@/test-utils/render-with-queries.test-helper';
 import { requestActiveTerminalInput } from './handoff/terminal-input-events';
 import { subscribeToTerminalLaunchRequests } from './handoff/terminal-launch-events';
 
-vi.doMock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: undefined, isLoading: false, isError: false }),
+vi.doMock('@/lib/acp/catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/acp/catalog')>()),
+  useAgentCatalogQuery: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 
 vi.doMock('./TerminalGate', () => ({
@@ -115,9 +117,7 @@ describe('issue #351 — the terminal dock rehydrates surviving sessions after a
       timeout: 2000,
     });
 
-    expect(document.querySelectorAll('[data-terminal-session][data-state="active"]')).toHaveLength(
-      1,
-    );
+    expect(document.querySelectorAll('[data-terminal-session]:not([inert])')).toHaveLength(1);
   });
 
   test("restores each survivor's custom name and the reordered tab order across reload", async () => {

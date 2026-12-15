@@ -1,10 +1,10 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import type { HandoffOutcome, HandoffPayload, HandoffTarget } from '@inkeep/open-knowledge-core';
+import type { HandoffOutcome, HandoffPayload, HandoffTarget } from '@inkeep/openknowledge-core';
 import {
   composeTerminalBareLaunchPrompt,
   OK_TERMINAL_SURFACE_PREAMBLE,
   withSkillPointer,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 import type {
   HandoffDispatchDeps,
@@ -58,18 +58,31 @@ function buildDeps(
     now: () => new Date('2026-04-22T03:00:00.000Z'),
     isElectronHost: () => true,
     getDisplayName: (target: HandoffTarget) =>
-      target === 'claude-cowork'
-        ? 'Claude Cowork'
-        : target === 'claude-code'
-          ? 'Claude'
-          : target === 'codex'
-            ? 'Codex'
-            : 'Cursor',
-    ensureCoworkSkillInstalled: vi.fn(async () => ({ kind: 'already-installed' }) as const),
-    autoOpen: true,
+      target === 'claude-code' ? 'Claude' : target === 'codex' ? 'Codex' : 'Cursor',
   };
   return { ...defaults, ...overrides, toast };
 }
+
+describe('runHandoffDispatch — a Cloud brain', () => {
+  test('names the brain ahead of the prompt the app receives, and leaves other prompts as they were', async () => {
+    const { runHandoffDispatch } = await import('./useHandoffDispatch');
+    const named = buildDeps();
+    const plain = buildDeps();
+
+    await runHandoffDispatch(
+      'codex',
+      sampleInput({ projectDir: '', docPath: '', brainName: 'acme/field-notes' }),
+      named,
+    );
+    await runHandoffDispatch('codex', sampleInput({ projectDir: '', docPath: '' }), plain);
+
+    const namedPrompt = vi.mocked(named.dispatchHandoff).mock.calls[0]?.[0].prompt ?? '';
+    const plainPrompt = vi.mocked(plain.dispatchHandoff).mock.calls[0]?.[0].prompt ?? '';
+    expect(namedPrompt).toContain('`acme/field-notes`');
+    expect(namedPrompt.endsWith(` ${plainPrompt}`)).toBe(true);
+    expect(plainPrompt).not.toContain('acme/field-notes');
+  });
+});
 
 describe('useHandoffDispatch module surface', () => {
   test('exports the hook + helper + deps factory + copy helpers', async () => {
@@ -87,7 +100,7 @@ describe('useHandoffDispatch module surface', () => {
 describe('successToastMessage / errorToastMessage — exact copy', () => {
   test('success copy matches spec §5.1 E5a', async () => {
     const { successToastMessage } = await import('./useHandoffDispatch');
-    expect(successToastMessage('Claude Cowork')).toBe('Opened in Claude Cowork.');
+    expect(successToastMessage('Claude')).toBe('Opened in Claude.');
     expect(successToastMessage('Codex')).toBe('Opened in Codex.');
   });
 
@@ -122,7 +135,6 @@ describe('successToastMessage / errorToastMessage — exact copy', () => {
 describe('getDisplayNameDefault — KNOWN_TARGETS lookup', () => {
   test('maps each v0 target id to its SPEC §7.2 display name', async () => {
     const { getDisplayNameDefault } = await import('./useHandoffDispatch');
-    expect(getDisplayNameDefault('claude-cowork')).toBe('Claude Cowork');
     expect(getDisplayNameDefault('claude-code')).toBe('Claude');
     expect(getDisplayNameDefault('codex')).toBe('ChatGPT');
     expect(getDisplayNameDefault('cursor')).toBe('Cursor');
@@ -157,21 +169,21 @@ describe('runHandoffDispatch — success path', () => {
     const deps = buildDeps();
     const input = sampleInput();
 
-    const outcome = await runHandoffDispatch('claude-cowork', input, deps);
+    const outcome = await runHandoffDispatch('claude-code', input, deps);
 
     expect(outcome).toEqual({ ok: true });
-    expect(deps.toast.successCalls).toEqual(['Opened in Claude Cowork.']);
+    expect(deps.toast.successCalls).toEqual(['Opened in Claude.']);
     expect(deps.toast.errorCalls).toEqual([]);
     expect(deps.recordHandoff).toHaveBeenCalledTimes(1);
     expect(deps.recordHandoff).toHaveBeenCalledWith({
-      target: 'claude-cowork',
+      target: 'claude-code',
       host: 'electron',
       outcome: 'ok',
       ts: '2026-04-22T03:00:00.000Z',
     });
   });
 
-  test('passes a fully-formed HandoffPayload (target + paths + file prompt with autoOpen=true trailer) to dispatchHandoff', async () => {
+  test('passes a fully-formed HandoffPayload (target + paths + file prompt) to dispatchHandoff', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
     const deps = buildDeps();
     const input = sampleInput({
@@ -193,7 +205,7 @@ describe('runHandoffDispatch — success path', () => {
     );
     expect(payload.prompt).toBe(
       withSkillPointer(
-        "Let's work on `specs/2026-04-21-open-in-agent-desktop/SPEC.md` using OpenKnowledge. Open the OK editor in web view.",
+        "Let's work on `specs/2026-04-21-open-in-agent-desktop/SPEC.md` using OpenKnowledge.",
       ),
     );
   });
@@ -213,9 +225,9 @@ describe('runHandoffDispatch — success path', () => {
     });
   });
 
-  test('project-scoped (docContext: null, no folderRelativePath) emits empty-space prompt + empty docPath', async () => {
+  test('brain-scoped (docContext: null, no folderRelativePath) emits empty-space prompt + empty docPath', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const { composeEmptySpacePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeEmptySpacePrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
     const input: HandoffDispatchInput = {
       docContext: null,
@@ -232,17 +244,13 @@ describe('runHandoffDispatch — success path', () => {
     expect(payload.target).toBe('codex');
     expect(payload.projectDir).toBe('/Users/sarah/proj');
     expect(payload.docPath).toBe('');
-    expect(payload.prompt).toBe(withSkillPointer(composeEmptySpacePrompt(true)));
-    expect(payload.prompt).toBe(
-      withSkillPointer(
-        "Let's work on this project using OpenKnowledge. Open the OK editor in web view.",
-      ),
-    );
+    expect(payload.prompt).toBe(withSkillPointer(composeEmptySpacePrompt()));
+    expect(payload.prompt).toBe(withSkillPointer("Let's work on this brain using OpenKnowledge."));
   });
 
-  test('folder-scoped (docContext: null, folderRelativePath set) emits folder prompt with autoOpen=true trailer', async () => {
+  test('folder-scoped (docContext: null, folderRelativePath set) emits folder prompt', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const { composeFolderPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFolderPrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
     const input: HandoffDispatchInput = {
       docContext: null,
@@ -260,69 +268,34 @@ describe('runHandoffDispatch — success path', () => {
     expect(payload.projectDir).toBe('/Users/sarah/proj');
     expect(payload.docPath).toBe('');
     expect(payload.prompt).toBe(
-      withSkillPointer(composeFolderPrompt('specs/2026-05-16-sidebar-context-menus', true)),
+      withSkillPointer(composeFolderPrompt('specs/2026-05-16-sidebar-context-menus')),
     );
     expect(payload.prompt).toBe(
       withSkillPointer(
-        "Let's work on the `specs/2026-05-16-sidebar-context-menus` folder using OpenKnowledge. Open the OK editor in web view.",
+        "Let's work on the `specs/2026-05-16-sidebar-context-menus` folder using OpenKnowledge.",
       ),
     );
   });
 });
 
-describe('runHandoffDispatch — autoOpen=false honors the user preference', () => {
-  test('file scope: prompt drops the "Open the OK editor in web view." trailer when autoOpen=false', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({ autoOpen: false });
-    await runHandoffDispatch('codex', sampleInput(), deps);
-    const [payload] = (deps.dispatchHandoff as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      HandoffPayload,
-    ];
-    expect(payload.prompt).toBe(
-      withSkillPointer("Let's work on `specs/foo/SPEC.md` using OpenKnowledge."),
-    );
-    expect(payload.prompt).not.toContain('Open the OK editor');
-  });
-
-  test('folder scope: prompt drops the "Open the OK editor in web view." trailer when autoOpen=false', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({ autoOpen: false });
-    const input: HandoffDispatchInput = {
-      docContext: null,
-      folderRelativePath: 'specs/notes',
-      projectDir: '/Users/sarah/proj',
-      docPath: '',
-    };
-    await runHandoffDispatch('codex', input, deps);
-    const [payload] = (deps.dispatchHandoff as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      HandoffPayload,
-    ];
-    expect(payload.prompt).toBe(
-      withSkillPointer("Let's work on the `specs/notes` folder using OpenKnowledge."),
-    );
-    expect(payload.prompt).not.toContain('Open the OK editor');
-  });
-
-  test('empty-space scope: prompt drops the "Open the OK editor in web view." trailer when autoOpen=false', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({ autoOpen: false });
-    const input: HandoffDispatchInput = {
-      docContext: null,
-      projectDir: '/Users/sarah/proj',
-      docPath: '',
-    };
-    await runHandoffDispatch('codex', input, deps);
-    const [payload] = (deps.dispatchHandoff as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      HandoffPayload,
-    ];
-    expect(payload.prompt).toBe(
-      withSkillPointer("Let's work on this project using OpenKnowledge."),
-    );
-    expect(payload.prompt).not.toContain('Open the OK editor');
-  });
-});
-
 describe('runHandoffDispatch — failure path', () => {
+  test('a failure the caller shows itself raises no toast and offers no retry, and is still recorded', async () => {
+    const { runHandoffDispatch } = await import('./useHandoffDispatch');
+    const deps = buildDeps({
+      dispatchHandoff: vi.fn(
+        async (_p: HandoffPayload) => ({ ok: false, reason: 'dispatch-error' }) as HandoffOutcome,
+      ),
+    });
+
+    const outcome = await runHandoffDispatch('cursor', sampleInput(), deps, 1, undefined, 'caller');
+
+    expect(outcome).toEqual({ ok: false, reason: 'dispatch-error' });
+    expect(deps.toast.errorCalls).toEqual([]);
+    expect(deps.recordHandoff).toHaveBeenCalledWith(
+      expect.objectContaining({ target: 'cursor', outcome: 'error', reason: 'dispatch-error' }),
+    );
+  });
+
   test('renders error toast with Try again action and records error stats line', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
     const deps = buildDeps({
@@ -484,123 +457,7 @@ describe('defaultHandoffDispatchDeps — production wiring', () => {
     expect(typeof deps.toast.error).toBe('function');
     expect(deps.now()).toBeInstanceOf(Date);
     expect(typeof deps.isElectronHost()).toBe('boolean');
-    expect(deps.getDisplayName('claude-cowork')).toBe('Claude Cowork');
-    expect(typeof deps.ensureCoworkSkillInstalled).toBe('function');
-    expect(deps.autoOpen).toBe(true);
-  });
-});
-
-describe('runHandoffDispatch — Cowork install gate', () => {
-  test('first click + bridge ran: shows install toast and skips URL dispatch', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({
-      ensureCoworkSkillInstalled: vi.fn(
-        async () => ({ kind: 'installed-now', path: '/tmp/openknowledge.skill' }) as const,
-      ),
-    });
-
-    const outcome = await runHandoffDispatch('claude-cowork', sampleInput(), deps);
-
-    expect(outcome).toEqual({ ok: true });
-    expect(deps.dispatchHandoff).not.toHaveBeenCalled();
-    expect(deps.recordHandoff).not.toHaveBeenCalled();
-    expect(deps.toast.successCalls).toEqual([
-      'OpenKnowledge skill saved. Upload it in Claude Desktop, then click Cowork again.',
-    ]);
-  });
-
-  test('install-failed: surfaces error toast and returns dispatch-error outcome', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({
-      ensureCoworkSkillInstalled: vi.fn(
-        async () =>
-          ({
-            kind: 'install-failed',
-            reason: 'open-failed',
-            message: 'Claude Desktop not found',
-          }) as const,
-      ),
-    });
-
-    const outcome = await runHandoffDispatch('claude-cowork', sampleInput(), deps);
-
-    expect(outcome.ok).toBe(false);
-    if (!outcome.ok) {
-      expect(outcome.reason).toBe('dispatch-error');
-      expect(outcome.detail).toContain('install-failed');
-    }
-    expect(deps.dispatchHandoff).not.toHaveBeenCalled();
-    expect(deps.toast.errorCalls[0]?.message).toBe(
-      "Couldn't install OpenKnowledge skill — Claude Desktop not found",
-    );
-  });
-
-  test('already-installed: falls through to URL dispatch (default test path)', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps();
-
-    await runHandoffDispatch('claude-cowork', sampleInput(), deps);
-
-    expect(deps.dispatchHandoff).toHaveBeenCalledTimes(1);
-    expect(deps.toast.successCalls).toEqual(['Opened in Claude Cowork.']);
-  });
-
-  test('host-unsupported (web): falls through to URL dispatch unchanged', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({
-      isElectronHost: () => false,
-      ensureCoworkSkillInstalled: vi.fn(async () => ({ kind: 'host-unsupported' }) as const),
-    });
-
-    await runHandoffDispatch('claude-cowork', sampleInput(), deps);
-
-    expect(deps.dispatchHandoff).toHaveBeenCalledTimes(1);
-    expect(deps.toast.successCalls).toEqual(['Opened in Claude Cowork.']);
-  });
-
-  test('non-Cowork target: install gate is never consulted', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const ensureSpy = vi.fn(async () => ({ kind: 'already-installed' }) as const);
-    const deps = buildDeps({ ensureCoworkSkillInstalled: ensureSpy });
-
-    await runHandoffDispatch('codex', sampleInput(), deps);
-    await runHandoffDispatch('claude-code', sampleInput(), deps);
-    await runHandoffDispatch('cursor', sampleInput(), deps);
-
-    expect(ensureSpy).not.toHaveBeenCalled();
-  });
-
-  test('retry attempt skips the install gate (only first attempt invokes it)', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const ensureSpy = vi.fn(async () => ({ kind: 'already-installed' }) as const);
-    const deps = buildDeps({ ensureCoworkSkillInstalled: ensureSpy });
-
-    await runHandoffDispatch('claude-cowork', sampleInput(), deps, 2);
-
-    expect(ensureSpy).not.toHaveBeenCalled();
-    expect(deps.dispatchHandoff).toHaveBeenCalledTimes(1);
-  });
-
-  test('install gate throws: surfaces error toast + dispatch-error outcome (no unhandled rejection)', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({
-      ensureCoworkSkillInstalled: vi.fn(async () => {
-        throw new Error('IPC channel closed');
-      }),
-    });
-
-    const outcome = await runHandoffDispatch('claude-cowork', sampleInput(), deps);
-
-    expect(outcome.ok).toBe(false);
-    if (!outcome.ok) {
-      expect(outcome.reason).toBe('dispatch-error');
-      expect(outcome.detail).toContain('install-error');
-      expect(outcome.detail).toContain('IPC channel closed');
-    }
-    expect(deps.dispatchHandoff).not.toHaveBeenCalled();
-    expect(deps.toast.errorCalls[0]?.message).toBe(
-      "Couldn't install OpenKnowledge skill — IPC channel closed",
-    );
+    expect(deps.getDisplayName('claude-code')).toBe('Claude');
   });
 });
 
@@ -620,7 +477,7 @@ describe('buildHandoffInput — shared surface helper (US-011)', () => {
     expect(buildHandoffInput({ docName: 'specs/foo/SPEC', workspace: null })).toBeNull();
   });
 
-  test('POSIX: composes relativePath + projectDir + docPath', async () => {
+  test('POSIX: composes relativePath + brainDir + docPath', async () => {
     const { buildHandoffInput } = await import('./useHandoffDispatch');
     const input = buildHandoffInput({
       docName: 'specs/foo/SPEC',
@@ -706,21 +563,21 @@ describe('buildSkillHandoffInput + selectScopedPrompt — skill scope (author-wi
       workspace: { contentDir: '/repo', pathSeparator: '/' },
     });
     if (!input) throw new Error('expected a non-null skill input');
-    expect(selectScopedPrompt(input, 'claude-code', true, 'url')).toBe(
-      'Use your open-knowledge-write-skill skill to author the project Open Knowledge skill `commit-helper`. Edit it with the Open Knowledge tools. Open the OK editor in web view.',
+    expect(selectScopedPrompt(input, 'claude-code', 'url')).toBe(
+      'Use your openknowledge-write-skill skill to author the brain OpenKnowledge skill `commit-helper`. Edit it with the OpenKnowledge tools.',
     );
   });
 });
 
-describe('buildProjectScopedHandoffInput — empty-state cards helper', () => {
+describe('buildBrainScopedHandoffInput — empty-state cards helper', () => {
   test('null workspace returns null (cards render disabled while resolving)', async () => {
-    const { buildProjectScopedHandoffInput } = await import('./useHandoffDispatch');
-    expect(buildProjectScopedHandoffInput({ workspace: null })).toBeNull();
+    const { buildBrainScopedHandoffInput } = await import('./useHandoffDispatch');
+    expect(buildBrainScopedHandoffInput({ workspace: null })).toBeNull();
   });
 
-  test('returns docContext: null + empty docPath + projectDir from workspace', async () => {
-    const { buildProjectScopedHandoffInput } = await import('./useHandoffDispatch');
-    const input = buildProjectScopedHandoffInput({
+  test('returns docContext: null + empty docPath + brainDir from workspace', async () => {
+    const { buildBrainScopedHandoffInput } = await import('./useHandoffDispatch');
+    const input = buildBrainScopedHandoffInput({
       workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
     });
     expect(input).toEqual({
@@ -730,9 +587,9 @@ describe('buildProjectScopedHandoffInput — empty-state cards helper', () => {
     });
   });
 
-  test('Windows: projectDir carries native backslash path verbatim', async () => {
-    const { buildProjectScopedHandoffInput } = await import('./useHandoffDispatch');
-    const input = buildProjectScopedHandoffInput({
+  test('Windows: brainDir carries native backslash path verbatim', async () => {
+    const { buildBrainScopedHandoffInput } = await import('./useHandoffDispatch');
+    const input = buildBrainScopedHandoffInput({
       workspace: { contentDir: 'C:\\Users\\sarah\\proj', pathSeparator: '\\' },
     });
     expect(input?.projectDir).toBe('C:\\Users\\sarah\\proj');
@@ -827,7 +684,7 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     ).toBeNull();
   });
 
-  test('POSIX: returns docContext: null + folderRelativePath + contentDir as projectDir', async () => {
+  test('POSIX: returns docContext: null + folderRelativePath + contentDir as brainDir', async () => {
     const { buildFolderHandoffInput } = await import('./useHandoffDispatch');
     const input = buildFolderHandoffInput({
       folderRelativePath: 'specs/foo',
@@ -841,7 +698,7 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     });
   });
 
-  test('Windows: projectDir carries contentDir backslash path verbatim; folderRelativePath stays POSIX', async () => {
+  test('Windows: brainDir carries contentDir backslash path verbatim; folderRelativePath stays POSIX', async () => {
     const { buildFolderHandoffInput } = await import('./useHandoffDispatch');
     const input = buildFolderHandoffInput({
       folderRelativePath: 'specs/foo',
@@ -853,31 +710,31 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     expect(input?.docContext).toBeNull();
   });
 
-  test('sibling shape parity with buildProjectScopedHandoffInput: same field set + same projectDir', async () => {
-    const { buildFolderHandoffInput, buildProjectScopedHandoffInput } = await import(
+  test('sibling shape parity with buildBrainScopedHandoffInput: same field set + same brainDir', async () => {
+    const { buildFolderHandoffInput, buildBrainScopedHandoffInput } = await import(
       './useHandoffDispatch'
     );
     const workspace = { contentDir: '/Users/sarah/proj', pathSeparator: '/' as const };
-    const project = buildProjectScopedHandoffInput({ workspace });
+    const brain = buildBrainScopedHandoffInput({ workspace });
     const folder = buildFolderHandoffInput({
       folderRelativePath: 'notes',
       workspace,
     });
-    expect(project?.docContext).toBeNull();
+    expect(brain?.docContext).toBeNull();
     expect(folder?.docContext).toBeNull();
-    expect(project?.docPath).toBe('');
+    expect(brain?.docPath).toBe('');
     expect(folder?.docPath).toBe('');
-    expect(project?.folderRelativePath).toBeUndefined();
+    expect(brain?.folderRelativePath).toBeUndefined();
     expect(folder?.folderRelativePath).toBe('notes');
-    expect(project?.projectDir).toBe('/Users/sarah/proj');
+    expect(brain?.projectDir).toBe('/Users/sarah/proj');
     expect(folder?.projectDir).toBe('/Users/sarah/proj');
   });
 });
 
-describe('selectScopedPrompt — template selection across autoOpen modes', () => {
-  test('file scope (docContext set) returns composeFilePrompt(relativePath, autoOpen=true)', async () => {
+describe('selectScopedPrompt — template selection', () => {
+  test('file scope (docContext set) returns composeFilePrompt(relativePath)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeFilePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFilePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: { relativePath: 'notes/today.md' },
@@ -885,35 +742,15 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(withSkillPointer(composeFilePrompt('notes/today.md', true)));
-    expect(out).toBe(
-      withSkillPointer(
-        "Let's work on `notes/today.md` using OpenKnowledge. Open the OK editor in web view.",
-      ),
-    );
-  });
-
-  test('file scope (docContext set) drops the trailer when autoOpen=false', async () => {
-    const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const out = selectScopedPrompt(
-      {
-        docContext: { relativePath: 'notes/today.md' },
-        projectDir: '/proj',
-        docPath: '/proj/notes/today.md',
-      },
-      'claude-code',
-      false,
-      'url',
-    );
+    expect(out).toBe(withSkillPointer(composeFilePrompt('notes/today.md')));
     expect(out).toBe(withSkillPointer("Let's work on `notes/today.md` using OpenKnowledge."));
   });
 
-  test('folder scope (docContext null + folderRelativePath set) returns composeFolderPrompt with autoOpen=true trailer', async () => {
+  test('folder scope (docContext null + folderRelativePath set) returns composeFolderPrompt', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeFolderPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFolderPrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -922,36 +759,15 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(withSkillPointer(composeFolderPrompt('notes', true)));
-    expect(out).toBe(
-      withSkillPointer(
-        "Let's work on the `notes` folder using OpenKnowledge. Open the OK editor in web view.",
-      ),
-    );
-  });
-
-  test('folder scope drops the trailer when autoOpen=false', async () => {
-    const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const out = selectScopedPrompt(
-      {
-        docContext: null,
-        folderRelativePath: 'notes',
-        projectDir: '/proj',
-        docPath: '',
-      },
-      'claude-code',
-      false,
-      'url',
-    );
+    expect(out).toBe(withSkillPointer(composeFolderPrompt('notes')));
     expect(out).toBe(withSkillPointer("Let's work on the `notes` folder using OpenKnowledge."));
   });
 
-  test('empty-space scope (both null/absent) returns composeEmptySpacePrompt(autoOpen=true)', async () => {
+  test('empty-space scope (both null/absent) returns composeEmptySpacePrompt', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeEmptySpacePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeEmptySpacePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -959,35 +775,15 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(withSkillPointer(composeEmptySpacePrompt(true)));
-    expect(out).toBe(
-      withSkillPointer(
-        "Let's work on this project using OpenKnowledge. Open the OK editor in web view.",
-      ),
-    );
-  });
-
-  test('empty-space scope drops the trailer when autoOpen=false', async () => {
-    const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const out = selectScopedPrompt(
-      {
-        docContext: null,
-        projectDir: '/proj',
-        docPath: '',
-      },
-      'claude-code',
-      false,
-      'url',
-    );
-    expect(out).toBe(withSkillPointer("Let's work on this project using OpenKnowledge."));
+    expect(out).toBe(withSkillPointer(composeEmptySpacePrompt()));
+    expect(out).toBe(withSkillPointer("Let's work on this brain using OpenKnowledge."));
   });
 
   test('file scope threads the toolbar instruction into the directive prompt', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeFilePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFilePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: { relativePath: 'notes/today.md' },
@@ -996,12 +792,9 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(
-      withSkillPointer(composeFilePrompt('notes/today.md', true, 'Tighten the intro')),
-    );
+    expect(out).toBe(withSkillPointer(composeFilePrompt('notes/today.md', 'Tighten the intro')));
     expect(out).toContain('Instruction:\n\n> Tighten the intro');
   });
 
@@ -1016,7 +809,6 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toContain("Let's work on the `notes` folder using OpenKnowledge.");
@@ -1033,10 +825,9 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toContain("Let's work on this project using OpenKnowledge.");
+    expect(out).toContain("Let's work on this brain using OpenKnowledge.");
     expect(out).toContain('> Scaffold the wiki');
   });
 
@@ -1055,7 +846,6 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toContain('> selection instruction');
@@ -1074,33 +864,15 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toContain('> a worldbuilding wiki');
     expect(out).not.toContain('top-level directive instruction');
   });
 
-  test('file scope threads the instruction even when autoOpen=false (trailer dropped, instruction kept)', async () => {
-    const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const out = selectScopedPrompt(
-      {
-        docContext: { relativePath: 'notes/today.md' },
-        instruction: 'Fix the intro',
-        projectDir: '/proj',
-        docPath: '/proj/notes/today.md',
-      },
-      'claude-code',
-      false,
-      'url',
-    );
-    expect(out).toContain('> Fix the intro');
-    expect(out).not.toContain('Open the OK editor');
-  });
-
   test('create scope (createDescription set) returns composeCreatePrompt with the scenario', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeCreatePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeCreatePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -1110,19 +882,17 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toBe(
-      withSkillPointer(composeCreatePrompt('a worldbuilding wiki', true, 'new-project', [])),
+      withSkillPointer(composeCreatePrompt('a worldbuilding wiki', 'new-project', [])),
     );
     expect(out).toContain('> a worldbuilding wiki');
-    expect(out).toContain('Open the OK editor in web view.');
   });
 
   test('create scope threads createMentions into composeCreatePrompt', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeCreatePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeCreatePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -1133,12 +903,11 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      false,
       'url',
     );
     expect(out).toBe(
       withSkillPointer(
-        composeCreatePrompt('a worldbuilding wiki', false, 'new-project', [
+        composeCreatePrompt('a worldbuilding wiki', 'new-project', [
           'notes/lore.md',
           'maps/world.md',
         ]),
@@ -1147,7 +916,7 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
     expect(out).toContain('Also reference:\n\n@notes/lore.md\n@maps/world.md');
   });
 
-  test('create scope threads existing-repo — no "new project" framing', async () => {
+  test('create scope threads existing-repo — no "new brain" framing', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
     const out = selectScopedPrompt(
       {
@@ -1158,29 +927,27 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).not.toContain('new OpenKnowledge project');
     expect(out).toContain('> draft a spec for this codebase');
   });
 
-  test('create scope defaults to new-project when createScenario is absent', async () => {
+  test('create scope defaults to new-brain when createScenario is absent', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeCreatePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeCreatePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       { docContext: null, createDescription: 'a wiki', projectDir: '/proj', docPath: '' },
       'claude-code',
-      false,
       'url',
     );
-    expect(out).toBe(withSkillPointer(composeCreatePrompt('a wiki', false, 'new-project', [])));
+    expect(out).toBe(withSkillPointer(composeCreatePrompt('a wiki', 'new-project', [])));
   });
 
   test('create scope with empty createDescription routes to the create composer, NOT empty-space', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
     const { composeCreatePrompt, composeEmptySpacePrompt } = await import(
-      '@inkeep/open-knowledge-core'
+      '@inkeep/openknowledge-core'
     );
     const out = selectScopedPrompt(
       {
@@ -1191,16 +958,15 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(withSkillPointer(composeCreatePrompt('', true, 'new-project', [])));
-    expect(out).not.toBe(withSkillPointer(composeEmptySpacePrompt(true)));
+    expect(out).toBe(withSkillPointer(composeCreatePrompt('', 'new-project', [])));
+    expect(out).not.toBe(withSkillPointer(composeEmptySpacePrompt()));
   });
 
   test('precedence: docContext beats folderRelativePath when both are set (defensive ordering)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeFilePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFilePrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: { relativePath: 'a.md' },
@@ -1209,15 +975,14 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '/proj/a.md',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(withSkillPointer(composeFilePrompt('a.md', true)));
+    expect(out).toBe(withSkillPointer(composeFilePrompt('a.md')));
   });
 
   test('selection scope (selection set) returns composeSelectionPrompt for the target', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeSelectionPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeSelectionPrompt } = await import('@inkeep/openknowledge-core');
     const selection = {
       relativePath: 'notes/today.md',
       instruction: 'tighten this',
@@ -1231,7 +996,6 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '/proj/notes/today.md',
       },
       'cursor',
-      true,
       'url',
     );
     expect(out).toBe(composeSelectionPrompt({ ...selection, target: 'cursor' }));
@@ -1239,26 +1003,23 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
 
   test('the standing skill pointer rides every directive scope but NOT selection', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { OK_PROJECT_SKILL_POINTER } = await import('@inkeep/open-knowledge-core');
+    const { OK_BRAIN_SKILL_POINTER } = await import('@inkeep/openknowledge-core');
     const base = { projectDir: '/proj', docPath: '' } as const;
 
     const file = selectScopedPrompt(
       { ...base, docContext: { relativePath: 'a.md' }, docPath: '/proj/a.md' },
       'claude-code',
-      true,
       'url',
     );
     const folder = selectScopedPrompt(
       { ...base, docContext: null, folderRelativePath: 'specs' },
       'claude-code',
-      true,
       'url',
     );
-    const empty = selectScopedPrompt({ ...base, docContext: null }, 'claude-code', true, 'url');
+    const empty = selectScopedPrompt({ ...base, docContext: null }, 'claude-code', 'url');
     const create = selectScopedPrompt(
       { ...base, docContext: null, createDescription: 'a wiki' },
       'claude-code',
-      true,
       'url',
     );
     const selection = selectScopedPrompt(
@@ -1268,19 +1029,18 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         selection: { relativePath: 'a.md', instruction: 'x', selectionMarkdown: 'y' },
       },
       'claude-code',
-      true,
       'url',
     );
 
     for (const prompt of [file, folder, empty, create]) {
-      expect(prompt.startsWith(OK_PROJECT_SKILL_POINTER)).toBe(true);
+      expect(prompt.startsWith(OK_BRAIN_SKILL_POINTER)).toBe(true);
     }
-    expect(selection).not.toContain(OK_PROJECT_SKILL_POINTER);
+    expect(selection).not.toContain(OK_BRAIN_SKILL_POINTER);
   });
 
   test('precedence: selection beats docContext when both are set (defensive ordering)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeSelectionPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeSelectionPrompt } = await import('@inkeep/openknowledge-core');
     const selection = {
       relativePath: 'a.md',
       instruction: '',
@@ -1294,7 +1054,6 @@ describe('selectScopedPrompt — template selection across autoOpen modes', () =
         docPath: '/proj/a.md',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toBe(composeSelectionPrompt({ ...selection, target: 'claude-code' }));
@@ -1338,7 +1097,7 @@ describe('buildSelectionHandoffInput — selection-scoped helper', () => {
     ).toBeNull();
   });
 
-  test('POSIX: composes the selection payload + projectDir + absolute docPath', async () => {
+  test('POSIX: composes the selection payload + brainDir + absolute docPath', async () => {
     const { buildSelectionHandoffInput } = await import('./useHandoffDispatch');
     const input = buildSelectionHandoffInput({
       docName: 'specs/foo/SPEC',
@@ -1448,7 +1207,7 @@ describe('runHandoffDispatch — selection scope', () => {
 
   test('composes the selection prompt and dispatches it to the picked target', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const { composeSelectionPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeSelectionPrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
 
     await runHandoffDispatch('claude-code', selectionInput(), deps);
@@ -1517,7 +1276,6 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
     expect(out).toContain(OK_TERMINAL_SURFACE_PREAMBLE);
     expect(out).toContain('Read `notes/today.md` via the OpenKnowledge MCP server, then stop.');
     expect(out).not.toContain("Let's work on");
-    expect(out).not.toContain('Open the OK editor');
   });
 
   test('folder scope has no file to read — just load and stop', async () => {
@@ -1538,7 +1296,7 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
     expect(out).not.toContain("Let's work on");
   });
 
-  test('project / empty-space scope — just load and stop', async () => {
+  test('brain / empty-space scope — just load and stop', async () => {
     const { composeTerminalLaunchPrompt } = await import('./useHandoffDispatch');
     const out = composeTerminalLaunchPrompt(
       {
@@ -1577,13 +1335,13 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
       instruction: 'summarize the open questions',
     };
     expect(composeTerminalLaunchPrompt(input, 'claude')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', 'terminal')}`,
     );
     expect(composeTerminalLaunchPrompt(input, 'codex')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'codex', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'codex', 'terminal')}`,
     );
     expect(composeTerminalLaunchPrompt(input, 'cursor')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'cursor', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'cursor', 'terminal')}`,
     );
     const claudeOut = composeTerminalLaunchPrompt(input, 'claude');
     expect(claudeOut).toContain('summarize the open questions');
@@ -1607,18 +1365,34 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
       docPath: '/proj/notes/work-log.md',
     };
     expect(composeTerminalLaunchPrompt(input, 'claude')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', 'terminal')}`,
     );
     expect(composeTerminalLaunchPrompt(input, 'codex')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'codex', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'codex', 'terminal')}`,
     );
     expect(composeTerminalLaunchPrompt(input, 'cursor')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'cursor', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'cursor', 'terminal')}`,
     );
     const claudeOut = composeTerminalLaunchPrompt(input, 'claude');
     expect(claudeOut).toContain('What does this file do?');
     expect(claudeOut).not.toBe(composeTerminalBareLaunchPrompt('notes/work-log.md'));
     expect(claudeOut).toContain(OK_TERMINAL_SURFACE_PREAMBLE);
+  });
+
+  test('a Home ask sends only what the user typed, as a Home chat does', async () => {
+    const { composeTerminalLaunchPrompt } = await import('./useHandoffDispatch');
+    const input = {
+      docContext: null,
+      createDescription: '  list my brains  ',
+      createScenario: 'home' as const,
+      createMentions: [],
+      projectDir: '',
+      docPath: '',
+    };
+    for (const route of [undefined, { kind: 'command', command: 'openknowledge-cloud' } as const]) {
+      expect(composeTerminalLaunchPrompt(input, 'claude', route)).toBe('list my brains');
+      expect(composeTerminalLaunchPrompt(input, 'codex', route)).toBe('list my brains');
+    }
   });
 
   test('skill scope threads the author-with-AI directive — NOT a bare launch', async () => {
@@ -1632,11 +1406,11 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
       docPath: '',
     };
     expect(composeTerminalLaunchPrompt(input, 'claude')).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', 'terminal')}`,
     );
     const claudeOut = composeTerminalLaunchPrompt(input, 'claude');
     expect(claudeOut).toContain('`my-skill`');
-    expect(claudeOut).toContain('open-knowledge-write-skill');
+    expect(claudeOut).toContain('openknowledge-write-skill');
     expect(claudeOut).not.toContain('Then stop.');
   });
 
@@ -1670,7 +1444,7 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
     };
     const out = composeTerminalLaunchPrompt(input, 'claude');
     expect(out).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', 'terminal')}`,
     );
     expect(out).toContain('a fishing log');
     expect(out).toContain(OK_TERMINAL_SURFACE_PREAMBLE);
@@ -1689,25 +1463,10 @@ describe('composeTerminalLaunchPrompt — docked-terminal bare launch is load + 
     };
     const out = composeTerminalLaunchPrompt(input, 'claude');
     expect(out).toBe(
-      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', false, 'terminal')}`,
+      `${OK_TERMINAL_SURFACE_PREAMBLE} ${selectScopedPrompt(input, 'claude-code', 'terminal')}`,
     );
     expect(out).not.toBe(composeTerminalBareLaunchPrompt(null));
     expect(out).toContain(OK_TERMINAL_SURFACE_PREAMBLE);
-  });
-
-  test('bare terminal launch never carries the web-view preview trailer', async () => {
-    const { composeTerminalLaunchPrompt, selectScopedPrompt } = await import(
-      './useHandoffDispatch'
-    );
-    const input = {
-      docContext: { relativePath: 'notes/today.md' },
-      projectDir: '/proj',
-      docPath: '/proj/notes/today.md',
-    };
-    expect(composeTerminalLaunchPrompt(input, 'claude')).not.toContain('Open the OK editor');
-    expect(selectScopedPrompt(input, 'claude-code', true, 'url')).toContain(
-      'Open the OK editor in web view.',
-    );
   });
 });
 
@@ -1745,7 +1504,7 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
     ).toBeNull();
   });
 
-  test('POSIX: composes the ask payload + projectDir + absolute docPath', async () => {
+  test('POSIX: composes the ask payload + brainDir + absolute docPath', async () => {
     const { buildAskHandoffInput } = await import('./useHandoffDispatch');
     const input = buildAskHandoffInput({
       docName: 'specs/foo/SPEC',
@@ -1800,9 +1559,9 @@ describe('buildAskHandoffInput — ask-scoped helper', () => {
 });
 
 describe('selectScopedPrompt — ask scope', () => {
-  test('ask set returns composeAskPrompt(relativePath, instruction, autoOpen, target)', async () => {
+  test('ask set returns composeAskPrompt(relativePath, instruction, target)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeAskPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -1811,34 +1570,16 @@ describe('selectScopedPrompt — ask scope', () => {
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(composeAskPrompt('notes/today.md', 'condense this doc', true, 'claude-code'));
+    expect(out).toBe(composeAskPrompt('notes/today.md', 'condense this doc', 'claude-code'));
     expect(out).toContain('> condense this doc');
     expect(out).toContain('@notes/today.md');
   });
 
-  test('ask scope drops the preview trailer when autoOpen=false but keeps the instruction', async () => {
-    const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const out = selectScopedPrompt(
-      {
-        docContext: null,
-        ask: { relativePath: 'notes/today.md', instruction: 'condense this doc' },
-        projectDir: '/proj',
-        docPath: '/proj/notes/today.md',
-      },
-      'claude-code',
-      false,
-      'url',
-    );
-    expect(out).toContain('> condense this doc');
-    expect(out).not.toContain('Open the OK editor');
-  });
-
   test('R10 regression guard: an ask input does NOT fall through to composeFilePrompt', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeFilePrompt, composeAskPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFilePrompt, composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -1847,17 +1588,16 @@ describe('selectScopedPrompt — ask scope', () => {
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toContain('condense this doc');
-    expect(out).not.toBe(composeFilePrompt('notes/today.md', true));
-    expect(out).toBe(composeAskPrompt('notes/today.md', 'condense this doc', true, 'claude-code'));
+    expect(out).not.toBe(composeFilePrompt('notes/today.md'));
+    expect(out).toBe(composeAskPrompt('notes/today.md', 'condense this doc', 'claude-code'));
   });
 
   test('precedence: ask beats docContext when both are set (defensive ordering)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeAskPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: { relativePath: 'notes/today.md' },
@@ -1866,15 +1606,14 @@ describe('selectScopedPrompt — ask scope', () => {
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(composeAskPrompt('notes/today.md', 'condense this doc', true, 'claude-code'));
+    expect(out).toBe(composeAskPrompt('notes/today.md', 'condense this doc', 'claude-code'));
   });
 
   test('precedence: selection beats ask when both are set (defensive ordering)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeSelectionPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeSelectionPrompt } = await import('@inkeep/openknowledge-core');
     const selection = {
       relativePath: 'notes/today.md',
       instruction: 'edit the passage',
@@ -1889,7 +1628,6 @@ describe('selectScopedPrompt — ask scope', () => {
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
     expect(out).toBe(composeSelectionPrompt({ ...selection, target: 'claude-code' }));
@@ -1897,7 +1635,7 @@ describe('selectScopedPrompt — ask scope', () => {
 
   test('empty instruction degrades to the bare doc directive (no dangling blockquote)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { composeAskPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const out = selectScopedPrompt(
       {
         docContext: null,
@@ -1906,10 +1644,9 @@ describe('selectScopedPrompt — ask scope', () => {
         docPath: '/proj/notes/today.md',
       },
       'claude-code',
-      true,
       'url',
     );
-    expect(out).toBe(composeAskPrompt('notes/today.md', '', true, 'claude-code'));
+    expect(out).toBe(composeAskPrompt('notes/today.md', '', 'claude-code'));
     expect(out).not.toContain('>');
   });
 });
@@ -1926,7 +1663,7 @@ describe('runHandoffDispatch — ask scope', () => {
 
   test('composes the ask prompt and dispatches it to the picked target', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const { composeAskPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
 
     await runHandoffDispatch('claude-code', askInput(), deps);
@@ -1939,13 +1676,13 @@ describe('runHandoffDispatch — ask scope', () => {
     expect(payload.projectDir).toBe('/tmp/proj');
     expect(payload.docPath).toBe('/tmp/proj/guides/style.md');
     expect(payload.prompt).toBe(
-      composeAskPrompt('guides/style.md', 'condense this doc', true, 'claude-code'),
+      composeAskPrompt('guides/style.md', 'condense this doc', 'claude-code'),
     );
   });
 
   test('R10: the typed instruction is present in the dispatched prompt (no composeFilePrompt drop)', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const { composeFilePrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeFilePrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
 
     await runHandoffDispatch(
@@ -1958,7 +1695,7 @@ describe('runHandoffDispatch — ask scope', () => {
       HandoffPayload,
     ];
     expect(payload.prompt).toContain('research the extinction of flightless birds');
-    expect(payload.prompt).not.toBe(composeFilePrompt('guides/style.md', true));
+    expect(payload.prompt).not.toBe(composeFilePrompt('guides/style.md'));
   });
 
   test('ask dispatch records NO telemetry scope tag (untagged, like the directive scopes)', async () => {
@@ -1976,22 +1713,9 @@ describe('runHandoffDispatch — ask scope', () => {
     });
   });
 
-  test('autoOpen=false drops the preview trailer but keeps the instruction', async () => {
-    const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const deps = buildDeps({ autoOpen: false });
-
-    await runHandoffDispatch('codex', askInput(), deps);
-
-    const [payload] = (deps.dispatchHandoff as ReturnType<typeof vi.fn>).mock.calls[0] as [
-      HandoffPayload,
-    ];
-    expect(payload.prompt).toContain('> condense this doc');
-    expect(payload.prompt).not.toContain('Open the OK editor');
-  });
-
   test('end-to-end: buildAskHandoffInput → dispatch carries the instruction', async () => {
     const { runHandoffDispatch, buildAskHandoffInput } = await import('./useHandoffDispatch');
-    const { composeAskPrompt } = await import('@inkeep/open-knowledge-core');
+    const { composeAskPrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
     const input = buildAskHandoffInput({
       docName: 'guides/style',
@@ -2007,7 +1731,7 @@ describe('runHandoffDispatch — ask scope', () => {
       HandoffPayload,
     ];
     expect(payload.prompt).toBe(
-      composeAskPrompt('guides/style.md', 'make a spec from this user story', true, 'cursor'),
+      composeAskPrompt('guides/style.md', 'make a spec from this user story', 'cursor'),
     );
     expect(payload.prompt).toContain('make a spec from this user story');
   });
@@ -2026,7 +1750,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
     ).toBeNull();
   });
 
-  test('null docName builds a project-scope compose input (no doc lead, empty docPath)', async () => {
+  test('null docName builds a brain-scope compose input (no doc lead, empty docPath)', async () => {
     const { buildComposerHandoffInput } = await import('./useHandoffDispatch');
     const input = buildComposerHandoffInput({
       docName: null,
@@ -2141,7 +1865,7 @@ describe('buildComposerHandoffInput — compose-scoped helper (US-002)', () => {
 describe('selectScopedPrompt — compose scope (US-002)', () => {
   test('doc scope routes through assembleHandoffPrompt for the target (doc lead + mentions present)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { assembleHandoffPrompt } = await import('@inkeep/open-knowledge-core');
+    const { assembleHandoffPrompt } = await import('@inkeep/openknowledge-core');
     const input: HandoffDispatchInput = {
       docContext: null,
       compose: {
@@ -2153,14 +1877,13 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
       projectDir: '/repo',
       docPath: '/repo/specs/foo/SPEC.md',
     };
-    const out = selectScopedPrompt(input, 'cursor', true, 'url');
+    const out = selectScopedPrompt(input, 'cursor', 'url');
     expect(out).toBe(
       assembleHandoffPrompt({
         scope: 'doc',
         docRelativePath: 'specs/foo/SPEC.md',
         instruction: 'tighten the intro',
         mentions: ['guides/style.md', 'AGENTS.md'],
-        autoOpen: true,
         target: 'cursor',
       }),
     );
@@ -2172,7 +1895,7 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
 
   test('folder scope routes through assembleHandoffPrompt with the folder @-mention lead + mentions', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { assembleHandoffPrompt } = await import('@inkeep/open-knowledge-core');
+    const { assembleHandoffPrompt } = await import('@inkeep/openknowledge-core');
     const input: HandoffDispatchInput = {
       docContext: null,
       compose: {
@@ -2184,14 +1907,13 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
       projectDir: '/repo',
       docPath: '',
     };
-    const out = selectScopedPrompt(input, 'cursor', true, 'url');
+    const out = selectScopedPrompt(input, 'cursor', 'url');
     expect(out).toBe(
       assembleHandoffPrompt({
         scope: 'folder',
         folderRelativePath: 'specs/foo',
         instruction: 'audit this folder',
         mentions: ['AGENTS.md'],
-        autoOpen: true,
         target: 'cursor',
       }),
     );
@@ -2202,20 +1924,19 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
 
   test('project scope routes through assembleHandoffPrompt with no doc @-mention', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { assembleHandoffPrompt } = await import('@inkeep/open-knowledge-core');
+    const { assembleHandoffPrompt } = await import('@inkeep/openknowledge-core');
     const input: HandoffDispatchInput = {
       docContext: null,
       compose: { scope: 'project', instruction: 'plan the migration', mentions: [] },
       projectDir: '/repo',
       docPath: '',
     };
-    const out = selectScopedPrompt(input, 'codex', true, 'url');
+    const out = selectScopedPrompt(input, 'codex', 'url');
     expect(out).toBe(
       assembleHandoffPrompt({
         scope: 'project',
         instruction: 'plan the migration',
         mentions: [],
-        autoOpen: true,
         target: 'codex',
       }),
     );
@@ -2225,7 +1946,7 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
 
   test('doc scope with a selection threads the passage to the assembler', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { assembleHandoffPrompt } = await import('@inkeep/open-knowledge-core');
+    const { assembleHandoffPrompt } = await import('@inkeep/openknowledge-core');
     const input: HandoffDispatchInput = {
       docContext: null,
       compose: {
@@ -2238,7 +1959,7 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
       projectDir: '/repo',
       docPath: '/repo/notes/today.md',
     };
-    const out = selectScopedPrompt(input, 'claude-code', true, 'url');
+    const out = selectScopedPrompt(input, 'claude-code', 'url');
     expect(out).toBe(
       assembleHandoffPrompt({
         scope: 'doc',
@@ -2246,7 +1967,6 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
         instruction: 'make concise',
         mentions: [],
         selection: { kind: 'inline', markdown: 'This sentence is wordy.' },
-        autoOpen: true,
         target: 'claude-code',
       }),
     );
@@ -2255,7 +1975,7 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
 
   test('precedence: compose beats selection + docContext when several are set (defensive ordering)', async () => {
     const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const { assembleHandoffPrompt } = await import('@inkeep/open-knowledge-core');
+    const { assembleHandoffPrompt } = await import('@inkeep/openknowledge-core');
     const input: HandoffDispatchInput = {
       docContext: { relativePath: 'a.md' },
       selection: { relativePath: 'a.md', instruction: 'x', selectionMarkdown: 'p' },
@@ -2263,33 +1983,20 @@ describe('selectScopedPrompt — compose scope (US-002)', () => {
       projectDir: '/repo',
       docPath: '/repo/a.md',
     };
-    const out = selectScopedPrompt(input, 'claude-code', true, 'url');
+    const out = selectScopedPrompt(input, 'claude-code', 'url');
     expect(out).toBe(
       assembleHandoffPrompt({
         scope: 'project',
         instruction: 'unified path wins',
         mentions: [],
-        autoOpen: true,
         target: 'claude-code',
       }),
     );
   });
-
-  test('autoOpen=false drops the "Open the OK editor" trailer via the assembler', async () => {
-    const { selectScopedPrompt } = await import('./useHandoffDispatch');
-    const input: HandoffDispatchInput = {
-      docContext: null,
-      compose: { scope: 'project', instruction: 'plan', mentions: [] },
-      projectDir: '/repo',
-      docPath: '',
-    };
-    const out = selectScopedPrompt(input, 'codex', false, 'url');
-    expect(out).not.toContain('Open the OK editor');
-  });
 });
 
 describe('runHandoffDispatch — compose scope (US-002)', () => {
-  function composeProjectInput(): HandoffDispatchInput {
+  function composeBrainInput(): HandoffDispatchInput {
     return {
       docContext: null,
       compose: { scope: 'project', instruction: 'plan the migration', mentions: [] },
@@ -2300,10 +2007,10 @@ describe('runHandoffDispatch — compose scope (US-002)', () => {
 
   test('project scope: composes via the assembler, prompt has the instruction + no doc mention, empty docPath dispatched (R1 dispatch half)', async () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
-    const { assembleHandoffPrompt } = await import('@inkeep/open-knowledge-core');
+    const { assembleHandoffPrompt } = await import('@inkeep/openknowledge-core');
     const deps = buildDeps();
 
-    await runHandoffDispatch('codex', composeProjectInput(), deps);
+    await runHandoffDispatch('codex', composeBrainInput(), deps);
 
     const [payload] = (deps.dispatchHandoff as ReturnType<typeof vi.fn>).mock.calls[0] as [
       HandoffPayload,
@@ -2314,7 +2021,6 @@ describe('runHandoffDispatch — compose scope (US-002)', () => {
         scope: 'project',
         instruction: 'plan the migration',
         mentions: [],
-        autoOpen: true,
         target: 'codex',
       }),
     );
@@ -2382,7 +2088,7 @@ describe('runHandoffDispatch — compose scope (US-002)', () => {
     const { runHandoffDispatch } = await import('./useHandoffDispatch');
     const deps = buildDeps();
 
-    await runHandoffDispatch('codex', composeProjectInput(), deps);
+    await runHandoffDispatch('codex', composeBrainInput(), deps);
 
     expect(deps.recordHandoff).toHaveBeenCalledWith({
       target: 'codex',

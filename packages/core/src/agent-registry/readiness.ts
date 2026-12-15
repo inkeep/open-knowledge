@@ -1,4 +1,4 @@
-import { getAgentRecord, getSatisfierRecord } from './agents.ts';
+import { getAgentRecord, getSatisfierRecord, isInRegistryView } from './agents.ts';
 import { CAPABILITY_RECORDS } from './capabilities.ts';
 import { resolveSurfaceState, statePolicyFor } from './fold.ts';
 import {
@@ -90,6 +90,19 @@ export interface AssessReadinessInput {
   readonly modeSignal?: boolean | null;
 }
 
+export interface AssessCliReadinessInput {
+  readonly agentId: string;
+  readonly probes?: ProbeSnapshot | null;
+}
+
+export function assessCliReadiness(input: AssessCliReadinessInput): SatisfierAssessment | null {
+  if (!isAgentId(input.agentId)) return null;
+  const satisfier = getAgentRecord(input.agentId)?.satisfiers.find(
+    (record) => record.piece === 'cli',
+  );
+  return satisfier ? assessSatisfier(satisfier.id, 'external', input.probes) : null;
+}
+
 const CONFIDENCE_RANK: Record<MetConfidence, number> = {
   verified: 3,
   unverifiable: 2,
@@ -129,12 +142,20 @@ function assessSatisfier(
   const ambiguous = !known || state === 'unprobed';
   const countsUnverified = MODE_GATE_POLICY[mode].unprobed === 'count-unverified';
 
-  const counts = ambiguous ? countsUnverified : statePolicyFor(state).counts;
-  const confidence: MetConfidence = ambiguous
-    ? 'unverified'
-    : state === 'unprobeable'
-      ? 'unverifiable'
-      : 'verified';
+  const cliVerified =
+    state === 'satisfied' && answeredAt(readSatisfierProbe(probes, id), 'command_functional');
+  const counts =
+    record.piece === 'cli'
+      ? cliVerified
+      : ambiguous
+        ? countsUnverified
+        : statePolicyFor(state).counts;
+  const confidence: MetConfidence =
+    ambiguous || (record.piece === 'cli' && state === 'satisfied' && !cliVerified)
+      ? 'unverified'
+      : state === 'unprobeable'
+        ? 'unverifiable'
+        : 'verified';
 
   return {
     id,
@@ -154,7 +175,12 @@ function assessRequirement(
   mode: AgentMode,
   probes: ProbeSnapshot | null | undefined,
 ): RequirementAssessment {
-  const options = requirement.satisfiedByAny.map((id) => assessSatisfier(id, mode, probes));
+  const options = requirement.satisfiedByAny
+    .filter((id) => {
+      const record = getSatisfierRecord(id);
+      return record === undefined || isInRegistryView(record);
+    })
+    .map((id) => assessSatisfier(id, mode, probes));
 
   if (options.length === 0) {
     return {

@@ -7,7 +7,6 @@ interface BannerOptions {
   name: string;
   version: string;
   localUrl: string;
-  networkUrl?: string;
   apiUrl?: string;
   nextSteps?: string[];
 }
@@ -31,14 +30,6 @@ export function renderBanner(opts: BannerOptions): string {
     lines.push({
       plain: `${apiLabel}${opts.apiUrl}`,
       colored: `${apiLabel}${dim(link(opts.apiUrl, opts.apiUrl))}`,
-    });
-  }
-
-  if (opts.networkUrl) {
-    const netLabel = 'Network: ';
-    lines.push({
-      plain: `${netLabel}${opts.networkUrl}`,
-      colored: `${netLabel}${link(info(opts.networkUrl), opts.networkUrl)}`,
     });
   }
 

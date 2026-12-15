@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import { computeVisibleSearchResults } from './CommandPalette';
-import type { WorkspaceEntry, WorkspaceSearchEntry } from './command-palette-search';
+import type { BrainSearchEntry, WorkspaceEntry } from './command-palette-search';
 
 type VisibleSearchResultsHelper = typeof computeVisibleSearchResults;
 
 const helper: VisibleSearchResultsHelper = computeVisibleSearchResults;
 
-const apiResultsForPriorQuery: readonly WorkspaceSearchEntry[] = [
+const apiResultsForPriorQuery: readonly BrainSearchEntry[] = [
   { kind: 'file', path: 'aa.md', name: 'aa', snippet: 'queue manager handles items' },
   { kind: 'file', path: 'bb.md', name: 'bb', snippet: 'quartz crystal vibrates' },
 ];
 
-const apiResultsForCurrentQuery: readonly WorkspaceSearchEntry[] = [
+const apiResultsForCurrentQuery: readonly BrainSearchEntry[] = [
   { kind: 'file', path: 'aa.md', name: 'aa', snippet: 'queue manager handles items' },
 ];
 
@@ -61,6 +61,19 @@ describe('computeVisibleSearchResults — stale-while-revalidate contract', () =
 
     expect(visible).toEqual(fallbackResults);
   });
+
+  test.each(['not-ready', 'paused'] as const)(
+    '%s with empty results: fall back to local corpus',
+    (searchStatus) => {
+      const visible = helper({
+        searchResults: [],
+        fallbackSearchResults: fallbackResults,
+        searchStatus,
+      });
+
+      expect(visible).toEqual(fallbackResults);
+    },
+  );
 
   test('success with empty result: empty list, NOT fallback', () => {
     const visible = helper({

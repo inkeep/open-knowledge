@@ -255,3 +255,36 @@ describe('fence termination at the compose seam', () => {
     expect(newlineLessRegions).toBeGreaterThan(0);
   });
 });
+
+describe('frontmatter after a byte-order mark', () => {
+  const BOM = '\uFEFF';
+
+  test.each([
+    ['LF', '---\ntitle: T\n---\n', '\nIntro\n'],
+    ['CRLF', '---\r\ntitle: T\r\n---\r\n', '\r\nIntro\r\n'],
+    ['an empty block', '---\n---\n', '\nIntro\n'],
+  ])('is frontmatter with %s, and the mark stays with it', (_name, fenced, body) => {
+    const input = `${BOM}${fenced}${body}`;
+
+    const split = stripFrontmatter(input);
+
+    expect(split).toEqual({ frontmatter: `${BOM}${fenced}`, body });
+    expect(prependFrontmatter(split.frontmatter, split.body)).toBe(input);
+  });
+
+  test('unwraps to the YAML between the fences', () => {
+    expect(unwrapFrontmatterFences(`${BOM}---\ntitle: T\n---\n`)).toBe('title: T');
+    expect(unwrapFrontmatterFences(`${BOM}---\r\ntitle: T\r\n---\r\n`)).toBe('title: T');
+  });
+
+  test('a page with a mark and no frontmatter is all body', () => {
+    for (const input of [
+      `${BOM}Intro\n\nAnother\n`,
+      `${BOM}# Title\r\n`,
+      BOM,
+      `${BOM}\n---\na: 1\n---\n`,
+    ]) {
+      expect(stripFrontmatter(input)).toEqual({ frontmatter: '', body: input });
+    }
+  });
+});

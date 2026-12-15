@@ -1,25 +1,23 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { UNINSTALL_RESULT_WAIT_TIMEOUT_MS } from '@inkeep/open-knowledge-core';
-import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
+import { APP_SHELL_SCHEME, UNINSTALL_RESULT_WAIT_TIMEOUT_MS } from '@inkeep/openknowledge-core';
+import { app, BrowserWindow, ipcMain, nativeTheme, session } from 'electron';
 import pino from 'pino';
 import { createHandler } from '../shared/ipc-handler.ts';
 import { UNINSTALL_PRELOAD_ARG } from '../shared/uninstall-preload-arg.ts';
+import { createAppSchemeHandler } from './app-scheme.ts';
 import {
   type DesktopUninstallWindowOptions,
   desktopUninstallResultScreen,
   parseDesktopUninstallResultMessage,
   UNINSTALL_PROGRESS_READY_TIMEOUT_MS,
 } from './desktop-uninstall-result.ts';
-import {
-  loadUninstallEntry,
-  resolveUninstallEntryTarget,
-  resolveUninstallWindowTheme,
-} from './uninstall-window.ts';
+import { resolveUninstallWindowTheme, uninstallPageUrl } from './uninstall-window.ts';
 
 const UNINSTALL_RENDERER_SILENCE_MS = 60_000;
 const UNINSTALL_RESULT_NOTICE_DWELL_MS = 60_000;
+const UNINSTALL_RESULT_PARTITION = 'ok-uninstall-result';
 
 export async function runDesktopUninstallResultWindow(
   options: DesktopUninstallWindowOptions,
@@ -28,6 +26,12 @@ export async function runDesktopUninstallResultWindow(
   try {
     await app.whenReady();
     const mainDir = dirname(fileURLToPath(import.meta.url));
+    const bundleRoot = app.isPackaged
+      ? join(process.resourcesPath, 'app')
+      : join(mainDir, '..', 'renderer');
+    session
+      .fromPartition(UNINSTALL_RESULT_PARTITION)
+      .protocol.handle(APP_SHELL_SCHEME, createAppSchemeHandler(bundleRoot));
     let result = options.kind === 'result' ? options : null;
     let progressShown = false;
     let progressReady = false;
@@ -47,7 +51,7 @@ export async function runDesktopUninstallResultWindow(
       webPreferences: {
         preload: join(mainDir, '../preload/index.js'),
         additionalArguments: [UNINSTALL_PRELOAD_ARG],
-        partition: 'ok-uninstall-result',
+        partition: UNINSTALL_RESULT_PARTITION,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
@@ -190,15 +194,8 @@ export async function runDesktopUninstallResultWindow(
         }
       }
     });
-    await loadUninstallEntry(
-      win,
-      resolveUninstallEntryTarget(
-        {
-          devServerUrl: null,
-          isPackaged: app.isPackaged,
-          resourcesPath: process.resourcesPath,
-          mainDir,
-        },
+    await win.loadURL(
+      uninstallPageUrl(
         resolveUninstallWindowTheme(nativeTheme.shouldUseDarkColors),
         options.locale,
       ),

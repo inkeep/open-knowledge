@@ -22,15 +22,50 @@ const TEXT_BEARING_PROPS = [
   'target',
 ] as const;
 
-function componentText(node: PMNode): string {
+const MEDIA_COMPONENTS = new Set(['img', 'video', 'audio', 'CommonMarkImage']);
+
+const RENDERED_MEDIA_COMPONENTS = new Set([
+  ...MEDIA_COMPONENTS,
+  'WikiEmbedImage',
+  'WikiEmbedVideo',
+  'WikiEmbedAudio',
+]);
+
+function fileName(src: string): string {
+  if (/^data:/i.test(src)) return '';
+  const path = src.split(/[?#]/, 1)[0] ?? '';
+  const last = path.slice(path.lastIndexOf('/') + 1);
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
+
+export type MediaLeafText = 'fileName' | 'markup';
+
+export function isCommentMediaNode(node: PMNode): boolean {
+  return (
+    node.type.name === 'jsxComponent' && RENDERED_MEDIA_COMPONENTS.has(attr(node, 'componentName'))
+  );
+}
+
+function componentText(node: PMNode, media: MediaLeafText): string {
   for (const name of TEXT_BEARING_PROPS) {
     const value = prop(node, name);
     if (value.length > 0) return value;
   }
+  if (media === 'fileName' && MEDIA_COMPONENTS.has(attr(node, 'componentName'))) {
+    const name = fileName(prop(node, 'src'));
+    if (name.length > 0) return name;
+  }
   return attr(node, 'sourceRaw');
 }
 
-export function commentLeafText(node: PMNode): string {
+export function commentLeafText(
+  node: PMNode,
+  { media = 'fileName' }: { media?: MediaLeafText } = {},
+): string {
   switch (node.type.name) {
     case 'wikiLink':
       return attr(node, 'alias') || attr(node, 'target');
@@ -41,16 +76,24 @@ export function commentLeafText(node: PMNode): string {
     case 'mathInline':
       return attr(node, 'formula');
     case 'image':
+      return attr(node, 'alt') || (media === 'fileName' ? fileName(attr(node, 'src')) : '');
     case 'imageReference':
       return attr(node, 'alt');
     case 'footnoteReference':
       return attr(node, 'label') || attr(node, 'identifier');
     case 'jsxComponent':
     case 'jsxInline':
-      return node.content.size === 0 ? componentText(node) : '';
+      return node.content.size === 0 ? componentText(node, media) : '';
     default:
       return '';
   }
+}
+
+export function commentRangesQuoteText(
+  doc: PMNode,
+  ranges: readonly { readonly from: number; readonly to: number }[],
+): string {
+  return ranges.map((range) => commentQuoteText(doc, range.from, range.to)).join('\n');
 }
 
 export function commentQuoteText(
@@ -58,7 +101,7 @@ export function commentQuoteText(
   from: number,
   to: number,
   blockSeparator = '\n',
-  { inlineOnly = false }: { inlineOnly?: boolean } = {},
+  { inlineOnly = false, media = 'fileName' }: { inlineOnly?: boolean; media?: MediaLeafText } = {},
 ): string {
   let text = '';
   let first = true;
@@ -70,7 +113,7 @@ export function commentQuoteText(
         ? (node.text ?? '').slice(Math.max(from, pos) - pos, to - pos)
         : inlineOnly && node.isBlock
           ? ''
-          : commentLeafText(node);
+          : commentLeafText(node, { media });
       if (node.isBlock && (node.isTextblock || nodeText.length > 0) && blockSeparator) {
         if (first) first = false;
         else text += blockSeparator;

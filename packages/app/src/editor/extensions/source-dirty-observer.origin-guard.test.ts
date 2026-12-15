@@ -1,5 +1,5 @@
 /**
- * Precedent #1 (typed transaction origins) exists because three shipped three observer-bridge
+ * Precedent #typed-transaction-origins (typed transaction origins) exists because three shipped three observer-bridge
  * correctness bugs that all hinged on whether a CRDT sync transaction was properly identified and
  * skipped.
  */

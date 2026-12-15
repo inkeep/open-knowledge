@@ -70,14 +70,16 @@ describe('isAgentChatThreadId', () => {
 });
 
 describe('defaultAgentChatThreadDirs', () => {
-  test("reads the store the server writes, then the project's legacy store", () => {
+  test("reads the store the server writes, then the brain's legacy store", () => {
     const home = join(tmpdir(), 'home');
-    const project = join(tmpdir(), 'project');
-    expect(defaultAgentChatThreadDirs(project, home)).toEqual([
-      join(home, '.ok', 'threads'),
-      join(project, '.ok', 'local', 'threads'),
+    const brain = join(tmpdir(), 'project');
+    expect(defaultAgentChatThreadDirs(brain, home)).toEqual([
+      join(home, '.openknowledge', 'threads'),
+      join(brain, '.openknowledge', 'local', 'threads'),
     ]);
-    expect(defaultAgentChatThreadDirs(null, home)).toEqual([join(home, '.ok', 'threads')]);
+    expect(defaultAgentChatThreadDirs(null, home)).toEqual([
+      join(home, '.openknowledge', 'threads'),
+    ]);
   });
 });
 
@@ -868,7 +870,7 @@ describe('stageAgentChatTranscript on undecoded escapes and payload edges', () =
     expect(text).toContain('[REDACTED-GH-PAT]');
   });
 
-  test('scrubs OpenAI project keys and Stripe live keys after a control sequence whose escape byte was stripped', async () => {
+  test('scrubs OpenAI brain keys and Stripe live keys after a control sequence whose escape byte was stripped', async () => {
     const dir = tmp();
     const openai = `sk-proj-${'a'.repeat(24)}`;
     const stripe = `sk_live_${'b'.repeat(24)}`;

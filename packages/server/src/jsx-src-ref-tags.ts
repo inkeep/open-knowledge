@@ -3,7 +3,7 @@ import {
   JSX_SRC_REF_TAGS,
   type JsxSrcRefTagSpec,
   normalizeDocRelativeAssetUrl,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core/rename-links';
 
 const JSX_SRC_REF_TAG_AT_RE = new RegExp(
   `<(${JSX_SRC_REF_TAGS.map((tag) => tag.tagName).join('|')})\\b([^>]*)\\/>`,
@@ -31,6 +31,10 @@ export function createJsxSrcAttrRe(attrName: string): RegExp {
   return new RegExp(`(?<=\\s)(${attrName}=)(["'])([^"']*)\\2`, 'g');
 }
 
+export function isExternalJsxSrcValue(spec: JsxSrcRefTagSpec, value: string): boolean {
+  return spec.resolution !== 'bare-doc-name' && isExternalHref(value);
+}
+
 export function resolveJsxSrcRefTarget(
   spec: JsxSrcRefTagSpec,
   value: string,
@@ -38,7 +42,7 @@ export function resolveJsxSrcRefTarget(
 ): string | null {
   if (value === '') return null;
   if (spec.resolution === 'bare-doc-name') return value;
-  if (isExternalHref(value)) return null;
+  if (isExternalJsxSrcValue(spec, value)) return null;
   const normalized = normalizeDocRelativeAssetUrl(value, sourceDocName);
   if (!normalized.startsWith('/')) return null;
   const docName = normalized.slice(1);

@@ -2,7 +2,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { isMacOS } from '@tiptap/core';
 import type { Editor } from '@tiptap/react';
 import { act } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   _resetPendingLinkEditForTest,
@@ -12,11 +14,8 @@ import { markIdentityKey } from '../extensions/mark-identity';
 import { emitOpenLinkEditPopover } from './link-edit-popover-events';
 
 vi.doMock('@/components/PageListContext', () => ({
-  usePageList: () => ({
-    folderPaths: new Set(['guides']),
-    loading: false,
-    pages: new Set(['guides/install']),
-  }),
+  usePageList: () =>
+    pageListDouble({ folderPaths: new Set(['guides']), pages: new Set(['guides/install']) }),
 }));
 
 const { LinkEditPopover } = await import('./LinkEditPopover');
@@ -331,23 +330,31 @@ describe('LinkEditPopover ⌘K dual-role claim', () => {
 
 describe('LinkEditPopover clipboard pre-fill', () => {
   test('pre-fills an allowlisted-scheme clipboard URL, selected, when the Link button opens an empty input', async () => {
-    const clip = stubClipboardRead(() => Promise.resolve('https://inkeep.com/docs'));
-    try {
-      renderPopover(makeEditor({ active: false }));
-
-      fireEvent.mouseDown(screen.getByRole('button', { name: 'Insert link' }));
-
-      const input = screen.getByRole('combobox', { name: 'Link URL' }) as HTMLInputElement;
-      await waitFor(() => {
-        expect(input.value).toBe('https://inkeep.com/docs');
-      });
-      await waitFor(() => {
-        expect(input.selectionStart).toBe(0);
-        expect(input.selectionEnd).toBe('https://inkeep.com/docs'.length);
-      });
-    } finally {
+    const href = 'https://inkeep.com/docs';
+    const clipboard = Promise.withResolvers<string>();
+    const clip = stubClipboardRead(() => clipboard.promise);
+    onTestFinished(() => {
       clip.restore();
-    }
+      vi.useRealTimers();
+    });
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+
+    renderPopover(makeEditor({ active: false }));
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Insert link' }));
+    const input = screen.getByRole('combobox', { name: 'Link URL' }) as HTMLInputElement;
+    act(() => {
+      vi.advanceTimersToNextFrame();
+    });
+
+    await act(async () => {
+      clipboard.resolve(href);
+      await clipboard.promise;
+      vi.advanceTimersToNextFrame();
+    });
+
+    expect(input.value).toBe(href);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(href.length);
   });
 
   test('pre-fills when the ⌘K claim opens the popover for a text selection', async () => {
@@ -460,3 +467,5 @@ describe('LinkEditPopover clipboard pre-fill', () => {
     }
   });
 });
+
+expectPageListDoublesToConform('usePageList');

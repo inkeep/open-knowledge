@@ -66,16 +66,17 @@ describe('docs Markdown rewrites', () => {
     ['/s/', 'us.i.posthog.com'],
     ['/flags/', 'us.i.posthog.com'],
     ['/array/phc_test123/config', 'us-assets.i.posthog.com'],
-  ])('proxies PostHog data at %s to %s', async (path, host) => {
-    expect(await rewriteOf(`/ingest${path}`, 'afterFiles')).toBe(`https://${host}${path}`);
+  ])('serves bundled analytics data at %s after the app routes', async (suffix, host) => {
+    expect(await rewriteOf(`/ingest${suffix}`)).toBeNull();
+    expect(await rewriteOf(`/ingest${suffix}`, 'afterFiles')).toBe(`https://${host}${suffix}`);
   });
 
   test.each([
     '/static/posthog-recorder.js',
     '/array/phc_test123/config.js',
-    '/array/test-project/config',
+    '/array/test/config',
     '/decide/',
-  ])('does not proxy requests outside the PostHog data routes at %s', async (path) => {
-    expect(await rewriteOf(`/ingest${path}`, 'afterFiles')).toBeNull();
+  ])('does not proxy an unapproved analytics route at %s', async (suffix) => {
+    expect(await rewriteOf(`/ingest${suffix}`, 'afterFiles')).toBeNull();
   });
 });

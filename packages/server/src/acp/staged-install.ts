@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { FileLockTimeoutError, withFileLock } from '@inkeep/open-knowledge-core/server';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { FileLockTimeoutError, withFileLock } from '@inkeep/openknowledge-core/server';
 import { tracedMkdir, tracedRename, tracedRm } from '../fs-traced.ts';
 import type { PinoLogger } from '../logger.ts';
+
+export type InstallLog = Pick<PinoLogger, 'info' | 'warn'>;
 
 export const STALE_INSTALL_ARTIFACT_AGE_MS = 24 * 60 * 60 * 1_000;
 const INSTALL_COMMIT_LOCK_TIMEOUT_MS = 60_000;
@@ -42,7 +45,7 @@ export async function renameWithRetries(
 
 export async function cleanupStaleInstallArtifacts(
   parentDir: string,
-  log: PinoLogger,
+  log: InstallLog,
   logPrefix: string,
 ): Promise<void> {
   let entries: import('node:fs').Dirent[];
@@ -78,7 +81,7 @@ export interface StagedInstallOptions<T> {
   stagingLabel: string;
   findInstalled: () => Promise<T | null>;
   prepare: (stagingDir: string) => Promise<string>;
-  log: PinoLogger;
+  log: InstallLog;
   logPrefix: string;
   logContext: Record<string, unknown>;
   installedMessage: string;
@@ -95,13 +98,13 @@ export async function stagedInstall<T>(opts: StagedInstallOptions<T>): Promise<T
     return existing;
   }
 
-  await tracedMkdir(parentDir, { recursive: true });
+  await tracedMkdir(parentDir, { recursive: true, mode: cloudStateDirectoryMode(parentDir) });
   await cleanupStaleInstallArtifacts(parentDir, opts.log, opts.logPrefix);
   const stagingDir = join(
     parentDir,
     `.install-${opts.stagingLabel}-${process.pid}-${randomUUID()}`,
   );
-  await tracedMkdir(stagingDir, { recursive: true });
+  await tracedMkdir(stagingDir, { recursive: true, mode: cloudStateDirectoryMode(stagingDir) });
   try {
     const extractDir = await opts.prepare(stagingDir);
 

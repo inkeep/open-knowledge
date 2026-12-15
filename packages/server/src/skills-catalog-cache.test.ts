@@ -26,7 +26,7 @@ function writeSkill(dir: string, description: string): void {
   );
 }
 
-test('installed enumeration caches each project and home key until exactly five seconds', () => {
+test('installed enumeration caches each brain and home key until exactly five seconds', () => {
   const c = cache();
   const clock = vi.spyOn(Date, 'now').mockReturnValue(100_000);
   const initial = c.enumerateInstalledSkillsCached({ home });
@@ -41,6 +41,15 @@ test('installed enumeration caches each project and home key until exactly five 
   const otherHome = join(home, 'other');
   mkdirSync(otherHome);
   expect(c.enumerateInstalledSkillsCached({ home: otherHome }).skills).toEqual([]);
+});
+
+test('installed enumeration keeps a separate entry for each scope option', () => {
+  const c = cache();
+  vi.spyOn(Date, 'now').mockReturnValue(100_000);
+  const unscoped = c.enumerateInstalledSkillsCached({ home });
+  const global = c.enumerateInstalledSkillsCached({ home, scope: 'global' });
+  expect(global).not.toBe(unscoped);
+  expect(c.enumerateInstalledSkillsCached({ home, scope: 'project' })).not.toBe(global);
 });
 
 test('generation invalidation refreshes installed results while owners stay independent', () => {

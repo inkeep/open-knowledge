@@ -3,7 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import { expect, test, waitForActiveProviderSynced } from './_helpers';
+import type { Page } from '@playwright/test';
+import { type ApiHelpers, expect, test, waitForActiveProviderSynced } from './_helpers';
 
 type MessageCounter = Window & { messagesSeen?: number };
 
@@ -27,7 +28,7 @@ test('html preview code blocks run scripts, size the frame, report blocked reque
   const docName = `html-preview-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown: previewMarkdown('ran') }]);
 
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
 
   const frame = page.frameLocator('iframe[title="HTML preview"]');
@@ -46,6 +47,107 @@ test('html preview code blocks run scripts, size the frame, report blocked reque
   await expect(frame.locator('#probe')).toHaveText('edited');
 });
 
+type FrameKeyLog = Window & { previewFrameKeys?: string[]; previewGrabs?: number };
+
+const FOCUS_GRAB_MARKDOWN = [
+  '# Focus',
+  '',
+  '```html preview',
+  '<input id="trap" aria-label="trap">',
+  '<script>',
+  "addEventListener('message', (event) => {",
+  '  if (!event.data || event.data.previewGrabFocus !== true) return;',
+  "  document.getElementById('trap').focus();",
+  '  window.focus();',
+  "  parent.postMessage({ previewGrabbed: true }, '*');",
+  '});',
+  "document.addEventListener('keydown', (event) => parent.postMessage({ previewFrameKey: event.key }, '*'));",
+  '</script>',
+  '```',
+  '',
+  'Typed here',
+  '',
+].join('\n');
+
+async function openFocusGrabbingPreview(page: Page, api: Pick<ApiHelpers, 'seedDocs'>) {
+  const docName = `html-preview-focus-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: docName, markdown: FOCUS_GRAB_MARKDOWN }]);
+  await page.goto(`/#/${docName}.md`);
+  await waitForActiveProviderSynced(page);
+  await expect(page.frameLocator('iframe[title="HTML preview"]').locator('#trap')).toBeVisible();
+  await page.evaluate(() => {
+    const log = window as FrameKeyLog;
+    log.previewFrameKeys = [];
+    log.previewGrabs = 0;
+    addEventListener('message', (event) => {
+      const data = event.data as { previewFrameKey?: unknown; previewGrabbed?: unknown } | null;
+      if (typeof data?.previewFrameKey === 'string')
+        log.previewFrameKeys?.push(data.previewFrameKey);
+      if (data?.previewGrabbed === true) log.previewGrabs = (log.previewGrabs ?? 0) + 1;
+    });
+  });
+  const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
+  return {
+    editor,
+    paragraph: editor.locator('p', { hasText: 'Typed here' }),
+    frameKeys: () => page.evaluate(() => (window as FrameKeyLog).previewFrameKeys ?? []),
+    grabFocus: async () => {
+      const grabs = () => page.evaluate(() => (window as FrameKeyLog).previewGrabs ?? 0);
+      const before = await grabs();
+      await page.evaluate(() => {
+        document
+          .querySelector<HTMLIFrameElement>('iframe[title="HTML preview"]')
+          ?.contentWindow?.postMessage({ previewGrabFocus: true }, '*');
+      });
+      await expect.poll(grabs).toBe(before + 1);
+    },
+  };
+}
+
+test('a preview nobody clicked cannot take the keyboard from the editor', async ({ page, api }) => {
+  const preview = await openFocusGrabbingPreview(page, api);
+
+  await preview.paragraph.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' first');
+  await preview.grabFocus();
+  await expect(preview.editor).toBeFocused();
+  await page.keyboard.type(' second');
+
+  await expect(preview.paragraph).toHaveText('Typed here first second');
+  expect(await preview.frameKeys()).toEqual([]);
+});
+
+test('a clicked preview takes the keyboard, and is stopped when it grabs focus after the person goes back to the editor', async ({
+  page,
+  api,
+}) => {
+  const preview = await openFocusGrabbingPreview(page, api);
+  const frame = page.locator('iframe[title="HTML preview"]');
+
+  await page.locator('.ok-codeblock-preview').click();
+  await expect(frame).toBeFocused();
+  await preview.grabFocus();
+  await page.keyboard.type('abc');
+  await expect.poll(preview.frameKeys).toEqual(['a', 'b', 'c']);
+
+  await preview.paragraph.click();
+  await page.keyboard.press('End');
+  await preview.grabFocus();
+  await expect(preview.editor).toBeFocused();
+  await expect(
+    page.getByText('This preview took the keyboard while it was not in use, so it was stopped.'),
+  ).toBeVisible();
+  await expect(frame).toHaveCount(0);
+  await page.keyboard.type(' second');
+
+  await expect(preview.paragraph).toHaveText('Typed here second');
+  expect(await preview.frameKeys()).toEqual(['a', 'b', 'c']);
+
+  await page.getByRole('button', { name: 'Run preview' }).click();
+  await expect(frame).toBeFocused();
+});
+
 test('a content file at the frame page path does not replace the bundled frame page', async ({
   page,
   api,
@@ -57,7 +159,7 @@ test('a content file at the frame page path does not replace the bundled frame p
   mkdirSync(contentAssets, { recursive: true });
   writeFileSync(join(contentAssets, 'preview-frame.html'), '<!doctype html><p>content file</p>');
   try {
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await expect(page.frameLocator('iframe[title="HTML preview"]').locator('#probe')).toHaveText(
       'ran',

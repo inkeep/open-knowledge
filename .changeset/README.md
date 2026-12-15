@@ -20,20 +20,26 @@ Follow the [changelog authoring and review policy](../AGENTS.md) when writing re
 
 ## Open Knowledge convention — pre-1.0 bump types
 
-**While Open Knowledge is pre-1.0, NEVER declare a `major` bump in a changeset.** OK uses a modified semver where the bump types map differently:
+**While Open Knowledge is pre-1.0, a breaking change is `minor`. NEVER declare a `major` bump in a changeset.** OK uses a modified semver where the bump types sit one level lower:
 
-| What you want to communicate                            | OK pre-1.0 bump type |
-| ------------------------------------------------------- | -------------------- |
-| Breaking change for consumers (rename, removal, schema) | `minor`              |
-| New feature, additive API surface                       | `minor`              |
-| Bug fix, internal change, no user-visible API impact    | `patch`              |
+| The change | Before 1.0 | From 1.0 |
+|---|---|---|
+| Breaks a public contract | `minor` | `major` |
+| A new feature, however large | `patch` | `minor` |
+| A fix, polish or internal change | `patch` | `patch` |
 
-**Why:** under standard semver, going from `0.X.Y` to `1.0.0` is a once-in-a-product-lifetime decision. Until OK explicitly takes a major (decided by the team, not by an individual changeset), every change is either `minor` (new behavior or breaking change) or `patch` (bug fix / refinement). This lets us ship breaking changes without prematurely advertising a 1.0 stability promise.
+The Versioning policy in `RELEASES.md` (in the OpenKnowledge maintainers' repository) is canonical: it lists the public API (`/v1` operations at `beta` or `stable`, CLI commands, MCP tool schemas including `exec`, the editing format and the collab socket protocol) and what counts as breaking it. `patch` is the default. A break needs the `minor` changeset, because the first Cloud release of a new minor refuses every older Cloud app. In the maintainers' CI, `check:v1-compat` fails a `/v1`, editing format or protocol break without one; `cloud-contract:check` fails a Cloud tool break without one on a change that lands on `main`.
 
-**Mechanic:** the OK fixed-group (`@inkeep/open-knowledge`, `-core`, `-server`, `-app`, `-desktop`) bumps in lock-step on the highest declared bump type across all queued changesets. A single `major` declaration on any one package pulls the entire group to `1.0.0` — once. Don't be that changeset.
+**Why:** under standard semver, going from `0.X.Y` to `1.0.0` is a once-in-a-product-lifetime decision. Until OK explicitly takes a major (decided by the team, not by an individual changeset), every change lands as `minor` or `patch` per the rule above. This lets us ship breaking changes without prematurely advertising a 1.0 stability promise.
 
-When `1.0.0` does eventually ship, this convention will be retired and standard semver resumes.
+**Mechanic:** the OK fixed-group (`@inkeep/openknowledge`, `-core`, `-server`, `-app`, `-desktop`) bumps in lock-step on the highest declared bump type across all queued changesets. A single `major` declaration on any one package pulls the entire group to `1.0.0` — once. Don't be that changeset.
 
-> Authoring tip: run `pnpm changeset` from anywhere under `public/open-knowledge/` — the CLI walks up to find this folder. Don't hand-create files; the tool's interactive flow asks for bump types in order and writes a well-formed frontmatter block. Per the convention above, only pick `minor` or `patch`.
+When `1.0.0` does eventually ship, this convention will be retired and standard semver resumes: a breaking change is then `major`.
+
+> Authoring tip: run `pnpm changeset` from anywhere under `public/openknowledge/` — the CLI walks up to find this folder. Don't hand-create files; the tool's interactive flow asks for bump types in order and writes a well-formed frontmatter block. Per the convention above, only pick `minor` or `patch`.
+
+## Breaking changesets are named `breaking-*.md`
+
+A changeset that declares a breaking bump (`minor` before 1.0, `major` from 1.0) is named `breaking-<name>.md`, and only a breaking changeset carries that prefix. Rename the file `pnpm changeset` writes. Review rules on GitHub match file paths, not bump types, so the name is what lets them ask for two approvals on a breaking change. CI checks every changeset a pull request adds or changes, in both directions; breaking changesets that were already pending when the rule arrived keep their names.
 
 > Nothing on `main` carries a release version: the packages commit `0.0.0-unknown`, and each release stamps its version from the tag at build time. A changeset is deleted from `main` by the daily cleanup once a published stable carries it.

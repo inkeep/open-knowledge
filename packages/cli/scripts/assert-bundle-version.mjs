@@ -47,7 +47,7 @@ export function judgeBundle({ name, version, scripts, baked }) {
     .filter(([value]) => value !== version)
     .map(
       ([value, files]) =>
-        `${BUNDLE_DIR} was built for ${value} (${files.join(', ')}), but this is ${name}@${version}, so its browser bundle would send x-ok-client-runtime ${value}. The app was built before the version override; build it after the override`,
+        `${BUNDLE_DIR} was built for ${value} (${files.join(', ')}), but this is ${name}@${version}, so its browser bundle would send openknowledge-client-runtime ${value}. The app was built before the version override; build it after the override`,
     );
 }
 

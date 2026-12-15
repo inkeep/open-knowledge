@@ -15,10 +15,10 @@ import {
   type TestServer,
 } from './test-harness';
 
-type AnyServer = { instance: TestServer['instance'] };
+type AnyServer = { hocuspocus: TestServer['hocuspocus'] };
 
 function serverFragment(server: AnyServer, docName: string): Y.XmlFragment | undefined {
-  return server.instance.hocuspocus.documents.get(docName)?.getXmlFragment('default');
+  return server.hocuspocus.documents.get(docName)?.getXmlFragment('default');
 }
 
 function fragmentVisibleText(fragment: Y.XmlFragment): string {

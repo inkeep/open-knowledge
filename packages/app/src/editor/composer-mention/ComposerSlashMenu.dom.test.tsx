@@ -44,7 +44,7 @@ describe('ComposerSlashMenu — rows', () => {
     );
     const active = screen.getByTestId('composer-slash-option-create_plan');
     expect(active.getAttribute('aria-selected')).toBe('true');
-    expect(active.dataset.active).toBe('true');
+    expect(active.dataset.selected).toBe('true');
   });
 
   test('mousedown selects (so the editor never loses focus first)', () => {

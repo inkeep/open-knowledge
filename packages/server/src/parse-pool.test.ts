@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Document } from '@hocuspocus/server';
-import { stripFrontmatter } from '@inkeep/open-knowledge-core';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { applyAgentMarkdownWrite, prepareAgentMarkdownParse } from './agent-sessions.ts';
 import { composeAndWriteRawBody, replaceRawBody } from './bridge-intake.ts';
+import { createDocExtensions } from './doc-extensions.ts';
 import { mdManager, schema } from './md-manager.ts';
 import {
   _overrideParseTaskTimeoutForTests,
@@ -17,6 +17,8 @@ import {
   PARSE_OFFLOAD_MIN_BYTES,
   precomputeParse,
 } from './parse-pool.ts';
+
+const docExtensions = createDocExtensions();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -165,12 +167,13 @@ describe('precomputeParse threshold and fallback', () => {
     expect(result).toBeUndefined();
   });
 
-  test('large docs offload and carry the exact rawContent', async () => {
-    const raw = `---\ntitle: X\n---\n\n${largeMarkdown()}`;
+  test('large docs offload the body after the frontmatter boundary and carry the exact rawContent', async () => {
+    const body = largeMarkdown();
+    const raw = `---\ntitle: X\n---\n\n${body}`;
     const result = await precomputeParse(raw);
     expect(result).toBeDefined();
     expect(result?.rawContent).toBe(raw);
-    const inline = mdManager.parseWithFallback(stripFrontmatter(raw).body);
+    const inline = mdManager.parseWithFallback(body);
     expect(JSON.stringify(result?.parsedJson)).toBe(JSON.stringify(inline));
   }, 60_000);
 
@@ -193,6 +196,19 @@ describe('precomputeParse threshold and fallback', () => {
     _overrideParseTaskTimeoutForTests(undefined);
     const recovered = await precomputeParse(largeMarkdown());
     expect(recovered).toBeDefined();
+  }, 60_000);
+
+  test('a parse worker keeps its process running only while it has a parse in flight', async () => {
+    const heldPorts = () =>
+      process.getActiveResourcesInfo().filter((resource) => resource === 'MessagePort').length;
+    const beforeFirst = heldPorts();
+    const first = precomputeParse(largeMarkdown());
+    expect(heldPorts()).toBe(beforeFirst + 1);
+    expect(await first).toBeDefined();
+    const idle = heldPorts();
+    const second = precomputeParse(largeMarkdown());
+    expect(heldPorts()).toBe(idle + 1);
+    expect(await second).toBeDefined();
   }, 60_000);
 
   test('destroyParsePool terminates workers and the next dispatch respawns', async () => {
@@ -236,20 +252,76 @@ describe('bridge-intake byte-identity guard', () => {
 });
 
 describe('prepareAgentMarkdownParse end-to-end', () => {
+  test('a host without offload applies the complete document inline', async () => {
+    const markdown = largeMarkdown();
+    const inline = new Y.Doc();
+    const prepared = new Y.Doc();
+    try {
+      const inlinePreparation = await prepareAgentMarkdownParse(
+        docExtensions,
+        asDocument(inline),
+        markdown,
+        'replace',
+      );
+      expect(inlinePreparation).toBeUndefined();
+      inline.transact(() => {
+        applyAgentMarkdownWrite(
+          docExtensions,
+          asDocument(inline),
+          markdown,
+          'replace',
+          undefined,
+          inlinePreparation,
+        );
+      }, TEST_ORIGIN);
+      const offloadPreparation = await prepareAgentMarkdownParse(
+        docExtensions,
+        asDocument(prepared),
+        markdown,
+        'replace',
+        undefined,
+        precomputeParse,
+      );
+      expect(offloadPreparation).toBeDefined();
+      prepared.transact(() => {
+        applyAgentMarkdownWrite(
+          docExtensions,
+          asDocument(prepared),
+          markdown,
+          'replace',
+          undefined,
+          offloadPreparation,
+        );
+      }, TEST_ORIGIN);
+      expect(inline.getText('source').toString()).toBe(markdown);
+      expect(fragmentJson(inline)).toBe(fragmentJson(prepared));
+    } finally {
+      inline.destroy();
+      prepared.destroy();
+    }
+  }, 60_000);
+
   test('fresh precompute: applied write matches the inline-path control byte-for-byte', async () => {
     const md = largeMarkdown();
     const prepared = new Y.Doc();
     const preparedDoc = asDocument(prepared);
-    const precomputed = await prepareAgentMarkdownParse(preparedDoc, md, 'replace');
+    const precomputed = await prepareAgentMarkdownParse(
+      docExtensions,
+      preparedDoc,
+      md,
+      'replace',
+      undefined,
+      precomputeParse,
+    );
     expect(precomputed).toBeDefined();
     prepared.transact(() => {
-      applyAgentMarkdownWrite(preparedDoc, md, 'replace', undefined, precomputed);
+      applyAgentMarkdownWrite(docExtensions, preparedDoc, md, 'replace', undefined, precomputed);
     }, TEST_ORIGIN);
 
     const control = new Y.Doc();
     const controlDoc = asDocument(control);
     control.transact(() => {
-      applyAgentMarkdownWrite(controlDoc, md, 'replace');
+      applyAgentMarkdownWrite(docExtensions, controlDoc, md, 'replace');
     }, TEST_ORIGIN);
 
     expect(prepared.getText('source').toString()).toBe(control.getText('source').toString());
@@ -260,13 +332,20 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
     const md = largeMarkdown();
     const ydoc = new Y.Doc();
     const doc = asDocument(ydoc);
-    const precomputed = await prepareAgentMarkdownParse(doc, md, 'append');
+    const precomputed = await prepareAgentMarkdownParse(
+      docExtensions,
+      doc,
+      md,
+      'append',
+      undefined,
+      precomputeParse,
+    );
     expect(precomputed).toBeDefined();
     ydoc.transact(() => {
       ydoc.getText('source').insert(0, '# Raced-in heading\n\n');
     }, TEST_ORIGIN);
     ydoc.transact(() => {
-      applyAgentMarkdownWrite(doc, md, 'append', undefined, precomputed);
+      applyAgentMarkdownWrite(docExtensions, doc, md, 'append', undefined, precomputed);
     }, TEST_ORIGIN);
 
     const control = new Y.Doc();
@@ -275,7 +354,7 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
       control.getText('source').insert(0, '# Raced-in heading\n\n');
     }, TEST_ORIGIN);
     control.transact(() => {
-      applyAgentMarkdownWrite(controlDoc, md, 'append');
+      applyAgentMarkdownWrite(docExtensions, controlDoc, md, 'append');
     }, TEST_ORIGIN);
 
     expect(ydoc.getText('source').toString()).toBe(control.getText('source').toString());
@@ -284,7 +363,7 @@ describe('prepareAgentMarkdownParse end-to-end', () => {
 
   test('no-op composition (empty append) returns undefined without dispatching', async () => {
     const ydoc = new Y.Doc();
-    const result = await prepareAgentMarkdownParse(asDocument(ydoc), '', 'append');
+    const result = await prepareAgentMarkdownParse(docExtensions, asDocument(ydoc), '', 'append');
     expect(result).toBeUndefined();
   });
 });

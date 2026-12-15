@@ -1,7 +1,16 @@
-import { HistorySuccessSchema, ProblemDetailsSchema } from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import {
+  agentWriteMd,
+  brainApiUrl,
+  createTestServer,
+  type DocumentVersionPage,
+  documentIdOf,
+  fetchDocumentVersions,
+  fetchDocumentVersionsById,
+  type PublicApiErrorBody,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 
@@ -13,113 +22,74 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('history envelope (RFC 9457)', () => {
-  test('happy path emits flat history body for an existing doc', async () => {
-    await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName: 'history-doc', markdown: '# Hello\n', position: 'replace' }),
-    });
+function uniqueDoc(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
 
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/history?docName=history-doc&limit=10`,
-    );
+describe('listDocumentVersions envelope', () => {
+  test('happy path answers a version page for an existing doc', async () => {
+    const docName = uniqueDoc('history-doc');
+    await agentWriteMd(server.port, '# Hello\n', { docName, position: 'replace' });
+
+    const res = await fetchDocumentVersions(server.port, `${docName}.md`, { limit: 10 });
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/json');
-
-    const body = await res.json();
-    const parsed = HistorySuccessSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(Array.isArray(parsed.data.entries)).toBe(true);
-    }
-    expect((body as Record<string, unknown>).ok).toBeUndefined();
+    expect(res.headers.get('content-type')).toMatch(/^application\/json/);
+    const body = (await res.json()) as DocumentVersionPage;
+    expect(Array.isArray(body.items)).toBe(true);
+    expect(body).toHaveProperty('nextCursor');
+    expect(body).not.toHaveProperty('total');
+    expect(body).not.toHaveProperty('ok');
   });
 
-  test('missing docName query param emits problem+json invalid-request', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/history`);
-    expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
-    }
-  });
+  test.each(['not a document id', '6ca40ab2-81f0-4a30-bec3-906bf6a0e2da'])(
+    'a documentId of %j naming no live document answers NOT_FOUND',
+    async (documentId) => {
+      const res = await fetchDocumentVersionsById(server.port, documentId, { limit: 10 });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({
+        defined: true,
+        code: 'NOT_FOUND',
+        message: 'Document not found',
+        data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+      });
+    },
+  );
 
-  test('invalid branch name emits problem+json invalid-request', async () => {
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/history?docName=test-doc&branch=..%2Fevil`,
-    );
+  test('an invalid cursor is refused with BAD_REQUEST', async () => {
+    const docName = uniqueDoc('cursor-doc');
+    await agentWriteMd(server.port, '# Cursor\n', { docName, position: 'replace' });
+    const res = await fetchDocumentVersions(server.port, `${docName}.md`, {
+      cursor: 'not-a-cursor!',
+    });
     expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
-    }
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('BAD_REQUEST');
   });
 
   test('concurrent identical requests stay consistent through the single-flight path (no shared-state corruption)', async () => {
-    await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName: 'sf-doc', markdown: '# Coalesce\n', position: 'replace' }),
-    });
+    const docName = uniqueDoc('sf-doc');
+    await agentWriteMd(server.port, '# Coalesce\n', { docName, position: 'replace' });
 
-    const url = `http://127.0.0.1:${server.port}/api/history?docName=sf-doc&limit=10`;
-    const responses = await Promise.all(Array.from({ length: 8 }, () => fetch(url)));
+    const responses = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        fetchDocumentVersions(server.port, `${docName}.md`, { limit: 10 }),
+      ),
+    );
     expect(responses.every((r) => r.status === 200)).toBe(true);
-    const bodies = (await Promise.all(responses.map((r) => r.json()))) as Array<{
-      entries: unknown[];
-      hasMore?: boolean;
-    }>;
-    const first = JSON.stringify(bodies[0]?.entries);
-    expect(bodies.every((b) => JSON.stringify(b.entries) === first)).toBe(true);
-    const parsed = HistorySuccessSchema.safeParse(bodies[0]);
-    expect(parsed.success).toBe(true);
+    const bodies = (await Promise.all(responses.map((r) => r.json()))) as DocumentVersionPage[];
+    const first = JSON.stringify(bodies[0]?.items);
+    expect(bodies.every((b) => JSON.stringify(b.items) === first)).toBe(true);
   });
 
-  test('method-not-allowed on POST emits problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/history?docName=test-doc`, {
-      method: 'POST',
+  test('a DELETE matches no operation', async () => {
+    const docName = uniqueDoc('delete-doc');
+    await agentWriteMd(server.port, '# Delete\n', { docName, position: 'replace' });
+    const documentId = await documentIdOf(server.port, `${docName}.md`);
+    const res = await fetch(brainApiUrl(server.port, `documents/${documentId}/versions`), {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    expect(res.headers.get('allow')).toBe('GET');
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
-  });
-
-  test('a git-legal "+" branch is served exactly like the same branch spelled in plain ASCII', async () => {
-    const seed = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName: 'branch-admission-doc',
-        markdown: '# Branch admission\n',
-        position: 'replace',
-      }),
-    });
-    expect(seed.status).toBe(200);
-
-    const request = (branch: string) =>
-      fetch(
-        `http://127.0.0.1:${server.port}/api/history?docName=branch-admission-doc&limit=10&branch=${encodeURIComponent(branch)}`,
-      );
-
-    const plus = await request('feature+plus');
-    const ascii = await request('feature-plus');
-
-    expect(plus.status).toBe(200);
-    expect(plus.status).toBe(ascii.status);
-    expect(plus.headers.get('content-type')).toBe('application/json');
-    expect(HistorySuccessSchema.safeParse(await plus.json()).success).toBe(true);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('NOT_FOUND');
   });
 });

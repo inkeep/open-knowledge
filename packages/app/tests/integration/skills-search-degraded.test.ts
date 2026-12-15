@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { createTestServer, type TestServer } from './test-harness.ts';
+import { cliFetch, createTestServer, type TestServer } from './test-harness.ts';
 
 let server: TestServer;
 const realFetch = globalThis.fetch;
@@ -24,10 +24,12 @@ afterEach(async () => {
 });
 
 const search = (q: string) =>
-  realFetch(`http://127.0.0.1:${server.port}/api/skills/search?q=${encodeURIComponent(q)}`);
+  cliFetch(
+    `http://127.0.0.1:${server.port}/v1/skill-registry/search?query=${encodeURIComponent(q)}`,
+  );
 
-describe('GET /api/skills/search — both upstreams unavailable', () => {
-  test('a rate-limited GitHub fallback is a 502, not an empty result set', async () => {
+describe('GET /v1/skill-registry/search — both upstreams unavailable', () => {
+  test('a rate-limited GitHub fallback is a 503, not an empty result set', async () => {
     stubUpstreams((url) =>
       url.includes('api.github.com')
         ? new Response('{"message":"API rate limit exceeded"}', { status: 403 })
@@ -36,9 +38,8 @@ describe('GET /api/skills/search — both upstreams unavailable', () => {
 
     const res = await search('grill');
 
-    expect(res.status).toBe(502);
-    const body = (await res.json()) as { type?: string };
-    expect(body.type).toBe('urn:ok:error:internal-server-error');
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ code: 'REGISTRY_UNREACHABLE' });
   });
 
   test('skills.sh alone failing still degrades to GitHub rather than erroring', async () => {
@@ -54,8 +55,8 @@ describe('GET /api/skills/search — both upstreams unavailable', () => {
     const res = await search('grill');
 
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { backend?: string; degraded?: boolean };
-    expect(body.backend).toBe('github-fallback');
+    const body = (await res.json()) as { items?: unknown[]; degraded?: boolean };
+    expect(body.items).toEqual([]);
     expect(body.degraded).toBe(true);
   });
 });

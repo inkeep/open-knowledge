@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   type BrowserWindowLike,
   createShowGateRegistry,
+  type ShowGateController,
   type ShowGateRegistry,
 } from '../../src/main/show-gate.ts';
 
@@ -47,7 +48,6 @@ function makeWindow(): MockWindow {
       setWindowOpenHandler: vi.fn(() => {}),
       on: vi.fn(() => {}) as BrowserWindowLike['webContents']['on'],
     },
-    loadFile: vi.fn(() => Promise.resolve()),
     loadURL: vi.fn(() => Promise.resolve()),
     fireReadyToShow: () => readyToShowCb?.(),
     markDestroyed: () => {
@@ -64,7 +64,7 @@ interface TestEnv {
   cleared: unknown[];
   warns: Array<{ obj: object; msg: string }>;
   onShown: ReturnType<typeof vi.fn>;
-  registry: ShowGateRegistry;
+  registry: ShowGateController;
 }
 
 function buildEnv(opts?: { timeoutMs?: number; shouldRevealInactive?: () => boolean }): TestEnv {
@@ -102,7 +102,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
 
   test('both signals (ready-to-show first) → show called exactly once', () => {
     const win = makeWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
 
     win.fireReadyToShow();
     expect(win.show).not.toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
   });
 
   test('onShown fires once with the window kind after a successful show', () => {
-    const onShown = vi.fn((_kind: 'editor' | 'navigator') => {});
+    const onShown = vi.fn((_kind: string) => {});
     const registry = createShowGateRegistry({
       log: { warn: () => {} },
       setTimeout: (cb, ms) => ({ cb, ms }),
@@ -131,13 +131,13 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
       onShown,
     });
     const win = makeWindow();
-    registry.register(win, { kind: 'editor' });
+    registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     expect(onShown).not.toHaveBeenCalled();
     registry.fireThemeApplied(win);
     expect(win.show).toHaveBeenCalledTimes(1);
     expect(onShown).toHaveBeenCalledTimes(1);
-    expect(onShown).toHaveBeenCalledWith('editor');
+    expect(onShown).toHaveBeenCalledWith('main');
   });
 
   test('a throwing onShown is isolated and does not break show', () => {
@@ -150,7 +150,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
       },
     });
     const win = makeWindow();
-    registry.register(win, { kind: 'editor' });
+    registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     expect(() => registry.fireThemeApplied(win)).not.toThrow();
     expect(win.show).toHaveBeenCalledTimes(1);
@@ -158,7 +158,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
 
   test('both signals (theme-applied first) → show called exactly once', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
 
     env.registry.fireThemeApplied(win);
     expect(win.show).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
 
   test('only ready-to-show → show NOT called (theme signal still pending)', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     expect(win.show).not.toHaveBeenCalled();
     expect(env.warns).toHaveLength(0);
@@ -177,7 +177,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
 
   test('only theme-applied → show NOT called (chrome signal still pending)', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     env.registry.fireThemeApplied(win);
     expect(win.show).not.toHaveBeenCalled();
     expect(env.warns).toHaveLength(0);
@@ -185,7 +185,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
 
   test('show is idempotent — duplicate signal arrival does not double-fire', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     expect(win.show).toHaveBeenCalledTimes(1);
@@ -195,7 +195,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
 
   test('register schedules a 5_000ms safety timer by default', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     expect(env.timers).toHaveLength(1);
     expect(env.timers[0]?.ms).toBe(5_000);
   });
@@ -203,7 +203,7 @@ describe('createShowGateRegistry — dual-signal show contract', () => {
   test('register passes the configured timeoutMs through to setTimeout', () => {
     const customEnv = buildEnv({ timeoutMs: 50 });
     const win = makeWindow();
-    customEnv.registry.register(win);
+    customEnv.registry.register(win, { kind: 'main' });
     expect(customEnv.timers).toHaveLength(1);
     expect(customEnv.timers[0]?.ms).toBe(50);
   });
@@ -218,20 +218,20 @@ describe('createShowGateRegistry — timeout fallback', () => {
 
   test('neither signal + timeout fires → show called with structured warn missing=both', () => {
     const win = makeWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
     env.timers[0]?.cb();
     expect(win.show).toHaveBeenCalledTimes(1);
     expect(env.warns).toHaveLength(1);
     expect(env.warns[0]?.obj).toEqual({
       event: 'show-gate-timeout',
       missing: 'both',
-      windowKind: 'editor',
+      windowKind: 'main',
     });
   });
 
   test('only ready-to-show + timeout → show called with missing=theme-applied', () => {
     const win = makeWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     expect(win.show).not.toHaveBeenCalled();
     env.timers[0]?.cb();
@@ -239,7 +239,7 @@ describe('createShowGateRegistry — timeout fallback', () => {
     expect(env.warns[0]?.obj).toEqual({
       event: 'show-gate-timeout',
       missing: 'theme-applied',
-      windowKind: 'editor',
+      windowKind: 'main',
     });
   });
 
@@ -259,7 +259,7 @@ describe('createShowGateRegistry — timeout fallback', () => {
 
   test('only theme-applied + timeout → show called with missing=ready-to-show', () => {
     const win = makeWindow();
-    env.registry.register(win, { kind: 'navigator' });
+    env.registry.register(win, { kind: 'terminal' });
     env.registry.fireThemeApplied(win);
     expect(win.show).not.toHaveBeenCalled();
     env.timers[0]?.cb();
@@ -267,13 +267,13 @@ describe('createShowGateRegistry — timeout fallback', () => {
     expect(env.warns[0]?.obj).toEqual({
       event: 'show-gate-timeout',
       missing: 'ready-to-show',
-      windowKind: 'navigator',
+      windowKind: 'terminal',
     });
   });
 
   test('both signals before timeout → timeout no-ops (idempotent)', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     expect(win.show).toHaveBeenCalledTimes(1);
@@ -284,7 +284,7 @@ describe('createShowGateRegistry — timeout fallback', () => {
 
   test('window destroyed before signals + timeout → no show, no warn, no onShown', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.markDestroyed();
     expect(env.timers).toHaveLength(1);
     env.timers[0]?.cb();
@@ -295,7 +295,7 @@ describe('createShowGateRegistry — timeout fallback', () => {
 
   test('window already visible before timeout → no show, no warn (race race-resolved)', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.markVisible();
     env.timers[0]?.cb();
     expect(win.show).not.toHaveBeenCalled();
@@ -304,19 +304,12 @@ describe('createShowGateRegistry — timeout fallback', () => {
 
   test('window already visible before timeout still fires onShown once', () => {
     const win = makeWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
     win.markVisible();
     env.timers[0]?.cb();
     expect(win.show).not.toHaveBeenCalled();
     expect(env.onShown).toHaveBeenCalledTimes(1);
-    expect(env.onShown).toHaveBeenCalledWith('editor');
-  });
-
-  test('windowKind defaults to editor when omitted', () => {
-    const win = makeWindow();
-    env.registry.register(win);
-    env.timers[0]?.cb();
-    expect(env.warns[0]?.obj).toMatchObject({ windowKind: 'editor' });
+    expect(env.onShown).toHaveBeenCalledWith('main');
   });
 });
 
@@ -329,7 +322,7 @@ describe('createShowGateRegistry — dispose + cleanup', () => {
 
   test('dispose() before either signal → subsequent fireThemeApplied is no-op', () => {
     const win = makeWindow();
-    const dispose = env.registry.register(win);
+    const dispose = env.registry.register(win, { kind: 'main' });
     dispose();
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
@@ -338,7 +331,7 @@ describe('createShowGateRegistry — dispose + cleanup', () => {
 
   test('dispose() before either signal → timeout is no-op (no warn, no show)', () => {
     const win = makeWindow();
-    const dispose = env.registry.register(win);
+    const dispose = env.registry.register(win, { kind: 'main' });
     dispose();
     env.timers[0]?.cb();
     expect(win.show).not.toHaveBeenCalled();
@@ -354,8 +347,8 @@ describe('createShowGateRegistry — dispose + cleanup', () => {
   test('two windows are tracked independently — one signaling does not show the other', () => {
     const a = makeWindow();
     const b = makeWindow();
-    env.registry.register(a);
-    env.registry.register(b);
+    env.registry.register(a, { kind: 'main' });
+    env.registry.register(b, { kind: 'main' });
 
     a.fireReadyToShow();
     env.registry.fireThemeApplied(a);
@@ -369,7 +362,7 @@ describe('createShowGateRegistry — dispose + cleanup', () => {
 
   test('shown window is removed from registry — late fireThemeApplied is no-op', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     expect(win.show).toHaveBeenCalledTimes(1);
@@ -379,7 +372,7 @@ describe('createShowGateRegistry — dispose + cleanup', () => {
 
   test('dispose() clears the safety timer so the closure is not pinned past dispose', () => {
     const win = makeWindow();
-    const dispose = env.registry.register(win);
+    const dispose = env.registry.register(win, { kind: 'main' });
     expect(env.timers).toHaveLength(1);
     expect(env.cleared).toHaveLength(0);
     dispose();
@@ -389,7 +382,7 @@ describe('createShowGateRegistry — dispose + cleanup', () => {
 
   test('show after both signals also clears the safety timer', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     expect(win.show).toHaveBeenCalledTimes(1);
@@ -407,7 +400,7 @@ describe('createShowGateRegistry — destroyed-window race on the happy path', (
 
   test('window destroyed between both signals and maybeShow → does not call show', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     win.markDestroyed();
     env.registry.fireThemeApplied(win);
@@ -417,7 +410,7 @@ describe('createShowGateRegistry — destroyed-window race on the happy path', (
 
   test('window already-visible between both signals and maybeShow → does not double-show', () => {
     const win = makeWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     win.markVisible();
     env.registry.fireThemeApplied(win);
@@ -426,13 +419,13 @@ describe('createShowGateRegistry — destroyed-window race on the happy path', (
 
   test('window already visible before both signals still fires onShown once', () => {
     const win = makeWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
     win.markVisible();
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     expect(win.show).not.toHaveBeenCalled();
     expect(env.onShown).toHaveBeenCalledTimes(1);
-    expect(env.onShown).toHaveBeenCalledWith('editor');
+    expect(env.onShown).toHaveBeenCalledWith('main');
   });
 });
 
@@ -453,7 +446,7 @@ describe('createShowGateRegistry — show() throws past the destroyed-window gua
 
   test('happy-path show throws → catch logs structured warn + does not propagate', () => {
     const win = makeThrowingWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     expect(() => env.registry.fireThemeApplied(win)).not.toThrow();
     const failure = env.warns.find(
@@ -462,7 +455,7 @@ describe('createShowGateRegistry — show() throws past the destroyed-window gua
     expect(failure).toBeDefined();
     expect(failure?.obj).toMatchObject({
       event: 'show-gate-show-failed',
-      windowKind: 'editor',
+      windowKind: 'main',
     });
     expect((failure?.obj as { err?: Error } | undefined)?.err?.message).toBe(
       'Object has been destroyed',
@@ -471,7 +464,7 @@ describe('createShowGateRegistry — show() throws past the destroyed-window gua
 
   test('happy-path show throws → states Map entry is released (no leak)', () => {
     const win = makeThrowingWindow();
-    env.registry.register(win);
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     win.show = vi.fn(() => {});
@@ -481,7 +474,7 @@ describe('createShowGateRegistry — show() throws past the destroyed-window gua
 
   test('timeout-path show throws → catch logs warn + does not escape setTimeout', () => {
     const win = makeThrowingWindow();
-    env.registry.register(win, { kind: 'navigator' });
+    env.registry.register(win, { kind: 'terminal' });
     expect(() => env.timers[0]?.cb()).not.toThrow();
     const failure = env.warns.find(
       (w) => (w.obj as { event?: unknown }).event === 'show-gate-show-failed',
@@ -489,7 +482,7 @@ describe('createShowGateRegistry — show() throws past the destroyed-window gua
     expect(failure).toBeDefined();
     expect(failure?.obj).toMatchObject({
       event: 'show-gate-show-failed',
-      windowKind: 'navigator',
+      windowKind: 'terminal',
     });
     expect((failure?.obj as { err?: Error } | undefined)?.err?.message).toBe(
       'Object has been destroyed',
@@ -503,7 +496,7 @@ describe('createShowGateRegistry — show() throws past the destroyed-window gua
 
 describe('createShowGateRegistry — inactive reveal', () => {
   function reveal(registry: ShowGateRegistry, win: MockWindow): void {
-    registry.register(win, { kind: 'editor' });
+    registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     registry.fireThemeApplied(win);
   }
@@ -524,6 +517,37 @@ describe('createShowGateRegistry — inactive reveal', () => {
     expect(win.showInactive).not.toHaveBeenCalled();
   });
 
+  test.each(['readiness', 'timeout'])(
+    'a foreground claim keeps a pending %s reveal inactive and later opens focusing',
+    (completion) => {
+      const env = buildEnv({ shouldRevealInactive: () => false });
+      const pending = makeWindow();
+      const foreground = makeWindow();
+      foreground.markVisible();
+      env.registry.register(pending, { kind: 'main' });
+      pending.fireReadyToShow();
+      expect(pending.show).not.toHaveBeenCalled();
+      expect(pending.showInactive).not.toHaveBeenCalled();
+
+      env.registry.claimForeground(foreground);
+      if (completion === 'readiness') {
+        env.registry.fireThemeApplied(pending);
+      } else {
+        expect(env.timers).toHaveLength(1);
+        env.timers.forEach(({ cb }) => {
+          cb();
+        });
+      }
+      expect(pending.showInactive).toHaveBeenCalledTimes(1);
+      expect(pending.show).not.toHaveBeenCalled();
+
+      const later = makeWindow();
+      reveal(env.registry, later);
+      expect(later.show).toHaveBeenCalledTimes(1);
+      expect(later.showInactive).not.toHaveBeenCalled();
+    },
+  );
+
   test('predicate true → reveals via showInactive(), never show()', () => {
     const env = buildEnv({ shouldRevealInactive: () => true });
     const win = makeWindow();
@@ -538,8 +562,8 @@ describe('createShowGateRegistry — inactive reveal', () => {
     const env = buildEnv({ shouldRevealInactive: () => inactive });
     const early = makeWindow();
     const late = makeWindow();
-    env.registry.register(early, { kind: 'editor' });
-    env.registry.register(late, { kind: 'editor' });
+    env.registry.register(early, { kind: 'main' });
+    env.registry.register(late, { kind: 'main' });
 
     early.fireReadyToShow();
     env.registry.fireThemeApplied(early);
@@ -555,7 +579,7 @@ describe('createShowGateRegistry — inactive reveal', () => {
   test('the timeout fallback honors the predicate too', () => {
     const env = buildEnv({ shouldRevealInactive: () => true });
     const win = makeWindow();
-    env.registry.register(win, { kind: 'editor' });
+    env.registry.register(win, { kind: 'main' });
     win.fireReadyToShow();
     env.timers[0]?.cb();
     expect(win.showInactive).toHaveBeenCalledTimes(1);
@@ -569,14 +593,14 @@ describe('createShowGateRegistry — inactive reveal', () => {
       },
     });
     const win = makeWindow();
-    env.registry.register(win, { kind: 'navigator' });
+    env.registry.register(win, { kind: 'terminal' });
     win.fireReadyToShow();
     env.registry.fireThemeApplied(win);
     expect(win.show).toHaveBeenCalledTimes(1);
     const warn = env.warns.find(
       (w) => (w.obj as { event?: unknown }).event === 'show-gate-reveal-predicate-failed',
     );
-    expect(warn?.obj).toMatchObject({ windowKind: 'navigator' });
+    expect(warn?.obj).toMatchObject({ windowKind: 'terminal' });
   });
 
   test('a window without showInactive still reveals when the predicate is true', () => {

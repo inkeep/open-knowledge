@@ -1,15 +1,21 @@
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { inspectBrainSettingsPath } from '@inkeep/openknowledge-core/server';
 import { tracedMkdirSync } from './fs-traced.ts';
 import { errnoCode } from './http/handler-utils.ts';
 import { getLogger } from './logger.ts';
 import { startPolledPathWatcher } from './polled-path-watcher.ts';
+import type { WatcherDecisionRecorder } from './watcher-decisions.ts';
 
 export type ConfigFileWatcherUnsubscribe = () => Promise<void>;
 
 export type ConfigFileWatcher = ConfigFileWatcherUnsubscribe & {
   readonly resync: () => void;
 };
+
+function configEventKind(event: 'add' | 'change' | undefined): string {
+  return event === 'add' ? 'config-create' : 'config-update';
+}
 
 function readOrNull(path: string, log: ReturnType<typeof getLogger>): string | null {
   try {
@@ -25,29 +31,24 @@ function readOrNull(path: string, log: ReturnType<typeof getLogger>): string | n
 export async function startConfigFileWatcher(
   absPath: string,
   onChange: (content: string) => void,
+  onDelete: () => void,
+  recordDecision?: WatcherDecisionRecorder,
 ): Promise<ConfigFileWatcher> {
   const log = getLogger('config-file-watcher');
 
-  const watchDir = dirname(absPath);
-  try {
-    tracedMkdirSync(watchDir, { recursive: true });
-  } catch (err) {
-    const code = errnoCode(err);
-    if (code !== 'EEXIST') {
-      log.warn({ err, watchDir }, 'failed to create watch directory; watcher may be inert');
-    }
-  }
-
-  let lastContent = readOrNull(absPath, log);
-  const handlePath = (path: string, logMissing = true): void => {
-    if (path !== absPath) return;
+  const canWatch = () => inspectBrainSettingsPath(absPath) === 'file';
+  const baseline = () => (canWatch() ? readOrNull(absPath, log) : null);
+  let lastContent = baseline();
+  const handlePath = (path: string, event?: 'add' | 'change'): void => {
+    if (path !== absPath || !canWatch()) return;
     let content: string;
     try {
       content = readFileSync(path, 'utf-8');
     } catch (err) {
+      if (event !== undefined) recordDecision?.('drop-read-failed', configEventKind(event), path);
       const code = errnoCode(err);
       if (code === 'ENOENT') {
-        if (logMissing) {
+        if (event !== undefined) {
           log.debug({ path }, 'config file disappeared between event and read; dropping');
         }
         return;
@@ -57,6 +58,7 @@ export async function startConfigFileWatcher(
     }
     if (content === lastContent) return;
     lastContent = content;
+    recordDecision?.('dispatched', configEventKind(event), path);
     try {
       onChange(content);
     } catch (err) {
@@ -65,20 +67,22 @@ export async function startConfigFileWatcher(
   };
   const handleUnlink = (path: string): void => {
     if (path !== absPath) return;
-    log.debug({ path }, 'config file unlinked; Y.Text retained at current state');
+    lastContent = null;
+    recordDecision?.('dispatched', 'config-delete', path);
+    onDelete();
   };
 
   const stop = await startPolledPathWatcher({
-    listPaths: async () => [absPath],
-    onEvent: (event, path) => (event === 'unlink' ? handleUnlink(path) : handlePath(path)),
+    listPaths: async () => (canWatch() ? [absPath] : []),
+    onEvent: (event, path) => (event === 'unlink' ? handleUnlink(path) : handlePath(path, event)),
     onError: (err, path) => {
       log.warn({ err, path }, '[config-file-watcher] poll error');
     },
   });
-  handlePath(absPath, false);
+  handlePath(absPath);
   return Object.assign(() => stop(), {
     resync: () => {
-      lastContent = readOrNull(absPath, log);
+      lastContent = baseline();
     },
   });
 }
@@ -86,6 +90,7 @@ export async function startConfigFileWatcher(
 export async function startMultiPathConfigFileWatcher(
   absPaths: ReadonlyArray<string>,
   onChange: (path: string, content: string) => void,
+  recordDecision?: WatcherDecisionRecorder,
 ): Promise<ConfigFileWatcher> {
   if (absPaths.length === 0) {
     throw new Error('startMultiPathConfigFileWatcher requires at least one absolute path');
@@ -112,15 +117,16 @@ export async function startMultiPathConfigFileWatcher(
   };
   resync();
 
-  const handlePath = (path: string, logMissing = true): void => {
+  const handlePath = (path: string, event?: 'add' | 'change'): void => {
     if (!watchedPaths.has(path)) return;
     let content: string;
     try {
       content = readFileSync(path, 'utf-8');
     } catch (err) {
+      if (event !== undefined) recordDecision?.('drop-read-failed', configEventKind(event), path);
       const code = errnoCode(err);
       if (code === 'ENOENT') {
-        if (logMissing) {
+        if (event !== undefined) {
           log.debug({ path }, 'config file disappeared between event and read; dropping');
         }
         return;
@@ -130,6 +136,7 @@ export async function startMultiPathConfigFileWatcher(
     }
     if (content === lastContent.get(path)) return;
     lastContent.set(path, content);
+    recordDecision?.('dispatched', configEventKind(event), path);
     try {
       onChange(path, content);
     } catch (err) {
@@ -143,11 +150,11 @@ export async function startMultiPathConfigFileWatcher(
 
   const stop = await startPolledPathWatcher({
     listPaths: async () => Array.from(watchedPaths),
-    onEvent: (event, path) => (event === 'unlink' ? handleUnlink(path) : handlePath(path)),
+    onEvent: (event, path) => (event === 'unlink' ? handleUnlink(path) : handlePath(path, event)),
     onError: (err, path) => {
       log.warn({ err, path }, '[config-file-watcher] poll error');
     },
   });
-  for (const path of watchedPaths) handlePath(path, false);
+  for (const path of watchedPaths) handlePath(path);
   return Object.assign(() => stop(), { resync });
 }

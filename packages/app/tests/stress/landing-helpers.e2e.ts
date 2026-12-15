@@ -28,7 +28,7 @@ test('source oracle asserts a real WYSIWYG-to-source landing, and its guard fire
   const name = docName('src');
   const { markdown } = generateTallDoc({ blockCount: 400 });
   await api.seedDocs([{ name, markdown }]);
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
 
@@ -61,7 +61,7 @@ test('WYSIWYG oracle materializes the target and rejects a wrong-geometry landin
   const name = docName('wys');
   const { markdown } = generateTallDoc({ blockCount: 400 });
   await api.seedDocs([{ name, markdown }]);
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
 
@@ -85,7 +85,7 @@ test('forced-estimate-error injection applies the chunk-height override at runti
   const name = docName('cvh');
   const { markdown } = generateTallDoc({ blockCount: 120 });
   await api.seedDocs([{ name, markdown }]);
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
   await expect(page.locator(CHUNK_WRAPPER).first()).toBeAttached();

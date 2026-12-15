@@ -1,10 +1,5 @@
-import { findDroppedContent, fnv1aDigest, pendingContentLines } from '@inkeep/open-knowledge-core';
-import { getLogger } from './logger.ts';
-import { LOSS_EVENT_DETECTOR_TRIP, type LossCaptureRing } from './loss-capture.ts';
-import { type ShadowHandle, saveInMemoryCheckpoint } from './shadow-repo.ts';
-
-const log = getLogger('bridge-loss-detector');
-const checkpointLog = getLogger('checkpoint');
+import { findDroppedContent, fnv1aDigest, pendingContentLines } from '@inkeep/openknowledge-core';
+import { LOSS_EVENT_DETECTOR_TRIP, type LossCaptureSink } from './loss-capture-model.ts';
 
 export function detectApplyArmDrop(
   intendedMd: string,
@@ -22,7 +17,6 @@ export interface DeriveLossObservation {
   baselineBody: string;
   ytextDerivedBody: string;
   rebuiltBody: string;
-  restorePayload: string;
 }
 
 export function detectDeriveLoss(obs: DeriveLossObservation): string[] {
@@ -71,76 +65,18 @@ export type BridgeDeriveLossReporter = (
   site?: string,
 ) => void;
 
-export interface BridgeDeriveLossReporterDeps {
-  shadow: () => ShadowHandle | undefined;
-  ring?: Pick<LossCaptureRing, 'record'>;
-  getBranch: () => string;
-  contentRoot: string;
-}
-
-export function createBridgeDeriveLossReporter(
-  deps: BridgeDeriveLossReporterDeps,
-): BridgeDeriveLossReporter {
+export function createDeriveLossReporter(ring: LossCaptureSink): BridgeDeriveLossReporter {
   return (docName, obs, writerId = null, site = DERIVE_LOSS_SITE_AGENT_UNDO) => {
     const dropped = detectPairedIntakeLoss(obs);
     if (dropped.length === 0) return;
-    const lostLen = dropped.reduce((n, s) => n + s.length, 0);
-    const digest = fnv1aDigest(dropped.join('\n'));
-    const shadow = deps.shadow();
-    if (!shadow) {
-      void deps.ring?.record({
-        event: LOSS_EVENT_DETECTOR_TRIP,
-        docName,
-        writerId,
-        direction: 'b',
-        site,
-        lostLen,
-        digest,
-      });
-      return;
-    }
-    const branch = deps.getBranch();
-    const contentRoot = deps.contentRoot;
-    queueMicrotask(() => {
-      saveInMemoryCheckpoint(shadow, contentRoot, {
-        kind: 'bridge-derive-loss',
-        docName,
-        contents: obs.restorePayload,
-        label: `Before ${site} content-loss @ ${new Date().toISOString()}`,
-        branch,
-        metadata: { lostSubstrings: dropped },
-      })
-        .then((sha) => {
-          void deps.ring?.record({
-            event: LOSS_EVENT_DETECTOR_TRIP,
-            docName,
-            writerId,
-            direction: 'b',
-            site,
-            lostLen,
-            digest,
-            checkpointSha: sha,
-          });
-          console.warn(
-            JSON.stringify({
-              event: 'bridge-derive-loss-checkpoint-created',
-              docName,
-              sha,
-              kind: 'bridge-derive-loss',
-              site,
-              timestamp: new Date().toISOString(),
-            }),
-          );
-        })
-        .catch((checkpointErr: unknown) => {
-          const e =
-            checkpointErr instanceof Error ? checkpointErr : new Error(String(checkpointErr));
-          log.warn({ docName, err: e }, '[bridge-derive-loss] checkpoint write failed');
-          checkpointLog.warn(
-            { err: e, 'doc.name': docName, branch, kind: 'bridge-derive-loss' },
-            'checkpoint write failed',
-          );
-        });
+    void ring.record({
+      event: LOSS_EVENT_DETECTOR_TRIP,
+      docName,
+      writerId,
+      direction: 'b',
+      site,
+      lostLen: dropped.reduce((n, s) => n + s.length, 0),
+      digest: fnv1aDigest(dropped.join('\n')),
     });
   };
 }

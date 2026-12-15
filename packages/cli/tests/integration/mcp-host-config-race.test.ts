@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { arrangeExpiredFileLock } from '../../../core/src/util/file-lock-deadline.test-helper.ts';
 import { EDITOR_TARGETS } from '../../src/commands/editors.ts';
-import { writeEditorMcpConfig } from '../../src/commands/init.ts';
+import { writeEditorMcpConfig } from '../../src/commands/mcp-config-write.ts';
 import { runConfigWriters } from './_helpers/config-race.test-helper.ts';
 
 vi.mock('node:fs', async (importOriginal) => {

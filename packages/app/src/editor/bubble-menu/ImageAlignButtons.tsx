@@ -5,8 +5,8 @@ import { NodeSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
 import { AlignCenter, AlignLeft, AlignRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Button } from '@/components/ui/base-button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { ALIGNABLE_DESCRIPTOR_NAMES } from '../utils/alignable-descriptors.ts';
 import { runWithAlignAnimation } from '../utils/animate-align-change.ts';
 
@@ -56,51 +56,53 @@ export function ImageAlignButtons({ editor }: ImageAlignButtonsProps) {
         const isActive = active === value;
         return (
           <Tooltip key={value}>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t(label)}
-                aria-pressed={isActive}
-                className={isActive ? 'bg-accent text-primary' : 'text-accent-foreground'}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  const sel = editor.state.selection;
-                  const liveNode = (
-                    sel as {
-                      node?: { type: { name: string }; attrs: Record<string, unknown> };
-                    }
-                  ).node;
-                  if (liveNode?.type.name !== 'jsxComponent') return;
-                  const componentName = String(liveNode.attrs.componentName ?? '');
-                  if (!ALIGNABLE_DESCRIPTOR_NAMES.has(componentName)) {
-                    return;
-                  }
-                  if (liveNode.attrs.kind !== 'element') return;
-                  const isCommonMark = componentName === 'CommonMarkImage';
-                  const pos = (sel as { from: number }).from;
-                  const nextProps = {
-                    ...((liveNode.attrs.props ?? {}) as Record<string, unknown>),
-                    align: value,
-                  };
-                  const nextAttrs = isCommonMark
-                    ? {
-                        ...liveNode.attrs,
-                        componentName: 'img',
-                        props: nextProps,
-                        sourceDirty: true,
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t(label)}
+                  aria-pressed={isActive}
+                  className={isActive ? 'bg-accent text-primary' : 'text-accent-foreground'}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    const sel = editor.state.selection;
+                    const liveNode = (
+                      sel as {
+                        node?: { type: { name: string }; attrs: Record<string, unknown> };
                       }
-                    : { ...liveNode.attrs, props: nextProps, sourceDirty: true };
-                  const tr = editor.state.tr.setNodeMarkup(pos, null, nextAttrs);
-                  tr.setSelection(NodeSelection.create(tr.doc, pos));
-                  const wrapperEl = editor.view.nodeDOM(pos) as HTMLElement | null;
-                  runWithAlignAnimation(wrapperEl, () => {
-                    editor.view.dispatch(tr);
-                  });
-                }}
-              >
-                <Icon className="size-3.5" />
-              </Button>
+                    ).node;
+                    if (liveNode?.type.name !== 'jsxComponent') return;
+                    const componentName = String(liveNode.attrs.componentName ?? '');
+                    if (!ALIGNABLE_DESCRIPTOR_NAMES.has(componentName)) {
+                      return;
+                    }
+                    if (liveNode.attrs.kind !== 'element') return;
+                    const isCommonMark = componentName === 'CommonMarkImage';
+                    const pos = (sel as { from: number }).from;
+                    const nextProps = {
+                      ...((liveNode.attrs.props ?? {}) as Record<string, unknown>),
+                      align: value,
+                    };
+                    const nextAttrs = isCommonMark
+                      ? {
+                          ...liveNode.attrs,
+                          componentName: 'img',
+                          props: nextProps,
+                          sourceDirty: true,
+                        }
+                      : { ...liveNode.attrs, props: nextProps, sourceDirty: true };
+                    const tr = editor.state.tr.setNodeMarkup(pos, null, nextAttrs);
+                    tr.setSelection(NodeSelection.create(tr.doc, pos));
+                    const wrapperEl = editor.view.nodeDOM(pos) as HTMLElement | null;
+                    runWithAlignAnimation(wrapperEl, () => {
+                      editor.view.dispatch(tr);
+                    });
+                  }}
+                />
+              }
+            >
+              <Icon className="size-3.5" />
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={8}>
               {t(label)}

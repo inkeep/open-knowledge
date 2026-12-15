@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const VITEST_CLI = resolve(
@@ -74,7 +75,7 @@ describe('the Node tier invocation', () => {
     expect(run.killed).toBe(false);
     expect(run.exitCode).toBe(1);
     expect(run.output).toContain(`failed to load config from ${config}`);
-    expect(run.output).not.toContain('Test Files');
+    expect(outsideTempDir(run.output)).not.toContain('Test Files');
   });
 
   test('a Node test that defines a DOM global fails, at module load or while it runs, and a DOM-free neighbour still passes', async () => {

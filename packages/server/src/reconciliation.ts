@@ -1,11 +1,5 @@
-import { type LineEnding, spellLineEndings } from '@inkeep/open-knowledge-core';
-import {
-  isConfigDoc,
-  isEditableTextDoc,
-  isExcalidrawDoc,
-  isMermaidDoc,
-  isSystemDoc,
-} from './cc1-broadcast.ts';
+import { type LineEnding, spellLineEndings } from '@inkeep/openknowledge-core';
+import { type DocumentKindFacts, isSystemDoc, isTextOnlyDoc } from './cc1-broadcast.ts';
 import { getLogger } from './logger.ts';
 import { mdManager } from './md-manager.ts';
 import { incrementReconcileConstructCheckSkipped } from './metrics.ts';
@@ -194,14 +188,16 @@ function mergeOutputLineEnding(base: string, ours: string, theirs: string): Line
   return null;
 }
 
-export function reconcile(input: ReconcileInput): ReconcileOutcome {
-  if (
-    isSystemDoc(input.docName) ||
-    isConfigDoc(input.docName) ||
-    isMermaidDoc(input.docName) ||
-    isExcalidrawDoc(input.docName) ||
-    isEditableTextDoc(input.docName)
-  )
+interface ReconcileOptions {
+  readonly withoutBase?: 'refuse' | 'combine';
+}
+
+export function reconcile(
+  docExtensions: DocumentKindFacts,
+  input: ReconcileInput,
+  options: ReconcileOptions = {},
+): ReconcileOutcome {
+  if (isSystemDoc(input.docName) || isTextOnlyDoc(docExtensions, input.docName))
     return { kind: 'noop' };
   const { base, ours, theirs } = input;
 
@@ -218,7 +214,8 @@ export function reconcile(input: ReconcileInput): ReconcileOutcome {
   }
 
   const baseDoc = readBlockDocument(base);
-  if (baseDoc.blocks.every((block) => block.text.trim() === '')) {
+  const withoutBase = baseDoc.blocks.every((block) => block.text.trim() === '');
+  if (withoutBase && options.withoutBase !== 'combine') {
     return { kind: 'refused', reason: 'no-base' };
   }
 
@@ -227,7 +224,8 @@ export function reconcile(input: ReconcileInput): ReconcileOutcome {
 
   if (
     (baseDoc.blocks.length + 1) * (ourDoc.blocks.length + 1) > MAX_LCS_CELLS ||
-    (baseDoc.blocks.length + 1) * (theirDoc.blocks.length + 1) > MAX_LCS_CELLS
+    (baseDoc.blocks.length + 1) * (theirDoc.blocks.length + 1) > MAX_LCS_CELLS ||
+    (withoutBase && (ourDoc.blocks.length + 1) * (theirDoc.blocks.length + 1) > MAX_LCS_CELLS)
   ) {
     return { kind: 'refused', reason: 'too-large' };
   }

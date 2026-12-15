@@ -2,50 +2,25 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSyn
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
-  containsXmlTag,
   currentDesktopProduct,
   EDITOR_PROJECT_SKILL_ROOT,
   EDITOR_USER_SKILL_ROOT,
   type EditorId,
   editorProjectConfigPath,
   PROJECT_SKILL_EDITOR_IDS,
-  RENAMED_PACK_SKILLS,
   USER_SKILL_EDITOR_IDS,
-} from '@inkeep/open-knowledge-core';
-import type { SkillHostId } from '@inkeep/open-knowledge-core/skills-catalog';
-import { parse as parseYaml } from 'yaml';
+} from '@inkeep/openknowledge-core';
+import type { SkillHostId } from '@inkeep/openknowledge-core/skills-catalog';
 import { isSkillBundlePathWithheld } from './content-filter.ts';
-import {
-  tracedCpSync,
-  tracedMkdirSync,
-  tracedRenameSync,
-  tracedRmSync,
-  tracedSymlinkSync,
-} from './fs-traced.ts';
+import { tracedMkdirSync, tracedRenameSync, tracedRmSync, tracedSymlinkSync } from './fs-traced.ts';
+import { copyManagedSkillDir, removeManagedSkillCopy } from './managed-skill-copy.ts';
 import { isInternalBundleSkillName } from './skill-bundles.ts';
+import { reservedSkillNameError, validateSkillMdForInstall } from './skill-install-validity.ts';
 import { inspectSkillPathEntry } from './skill-path-entry.ts';
 
 export function resolvedHosts(hosts: readonly string[], scope: 'project' | 'global'): EditorId[] {
   const valid = skillProjectionEditorIds(scope) as readonly string[];
   return hosts.filter((h): h is EditorId => valid.includes(h));
-}
-
-const RESERVED_SKILL_PREFIX = 'open-knowledge';
-
-const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-const CONFLICT_MARKER_RES = [/^<{7} /m, /^={7}$/m, /^>{7} /m];
-
-function parseFrontmatter(raw: string): Record<string, unknown> | null {
-  const m = raw.match(FRONTMATTER_RE);
-  if (!m) return null;
-  try {
-    const parsed = parseYaml(m[1] ?? '');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
 }
 
 export interface SkillValidity {
@@ -66,13 +41,8 @@ export function validateSkillForInstall(
   const hasScripts =
     existsSync(join(skillDir, 'scripts')) && statSync(join(skillDir, 'scripts')).isDirectory();
 
-  const usesReservedName =
-    name.startsWith(RESERVED_SKILL_PREFIX) && RENAMED_PACK_SKILLS[name] === undefined;
-  if (!opts?.allowReservedName && usesReservedName) {
-    errors.push(
-      `"${name}" uses the reserved \`${RESERVED_SKILL_PREFIX}*\` prefix (reserved for OK's shipped skills) — choose another name.`,
-    );
-  }
+  const reserved = reservedSkillNameError(name, opts);
+  if (reserved !== undefined) errors.push(reserved);
   if (!existsSync(skillMd)) {
     errors.push(`No SKILL.md found at ${skillDir}.`);
     return { ok: errors.length === 0, errors, warnings, hasScripts };
@@ -84,40 +54,13 @@ export function validateSkillForInstall(
     errors.push(`Cannot read SKILL.md: ${(e as Error).message}.`);
     return { ok: false, errors, warnings, hasScripts };
   }
-  if (CONFLICT_MARKER_RES.some((re) => re.test(raw))) {
-    errors.push(
-      'SKILL.md contains git conflict markers (`<<<<<<<` / `=======` / `>>>>>>>`). Resolve the conflict before installing.',
-    );
-  }
-  const fm = parseFrontmatter(raw);
-  if (fm === null) {
-    errors.push('SKILL.md has no valid `---` frontmatter block (name + description required).');
-  } else {
-    const fmName = fm.name;
-    const fmDesc = fm.description;
-    if (typeof fmName !== 'string' || fmName.length === 0) {
-      errors.push('SKILL.md frontmatter.name is missing or empty.');
-    } else if (fmName !== name) {
-      errors.push(
-        `SKILL.md frontmatter.name ("${fmName}") must equal the skill directory ("${name}").`,
-      );
-    }
-    if (typeof fmDesc !== 'string' || fmDesc.length === 0) {
-      warnings.push('This skill has no `description`. Add one so agents know when to use it.');
-    }
-    if (
-      (typeof fmName === 'string' && containsXmlTag(fmName)) ||
-      (typeof fmDesc === 'string' && containsXmlTag(fmDesc))
-    ) {
-      errors.push(
-        'SKILL.md name/description contains XML tags (`<...>`), which break the skill loader.',
-      );
-    }
-  }
+  const content = validateSkillMdForInstall(raw, name);
+  errors.push(...content.errors);
+  warnings.push(...content.warnings);
   return { ok: errors.length === 0, errors, warnings, hasScripts };
 }
 
-function detectProjectConfiguredTargets(cwd: string): EditorId[] {
+function detectBrainConfiguredTargets(cwd: string): EditorId[] {
   const product = currentDesktopProduct();
   return PROJECT_SKILL_EDITOR_IDS.filter((id) => {
     const rel = editorProjectConfigPath(id, product);
@@ -130,7 +73,7 @@ export function resolveSkillTargets(cwd: string, explicit?: readonly string[]): 
     const valid = new Set<string>(PROJECT_SKILL_EDITOR_IDS);
     return explicit.filter((id): id is EditorId => valid.has(id));
   }
-  return detectProjectConfiguredTargets(cwd);
+  return detectBrainConfiguredTargets(cwd);
 }
 
 export type SkillProjectionRoots = Record<EditorId, string | null>;
@@ -162,10 +105,23 @@ function skillTargetDir(
   return skillHostDir(cwd, target, name, roots);
 }
 
+function deepestPresentPath(path: string): string {
+  let current = path;
+  for (;;) {
+    try {
+      lstatSync(current);
+      return current;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return current;
+      current = parent;
+    }
+  }
+}
+
 export function hostSkillsRootEscapes(cwd: string, hostRoot: string): boolean {
-  if (!existsSync(hostRoot)) return false;
   try {
-    const rel = relative(realpathSync(cwd), realpathSync(hostRoot));
+    const rel = relative(realpathSync(cwd), realpathSync(deepestPresentPath(hostRoot)));
     return rel.startsWith('..') || isAbsolute(rel);
   } catch {
     return true;
@@ -186,31 +142,23 @@ function isSymlinkNotPermitted(err: unknown): boolean {
   return code === 'EPERM' || code === 'EACCES';
 }
 
-export function linkOrCopySkillDir(
-  linkTarget: string,
-  dest: string,
-  source: string,
-): 'link' | 'copy' {
+function linkOrCopySkillDir(linkTarget: string, dest: string, source: string): 'link' | 'copy' {
   try {
     tracedSymlinkSync(linkTarget, dest, 'dir');
     return 'link';
   } catch (err) {
     if (!isSymlinkNotPermitted(err)) throw err;
     tracedRmSync(dest, { recursive: true, force: true });
-    tracedCpSync(source, dest, { recursive: true, dereference: true });
+    copyManagedSkillDir({ source, destination: dest, dereference: true });
     return 'copy';
   }
-}
-
-export function linksNotPermittedWarning(locations: readonly string[]): string {
-  return `This system does not allow creating symlinks, so ${locations.join(', ')} got a copy instead of a link. On Windows, creating symlinks needs administrator rights or Developer Mode.`;
 }
 
 function skillLinkTarget(cwd: string, hostRoot: string, skillDir: string): string {
   const absSkill = resolve(skillDir);
   const fromCwd = relative(resolve(cwd), absSkill);
-  const insideProject = fromCwd !== '' && !fromCwd.startsWith('..') && !isAbsolute(fromCwd);
-  return insideProject ? relative(hostRoot, absSkill) : absSkill;
+  const insideBrain = fromCwd !== '' && !fromCwd.startsWith('..') && !isAbsolute(fromCwd);
+  return insideBrain ? relative(hostRoot, absSkill) : absSkill;
 }
 
 export function projectSkill(
@@ -243,10 +191,10 @@ export function projectSkill(
       written.push(editor);
       continue;
     }
-    tracedRmSync(dest, { recursive: true, force: true });
+    removeManagedSkillCopy(dest);
     tracedMkdirSync(hostRoot, { recursive: true });
     if (mode === 'copy') {
-      tracedCpSync(skillDir, dest, { recursive: true, dereference: true });
+      copyManagedSkillDir({ source: skillDir, destination: dest, dereference: true });
     } else {
       linkOrCopySkillDir(skillLinkTarget(cwd, hostRoot, skillDir), dest, skillDir);
     }
@@ -303,7 +251,7 @@ export function projectInPlaceSkill(opts: {
   const conflicted: SkillHostId[] = [];
   const linkFallbacks: SkillHostId[] = [];
   const materialize = (dest: string, hostRoot: string, editor: SkillHostId): void => {
-    tracedRmSync(dest, { recursive: true, force: true });
+    removeManagedSkillCopy(dest);
     tracedMkdirSync(hostRoot, { recursive: true });
     if (mode === 'link') {
       if (
@@ -313,7 +261,7 @@ export function projectInPlaceSkill(opts: {
         linkFallbacks.push(editor);
       }
     } else {
-      tracedCpSync(canonicalAbs, dest, { recursive: true, dereference: true });
+      copyManagedSkillDir({ source: canonicalAbs, destination: dest, dereference: true });
     }
   };
   for (const editor of targets) {
@@ -457,7 +405,7 @@ export function hostSlotPaths(cwd: string, name: string, roots: SkillProjectionR
     .filter((p): p is string => p !== null);
 }
 
-export function repointSiblingLinks(opts: {
+function repointSiblingLinks(opts: {
   name: string;
   cwd: string;
   roots: SkillProjectionRoots;
@@ -499,6 +447,7 @@ export function removeInPlaceSkillCopies(opts: {
 }): SkillHostId[] {
   const { canonicalHash, name, cwd, targets } = opts;
   const roots = opts.roots ?? EDITOR_PROJECT_SKILL_ROOT;
+  const canonicalSlot = resolve(opts.canonicalAbs);
   let canonicalAbs: string;
   try {
     canonicalAbs = realpathSync(opts.canonicalAbs);
@@ -508,18 +457,18 @@ export function removeInPlaceSkillCopies(opts: {
   const removed: SkillHostId[] = [];
   for (const editor of targets) {
     const dest = skillTargetDir(cwd, editor, name, roots);
-    if (dest === null) continue;
+    if (dest === null || resolve(dest) === canonicalSlot) continue;
     if (hostSkillsRootEscapes(cwd, dirname(dest))) continue;
     switch (classifyInPlaceDest(dest, canonicalAbs, canonicalHash)) {
       case 'same-copy':
       case 'link':
       case 'link-to-canonical':
-        tracedRmSync(dest, { recursive: true, force: true });
+        removeManagedSkillCopy(dest);
         removed.push(editor);
         break;
       case 'different':
         if (isStaleBundleProjection(dest, name)) {
-          tracedRmSync(dest, { recursive: true, force: true });
+          removeManagedSkillCopy(dest);
           removed.push(editor);
         }
         break;
@@ -551,7 +500,7 @@ export function reverseProjectSkill(
       present = false;
     }
     if (!present) continue;
-    tracedRmSync(dest, { recursive: true, force: true });
+    removeManagedSkillCopy(dest);
     removed.push(editor);
   }
   return removed;

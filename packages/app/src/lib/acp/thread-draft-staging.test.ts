@@ -177,6 +177,34 @@ describe('thread draft content staging', () => {
     stop();
   });
 
+  test('cards staged before the chat view mounts all arrive, keeping the staged text', () => {
+    const firstCard = {
+      kind: 'blob',
+      data: 'Install the CLI.',
+      textPayload: true,
+      mimeType: 'text/markdown',
+      name: 'setup (selection)',
+      source: { docName: 'setup', selection: { kind: 'inline', markdown: 'Install the CLI.' } },
+    } as const;
+    const secondCard = {
+      ...firstCard,
+      data: 'Run the build.',
+      source: { docName: 'build', selection: { kind: 'lines', startLine: 3, endLine: 4 } },
+    } as const;
+    stageThreadDraftContent('t7', content);
+    stageThreadDraftContent('t7', { attachments: [firstCard] });
+    stageThreadDraftContent('t7', { attachments: [secondCard] });
+    const seen: unknown[] = [];
+    const stop = subscribeStagedThreadDraftContent('t7', (c) => {
+      seen.push(c);
+      return true;
+    });
+    expect(seen).toEqual([
+      { doc: content.doc, attachments: [...content.attachments, firstCard, secondCard] },
+    ]);
+    stop();
+  });
+
   test('keeps held content a subscriber rejects for the next subscriber, then delivers it once', () => {
     stageThreadDraftContent('t5', content);
     const rejected: unknown[] = [];

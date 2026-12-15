@@ -1,9 +1,3 @@
-/**
- * Playwright pin for `JsxComponentView`'s wildcard and render-error auto-convert into a
- * `rawMdxFallback` (precedent #30, all user content visible and editable). Flipping the one-shot
- * ref before the rAF fires is StrictMode-unsafe and leaves the placeholder stuck forever.
- */
-
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,7 +16,7 @@ async function setupDoc(page: Page, api: ApiHelpers, markdown: string): Promise<
   await api.createPage(`${docName}.md`);
   await api.testReset(docName);
   await api.replaceDoc(docName, markdown);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -30,10 +24,7 @@ async function setupDoc(page: Page, api: ApiHelpers, markdown: string): Promise<
   return docName;
 }
 
-test('S20: unregistered <UnknownWidget> auto-converts to rawMdxFallback on mount', async ({
-  page,
-  api,
-}) => {
+test('S20: unregistered <UnknownWidget> opens as a rawMdxFallback', async ({ page, api }) => {
   await setupDoc(
     page,
     api,

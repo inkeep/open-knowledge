@@ -2,9 +2,13 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { lineMajor, lineTagsNewestFirst, releaseTagMajor } from '../.github/scripts/release-line.mjs';
-import { gitCleanEnv } from './git-clean-env.mjs';
+import {
+  lineMajor,
+  lineTagsNewestFirst,
+  releaseTagMajor,
+} from '../.github/scripts/release-line.mjs';
 import { bumpSemver, loadChangesets, maxBumpType, maxReleaseType } from './changeset-versions.mjs';
+import { gitCleanEnv } from './git-clean-env.mjs';
 
 const BETA_TAG_RE = /^v\d+\.\d+\.\d+-beta\.\d+$/;
 const STABLE_TAG_RE = /^v\d+\.\d+\.\d+$/;
@@ -79,7 +83,10 @@ export function computeStablePromotion(betaTag, git) {
   };
 }
 
-export function computePointReleaseVersion({ syntheticSha, latestStableTag, latestStableSha, mode }, git) {
+export function computePointReleaseVersion(
+  { syntheticSha, latestStableTag, latestStableSha, mode },
+  git,
+) {
   if (mode !== 'cherry-pick' && mode !== 'revert') {
     throw new Error(`Point-release mode '${mode}' is not one of: cherry-pick, revert.`);
   }
@@ -100,7 +107,8 @@ export function computePointReleaseVersion({ syntheticSha, latestStableTag, late
   const addedIds = syntheticIdList.filter((id) => !stableIds.has(id));
   const removedIds = stableIdList.filter((id) => !syntheticIds.has(id));
 
-  const bump = mode === 'revert' ? 'patch' : maxBumpType(addedIds.map((id) => git.bumpTypeOf(sha, id)));
+  const bump =
+    mode === 'revert' ? 'patch' : maxBumpType(addedIds.map((id) => git.bumpTypeOf(sha, id)));
   const version = bumpSemver(latestStableVersion, bump);
   return { version, tag: `v${version}`, latestStableVersion, addedIds, removedIds, bump };
 }
@@ -142,7 +150,9 @@ export function gitAt(cwd, { major = null } = {}) {
     revParse: (ref) => runGit(['rev-parse', '--verify', `${ref}^{commit}`], cwd).trim(),
     newestStableTag: (releaseMajor = lineOf()) => lineTags(releaseMajor).stable[0] ?? '',
     changesetIds: (sha) =>
-      changesetIdsFromTreePaths(runGit(['ls-tree', '--name-only', sha, '--', '.changeset/'], cwd).split('\n')),
+      changesetIdsFromTreePaths(
+        runGit(['ls-tree', '--name-only', sha, '--', '.changeset/'], cwd).split('\n'),
+      ),
     changesetBlobs: (sha) => {
       const blobs = new Map();
       for (const line of runGit(['ls-tree', sha, '--', '.changeset/'], cwd).split('\n')) {
@@ -153,15 +163,25 @@ export function gitAt(cwd, { major = null } = {}) {
       return blobs;
     },
     isAncestor: (a, b) => {
-      const res = spawnSync('git', ['merge-base', '--is-ancestor', a, b], { cwd, encoding: 'utf8', env: gitCleanEnv() });
+      const res = spawnSync('git', ['merge-base', '--is-ancestor', a, b], {
+        cwd,
+        encoding: 'utf8',
+        env: gitCleanEnv(),
+      });
       if (res.status === 0) return true;
       if (res.status === 1) return false;
       throw new Error(`git merge-base --is-ancestor ${a} ${b} ${failureOf(res)}`);
     },
     changesetText: (sha, id) => runGit(['show', `${sha}:./.changeset/${id}.md`], cwd),
     stableTags: (releaseMajor = lineOf()) => lineTags(releaseMajor).stable,
+    hasStableTags: () =>
+      runGit(['tag', '--list', 'v*'], cwd)
+        .split('\n')
+        .some((tag) => STABLE_TAG_RE.test(tag.trim())),
     bumpTypeOf: (sha, id) =>
-      maxReleaseType(loadChangesets().parse(runGit(['show', `${sha}:./.changeset/${id}.md`], cwd)).releases),
+      maxReleaseType(
+        loadChangesets().parse(runGit(['show', `${sha}:./.changeset/${id}.md`], cwd)).releases,
+      ),
   };
 }
 
@@ -210,7 +230,9 @@ export function parseVerdicts(raw, { env, output, job, noun, value }) {
   }
   for (const [blob, type] of Object.entries(parsed)) {
     if (!VERDICT_TYPES.has(type)) {
-      throw new Error(`${noun} for blob ${blob} is ${JSON.stringify(type)}, not patch, minor, major or null.`);
+      throw new Error(
+        `${noun} for blob ${blob} is ${JSON.stringify(type)}, not patch, minor, major or null.`,
+      );
     }
   }
   return new Map(Object.entries(parsed));
@@ -257,7 +279,9 @@ function pointReleaseMain() {
   try {
     const latestStableTag = realGit.newestStableTag();
     if (!latestStableTag) {
-      throw new Error('No stable tag exists in this clone; a point release is a patch over an existing stable.');
+      throw new Error(
+        'No stable tag exists in this clone; a point release is a patch over an existing stable.',
+      );
     }
     result = computePointReleaseVersion(
       {
@@ -303,7 +327,9 @@ function main() {
 
   const betaTag = process.argv[2];
   if (!betaTag) {
-    log('::error::compute-stable-version: missing beta tag argument (usage: compute-stable-version.mjs <vX.Y.Z-beta.N>).');
+    log(
+      '::error::compute-stable-version: missing beta tag argument (usage: compute-stable-version.mjs <vX.Y.Z-beta.N>).',
+    );
     process.exit(1);
   }
 
@@ -323,7 +349,9 @@ function main() {
   if (result.skip) {
     log(`No-op: ${result.reason}`);
   } else if (result.bootstrap) {
-    log(`Promote ${betaTag} -> ${result.stableTag} (bootstrap: first stable, no prior stable tag).`);
+    log(
+      `Promote ${betaTag} -> ${result.stableTag} (bootstrap: first stable, no prior stable tag).`,
+    );
   } else {
     log(
       `Promote ${betaTag} -> ${result.stableTag} (${result.bump} bump over v${result.latestStableSha.slice(0, 12)}; ${result.deltaCount} changeset delta).`,

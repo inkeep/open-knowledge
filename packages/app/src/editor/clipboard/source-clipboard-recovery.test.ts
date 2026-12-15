@@ -1,10 +1,9 @@
-import { ChunkedInsertError } from '@inkeep/open-knowledge-core';
-import * as actualSonner from 'sonner';
+import { ChunkedInsertError } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as actualToast from '@/lib/toast';
 
-type ToastFn = { error: ReturnType<typeof vi.fn> };
-const toastMock: ToastFn = { error: vi.fn(() => {}) };
-vi.doMock('sonner', () => ({ ...actualSonner, toast: toastMock }));
+const show = vi.fn<typeof actualToast.toast.show>();
+vi.doMock('@/lib/toast', () => ({ ...actualToast, toast: { ...actualToast.toast, show } }));
 
 // biome-ignore lint/suspicious/noExplicitAny: test-scoped dynamic import
 let handleChunkedInsertFailure: any;
@@ -12,13 +11,13 @@ let handleChunkedInsertFailure: any;
 let mod: any;
 
 beforeEach(async () => {
-  toastMock.error.mockClear();
+  show.mockClear();
   mod = await import('./source-clipboard.ts');
   handleChunkedInsertFailure = mod.handleChunkedInsertFailure;
 });
 
 afterEach(() => {
-  toastMock.error.mockClear();
+  show.mockClear();
 });
 
 interface DispatchCall {
@@ -78,8 +77,8 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
     expect(dispatches).toEqual([
       { from: 42, to: 42 + bytesWritten, insert: 'original user selection' },
     ]);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
-    const msg = toastMock.error.mock.calls[0]?.[0];
+    expect(show).toHaveBeenCalledTimes(1);
+    const msg = show.mock.calls[0]?.[0].title;
     expect(msg).toContain('2 of 10 chunks');
     expect(msg).toContain('restored');
   });
@@ -105,7 +104,7 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
       }),
     );
     expect(dispatches).toEqual([{ from: 10, to: 10 + bytesWritten, insert: '' }]);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   test('ChunkedInsertError with bytesWritten == 0: falls back to selection-restore at anchor', () => {
@@ -128,7 +127,7 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
       }),
     );
     expect(dispatches).toEqual([{ from: 0, to: 0, insert: 'x' }]);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   test('ChunkedInsertError bytesWritten > 0 with empty restoreText and empty anchor: deletes partial only', () => {
@@ -151,7 +150,7 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
       }),
     );
     expect(dispatches).toEqual([]);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   test('ChunkedInsertError clamps delete end to doc length on concurrent-peer truncation', () => {
@@ -190,8 +189,8 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
       }),
     );
     expect(dispatches).toEqual([{ from: 5, to: 5, insert: 'abc' }]);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
-    const msg = toastMock.error.mock.calls[0]?.[0];
+    expect(show).toHaveBeenCalledTimes(1);
+    const msg = show.mock.calls[0]?.[0].title;
     expect(msg).toContain('Paste failed');
   });
 
@@ -215,7 +214,7 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
         }),
       }),
     );
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   test('ChunkedInsertError + dispatch throw: toast accurately states selection NOT restored', () => {
@@ -238,8 +237,8 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
         }),
       }),
     );
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
-    const msg = toastMock.error.mock.calls[0]?.[0] as string;
+    expect(show).toHaveBeenCalledTimes(1);
+    const msg = show.mock.calls[0]?.[0].title as string;
     expect(msg).not.toContain('been restored');
     expect(msg.toLowerCase()).toContain('could not be restored');
   });
@@ -259,8 +258,8 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
         err: new Error('unrelated failure'),
       }),
     );
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
-    const msg = toastMock.error.mock.calls[0]?.[0] as string;
+    expect(show).toHaveBeenCalledTimes(1);
+    const msg = show.mock.calls[0]?.[0].title as string;
     expect(msg).not.toContain('been restored');
     expect(msg.toLowerCase()).toContain('could not be restored');
   });
@@ -283,8 +282,8 @@ describe('handleChunkedInsertFailure — Source-view recovery contract', () => {
         }),
       }),
     );
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
-    const msg = toastMock.error.mock.calls[0]?.[0] as string;
+    expect(show).toHaveBeenCalledTimes(1);
+    const msg = show.mock.calls[0]?.[0].title as string;
     expect(msg).not.toContain('been restored');
     expect(msg).not.toContain('could not be restored');
   });

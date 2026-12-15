@@ -2,8 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
-import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { spawnDetached } from './spawn-detached.ts';
 
 const NEVER_HIT = 5_000;
@@ -46,12 +46,18 @@ describe('spawnDetached — error classification', () => {
 
 const SWITCH = 'NoDefaultCurrentDirectoryInExePath';
 
-const REPORT = `const socket = require('node:net').connect(Number(process.argv[1]), '127.0.0.1', () => socket.end(JSON.stringify({ cwd: process.cwd(), value: process.env.${SWITCH} ?? null })));`;
+const REPORT = `const socket = require('node:net').connect(Number(process.argv[1]), '127.0.0.1', () => socket.end(JSON.stringify({ cwd: process.cwd(), value: process.env.${SWITCH} ?? null, env: process.env })));`;
 
-async function launchedReport(): Promise<{ cwd: string; value: string | null }> {
+interface LaunchedReport {
+  cwd: string;
+  value: string | null;
+  env: Record<string, string>;
+}
+
+async function launchedReport(): Promise<LaunchedReport> {
   const server = createServer();
   onTestFinished(() => new Promise((resolve) => server.close(() => resolve(undefined))));
-  const report = new Promise<{ cwd: string; value: string | null }>((resolve) => {
+  const report = new Promise<LaunchedReport>((resolve) => {
     server.on('connection', (socket) => {
       let text = '';
       socket.setEncoding('utf8');
@@ -99,5 +105,31 @@ describe('spawnDetached — the app it starts belongs to the person', () => {
     expect((await launchedReport()).value).toBeNull();
     receivedThenStarted('1');
     expect((await launchedReport()).value).toBe('1');
+  });
+
+  test("leaves out the launching server's own Node-mode and lock markers and keeps the person's environment", async () => {
+    for (const [name, value] of [
+      ['ELECTRON_RUN_AS_NODE', '1'],
+      ['OK_LOCK_KIND', 'mcp-spawned'],
+      ['OK_TEST_PERSON_SETTING', 'kept'],
+    ]) {
+      vi.stubEnv(name, value);
+    }
+    onTestFinished(() => vi.unstubAllEnvs());
+
+    const { env } = await launchedReport();
+
+    expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+    expect(env.OK_LOCK_KIND).toBeUndefined();
+    expect(env.OK_TEST_PERSON_SETTING).toBe('kept');
+  });
+
+  test("leaves out the launching server's release, so a CLI the person's app runs reports its own", async () => {
+    vi.stubEnv('OK_RELEASE_VERSION', '0.89.21-cloud.22363');
+    onTestFinished(() => vi.unstubAllEnvs());
+
+    const { env } = await launchedReport();
+
+    expect(env.OK_RELEASE_VERSION).toBeUndefined();
   });
 });

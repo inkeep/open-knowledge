@@ -1,5 +1,15 @@
-import { isPresenceSentinelDocName } from '@inkeep/open-knowledge-core/types/awareness';
-import { AGENT_PRESENCE_STALE_MS, hasAgentPresenceShape } from '@/lib/agent-presence';
+import {
+  isPresenceSentinelDocName,
+  isPublishedAsAgent,
+  threadAgentSessionId,
+} from '@inkeep/openknowledge-core/types/awareness';
+import {
+  AGENT_PRESENCE_STALE_MS,
+  hasAgentPresenceShape,
+  hasReadableFollowFields,
+  presenceEntryWriter,
+} from '@/lib/agent-presence';
+import { getFollowPrincipalId } from '@/lib/follow-principal';
 import { sanitizeDocName } from './follow-file';
 
 export interface PresenceWrite {
@@ -7,13 +17,22 @@ export interface PresenceWrite {
   ts: number;
 }
 
-export function latestAgentWrite(awareness: unknown, now: number): PresenceWrite | null {
+export function latestThreadWrite(
+  awareness: unknown,
+  threadId: string,
+  now: number,
+): PresenceWrite | null {
   if (!hasAgentPresenceShape(awareness)) return null;
+  const chat = threadAgentSessionId(threadId);
+  const ownPrincipalId = getFollowPrincipalId();
   let latest: PresenceWrite | null = null;
   for (const state of awareness.getStates().values()) {
     const presence = state.agentPresence;
     if (!presence) continue;
-    for (const entry of Object.values(presence)) {
+    for (const [key, entry] of Object.entries(presence)) {
+      const writer = presenceEntryWriter(key, entry);
+      if (writer === null || !isPublishedAsAgent(writer, chat, ownPrincipalId)) continue;
+      if (!hasReadableFollowFields(entry)) continue;
       if (!entry.currentDoc) continue;
       if (isPresenceSentinelDocName(entry.currentDoc)) continue;
       const docTs = entry.docTs;

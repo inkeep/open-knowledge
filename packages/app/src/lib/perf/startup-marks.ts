@@ -1,13 +1,26 @@
 import { mark } from './index';
 
+export type StartupMarks = Parameters<
+  NonNullable<Window['okDesktop']>['startup']['reportMarks']
+>[0];
+
 let pageListReadyAt: number | undefined;
 let activeDocSyncedAt: number | undefined;
 let reported = false;
-let firstContentListener: ((firstContentMs: number) => void) | undefined;
+let firstContentListener: ((marks: StartupMarks) => void) | undefined;
 
-export function onFirstContent(listener: (firstContentMs: number) => void): void {
-  if (reported && pageListReadyAt !== undefined && activeDocSyncedAt !== undefined) {
-    listener(Math.max(pageListReadyAt, activeDocSyncedAt));
+function startupMarks(): StartupMarks | undefined {
+  if (pageListReadyAt === undefined || activeDocSyncedAt === undefined) return undefined;
+  return {
+    pageListReadyMs: pageListReadyAt,
+    firstContentMs: Math.max(pageListReadyAt, activeDocSyncedAt),
+  };
+}
+
+export function onFirstContent(listener: (marks: StartupMarks) => void): void {
+  const marks = reported ? startupMarks() : undefined;
+  if (marks) {
+    listener(marks);
     return;
   }
   firstContentListener = listener;
@@ -15,14 +28,17 @@ export function onFirstContent(listener: (firstContentMs: number) => void): void
 
 function maybeReport(): void {
   if (reported) return;
-  if (pageListReadyAt === undefined || activeDocSyncedAt === undefined) return;
+  const marks = startupMarks();
+  if (!marks) return;
   reported = true;
+  console.info(
+    `[startup] first content ${Math.round(marks.firstContentMs - performance.timeOrigin)}ms after the page loaded (page list ${Math.round(marks.pageListReadyMs - performance.timeOrigin)}ms)`,
+  );
 
-  const firstContentMs = Math.max(pageListReadyAt, activeDocSyncedAt);
   const reportMarks =
     typeof window !== 'undefined' ? window.okDesktop?.startup?.reportMarks : undefined;
-  reportMarks?.({ pageListReadyMs: pageListReadyAt, firstContentMs });
-  firstContentListener?.(firstContentMs);
+  reportMarks?.(marks);
+  firstContentListener?.(marks);
   firstContentListener = undefined;
 }
 

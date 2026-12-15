@@ -39,17 +39,6 @@ describe('DocPanelToggle', () => {
     );
   });
 
-  test('hides the document-panel toggle in a note window', () => {
-    Object.defineProperty(window, 'okDesktop', {
-      configurable: true,
-      value: { config: { mode: 'note' } },
-    });
-
-    renderToggle();
-
-    expect(document.querySelector('[data-doc-panel-toggle]')).toBeNull();
-  });
-
   test('exposes the panel state and target for assistive tech and the focus rescue', () => {
     renderToggle(true);
     const toggle = screen.getByRole('button', {

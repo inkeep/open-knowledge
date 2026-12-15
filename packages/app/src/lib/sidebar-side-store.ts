@@ -1,11 +1,11 @@
-import type { TextDirection } from '@inkeep/open-knowledge-core/i18n/direction';
+import type { TextDirection } from '@inkeep/openknowledge-core/i18n/direction';
 import { useSyncExternalStore } from 'react';
 import { currentDocumentDirection } from './use-document-direction';
 
 export type LogicalSide = 'start' | 'end';
 export type PhysicalSide = 'left' | 'right';
 
-// precedent #59: app-global by intent, personal layout preferences like the theme that follow the user into every project.
+// precedent #scoped-storage-names: app-global by intent, personal layout preferences like the theme that follow the user into every project.
 export const FILE_SIDEBAR_SIDE_KEY = 'ok-file-sidebar-side-v1';
 export const CHAT_HISTORY_SIDE_KEY = 'ok-chat-history-side-v1';
 

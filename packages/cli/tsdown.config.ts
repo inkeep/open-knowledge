@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import type { UserConfig } from 'tsdown';
 import { defineConfig } from 'tsdown';
 
@@ -12,11 +13,16 @@ const jsoncParserEsmEntry = createRequire(import.meta.url).resolve('jsonc-parser
 
 // Native addons stay external in EVERY build — they ship .node binaries
 // resolved at runtime.
-const nativeAddonNeverBundle = [
-  '@parcel/watcher',
-  '@napi-rs/keyring',
-  '@inkeep/open-knowledge-native-config',
-];
+const nativeAddonNeverBundle = ['better-sqlite3', '@parcel/watcher', '@napi-rs/keyring'];
+
+// The native-config addon has no npm package: the CLI ships it beside dist as
+// dist/native/index.js and loads it through load-native-config.ts. Workspace
+// packages inlined into this bundle (local-brain, daemon) import it by its
+// bare name, which would survive into the published tarball as an
+// unresolvable specifier, so that name resolves to the runtime-loading shim.
+const nativeConfigStaticShim = fileURLToPath(
+  new URL('./src/native/native-config-static.ts', import.meta.url),
+);
 
 // tsdown defaults to externalizing entries in `dependencies`, but the
 // desktop install ships no node_modules/ next to dist/cli.mjs, so bare
@@ -25,13 +31,13 @@ const nativeAddonNeverBundle = [
 // packages/cli/package.json `dependencies` (tsdown-bundle-coverage.test.ts
 // enforces).
 const alwaysBundlePureJsDeps = [
+  /^@inkeep\/openknowledge-local-brain(\/|$)/,
+  /^@inkeep\/openknowledge-daemon(\/|$)/,
+  /^@inkeep\/openknowledge-node-sqlite-host(\/|$)/,
+  /^@inkeep\/openknowledge-sqlite-storage(\/|$)/,
   /^@inquirer\/checkbox(\/|$)/,
-  /^@inquirer\/password(\/|$)/,
   /^@inquirer\/select(\/|$)/,
   /^@modelcontextprotocol\/sdk(\/|$)/,
-  /^@octokit\/auth-oauth-device(\/|$)/,
-  /^@octokit\/request(\/|$)/,
-  /^@octokit\/rest(\/|$)/,
   /^@borewit\/text-codec(\/|$)/,
   /^@tokenizer\/inflate(\/|$)/,
   /^@tokenizer\/token(\/|$)/,
@@ -52,8 +58,7 @@ const alwaysBundlePureJsDeps = [
   /^pino(\/|$)/,
   /^proper-lockfile(\/|$)/,
   /^shell-quote(\/|$)/,
-  /^simple-git(\/|$)/,
-  // sirv is inlined TRANSITIVELY via @inkeep/open-knowledge-server (boot.ts's
+  // sirv is inlined TRANSITIVELY via @inkeep/openknowledge-server (boot.ts's
   // react-shell mount) — it is NOT a cli package.json dep (dropped with the
   // `--only ui` proxy). Do not remove this entry when reconciling `alwaysBundle`
   // against cli deps; the server-inlined-closure guard in
@@ -63,6 +68,7 @@ const alwaysBundlePureJsDeps = [
   /^strtok3(\/|$)/,
   /^token-types(\/|$)/,
   /^uint8array-extras(\/|$)/,
+  /^ws(\/|$)/,
   /^yaml(\/|$)/,
   /^yazl(\/|$)/,
   // yjs must stay inlined in the standalone build (same no-node_modules
@@ -73,6 +79,14 @@ const alwaysBundlePureJsDeps = [
 ];
 
 const sharedPlugins: NonNullable<UserConfig['plugins']> = [
+  {
+    name: 'native-config-static-shim',
+    resolveId(id, importer) {
+      if (id !== '@inkeep/openknowledge-native-config') return null;
+      if (importer && /\.d\.[cm]?ts$/.test(importer)) return { id, external: true };
+      return nativeConfigStaticShim;
+    },
+  },
   {
     name: 'jsonc-parser-esm-entry',
     resolveId(id) {
@@ -124,7 +138,7 @@ const sharedInputOptions: NonNullable<UserConfig['inputOptions']> = (options) =>
 // Two builds instead of one, split on how yjs resolves. yjs keeps a
 // module-level singleton and breaks `instanceof` across duplicate copies
 // (yjs/yjs#438), and the desktop's main + utility processes import BOTH this
-// package's library entry AND `@inkeep/open-knowledge-server` — the server
+// package's library entry AND `@inkeep/openknowledge-server` — the server
 // leaves yjs external, so a library entry with yjs inlined loads a second
 // copy into those processes ("Yjs was already imported" at packaged startup).
 // The standalone bin (dist/cli.mjs), by contrast, runs with no node_modules
@@ -137,7 +151,12 @@ export default defineConfig([
     // `parse-worker` ships as its own entry so the server's parse pool can
     // spawn `./parse-worker.mjs` next to dist/cli.mjs at runtime (the
     // published install has no node_modules to resolve through).
-    entry: { cli: 'src/bin.ts', 'parse-worker': 'src/parse-worker.ts' },
+    entry: {
+      cli: 'src/bin.ts',
+      'parse-worker': 'src/parse-worker.ts',
+      'imported-folder-check-worker': 'src/imported-folder-check-worker.ts',
+    },
+    outputOptions: { keepNames: true },
     unbundle: false,
     format: 'esm',
     dts: false,
@@ -155,7 +174,7 @@ export default defineConfig([
     // build EXCEPT yjs, which stays a bare `import 'yjs'` so every consumer
     // process resolves the one copy in its node_modules — the desktop's
     // main/utility processes then share that copy with
-    // `@inkeep/open-knowledge-server` and yjs's singleton stays intact.
+    // `@inkeep/openknowledge-server` and yjs's singleton stays intact.
     // Backed by `yjs` in package.json `dependencies`.
     entry: { index: 'src/index.ts' },
     unbundle: false,

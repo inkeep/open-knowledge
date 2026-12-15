@@ -104,7 +104,9 @@ test.each([false, true])(
       context.env,
     );
     expect(dispatched.status).toBe(1);
-    expect(readFileSync(context.env.CALLS, 'utf8')).toContain('api -X POST repos/test/release/dispatches');
+    expect(readFileSync(context.env.CALLS, 'utf8')).toContain(
+      'api -X POST repos/test/release/dispatches',
+    );
     const observed = alert(context, { fallback });
     expect(observed.payload.text).toContain('finalize');
     if (fallback) expect(observed.result.stdout).toContain('payload builder unavailable');
@@ -112,19 +114,22 @@ test.each([false, true])(
   },
 );
 
-test.each([0, 28])('an upstream packaging failure remains the diagnosis with webhook exit %s', (curlStatus) => {
-  const observed = alert(fixture(), {
-    curlStatus,
-    env: { RESULT_LINUX: 'failure', RESULT_PUBLISH: 'skipped', RESULT_FINALIZE: 'skipped' },
-  });
-  expect(observed.payload.text).toContain('Linux packaging');
-  expect(observed.payload.text).not.toContain('finalize');
-  expect(JSON.stringify(observed.payload)).toContain('smoke itself passed');
-  expectUnknownPublication(observed);
-  expect(observed.args[observed.args.indexOf('--connect-timeout') + 1]).toBe('10');
-  expect(observed.args[observed.args.indexOf('--max-time') + 1]).toBe('30');
-  if (curlStatus === 28) expect(observed.result.stdout).toContain('delivery is unconfirmed');
-});
+test.each([0, 28])(
+  'an upstream packaging failure remains the diagnosis with webhook exit %s',
+  (curlStatus) => {
+    const observed = alert(fixture(), {
+      curlStatus,
+      env: { RESULT_LINUX: 'failure', RESULT_PUBLISH: 'skipped', RESULT_FINALIZE: 'skipped' },
+    });
+    expect(observed.payload.text).toContain('Linux packaging');
+    expect(observed.payload.text).not.toContain('finalize');
+    expect(JSON.stringify(observed.payload)).toContain('smoke itself passed');
+    expectUnknownPublication(observed);
+    expect(observed.args[observed.args.indexOf('--connect-timeout') + 1]).toBe('10');
+    expect(observed.args[observed.args.indexOf('--max-time') + 1]).toBe('30');
+    if (curlStatus === 28) expect(observed.result.stdout).toContain('delivery is unconfirmed');
+  },
+);
 
 test('a follower failure reports the failed retry without inferring publication state', () => {
   const context = fixture();

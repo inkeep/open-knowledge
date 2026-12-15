@@ -1,9 +1,12 @@
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { isAcpRegistryCachePath } from '../acp-registry-runtime.ts';
 
 type SlotEntry =
   | { readonly kind: 'empty-file'; readonly required: boolean }
   | { readonly kind: 'directory'; readonly required: boolean; readonly entries: SlotTree }
+  | { readonly kind: 'server-owned-file'; readonly required: false }
+  | { readonly kind: 'server-owned-directory'; readonly required: false }
   | { readonly kind: 'server-owned' };
 
 type SlotTree = Readonly<Record<string, SlotEntry>>;
@@ -16,19 +19,22 @@ function directory(required: boolean, entries: SlotTree = {}): SlotEntry {
 
 const SERVER_WRITTEN_TREE: SlotTree = {
   '.git': SERVER_OWNED,
-  '.okignore': { kind: 'empty-file', required: false },
   '.claude': directory(true, { skills: directory(true) }),
-  '.ok': directory(false, {
+  '.openknowledge': directory(false, {
+    agents: directory(false),
     skills: directory(false),
+    threads: directory(false),
     local: directory(false, {
-      'acp-registry-cache.json': SERVER_OWNED,
+      '.gitignore': SERVER_OWNED,
       cache: SERVER_OWNED,
       'principal.json': SERVER_OWNED,
+      'brain.json': { kind: 'server-owned-file', required: false },
       'receipts.jsonl': SERVER_OWNED,
       'removed-docs.json': SERVER_OWNED,
       'server.lock': SERVER_OWNED,
       'stale-external-writes.json': SERVER_OWNED,
       'state.json': SERVER_OWNED,
+      'test-runtime': { kind: 'server-owned-directory', required: false },
     }),
   }),
 };
@@ -51,9 +57,11 @@ function freshSlotTree(fixtureDocNames: readonly string[]): SlotTree {
 
 function compare(root: string, relative: string, tree: SlotTree, problems: string[]): void {
   const present = new Set<string>();
-  for (const name of readdirSync(join(root, relative))) {
+  for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
+    const name = entry.name;
     present.add(name);
     const path = relative === '' ? name : `${relative}/${name}`;
+    if (entry.isFile() && isAcpRegistryCachePath(path)) continue;
     const expected = tree[name];
     if (expected === undefined) {
       problems.push(`${path} is not in a freshly booted slot`);
@@ -61,6 +69,14 @@ function compare(root: string, relative: string, tree: SlotTree, problems: strin
     }
     if (expected.kind === 'server-owned') continue;
     const stat = lstatSync(join(root, path));
+    if (expected.kind === 'server-owned-file') {
+      if (!stat.isFile()) problems.push(`${path} is not a file`);
+      continue;
+    }
+    if (expected.kind === 'server-owned-directory') {
+      if (!stat.isDirectory()) problems.push(`${path} is not a directory`);
+      continue;
+    }
     if (expected.kind === 'empty-file') {
       if (!stat.isFile()) problems.push(`${path} is not a file`);
       else if (stat.size > 0) problems.push(`${path} is not empty`);

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { runDiagnose } from './diagnose.ts';
+import { HOLDER_PID, inspectHolderLock } from './lock-holder-identity.test-helper.ts';
 import type { LockState } from './lock-state.ts';
 
 function makeTmpDir(): string {
@@ -12,7 +13,7 @@ function makeTmpDir(): string {
 function makeServerLock(pid: number, worktreeRoot: string, port = 5173): LockState {
   return {
     status: 'alive',
-    lockPath: `${worktreeRoot}/.ok/local/server.lock`,
+    lockPath: `${worktreeRoot}/.openknowledge/local/server.lock`,
     lock: {
       pid,
       hostname: 'test-host',
@@ -120,7 +121,7 @@ describe('runDiagnose', () => {
       { pid, noInspector: true, output: out },
       {
         ...makeBaseDeps(out),
-        discover: async () => [`${worktreeRoot}/.ok/local`],
+        discover: async () => [`${worktreeRoot}/.openknowledge/local`],
         inspect: () => makeServerLock(pid, worktreeRoot),
       },
     );
@@ -130,6 +131,38 @@ describe('runDiagnose', () => {
     expect(meta.lockInfo.lock.pid).toBe(pid);
     expect(meta.lockInfo.lock.worktreeRoot).toBe(worktreeRoot);
   });
+
+  test.each([
+    ['confirmed', undefined],
+    ['unreadable', 'process-start-unreadable'],
+    ['mismatch', 'process-start-mismatch'],
+  ] as const)(
+    'a %s lock holder records identityCause %s in lockInfo',
+    async (identity, identityCause) => {
+      const out = makeTmpDir();
+      const lockDir = makeTmpDir();
+      tmpDirs.push(out, lockDir);
+      const logs: string[] = [];
+
+      await runDiagnose(
+        { pid: HOLDER_PID, noInspector: true, output: out },
+        {
+          ...makeBaseDeps(out),
+          discover: async () => [lockDir],
+          inspect: (dir) => inspectHolderLock(dir, identity),
+          log: (m) => logs.push(m),
+        },
+      );
+
+      const meta = JSON.parse(readFileSync(join(out, 'metadata.json'), 'utf-8'));
+      expect(meta.lockInfo).toMatchObject({ state: 'alive', lock: { pid: HOLDER_PID } });
+      expect(meta.lockInfo.identityCause).toBe(identityCause);
+      const unconfirmedNotes = logs.filter((line) =>
+        line.includes('Lock holder identity unconfirmed'),
+      );
+      expect(unconfirmedNotes).toHaveLength(identityCause === undefined ? 0 : 1);
+    },
+  );
 
   test('lockInfo stays empty when the matching lock records a pid that now belongs to another process', async () => {
     const out = makeTmpDir();
@@ -141,10 +174,10 @@ describe('runDiagnose', () => {
       { pid, noInspector: true, output: out },
       {
         ...makeBaseDeps(out),
-        discover: async () => [`${worktreeRoot}/.ok/local`],
+        discover: async () => [`${worktreeRoot}/.openknowledge/local`],
         inspect: () => ({
           status: 'reused-pid',
-          lockPath: `${worktreeRoot}/.ok/local/server.lock`,
+          lockPath: `${worktreeRoot}/.openknowledge/local/server.lock`,
           lock: {
             pid,
             hostname: 'test-host',
@@ -162,7 +195,7 @@ describe('runDiagnose', () => {
     expect(meta.lockInfo).toBeNull();
   });
 
-  test('output dir defaults to contentDir/.ok/local/diagnostics when lock found', async () => {
+  test('output dir defaults to contentDir/.openknowledge/local/diagnostics when lock found', async () => {
     const contentDir = makeTmpDir();
     tmpDirs.push(contentDir);
     const pid = process.pid;
@@ -172,14 +205,14 @@ describe('runDiagnose', () => {
       { pid, noInspector: true },
       {
         ...makeBaseDeps(contentDir),
-        discover: async () => [`${contentDir}/.ok/local`],
+        discover: async () => [`${contentDir}/.openknowledge/local`],
         inspect: () => makeServerLock(pid, contentDir),
         log: (m) => logs.push(m),
       },
     );
 
     const outputLine = logs.find((l) => l.startsWith('Output:')) ?? '';
-    expect(outputLine).toContain(join(contentDir, '.ok', 'local', 'diagnostics'));
+    expect(outputLine).toContain(join(contentDir, '.openknowledge', 'local', 'diagnostics'));
   });
 
   test('writes inspector-endpoints.json, cpu.cpuprofile, and stacks.txt when endpoints available', async () => {

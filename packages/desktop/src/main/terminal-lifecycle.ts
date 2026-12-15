@@ -2,6 +2,7 @@ import type { AppShutdownCause } from './terminal-manager.ts';
 
 export interface TerminalReaper {
   noteAppShutdown(cause: AppShutdownCause): void;
+  withdrawAppShutdown(): void;
   killForWindow(windowId: number): void;
   killAll(cause: AppShutdownCause): Promise<void>;
 }

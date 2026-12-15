@@ -1,13 +1,19 @@
-import { normalizeDocRelativeAssetUrl } from '@inkeep/open-knowledge-core/markdown/resolve-image-url';
-import { resolveAssetProjectPath } from '@inkeep/open-knowledge-core/utils/link-targets';
+import { normalizeDocRelativeAssetUrl } from '@inkeep/openknowledge-core/markdown/resolve-image-url';
+import {
+  htmlAttributeUrl,
+  resolveAssetBrainPath,
+} from '@inkeep/openknowledge-core/utils/link-targets';
 import { type Editor, Extension } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { ReactRenderer } from '@tiptap/react';
 import { BareImg, type ImageProps } from '../components/Image';
+import { normalizeDocRelativeSrcset } from './media-render-props.ts';
 
 const pluginKey = new PluginKey<DecorationSet>('bareHtmlImageDecoration');
+
+export const BARE_HTML_IMAGE_RENDER_CLASS = 'ok-bare-html-image-render';
 
 interface BareTagMatch {
   index: number;
@@ -52,8 +58,9 @@ export function findBareHtmlImageTags(text: string): BareTagMatch[] {
 }
 
 function imagePropsFromElement(image: HTMLImageElement, sourceDocName: string): ImageProps | null {
-  const src = image.getAttribute('src');
-  if (src === null || resolveAssetProjectPath(src, sourceDocName, { literal: false }) === null) {
+  const written = image.getAttribute('src');
+  const src = written === null ? null : htmlAttributeUrl(written);
+  if (src === null || resolveAssetBrainPath(src, sourceDocName, { literal: false }) === null) {
     return null;
   }
 
@@ -62,13 +69,14 @@ function imagePropsFromElement(image: HTMLImageElement, sourceDocName: string): 
   const fetchpriority = image.getAttribute('fetchpriority');
   const crossorigin = image.getAttribute('crossorigin');
   const referrerpolicy = image.getAttribute('referrerpolicy');
+  const srcset = image.getAttribute('srcset');
   return {
     src: normalizeDocRelativeAssetUrl(src, sourceDocName),
     alt: image.getAttribute('alt') ?? '',
     width: image.getAttribute('width') ?? undefined,
     height: image.getAttribute('height') ?? undefined,
     title: image.getAttribute('title') ?? undefined,
-    srcset: image.getAttribute('srcset') ?? undefined,
+    srcset: srcset === null ? undefined : normalizeDocRelativeSrcset(srcset, sourceDocName),
     sizes: image.getAttribute('sizes') ?? undefined,
     loading: loading === 'eager' || loading === 'lazy' ? loading : undefined,
     decoding:
@@ -153,7 +161,7 @@ function buildDecorations(
             editor,
             props,
             as: 'span',
-            className: 'ok-bare-html-image-render',
+            className: BARE_HTML_IMAGE_RENDER_CLASS,
           });
           renderer.element.setAttribute('contenteditable', 'false');
           return renderer.element;

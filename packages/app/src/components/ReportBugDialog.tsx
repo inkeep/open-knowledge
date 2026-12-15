@@ -1,8 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import type { BugReportCapture } from '@/lib/bug-report-capture';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
 import type { ReportBugDialogProps as ReportBugDialogBodyProps } from './ReportBugDialogBody';
 
-const ReportBugDialogBody = lazy(() => import('./ReportBugDialogBody'));
+const ReportBugDialogBody = lazyWithPreload(() => import('./ReportBugDialogBody'));
 
 export interface ReportBugDialogGateProps
   extends Omit<

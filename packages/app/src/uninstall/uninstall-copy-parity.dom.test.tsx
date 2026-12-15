@@ -1,4 +1,4 @@
-import type { UninstallProjectRow } from '@inkeep/open-knowledge-core';
+import type { UninstallBrainRow } from '@inkeep/openknowledge-core';
 import { cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -19,11 +19,11 @@ function readableCopy(container: HTMLElement): string {
 
 const PICKER_COPY = [
   'Uninstall OpenKnowledge?',
-  'This removes OpenKnowledge’s settings and integrations from your Mac and any projects you select below, but keeps your markdown content and authored skills.',
+  'This removes OpenKnowledge’s settings and integrations from your Mac and any brains you select below, but keeps your markdown content, SQLite brains and authored skills.',
   'Select all',
   'Cancel',
   'Uninstall OpenKnowledge',
-  'Detected OpenKnowledge projects',
+  'Detected OpenKnowledge brains',
   'Remove OpenKnowledge from ',
 ];
 
@@ -51,11 +51,11 @@ const PROGRESS_COPY = [
   'This may take a moment. Your markdown content is kept.',
 ];
 
-const twoProjects: readonly UninstallProjectRow[] = [
+const twoBrains: readonly UninstallBrainRow[] = [
   { path: '/work/a', open: true, recent: false, running: true },
   { path: '/work/b', open: false, recent: true, running: false },
 ];
-const oneProject: readonly UninstallProjectRow[] = [
+const oneBrain: readonly UninstallBrainRow[] = [
   { path: '/work/a', open: false, recent: true, running: false },
 ];
 
@@ -64,7 +64,7 @@ describe('uninstall copy parity', () => {
 
   test('picker renders the original copy, tags, and plural forms', () => {
     const { container } = render(
-      <UninstallPickerScreen projects={twoProjects} onConfirm={() => {}} onCancel={() => {}} />,
+      <UninstallPickerScreen brains={twoBrains} onConfirm={() => {}} onCancel={() => {}} />,
     );
     const copy = readableCopy(container);
 
@@ -76,7 +76,7 @@ describe('uninstall copy parity', () => {
   test('picker renders the singular plural forms', async () => {
     const user = userEvent.setup();
     const { container, getByRole } = render(
-      <UninstallPickerScreen projects={oneProject} onConfirm={() => {}} onCancel={() => {}} />,
+      <UninstallPickerScreen brains={oneBrain} onConfirm={() => {}} onCancel={() => {}} />,
     );
 
     let copy = readableCopy(container);
@@ -89,10 +89,10 @@ describe('uninstall copy parity', () => {
 
   test('picker renders the empty-state copy', () => {
     const { container } = render(
-      <UninstallPickerScreen projects={[]} onConfirm={() => {}} onCancel={() => {}} />,
+      <UninstallPickerScreen brains={[]} onConfirm={() => {}} onCancel={() => {}} />,
     );
     expect(readableCopy(container)).toContain(
-      'No active or recent OpenKnowledge projects were found.',
+      'No active or recent OpenKnowledge brains were found.',
     );
   });
 

@@ -1,6 +1,6 @@
 /**
  * `openknowledge://` deep-link scheme. The parsers keep no Electron import at module top, so unit
- * tests exercise them without a real runtime (precedent #4, shared computation with per-surface
+ * tests exercise them without a real runtime (precedent #shared-computation-per-surface-rendering, shared computation with per-surface
  * rendering); `registerProtocolHandler` adds the cold-start queue-then-flush path.
  */
 
@@ -11,247 +11,72 @@
  */
 
 import { extname, isAbsolute, resolve } from 'node:path';
-import { parseGitHubShareUrl } from '@inkeep/open-knowledge';
 import {
-  type CandidateSelection,
-  decodeShareUrl,
-  InvalidShareUrlError,
+  AGENT_SIGN_IN_HOST,
+  APP_REVEAL_HOST,
+  CLOUD_DESKTOP,
+  type CloudBrainUrlParts,
+  parseCloudBrainUrl,
+  parseCloudDesktopLink,
+  parseCloudPageLink,
   SUPPORTED_DOC_EXTENSIONS,
-  UnsupportedShareVersionError,
-} from '@inkeep/open-knowledge-core';
-import type {
-  OkSharePayloadFields,
-  OkShareReceivedPayload,
-  ShareTarget,
-} from '../shared/bridge-contract.ts';
-import type { CheckTargetExistsResult } from './check-target-exists.ts';
+} from '@inkeep/openknowledge-core';
+import { FOLDER_SYNC_STATUS_LINK } from '@inkeep/openknowledge-core/desktop-bridge';
+import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
+import {
+  type BrainIdentity,
+  type CloudServer,
+  type PlaceRef,
+  parseCloudBrainId,
+  parseCloudServer,
+  parsePlaceKey,
+} from '@inkeep/openknowledge-core/names';
+import {
+  ICON_QUIT_ARGUMENT,
+  MENU_SETTINGS_SECTIONS,
+  type MenuSettingsSection,
+} from '@inkeep/openknowledge-core/server';
+import type { BrainDestination } from '@inkeep/openknowledge-core/shell-bridge';
 
-function shareTargetPath(target: ShareTarget): string {
-  return target.kind === 'doc' ? target.docPath : target.folderPath;
-}
+type OpenKnowledgeUrlTarget =
+  | { readonly kind: 'doc'; readonly path: DocumentPath }
+  | { readonly kind: 'folder'; readonly folder: string };
 
 interface ParsedOpenKnowledgeUrl {
   readonly host: 'open';
   readonly project: string;
-  readonly kind: 'doc' | 'folder';
-  readonly doc: string;
+  readonly target: OpenKnowledgeUrlTarget | null;
+  readonly threadId?: string;
+  readonly folderSync?: true;
 }
 
-const SHARE_UNIVERSAL_LINK_HOSTS = new Set(['openknowledge.ai', 'www.openknowledge.ai']);
-
-const SHARE_UNIVERSAL_LINK_PATH_PREFIX = '/d/';
-
-function readWebpageURL(source: unknown): string | null {
-  if (source === null || typeof source !== 'object') return null;
-  const candidate = (source as { webpageURL?: unknown }).webpageURL;
-  return typeof candidate === 'string' && candidate.length > 0 ? candidate : null;
+function isSafeBrainRelativePath(value: string): boolean {
+  return (
+    !value.includes('\x00') &&
+    !value.includes('\\') &&
+    !value.startsWith('/') &&
+    !value.split('/').includes('..')
+  );
 }
 
-export type ShareUrlPayload = OkSharePayloadFields;
+const LINK_THREAD_ID = /^[0-9A-Za-z-]{1,128}$/;
 
-export type ShareUrlSource = 'universal-link' | 'custom-scheme';
-
-export type ShareParseResult =
-  | {
-      readonly kind: 'ok';
-      readonly source: ShareUrlSource;
-      readonly payload: ShareUrlPayload;
-      readonly dedupKey: string;
-    }
-  | {
-      readonly kind: 'unsupported-version';
-      readonly source: ShareUrlSource;
-      readonly version: number;
-    }
-  | { readonly kind: 'invalid'; readonly source: ShareUrlSource };
-
-function classifyShareUrlSource(url: URL, protocolScheme: string): ShareUrlSource | null {
-  if (url.protocol === `${protocolScheme}:` && url.hostname === 'share') return 'custom-scheme';
-  if (
-    (url.protocol === 'https:' || url.protocol === 'http:') &&
-    SHARE_UNIVERSAL_LINK_HOSTS.has(url.hostname) &&
-    url.pathname.startsWith(SHARE_UNIVERSAL_LINK_PATH_PREFIX)
-  ) {
-    return 'universal-link';
-  }
-  return null;
+function cloudBrainUrl(brain: string): string | null {
+  return parseCloudBrainUrl(brain)?.projectUrl ?? null;
 }
 
-function classifyRawShareUrlSource(input: string, protocolScheme: string): ShareUrlSource | null {
-  const escapedScheme = protocolScheme.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (new RegExp(`^${escapedScheme}:\\/\\/share(?::[^/?#@]*)?(?:[/?#]|$)`, 'i').test(input)) {
-    return 'custom-scheme';
-  }
-  if (/^https?:\/\/(?:www\.)?openknowledge\.ai(?::[^/?#@]*)?\/d\//i.test(input)) {
-    return 'universal-link';
-  }
-  return null;
-}
-
-export type ShareDeepLinkFields = OkSharePayloadFields;
-
-export interface ShareDeepLinkBranchSwitchPayload {
-  readonly share: ShareDeepLinkFields;
-  readonly projectPath: string;
-  readonly currentBranch: string | null;
-}
-
-export type ShareDeepLinkPayload = OkShareReceivedPayload;
-
-export type ShareNavigatorPayload = Extract<
-  ShareDeepLinkPayload,
-  { readonly kind: 'launcher-consent' } | { readonly kind: 'launcher-miss' }
->;
-
-export function parseShareUrl(
-  input: string,
-  protocolScheme: string = 'openknowledge',
-): ShareParseResult | null {
-  if (typeof input !== 'string' || input.length === 0) return null;
-  const rawSource = classifyRawShareUrlSource(input, protocolScheme);
-  if (input.includes('\x00') || /%00/i.test(input)) {
-    return rawSource === null ? null : { kind: 'invalid', source: rawSource };
-  }
-
-  let url: URL;
-  try {
-    url = new URL(input);
-  } catch {
-    return rawSource === null ? null : { kind: 'invalid', source: rawSource };
-  }
-
-  const source = classifyShareUrlSource(url, protocolScheme);
-  if (source === 'custom-scheme') {
-    return parseShareCustomScheme(url);
-  }
-  if (source === 'universal-link') {
-    return parseShareUniversalLink(url);
-  }
-  return null;
-}
-
-function parseShareUniversalLink(url: URL): ShareParseResult {
-  const segments = url.pathname.split('/').filter((s) => s.length > 0);
-  if (segments.length !== 2 || segments[0] !== 'd') {
-    return { kind: 'invalid', source: 'universal-link' };
-  }
-  const encoded = segments[1];
-  if (encoded === undefined || encoded.length === 0) {
-    return { kind: 'invalid', source: 'universal-link' };
-  }
-  let decoded: ReturnType<typeof decodeShareUrl>;
-  try {
-    decoded = decodeShareUrl(encoded);
-  } catch (err) {
-    if (err instanceof UnsupportedShareVersionError) {
-      return {
-        kind: 'unsupported-version',
-        source: 'universal-link',
-        version: err.version,
-      };
-    }
-    if (err instanceof InvalidShareUrlError) {
-      return { kind: 'invalid', source: 'universal-link' };
-    }
-    return { kind: 'invalid', source: 'universal-link' };
-  }
-  return finalizeDecodedShare(decoded, 'universal-link');
-}
-
-function parseShareCustomScheme(url: URL): ShareParseResult {
-  const tokens = url.searchParams.getAll('token');
-  const legacyUrls = url.searchParams.getAll('url');
-
-  if (tokens.length > 0) {
-    if (tokens.length !== 1 || tokens[0] === '' || legacyUrls.length !== 0) {
-      return { kind: 'invalid', source: 'custom-scheme' };
-    }
-    try {
-      const decoded = decodeShareUrl(tokens[0]);
-      if (decoded.version !== 2) return { kind: 'invalid', source: 'custom-scheme' };
-      return finalizeDecodedShare(decoded, 'custom-scheme');
-    } catch (err) {
-      if (err instanceof UnsupportedShareVersionError) {
-        return { kind: 'unsupported-version', source: 'custom-scheme', version: err.version };
-      }
-      return { kind: 'invalid', source: 'custom-scheme' };
-    }
-  }
-
-  if (legacyUrls.length !== 1 || legacyUrls[0] === '') {
-    return { kind: 'invalid', source: 'custom-scheme' };
-  }
-  return finalizeV1ShareResult(legacyUrls[0], 'custom-scheme');
-}
-
-const MAX_SHARED_URL_LENGTH = 4096;
-
-function finalizeDecodedShare(
-  decoded: ReturnType<typeof decodeShareUrl>,
-  source: ShareUrlSource,
-): ShareParseResult {
-  if (decoded.version === 1) return finalizeV1ShareResult(decoded.sharedUrl, source);
-
-  const repositoryPath = decoded.source.targetSegments.join('/');
-  const repositoryTarget: ShareTarget =
-    decoded.source.kind === 'doc'
-      ? { kind: 'doc', docPath: repositoryPath }
-      : { kind: 'folder', folderPath: repositoryPath };
-  return {
-    kind: 'ok',
-    source,
-    dedupKey: `2:${decoded.contentRootDepth}:${decoded.sharedUrl}`,
-    payload: {
-      contentRootDepth: decoded.contentRootDepth,
-      host: decoded.source.host,
-      owner: decoded.source.owner,
-      repo: decoded.source.repo,
-      branch: decoded.source.branch,
-      repositoryTarget,
-      sharedUrl: decoded.sharedUrl,
-      target: decoded.target,
-    },
-  };
-}
-
-function finalizeV1ShareResult(sharedUrl: string, source: ShareUrlSource): ShareParseResult {
-  if (typeof sharedUrl !== 'string' || sharedUrl.length === 0) {
-    return { kind: 'invalid', source };
-  }
-  if (sharedUrl.length > MAX_SHARED_URL_LENGTH) {
-    return { kind: 'invalid', source };
-  }
-  if (sharedUrl.includes('\x00')) {
-    return { kind: 'invalid', source };
-  }
-  const parsed = parseGitHubShareUrl(sharedUrl);
-  if (parsed === null) {
-    return { kind: 'invalid', source };
-  }
-  const target: ShareTarget =
-    parsed.kind === 'doc'
-      ? { kind: 'doc', docPath: parsed.path }
-      : { kind: 'folder', folderPath: parsed.path };
-  return {
-    kind: 'ok',
-    source,
-    dedupKey: `1:${sharedUrl}`,
-    payload: {
-      contentRootDepth: null,
-      host: parsed.host,
-      owner: parsed.owner,
-      repo: parsed.repo,
-      branch: parsed.branch,
-      repositoryTarget: target,
-      sharedUrl,
-      target,
-    },
-  };
+export function admitCloudDeepLink(
+  brainUrl: string,
+  configuredOrigin: string | undefined,
+): CloudBrainUrlParts | null {
+  const parts = parseCloudBrainUrl(brainUrl);
+  return parts !== null && parts.origin === configuredOrigin ? parts : null;
 }
 
 export function parseOpenKnowledgeUrl(
   input: string,
   protocolScheme: string = 'openknowledge',
+  options: { readonly cloudProjects?: boolean } = {},
 ): ParsedOpenKnowledgeUrl | null {
   if (typeof input !== 'string' || input.length === 0) return null;
   if (input.includes('\x00') || /%00/i.test(input)) return null;
@@ -265,31 +90,56 @@ export function parseOpenKnowledgeUrl(
   if (parsed.protocol !== `${protocolScheme}:`) return null;
   if (parsed.hostname !== 'open') return null;
 
-  const project = parsed.searchParams.get('project');
-  const rawDoc = parsed.searchParams.get('doc');
+  const brain = parsed.searchParams.get('brain');
+  const previous = parsed.searchParams.get('project');
+  if (brain !== null && previous !== null && brain !== previous) return null;
+  const named = brain ?? previous;
+  if (parsed.searchParams.has('doc')) return null;
+  const rawPath = parsed.searchParams.get('path');
   const rawFolder = parsed.searchParams.get('folder');
-  if (!project) return null;
-  if ((rawDoc == null) === (rawFolder == null)) return null;
-  const kind: 'doc' | 'folder' = rawDoc != null ? 'doc' : 'folder';
-  const doc = (rawDoc ?? rawFolder) as string;
+  const threadId = options.cloudProjects === true ? parsed.searchParams.get('thread') : null;
+  const folderSync =
+    options.cloudProjects === true &&
+    parsed.searchParams.get(FOLDER_SYNC_STATUS_LINK.param) === FOLDER_SYNC_STATUS_LINK.value;
+  if (!named) return null;
+  if (threadId !== null && !LINK_THREAD_ID.test(threadId)) return null;
+  if (folderSync && (threadId !== null || rawPath != null || rawFolder != null)) return null;
+  if (rawPath != null && rawFolder != null) return null;
+  if (rawPath == null && rawFolder == null && options.cloudProjects !== true) return null;
+  if (named.includes('\x00')) return null;
 
-  if (project.includes('\x00') || doc.includes('\x00')) return null;
+  const opened = openTarget(rawPath, rawFolder);
+  if (opened === null) return null;
 
-  if (doc.length === 0) return null;
-
-  if (!isAbsolute(project)) return null;
-  if (project.split(/[/\\]/).includes('..')) return null;
-
-  if (doc.includes('\\')) return null;
-  if (doc.startsWith('/')) return null;
-  if (doc.split('/').includes('..')) return null;
+  const cloudBrain = options.cloudProjects === true ? cloudBrainUrl(named) : null;
+  if (cloudBrain === null) {
+    if (!isAbsolute(named)) return null;
+    if (named.split(/[/\\]/).includes('..')) return null;
+  }
 
   return {
     host: 'open',
-    project: resolve(project),
-    kind,
-    doc,
+    project: cloudBrain ?? resolve(named),
+    target: opened.target,
+    ...(threadId === null ? {} : { threadId }),
+    ...(folderSync ? { folderSync: true as const } : {}),
   };
+}
+
+function openTarget(
+  rawPath: string | null,
+  rawFolder: string | null,
+): { readonly target: OpenKnowledgeUrlTarget | null } | null {
+  if (rawPath !== null) {
+    const path = DocumentPathSchema.safeParse(rawPath);
+    return path.success && isSafeBrainRelativePath(path.data)
+      ? { target: { kind: 'doc', path: path.data } }
+      : null;
+  }
+  if (rawFolder === null) return { target: null };
+  return rawFolder.length > 0 && isSafeBrainRelativePath(rawFolder)
+    ? { target: { kind: 'folder', folder: rawFolder } }
+    : null;
 }
 
 interface ParsedOpenKnowledgeFileUrl {
@@ -324,16 +174,23 @@ export function parseOpenKnowledgeFileUrl(
   return { host: 'open', file: resolve(file) };
 }
 
-const SCREEN_TARGETS = ['settings', 'install-claude'] as const;
+const SCREEN_TARGETS = ['settings', 'report-bug'] as const;
 export type ScreenTarget = (typeof SCREEN_TARGETS)[number];
+
+export type ScreenSection = MenuSettingsSection;
 
 interface ParsedScreenUrl {
   readonly host: 'screen';
   readonly name: ScreenTarget;
+  readonly section?: ScreenSection;
 }
 
 function isScreenTarget(value: string): value is ScreenTarget {
   return (SCREEN_TARGETS as readonly string[]).includes(value);
+}
+
+function isScreenSection(value: string | null): value is ScreenSection {
+  return value !== null && (MENU_SETTINGS_SECTIONS as readonly string[]).includes(value);
 }
 
 export function parseScreenUrl(
@@ -356,79 +213,157 @@ export function parseScreenUrl(
   if (!name) return null;
   if (!isScreenTarget(name)) return null;
 
-  return { host: 'screen', name };
+  const section = parsed.searchParams.get('section');
+  return isScreenSection(section) ? { host: 'screen', name, section } : { host: 'screen', name };
 }
 
-export type ForeignHostDecision = 'proceed' | 'open-browser' | 'connect' | 'cancel';
+export const NEW_WINDOW_ARGUMENT = '--ok-new-window';
+
+type CloudBrainIdentity = Extract<BrainIdentity, { readonly host: 'cloud' }>;
+
+export type AppLink =
+  | {
+      readonly kind: 'home';
+      readonly place: PlaceRef;
+      readonly destination: Extract<BrainDestination, { readonly kind: 'agent-session' }>;
+    }
+  | {
+      readonly kind: 'cloud-brain';
+      readonly brain: CloudBrainIdentity;
+      readonly destination?: BrainDestination;
+    }
+  | { readonly kind: 'cloud-page'; readonly server: CloudServer; readonly path: string }
+  | { readonly kind: 'folder'; readonly folder: string; readonly destination?: BrainDestination }
+  | { readonly kind: 'file'; readonly path: string }
+  | { readonly kind: 'settings'; readonly section?: ScreenSection }
+  | { readonly kind: 'report-bug' }
+  | { readonly kind: 'agent-sign-in' }
+  | { readonly kind: 'reveal' }
+  | { readonly kind: 'new-window' };
+
+export function cloudBrainOfUrl(brainUrl: string): CloudBrainIdentity | null {
+  const parts = parseCloudBrainUrl(brainUrl);
+  if (parts === null) return null;
+  const server = parseCloudServer(parts.origin);
+  const brainId = parseCloudBrainId(parts.projectId);
+  return server === undefined || brainId === undefined ? null : { host: 'cloud', server, brainId };
+}
+
+function linkDestination(parsed: ParsedOpenKnowledgeUrl): BrainDestination | undefined {
+  if (parsed.threadId !== undefined) {
+    return { kind: 'agent-session', agentSession: parsed.threadId };
+  }
+  if (parsed.folderSync === true) return { kind: 'folder-sync' };
+  return parsed.target ?? undefined;
+}
+
+export function parseHomeChatUrl(
+  input: string,
+  protocolScheme: string,
+): Extract<AppLink, { kind: 'home' }> | null | undefined {
+  if (input.includes('\x00') || /%00/i.test(input)) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(input);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== `${protocolScheme}:` || parsed.hostname !== 'open') return undefined;
+  const key = parsed.searchParams.get('home');
+  if (key === null) return undefined;
+  const place = parsePlaceKey(key);
+  const thread = parsed.searchParams.get('thread');
+  if (place === undefined || thread === null || !LINK_THREAD_ID.test(thread)) return null;
+  return { kind: 'home', place, destination: { kind: 'agent-session', agentSession: thread } };
+}
+
+export function parseAppLink(
+  input: string,
+  protocolScheme: string = 'openknowledge',
+  options: { readonly cloudProjects?: boolean } = {},
+): AppLink | null {
+  if (protocolScheme === CLOUD_DESKTOP.protocolScheme) {
+    const cloud = parseCloudDesktopLink(input);
+    if (cloud !== null) {
+      const brain = cloudBrainOfUrl(cloud.projectUrl);
+      if (brain === null) return null;
+      const { path, anchor } = cloud.destination;
+      return {
+        kind: 'cloud-brain',
+        brain,
+        destination: anchor === undefined ? { kind: 'doc', path } : { kind: 'doc', path, anchor },
+      };
+    }
+  }
+  if (options.cloudProjects === true) {
+    const page = parseCloudPageLink(input);
+    if (page !== null) return { kind: 'cloud-page', server: page.server, path: page.path };
+  }
+  if (hasAppHost(input, AGENT_SIGN_IN_HOST, protocolScheme)) return { kind: 'agent-sign-in' };
+  if (hasAppHost(input, APP_REVEAL_HOST, protocolScheme)) return { kind: 'reveal' };
+  const screen = parseScreenUrl(input, protocolScheme);
+  if (screen !== null) {
+    if (screen.name === 'report-bug') return { kind: 'report-bug' };
+    return screen.section === undefined
+      ? { kind: 'settings' }
+      : { kind: 'settings', section: screen.section };
+  }
+  const file = parseOpenKnowledgeFileUrl(input, protocolScheme);
+  if (file !== null) return { kind: 'file', path: file.file };
+  if (options.cloudProjects === true) {
+    const home = parseHomeChatUrl(input, protocolScheme);
+    if (home !== undefined) return home;
+  }
+  const parsed = parseOpenKnowledgeUrl(input, protocolScheme, options);
+  if (parsed === null) return null;
+  const destination = linkDestination(parsed);
+  const destinationField = destination === undefined ? {} : { destination };
+  const brain = options.cloudProjects === true ? cloudBrainOfUrl(parsed.project) : null;
+  return brain === null
+    ? { kind: 'folder', folder: parsed.project, ...destinationField }
+    : { kind: 'cloud-brain', brain, ...destinationField };
+}
+
+function hasAppHost(input: string, host: string, protocolScheme: string): boolean {
+  if (typeof input !== 'string' || input.length === 0) return false;
+  try {
+    const parsed = new URL(input);
+    return parsed.protocol === `${protocolScheme}:` && parsed.hostname === host;
+  } catch {
+    return false;
+  }
+}
 
 interface ProtocolHandlerDeps {
+  routeLink(link: AppLink): void;
   app: {
     on(event: 'open-url', cb: (event: { preventDefault: () => void }, url: string) => void): void;
     on(event: 'open-file', cb: (event: { preventDefault: () => void }, path: string) => void): void;
-    on(event: 'second-instance', cb: (event: unknown, argv: readonly string[]) => void): void;
-    on(event: 'before-quit', cb: () => void): void;
     on(
       event: 'continue-activity',
       cb: (
         event: { preventDefault: () => void },
         type: string,
         userInfo: unknown,
-        details?: { webpageURL?: string },
+        details: { readonly webpageURL?: string },
       ) => void,
     ): void;
+    on(event: 'second-instance', cb: (event: unknown, argv: readonly string[]) => void): void;
+    on(event: 'will-quit', cb: () => void): void;
     whenReady(): Promise<void>;
     isPackaged: boolean;
     setAsDefaultProtocolClient(scheme: string): boolean;
     removeAsDefaultProtocolClient(scheme: string): boolean;
   };
   registerDevProtocol?: boolean;
-  focusWindowForProject(projectPath: string): BrowserWindowHandle | null;
-  openProject(
-    projectPath: string,
-    opts?: {
-      pendingDeepLinkTarget?: {
-        kind: 'doc' | 'folder';
-        path: string;
-        repositoryPath?: string;
-        contentRootDepth?: number;
-      };
-      pendingBranch?: string | null;
-      pendingMultiCandidate?: boolean;
-      pendingTargetMissing?: boolean;
-      pendingShareBranchSwitch?: ShareDeepLinkBranchSwitchPayload;
-    },
-  ): Promise<BrowserWindowHandle | null>;
-  openEphemeralFile?(filePath: string): Promise<void>;
-  sendDeepLink(
-    win: BrowserWindowHandle,
-    payload: {
-      doc: string;
-      kind: 'doc' | 'folder';
-      branch?: string | null;
-      multiCandidate?: boolean;
-      targetMissing?: boolean;
-      repositoryPath?: string;
-      contentRootDepth?: number;
-    },
-  ): void;
-  sendShareDeepLink?(win: BrowserWindowHandle, payload: ShareDeepLinkPayload): void;
-  resolveShareTarget?(share: ShareUrlPayload): Promise<CandidateSelection>;
-  gateForeignShareHost?(host: string, sharedUrl: string): Promise<ForeignHostDecision>;
-  checkShareTargetExists?(
-    projectPath: string,
-    kind: 'doc' | 'folder',
-    path: string,
-  ): CheckTargetExistsResult;
-  routeShareToNavigator?(payload: ShareNavigatorPayload): void;
-  openScreen?(win: BrowserWindowHandle | null, screen: ScreenTarget): void;
-  getFocusedWindow?(): BrowserWindowHandle | null;
-  getAnyReadyWindow(): BrowserWindowHandle | null;
   getInitialArgv?: () => readonly string[];
   onRelaunchWithoutTarget?(): void;
   setTimeout?: (cb: () => void, ms: number) => unknown;
   platform?: NodeJS.Platform;
   protocolScheme?: string;
-  now?: () => number;
+  cloudProjects?: boolean;
+  cloudServer?: () => CloudServer | null;
+  registerWithOperatingSystem?: boolean;
   log?: {
     warn(obj: Record<string, unknown>, msg: string): void;
     info?(obj: Record<string, unknown>, msg: string): void;
@@ -436,33 +371,22 @@ interface ProtocolHandlerDeps {
   };
 }
 
-// biome-ignore lint/suspicious/noEmptyInterface: intentional — opaque handle.
-interface BrowserWindowHandle {}
-
 interface ProtocolHandlerControl {
-  singleFileLaunch(): boolean;
-  urlLaunchOwnsWindow(): boolean;
   drainQueuedUrls(): void;
   routeUrl(url: string): void;
   waitForUrlLaunchSettled(): Promise<void>;
 }
 
-const SHARE_DEDUP_WINDOW_MS = 10_000;
-
-const QUEUE_FLUSH_MAX_ATTEMPTS = 10;
-const QUEUE_FLUSH_INTERVAL_MS = 500;
-
 const URL_LAUNCH_SETTLE_GRACE_MS = 250;
+
+const BROWSING_WEB_ACTIVITY = 'NSUserActivityTypeBrowsingWeb';
 
 export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHandlerControl {
   const schedule = deps.setTimeout ?? ((cb, ms) => setTimeout(cb, ms));
   const platform = deps.platform ?? process.platform;
   const protocolScheme = deps.protocolScheme ?? 'openknowledge';
-  const urlQueue: string[] = [];
-  const shareDedup = new Map<string, number>();
+  const urlQueue: (string | AppLink)[] = [];
   let flushed = false;
-  let singleFileLaunch = false;
-  let urlLaunchOwnsWindow = false;
 
   let settled = false;
   const { promise: settlePromise, resolve: settleResolve } = Promise.withResolvers<void>();
@@ -472,386 +396,72 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
     settleResolve();
   };
 
-  if (deps.app.isPackaged) {
-    try {
-      const ok = deps.app.setAsDefaultProtocolClient(protocolScheme);
-      if (!ok) {
-        deps.log?.error(
-          {},
-          '[url-scheme] packaged setAsDefaultProtocolClient returned false — openknowledge:// links may not reach this install',
-        );
+  if (deps.registerWithOperatingSystem !== false) {
+    if (deps.app.isPackaged) {
+      try {
+        const ok = deps.app.setAsDefaultProtocolClient(protocolScheme);
+        if (!ok) {
+          deps.log?.error(
+            {},
+            '[url-scheme] packaged setAsDefaultProtocolClient returned false — openknowledge:// links may not reach this install',
+          );
+        }
+      } catch (err) {
+        deps.log?.error({ err }, '[url-scheme] packaged setAsDefaultProtocolClient failed');
       }
-    } catch (err) {
-      deps.log?.error({ err }, '[url-scheme] packaged setAsDefaultProtocolClient failed');
-    }
-  } else if (deps.registerDevProtocol !== true) {
-    deps.log?.info?.(
-      { protocolScheme },
-      '[url-scheme] this dev build is not registered for the protocol, so its links go to whichever app owns the scheme, or nowhere; set OK_DEV_PROTOCOL=1 to claim it',
-    );
-  } else {
-    try {
-      const ok = deps.app.setAsDefaultProtocolClient(protocolScheme);
-      if (!ok) {
-        deps.log?.warn(
-          {},
-          '[url-scheme] setAsDefaultProtocolClient returned false — dev deep-links may not reach this instance',
-        );
-      } else {
-        deps.app.on('before-quit', () => {
-          try {
-            deps.app.removeAsDefaultProtocolClient(protocolScheme);
-          } catch (err) {
-            deps.log?.warn(
-              { err },
-              '[url-scheme] removeAsDefaultProtocolClient failed on before-quit',
-            );
-          }
-        });
+    } else if (deps.registerDevProtocol !== true) {
+      deps.log?.info?.(
+        { protocolScheme },
+        '[url-scheme] this dev build is not registered for the protocol, so its links go to whichever app owns the scheme, or nowhere; set OK_DEV_PROTOCOL=1 to claim it',
+      );
+    } else {
+      try {
+        const ok = deps.app.setAsDefaultProtocolClient(protocolScheme);
+        if (!ok) {
+          deps.log?.warn(
+            {},
+            '[url-scheme] setAsDefaultProtocolClient returned false — dev deep-links may not reach this instance',
+          );
+        } else {
+          deps.app.on('will-quit', () => {
+            try {
+              deps.app.removeAsDefaultProtocolClient(protocolScheme);
+            } catch (err) {
+              deps.log?.warn(
+                { err },
+                '[url-scheme] removeAsDefaultProtocolClient failed on will-quit',
+              );
+            }
+          });
+        }
+      } catch (err) {
+        deps.log?.warn({ err }, '[url-scheme] setAsDefaultProtocolClient failed');
       }
-    } catch (err) {
-      deps.log?.warn({ err }, '[url-scheme] setAsDefaultProtocolClient failed');
     }
   }
 
-  const broadcastShareToast = (
-    payload: { readonly kind: 'unsupported-version' } | { readonly kind: 'invalid' },
-  ): void => {
-    const sendShare = deps.sendShareDeepLink;
-    if (!sendShare) {
-      deps.log?.warn({}, '[receive] sendShareDeepLink dep missing — share dropped');
-      return;
-    }
-    const target = deps.getFocusedWindow?.() ?? deps.getAnyReadyWindow();
-    if (!target) {
-      deps.log?.warn({}, '[receive] no target window — share dropped');
-      return;
-    }
-    sendShare(target, payload);
-  };
-
-  const dispatchResolvedShare = (share: ShareUrlPayload, selection: CandidateSelection): void => {
-    deps.log?.info?.({ selection: selection.kind }, '[receive] action=routed');
-    const degradeToLauncherMiss = (logCtx: Record<string, unknown>, message: string): void => {
-      deps.log?.warn(logCtx, message);
-      if (!deps.routeShareToNavigator) {
-        deps.log?.warn(
-          logCtx,
-          '[receive] routeShareToNavigator dep missing — launcher-miss degrade dropped',
-        );
-        return;
-      }
-      deps.routeShareToNavigator({ kind: 'launcher-miss', share });
-    };
-    switch (selection.kind) {
-      case 'branch-match-ok': {
-        const targetPath = shareTargetPath(share.target);
-        const repositoryPath = shareTargetPath(share.repositoryTarget);
-        const isContentRoot = share.target.kind === 'folder' && targetPath === '';
-        const targetMissing =
-          !isContentRoot &&
-          deps.checkShareTargetExists?.(
-            selection.candidate.path,
-            share.repositoryTarget.kind,
-            repositoryPath,
-          ) === 'missing';
-        if (targetMissing) {
-          deps.log?.warn(
-            { targetKind: share.repositoryTarget.kind },
-            '[receive] target_check=missing — share target not on checked-out branch; dispatching with in-context toast',
-          );
-        }
-        const existing = deps.focusWindowForProject(selection.candidate.path);
-        if (existing) {
-          deps.sendDeepLink(existing, {
-            doc: targetPath,
-            kind: share.target.kind,
-            branch: share.branch,
-            multiCandidate: selection.multiCandidate,
-            repositoryPath,
-            ...(share.contentRootDepth === null
-              ? {}
-              : { contentRootDepth: share.contentRootDepth }),
-            ...(targetMissing ? { targetMissing: true } : {}),
-          });
-          return;
-        }
-        void deps
-          .openProject(selection.candidate.path, {
-            pendingDeepLinkTarget: {
-              kind: share.target.kind,
-              path: targetPath,
-              repositoryPath,
-              ...(share.contentRootDepth === null
-                ? {}
-                : { contentRootDepth: share.contentRootDepth }),
-            },
-            pendingBranch: share.branch,
-            pendingMultiCandidate: selection.multiCandidate,
-            ...(targetMissing ? { pendingTargetMissing: true } : {}),
-          })
-          .then((win) => {
-            if (win === null) {
-              degradeToLauncherMiss(
-                {},
-                '[receive] openProject(branch-match-ok) returned null — degrading to launcher-miss',
-              );
-            }
-          })
-          .catch((err) => {
-            degradeToLauncherMiss(
-              {
-                errorKind: err instanceof Error ? err.name : typeof err,
-                errorCode: err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined,
-              },
-              '[receive] openProject(branch-match-ok) failed — degrading to launcher-miss',
-            );
-          });
-        return;
-      }
-      case 'fallback': {
-        const branchSwitch: ShareDeepLinkBranchSwitchPayload = {
-          share,
-          projectPath: selection.anchor.path,
-          currentBranch: selection.anchor.head.currentBranch,
-        };
-        const existing = deps.focusWindowForProject(selection.anchor.path);
-        if (existing) {
-          if (deps.sendShareDeepLink) {
-            deps.sendShareDeepLink(existing, { kind: 'project-branch-switch', ...branchSwitch });
-            return;
-          }
-          deps.log?.warn(
-            {},
-            '[receive] sendShareDeepLink dep missing — branch-switch payload not delivered to open window',
-          );
-        }
-        void deps
-          .openProject(selection.anchor.path, { pendingShareBranchSwitch: branchSwitch })
-          .then((win) => {
-            if (win === null) {
-              degradeToLauncherMiss(
-                {},
-                '[receive] openProject(branch-switch) returned null — degrading to launcher-miss',
-              );
-            }
-          })
-          .catch((err) => {
-            degradeToLauncherMiss(
-              {
-                errorKind: err instanceof Error ? err.name : typeof err,
-                errorCode: err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined,
-              },
-              '[receive] openProject(branch-switch) failed — degrading to launcher-miss',
-            );
-          });
-        return;
-      }
-      case 'branch-match-non-ok': {
-        const routeToNav = deps.routeShareToNavigator;
-        if (!routeToNav) {
-          deps.log?.warn(
-            {},
-            '[receive] routeShareToNavigator dep missing — launcher-consent dropped',
-          );
-          return;
-        }
-        routeToNav({
-          kind: 'launcher-consent',
-          share,
-          candidatePath: selection.candidate.path,
-          parentProjectName: selection.anchorRecent?.name ?? null,
-        });
-        return;
-      }
-      case 'miss': {
-        const routeToNav = deps.routeShareToNavigator;
-        if (!routeToNav) {
-          deps.log?.warn({}, '[receive] routeShareToNavigator dep missing — launcher-miss dropped');
-          return;
-        }
-        routeToNav({ kind: 'launcher-miss', share });
-        return;
-      }
-      default: {
-        const _exhaustive: never = selection;
-        deps.log?.warn(
-          { selection: (_exhaustive as { kind: string }).kind },
-          '[receive] unknown CandidateSelection kind — share dropped',
-        );
-      }
-    }
-  };
-
-  const routeShare = (result: ShareParseResult): void => {
-    const diagnostic =
-      result.kind === 'ok'
-        ? {
-            source: result.source,
-            result: result.kind,
-            codecVersion:
-              result.payload.contentRootDepth !== null ? ('v2' as const) : ('v1' as const),
-            targetKind: result.payload.target.kind,
-            rootScope:
-              result.payload.contentRootDepth !== null ? ('nested' as const) : ('unknown' as const),
-          }
-        : {
-            source: result.source,
-            result: result.kind,
-            codecVersion:
-              result.kind === 'unsupported-version'
-                ? ('unsupported' as const)
-                : ('unknown' as const),
-            targetKind: 'unknown' as const,
-            rootScope: 'unknown' as const,
-          };
-    if (result.kind === 'ok') {
-      deps.log?.info?.(diagnostic, '[receive] action=url-parse');
-    } else if (result.kind === 'unsupported-version') {
-      deps.log?.warn({ ...diagnostic, version: result.version }, '[receive] action=url-parse');
-    } else {
-      deps.log?.warn(diagnostic, '[receive] action=url-parse');
-    }
-    if (result.kind !== 'ok') {
-      broadcastShareToast({ kind: result.kind });
-      return;
-    }
-    const now = deps.now ? deps.now() : Date.now();
-    const last = shareDedup.get(result.dedupKey);
-    if (last !== undefined && now - last < SHARE_DEDUP_WINDOW_MS) {
-      deps.log?.warn({ source: result.source, result: result.kind }, '[receive] action=deduped');
-      return;
-    }
-    shareDedup.set(result.dedupKey, now);
-    for (const [key, ts] of shareDedup) {
-      if (now - ts >= SHARE_DEDUP_WINDOW_MS) shareDedup.delete(key);
-    }
-    const resolver = deps.resolveShareTarget;
-    if (!resolver) {
-      deps.log?.warn({}, '[receive] resolveShareTarget dep missing — share dropped');
-      return;
-    }
-    if (result.payload.host !== 'github.com') {
-      const gate = deps.gateForeignShareHost;
-      if (!gate) {
-        deps.log?.warn(
-          { host: result.payload.host },
-          '[receive] foreign-host share with no gate — dropped',
-        );
-        return;
-      }
-      void gate(result.payload.host, result.payload.sharedUrl).then(
-        (decision) => {
-          if (decision === 'proceed') {
-            void resolver(result.payload).then(
-              (selection) => dispatchResolvedShare(result.payload, selection),
-              () => dispatchResolvedShare(result.payload, { kind: 'miss' }),
-            );
-          } else {
-            deps.log?.info?.(
-              { host: result.payload.host, decision },
-              '[receive] foreign-host share not proceeded',
-            );
-          }
-        },
-        (err) => {
-          deps.log?.warn(
-            { errorKind: err instanceof Error ? err.name : typeof err },
-            '[receive] foreign-host gate rejected — share dropped',
-          );
-        },
-      );
-      return;
-    }
-    void resolver(result.payload).then(
-      (selection) => dispatchResolvedShare(result.payload, selection),
-      (err) => {
-        deps.log?.warn(
-          { errorKind: err instanceof Error ? err.name : typeof err },
-          '[receive] resolveShareTarget rejected — degrading to Navigator (miss)',
-        );
-        dispatchResolvedShare(result.payload, { kind: 'miss' });
-      },
-    );
-  };
-
-  const routeScreen = (url: string, screen: ScreenTarget): void => {
-    deps.log?.info?.({ url, screen }, '[url-scheme] routing screen deep link');
-    const openScreen = deps.openScreen;
-    if (!openScreen) {
-      deps.log?.warn({ url }, '[url-scheme] openScreen dep missing — screen deep link dropped');
-      return;
-    }
-    const target = deps.getFocusedWindow?.() ?? deps.getAnyReadyWindow();
-    if (!target && screen !== 'settings') {
-      deps.log?.warn({ url, screen }, '[url-scheme] no target window — screen deep link dropped');
-      return;
-    }
-    openScreen(target, screen);
-  };
-
   const routeUrl = (url: string): void => {
-    const share = parseShareUrl(url, protocolScheme);
-    if (share !== null) {
-      routeShare(share);
-      return;
-    }
-    const screen = parseScreenUrl(url, protocolScheme);
-    if (screen !== null) {
-      routeScreen(url, screen.name);
-      return;
-    }
-    const fileOpen = parseOpenKnowledgeFileUrl(url, protocolScheme);
-    if (fileOpen !== null) {
-      const open = deps.openEphemeralFile;
-      if (!open) {
-        deps.log?.warn(
-          { url },
-          '[url-scheme] openEphemeralFile dep missing — single-file open dropped',
-        );
-        return;
-      }
-      void open(fileOpen.file).catch((err) => {
-        deps.log?.warn({ err, file: fileOpen.file }, '[url-scheme] openEphemeralFile failed');
-      });
-      return;
-    }
-    const parsed = parseOpenKnowledgeUrl(url, protocolScheme);
-    if (!parsed) {
-      deps.log?.warn({}, '[url-scheme] dropped malformed URL');
-      return;
-    }
-    const existing = deps.focusWindowForProject(parsed.project);
-    if (existing) {
-      deps.sendDeepLink(existing, { doc: parsed.doc, kind: parsed.kind });
-      return;
-    }
-    void deps
-      .openProject(parsed.project, {
-        pendingDeepLinkTarget: { kind: parsed.kind, path: parsed.doc },
-      })
-      .catch((err) => {
-        deps.log?.warn({ err, project: parsed.project }, '[url-scheme] openProject failed');
-      });
+    const link = parseAppLink(url, protocolScheme, { cloudProjects: deps.cloudProjects });
+    if (link === null) deps.log?.warn({}, '[url-scheme] dropped malformed URL');
+    else deps.routeLink(link);
   };
 
   const drainAll = (): void => {
     flushed = true;
     while (urlQueue.length > 0) {
       const next = urlQueue.shift();
-      if (next) routeUrl(next);
+      if (typeof next === 'string') routeUrl(next);
+      else if (next !== undefined) deps.routeLink(next);
     }
   };
 
+  const enqueueOrRouteLink = (link: AppLink): void => {
+    if (flushed) deps.routeLink(link);
+    else urlQueue.push(link);
+  };
+
   const enqueueOrRoute = (url: string): void => {
-    const isSingleFile = parseOpenKnowledgeFileUrl(url, protocolScheme) !== null;
-    if (isSingleFile) {
-      singleFileLaunch = true;
-    }
-    if (isSingleFile || parseShareUrl(url, protocolScheme)?.kind === 'ok') {
-      urlLaunchOwnsWindow = true;
-      settleNow();
-    }
+    settleNow();
     if (flushed) {
       routeUrl(url);
     } else {
@@ -864,26 +474,26 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
     enqueueOrRoute(url);
   });
 
+  deps.app.on('continue-activity', (event, type, _userInfo, { webpageURL }) => {
+    if (type !== BROWSING_WEB_ACTIVITY || webpageURL === undefined) return;
+    const link = parseAppLink(webpageURL, protocolScheme, { cloudProjects: deps.cloudProjects });
+    if (link?.kind !== 'cloud-page') {
+      deps.log?.warn({}, '[receive] action=continue-activity outcome=no-page-of-a-brain');
+      return;
+    }
+    if (link.server !== deps.cloudServer?.()) {
+      deps.log?.warn({}, '[receive] action=continue-activity outcome=another-cloud');
+      return;
+    }
+    event.preventDefault();
+    deps.log?.info?.({}, '[receive] action=continue-activity');
+    settleNow();
+    enqueueOrRouteLink(link);
+  });
+
   deps.app.on('open-file', (event, filePath) => {
     event.preventDefault();
     enqueueOrRoute(`${protocolScheme}://open?file=${encodeURIComponent(filePath)}`);
-  });
-
-  deps.app.on('continue-activity', (event, type, userInfo, details) => {
-    if (type !== 'NSUserActivityTypeBrowsingWeb') return;
-    const webpageURL =
-      readWebpageURL(details) ?? readWebpageURL(userInfo as { webpageURL?: unknown } | undefined);
-    if (!webpageURL) return;
-    let host: string;
-    try {
-      host = new URL(webpageURL).hostname.toLowerCase();
-    } catch {
-      return;
-    }
-    if (!SHARE_UNIVERSAL_LINK_HOSTS.has(host)) return;
-    event.preventDefault();
-    deps.log?.warn({ type, urlHost: host }, '[receive] action=continue-activity-received');
-    enqueueOrRoute(webpageURL);
   });
 
   const ingestArgv = (argv: readonly string[]): number => {
@@ -894,6 +504,9 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
       if (arg.startsWith(`${protocolScheme}://`)) {
         urlArguments += 1;
         enqueueOrRoute(arg);
+      } else if (arg === NEW_WINDOW_ARGUMENT) {
+        urlArguments += 1;
+        enqueueOrRouteLink({ kind: 'new-window' });
       } else if (
         platform === 'win32' &&
         deps.app.isPackaged &&
@@ -916,6 +529,7 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
   };
 
   deps.app.on('second-instance', (_event, argv) => {
+    if (argv.includes(ICON_QUIT_ARGUMENT)) return;
     if (ingestArgv(argv) === 0) deps.onRelaunchWithoutTarget?.();
   });
 
@@ -925,29 +539,11 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
     if (platform === 'darwin') {
       schedule(() => settleNow(), URL_LAUNCH_SETTLE_GRACE_MS);
     }
-    const tryFlush = (attempt: number): void => {
-      if (urlQueue.length === 0 || deps.getAnyReadyWindow()) {
-        drainAll();
-        return;
-      }
-      if (attempt >= QUEUE_FLUSH_MAX_ATTEMPTS) {
-        drainAll();
-        return;
-      }
-      schedule(() => tryFlush(attempt + 1), QUEUE_FLUSH_INTERVAL_MS);
-    };
-    tryFlush(0);
   });
 
   return {
-    singleFileLaunch: () => singleFileLaunch,
-    urlLaunchOwnsWindow: () => urlLaunchOwnsWindow,
     drainQueuedUrls: () => drainAll(),
     routeUrl: (url) => enqueueOrRoute(url),
-    waitForUrlLaunchSettled: () => {
-      if (platform !== 'darwin') return Promise.resolve();
-      if (urlLaunchOwnsWindow) return Promise.resolve();
-      return settlePromise;
-    },
+    waitForUrlLaunchSettled: () => (platform === 'darwin' ? settlePromise : Promise.resolve()),
   };
 }

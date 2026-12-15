@@ -1,15 +1,11 @@
-import type { ThreadInfo } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { screen } from '@testing-library/react';
 import { type ReactElement, useState } from 'react';
-import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
-import {
-  SidebarContent,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-} from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { noteAgentHostAnswer, subscribeWindowReportTaken } from '@/lib/acp/agent-host';
+import type { ThreadListStatus } from '@/lib/acp/thread-client';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { ThreadHistoryPanel, ThreadHistorySearchProvider } from './ThreadHistoryPanel';
 
@@ -218,21 +214,6 @@ async function expectUnclippedFocus(target: HTMLElement, focus: () => Promise<vo
 }
 
 describe('ThreadHistoryPanel keyboard focus', () => {
-  test('leaves an uncontained sidebar focus ring unobstructed', async () => {
-    mount(
-      <SidebarContent className="p-1">
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton className="h-9">Uncontained chat</SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarContent>,
-    );
-    await expectUnclippedFocus(screen.getByRole('button', { name: 'Uncontained chat' }), () =>
-      userEvent.tab(),
-    );
-  });
-
   test('keeps the history row focus ring inside every ancestor paint boundary', async () => {
     const thread: ThreadInfo = {
       threadId: 'focus-chat',
@@ -248,6 +229,7 @@ describe('ThreadHistoryPanel keyboard focus', () => {
       <ThreadHistorySearchProvider scope="focus-ring-fixture">
         <ThreadHistoryPanel
           threads={[thread]}
+          listStatus="loaded"
           openThreadIds={new Set()}
           activeThreadId={null}
           onSelectThread={() => {}}
@@ -281,6 +263,7 @@ describe('ThreadHistoryPanel keyboard focus', () => {
       <ThreadHistorySearchProvider scope="focus-ring-long-roster">
         <ThreadHistoryPanel
           threads={threads}
+          listStatus="loaded"
           openThreadIds={new Set()}
           activeThreadId={null}
           onSelectThread={() => {}}
@@ -335,167 +318,201 @@ describe('ThreadHistoryPanel keyboard focus', () => {
   });
 });
 
-async function captureHistoryPixels() {
-  const surface = screen.getByTestId('history-focus-surface');
-  const base64 = await page.screenshot({
-    element: surface,
-    save: false,
-  });
-  const image = new Image();
-  image.src = `data:image/png;base64,${base64}`;
-  await image.decode();
-  const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
-  const context = canvas.getContext('2d');
-  if (context === null) throw new Error('The browser did not supply a screenshot pixel reader');
-  context.drawImage(image, 0, 0);
-  const bounds = surface.getBoundingClientRect();
-  return ({ x, y }: { x: number; y: number }) =>
-    Array.from(
-      context.getImageData(
-        Math.floor(((x - bounds.left) * image.naturalWidth) / bounds.width),
-        Math.floor(((y - bounds.top) * image.naturalHeight) / bounds.height),
-        1,
-        1,
-      ).data,
-    );
-}
-
-function focusPixelPoints(element: Element, before: Paint) {
-  const rect = element.getBoundingClientRect();
-  const cues = focusBounds(element, before);
-  expect(cues.length, 'The pixel subject produces a nontransparent focus cue').toBeGreaterThan(0);
-  const ink = cues.reduce(
-    (bounds, cue) => ({
-      top: Math.min(bounds.top, cue.top),
-      right: Math.max(bounds.right, cue.right),
-      bottom: Math.max(bounds.bottom, cue.bottom),
-      left: Math.min(bounds.left, cue.left),
-    }),
-    { top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left },
+function ChangingListStatus({ next }: { next: ThreadListStatus }) {
+  const [listStatus, setListStatus] = useState<ThreadListStatus>('loading');
+  return (
+    <ThreadHistorySearchProvider scope="changing-list-status">
+      <button type="button" onClick={() => setListStatus(next)}>
+        Change list status
+      </button>
+      <ThreadHistoryPanel
+        threads={[]}
+        listStatus={listStatus}
+        openThreadIds={new Set()}
+        activeThreadId={null}
+        onSelectThread={() => {}}
+        mode="docked"
+        panelId="changing-list-status-history"
+        onDismiss={() => {}}
+      />
+    </ThreadHistorySearchProvider>
   );
-  return {
-    top: { x: rect.x + rect.width / 2, y: (rect.top + ink.top) / 2 },
-    right: { x: (rect.right + ink.right) / 2, y: rect.y + rect.height / 2 },
-    bottom: { x: rect.x + rect.width / 2, y: (rect.bottom + ink.bottom) / 2 },
-    left: { x: (rect.left + ink.left) / 2, y: rect.y + rect.height / 2 },
-  };
 }
 
-describe('ThreadHistoryPanel neighboring row focus paint', () => {
-  test('paints every focus edge beside a selected and hovered history row', async () => {
-    const threads: ThreadInfo[] = ['alpha', 'bravo'].map((threadId, index) => ({
-      threadId,
-      agent: { id: 'codex-acp', name: 'Codex', source: 'registry' },
-      title: `Focus observation ${threadId}`,
-      status: 'exited',
-      createdAt: 1,
-      lastActivityAt: 30 - index,
-      lastSeq: 5,
-      archived: true,
-    }));
-    function HistoryWithSelection() {
-      const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-      return (
-        <>
-          <SidebarContent className="p-1">
-            <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton className="h-9">Uncontained comparison</SidebarMenuButton>
-              </SidebarMenuItem>
-            </SidebarMenu>
-          </SidebarContent>
-          <ThreadHistorySearchProvider scope="focus-ring-sibling-paint">
-            <ThreadHistoryPanel
-              threads={threads}
-              openThreadIds={new Set()}
-              activeThreadId={activeThreadId}
-              onSelectThread={setActiveThreadId}
-              mode="docked"
-              panelId="focus-ring-sibling-history"
-              onDismiss={() => {}}
-            />
-          </ThreadHistorySearchProvider>
-        </>
-      );
-    }
-    mount(<HistoryWithSelection />);
-    await document.fonts.ready;
-    const control = screen.getByRole('button', { name: 'Uncontained comparison' });
-    const target = screen.getByTestId('agent-thread-history-open-alpha');
-    const neighbor = screen.getByTestId('agent-thread-history-open-bravo');
-    const content = screen
-      .getByTestId('agent-thread-history-panel')
-      .querySelector<HTMLElement>('[data-sidebar="content"]');
-    if (content === null) throw new Error('Expected the real history scroll container');
-    const rows = [target, neighbor].map((button) => {
-      const row = button.closest('li');
-      if (row === null) throw new Error('Expected an ordinary history row');
-      return row;
-    });
-    await expect.poll(() => target.checkVisibility({ contentVisibilityAuto: true })).toBe(true);
-    await expect.poll(() => neighbor.checkVisibility({ contentVisibilityAuto: true })).toBe(true);
-    const measure = () => ({
-      boxes: [target, neighbor, ...rows].map((element) => {
-        const rect = element.getBoundingClientRect();
-        return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
-      }),
-      scrollHeight: content.scrollHeight,
-      scrollTop: content.scrollTop,
-    });
-    const beforeGeometry = measure();
-    const controlBefore = readPaint(control);
-    const targetBefore = readPaint(target);
-    const unfocusedPixels = await captureHistoryPixels();
-    await userEvent.tab();
-    await expect.element(control).toHaveFocus();
-    expect(control.matches(':focus-visible')).toBe(true);
-    const controlPoints = focusPixelPoints(control, controlBefore);
-    const controlPixels = await captureHistoryPixels();
-    const sides = ['top', 'right', 'bottom', 'left'] as const satisfies ReadonlyArray<
-      keyof typeof controlPoints
-    >;
-    for (const side of sides) {
-      expect(
-        controlPixels(controlPoints[side]),
-        `The control paints its ${side} focus edge`,
-      ).not.toEqual(unfocusedPixels(controlPoints[side]));
-    }
-    await userEvent.click(neighbor);
-    await expect.element(neighbor).toHaveAttribute('aria-current', 'true');
-    await userEvent.hover(neighbor);
-    expect(neighbor.matches(':hover')).toBe(true);
-    const neighborStatePixels = await captureHistoryPixels();
-    await userEvent.tab({ shift: true });
-    await userEvent.tab({ shift: true });
-    await userEvent.tab({ shift: true });
-    await expect.element(target).toHaveFocus();
-    expect(target.matches(':focus-visible')).toBe(true);
-    await userEvent.hover(neighbor);
-    expect(neighbor.matches(':hover')).toBe(true);
-    await expect.element(neighbor).toHaveAttribute('aria-current', 'true');
-    await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
-    for (const thread of threads) {
-      for (const action of ['Rename', 'Delete']) {
-        const button = screen.getByRole('button', { name: `${action} ${thread.title}` });
-        const rect = button.getBoundingClientRect();
-        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-        expect(button.contains(hit), `${action} remains a real row action hit target`).toBe(true);
-      }
-    }
-    expect(measure()).toEqual(beforeGeometry);
-    const targetPoints = focusPixelPoints(target, targetBefore);
-    const focusedPixels = await captureHistoryPixels();
-    await expect.element(target).toHaveFocus();
-    const pixelEvidence = sides.map((side) => {
-      const color = focusedPixels(targetPoints[side]);
-      const before = neighborStatePixels(targetPoints[side]);
-      return { side, color, changed: color.some((channel, index) => channel !== before[index]) };
-    });
-    const observed = pixelEvidence.map(({ side, changed }) => ({ side, changed }));
-    const expected = sides.map((side) => ({ side, changed: true }));
-    expect(
-      observed,
-      `Every focus edge paints beside the selected and hovered history row: ${JSON.stringify(pixelEvidence)}`,
-    ).toEqual(expected);
+describe('ThreadHistoryPanel without an agent service', () => {
+  test('says the agent service did not start instead of reporting no chats, and offers a retry', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    let retries = 0;
+    onTestFinished(subscribeWindowReportTaken(() => retries++));
+    noteAgentHostAnswer(null);
+    onTestFinished(() =>
+      noteAgentHostAnswer({ threadUrl: 'ws://127.0.0.1:1/threads', apiBase: '', token: '' }),
+    );
+    mount(
+      <ThreadHistorySearchProvider scope="agent-service-outage">
+        <ThreadHistoryPanel
+          threads={[]}
+          listStatus="loading"
+          openThreadIds={new Set()}
+          activeThreadId={null}
+          onSelectThread={() => {}}
+          mode="docked"
+          panelId="agent-service-outage-history"
+          onDismiss={() => {}}
+        />
+      </ThreadHistorySearchProvider>,
+    );
+
+    await expect
+      .element(
+        page.getByRole('heading', {
+          name: "The agent service didn't start. Retry, or restart the app.",
+        }),
+      )
+      .toBeVisible();
+    expect(screen.queryByText('No chats yet.')).toBeNull();
+    await userEvent.click(page.getByRole('button', { name: 'Retry' }));
+    expect(retries).toBe(1);
+
+    noteAgentHostAnswer({ threadUrl: 'ws://127.0.0.1:1/threads', apiBase: '', token: '' });
+    await expect.poll(() => page.getByRole('status').element().textContent).toBe('');
   });
+
+  test('stays blank until the first list of chats arrives, then reports no chats', async () => {
+    mount(<ChangingListStatus next="loaded" />);
+
+    await expect
+      .element(page.getByRole('searchbox', { name: 'Search chat history' }))
+      .toBeVisible();
+    expect(page.getByRole('status').element().textContent).toBe('');
+    await expect.element(page.getByRole('status')).toHaveAttribute('aria-busy', 'true');
+
+    await userEvent.click(page.getByRole('button', { name: 'Change list status' }));
+    await expect.element(page.getByRole('heading', { name: 'No chats yet.' })).toBeVisible();
+    await expect.element(page.getByRole('status')).toHaveAttribute('aria-busy', 'false');
+  });
+
+  test('says it could not connect when the connection fails before the first list', async () => {
+    mount(<ChangingListStatus next="unreachable" />);
+
+    await userEvent.click(page.getByRole('button', { name: 'Change list status' }));
+    await expect
+      .element(page.getByRole('heading', { name: /^Couldn't connect to the agent service\./ }))
+      .toBeVisible();
+    expect(screen.queryByText('No chats yet.')).toBeNull();
+  });
+
+  test('moves focus to the history search when a successful retry removes the Retry button', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    noteAgentHostAnswer(null);
+    onTestFinished(() =>
+      noteAgentHostAnswer({ threadUrl: 'ws://127.0.0.1:1/threads', apiBase: '', token: '' }),
+    );
+    mount(
+      <ThreadHistorySearchProvider scope="agent-service-retry-focus">
+        <ThreadHistoryPanel
+          threads={[]}
+          listStatus="loading"
+          openThreadIds={new Set()}
+          activeThreadId={null}
+          onSelectThread={() => {}}
+          mode="docked"
+          panelId="agent-service-retry-focus-history"
+          onDismiss={() => {}}
+        />
+      </ThreadHistorySearchProvider>,
+    );
+    const retry = page.getByRole('button', { name: 'Retry' });
+    await userEvent.click(retry);
+    await expect.element(retry).toHaveFocus();
+
+    noteAgentHostAnswer({ threadUrl: 'ws://127.0.0.1:1/threads', apiBase: '', token: '' });
+
+    await expect.element(retry).not.toBeInTheDocument();
+    await expect
+      .element(page.getByRole('searchbox', { name: 'Search chat history' }))
+      .toHaveFocus();
+  });
+});
+
+describe('ThreadHistoryPanel delete confirmation', () => {
+  test.each(['before dialog focus', 'after dialog focus'] as const)(
+    'Escape %s closes only the dialog and keeps history open',
+    async (timing) => {
+      const thread: ThreadInfo = {
+        threadId: 'old-chat',
+        agent: { id: 'codex-acp', name: 'Codex', source: 'registry' },
+        title: 'Old chat',
+        status: 'exited',
+        createdAt: 1,
+        lastActivityAt: 2,
+        lastSeq: 5,
+        archived: true,
+      };
+      const dismissals: string[] = [];
+      mount(
+        <ThreadHistorySearchProvider scope="delete-escape-fixture">
+          <ThreadHistoryPanel
+            threads={[thread]}
+            listStatus="loaded"
+            openThreadIds={new Set()}
+            activeThreadId={null}
+            onSelectThread={() => {}}
+            mode="docked"
+            panelId="delete-escape-history"
+            onDismiss={(reason) => dismissals.push(reason)}
+          />
+        </ThreadHistorySearchProvider>,
+      );
+
+      await userEvent.hover(page.getByTestId('agent-thread-history-open-old-chat'));
+      const deleteButton = screen.getByTestId('agent-thread-history-delete-old-chat');
+      const heldFrames = new Map<number, FrameRequestCallback>();
+      if (timing === 'before dialog focus') {
+        const requestFrame = window.requestAnimationFrame.bind(window);
+        const cancelFrame = window.cancelAnimationFrame.bind(window);
+        onTestFinished(() => {
+          vi.restoreAllMocks();
+        });
+        deleteButton.addEventListener(
+          'click',
+          () => {
+            vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+              const id = requestFrame(() => {});
+              cancelFrame(id);
+              heldFrames.set(id, callback);
+              return id;
+            });
+            vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+              heldFrames.delete(id);
+              cancelFrame(id);
+            });
+          },
+          { once: true, capture: true },
+        );
+      }
+      await userEvent.click(page.getByTestId('agent-thread-history-delete-old-chat'));
+      await expect.element(page.getByRole('alertdialog', { name: 'Delete chat?' })).toBeVisible();
+      if (timing === 'before dialog focus') {
+        expect(heldFrames.size).toBeGreaterThan(0);
+        expect(document.activeElement).toBe(deleteButton);
+      } else {
+        await expect
+          .element(page.getByRole('button', { name: 'Cancel', exact: true }))
+          .toHaveFocus();
+      }
+
+      await userEvent.keyboard('{Escape}');
+
+      await expect.element(page.getByRole('alertdialog')).not.toBeInTheDocument();
+      expect(dismissals).toEqual([]);
+      expect(screen.getByTestId('agent-thread-history-panel')).toBeDefined();
+      vi.restoreAllMocks();
+      screen.getByRole('searchbox', { name: 'Search chat history' }).focus();
+      await userEvent.keyboard('{Escape}');
+      expect(dismissals).toEqual(['explicit']);
+    },
+  );
 });

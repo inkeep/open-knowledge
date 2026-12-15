@@ -55,8 +55,4 @@ describe('lucideIconToSvgString', () => {
     const unmapped = (() => null) as unknown as LucideIcon;
     expect(lucideIconToSvgString(unmapped)).toBe(lucideIconToSvgString(FileText));
   });
-
-  test('the result is cached (stable identity across calls)', () => {
-    expect(lucideIconToSvgString(FolderOpen)).toBe(lucideIconToSvgString(FolderOpen));
-  });
 });

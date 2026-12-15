@@ -3,12 +3,15 @@
 // `oxlint.config.ts#ignorePatterns`; the fixture is named in the rule's scope
 // entry, and `__fixtures__/oxlint.fixtures.json` re-enables the rules for the test.
 //
-// 7 expected diagnostic fires (one per spawn that hides neither via
+// 10 expected diagnostic fires (one per spawn that hides neither via
 // `windowsHide: true` nor `withHiddenWindowsConsole(...)`):
 //   P1 spawn, no options            P5 execSync, options w/o hide
 //   P2 spawnSync, options w/o hide  P6 nodeSpawn, options w/o hide
 //   P3 execFile, callback no opts   P7 execFileAsync, options w/o hide
 //   P4 execFileSync, options w/o hide
+//   P8 a renamed node:child_process import, no options
+//   P9 a promisify(execFile) binding under another name, no options
+//   P10 windowsHide set to false
 //
 // Negatives (0 fires): inline `windowsHide: true`, the `withHiddenWindowsConsole`
 // helper (both the options-wrapping and the no-options `({})` forms), a member
@@ -54,3 +57,21 @@ export const n4 = deps.spawn('git', ['status']);
 export const n5 = mySpawnHelper('git', ['status']);
 // (6) Bare `exec` — intentionally outside the matcher (documented gap).
 export const n6 = exec('git status');
+
+// === Bindings the rule resolves (P8-P10 must fire; n7-n10 must not) ===
+
+import { execFile as execFileCallback, spawn as runProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+import { spawn as wrappedSpawn } from './local-process-wrapper';
+
+declare function readFileCallback(path: string): unknown;
+const runFile = promisify(execFileCallback);
+const readLater = promisify(readFileCallback);
+
+export const p8 = runProcess('git', ['status']);
+export const p9 = runFile('git', ['status']);
+export const p10 = spawn('git', ['status'], { windowsHide: false });
+export const n7 = runProcess('git', ['status'], { windowsHide: true });
+export const n8 = runFile('git', ['status'], withHiddenWindowsConsole({}));
+export const n9 = wrappedSpawn('git', ['status']);
+export const n10 = readLater('notes.md');

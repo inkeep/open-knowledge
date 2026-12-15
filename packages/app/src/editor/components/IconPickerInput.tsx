@@ -2,7 +2,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { Command as CommandPrimitive } from 'cmdk';
 import { ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
-import { Button } from '../../components/ui/button';
+import { Button } from '../../components/ui/base-button';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/base-popover';
 import {
   Command,
   CommandEmpty,
@@ -12,7 +13,6 @@ import {
   CommandList,
 } from '../../components/ui/command';
 import { Input } from '../../components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { cn } from '../../lib/utils';
 import { LUCIDE_ICON_ENTRIES, resolveLucideIcon } from './lucide-icon-allowlist.ts';
 
@@ -51,24 +51,27 @@ export function IconPickerInput({ id, value, onChange, autoFocus }: IconPickerIn
         )}
       </div>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            aria-label={t`Choose icon`}
-            aria-haspopup="listbox"
-            aria-expanded={open}
-            data-icon-picker-trigger=""
-            className="h-7 gap-1 px-2"
-          >
-            <ChevronDown className="size-3" aria-hidden="true" />
-          </Button>
+        <PopoverTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-label={t`Choose icon`}
+              aria-haspopup="listbox"
+              aria-expanded={open}
+              data-icon-picker-trigger=""
+              className="h-7 gap-1 px-2"
+            />
+          }
+        >
+          <ChevronDown className="size-3" aria-hidden="true" />
         </PopoverTrigger>
         <PopoverContent
           align="end"
-          className="z-70 w-72 p-0"
-          onOpenAutoFocus={(e) => e.preventDefault()}
+          positionerClassName="z-70"
+          className="w-72 p-0"
+          initialFocus={false}
         >
           <Command label={t`Icon picker`}>
             <CommandInput placeholder={t`Search icons...`} className="h-8 text-sm" />

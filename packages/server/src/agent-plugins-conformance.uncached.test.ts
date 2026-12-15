@@ -1,27 +1,20 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { buildAgentPluginArtifact, buildSkillBundles } from '../scripts/build-skill-bundles.ts';
-import { expectConformantManifest, readManifest } from './agent-plugin-manifest.test-helper.ts';
-import { BUNDLE_IDS, BUNDLE_SKILL_NAME } from './skill-bundles.ts';
+import {
+  AGENT_PLUGIN_BUNDLE_IDS,
+  buildAgentPluginArtifact,
+  buildSkillBundles,
+} from '../scripts/build-skill-bundles.ts';
+import { expectConformantManifest } from './agent-plugin-manifest.test-helper.ts';
+import { BUNDLE_SKILL_NAME } from './skill-bundles.ts';
 
 const PKG_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_OK_ROOT = join(PKG_ROOT, '..', '..');
 
 describe('shipped Agent Plugins conformance', () => {
-  test('every starter pack carries a conformant manifest matching its dir name', () => {
-    const packsDir = join(PKG_ROOT, 'assets', 'skills', 'packs');
-    const packs = readdirSync(packsDir, { withFileTypes: true }).filter((e) => e.isDirectory());
-    expect(packs.length).toBeGreaterThan(0);
-    for (const pack of packs) {
-      const dir = join(packsDir, pack.name);
-      expectConformantManifest(dir);
-      expect(readManifest(dir).name, `${pack.name} name`).toBe(pack.name);
-    }
-  });
-
   test('the OK MCP plugin ships the spec manifest pair beside its Claude one', () => {
     const dir = join(REPO_OK_ROOT, 'packages', 'plugin');
     expectConformantManifest(dir);
@@ -30,7 +23,7 @@ describe('shipped Agent Plugins conformance', () => {
       mcpServers?: Record<string, { type?: unknown; command?: unknown }>;
     };
     expect(mcp.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
-    const server = mcp.mcpServers?.['open-knowledge'];
+    const server = mcp.mcpServers?.openknowledge;
     expect(server?.type).toBe('stdio');
     expect(server?.command).toBe('npx');
     expect(existsSync(join(dir, '.claude-plugin', 'plugin.json'))).toBe(true);
@@ -46,7 +39,7 @@ describe('shipped Agent Plugins conformance', () => {
       buildSkillBundles(paths);
       const outRoot = buildAgentPluginArtifact(paths);
       expectConformantManifest(outRoot);
-      for (const bundle of BUNDLE_IDS) {
+      for (const bundle of AGENT_PLUGIN_BUNDLE_IDS) {
         const name = BUNDLE_SKILL_NAME[bundle];
         expect(existsSync(join(outRoot, 'skills', name, 'SKILL.md')), name).toBe(true);
       }

@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { waitForSavedWork } from '../lib/install-stale-tab-reload-prompt';
 import { UNKNOWN_BRANCH_SENTINEL } from './client-persistence';
-import { ProviderPool } from './provider-pool';
+import { ProviderPool } from './provider-pool.test-helper';
 import { consumeReplayOutboxEntry, writeReplayOutboxEntry } from './replay-outbox';
+import { localBrainScope } from './stored-names.test-helper';
 
 vi.mock('./replay-outbox', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./replay-outbox')>();
@@ -119,25 +120,13 @@ describe('ProviderPool pending replay', () => {
     await expect(waiting).resolves.toBe('saved');
   });
 
-  it('wakes a waiting reload when a buffered edit is discarded', async () => {
-    pool = new ProviderPool(3, DUMMY_WS);
-    const { delta } = buildSourceOnlyState(`discarded-${randomUUID()}`);
-    pool.__test_seedBufferedUpdate(uniqueDocName(), delta, { durable: false });
-
-    const waiting = waitForSavedWork(pool, 2_000);
-    await wait(0);
-    pool.clearBufferedUpdates();
-
-    await expect(waiting).resolves.toBe('saved');
-  });
-
   it('counts a replay as unsaved between claiming the outbox entry and applying it', async () => {
     pool = new ProviderPool(3, DUMMY_WS);
     const docName = uniqueDocName();
     const marker = `claimed-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
     const { promise: claimGate, resolve: releaseClaim } = Promise.withResolvers<void>();
@@ -166,7 +155,7 @@ describe('ProviderPool pending replay', () => {
     const docName = uniqueDocName();
     const { delta, fullState } = buildSourceOnlyState(`claimed-elsewhere-${randomUUID()}`);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
     const { promise: claimGate, resolve: releaseClaim } = Promise.withResolvers<void>();

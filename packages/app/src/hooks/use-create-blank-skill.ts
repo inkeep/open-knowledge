@@ -1,12 +1,16 @@
 // oxlint-disable ok/no-raw-error-toast -- pre-rule backlog: toasts here show raw error text; delete this line once the file maps each failure to written copy. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-error-toast
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { renderEntityName } from '@/components/entity-name';
 import { useOpenSkill } from '@/hooks/use-open-skill';
 import { useSkills } from '@/hooks/use-skills';
+import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { skillNameSetsByScope } from '@/lib/skill-scope';
 import { listSkills, saveSkill } from '@/lib/skills-api';
+import { toast } from '@/lib/toast';
 
 export const DEFAULT_NEW_SKILL_DESCRIPTION = 'Describe what this skill does and when to use it.';
 
@@ -19,23 +23,36 @@ export function useCreateBlankSkill() {
   async function createBlank(
     scope: SkillScope = 'project',
     opts?: { name?: string; description?: string },
-  ) {
-    if (creating) return;
+  ): Promise<boolean> {
+    if (creating) return false;
     let name = opts?.name?.trim() || 'new-skill';
     setCreating(true);
-    if (!opts?.name) {
-      let taken = skillNameSetsByScope(skillsState.status === 'ready' ? skillsState.data : [])[
-        scope
-      ];
-      if (skillsState.status !== 'ready') {
-        const listed = await listSkills(scope);
-        if (!listed.ok) {
-          setCreating(false);
-          toast.error(t`Couldn't create skill: ${listed.error}`);
-          return;
-        }
-        taken = skillNameSetsByScope(listed.skills)[scope];
+    const listKnown =
+      skillsState.status === 'ready' &&
+      !(scope === 'global' && (skillsState.machinePending || skillsState.machineError !== null));
+    let taken = skillNameSetsByScope(skillsState.status === 'ready' ? skillsState.data : [])[scope];
+    if (!listKnown) {
+      const listed = await listSkills(scope);
+      if (!listed.ok) {
+        setCreating(false);
+        toast.show({ title: t`Couldn't create skill: ${listed.error}`, tone: 'error' });
+        return false;
       }
+      taken = skillNameSetsByScope(listed.skills)[scope];
+    }
+    if (opts?.name) {
+      if (taken.has(name)) {
+        setCreating(false);
+        toast.show({
+          title: renderLocalizedMessage(
+            msg({ message: 'A skill named {trimmed} already exists here' }),
+            { trimmed: renderEntityName(name) },
+          ),
+          tone: 'error',
+        });
+        return false;
+      }
+    } else {
       for (let i = 2; taken.has(name); i++) name = `new-skill-${i}`;
     }
     const description = opts?.description?.trim() || DEFAULT_NEW_SKILL_DESCRIPTION;
@@ -47,11 +64,22 @@ export function useCreateBlankSkill() {
     });
     setCreating(false);
     if (!result.ok) {
-      toast.error(t`Couldn't create skill: ${result.error}`);
-      return;
+      toast.show({ title: t`Couldn't create skill: ${result.error}`, tone: 'error' });
+      return false;
     }
-    toast.success(t`Skill "${name}" created`);
-    openSkill(scope, name, result.path !== undefined ? { path: result.path } : undefined);
+    toast.show({
+      title: renderLocalizedMessage(msg({ message: 'Skill {name} created' }), {
+        name: renderEntityName(name),
+      }),
+      tone: 'success',
+    });
+    const openOptions = result.path !== undefined ? { path: result.path } : undefined;
+    openSkill(
+      scope,
+      name,
+      scope === 'global' ? { ...openOptions, initialView: 'source' } : openOptions,
+    );
+    return true;
   }
 
   return { createBlank, creating };

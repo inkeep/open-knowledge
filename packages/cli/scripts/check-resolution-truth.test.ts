@@ -4,11 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const okRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const CORE = '@inkeep/open-knowledge-core';
+const CORE = '@inkeep/openknowledge-core';
 const SOURCE_CONDITION = "condition '@inkeep/source'";
 
-function trace(cwd: string, args: string[]): string {
-  const run = spawnSync('pnpm', ['exec', 'tsc', '--noEmit', '--traceResolution', ...args], {
+function trace(cwd: string, args: string[], mode = '--traceResolution'): string {
+  const run = spawnSync('pnpm', ['exec', 'tsc', '--noEmit', mode, ...args], {
     cwd: path.join(okRoot, cwd),
     encoding: 'utf8',
     maxBuffer: 512 * 1024 * 1024,
@@ -78,5 +78,13 @@ describe('D13 resolution truth: a leaf typecheck reads source, the published bui
         /was successfully resolved to '[^']*\/packages\/core\/dist\/[^']*\.d\.mts'/,
       );
     }
+  }, 90_000);
+
+  it('keeps core source out of the CLI declaration program, so its build writes nothing into core/src', () => {
+    const files = trace('packages/cli', ['-p', 'tsconfig.build.json'], '--listFilesOnly')
+      .split('\n')
+      .filter((line) => line.length > 0);
+    expect(files.some((file) => file.endsWith('/packages/cli/src/index.ts'))).toBe(true);
+    expect(files.filter((file) => file.includes('/packages/core/src/'))).toEqual([]);
   }, 90_000);
 });

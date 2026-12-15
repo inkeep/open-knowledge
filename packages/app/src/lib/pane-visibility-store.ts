@@ -1,6 +1,8 @@
-import type { PaneId } from '@inkeep/open-knowledge-core/terminal-layout';
+import type { PaneId } from '@inkeep/openknowledge-core/terminal-layout';
 
-export type { PaneId } from '@inkeep/open-knowledge-core/terminal-layout';
+export type { PaneId } from '@inkeep/openknowledge-core/terminal-layout';
+
+export type HideablePaneId = Exclude<PaneId, 'editor'>;
 
 export function assertNeverPaneId(pane: never): never {
   throw new Error(`unhandled pane: ${String(pane)}`);
@@ -40,6 +42,10 @@ const PANE_IDS = Object.keys(NO_PANES) as readonly PaneId[];
 
 export function isPaneId(value: unknown): value is PaneId {
   return typeof value === 'string' && Object.hasOwn(NO_PANES, value);
+}
+
+export function isHideablePaneId(value: unknown): value is HideablePaneId {
+  return isPaneId(value) && value !== 'editor';
 }
 
 function samePane(a: PaneVisibility | null, b: PaneVisibility | null): boolean {

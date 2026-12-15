@@ -1,0 +1,77 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterEach, expect, test } from 'vitest';
+import {
+  bootFolderHostRig,
+  call,
+  type FolderHostSandbox,
+  onDisk,
+} from './folder-host-rig.test-helper.ts';
+import type { LocalFolderHost } from './local-folder.ts';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SKILL_MD =
+  '---\nname: tidy\ndescription: Tidies notes.\n---\n# Tidy\n\nSee [the guide](guide.md).\n';
+const GUIDE = '# Guide\n\nStep one.\n';
+const SCRIPT = 'print("tidy")\n';
+
+const sandboxes: FolderHostSandbox[] = [];
+
+const livePages = (host: LocalFolderHost): string[] =>
+  [...host.localBrain.storage.docRegistry.list()].sort();
+
+afterEach(async () => {
+  for (const sandbox of sandboxes.splice(0)) await sandbox.close();
+});
+
+test('a skill deleted in the app is one trash entry for 30 days that restores its pages and files', async () => {
+  const rig = await bootFolderHostRig({
+    '.agents/skills/tidy/SKILL.md': SKILL_MD,
+    '.agents/skills/tidy/guide.md': GUIDE,
+    '.agents/skills/tidy/scripts/run.py': SCRIPT,
+    'kept.md': '# Kept\n',
+  });
+  sandboxes.push(rig);
+  const { host } = rig;
+  await host.opening;
+  await host.localBrain.files.reconcile();
+  const skillDir = join(rig.folder, '.agents/skills/tidy');
+  const pagesBefore = livePages(host);
+  expect(pagesBefore).toEqual([
+    '.agents/skills/tidy/SKILL',
+    '.agents/skills/tidy/guide',
+    '.agents/skills/tidy/scripts/run.py',
+    'kept',
+  ]);
+
+  const deleted = await call(host, 'DELETE', 'skills/tidy');
+  expect(deleted.status, JSON.stringify(deleted.body)).toBe(200);
+  expect(await onDisk(join(skillDir, 'SKILL.md'))).toBeNull();
+  expect(livePages(host)).toEqual(['kept']);
+
+  const listed = await call(host, 'GET', 'trash');
+  expect(listed.status).toBe(200);
+  expect(
+    listed.body.items.map(({ kind, path }: { kind: string; path: string }) => ({ kind, path })),
+  ).toEqual([{ kind: 'folder', path: '.agents/skills/tidy' }]);
+  const [entry] = listed.body.items as { id: string; deletedAt: string; expiresAt: string }[];
+  expect(Date.parse(entry?.expiresAt ?? '') - Date.parse(entry?.deletedAt ?? '')).toBe(30 * DAY_MS);
+
+  const restored = await call(
+    host,
+    'POST',
+    `trash/${encodeURIComponent(entry?.id ?? '')}/restore`,
+    {},
+  );
+  expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+  await host.localBrain.files.reconcile();
+
+  expect(await readFile(join(skillDir, 'SKILL.md'), 'utf8')).toBe(SKILL_MD);
+  expect(await readFile(join(skillDir, 'guide.md'), 'utf8')).toBe(GUIDE);
+  expect(await readFile(join(skillDir, 'scripts/run.py'), 'utf8')).toBe(SCRIPT);
+  expect(livePages(host)).toEqual(pagesBefore);
+  const skill = await call(host, 'GET', 'skills/tidy?includeContent=true');
+  expect(skill.status, JSON.stringify(skill.body)).toBe(200);
+  expect(skill.body.files[0]).toEqual({ path: 'SKILL.md', text: SKILL_MD });
+  expect((await call(host, 'GET', 'trash')).body.items).toEqual([]);
+}, 60_000);

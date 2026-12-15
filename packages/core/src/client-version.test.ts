@@ -1,91 +1,79 @@
 import { describe, expect, test } from 'vitest';
 import {
+  APP_CONNECTION_TYPES,
+  agentConnectionType,
+  appScreenConnectionType,
   CLIENT_RUNTIME_VERSION_FALLBACK,
-  CLIENT_SURFACE_ATTRIBUTE,
   CLIENT_VERSION_HEADER,
-  type ClientSurface,
+  CONNECTION_TYPE_ATTRIBUTE,
   clientVersionHeaders,
   clientVersionTokenFields,
-  deriveClientSurface,
-  readClientSurface,
+  isDesktopChatConnection,
+  parseConnectionType,
+  readConnectionType,
+  SERVER_CONNECTION_TYPES,
 } from './client-version.ts';
-import { type EmbeddedHost, UA_PATTERNS } from './constants/embedded-host.ts';
-import { PROTOCOL_VERSION } from './protocol-version.ts';
+import { FRAGMENT_FORMAT_VERSION, PROTOCOL_VERSION } from './protocol-version.ts';
 
-const EMBEDDED_HOSTS = [
-  'cursor',
-  'codex',
-  'claude-desktop',
-] as const satisfies readonly NonNullable<EmbeddedHost>[];
-
-const EVERY_SURFACE: readonly ClientSurface[] = [
-  deriveClientSurface({ hasDesktopBridge: true, embeddedHost: null }),
-  deriveClientSurface({ hasDesktopBridge: false, embeddedHost: null }),
-  ...EMBEDDED_HOSTS.map((embeddedHost) =>
-    deriveClientSurface({ hasDesktopBridge: false, embeddedHost }),
-  ),
-];
-
-describe('client surface derivation', () => {
-  test('covers every embedded host the user-agent detector knows', () => {
-    expect([...EMBEDDED_HOSTS].sort()).toEqual(Object.keys(UA_PATTERNS).sort());
-  });
-
-  test('the desktop bridge marks the OK Desktop window, whatever the user agent says', () => {
-    expect(deriveClientSurface({ hasDesktopBridge: true, embeddedHost: null })).toBe('desktop');
-    for (const host of EMBEDDED_HOSTS) {
-      expect(deriveClientSurface({ hasDesktopBridge: true, embeddedHost: host })).toBe('desktop');
-    }
-  });
-
-  test('an embedded agent pane is labelled with its host', () => {
-    expect(deriveClientSurface({ hasDesktopBridge: false, embeddedHost: 'cursor' })).toBe(
-      'embedded:cursor',
-    );
-    expect(deriveClientSurface({ hasDesktopBridge: false, embeddedHost: 'codex' })).toBe(
-      'embedded:codex',
-    );
-    expect(deriveClientSurface({ hasDesktopBridge: false, embeddedHost: 'claude-desktop' })).toBe(
-      'embedded:claude-desktop',
-    );
-  });
-
-  test('a plain browser tab is the browser surface', () => {
-    expect(deriveClientSurface({ hasDesktopBridge: false, embeddedHost: null })).toBe('browser');
-  });
-
-  test('the shared attribute key is ok.client.surface', () => {
-    expect(CLIENT_SURFACE_ATTRIBUTE).toBe('ok.client.surface');
+describe('the app screen', () => {
+  test('the Desktop window is desktop and a browser tab is browser', () => {
+    expect(appScreenConnectionType(true)).toBe('desktop');
+    expect(appScreenConnectionType(false)).toBe('browser');
   });
 });
 
-describe('server-side client surface reader', () => {
-  test('every surface a current client sends on the kind header reads back unchanged', () => {
-    for (const surface of EVERY_SURFACE) {
-      const headers = clientVersionHeaders({ kind: surface, runtimeVersion: '0.85.0' });
-      expect(readClientSurface(headers[CLIENT_VERSION_HEADER.kind])).toBe(surface);
-    }
+describe('server-side connection type reader for telemetry', () => {
+  test('every type a client sends reads back unchanged', () => {
+    for (const type of [...APP_CONNECTION_TYPES, 'browser'] as const)
+      expect(readConnectionType(type)).toBe(type);
   });
 
-  test("an older client's kind=web still parses, as an unknown surface", () => {
-    expect(readClientSurface('web')).toBe('unknown');
+  test('a request with no type has none', () => {
+    expect(readConnectionType(undefined)).toBeUndefined();
+    expect(readConnectionType('')).toBeUndefined();
   });
 
-  test('a client that sends no kind has no surface', () => {
-    expect(readClientSurface(undefined)).toBeUndefined();
-    expect(readClientSurface('')).toBeUndefined();
+  test('an unrecognized or server-only value collapses to unknown instead of passing through', () => {
+    for (const value of ['made-up', 'embedded:cursor', 'cloud_mcp', 'system'])
+      expect(readConnectionType(value)).toBe('unknown');
   });
 
-  test('non-app clients have no surface', () => {
-    expect(readClientSurface('mcp')).toBeUndefined();
-    expect(readClientSurface('cli')).toBeUndefined();
-    expect(readClientSurface('desktop-main')).toBeUndefined();
+  test('the shared attribute key is ok.connection_type', () => {
+    expect(CONNECTION_TYPE_ATTRIBUTE).toBe('ok.connection_type');
+  });
+});
+
+describe('connection type', () => {
+  test('an agent names how it reached OpenKnowledge and whether a desktop chat launched it', () => {
+    expect(agentConnectionType({}, 'mcp')).toBe('local_mcp');
+    expect(agentConnectionType({}, 'cli')).toBe('cli');
+    expect(agentConnectionType({ OPENKNOWLEDGE_HOSTED_AGENT: '1' }, 'mcp')).toBe('desktop_acp_mcp');
+    expect(agentConnectionType({ OPENKNOWLEDGE_HOSTED_AGENT: '1' }, 'cli')).toBe('desktop_acp_cli');
+    expect(agentConnectionType({ OPENKNOWLEDGE_DESKTOP_TERMINAL: '1' }, 'mcp')).toBe(
+      'desktop_terminal_mcp',
+    );
+    expect(agentConnectionType({ OPENKNOWLEDGE_DESKTOP_TERMINAL: '1' }, 'cli')).toBe(
+      'desktop_terminal_cli',
+    );
   });
 
-  test('an unrecognized value collapses to unknown instead of passing through', () => {
-    expect(readClientSurface('embedded:windsurf')).toBe('unknown');
-    expect(readClientSurface('browser, desktop')).toBe('unknown');
-    expect(readClientSurface('x'.repeat(4096))).toBe('unknown');
+  test('only the desktop chat values count as a desktop chat', () => {
+    expect(isDesktopChatConnection('desktop_acp_mcp')).toBe(true);
+    expect(isDesktopChatConnection('desktop_acp_cli')).toBe(true);
+    for (const other of ['local_mcp', 'cli', 'cloud_mcp', 'desktop', undefined])
+      expect(isDesktopChatConnection(other)).toBe(false);
+  });
+
+  test('a caller can claim only the types our own apps send', () => {
+    for (const type of [...APP_CONNECTION_TYPES, 'browser'])
+      expect(parseConnectionType(type)).toBe(type);
+    expect(parseConnectionType(undefined)).toBeUndefined();
+    for (const bad of ['mcp', 'ok-cli', 'made-up', '', 'api', 'desktop_editor'])
+      expect(parseConnectionType(bad)).toBe('invalid');
+  });
+
+  test('a type only the server sets is invalid when a caller sends it', () => {
+    for (const type of SERVER_CONNECTION_TYPES) expect(parseConnectionType(type)).toBe('invalid');
   });
 });
 
@@ -95,30 +83,30 @@ describe('client-version v1 wire contract', () => {
     expect(PROTOCOL_VERSION).toBeGreaterThan(0);
   });
 
-  test('header names are the locked lowercase x-ok-client-* set', () => {
+  test('header names are the locked lowercase set', () => {
     expect(CLIENT_VERSION_HEADER).toEqual({
-      protocol: 'x-ok-client-protocol',
-      runtime: 'x-ok-client-runtime',
-      kind: 'x-ok-client-kind',
+      protocol: 'openknowledge-client-protocol',
+      runtime: 'openknowledge-client-runtime',
     });
   });
 
-  test('clientVersionHeaders stringifies protocol and carries runtime + kind', () => {
-    const headers = clientVersionHeaders({ kind: 'cli', runtimeVersion: '0.8.1' });
+  test('clientVersionHeaders stringifies protocol and carries runtime + connection type', () => {
+    const headers = clientVersionHeaders({ connectionType: 'desktop', runtimeVersion: '0.8.1' });
     expect(headers).toEqual({
-      'x-ok-client-protocol': String(PROTOCOL_VERSION),
-      'x-ok-client-runtime': '0.8.1',
-      'x-ok-client-kind': 'cli',
+      'openknowledge-client-protocol': String(PROTOCOL_VERSION),
+      'openknowledge-client-runtime': '0.8.1',
+      'openknowledge-connection-type': 'desktop',
     });
-    expect(typeof headers['x-ok-client-protocol']).toBe('string');
+    expect(typeof headers['openknowledge-client-protocol']).toBe('string');
   });
 
   test('clientVersionTokenFields keeps protocol as a JSON number', () => {
-    const fields = clientVersionTokenFields({ kind: 'browser', runtimeVersion: '0.8.1' });
+    const fields = clientVersionTokenFields({ connectionType: 'browser', runtimeVersion: '0.8.1' });
     expect(fields).toEqual({
       clientProtocolVersion: PROTOCOL_VERSION,
+      clientFragmentFormat: FRAGMENT_FORMAT_VERSION,
       clientRuntimeVersion: '0.8.1',
-      clientKind: 'browser',
+      clientConnectionType: 'browser',
     });
     expect(typeof fields.clientProtocolVersion).toBe('number');
   });

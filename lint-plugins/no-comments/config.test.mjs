@@ -124,106 +124,6 @@ describe('membership derivation', () => {
   });
 });
 
-describe('path-shaped values are canonical after load', () => {
-  test('a leading ./ is stripped from roots, files and exclude alike', () => {
-    const config = parse({
-      ...MINIMAL,
-      units: [
-        {
-          id: 'src',
-          family: 'ts',
-          roots: ['./packages/**/src'],
-          files: ['./.husky/pre-push'],
-        },
-      ],
-      exclude: ['.//**/dist/**'],
-    });
-    expect(config.units[0].roots).toEqual(['packages/**/src']);
-    expect(config.units[0].files).toEqual(['.husky/pre-push']);
-    expect(config.exclude).toEqual(['**/dist/**']);
-    expect(config.include).toEqual(['packages/**/src/**/*.ts', '.husky/pre-push']);
-  });
-
-  test('a trailing slash on a root normalizes to the root without one', () => {
-    const slashed = parse({
-      ...MINIMAL,
-      units: [{ id: 'src', family: 'ts', roots: ['packages/'] }],
-    });
-    const bare = parse({ ...MINIMAL, units: [{ id: 'src', family: 'ts', roots: ['packages'] }] });
-    expect(slashed.units[0].roots).toEqual(['packages']);
-    expect(slashed.include).toEqual(bare.include);
-    expect(slashed.walkRoots).toEqual(bare.walkRoots);
-    expect(slashed.declaredPaths).toEqual(bare.declaredPaths);
-  });
-
-  test('repeated slashes collapse', () => {
-    const config = parse({
-      ...MINIMAL,
-      units: [{ id: 'src', family: 'ts', roots: ['packages//app//src'] }],
-    });
-    expect(config.units[0].roots).toEqual(['packages/app/src']);
-  });
-
-  test('every spelling of the repository root canonicalizes to the one the matcher reads', () => {
-    for (const spelling of ['.', './', './/', './//']) {
-      const config = parse({
-        ...MINIMAL,
-        units: [{ id: 'root', family: 'ts', roots: [spelling] }],
-      });
-      expect({ spelling, roots: config.units[0].roots }).toEqual({ spelling, roots: ['.'] });
-      expect({ spelling, include: config.include }).toEqual({ spelling, include: ['*.ts'] });
-      expect({ spelling, walkRoots: config.walkRoots }).toEqual({ spelling, walkRoots: [] });
-      expect({ spelling, declared: config.declaredPaths }).toEqual({ spelling, declared: [] });
-    }
-  });
-
-  test('canonicalization survives brace expansion, which can hide a ./ inside a member', () => {
-    const config = parse({ ...MINIMAL, exclude: ['{./docs,packages/}/**'] });
-    expect(config.exclude).toEqual(['docs/**', 'packages/**']);
-  });
-});
-
-describe('a path that leaves the root is refused, not normalized', () => {
-  const cases = [
-    ['units[0].roots[0]', { roots: ['../sibling/src'] }, /\.\. segment/],
-    ['units[0].roots[1]', { roots: ['packages', 'packages/../../escape'] }, /\.\. segment/],
-    ['units[0].roots[0]', { roots: ['./../sibling'] }, /\.\. segment/],
-    ['units[0].roots[0]', { roots: ['/abs/path'] }, /absolute path/],
-    ['units[0].roots[0]', { roots: ['C:/abs/path'] }, /absolute path/],
-    ['units[0].files[0]', { roots: ['packages'], files: ['../outside'] }, /\.\. segment/],
-    ['units[0].files[0]', { roots: ['packages'], files: ['/etc/passwd'] }, /absolute path/],
-  ];
-
-  test.each(cases)('%s', (key, unit, detail) => {
-    let thrown;
-    try {
-      parse({ ...MINIMAL, units: [{ id: 'src', family: 'ts', ...unit }] });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ScopeConfigError);
-    expect(thrown.key).toBe(key);
-    expect(thrown.message).toMatch(detail);
-    expect(thrown.message).toContain('/t/cfg.jsonc');
-  });
-
-  test('an escaping exclude is refused by its own key path', () => {
-    let thrown;
-    try {
-      parse({ ...MINIMAL, exclude: ['**/dist/**', '../elsewhere/**'] });
-    } catch (error) {
-      thrown = error;
-    }
-    expect(thrown).toBeInstanceOf(ScopeConfigError);
-    expect(thrown.key).toBe('exclude[1]');
-  });
-
-  test('a .. that is only a filename prefix is an ordinary path', () => {
-    const config = parse({ ...MINIMAL, exclude: ['packages/..hidden/**', 'a/..b'] });
-    expect(config.exclude).toEqual(['packages/..hidden/**', 'a/..b']);
-  });
-});
-
 describe('declared paths', () => {
   test('a glob-bearing root declares only its literal prefix, so existence stays checkable', () => {
     const config = parse({
@@ -243,8 +143,6 @@ describe('declared paths', () => {
 
 describe('config errors name the file and the key', () => {
   const cases = [
-    ['version', { ...MINIMAL, version: 2 }, /version/],
-    ['version', { ...MINIMAL, version: '1' }, /version/],
     ['units[0].family', { ...MINIMAL, units: [{ id: 'x', family: 'nope', roots: ['a'] }] }, /nope/],
     ['units', { ...MINIMAL, units: [] }, /at least one/],
     ['units[1].id', { ...MINIMAL, units: [...MINIMAL.units, MINIMAL.units[0]] }, /duplicate/],
@@ -277,25 +175,5 @@ describe('config errors name the file and the key', () => {
 
   test('a syntax error carries the config path', () => {
     expect(() => parseScopeConfig('{', { configPath: '/t/cfg.jsonc' })).toThrow(ScopeConfigError);
-  });
-
-  test('an unrecognized major is refused by name, not silently coerced', () => {
-    expect(() => parse({ ...MINIMAL, version: 99 })).toThrow(/major 99/);
-  });
-});
-
-describe('tolerance', () => {
-  test('an unknown additive key under a recognized major loads and is reported', () => {
-    const config = parse({ ...MINIMAL, futureKnob: { on: true } });
-    expect(config.unknownKeys).toEqual(['futureKnob']);
-    expect(config.include).toEqual(['packages/**/src/**/*.ts']);
-  });
-
-  test('an unknown key inside a unit is tolerated the same way', () => {
-    const config = parse({
-      ...MINIMAL,
-      units: [{ id: 'src', family: 'ts', roots: ['packages/**/src'], futureKnob: 1 }],
-    });
-    expect(config.unknownKeys).toEqual(['units[0].futureKnob']);
   });
 });

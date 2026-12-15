@@ -1,0 +1,23 @@
+{
+  "lockfile": "released-cli.lock.json",
+  "artifacts": [
+    {
+      "version": "0.88.5",
+      "channel": "stable",
+      "integrity": "sha512-biyudiikZNuQ8xDnJOKMwQJXk+6famw3DjkdsRY5X/iVFyJu8Uto0o0Ts9c6vnUjiUHf6MNZFvGzrhGjbnxTUQ==",
+      "tarball": "https://registry.npmjs.org/@inkeep/open-knowledge/-/open-knowledge-0.88.5.tgz"
+    },
+    {
+      "version": "0.88.6-beta.0",
+      "channel": "beta",
+      "integrity": "sha512-OENU9ZquCVLqb3K373F5//TC8XMLh+DvgkpvgUK+wRYKuYNB8p6ZtPSWx9vFzUWdpcDgvkn8cmmdwoHcy6+l0A==",
+      "tarball": "https://registry.npmjs.org/@inkeep/open-knowledge/-/open-knowledge-0.88.6-beta.0.tgz"
+    },
+    {
+      "version": "0.88.6-beta.1",
+      "channel": "beta",
+      "integrity": "sha512-JN14DnUK3GUbFFlqlscbpkY7MwBRXRxBy6VO3Li0Fsj8sbAQ5IScl2uJ3HoM5Us8/rTSMCSICSFljc1hxq5W5A==",
+      "tarball": "https://registry.npmjs.org/@inkeep/open-knowledge/-/open-knowledge-0.88.6-beta.1.tgz"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { Eraser } from 'lucide-react';
 import { useRef } from 'react';
-import { Button } from '../../components/ui/button';
+import { Button } from '../../components/ui/base-button';
 import { Input } from '../../components/ui/input';
 import { cn } from '../../lib/utils';
 

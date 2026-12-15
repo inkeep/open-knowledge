@@ -73,10 +73,72 @@ describe('openPluginBaselines', () => {
     const b1 = openPluginBaselines(dir);
     b1.isModified('project', 'x', 'l1', 'u1');
     b1.flush();
-    writeFileSync(join(dir, '.ok', 'local', 'plugin-skill-baselines.json'), '{not json');
+    writeFileSync(join(dir, '.openknowledge', 'local', 'plugin-skill-baselines.json'), '{not json');
 
     const b2 = openPluginBaselines(dir);
     expect(b2.isModified('project', 'x', 'l2', 'u1')).toBe(false);
+  });
+
+  it('overlapping passes keep the anchors each of them set', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ok-baseline-'));
+    const listing = openPluginBaselines(dir);
+    const reading = openPluginBaselines(dir);
+    listing.isModified('project', 'analyze', 'a-local', 'a-up');
+    reading.isModified('project', 'review', 'r-local', 'r-up');
+    listing.flush();
+    reading.flush();
+
+    const next = openPluginBaselines(dir);
+    expect(next.isModified('project', 'analyze', 'a-EDITED', 'a-up')).toBe(true);
+    expect(next.isModified('project', 'review', 'r-EDITED', 'r-up')).toBe(true);
+  });
+
+  it('an overlapping pass that saw no anchor keeps the one another pass set first', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ok-baseline-'));
+    const first = openPluginBaselines(dir);
+    const second = openPluginBaselines(dir);
+    first.isModified('project', 'analyze', 'local-1', 'up');
+    second.isModified('project', 'analyze', 'local-EDITED', 'up');
+    first.flush();
+    second.flush();
+
+    expect(openPluginBaselines(dir).isModified('project', 'analyze', 'local-EDITED', 'up')).toBe(
+      true,
+    );
+  });
+
+  it('keeps the persisted file when the merge base cannot be read', () => {
+    dir = mkdtempSync(join(tmpdir(), 'ok-baseline-'));
+    const first = openPluginBaselines(dir);
+    first.isModified('project', 'analyze', 'a-local', 'a-up');
+    first.flush();
+    const file = join(dir, '.openknowledge', 'local', 'plugin-skill-baselines.json');
+    const before = readFileSync(file, 'utf-8');
+
+    const pass = openPluginBaselines(dir);
+    pass.isModified('project', 'review', 'r-local', 'r-up');
+    writeFileSync(file, '{not json');
+    pass.flush();
+    expect(readFileSync(file, 'utf-8')).toBe('{not json');
+    writeFileSync(file, before);
+    const next = openPluginBaselines(dir);
+    expect(next.isModified('project', 'analyze', 'a-EDITED', 'a-up')).toBe(true);
+  });
+
+  it.each([
+    ['first', 'second'],
+    ['second', 'first'],
+  ] as const)('the first observation of a copy wins whichever pass flushes %s', (firstFlush) => {
+    dir = mkdtempSync(join(tmpdir(), 'ok-baseline-'));
+    const list = openPluginBaselines(dir);
+    const get = openPluginBaselines(dir);
+    list.isModified('project', 'analyze', 'original', 'up');
+    get.isModified('project', 'analyze', 'edited', 'up');
+    const passes = { first: list, second: get };
+    passes[firstFlush].flush();
+    passes[firstFlush === 'first' ? 'second' : 'first'].flush();
+
+    expect(openPluginBaselines(dir).isModified('project', 'analyze', 'edited', 'up')).toBe(true);
   });
 
   it('a clean pass writes nothing', () => {
@@ -84,7 +146,7 @@ describe('openPluginBaselines', () => {
     const b1 = openPluginBaselines(dir);
     b1.isModified('project', 'x', 'l1', 'u1');
     b1.flush();
-    const file = join(dir, '.ok', 'local', 'plugin-skill-baselines.json');
+    const file = join(dir, '.openknowledge', 'local', 'plugin-skill-baselines.json');
     const before = readFileSync(file, 'utf-8');
 
     const b2 = openPluginBaselines(dir);

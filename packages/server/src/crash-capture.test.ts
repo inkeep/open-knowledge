@@ -1,8 +1,16 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { SERVER_CRASH_LOG } from '@inkeep/open-knowledge-core';
+import { SERVER_CRASH_LOG } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   buildCrashRecord,
@@ -13,13 +21,13 @@ import {
 import { logsCurrentPath } from './telemetry-file-sink.ts';
 
 let fixtureDir: string;
-let projectDir: string;
+let brainDir: string;
 const handles: CrashCaptureHandle[] = [];
 
 beforeEach(async () => {
   fixtureDir = await mkdtemp(join(tmpdir(), 'ok-crash-capture-'));
-  projectDir = join(fixtureDir, 'project');
-  await mkdir(projectDir);
+  brainDir = join(fixtureDir, 'project');
+  await mkdir(brainDir);
   vi.stubEnv('HOME', join(fixtureDir, 'home'));
   vi.stubEnv('USERPROFILE', join(fixtureDir, 'home'));
 });
@@ -34,8 +42,8 @@ function emitMonitor(err: unknown, origin: string): void {
   (process as unknown as NodeJS.EventEmitter).emit('uncaughtExceptionMonitor', err, origin);
 }
 
-const crashJsonPath = () => join(projectDir, '.ok', 'local', SERVER_CRASH_LOG);
-const logsPath = () => logsCurrentPath(projectDir);
+const crashJsonPath = () => join(brainDir, '.openknowledge', 'local', SERVER_CRASH_LOG);
+const logsPath = () => logsCurrentPath(brainDir);
 
 describe('buildCrashRecord', () => {
   test('captures name, message, stack, pid, uptime from an Error', () => {
@@ -61,7 +69,7 @@ describe('buildCrashRecord', () => {
 describe('writeCrashArtifacts', () => {
   test('writes last-server-crash.json and appends a fatal JSONL line to the log sink', () => {
     const record = buildCrashRecord(new Error('kaput'), 'uncaughtException');
-    writeCrashArtifacts(projectDir, record);
+    writeCrashArtifacts(brainDir, record);
 
     const crashJson = JSON.parse(readFileSync(crashJsonPath(), 'utf-8'));
     expect(crashJson.error.message).toBe('kaput');
@@ -78,10 +86,26 @@ describe('writeCrashArtifacts', () => {
     expect(logLine.msg).toContain('uncaughtException');
   });
 
+  test.skipIf(process.platform === 'win32')(
+    'replaces a symbolic link planted at the crash record instead of writing through it',
+    () => {
+      const target = join(fixtureDir, 'target.txt');
+      writeFileSync(target, 'keep\n');
+      mkdirSync(dirname(crashJsonPath()), { recursive: true });
+      symlinkSync(target, crashJsonPath());
+
+      writeCrashArtifacts(brainDir, buildCrashRecord(new Error('kaput'), 'uncaughtException'));
+
+      expect(readFileSync(target, 'utf-8')).toBe('keep\n');
+      expect(lstatSync(crashJsonPath()).isFile()).toBe(true);
+      expect(JSON.parse(readFileSync(crashJsonPath(), 'utf-8')).error.message).toBe('kaput');
+    },
+  );
+
   test('appends to an existing log sink file instead of truncating it', () => {
     mkdirSync(dirname(logsPath()), { recursive: true });
     writeFileSync(logsPath(), '{"level":30,"msg":"earlier"}\n');
-    writeCrashArtifacts(projectDir, buildCrashRecord(new Error('later'), 'uncaughtException'));
+    writeCrashArtifacts(brainDir, buildCrashRecord(new Error('later'), 'uncaughtException'));
     const lines = readFileSync(logsPath(), 'utf-8').trim().split('\n');
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain('earlier');
@@ -89,9 +113,9 @@ describe('writeCrashArtifacts', () => {
   });
 
   test('last-server-crash.json holds only the latest crash while the JSONL sink accumulates every one', () => {
-    writeCrashArtifacts(projectDir, buildCrashRecord(new Error('root cause'), 'uncaughtException'));
+    writeCrashArtifacts(brainDir, buildCrashRecord(new Error('root cause'), 'uncaughtException'));
     writeCrashArtifacts(
-      projectDir,
+      brainDir,
       buildCrashRecord(new Error('restart symptom'), 'uncaughtException'),
     );
 
@@ -106,19 +130,19 @@ describe('writeCrashArtifacts', () => {
   });
 
   test('swallows write failures instead of throwing', () => {
-    mkdirSync(join(projectDir, '.ok'), { recursive: true });
-    writeFileSync(join(projectDir, '.ok', 'local'), 'not a directory');
+    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+    writeFileSync(join(brainDir, '.openknowledge', 'local'), 'not a directory');
     mkdirSync(dirname(dirname(logsPath())), { recursive: true });
     writeFileSync(dirname(logsPath()), 'not a directory');
     expect(() =>
-      writeCrashArtifacts(projectDir, buildCrashRecord(new Error('x'), 'uncaughtException')),
+      writeCrashArtifacts(brainDir, buildCrashRecord(new Error('x'), 'uncaughtException')),
     ).not.toThrow();
   });
 });
 
 describe('installCrashCapture', () => {
-  test('monitor event writes artifacts for the registered project', () => {
-    handles.push(installCrashCapture(projectDir));
+  test('monitor event writes artifacts for the registered brain', () => {
+    handles.push(installCrashCapture(brainDir));
     emitMonitor(new Error('monitored crash'), 'uncaughtException');
     expect(existsSync(crashJsonPath())).toBe(true);
     const record = JSON.parse(readFileSync(crashJsonPath(), 'utf-8'));
@@ -127,22 +151,22 @@ describe('installCrashCapture', () => {
   });
 
   test('records unhandled-rejection origin distinctly', () => {
-    handles.push(installCrashCapture(projectDir));
+    handles.push(installCrashCapture(brainDir));
     emitMonitor(new Error('rejected'), 'unhandledRejection');
     const record = JSON.parse(readFileSync(crashJsonPath(), 'utf-8'));
     expect(record.origin).toBe('unhandledRejection');
   });
 
-  test('uninstall stops writes for that project', () => {
-    const handle = installCrashCapture(projectDir);
+  test('uninstall stops writes for that brain', () => {
+    const handle = installCrashCapture(brainDir);
     handle.uninstall();
     emitMonitor(new Error('after uninstall'), 'uncaughtException');
     expect(existsSync(crashJsonPath())).toBe(false);
   });
 
-  test('refcounted: project stays registered until every install is uninstalled', () => {
-    const first = installCrashCapture(projectDir);
-    const second = installCrashCapture(projectDir);
+  test('refcounted: brain stays registered until every install is uninstalled', () => {
+    const first = installCrashCapture(brainDir);
+    const second = installCrashCapture(brainDir);
     first.uninstall();
     emitMonitor(new Error('still armed'), 'uncaughtException');
     expect(existsSync(crashJsonPath())).toBe(true);
@@ -150,8 +174,8 @@ describe('installCrashCapture', () => {
   });
 
   test('uninstall is idempotent and does not over-decrement peers', () => {
-    const first = installCrashCapture(projectDir);
-    const second = installCrashCapture(projectDir);
+    const first = installCrashCapture(brainDir);
+    const second = installCrashCapture(brainDir);
     handles.push(second);
     first.uninstall();
     first.uninstall();

@@ -1,15 +1,25 @@
-import { toWikiLinkSlug } from '@inkeep/open-knowledge-core';
+import { toWikiLinkSlug } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { brainDirectoryScope } from '../lib/brain-directory-scope';
 import {
   __resetPageListCacheForTests,
+  beginPageListRefresh,
   buildPageIconsIndex,
   buildPagesByBasenameIndex,
+  endPageListRefresh,
   getPageListCache,
+  invalidatePageListCache,
   type PageListCacheSnapshot,
+  pageListRefreshAttempt,
+  pageListRefreshGeneration,
+  pageListRefreshInFlightAttempt,
+  publishPageListRefreshOutcome,
   setPageListCache,
   setsEqual,
   snapshotsEqual,
   subscribePageListCache,
+  subscribePageListRefreshes,
+  subscribePageListRefreshOutcomes,
 } from './page-list-cache';
 
 afterEach(() => {
@@ -40,6 +50,41 @@ describe('setsEqual', () => {
 });
 
 describe('snapshotsEqual', () => {
+  it('publishes title, extension and project scope changes without changing page names', () => {
+    const snapshot = {
+      pages: new Set(['note']),
+      folderPaths: new Set(),
+      pagesBySlug: new Map(),
+      pageTitles: new Map([['note', 'Note']]),
+      pageExtensions: new Map([['note', '.md']]),
+      scope: 'a',
+    };
+    expect(
+      snapshotsEqual(snapshot, { ...snapshot, pageTitles: new Map([['note', 'Renamed']]) }),
+    ).toBe(false);
+    expect(
+      snapshotsEqual(snapshot, { ...snapshot, pageExtensions: new Map([['note', '.mdx']]) }),
+    ).toBe(false);
+    expect(snapshotsEqual(snapshot, { ...snapshot, scope: 'b' })).toBe(false);
+  });
+  it('publishes an asset byte size change while every path stays the same', () => {
+    const snapshot = {
+      pages: new Set<string>(),
+      folderPaths: new Set<string>(),
+      pagesBySlug: new Map<string, string>(),
+      assetPaths: new Set(['data/export.json']),
+      assetSizes: new Map([['data/export.json', 512]]),
+    };
+    expect(
+      snapshotsEqual(snapshot, {
+        ...snapshot,
+        assetSizes: new Map([['data/export.json', 2 * 1024 * 1024]]),
+      }),
+    ).toBe(false);
+    expect(
+      snapshotsEqual(snapshot, { ...snapshot, assetSizes: new Map([['data/export.json', 512]]) }),
+    ).toBe(true);
+  });
   it('returns false when prev is null', () => {
     const next: PageListCacheSnapshot = { pages: new Set(), folderPaths: new Set() };
     expect(snapshotsEqual(null, next)).toBe(false);
@@ -113,9 +158,35 @@ describe('getPageListCache', () => {
     const snap: PageListCacheSnapshot = {
       pages: new Set(['a']),
       folderPaths: new Set(['dir']),
+      scope: brainDirectoryScope(),
     };
     setPageListCache(snap);
     expect(getPageListCache()).toBe(snap);
+  });
+
+  it('does not expose a snapshot from another project scope', () => {
+    setPageListCache({
+      pages: new Set(['Makefile']),
+      folderPaths: new Set(),
+      scope: `${brainDirectoryScope()}-other`,
+    });
+
+    expect(getPageListCache()).toBeNull();
+  });
+
+  it('invalidates the exposed snapshot and notifies subscribers during a scope transition', () => {
+    const listener = vi.fn();
+    subscribePageListCache(listener);
+    setPageListCache({
+      pages: new Set(['Makefile']),
+      folderPaths: new Set(),
+      scope: brainDirectoryScope(),
+    });
+    listener.mockClear();
+
+    invalidatePageListCache();
+    expect(getPageListCache()).toBeNull();
+    expect(listener).toHaveBeenCalledWith(null);
   });
 });
 
@@ -155,6 +226,75 @@ describe('setPageListCache', () => {
     listener.mockClear();
     setPageListCache(snap);
     expect(listener).not.toHaveBeenCalled();
+  });
+});
+
+describe('subscribePageListRefreshes', () => {
+  it("counts every accepted listing as a refresh, an equal one included, but not an invalidation or another brain's listing", () => {
+    const values = vi.fn();
+    const refreshes = vi.fn();
+    subscribePageListCache(values);
+    subscribePageListRefreshes(refreshes);
+    const first: PageListCacheSnapshot = { pages: new Set(['a']), folderPaths: new Set() };
+    setPageListCache(first);
+    const afterFirst = pageListRefreshGeneration();
+    expect(refreshes).toHaveBeenLastCalledWith({ generation: afterFirst, snapshot: first });
+    values.mockClear();
+    refreshes.mockClear();
+
+    setPageListCache({ pages: new Set(['a']), folderPaths: new Set() });
+    expect(values).not.toHaveBeenCalled();
+    expect(getPageListCache()).toBe(first);
+    expect(refreshes).toHaveBeenCalledTimes(1);
+    expect(refreshes).toHaveBeenLastCalledWith({ generation: afterFirst + 1, snapshot: first });
+    refreshes.mockClear();
+
+    setPageListCache({
+      pages: new Set(['b']),
+      folderPaths: new Set(),
+      scope: `${brainDirectoryScope()}-other`,
+    });
+    invalidatePageListCache();
+    expect(values).toHaveBeenCalledWith(null);
+    expect(refreshes).not.toHaveBeenCalled();
+    expect(pageListRefreshGeneration()).toBe(afterFirst + 1);
+  });
+});
+
+describe('subscribePageListRefreshOutcomes', () => {
+  it('publishes terminal outcomes with their refresh attempt identity', () => {
+    const outcomes = vi.fn();
+    const unsubscribe = subscribePageListRefreshOutcomes(outcomes);
+    const firstAttempt = beginPageListRefresh();
+    const secondAttempt = beginPageListRefresh();
+    expect(pageListRefreshAttempt()).toBe(secondAttempt);
+    expect(pageListRefreshInFlightAttempt()).toBe(secondAttempt);
+
+    publishPageListRefreshOutcome({ attemptId: firstAttempt, outcome: 'superseded' });
+    expect(outcomes).toHaveBeenLastCalledWith({
+      attemptId: firstAttempt,
+      outcome: 'superseded',
+    });
+    expect(pageListRefreshAttempt()).toBe(secondAttempt);
+    expect(pageListRefreshInFlightAttempt()).toBe(secondAttempt);
+
+    endPageListRefresh(firstAttempt);
+    expect(pageListRefreshInFlightAttempt()).toBe(secondAttempt);
+    publishPageListRefreshOutcome({ attemptId: secondAttempt, outcome: 'failed' });
+    expect(outcomes).toHaveBeenLastCalledWith({
+      attemptId: secondAttempt,
+      outcome: 'failed',
+    });
+    expect(pageListRefreshInFlightAttempt()).toBe(secondAttempt);
+    endPageListRefresh(secondAttempt);
+    expect(pageListRefreshInFlightAttempt()).toBeNull();
+
+    unsubscribe();
+    const loadedAttempt = beginPageListRefresh();
+    endPageListRefresh(loadedAttempt);
+    expect(pageListRefreshInFlightAttempt()).toBeNull();
+    publishPageListRefreshOutcome({ attemptId: loadedAttempt, outcome: 'failed' });
+    expect(outcomes).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -300,7 +440,7 @@ describe('buildPagesByBasenameIndex', () => {
     expect(index.get('foo')).toBe('a/foo');
   });
 
-  it('slug-normalizes the basename so [[Project X]] keys against project-x', () => {
+  it('slug-normalizes the basename so [[Brain X]] keys against brain-x', () => {
     const index = buildPagesByBasenameIndex(new Set(['subfolder/Project X']), toWikiLinkSlug);
     expect(index.get('project-x')).toBe('subfolder/Project X');
   });

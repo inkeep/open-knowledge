@@ -1,28 +1,18 @@
+import { isIdeNavigationLink } from '@inkeep/openknowledge-core/utils/link-targets';
+
 export const ALLOWED_SCHEMES: ReadonlySet<string> = new Set([
   'https:',
   'http:',
   'mailto:',
   'openknowledge:',
 
-  /**
-   * Claude Desktop unified app. OK emits `claude://<mode>/new?folder=<enc>` (doc-scoped) and
-   * `claude://<mode>/new?q=<enc>&folder=<enc>` (project-scoped), `<mode>` being `cowork` or `code`;
-   * the doc-scoped shape is cwd-only and the agent grounds via OK MCP (precedent #60).
-   */
+  /** Claude Desktop hand-off links; the agent grounds via OK MCP (precedent #native-handoff-payload). */
   'claude:',
 
-  /**
-   * OK emits two shapes (single-encoded per `packages/core/src/handoff/codex-url.ts`):
-   * codex://new?path=<enc> (doc-scoped: cwd-only, agent grounds via OK MCP per precedent #60)
-   * codex://new?prompt=<enc>&path=<enc> (project-scoped: empty-state cards) No other paths.
-   */
+  /** ChatGPT desktop (Codex) hand-off links; the agent grounds via OK MCP (precedent #native-handoff-payload). */
   'codex:',
 
-  /**
-   * Cursor IDE. OK emits `cursor://anysphere.cursor-deeplink/prompt?workspace=<enc>&mode=agent`
-   * (doc-scoped, cwd-only, the agent grounds via OK MCP per precedent #60) and the same URL with a
-   * double-encoded `text=` for project-scoped cards. No other paths.
-   */
+  /** Cursor hand-off links; the agent grounds via OK MCP (precedent #native-handoff-payload). */
   'cursor:',
 ]);
 
@@ -38,10 +28,19 @@ export function checkOutboundUrl(url: string): AllowlistResult {
   } catch {
     return { ok: false, reason: 'invalid-url' };
   }
-  if (!ALLOWED_SCHEMES.has(parsed.protocol)) {
+  if (!ALLOWED_SCHEMES.has(parsed.protocol) && !isIdeNavigationLink(url)) {
     return { ok: false, reason: `scheme-not-allowed: ${parsed.protocol}` };
   }
   return { ok: true };
+}
+
+const BLOCKED = 'shell.openExternal blocked: ';
+
+export function openExternalFailureReason(err: unknown): string {
+  if (err instanceof Error && err.message.startsWith(BLOCKED)) {
+    return `blocked: ${err.message.slice(BLOCKED.length).split(':')[0]}`;
+  }
+  return 'not-opened';
 }
 
 export function handleShellOpenExternal(deps: {
@@ -50,7 +49,7 @@ export function handleShellOpenExternal(deps: {
   return async (url: string) => {
     const check = checkOutboundUrl(url);
     if (!check.ok) {
-      throw new Error(`shell.openExternal blocked: ${check.reason}`);
+      throw new Error(`${BLOCKED}${check.reason}`);
     }
     await deps.openExternal(url);
   };

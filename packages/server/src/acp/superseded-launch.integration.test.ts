@@ -9,28 +9,31 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ACP_LAUNCH_FAILURE_LOG } from '@inkeep/open-knowledge-core';
-import type { ThreadEvent, ThreadInfo } from '@inkeep/open-knowledge-core/acp/thread-protocol';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { McpServerStdio } from '@agentclientprotocol/sdk';
+import { ACP_LAUNCH_FAILURE_LOG } from '@inkeep/openknowledge-core';
+import type { ThreadEvent, ThreadInfo } from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
+import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
 import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
-import {
-  type HeldInstallRegistry,
-  withHeldInstallRegistry,
-} from './held-install-registry.test-helper.ts';
-import { descendantsOf, processEnded } from './npx-cache-entry.test-helper.ts';
-import { AcpPermissionStore } from './permissions.ts';
+import { processEnded } from './npx-cache-entry.test-helper.ts';
 import { AcpRegistry, type RegistryAgent } from './registry.ts';
 import { AcpThreadManager, type PiAcpBridgeProbe } from './thread-manager.ts';
 
 const log = getLogger('superseded-launch-test');
 const CODEX = 'codex-acp';
 const PI = 'pi-acp';
-const NEW_WINDOW = 400_000;
 const WAIT = { timeoutMs: 15_000 };
 const QUIET_MS = 1_500;
-const SUPERSEDED_STATUS_LOG = '[acp-threads] status suppressed for a superseded launch';
+const HOSTED_CLOUD_MCP: McpServerStdio = {
+  name: 'open-knowledge-cloud-hosted',
+  command: process.execPath,
+  args: ['--version'],
+  env: [],
+};
+const CLOUD_DIVERGENCE_NOTE = 'scripted note: this chat uses the hosted Cloud MCP server';
+const CLOUD_CHECK_HOLD_MS = 250;
 
 const sessionManager = {
   getSession: async () => {
@@ -43,30 +46,12 @@ const SCRIPTED_AGENT = `
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 const STATE = process.env.AGENT_STATE;
 const startsPath = STATE + '/starts.jsonl';
-let window = null;
-try {
-  window = JSON.parse(process.env.CODEX_CONFIG ?? '{}').model_context_window ?? null;
-} catch {}
-appendFileSync(startsPath, JSON.stringify({ pid: process.pid, window }) + '\\n');
+appendFileSync(startsPath, JSON.stringify({ pid: process.pid }) + '\\n');
 const startedPids = () =>
   readFileSync(startsPath, 'utf8').split('\\n').filter((l) => l !== '').map((l) => JSON.parse(l).pid);
 const startIndex = startedPids().indexOf(process.pid) + 1;
-const youngerStarted = () => {
-  const pids = startedPids();
-  return pids.length > pids.indexOf(process.pid) + 1;
-};
 const caps = (process.env.FAKE_CAPS ?? '').split(',').filter(Boolean);
 const known = new Set(['sess-' + process.pid]);
-const modelOptions = (value) => [
-  {
-    id: 'model',
-    name: 'Model',
-    type: 'select',
-    category: 'model',
-    currentValue: value,
-    options: [{ value: 'a', name: 'A' }, { value: 'b', name: 'B' }],
-  },
-];
 const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
 const when = (ready, fn) => {
   if (ready()) return fn();
@@ -79,15 +64,10 @@ const when = (ready, fn) => {
 };
 const opened = (name) => () => existsSync(STATE + '/' + name);
 const always = () => true;
-const lingersAfterFailedInit = process.env.FAIL_FIRST_INIT_AND_LINGER === '1' && startIndex === 1;
-if (lingersAfterFailedInit) process.on('SIGTERM', () => {});
 setInterval(() => {
   if (existsSync(STATE + '/shutdown')) process.exit(0);
-  if (lingersAfterFailedInit && existsSync(STATE + '/first-exit-open')) process.exit(0);
 }, 50);
-process.stdin.on('end', () => {
-  if (!lingersAfterFailedInit) process.exit(0);
-});
+process.stdin.on('end', () => process.exit(0));
 let buffer = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => {
@@ -106,20 +86,10 @@ process.stdin.on('data', (chunk) => {
       if (caps.includes('resume')) agentCapabilities.sessionCapabilities = { resume: {} };
       const initResult = { protocolVersion: 1, agentCapabilities };
       if (process.env.AUTH_MODE === '1') initResult.authMethods = [{ id: 'login', name: 'Log in' }];
-      const accept = () => reply(initResult);
-      if (lingersAfterFailedInit) {
-        fail(-32603, 'initialize refused by the first agent (pid ' + process.pid + ')');
-      } else if (process.env.FAIL_INIT_WHEN_YOUNGER === '1') {
-        when(
-          () => youngerStarted() || opened('init-open')(),
-          () =>
-            youngerStarted()
-              ? fail(-32603, 'initialize refused: a younger agent started (pid ' + process.pid + ')')
-              : accept(),
-        );
-      } else {
-        when(process.env.HOLD_FIRST_INIT === '1' && startIndex === 1 ? opened('init-open') : always, accept);
-      }
+      when(
+        process.env.HOLD_FIRST_INIT === '1' && startIndex === 1 ? opened('init-open') : always,
+        () => reply(initResult),
+      );
     } else if (msg.method === 'authenticate') {
       appendFileSync(STATE + '/authed', process.pid + '\\n');
       reply({});
@@ -127,17 +97,9 @@ process.stdin.on('data', (chunk) => {
       fail(-32000, 'Authentication required');
     } else if (msg.method === 'session/new') {
       appendFileSync(STATE + '/session-requests.log', process.pid + '\\n');
-      const result = { sessionId: 'sess-' + process.pid };
-      if (process.env.CONFIG_MODE === '1') result.configOptions = modelOptions('a');
       when(
         process.env.HOLD_FIRST_SESSION === '1' && startIndex === 1 ? opened('first-session-open') : always,
-        () => reply(result),
-      );
-    } else if (msg.method === 'session/set_config_option') {
-      appendFileSync(STATE + '/config-requests.log', process.pid + '\\n');
-      when(
-        process.env.HOLD_FIRST_CONFIG === '1' && startIndex === 1 ? opened('first-config-open') : always,
-        () => reply({ configOptions: modelOptions(msg.params.value) }),
+        () => reply({ sessionId: 'sess-' + process.pid }),
       );
     } else if (msg.method === 'session/resume') {
       known.add(msg.params.sessionId);
@@ -174,7 +136,7 @@ process.stdin.on('data', (chunk) => {
 });
 `;
 
-type StartedAgent = { pid: number; window: number | null };
+type StartedAgent = { pid: number };
 type Received = { pid: number; sessionId: string; text: string };
 type Settled = { ok: true; info: ThreadInfo } | { ok: false; error: string };
 
@@ -238,13 +200,11 @@ async function anchorOrQuiet(what: string, anchor: () => boolean): Promise<void>
   }
 }
 
-function supersededFailureReports(warn: ReturnType<typeof vi.spyOn>, threadId: string): number {
+function suppressedFailureReports(warn: ReturnType<typeof vi.spyOn>, threadId: string): number {
   return warn.mock.calls.filter((call: unknown[]) => {
-    const [fields, message] = call;
-    const report = fields as { threadId?: string; status?: string };
-    return (
-      message === SUPERSEDED_STATUS_LOG && report.threadId === threadId && report.status === 'error'
-    );
+    const [fields] = call;
+    const report = fields as { threadId?: string; status?: string; suppressed?: boolean };
+    return report.threadId === threadId && report.status === 'error' && report.suppressed === true;
   }).length;
 }
 
@@ -255,6 +215,7 @@ function quietPeriod(): Promise<void> {
 function scriptedHarness(
   env: Record<string, string> = {},
   entry: { id?: string; command?: string } = {},
+  opts: { holdCloudMcp?: boolean; sandboxAccess?: boolean } = {},
 ) {
   const contentDir = tmp();
   const localDir = tmp();
@@ -278,9 +239,14 @@ function scriptedHarness(
   let holding = false;
   let closeGate: PromiseWithResolvers<void> | null = null;
   let closeReached = false;
+  const heldCloudMcp: Array<PromiseWithResolvers<McpServerStdio | null>> = [];
+  let sandboxRequests = 0;
   const manager = new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     contentDir,
     localDir,
+    testAgentsFile: join(localDir, 'acp-agents.json'),
     globalDir: null,
     registry: new AcpRegistry({
       localDir,
@@ -289,7 +255,6 @@ function scriptedHarness(
         throw new Error('offline test');
       }) as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager: {
       ...sessionManager,
       closeAllForAgent: async () => {
@@ -300,6 +265,7 @@ function scriptedHarness(
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
     log,
+    cloudDivergenceNote: CLOUD_DIVERGENCE_NOTE,
     projectSkillSourceDir: null,
     resolveLoginShellPath: async () => {
       if (!holding) return null;
@@ -307,17 +273,45 @@ function scriptedHarness(
       held.push(call);
       return call.promise;
     },
+    ...(opts.holdCloudMcp
+      ? {
+          resolveCloudMcp: () => {
+            const call = Promise.withResolvers<McpServerStdio | null>();
+            heldCloudMcp.push(call);
+            return call.promise;
+          },
+        }
+      : {}),
+    ...(opts.sandboxAccess
+      ? {
+          agentCli: {
+            binDir: tmp(),
+            pin: {},
+            sandboxAccess: {
+              wholeHosts: [],
+              scopedHosts: async () => [],
+              threadEnv: async () => {
+                sandboxRequests += 1;
+                return {};
+              },
+            },
+          },
+        }
+      : {}),
   });
   managers.push(manager);
   const started = (): StartedAgent[] => startedIn(state);
   return {
     manager,
-    localDir,
     hold: (on: boolean) => {
       holding = on;
     },
     heldCount: () => held.length,
     release: (call: number) => held[call]?.resolve(null),
+    heldCloudMcpCount: () => heldCloudMcp.length,
+    releaseCloudMcp: (call: number) => heldCloudMcp[call]?.resolve(null),
+    answerCloudMcp: (call: number, server: McpServerStdio) => heldCloudMcp[call]?.resolve(server),
+    sandboxRequests: () => sandboxRequests,
     holdClose: () => {
       closeGate = Promise.withResolvers<void>();
     },
@@ -327,7 +321,6 @@ function scriptedHarness(
     liveAgents: (): StartedAgent[] => started().filter(({ pid }) => !processEnded(pid)),
     received: (): Received[] =>
       linesOf(join(state, 'prompts.jsonl')).map((line) => JSON.parse(line) as Received),
-    configRequests: () => linesOf(join(state, 'config-requests.log')),
     sessionRequests: () => linesOf(join(state, 'session-requests.log')),
     open: (gate: string) => writeFileSync(join(state, gate), ''),
     launchFailures: (): string[] => {
@@ -344,7 +337,7 @@ function scriptedHarness(
   };
 }
 
-const PI_PROJECT = {
+const PI_BRAIN = {
   project: 'ready',
   cwd: '/tmp/pi-project',
   canonicalCwd: '/tmp/pi-project',
@@ -353,19 +346,19 @@ const PI_PROJECT = {
   otherExtensions: [],
 } as const;
 const PI_BRIDGE_LOADABLE: PiAcpBridgeProbe = {
-  ...PI_PROJECT,
+  ...PI_BRAIN,
   bridge: 'own-current',
   trust: 'trusted',
   bridgeLoadable: true,
 };
 const PI_BRIDGE_ABSENT: PiAcpBridgeProbe = {
-  ...PI_PROJECT,
+  ...PI_BRAIN,
   bridge: 'absent',
   trust: 'untrusted',
   bridgeLoadable: false,
 };
 const PI_BRIDGE_FOREIGN: PiAcpBridgeProbe = {
-  ...PI_PROJECT,
+  ...PI_BRAIN,
   bridge: 'foreign',
   trust: 'untrusted',
   bridgeLoadable: false,
@@ -396,6 +389,8 @@ function piHarness(env: Record<string, string> = {}) {
   const held: Array<PromiseWithResolvers<PiAcpBridgeProbe>> = [];
   let holding = false;
   const manager = new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     contentDir: tmp(),
     localDir,
     globalDir: null,
@@ -404,7 +399,6 @@ function piHarness(env: Record<string, string> = {}) {
       log,
       fetchImpl: (async () => new Response(JSON.stringify({ agents: [agent] }))) as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager,
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
@@ -419,7 +413,7 @@ function piHarness(env: Record<string, string> = {}) {
     },
     ensurePiAcpBridge: () => ({
       ok: true,
-      bridgePath: PI_PROJECT.bridgePath,
+      bridgePath: PI_BRAIN.bridgePath,
       bridge: 'written',
       trust: 'added',
     }),
@@ -432,98 +426,6 @@ function piHarness(env: Record<string, string> = {}) {
     },
     heldProbes: () => held.length,
     releaseProbe: (call: number, answer: PiAcpBridgeProbe) => held[call]?.resolve(answer),
-  };
-}
-
-function catalogHarness(opts: { browser?: boolean } = {}) {
-  const localDir = tmp();
-  const state = tmp();
-  const binDir = tmp();
-  agentStates.push(state);
-  const agentPath = join(localDir, 'scripted-agent.mjs');
-  writeFileSync(agentPath, SCRIPTED_AGENT);
-  const node = JSON.stringify(process.execPath);
-  writeFileSync(join(binDir, 'node'), `#!/bin/sh\nexec ${node} "$@"\n`, { mode: 0o755 });
-  writeFileSync(
-    join(binDir, 'npx'),
-    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nexec ${node} ${JSON.stringify(agentPath)}\n`,
-    { mode: 0o755 },
-  );
-  const agent: RegistryAgent = {
-    id: CODEX,
-    name: 'Scripted catalog codex',
-    version: '1.0.0',
-    distribution: { npx: { package: '@fake/codex', env: { PATH: binDir, AGENT_STATE: state } } },
-  };
-  const heldCatalogs: Array<PromiseWithResolvers<RegistryAgent[]>> = [];
-  let holdingCatalog = false;
-  const heldShells: Array<PromiseWithResolvers<string | null>> = [];
-  let holdingShell = false;
-  let browserNpxLookups = 0;
-  let browserInstalls = 0;
-  const browserSeams =
-    opts.browser === true
-      ? {
-          globalDir: tmp(),
-          agentBrowserTools: () => true,
-          resolveBrowserNpx: () => {
-            browserNpxLookups += 1;
-            return { npx: join(binDir, 'npx'), path: binDir };
-          },
-          ensureBrowserPackage: async () => {
-            browserInstalls += 1;
-          },
-        }
-      : {};
-  const manager = new AcpThreadManager({
-    contentDir: tmp(),
-    localDir,
-    globalDir: null,
-    registry: new AcpRegistry({
-      localDir,
-      log,
-      ttlMs: 0,
-      fetchImpl: (async () => {
-        if (!holdingCatalog) return new Response(JSON.stringify({ agents: [agent] }));
-        const call = Promise.withResolvers<RegistryAgent[]>();
-        heldCatalogs.push(call);
-        return new Response(JSON.stringify({ agents: await call.promise }));
-      }) as typeof fetch,
-    }),
-    permissions: new AcpPermissionStore(localDir, log),
-    sessionManager,
-    isExcludedPath: () => false,
-    isIgnoredPath: () => false,
-    log,
-    projectSkillSourceDir: null,
-    ...browserSeams,
-    resolveLoginShellPath: async () => {
-      if (!holdingShell) return null;
-      const call = Promise.withResolvers<string | null>();
-      heldShells.push(call);
-      return call.promise;
-    },
-  });
-  managers.push(manager);
-  const started = (): StartedAgent[] => startedIn(state);
-  return {
-    manager,
-    agent,
-    holdCatalog: (on: boolean) => {
-      holdingCatalog = on;
-    },
-    heldCatalogs: () => heldCatalogs.length,
-    releaseCatalog: (call: number, agents: RegistryAgent[]) => heldCatalogs[call]?.resolve(agents),
-    holdShell: (on: boolean) => {
-      holdingShell = on;
-    },
-    heldShells: () => heldShells.length,
-    releaseShell: (call: number) => heldShells[call]?.resolve(null),
-    browserNpxLookups: () => browserNpxLookups,
-    browserInstalls: () => browserInstalls,
-    liveAgents: (): StartedAgent[] => started().filter(({ pid }) => !processEnded(pid)),
-    received: (): Received[] =>
-      linesOf(join(state, 'prompts.jsonl')).map((line) => JSON.parse(line) as Received),
   };
 }
 
@@ -559,14 +461,12 @@ function userMessagesIn(view: View): string[] {
     .flatMap(({ event }) => (event.kind === 'user_message' ? [event.content] : []));
 }
 
-function launchReadiesBeforeFirstUserMessage(view: View): string[] {
-  const events = view.events().map(({ event }) => event);
-  const firstUserMessage = events.findIndex((event) => event.kind === 'user_message');
-  return readiesIn(
-    events
-      .slice(0, firstUserMessage === -1 ? events.length : firstUserMessage)
-      .flatMap((event) => (event.kind === 'status' ? [event.status] : [])),
-  );
+function firstMessagesHeldIn(view: View): string[] {
+  return view
+    .events()
+    .flatMap(({ event }) =>
+      event.kind === 'user_message' && event.beforeReady === true ? [event.content] : [],
+    );
 }
 
 function piBridgeEventsIn(view: View): string[] {
@@ -581,10 +481,6 @@ function piBridgeEventsIn(view: View): string[] {
 
 function errorsIn(statuses: string[]): string[] {
   return statuses.filter((status) => status.startsWith('error'));
-}
-
-function readiesIn(statuses: string[]): string[] {
-  return statuses.filter((status) => status === 'ready');
 }
 
 async function promptTurn(
@@ -637,85 +533,259 @@ async function closeAndAwaitAgentsGone(
   return harness.liveAgents();
 }
 
-describe('a context window change superseding a thread first launch', () => {
-  test('a change before the first launch spawns leaves one agent on the new window, ready once, serving prompts and stopped on close', async () => {
-    const harness = scriptedHarness();
+describe('a launch preparing its agent', () => {
+  test('asks whether a Cloud chat needs the hosted MCP server while its agent command is still being checked', async () => {
+    const harness = scriptedHarness({}, {}, { holdCloudMcp: true });
     harness.hold(true);
     const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
-    const view = await observe(harness.manager, info.threadId);
-    await waitWithinTestBudget(
-      'the first launch to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    await waitWithinTestBudget(
-      'the restart to wait before spawning',
-      () => harness.heldCount() === 2,
-      WAIT,
-    );
-    harness.hold(false);
-    harness.release(0);
-    harness.release(1);
 
-    expect(await changed).toMatchObject({
-      ok: true,
-      info: { status: 'ready', contextWindow: NEW_WINDOW },
-    });
-    await anchorOrQuiet(
-      'a second ready from the superseded launch',
-      () => readiesIn(view.statuses()).length >= 2,
-    );
-    const live = harness.liveAgents();
-    expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-    expect.soft(readiesIn(view.statuses())).toEqual(['ready']);
-    expect
-      .soft(await promptTurn(harness.manager, info.threadId, view, 'hello'))
-      .toEqual({ refused: null, stopReason: 'end_turn', servedBy: live[0]?.pid });
-    expect(await closeAndAwaitAgentsGone(harness, info.threadId)).toEqual([]);
-  }, 45_000);
-
-  test('a first launch superseded before it spawns starts no agent when released ahead of the restart', async () => {
-    const harness = scriptedHarness();
-    harness.hold(true);
-    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
-    const view = await observe(harness.manager, info.threadId);
     await waitWithinTestBudget(
-      'the first launch to wait before spawning',
-      () => harness.heldCount() === 1,
+      'the Cloud MCP check to start while the agent command check waits on the login shell PATH',
+      () => harness.heldCount() === 1 && harness.heldCloudMcpCount() === 1,
       WAIT,
     );
-    const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    await waitWithinTestBudget(
-      'the restart to wait before spawning',
-      () => harness.heldCount() === 2,
-      WAIT,
-    );
-    harness.hold(false);
-    harness.release(0);
-    await anchorOrQuiet('the superseded launch to spawn', () => harness.started().length > 0);
     expect(harness.started()).toEqual([]);
-    harness.release(1);
-    const outcome = await changed;
-    await anchorOrQuiet(
-      'a second ready from the superseded launch',
-      () => readiesIn(view.statuses()).length >= 2,
-    );
 
-    expect.soft(outcome).toMatchObject({
-      ok: true,
-      info: { status: 'ready', contextWindow: NEW_WINDOW },
-    });
-    const live = harness.liveAgents();
-    expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-    expect.soft(readiesIn(view.statuses())).toEqual(['ready']);
-    expect
-      .soft(await promptTurn(harness.manager, info.threadId, view, 'hello'))
-      .toEqual({ refused: null, stopReason: 'end_turn', servedBy: live[0]?.pid });
-    expect(await closeAndAwaitAgentsGone(harness, info.threadId)).toEqual([]);
+    harness.hold(false);
+    harness.release(0);
+    harness.releaseCloudMcp(0);
+    await waitWithinTestBudget(
+      'the launch to be ready',
+      () => harness.manager.getInfo(info.threadId)?.status === 'ready',
+      WAIT,
+    );
+    expect(harness.heldCloudMcpCount()).toBe(1);
   }, 45_000);
 
-  test('a first launch the change stops during initialize reports no failure while the restart is pending', async () => {
+  test('logs how long the Cloud MCP check took apart from how long the launch then waited on it', async () => {
+    const harness = scriptedHarness({}, {}, { holdCloudMcp: true });
+    const info = vi.spyOn(log, 'info');
+    onTestFinished(() => info.mockRestore());
+    harness.hold(true);
+    const thread = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+    await waitWithinTestBudget(
+      'the Cloud MCP check to start while the agent command check waits on the login shell PATH',
+      () => harness.heldCount() === 1 && harness.heldCloudMcpCount() === 1,
+      WAIT,
+    );
+
+    await new Promise((resolve) => setTimeout(resolve, CLOUD_CHECK_HOLD_MS));
+    harness.releaseCloudMcp(0);
+    harness.hold(false);
+    harness.release(0);
+    await waitWithinTestBudget(
+      'the launch to be ready',
+      () => harness.manager.getInfo(thread.threadId)?.status === 'ready',
+      WAIT,
+    );
+
+    const prepared = info.mock.calls.flatMap(([fields, message]) => {
+      const record = fields as unknown as {
+        threadId?: string;
+        msCloudMcp?: number;
+        msCloudMcpWait?: number;
+      };
+      return message === '[acp-threads] agent launch prepared' &&
+        record.threadId === thread.threadId
+        ? [record]
+        : [];
+    });
+    expect(prepared).toHaveLength(1);
+    expect(prepared[0]?.msCloudMcp).toBeGreaterThanOrEqual(CLOUD_CHECK_HOLD_MS - 20);
+    expect(prepared[0]?.msCloudMcpWait).toBeLessThan(CLOUD_CHECK_HOLD_MS - 20);
+  }, 45_000);
+
+  test('asks for the CLI sandbox sign-in while the login shell PATH lookup is still out', async () => {
+    const harness = scriptedHarness({}, { command: process.execPath }, { sandboxAccess: true });
+    harness.hold(true);
+    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+
+    await waitWithinTestBudget(
+      'the CLI sandbox sign-in to be requested while the login shell PATH lookup is held',
+      () => harness.heldCount() === 1 && harness.sandboxRequests() === 1,
+      WAIT,
+    );
+    expect(harness.started()).toEqual([]);
+
+    harness.hold(false);
+    harness.release(0);
+    await waitWithinTestBudget(
+      'the launch to be ready',
+      () => harness.manager.getInfo(info.threadId)?.status === 'ready',
+      WAIT,
+    );
+    expect(harness.sandboxRequests()).toBe(1);
+  }, 45_000);
+
+  test('that switches to the hosted Cloud MCP server never asks for the CLI sandbox sign-in', async () => {
+    const harness = scriptedHarness(
+      {},
+      { command: process.execPath },
+      { holdCloudMcp: true, sandboxAccess: true },
+    );
+    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+    const view = await observe(harness.manager, info.threadId);
+    await waitWithinTestBudget(
+      'the launch to ask whether it needs the hosted Cloud MCP server',
+      () => harness.heldCloudMcpCount() === 1,
+      WAIT,
+    );
+
+    harness.answerCloudMcp(0, HOSTED_CLOUD_MCP);
+    await waitWithinTestBudget(
+      'the launch to be ready',
+      () => harness.manager.getInfo(info.threadId)?.status === 'ready',
+      WAIT,
+    );
+    expect(await promptTurn(harness.manager, info.threadId, view, 'hello')).toMatchObject({
+      stopReason: 'end_turn',
+    });
+
+    expect.soft(harness.received().at(-1)?.text).toContain(CLOUD_DIVERGENCE_NOTE);
+    expect(harness.sandboxRequests()).toBe(0);
+  }, 45_000);
+
+  test('whose agent command is missing asks for no CLI sandbox sign-in', async () => {
+    const harness = scriptedHarness(
+      {},
+      { command: join(tmp(), 'missing-agent-command') },
+      { sandboxAccess: true },
+    );
+    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+
+    await waitWithinTestBudget(
+      'the launch to fail on its missing agent command',
+      () => harness.manager.getInfo(info.threadId)?.status === 'error',
+      WAIT,
+    );
+
+    expect(harness.started()).toEqual([]);
+    expect(harness.sandboxRequests()).toBe(0);
+  }, 45_000);
+});
+
+describe("a launch's first message", () => {
+  test('shows the words the launch names for its title while the transcript and the agent keep the whole launch prompt', async () => {
+    const harness = scriptedHarness();
+    const typed = 'can we do some research about dragons here';
+    const launchPrompt = `You're an agent working inside OpenKnowledge, with its MCP tools available to you. Let's work on @dragons.md using OpenKnowledge.\n\n> ${typed}`;
+    const info = await harness.manager.createThread({
+      agent: { source: 'custom', id: CODEX },
+      prompt: launchPrompt,
+      titleHint: typed,
+    });
+    const view = await observe(harness.manager, info.threadId);
+    await waitWithinTestBudget(
+      'the launch prompt to reach the agent and the transcript',
+      () => harness.received().length === 1 && userMessagesIn(view).length === 1,
+      WAIT,
+    );
+
+    expect(
+      view
+        .events()
+        .flatMap(({ event }) =>
+          event.kind === 'user_message' ? [{ content: event.content, shownAs: event.shownAs }] : [],
+        ),
+    ).toEqual([{ content: launchPrompt, shownAs: typed }]);
+    expect(harness.received()[0]?.text).toContain(launchPrompt);
+  }, 45_000);
+});
+
+describe('a close during a thread launch', () => {
+  test('a first launch closed before it spawns starts no agent once its login shell lookup returns', async () => {
+    const harness = scriptedHarness();
+    harness.hold(true);
+    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+    await waitWithinTestBudget(
+      'the first launch to wait before spawning',
+      () => harness.heldCount() === 1,
+      WAIT,
+    );
+
+    await harness.manager.closeThread(info.threadId);
+    harness.hold(false);
+    harness.release(0);
+    await anchorOrQuiet('the closed launch to spawn', () => harness.started().length > 0);
+
+    expect(harness.started()).toEqual([]);
+  }, 45_000);
+
+  test('a first launch closed while its preparation is out asks for no CLI sandbox sign-in and starts no agent', async () => {
+    const harness = scriptedHarness(
+      {},
+      { command: process.execPath },
+      { holdCloudMcp: true, sandboxAccess: true },
+    );
+    harness.hold(true);
+    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+    await waitWithinTestBudget(
+      'the login shell PATH lookup and the Cloud MCP check to be out together',
+      () => harness.heldCount() === 1 && harness.heldCloudMcpCount() === 1,
+      WAIT,
+    );
+
+    await harness.manager.closeThread(info.threadId);
+    harness.releaseCloudMcp(0);
+    harness.hold(false);
+    harness.release(0);
+    await anchorOrQuiet(
+      'the closed launch to ask for the CLI sandbox sign-in or start an agent',
+      () => harness.sandboxRequests() > 0 || harness.started().length > 0,
+    );
+
+    expect.soft(harness.sandboxRequests()).toBe(0);
+    expect(harness.started()).toEqual([]);
+  }, 45_000);
+
+  test('a resume closed while it resolves the Cloud MCP server starts no agent once released', async () => {
+    const harness = scriptedHarness(
+      { FAKE_CAPS: 'resume' },
+      { command: process.execPath },
+      { holdCloudMcp: true },
+    );
+    await harness.manager.init();
+    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
+    const view = await observe(harness.manager, info.threadId);
+    await waitWithinTestBudget(
+      'the first launch to resolve the Cloud MCP server',
+      () => harness.heldCloudMcpCount() === 1,
+      WAIT,
+    );
+    harness.releaseCloudMcp(0);
+    await waitWithinTestBudget(
+      'the first launch to be ready',
+      () => harness.manager.getInfo(info.threadId)?.status === 'ready',
+      WAIT,
+    );
+    expect(await promptTurn(harness.manager, info.threadId, view, 'first turn')).toMatchObject({
+      stopReason: 'end_turn',
+    });
+    await harness.manager.closeThread(info.threadId);
+    const first = harness.started();
+    harness.hold(true);
+    const resumed = settle(harness.manager.resumeThread(info.threadId));
+    await waitWithinTestBudget(
+      'the resume to prepare its agent while it resolves the Cloud MCP server',
+      () => harness.heldCount() === 1 && harness.heldCloudMcpCount() === 2,
+      WAIT,
+    );
+
+    await harness.manager.closeThread(info.threadId);
+    harness.releaseCloudMcp(1);
+    harness.hold(false);
+    harness.release(0);
+    expect.soft(await resumed).toMatchObject({ ok: false });
+    await anchorOrQuiet(
+      'the closed resume to start an agent',
+      () => harness.started().length > first.length,
+    );
+
+    expect.soft(harness.manager.getInfo(info.threadId)?.archived).toBe(true);
+    expect(harness.started()).toEqual(first);
+  }, 45_000);
+
+  test('a first launch closed during initialize reports no failure', async () => {
     const warn = vi.spyOn(log, 'warn');
     const harness = scriptedHarness({ HOLD_FIRST_INIT: '1' });
     const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
@@ -725,37 +795,21 @@ describe('a context window change superseding a thread first launch', () => {
       () => harness.started().length === 1,
       WAIT,
     );
-    harness.hold(true);
-    const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
+
+    await harness.manager.closeThread(info.threadId);
+    harness.open('init-open');
     await waitWithinTestBudget(
-      'the restart to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    await waitWithinTestBudget(
-      'the stopped first launch to settle its failure as superseded',
-      () => supersededFailureReports(warn, info.threadId) === 1,
+      'the closed launch to settle its failure as suppressed',
+      () => suppressedFailureReports(warn, info.threadId) === 1,
       WAIT,
     );
     await quietPeriod();
 
     expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(harness.launchFailures()).toEqual([]);
-    harness.hold(false);
-    harness.release(0);
-    expect.soft(await changed).toMatchObject({
-      ok: true,
-      info: { status: 'ready', contextWindow: NEW_WINDOW },
-    });
-    const live = harness.liveAgents();
-    expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-    expect
-      .soft(await promptTurn(harness.manager, info.threadId, view, 'hello'))
-      .toEqual({ refused: null, stopReason: 'end_turn', servedBy: live[0]?.pid });
-    expect(await closeAndAwaitAgentsGone(harness, info.threadId)).toEqual([]);
+    expect(harness.launchFailures()).toEqual([]);
   }, 45_000);
 
-  test('a first launch the change stops while its session opens reports no failure while the restart is pending', async () => {
+  test('a first launch closed while its session opens reports no failure', async () => {
     const warn = vi.spyOn(log, 'warn');
     const harness = scriptedHarness({ HOLD_FIRST_SESSION: '1' });
     const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
@@ -765,330 +819,19 @@ describe('a context window change superseding a thread first launch', () => {
       () => harness.sessionRequests().length === 1,
       WAIT,
     );
-    harness.hold(true);
-    const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    await waitWithinTestBudget(
-      'the restart to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    await waitWithinTestBudget(
-      'the stopped first launch to settle its failure as superseded',
-      () => supersededFailureReports(warn, info.threadId) === 1,
-      WAIT,
-    );
-    await quietPeriod();
 
-    expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(harness.launchFailures()).toEqual([]);
-    harness.hold(false);
-    harness.release(0);
-    expect.soft(await changed).toMatchObject({
-      ok: true,
-      info: { status: 'ready', contextWindow: NEW_WINDOW },
-    });
-    await quietPeriod();
-    expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(harness.launchFailures()).toEqual([]);
-    const live = harness.liveAgents();
-    expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-    expect
-      .soft(await promptTurn(harness.manager, info.threadId, view, 'hello'))
-      .toEqual({ refused: null, stopReason: 'end_turn', servedBy: live[0]?.pid });
-    expect(await closeAndAwaitAgentsGone(harness, info.threadId)).toEqual([]);
-  }, 45_000);
-
-  test('a first launch superseded before it spawns starts no agent when released after the restart agent has started', async () => {
-    const harness = scriptedHarness({ FAIL_INIT_WHEN_YOUNGER: '1' });
-    harness.hold(true);
-    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
-    const view = await observe(harness.manager, info.threadId);
-    await waitWithinTestBudget(
-      'the first launch to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    await waitWithinTestBudget(
-      'the restart to wait before spawning',
-      () => harness.heldCount() === 2,
-      WAIT,
-    );
-    harness.hold(false);
-    harness.release(1);
-    await waitWithinTestBudget(
-      'the restart agent to start and wait on initialize',
-      () => harness.started().length === 1,
-      WAIT,
-    );
-    harness.release(0);
-    await anchorOrQuiet('the superseded launch to spawn', () => harness.started().length > 1);
-    expect(harness.started()).toHaveLength(1);
-    harness.open('init-open');
-
-    expect.soft(await changed).toMatchObject({
-      ok: true,
-      info: { status: 'ready', contextWindow: NEW_WINDOW },
-    });
-    expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(harness.launchFailures()).toEqual([]);
-    const live = harness.liveAgents();
-    expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-    expect
-      .soft(await promptTurn(harness.manager, info.threadId, view, 'hello'))
-      .toEqual({ refused: null, stopReason: 'end_turn', servedBy: live[0]?.pid });
-    expect(await closeAndAwaitAgentsGone(harness, info.threadId)).toEqual([]);
-  }, 45_000);
-
-  test('a change while the remembered model applies delivers the initial prompt exactly once, to the agent the thread owns', async () => {
-    const harness = scriptedHarness({ CONFIG_MODE: '1', HOLD_FIRST_CONFIG: '1' });
-    const info = await harness.manager.createThread({
-      agent: { source: 'custom', id: CODEX },
-      prompt: 'hello first',
-      settings: { config: { model: 'b' } },
-    });
-    const view = await observe(harness.manager, info.threadId);
-    await waitWithinTestBudget(
-      'the first launch to publish config options and send the remembered model',
-      () =>
-        harness.manager.getInfo(info.threadId)?.configOptions != null &&
-        harness.configRequests().length === 1,
-      WAIT,
-    );
-    expect({
-      status: harness.manager.getInfo(info.threadId)?.status,
-      hasStartedWork: harness.manager.hasStartedWork(info.threadId),
-    }).toEqual({ status: 'spawning', hasStartedWork: false });
-
-    expect
-      .soft(await settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW)))
-      .toMatchObject({ ok: true, info: { status: 'running', contextWindow: NEW_WINDOW } });
-    await waitWithinTestBudget(
-      'the initial prompt turn to end',
-      () => view.events().some(({ event }) => event.kind === 'turn_ended'),
-      { timeoutMs: 10_000 },
-    ).catch(() => {});
-    await quietPeriod();
-
-    const live = harness.liveAgents();
-    const events = view.events().map(({ event }) => event);
-    const firstUserMessage = events.findIndex((event) => event.kind === 'user_message');
-    const launchStatuses = events
-      .slice(0, firstUserMessage === -1 ? events.length : firstUserMessage)
-      .flatMap((event) => (event.kind === 'status' ? [event.status] : []));
-    expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(readiesIn(launchStatuses)).toEqual(['ready']);
-    expect
-      .soft(events.flatMap((event) => (event.kind === 'user_message' ? [event.content] : [])))
-      .toEqual(['hello first']);
-    expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-    expect(
-      harness
-        .received()
-        .map(({ pid, text }) => ({ pid, initialPrompt: text.includes('hello first') })),
-    ).toEqual([{ pid: live[0]?.pid, initialPrompt: true }]);
-  }, 45_000);
-
-  test('a first launch released after an archive and resume never acts on the resumed thread', async () => {
-    const harness = scriptedHarness({ FAKE_CAPS: 'resume' });
-    await harness.manager.init();
-    harness.hold(true);
-    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
-    const view = await observe(harness.manager, info.threadId);
-    await waitWithinTestBudget(
-      'the first launch to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    harness.hold(false);
-    expect(await settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW))).toMatchObject(
-      { ok: true, info: { status: 'ready' } },
-    );
-    expect(await promptTurn(harness.manager, info.threadId, view, 'first turn')).toMatchObject({
-      stopReason: 'end_turn',
-    });
     await harness.manager.closeThread(info.threadId);
-    expect(harness.manager.getInfo(info.threadId)?.archived).toBe(true);
-    expect((await harness.manager.resumeThread(info.threadId)).status).toBe('ready');
-    const resumed = harness.liveAgents();
-    expect(resumed).toHaveLength(1);
-    const startedBeforeRelease = harness.started().length;
-    const releasedAt = harness.manager.getInfo(info.threadId)?.lastSeq ?? -1;
-
-    harness.release(0);
-    await anchorOrQuiet(
-      'the superseded launch to spawn',
-      () => harness.started().length > startedBeforeRelease,
+    harness.open('first-session-open');
+    await waitWithinTestBudget(
+      'the closed launch to settle its failure as suppressed',
+      () => suppressedFailureReports(warn, info.threadId) === 1,
+      WAIT,
     );
     await quietPeriod();
 
-    expect.soft(view.statuses(releasedAt)).toEqual([]);
-    expect.soft(harness.liveAgents()).toEqual(resumed);
-    expect
-      .soft(await promptTurn(harness.manager, info.threadId, view, 'after release'))
-      .toEqual({ refused: null, stopReason: 'end_turn', servedBy: resumed[0]?.pid });
-    expect(await closeAndAwaitAgentsGone(harness, info.threadId)).toEqual([]);
-  }, 60_000);
-
-  test('a change requested after the first launch opens its session but before it is ready is refused once that launch delivers the initial prompt exactly once, after one ready', async () => {
-    const harness = scriptedHarness({ CONFIG_MODE: '1' });
-    harness.hold(true);
-    const info = await harness.manager.createThread({
-      agent: { source: 'custom', id: CODEX },
-      prompt: 'hello first',
-    });
-    const change: { outcome?: Promise<Settled> } = {};
-    await harness.manager.subscribe(info.threadId, 0, (frame) => {
-      if (
-        change.outcome !== undefined ||
-        frame.op !== 'info' ||
-        frame.info.status !== 'spawning' ||
-        frame.info.configOptions == null
-      ) {
-        return;
-      }
-      change.outcome = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    });
-    const view = await observe(harness.manager, info.threadId);
-    await waitWithinTestBudget(
-      'the first launch to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    harness.hold(false);
-    harness.release(0);
-    await waitWithinTestBudget(
-      'the first launch to open its session and publish config options',
-      () => change.outcome !== undefined,
-      WAIT,
-    );
-
-    expect
-      .soft(await change.outcome)
-      .toEqual({ ok: false, error: 'start a new chat to change the context window' });
-    await waitWithinTestBudget(
-      'the initial prompt turn to end',
-      () => view.events().some(({ event }) => event.kind === 'turn_ended'),
-      { timeoutMs: 10_000 },
-    ).catch(() => {});
-    await quietPeriod();
-
-    const live = harness.liveAgents();
     expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(launchReadiesBeforeFirstUserMessage(view)).toEqual(['ready']);
-    expect.soft(userMessagesIn(view)).toEqual(['hello first']);
-    expect.soft(live.map(({ window }) => window)).toEqual([null]);
-    expect(
-      harness
-        .received()
-        .map(({ pid, text }) => ({ pid, initialPrompt: text.includes('hello first') })),
-    ).toEqual([{ pid: live[0]?.pid, initialPrompt: true }]);
+    expect(harness.launchFailures()).toEqual([]);
   }, 45_000);
-
-  test.skipIf(process.platform === 'win32')(
-    'a change requested at the failed first launch failure report sends no initial prompt',
-    async () => {
-      const binDir = tmp();
-      const agentNode = join(binDir, 'agent-node');
-      symlinkSync(process.execPath, agentNode);
-      const harness = scriptedHarness({}, { command: agentNode });
-      harness.hold(true);
-      const info = await harness.manager.createThread({
-        agent: { source: 'custom', id: CODEX },
-        prompt: 'hello first',
-      });
-      const change: { outcome?: Promise<Settled> } = {};
-      await harness.manager.subscribe(info.threadId, 0, (frame) => {
-        if (change.outcome !== undefined || frame.op !== 'info' || frame.info.status !== 'error') {
-          return;
-        }
-        symlinkSync(process.execPath, agentNode);
-        change.outcome = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-      });
-      const view = await observe(harness.manager, info.threadId);
-      await waitWithinTestBudget(
-        'the first launch to wait before spawning',
-        () => harness.heldCount() === 1,
-        WAIT,
-      );
-      unlinkSync(agentNode);
-      harness.release(0);
-      await waitWithinTestBudget(
-        'the restart to wait before spawning',
-        () => harness.heldCount() === 2,
-        WAIT,
-      );
-      await quietPeriod();
-      harness.hold(false);
-      harness.release(1);
-
-      expect(change.outcome).toBeDefined();
-      expect
-        .soft(await change.outcome)
-        .toMatchObject({ ok: true, info: { status: 'ready', contextWindow: NEW_WINDOW } });
-      await quietPeriod();
-
-      expect.soft(userMessagesIn(view)).toEqual([]);
-      expect.soft(harness.received()).toEqual([]);
-      const live = harness.liveAgents();
-      expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-      expect(await promptTurn(harness.manager, info.threadId, view, 'hello')).toEqual({
-        refused: null,
-        stopReason: 'end_turn',
-        servedBy: live[0]?.pid,
-      });
-    },
-    45_000,
-  );
-
-  test.skipIf(process.platform === 'win32')(
-    'a change requested at the failed first launch failure report sends no initial prompt while the failed agent is still exiting',
-    async () => {
-      const harness = scriptedHarness({ FAIL_FIRST_INIT_AND_LINGER: '1' });
-      const info = await harness.manager.createThread({
-        agent: { source: 'custom', id: CODEX },
-        prompt: 'hello first',
-      });
-      const change: { outcome?: Promise<Settled> } = {};
-      await harness.manager.subscribe(info.threadId, 0, (frame) => {
-        if (change.outcome !== undefined || frame.op !== 'info' || frame.info.status !== 'error') {
-          return;
-        }
-        change.outcome = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-      });
-      const view = await observe(harness.manager, info.threadId);
-      await waitWithinTestBudget(
-        'the change to start a second agent',
-        () => harness.started().length === 2,
-        WAIT,
-      );
-      const [failed] = harness.started();
-      expect(change.outcome).toBeDefined();
-      expect(failed !== undefined && !processEnded(failed.pid)).toBe(true);
-      harness.open('first-exit-open');
-
-      expect
-        .soft(await change.outcome)
-        .toMatchObject({ ok: true, info: { status: 'ready', contextWindow: NEW_WINDOW } });
-      await waitWithinTestBudget(
-        'the failed first agent to exit',
-        () => failed !== undefined && processEnded(failed.pid),
-        WAIT,
-      );
-      await quietPeriod();
-
-      expect.soft(userMessagesIn(view)).toEqual([]);
-      expect.soft(harness.received()).toEqual([]);
-      const live = harness.liveAgents();
-      expect.soft(live.map(({ window }) => window)).toEqual([NEW_WINDOW]);
-      expect(await promptTurn(harness.manager, info.threadId, view, 'hello')).toEqual({
-        refused: null,
-        stopReason: 'end_turn',
-        servedBy: live[0]?.pid,
-      });
-    },
-    45_000,
-  );
 });
 
 describe('a retry superseding a thread first launch', () => {
@@ -1186,7 +929,9 @@ describe('a retry superseding a thread first launch', () => {
       expect.soft(await retry.outcome).toMatchObject({ ok: true, info: { status: 'ready' } });
       await quietPeriod();
 
-      expect.soft(userMessagesIn(view)).toEqual([]);
+      expect.soft(firstMessagesHeldIn(view)).toEqual(['hello first']);
+      expect.soft(userMessagesIn(view)).toEqual(['hello first']);
+      expect.soft(view.events().some(({ event }) => event.kind === 'turn_started')).toBe(false);
       expect.soft(harness.received()).toEqual([]);
       const live = harness.liveAgents();
       expect(await promptTurn(harness.manager, info.threadId, view, 'hello')).toEqual({
@@ -1198,98 +943,6 @@ describe('a retry superseding a thread first launch', () => {
     45_000,
   );
 });
-
-describe.skipIf(process.platform === 'win32')(
-  'a context window change while the catalog agent npx package installs',
-  () => {
-    function heldCodexManager(held: HeldInstallRegistry): AcpThreadManager {
-      const localDir = mkdtempSync(join(held.home, 'local-'));
-      const contentDir = mkdtempSync(join(held.home, 'content-'));
-      const agent: RegistryAgent = {
-        id: CODEX,
-        name: 'Held install codex',
-        version: '1.0.0',
-        distribution: { npx: { package: held.npmPackage } },
-      };
-      return new AcpThreadManager({
-        contentDir,
-        localDir,
-        globalDir: null,
-        registry: new AcpRegistry({
-          localDir,
-          log,
-          fetchImpl: (async () =>
-            new Response(JSON.stringify({ agents: [agent] }))) as typeof fetch,
-        }),
-        permissions: new AcpPermissionStore(localDir, log),
-        sessionManager,
-        isExcludedPath: () => false,
-        isIgnoredPath: () => false,
-        log,
-        resolveLoginShellPath: async () => null,
-        projectSkillSourceDir: null,
-      });
-    }
-
-    test('the change starts one agent, reports ready once, and leaves nothing the thread started alive after close', async () => {
-      expect(
-        () => descendantsOf(process.pid),
-        'this test reads the process table with ps',
-      ).not.toThrow();
-      await withHeldInstallRegistry(async (held) => {
-        const preexisting = new Set(descendantsOf(process.pid));
-        const started = new Set<number>();
-        const liveSinceStart = (): number[] => {
-          const live = descendantsOf(process.pid).filter((pid) => !preexisting.has(pid));
-          for (const pid of live) started.add(pid);
-          return live;
-        };
-        const manager = heldCodexManager(held);
-        try {
-          const info = await manager.createThread({ agent: { source: 'registry', id: CODEX } });
-          const view = await observe(manager, info.threadId);
-          await waitWithinTestBudget(
-            'npm to request the held dependency tarball mid-install',
-            () => {
-              liveSinceStart();
-              return held.requested('npm-dependency') === 1;
-            },
-            { timeoutMs: 60_000 },
-          );
-          const changed = settle(manager.setContextWindow(info.threadId, NEW_WINDOW));
-          await waitWithinTestBudget(
-            'the restart to join the in-flight install',
-            () => {
-              liveSinceStart();
-              return view.statuses().filter((status) => status === 'installing').length >= 2;
-            },
-            { timeoutMs: 30_000 },
-          );
-          held.release('npm-dependency');
-
-          expect
-            .soft(await changed)
-            .toMatchObject({ ok: true, info: { status: 'ready', contextWindow: NEW_WINDOW } });
-          await anchorOrQuiet('a second ready from the superseded launch', () => {
-            liveSinceStart();
-            return readiesIn(view.statuses()).length >= 2;
-          });
-          expect.soft(readiesIn(view.statuses())).toEqual(['ready']);
-          await manager.closeThread(info.threadId);
-          await waitWithinTestBudget(
-            'every process the thread started to exit after close',
-            () => liveSinceStart().length === 0 && [...started].every(processEnded),
-            { timeoutMs: 15_000 },
-          ).catch(() => {});
-          expect(liveSinceStart()).toEqual([]);
-        } finally {
-          held.release('npm-dependency');
-          await manager.destroy();
-        }
-      });
-    }, 150_000);
-  },
-);
 
 describe.skipIf(process.platform === 'win32')(
   'a Pi bridge step of a launch that is no longer current',
@@ -1362,146 +1015,7 @@ describe.skipIf(process.platform === 'win32')(
   },
 );
 
-describe.skipIf(process.platform === 'win32')(
-  'a browser step of a launch that is no longer current',
-  () => {
-    test('a first launch a context window change supersedes while it looks up its login shell for the browser never finds the browser npx or installs the browser', async () => {
-      const harness = catalogHarness({ browser: true });
-      harness.holdShell(true);
-      const info = await harness.manager.createThread({ agent: { source: 'registry', id: CODEX } });
-      await waitWithinTestBudget(
-        'the first launch to wait before spawning',
-        () => harness.heldShells() === 1,
-        WAIT,
-      );
-      harness.releaseShell(0);
-      await waitWithinTestBudget(
-        'the first launch to look up its login shell for the browser',
-        () => harness.heldShells() === 2,
-        WAIT,
-      );
-      const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-      await waitWithinTestBudget(
-        'the restart to wait before spawning',
-        () => harness.heldShells() === 3,
-        WAIT,
-      );
-      harness.holdShell(false);
-      harness.releaseShell(2);
-      expect(await changed).toMatchObject({
-        ok: true,
-        info: { status: 'ready', contextWindow: NEW_WINDOW },
-      });
-      expect({
-        lookups: harness.browserNpxLookups(),
-        installs: harness.browserInstalls(),
-      }).toEqual({ lookups: 1, installs: 1 });
-
-      harness.releaseShell(1);
-      await anchorOrQuiet(
-        'the superseded launch to look up the browser npx',
-        () => harness.browserNpxLookups() > 1,
-      );
-
-      expect({
-        lookups: harness.browserNpxLookups(),
-        installs: harness.browserInstalls(),
-      }).toEqual({ lookups: 1, installs: 1 });
-      expect(harness.manager.getInfo(info.threadId)?.status).toBe('ready');
-    }, 45_000);
-  },
-);
-
 describe('a first launch that stays current', () => {
-  test('a change refused before it takes over leaves the first launch to start the thread and deliver its prompt once', async () => {
-    const harness = scriptedHarness();
-    harness.hold(true);
-    const info = await harness.manager.createThread({
-      agent: { source: 'custom', id: CODEX },
-      prompt: 'hello first',
-    });
-    const view = await observe(harness.manager, info.threadId);
-    await waitWithinTestBudget(
-      'the first launch to wait before spawning',
-      () => harness.heldCount() === 1,
-      WAIT,
-    );
-    writeFileSync(join(harness.localDir, 'acp-agents.json'), JSON.stringify([]));
-
-    await expect(harness.manager.setContextWindow(info.threadId, NEW_WINDOW)).rejects.toThrow(
-      /no custom agent/,
-    );
-    harness.hold(false);
-    harness.release(0);
-    await waitWithinTestBudget(
-      'the initial prompt turn to end',
-      () => view.events().some(({ event }) => event.kind === 'turn_ended'),
-      WAIT,
-    );
-    await quietPeriod();
-
-    const live = harness.liveAgents();
-    expect.soft(errorsIn(view.statuses())).toEqual([]);
-    expect.soft(launchReadiesBeforeFirstUserMessage(view)).toEqual(['ready']);
-    expect.soft(userMessagesIn(view)).toEqual(['hello first']);
-    expect.soft(harness.started().map(({ window }) => window)).toEqual([null]);
-    expect.soft(harness.manager.getInfo(info.threadId)?.contextWindow).toBeNull();
-    expect(
-      harness
-        .received()
-        .map(({ pid, text }) => ({ pid, initialPrompt: text.includes('hello first') })),
-    ).toEqual([{ pid: live[0]?.pid, initialPrompt: true }]);
-  }, 45_000);
-
-  test.skipIf(process.platform === 'win32')(
-    'a change refused while the first launch moves past a check leaves that launch to start the thread and deliver its prompt once',
-    async () => {
-      const harness = catalogHarness();
-      harness.holdShell(true);
-      const info = await harness.manager.createThread({
-        agent: { source: 'registry', id: CODEX },
-        prompt: 'hello first',
-      });
-      const view = await observe(harness.manager, info.threadId);
-      await waitWithinTestBudget(
-        'the first launch to wait before spawning',
-        () => harness.heldShells() === 1,
-        WAIT,
-      );
-      harness.holdCatalog(true);
-      const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-      await waitWithinTestBudget(
-        'the change to look its agent up in the catalog',
-        () => harness.heldCatalogs() === 1,
-        WAIT,
-      );
-      harness.holdShell(false);
-      harness.releaseShell(0);
-      await waitWithinTestBudget(
-        'the initial prompt turn to end',
-        () => view.events().some(({ event }) => event.kind === 'turn_ended'),
-        WAIT,
-      ).catch(() => {});
-      harness.releaseCatalog(0, [{ ...harness.agent, id: 'another-agent' }]);
-
-      expect
-        .soft(await changed)
-        .toEqual({ ok: false, error: `agent '${CODEX}' is not in the registry` });
-      await quietPeriod();
-      const live = harness.liveAgents();
-      expect.soft(errorsIn(view.statuses())).toEqual([]);
-      expect.soft(launchReadiesBeforeFirstUserMessage(view)).toEqual(['ready']);
-      expect.soft(userMessagesIn(view)).toEqual(['hello first']);
-      expect.soft(harness.manager.getInfo(info.threadId)?.contextWindow).toBeNull();
-      expect(
-        harness
-          .received()
-          .map(({ pid, text }) => ({ pid, initialPrompt: text.includes('hello first') })),
-      ).toEqual([{ pid: live[0]?.pid, initialPrompt: true }]);
-    },
-    45_000,
-  );
-
   test.skipIf(process.platform === 'win32')(
     'a retry after the first launch has failed sends no initial prompt',
     async () => {
@@ -1536,7 +1050,9 @@ describe('a first launch that stays current', () => {
         .toMatchObject({ ok: true, info: { status: 'ready' } });
       await quietPeriod();
 
-      expect.soft(userMessagesIn(view)).toEqual([]);
+      expect.soft(firstMessagesHeldIn(view)).toEqual(['hello first']);
+      expect.soft(userMessagesIn(view)).toEqual(['hello first']);
+      expect.soft(view.events().some(({ event }) => event.kind === 'turn_started')).toBe(false);
       expect.soft(harness.received()).toEqual([]);
       const live = harness.liveAgents();
       expect(await promptTurn(harness.manager, info.threadId, view, 'hello')).toEqual({
@@ -1596,31 +1112,6 @@ describe('a launch requested while the thread is closing', () => {
     45_000,
   );
 
-  test('a context window change requested while the thread is closing is refused and starts no agent', async () => {
-    const harness = scriptedHarness();
-    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
-    await waitWithinTestBudget(
-      'the first launch to be ready',
-      () => harness.manager.getInfo(info.threadId)?.status === 'ready',
-      WAIT,
-    );
-    const first = harness.started();
-
-    harness.holdClose();
-    const closing = harness.manager.closeThread(info.threadId);
-    await waitWithinTestBudget('the close to clean up sessions', () => harness.closeHeld(), WAIT);
-    const changed = await settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    harness.releaseClose();
-    await closing;
-    await anchorOrQuiet(
-      'an agent to start for the closed thread',
-      () => harness.started().length > first.length,
-    );
-
-    expect.soft(changed).toEqual({ ok: false, error: 'the thread is closing' });
-    expect(harness.started()).toEqual(first);
-  }, 45_000);
-
   test.skipIf(process.platform === 'win32')(
     'a retry requested just before a close begins is refused when its agent lookup returns and starts no agent',
     async () => {
@@ -1666,31 +1157,6 @@ describe('a launch requested while the thread is closing', () => {
     },
     45_000,
   );
-
-  test('a context window change requested just before a close begins is refused when its agent lookup returns and starts no agent', async () => {
-    const harness = scriptedHarness();
-    const info = await harness.manager.createThread({ agent: { source: 'custom', id: CODEX } });
-    await waitWithinTestBudget(
-      'the first launch to be ready',
-      () => harness.manager.getInfo(info.threadId)?.status === 'ready',
-      WAIT,
-    );
-    const first = harness.started();
-
-    harness.holdClose();
-    const changed = settle(harness.manager.setContextWindow(info.threadId, NEW_WINDOW));
-    const closing = harness.manager.closeThread(info.threadId);
-    await waitWithinTestBudget('the close to clean up sessions', () => harness.closeHeld(), WAIT);
-    expect.soft(await changed).toEqual({ ok: false, error: 'the thread is closing' });
-    harness.releaseClose();
-    await closing;
-    await anchorOrQuiet(
-      'an agent to start for the closed thread',
-      () => harness.started().length > first.length,
-    );
-
-    expect(harness.started()).toEqual(first);
-  }, 45_000);
 
   test('a sign-in requested while the thread is closing is refused as closing, as a retry is', async () => {
     const harness = scriptedHarness({ AUTH_MODE: '1' });

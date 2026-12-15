@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { windowKindArg } from '../shared/window-kind-arg.ts';
 
 type IpcListener = (event: unknown, ...args: unknown[]) => void;
 
@@ -36,7 +37,13 @@ async function loadBridge(): Promise<MenuBridge> {
   exposed.clear();
   channelListeners.clear();
   vi.resetModules();
-  await import('./index.ts');
+  const argv = process.argv;
+  process.argv = [...argv, windowKindArg('main')];
+  try {
+    await import('./index.ts');
+  } finally {
+    process.argv = argv;
+  }
   const bridge = exposed.get('okDesktop');
   if (bridge === undefined) throw new Error('preload did not expose okDesktop');
   return bridge as unknown as MenuBridge;

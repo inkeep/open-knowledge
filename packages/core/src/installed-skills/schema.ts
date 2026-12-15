@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import { MANAGED_ARTIFACT_SCOPES } from '../constants/cc1.ts';
-import { LOCAL_DIR, OK_DIR } from '../constants/ok-dir.ts';
+import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from '../constants/openknowledge-dir.ts';
 
 export const INSTALLED_SKILLS_FILENAME = 'installed-skills.json';
 
-export const INSTALLED_SKILLS_REL = [OK_DIR, LOCAL_DIR, INSTALLED_SKILLS_FILENAME] as const;
+export const INSTALLED_SKILLS_REL = [
+  OPENKNOWLEDGE_DIR,
+  LOCAL_DIR,
+  INSTALLED_SKILLS_FILENAME,
+] as const;
 
 export const INSTALLED_SKILLS_SCHEMA_VERSION = 1;
 

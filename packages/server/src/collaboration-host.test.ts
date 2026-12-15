@@ -2,11 +2,46 @@ import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { createCollaborationHost } from './collaboration-host.ts';
+import { createCollaborationHost, parseKeepaliveConnectionId } from './collaboration-host.ts';
 import {
   __resetWarnedForwardedHeaderRefusalForTests,
-  buildIngressPolicy,
+  HOST_NOT_ADMITTED_REMEDIATION,
+  OPAQUE_ORIGIN_REFUSAL_DETAIL,
+  PAGE_NOT_ADMITTED_REMEDIATION,
 } from './ingress-policy.ts';
+import { MCP_SESSION_ID_HEADER } from './mcp/agent-identity.ts';
+import { brainCaller } from './mcp/brain/shared/caller.ts';
+
+test.each([61, 62, 63, 64])(
+  'keepalive accepts the canonical MCP key for a valid %i-character raw connection',
+  (length) => {
+    const raw = 'a'.repeat(length);
+    const canonical = brainCaller('principal', { [MCP_SESSION_ID_HEADER]: raw }).connectionId;
+    expect(parseKeepaliveConnectionId(`/collab/keepalive?connectionId=${canonical}`)).toBe(
+      canonical,
+    );
+  },
+);
+
+test.each([
+  'a'.repeat(65),
+  `mcp-${'a'.repeat(65)}`,
+  `api-${'a'.repeat(64)}`,
+  `other-${'a'.repeat(64)}`,
+  `mcp-${'a'.repeat(61)}/`,
+  `mcp-sign-in-${'a'.repeat(55)}`,
+])('keepalive rejects oversized raw or unsanctioned derived identity %s', (id) => {
+  expect(
+    parseKeepaliveConnectionId(`/collab/keepalive?connectionId=${encodeURIComponent(id)}`),
+  ).toBeNull();
+});
+
+test.each(['legacy', 'a'.repeat(64), 'mcp-existing'])(
+  'legacy keepalive identity %s remains byte-identical',
+  (id) => {
+    expect(parseKeepaliveConnectionId(`/collab/keepalive?connectionId=${id}`)).toBe(id);
+  },
+);
 
 function createLog() {
   return {
@@ -23,11 +58,11 @@ function createSocket() {
   return value;
 }
 
-function request(url: string, host = 'localhost', origin?: string) {
+function request(url: string, host = 'localhost', origin?: string, remoteAddress = '127.0.0.1') {
   return {
     url,
     headers: { host, ...(origin === undefined ? {} : { origin }) },
-    socket: { remoteAddress: '127.0.0.1' },
+    socket: { remoteAddress },
   } as never;
 }
 
@@ -162,7 +197,7 @@ describe('createCollaborationHost', () => {
     expect(foreignOrigin.destroy).toHaveBeenCalledOnce();
   });
 
-  test('refuses forwarded bare collaboration upgrades when remote access is disabled', () => {
+  test('refuses forwarded bare collaboration upgrades', () => {
     const log = createLog();
     const hocuspocus = createHocuspocus();
     const host = createCollaborationHost({ hocuspocus, log });
@@ -177,160 +212,22 @@ describe('createCollaborationHost', () => {
     expect(hocuspocus.handleConnection).not.toHaveBeenCalled();
     expect(log.warn).toHaveBeenCalledWith(
       { url: '/collab', host: 'localhost' },
-      '[remote] refused proxied WS upgrade; consent with OK_ALLOW_EXTERNAL=1 + OK_EXTERNAL_URL (or server.allowExternal + server.externalUrl in config)',
+      '[ingress] refused proxied WS upgrade: a local server serves only this machine',
     );
     expect(log.warn).toHaveBeenCalledWith(
       { handler: 'collab-upgrade' },
-      expect.stringContaining('server.allowExternal'),
+      expect.stringContaining('serves only this machine'),
     );
   });
 
-  test('uses the tunnel-shape admission (externalUrl + consent) for bare collaboration upgrades', () => {
+  test('a PURE-LOCAL /collab still refuses a foreign Origin (localhost CSWSH)', () => {
     const log = createLog();
     const hocuspocus = createHocuspocus();
     const host = createCollaborationHost({
       hocuspocus,
       log,
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          port: undefined,
-          bind: ['127.0.0.1'],
-          externalUrl: 'https://myproject.ngrok.app',
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: true,
-        },
-      }),
     });
-    const admittedWs = new EventEmitter();
-    callbackUpgrade(host, admittedWs);
-    const admitted = createSocket();
-    const refused = createSocket();
-
-    expect(
-      host.handleUpgrade(
-        request('/collab', 'myproject.ngrok.app'),
-        admitted as never,
-        Buffer.alloc(0),
-      ),
-    ).toBe(true);
-    expect(
-      host.handleUpgrade(request('/collab', 'evil.example'), refused as never, Buffer.alloc(0)),
-    ).toBe(true);
-    expect(hocuspocus.handleConnection).toHaveBeenCalledOnce();
-    expect(admitted.destroy).not.toHaveBeenCalled();
-    expect(refused.destroy).toHaveBeenCalledOnce();
-  });
-
-  test('under allowExternal consent, plain /collab validates Host (foreign refused, admitted names pass)', () => {
-    const log = createLog();
-    const hocuspocus = createHocuspocus();
-    const host = createCollaborationHost({
-      hocuspocus,
-      log,
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          port: undefined,
-          bind: ['127.0.0.1', '100.64.0.7'],
-          externalUrl: undefined,
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: false,
-        },
-      }),
-    });
-
-    const foreign = createSocket();
-    expect(
-      host.handleUpgrade(request('/collab', 'evil.example'), foreign as never, Buffer.alloc(0)),
-    ).toBe(true);
-    expect(foreign.destroy).toHaveBeenCalledOnce();
-    expect(hocuspocus.handleConnection).not.toHaveBeenCalled();
-
-    const bindLiteralWs = new EventEmitter();
-    callbackUpgrade(host, bindLiteralWs);
-    const bindLiteral = createSocket();
-    expect(
-      host.handleUpgrade(
-        request('/collab', '100.64.0.7:55222'),
-        bindLiteral as never,
-        Buffer.alloc(0),
-      ),
-    ).toBe(true);
-    expect(bindLiteral.destroy).not.toHaveBeenCalled();
-
-    const loopbackWs = new EventEmitter();
-    callbackUpgrade(host, loopbackWs);
-    const loopback = createSocket();
-    expect(
-      host.handleUpgrade(request('/collab', 'localhost'), loopback as never, Buffer.alloc(0)),
-    ).toBe(true);
-    expect(loopback.destroy).not.toHaveBeenCalled();
-    expect(hocuspocus.handleConnection).toHaveBeenCalledTimes(2);
-  });
-
-  test('under allowExternal consent, plain /collab refuses a foreign Origin (CSWSH defense)', () => {
-    const log = createLog();
-    const hocuspocus = createHocuspocus();
-    const host = createCollaborationHost({
-      hocuspocus,
-      log,
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          port: undefined,
-          bind: ['127.0.0.1', '100.64.0.7'],
-          externalUrl: 'https://kb.example.com',
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: false,
-        },
-      }),
-    });
-
-    const attacker = createSocket();
-    expect(
-      host.handleUpgrade(
-        request('/collab', 'kb.example.com', 'https://evil.example'),
-        attacker as never,
-        Buffer.alloc(0),
-      ),
-    ).toBe(true);
-    expect(attacker.destroy).toHaveBeenCalledOnce();
-    expect(hocuspocus.handleConnection).not.toHaveBeenCalled();
-
-    const firstPartyWs = new EventEmitter();
-    callbackUpgrade(host, firstPartyWs);
-    const sameOrigin = createSocket();
-    expect(
-      host.handleUpgrade(
-        request('/collab', 'kb.example.com', 'https://kb.example.com'),
-        sameOrigin as never,
-        Buffer.alloc(0),
-      ),
-    ).toBe(true);
-    expect(sameOrigin.destroy).not.toHaveBeenCalled();
-
-    const nativeWs = new EventEmitter();
-    callbackUpgrade(host, nativeWs);
-    const noOrigin = createSocket();
-    expect(
-      host.handleUpgrade(request('/collab', 'kb.example.com'), noOrigin as never, Buffer.alloc(0)),
-    ).toBe(true);
-    expect(noOrigin.destroy).not.toHaveBeenCalled();
-    expect(hocuspocus.handleConnection).toHaveBeenCalledTimes(2);
-  });
-
-  test('a PURE-LOCAL /collab (no consent) still refuses a foreign Origin (localhost CSWSH)', () => {
-    const log = createLog();
-    const hocuspocus = createHocuspocus();
-    const host = createCollaborationHost({
-      hocuspocus,
-      log,
-      ingressPolicy: buildIngressPolicy({}),
-    });
+    callbackUpgrade(host, new EventEmitter());
 
     const attacker = createSocket();
     expect(
@@ -343,12 +240,23 @@ describe('createCollaborationHost', () => {
     expect(attacker.destroy).toHaveBeenCalledOnce();
     expect(hocuspocus.handleConnection).not.toHaveBeenCalled();
 
+    const otherPort = createSocket();
+    expect(
+      host.handleUpgrade(
+        request('/collab', 'localhost:4000', 'http://localhost:5173'),
+        otherPort as never,
+        Buffer.alloc(0),
+      ),
+    ).toBe(true);
+    expect(otherPort.destroy).toHaveBeenCalledOnce();
+    expect(hocuspocus.handleConnection).not.toHaveBeenCalled();
+
     const appWs = new EventEmitter();
     callbackUpgrade(host, appWs);
     const app = createSocket();
     expect(
       host.handleUpgrade(
-        request('/collab', 'localhost', 'http://localhost:5173'),
+        request('/collab', 'localhost:5173', 'http://localhost:5173'),
         app as never,
         Buffer.alloc(0),
       ),
@@ -365,102 +273,218 @@ describe('createCollaborationHost', () => {
     expect(hocuspocus.handleConnection).toHaveBeenCalledTimes(2);
   });
 
-  test('under allowExternal consent, /collab/keepalive refuses a foreign Origin (CSWSH)', () => {
+  test("every /collab upgrade decides its Origin with the HTTP surfaces' predicate and logs its detail", () => {
     const log = createLog();
     const hocuspocus = createHocuspocus();
     const host = createCollaborationHost({
       hocuspocus,
       log,
-      agentPresenceBroadcaster: { setPresence: vi.fn() } as never,
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          port: undefined,
-          bind: ['127.0.0.1', '100.64.0.7'],
-          externalUrl: 'https://kb.example.com',
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: false,
-        },
-      }),
     });
+    callbackUpgrade(host, new EventEmitter());
 
-    const attacker = createSocket();
+    const routes = ['/collab', '/collab/thread', '/collab/keepalive'] as const;
+    const refusedOrigins = [
+      { origin: 'null', remediation: OPAQUE_ORIGIN_REFUSAL_DETAIL },
+      { origin: 'file://', remediation: OPAQUE_ORIGIN_REFUSAL_DETAIL },
+      { origin: 'https://evil.example', remediation: PAGE_NOT_ADMITTED_REMEDIATION },
+    ];
+    for (const route of routes) {
+      for (const { origin, remediation } of refusedOrigins) {
+        const socket = createSocket();
+        expect(
+          host.handleUpgrade(request(route, 'localhost', origin), socket as never, Buffer.alloc(0)),
+        ).toBe(true);
+        expect(socket.destroy, `${route} ${origin}`).toHaveBeenCalledOnce();
+        expect(log.warn).toHaveBeenLastCalledWith(
+          expect.objectContaining({ refusal: 'invalid-origin', origin, remediation }),
+          `[collab] ${route} upgrade refused`,
+        );
+      }
+    }
+    expect(log.warn).toHaveBeenCalledTimes(routes.length * refusedOrigins.length);
+
+    const desktop = createSocket();
     host.handleUpgrade(
-      request(
-        '/collab/keepalive?connectionId=agent_1&displayName=A&clientName=Claude&colorSeed=s',
-        'kb.example.com',
-        'https://evil.example',
-      ),
-      attacker as never,
+      request('/collab', 'localhost', 'ok-app://localhost'),
+      desktop as never,
       Buffer.alloc(0),
     );
-    expect(attacker.destroy).toHaveBeenCalledOnce();
-
-    const nativeWs = new EventEmitter();
-    callbackUpgrade(host, nativeWs);
-    const native = createSocket();
-    host.handleUpgrade(
-      request(
-        '/collab/keepalive?connectionId=agent_2&displayName=A&clientName=Claude&colorSeed=s',
-        'kb.example.com',
-      ),
-      native as never,
-      Buffer.alloc(0),
-    );
-    expect(native.destroy).not.toHaveBeenCalled();
+    expect(desktop.destroy).not.toHaveBeenCalled();
+    expect(hocuspocus.handleConnection).toHaveBeenCalledOnce();
   });
 
-  test('under allowExternal consent, /collab/thread refuses a foreign Origin (CSWSH)', () => {
+  test('a PURE-LOCAL /collab refuses a non-loopback Host or peer and warns for every refusal', () => {
     const log = createLog();
     const hocuspocus = createHocuspocus();
     const host = createCollaborationHost({
       hocuspocus,
       log,
-      acpThreadManager: {} as never,
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          port: undefined,
-          bind: ['127.0.0.1', '100.64.0.7'],
-          externalUrl: 'https://kb.example.com',
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: false,
-        },
-      }),
     });
+    callbackUpgrade(host, new EventEmitter());
 
-    const attacker = createSocket();
+    const foreignPage = createSocket();
     host.handleUpgrade(
-      request('/collab/thread', 'kb.example.com', 'https://evil.example'),
-      attacker as never,
+      request('/collab', 'localhost', 'https://evil.example'),
+      foreignPage as never,
       Buffer.alloc(0),
     );
-    expect(attacker.destroy).toHaveBeenCalledOnce();
+    expect(foreignPage.destroy).toHaveBeenCalledOnce();
+
+    const rebound = createSocket();
+    expect(
+      host.handleUpgrade(
+        request('/collab', 'rebind.example:4000'),
+        rebound as never,
+        Buffer.alloc(0),
+      ),
+    ).toBe(true);
+    expect(rebound.destroy).toHaveBeenCalledOnce();
+
+    const remotePeer = createSocket();
+    expect(
+      host.handleUpgrade(
+        request('/collab', 'localhost', undefined, '203.0.113.9'),
+        remotePeer as never,
+        Buffer.alloc(0),
+      ),
+    ).toBe(true);
+    expect(remotePeer.destroy).toHaveBeenCalledOnce();
+
+    const sameHostPage = createSocket();
+    host.handleUpgrade(
+      request('/collab', 'notes.example.com', 'https://notes.example.com:8443'),
+      sameHostPage as never,
+      Buffer.alloc(0),
+    );
+    expect(sameHostPage.destroy).toHaveBeenCalledOnce();
     expect(hocuspocus.handleConnection).not.toHaveBeenCalled();
-
-    const threadWs = new EventEmitter() as EventEmitter & { close: () => void; send: () => void };
-    threadWs.close = () => {};
-    threadWs.send = () => {};
-    callbackUpgrade(host, threadWs);
-    const firstParty = createSocket();
-    host.handleUpgrade(
-      request('/collab/thread', 'kb.example.com', 'https://kb.example.com'),
-      firstParty as never,
-      Buffer.alloc(0),
+    expect(log.warn).toHaveBeenCalledTimes(4);
+    expect(log.warn).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        refusal: 'invalid-origin',
+        origin: 'https://evil.example',
+        remediation: PAGE_NOT_ADMITTED_REMEDIATION,
+      }),
+      '[collab] /collab upgrade refused',
     );
-    expect(firstParty.destroy).not.toHaveBeenCalled();
-    expect(threadWs.listenerCount('message')).toBe(1);
+    expect(log.warn).toHaveBeenNthCalledWith(
+      4,
+      expect.objectContaining({
+        refusal: 'invalid-origin',
+        origin: 'https://notes.example.com:8443',
+        remediation: PAGE_NOT_ADMITTED_REMEDIATION,
+      }),
+      '[collab] /collab upgrade refused',
+    );
+    expect(log.warn).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        refusal: 'host-not-allowed',
+        host: 'rebind.example:4000',
+        remediation: HOST_NOT_ADMITTED_REMEDIATION,
+      }),
+      '[collab] /collab upgrade refused',
+    );
+    expect(log.warn).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ refusal: 'loopback-required', remoteAddress: '203.0.113.9' }),
+      '[collab] /collab upgrade refused',
+    );
   });
 
-  test('bootstraps presence only for a complete valid keepalive identity', () => {
+  test.each(['/collab/thread', '/collab/keepalive'])(
+    'a PURE-LOCAL %s refuses a foreign Origin, a rebound Host and a non-loopback peer, warning for each',
+    (route) => {
+      const log = createLog();
+      const hocuspocus = createHocuspocus();
+      const host = createCollaborationHost({
+        hocuspocus,
+        log,
+        acpThreadManager: {} as never,
+      });
+      const upgraded = vi.spyOn(host.wss, 'handleUpgrade').mockImplementation(() => host.wss);
+
+      const foreignPage = createSocket();
+      host.handleUpgrade(
+        request(route, 'localhost', 'https://evil.example'),
+        foreignPage as never,
+        Buffer.alloc(0),
+      );
+      expect(foreignPage.destroy).toHaveBeenCalledOnce();
+
+      const rebound = createSocket();
+      host.handleUpgrade(request(route, 'rebind.example:4000'), rebound as never, Buffer.alloc(0));
+      expect(rebound.destroy).toHaveBeenCalledOnce();
+
+      const remotePeer = createSocket();
+      host.handleUpgrade(
+        request(route, 'localhost', undefined, '203.0.113.9'),
+        remotePeer as never,
+        Buffer.alloc(0),
+      );
+      expect(remotePeer.destroy).toHaveBeenCalledOnce();
+
+      const sameHostPage = createSocket();
+      host.handleUpgrade(
+        request(route, 'notes.example.com', 'https://notes.example.com:8443'),
+        sameHostPage as never,
+        Buffer.alloc(0),
+      );
+      expect(sameHostPage.destroy).toHaveBeenCalledOnce();
+      expect(upgraded).not.toHaveBeenCalled();
+      expect(log.warn).toHaveBeenCalledTimes(4);
+      expect(log.warn).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          refusal: 'invalid-origin',
+          origin: 'https://evil.example',
+          remediation: PAGE_NOT_ADMITTED_REMEDIATION,
+        }),
+        `[collab] ${route} upgrade refused`,
+      );
+      expect(log.warn).toHaveBeenNthCalledWith(
+        4,
+        expect.objectContaining({
+          refusal: 'invalid-origin',
+          origin: 'https://notes.example.com:8443',
+          remediation: PAGE_NOT_ADMITTED_REMEDIATION,
+        }),
+        `[collab] ${route} upgrade refused`,
+      );
+      expect(log.warn).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          refusal: 'host-not-allowed',
+          host: 'rebind.example:4000',
+          remediation: HOST_NOT_ADMITTED_REMEDIATION,
+        }),
+        `[collab] ${route} upgrade refused`,
+      );
+      expect(log.warn).toHaveBeenNthCalledWith(
+        3,
+        expect.objectContaining({ refusal: 'loopback-required', remoteAddress: '203.0.113.9' }),
+        `[collab] ${route} upgrade refused`,
+      );
+
+      const localPage = createSocket();
+      host.handleUpgrade(
+        request(route, 'localhost:5173', 'http://localhost:5173'),
+        localPage as never,
+        Buffer.alloc(0),
+      );
+      expect(localPage.destroy).not.toHaveBeenCalled();
+      expect(upgraded).toHaveBeenCalledOnce();
+    },
+  );
+
+  test('bootstraps presence only for a complete valid keepalive identity', async () => {
     const log = createLog();
     const setPresence = vi.fn();
     const host = createCollaborationHost({
       hocuspocus: createHocuspocus(),
       log,
-      agentPresenceBroadcaster: { setPresence } as never,
+      agentPresenceBroadcaster: { setPresence, getPresenceMap: () => ({}) } as never,
     });
     const validWs = new EventEmitter();
     callbackUpgrade(host, validWs);
@@ -483,6 +507,8 @@ describe('createCollaborationHost', () => {
       'agent-agent_1',
       expect.objectContaining({ displayName: 'Agent' }),
     );
+    await host.shutdown();
+    validWs.emit('close');
   });
 
   test('closes an oversized collaboration message with policy code 1009', () => {
@@ -507,7 +533,7 @@ describe('createCollaborationHost', () => {
     expect(handleMessage).not.toHaveBeenCalled();
   });
 
-  test('routes unsupported-length WebSocket errors through the oversized-message path', () => {
+  test('an unsupported-length WebSocket error is logged as an oversized message and left to the 1009 close ws already started', () => {
     const log = createLog();
     const host = createCollaborationHost({ hocuspocus: createHocuspocus(), log });
     const ws = new EventEmitter() as EventEmitter & {
@@ -532,7 +558,7 @@ describe('createCollaborationHost', () => {
       'Collab WebSocket frame rejected by ws maxPayload before Yjs processing',
     );
     expect(log.error).not.toHaveBeenCalled();
-    expect(ws.terminate).toHaveBeenCalledOnce();
+    expect(ws.terminate).not.toHaveBeenCalled();
   });
 
   test('cancels keepalive cleanup when the same connection reconnects during grace', async () => {

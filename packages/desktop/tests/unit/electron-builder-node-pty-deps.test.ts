@@ -90,6 +90,8 @@ describe('node-pty desktop packaging config', () => {
     expect(patterns).toContain('!**/node_modules/node-pty/prebuilds/**/*.pdb');
     expect(patterns).toContain('!**/node_modules/node-pty/prebuilds/darwin-*/**');
     expect(patterns).toContain('!**/node_modules/node-pty/prebuilds/win32-*/**');
+    expect(patterns).toContain('!**/node_modules/node-pty/build/**');
+    expect(patterns).toContain('!**/node_modules/@parcel/watcher/build/**');
   });
 
   test('win packages node-pty but excludes foreign prebuilds, debug symbols, and source trees', () => {
@@ -166,16 +168,18 @@ describe('node-pty desktop packaging config', () => {
     ).toContain('**/node-pty/package.json');
   });
 
-  test('win signing excludes the Microsoft-signed OpenConsole.exe (signExts intent)', () => {
+  test('win signing covers native addons and keeps the Microsoft-signed ConPTY pair (signExts intent)', () => {
     expect(
       readBuilderConfig().win?.signExts,
-      'win.signExts must stay ["!OpenConsole.exe"]: electron-builder signs every packaged .exe by ' +
-        "default, and re-signing OpenConsole.exe would replace Microsoft's Authenticode signature " +
-        "and split the ConPTY pair's provenance (conpty.dll is safe either way — only .exe files " +
-        'are in the default signing set). MIGRATION NOTE for the electron-builder v27 upgrade: v27 ' +
-        'replaces win.signtoolOptions/azureSignOptions with a win.sign union — re-express this ' +
-        'exclusion under the new win.sign surface when bumping past ^26.',
-    ).toEqual(['!OpenConsole.exe']);
+      'win.signExts must be [".node", "!OpenConsole.exe"]: electron-builder signs packaged .exe ' +
+        'files by default, ".node" adds the native addons so Windows Application Control can load ' +
+        "them, and re-signing OpenConsole.exe or conpty.dll would replace Microsoft's Authenticode " +
+        "signature and split the ConPTY pair's provenance. electron-builder 26 checks every " +
+        'positive entry before any "!" exclusion, so a ".dll" entry would re-sign conpty.dll. ' +
+        'MIGRATION NOTE for the electron-builder v27 upgrade: v27 replaces ' +
+        'win.signtoolOptions/azureSignOptions with a win.sign union — re-express this signing set ' +
+        'under the new win.sign surface when bumping past ^26.',
+    ).toEqual(['.node', '!OpenConsole.exe']);
   });
 
   test('afterPack makes the unpacked spawn-helper executable (unpack rule + chmod move together)', () => {
@@ -205,9 +209,9 @@ describe('node-pty desktop packaging config', () => {
 
 describe('node-pty electron-vite externalization', () => {
   test('node-pty is externalized in the main build despite optionalDependencies placement', async () => {
-    const config = (await import('../../electron.vite.config.ts')).default as {
-      main?: { build?: { rolldownOptions?: { external?: unknown } } };
-    };
+    const config: { main?: { build?: { rolldownOptions?: { external?: unknown } } } } = (
+      await import('../../electron.vite.config.ts')
+    ).default({ mode: 'production', command: 'build' });
     const external = config.main?.build?.rolldownOptions?.external;
     const externals = Array.isArray(external) ? external : [external];
     const pkg = readPkg();

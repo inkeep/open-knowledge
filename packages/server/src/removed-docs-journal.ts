@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import { getLocalDir } from './config/paths.ts';
 import { tracedMkdirSync, tracedRenameSync, tracedWriteFileSync } from './fs-traced.ts';
 import { getLogger } from './logger.ts';
@@ -14,8 +15,8 @@ interface RemovedDocsJournalV1 {
   entries: Array<{ docName: string } & RemovalEntry>;
 }
 
-export function removedDocsJournalPath(projectDir: string): string {
-  return join(getLocalDir(projectDir), REMOVED_DOCS_JOURNAL_FILENAME);
+export function removedDocsJournalPath(brainDir: string): string {
+  return join(getLocalDir(brainDir), REMOVED_DOCS_JOURNAL_FILENAME);
 }
 
 function isJournalEntry(value: unknown): value is { docName: string } & RemovalEntry {
@@ -28,8 +29,8 @@ function isJournalEntry(value: unknown): value is { docName: string } & RemovalE
   return false;
 }
 
-export function loadRemovedDocsJournal(projectDir: string): Array<[string, RemovalEntry]> {
-  const path = removedDocsJournalPath(projectDir);
+export function loadRemovedDocsJournal(brainDir: string): Array<[string, RemovalEntry]> {
+  const path = removedDocsJournalPath(brainDir);
   if (!existsSync(path)) return [];
   try {
     const parsed = JSON.parse(readFileSync(path, 'utf-8')) as Partial<RemovedDocsJournalV1>;
@@ -51,15 +52,22 @@ export function loadRemovedDocsJournal(projectDir: string): Array<[string, Remov
 }
 
 export function saveRemovedDocsJournal(
-  projectDir: string,
+  brainDir: string,
   entries: ReadonlyArray<[string, RemovalEntry]>,
 ): void {
-  const path = removedDocsJournalPath(projectDir);
+  if (!existsSync(brainDir)) {
+    log.warn(
+      { projectDir: brainDir },
+      '[removed-docs-journal] project folder is gone, journal not saved',
+    );
+    return;
+  }
+  const path = removedDocsJournalPath(brainDir);
   const journal: RemovedDocsJournalV1 = {
     version: 1,
     entries: entries.map(([docName, entry]) => ({ docName, ...entry })),
   };
-  tracedMkdirSync(dirname(path), { recursive: true });
+  tracedMkdirSync(dirname(path), { recursive: true, mode: cloudStateDirectoryMode(dirname(path)) });
   const tmpPath = `${path}.tmp`;
   tracedWriteFileSync(tmpPath, JSON.stringify(journal), 'utf-8');
   tracedRenameSync(tmpPath, path);

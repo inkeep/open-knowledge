@@ -1,11 +1,12 @@
 import { mkdirSync, readdirSync, renameSync, statSync, unlinkSync } from 'node:fs';
-import { join } from 'node:path';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/constants/ok-user-home';
+import { dirname, join } from 'node:path';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import type { LoggerOptions, Logger as PinoLoggerInstance } from 'pino';
 import pino from 'pino';
+import { classifyFilesystemErrno } from './fs-errno.ts';
 
-function okLogsDir(): string {
-  return join(okUserHomeDir(), 'logs');
+function openKnowledgeLogsDir(): string {
+  return join(openKnowledgeUserHomeDir(), 'logs');
 }
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_ROTATED_FILES = 2;
@@ -26,7 +27,7 @@ const REDACT_PATHS = [
 ];
 
 function resolveLogLevel(): string {
-  const envLevel = process.env.OK_LOG_LEVEL ?? process.env.LOG_LEVEL;
+  const envLevel = process.env.OPENKNOWLEDGE_LOG_LEVEL ?? process.env.LOG_LEVEL;
   if (envLevel) {
     const allowed = ['fatal', 'error', 'warn', 'info', 'debug'];
     const normalized = envLevel.toLowerCase();
@@ -37,7 +38,7 @@ function resolveLogLevel(): string {
 }
 
 function ensureDir(dir: string): void {
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
 
 function todayDateString(): string {
@@ -108,35 +109,41 @@ function pruneLogsDir(dir: string): void {
 export interface FileLoggerOptions {
   name: string;
   filePath?: string;
-  project?: string;
   additionalOptions?: Partial<LoggerOptions>;
   _setTimeout?: typeof setTimeout;
 }
 
-export function createFileLogger(opts: FileLoggerOptions): PinoLoggerInstance {
-  ensureDir(okLogsDir());
+function openLogDestination(filePath: string): pino.DestinationStream | undefined {
+  try {
+    ensureDir(dirname(filePath));
+    rotateIfNeeded(filePath);
+    return pino.destination({ dest: filePath, append: true, sync: true });
+  } catch (error) {
+    if (classifyFilesystemErrno(error) === 'readonly') return undefined;
+    throw error;
+  }
+}
 
+export function createFileLogger(opts: FileLoggerOptions): PinoLoggerInstance | undefined {
   const date = todayDateString();
-  const filePath = opts.filePath ?? join(okLogsDir(), `${opts.name}.${date}.log`);
+  const filePath = opts.filePath ?? join(openKnowledgeLogsDir(), `${opts.name}.${date}.log`);
 
-  rotateIfNeeded(filePath);
+  const dest = openLogDestination(filePath);
+  if (dest === undefined) return undefined;
+
   const scheduleTimer = opts._setTimeout ?? setTimeout;
-  scheduleTimer(() => pruneLogsDir(okLogsDir()), 5000).unref();
-
-  const dest = pino.destination({ dest: filePath, append: true, sync: true });
-
-  const level = resolveLogLevel();
+  scheduleTimer(() => pruneLogsDir(openKnowledgeLogsDir()), 5000).unref();
 
   const logger = pino(
     {
-      level,
+      level: resolveLogLevel(),
       name: opts.name,
       redact: { paths: REDACT_PATHS, censor: '[REDACTED]' },
       base: {
         pid: process.pid,
         hostname: undefined,
         runtime: 'cli',
-        project: opts.project ?? '<no-project>',
+        brain: '<no-brain>',
       },
       timestamp: pino.stdTimeFunctions.isoTime,
       ...opts.additionalOptions,
@@ -199,11 +206,11 @@ export function flushFileLogger(
 }
 
 export function getLogFilePath(name: string): string {
-  return join(okLogsDir(), `${name}.${todayDateString()}.log`);
+  return join(openKnowledgeLogsDir(), `${name}.${todayDateString()}.log`);
 }
 
 export function getLogsDir(): string {
-  return okLogsDir();
+  return openKnowledgeLogsDir();
 }
 
 export { MAX_FILE_SIZE };

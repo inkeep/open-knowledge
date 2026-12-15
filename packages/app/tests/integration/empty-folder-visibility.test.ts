@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DocumentListSuccessSchema } from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { BrainListingError, readBrainListing } from '../brain-listing.test-helper';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import { createTestServer, type TestServer, wait } from './test-harness';
 
@@ -17,10 +17,12 @@ async function awaitFolderPathsIndexed(
   const deadline = Date.now() + timeoutMs;
   let lastFolderPaths: string[] = [];
   while (Date.now() < deadline) {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/documents`).catch(() => null);
-    if (res?.ok) {
-      const body = DocumentListSuccessSchema.parse(await res.json());
-      lastFolderPaths = body.documents.filter((e) => e.kind === 'folder').map((e) => e.path ?? '');
+    const body = await readBrainListing(server.port).catch((error: unknown) => {
+      if (error instanceof BrainListingError || error instanceof TypeError) return null;
+      throw error;
+    });
+    if (body) {
+      lastFolderPaths = body.items.filter((e) => e.kind === 'folder').map((e) => e.path ?? '');
       if (expectedFolderPaths.every((path) => lastFolderPaths.includes(path))) {
         break;
       }
@@ -35,7 +37,7 @@ async function awaitFolderPathsIndexed(
   ).toEqual(expect.arrayContaining(expectedFolderPaths));
 }
 
-describe('/api/documents empty folder — boot-time', () => {
+describe('brain listing empty folder — boot-time', () => {
   let server: TestServer;
 
   beforeAll(async () => {
@@ -51,25 +53,21 @@ describe('/api/documents empty folder — boot-time', () => {
   });
 
   test('returns empty subfolder created before server start', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/documents`);
-    expect(res.ok).toBe(true);
-    const body = DocumentListSuccessSchema.parse(await res.json());
-    const folders = body.documents.filter((e) => e.kind === 'folder');
+    const body = await readBrainListing(server.port);
+    const folders = body.items.filter((e) => e.kind === 'folder');
     const folderPaths = folders.map((e) => e.path);
     expect(folderPaths).toContain('empty-folder');
   });
 
   test('returns nested empty folder hierarchy created before server start', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/documents`);
-    expect(res.ok).toBe(true);
-    const body = DocumentListSuccessSchema.parse(await res.json());
-    const folderPaths = body.documents.filter((e) => e.kind === 'folder').map((e) => e.path);
+    const body = await readBrainListing(server.port);
+    const folderPaths = body.items.filter((e) => e.kind === 'folder').map((e) => e.path);
     expect(folderPaths).toContain('nested');
     expect(folderPaths).toContain('nested/empty-child');
   });
 });
 
-describe('/api/documents empty folder — live creation', () => {
+describe('brain listing empty folder — live creation', () => {
   let server: TestServer;
 
   beforeAll(async () => {

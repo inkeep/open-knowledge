@@ -1,0 +1,406 @@
+{
+  "reader": "usr_reader000001",
+  "answers": [
+    {
+      "name": "every notification",
+      "path": "/v1/me/notifications?includeTotalCount=true",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "ntf_5anananana9an8nag000000004",
+            "eventName": "comment_mention",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:10:00.000Z",
+            "updatedAt": "2026-12-01T09:30:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000007",
+            "eventName": "comment_mention",
+            "workspaceId": "22222222-2222-4222-8222-222222222222",
+            "brainId": "44444444-4444-4444-8444-444444444444",
+            "title": "Budget",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:20:00.000Z",
+            "updatedAt": "2026-12-01T09:20:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "66666666-6666-4666-8666-666666666666"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000005",
+            "eventName": "membership_added",
+            "workspaceId": "22222222-2222-4222-8222-222222222222",
+            "brainId": "44444444-4444-4444-8444-444444444444",
+            "title": "Plans",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:15:00.000Z",
+            "updatedAt": "2026-12-01T09:15:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "brain",
+              "brainId": "44444444-4444-4444-8444-444444444444"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000003",
+            "eventName": "comment_reply",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": {
+              "name": "Agent"
+            },
+            "createdAt": "2026-12-01T09:05:00.000Z",
+            "updatedAt": "2026-12-01T09:05:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000002",
+            "eventName": "comment_reply",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:05:00.000Z",
+            "updatedAt": "2026-12-01T09:05:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000001",
+            "eventName": "comment_mention",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:00:00.000Z",
+            "updatedAt": "2026-12-01T09:00:00.000Z",
+            "readAt": "2026-12-01T09:01:00.000Z",
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          }
+        ],
+        "nextCursor": null,
+        "totalCount": 6
+      }
+    },
+    {
+      "name": "badge",
+      "path": "/v1/me/notifications?unread=true&limit=0&includeTotalCount=true",
+      "status": 200,
+      "body": {
+        "items": [],
+        "nextCursor": null,
+        "totalCount": 5
+      }
+    },
+    {
+      "name": "workspace badge",
+      "path": "/v1/me/notifications?unread=true&workspaceId=11111111-1111-4111-8111-111111111111&limit=0&includeTotalCount=true",
+      "status": 200,
+      "body": {
+        "items": [],
+        "nextCursor": null,
+        "totalCount": 3
+      }
+    },
+    {
+      "name": "arrival",
+      "path": "/v1/me/notifications?unread=true",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "ntf_5anananana9an8nag000000004",
+            "eventName": "comment_mention",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:10:00.000Z",
+            "updatedAt": "2026-12-01T09:30:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000007",
+            "eventName": "comment_mention",
+            "workspaceId": "22222222-2222-4222-8222-222222222222",
+            "brainId": "44444444-4444-4444-8444-444444444444",
+            "title": "Budget",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:20:00.000Z",
+            "updatedAt": "2026-12-01T09:20:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "66666666-6666-4666-8666-666666666666"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000005",
+            "eventName": "membership_added",
+            "workspaceId": "22222222-2222-4222-8222-222222222222",
+            "brainId": "44444444-4444-4444-8444-444444444444",
+            "title": "Plans",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:15:00.000Z",
+            "updatedAt": "2026-12-01T09:15:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "brain",
+              "brainId": "44444444-4444-4444-8444-444444444444"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000003",
+            "eventName": "comment_reply",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": {
+              "name": "Agent"
+            },
+            "createdAt": "2026-12-01T09:05:00.000Z",
+            "updatedAt": "2026-12-01T09:05:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000002",
+            "eventName": "comment_reply",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:05:00.000Z",
+            "updatedAt": "2026-12-01T09:05:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          }
+        ],
+        "nextCursor": null
+      }
+    },
+    {
+      "name": "arrival, first page",
+      "path": "/v1/me/notifications?unread=true&limit=2",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "ntf_5anananana9an8nag000000004",
+            "eventName": "comment_mention",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:10:00.000Z",
+            "updatedAt": "2026-12-01T09:30:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000007",
+            "eventName": "comment_mention",
+            "workspaceId": "22222222-2222-4222-8222-222222222222",
+            "brainId": "44444444-4444-4444-8444-444444444444",
+            "title": "Budget",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:20:00.000Z",
+            "updatedAt": "2026-12-01T09:20:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "66666666-6666-4666-8666-666666666666"
+            }
+          }
+        ],
+        "nextCursor": "WzE3OTYxMTY4MDAwMDAsIm50Zl81YW5hbmFuYW5hOWFuOG5hZzAwMDAwMDAwNyJd"
+      }
+    },
+    {
+      "name": "arrival, next page",
+      "path": "/v1/me/notifications?unread=true&limit=2&cursor=WzE3OTYxMTY4MDAwMDAsIm50Zl81YW5hbmFuYW5hOWFuOG5hZzAwMDAwMDAwNyJd",
+      "status": 200,
+      "body": {
+        "items": [
+          {
+            "id": "ntf_5anananana9an8nag000000005",
+            "eventName": "membership_added",
+            "workspaceId": "22222222-2222-4222-8222-222222222222",
+            "brainId": "44444444-4444-4444-8444-444444444444",
+            "title": "Plans",
+            "createdBy": {
+              "userId": "usr_priya0000001",
+              "name": "Priya Rao",
+              "image": null,
+              "email": "usr_priya0000001@example.test"
+            },
+            "actor": null,
+            "createdAt": "2026-12-01T09:15:00.000Z",
+            "updatedAt": "2026-12-01T09:15:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "brain",
+              "brainId": "44444444-4444-4444-8444-444444444444"
+            }
+          },
+          {
+            "id": "ntf_5anananana9an8nag000000003",
+            "eventName": "comment_reply",
+            "workspaceId": "11111111-1111-4111-8111-111111111111",
+            "brainId": "33333333-3333-4333-8333-333333333333",
+            "title": "Roadmap",
+            "createdBy": {
+              "userId": "usr_alex00000001",
+              "name": "Alex Kim",
+              "image": null,
+              "email": "usr_alex00000001@example.test"
+            },
+            "actor": {
+              "name": "Agent"
+            },
+            "createdAt": "2026-12-01T09:05:00.000Z",
+            "updatedAt": "2026-12-01T09:05:00.000Z",
+            "readAt": null,
+            "subject": {
+              "kind": "comment_thread",
+              "threadId": "55555555-5555-4555-8555-555555555555"
+            }
+          }
+        ],
+        "nextCursor": "WzE3OTYxMTU5MDAwMDAsIm50Zl81YW5hbmFuYW5hOWFuOG5hZzAwMDAwMDAwMyJd"
+      }
+    },
+    {
+      "name": "count only without includeTotalCount",
+      "path": "/v1/me/notifications?unread=true&limit=0",
+      "status": 400,
+      "body": {
+        "defined": true,
+        "code": "BAD_REQUEST",
+        "message": "Input validation failed",
+        "data": {
+          "issues": [
+            {
+              "path": ["limit"],
+              "message": "`limit=0` returns only `totalCount`, so it needs `includeTotalCount=true`."
+            }
+          ],
+          "type": "urn:openknowledge:error:invalid-request"
+        }
+      }
+    }
+  ]
+}

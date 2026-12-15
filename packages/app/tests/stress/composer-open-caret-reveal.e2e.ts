@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { CARET_REVEAL_GAP_PX } from '../../src/editor/caret-reveal';
@@ -10,7 +10,16 @@ import {
   type FullPageCmHost,
   SCROLL_PIN_SLACK_PX,
 } from '../../src/editor/document-scrollports';
-import { acpCatalogBody, expect, test, toggleMode } from './_helpers';
+import {
+  acpCatalogBody,
+  expect,
+  landingMarkCount,
+  readSourceCaretHead,
+  test,
+  toggleMode,
+  waitForActiveProviderSynced,
+  waitForLandingSettled,
+} from './_helpers';
 
 const COMPOSER_CARD = '[data-testid="bottom-composer"] > div';
 const WYSIWYG_SCROLLPORT = '[data-testid="editor-scroll-container"]';
@@ -531,8 +540,16 @@ function assertCaretRevealed(result: CaseResult): void {
   ).toBeLessThanOrEqual(CARET_REVEAL_GAP_PX + (result.after.bottom - result.after.top));
 }
 
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
+
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/acp/catalog', (route) => route.fulfill({ json: acpCatalogBody([]) }));
+  await page.route('**/v1/local/agents/catalog', (route) =>
+    route.fulfill({ json: acpCatalogBody([]) }),
+  );
 });
 test.describe('opening the Ask AI composer reveals the caret it would otherwise bury', () => {
   test.setTimeout(CASE_TIMEOUT_MS);
@@ -544,7 +561,7 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     const docName = `composer-open-caret-wysiwyg-${randomUUID().slice(0, 8)}`;
     await api.seedDocs([{ name: `${docName}.md`, markdown: markdownBody }]);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
@@ -559,11 +576,13 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     const docName = `composer-open-caret-source-${randomUUID().slice(0, 8)}`;
     await api.seedDocs([{ name: `${docName}.md`, markdown: markdownBody }]);
 
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await expect(page.locator(WYSIWYG_BODY).first()).toBeVisible({
       timeout: FIRST_PAINT_TIMEOUT_MS,
     });
+    const beforeModeSwitch = await landingMarkCount(page);
     await toggleMode(page, 'source');
+    await waitForLandingSettled(page, { since: beforeModeSwitch });
     await expect(
       page.locator(SOURCE_SCROLLPORT).first(),
       'the markdown doc never entered source mode after toggleMode, so the CodeMirror lines this ' +
@@ -578,6 +597,7 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     workerServer,
   }) => {
     const docName = `composer-open-caret-text-${randomUUID().slice(0, 8)}.ts`;
+    ownedContentPaths.push(join(workerServer.contentDir, docName));
     writeFileSync(join(workerServer.contentDir, docName), textDocBody(), 'utf-8');
 
     await page.goto(`/#/${docName}`);
@@ -593,6 +613,7 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     workerServer,
   }) => {
     const docName = `composer-open-caret-near-end-${randomUUID().slice(0, 8)}.ts`;
+    ownedContentPaths.push(join(workerServer.contentDir, docName));
     writeFileSync(join(workerServer.contentDir, docName), textDocBody(), 'utf-8');
 
     await page.goto(`/#/${docName}`);
@@ -610,6 +631,7 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
     workerServer,
   }) => {
     const docName = `composer-open-caret-mermaid-${randomUUID().slice(0, 8)}.mmd`;
+    ownedContentPaths.push(join(workerServer.contentDir, docName));
     writeFileSync(join(workerServer.contentDir, docName), mermaidDocBody(), 'utf-8');
 
     await page.goto(`/#/${docName}`);
@@ -625,4 +647,161 @@ test.describe('opening the Ask AI composer reveals the caret it would otherwise 
 
     assertCaretRevealed(await runComposerOpenCase(page, CM_SURFACES.mermaidDocEditor));
   });
+});
+
+test('a keyboard jump in Markdown source reveals the caret above the open Ask AI card', async ({
+  page,
+  api,
+}) => {
+  const docName = `test-composer-keyboard-${randomUUID()}`;
+  await api.seedDocs([{ name: docName, markdown: markdownBody }]);
+  await page.goto(`/#/${docName}.md`);
+  await waitForActiveProviderSynced(page);
+  await expect(page.locator(WYSIWYG_BODY)).toContainText('Paragraph number 0.');
+  const before = await landingMarkCount(page);
+  await toggleMode(page, 'source');
+  await waitForLandingSettled(page, { since: before });
+  await waitForComposerPublished(page);
+
+  const editor = page.locator(`${SOURCE_SCROLLPORT} .cm-content:visible`);
+  await editor.locator('.cm-line').first().click();
+  await expect(editor).toBeFocused();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Control+Home');
+  await expect.poll(() => readSourceCaretHead(page)).toBe(0);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  await expect.poll(() => readSourceCaretHead(page)).toBe(markdownBody.length);
+  await expect(editor).toBeFocused();
+
+  await expect
+    .poll(
+      () =>
+        editor.evaluate(
+          (element, { cardSelector, scrollportSelector }) => {
+            const selection = document.getSelection();
+            const card = document.querySelector(cardSelector);
+            const scrollport = element.closest(scrollportSelector);
+            if (
+              !card ||
+              !scrollport ||
+              !selection?.isCollapsed ||
+              !selection.rangeCount ||
+              !element.contains(selection.focusNode)
+            ) {
+              throw new Error(
+                'Expected the open card, editor viewport and a collapsed source caret',
+              );
+            }
+            const caret = selection.getRangeAt(0).getBoundingClientRect();
+            const box = card.getBoundingClientRect();
+            const viewport = scrollport.getBoundingClientRect();
+            if (
+              caret.height <= 0 ||
+              box.height <= 0 ||
+              viewport.height <= 0 ||
+              caret.left < box.left ||
+              caret.right > box.right
+            ) {
+              throw new Error(
+                'Expected a laid-out source caret in the horizontal span of the open card',
+              );
+            }
+            return Math.max(
+              Math.max(0, viewport.top) - caret.top,
+              caret.bottom - Math.min(window.innerHeight, viewport.bottom, box.top),
+            );
+          },
+          { cardSelector: COMPOSER_CARD, scrollportSelector: DOCUMENT_SCROLL_HOST_SELECTOR },
+        ),
+      { message: 'The document-end caret must stay in the viewport above the open Ask AI card' },
+    )
+    .toBeLessThanOrEqual(0);
+});
+
+test('dragging over visible Markdown above the open Ask AI card scrolls only at the editor edge', async ({
+  page,
+  api,
+}, testInfo) => {
+  const docName = `test-composer-source-drag-${randomUUID()}`;
+  await api.seedDocs([{ name: docName, markdown: markdownBody }]);
+  await page.goto(`/#/${docName}.md`);
+  await waitForActiveProviderSynced(page);
+  await expect(page.locator(WYSIWYG_BODY)).toContainText('Paragraph number 0.');
+  const before = await landingMarkCount(page);
+  await toggleMode(page, 'source');
+  await waitForLandingSettled(page, { since: before });
+  await waitForComposerPublished(page);
+
+  const scrollport = page.locator(`${DOCUMENT_SCROLL_HOST_SELECTOR}:visible`);
+  const editor = scrollport.locator(`${SOURCE_SCROLLPORT} .cm-content:visible`);
+  await expect(editor).toBeVisible();
+  await page.clock.install();
+  const drag = await editor.evaluate(
+    (element, { cardSelector, scrollportSelector }) => {
+      const card = document.querySelector(cardSelector);
+      const port = element.closest(scrollportSelector);
+      if (!card || !port || port.scrollHeight <= port.scrollTop + port.clientHeight) {
+        throw new Error('Expected the open card and more Markdown below the editor viewport');
+      }
+      const cardTop = card.getBoundingClientRect().top;
+      const edgeY =
+        Math.floor(Math.min(window.innerHeight, port.getBoundingClientRect().bottom)) - 2;
+      const range = document.createRange();
+      for (const line of element.querySelectorAll('.cm-line')) {
+        if (!line.textContent?.startsWith('Paragraph number ')) continue;
+        range.selectNodeContents(line);
+        const { left, width, top, height } = range.getBoundingClientRect();
+        const fromX = Math.round(left + width * 0.25);
+        const toX = Math.round(left + width * 0.75);
+        const y = Math.round(top + height / 2);
+        const gap = cardTop - y;
+        if (
+          gap >= 16 &&
+          gap <= 52 &&
+          line.contains(document.elementFromPoint(fromX, y)) &&
+          line.contains(document.elementFromPoint(toX, y))
+        ) {
+          return { fromX, toX, y, edgeY, cardTop };
+        }
+      }
+      throw new Error('Expected a hit-testable Markdown line just above the Ask AI card');
+    },
+    { cardSelector: COMPOSER_CARD, scrollportSelector: DOCUMENT_SCROLL_HOST_SELECTOR },
+  );
+
+  const readScrollTop = () => scrollport.evaluate((element) => element.scrollTop);
+  await page.mouse.move(drag.fromX, drag.y);
+  await page.mouse.down();
+  try {
+    const beforeDrag = await readScrollTop();
+    await page.mouse.move(drag.toX, drag.y);
+    await page.clock.runFor(100);
+    const selected = await editor.evaluate((element) => {
+      const selection = document.getSelection();
+      if (
+        !selection ||
+        !element.contains(selection.anchorNode) ||
+        !element.contains(selection.focusNode)
+      ) {
+        throw new Error('Expected the drag selection to stay in Markdown source');
+      }
+      return selection.toString();
+    });
+    const overText = await readScrollTop();
+    await page.mouse.move(drag.toX, drag.edgeY);
+    await page.clock.runFor(100);
+    const atEdge = await readScrollTop();
+    await testInfo.attach('source-drag.json', {
+      body: JSON.stringify({ ...drag, selected, beforeDrag, overText, atEdge }),
+      contentType: 'application/json',
+    });
+
+    expect(selected.trim(), 'Dragging over visible Markdown must select text').not.toBe('');
+    expect(atEdge, 'The held drag must still scroll at the bottom edge').toBeGreaterThan(overText);
+    expect(
+      overText,
+      'Dragging over visible Markdown above Ask AI must leave scrollTop unchanged',
+    ).toBe(beforeDrag);
+  } finally {
+    await page.mouse.up();
+  }
 });

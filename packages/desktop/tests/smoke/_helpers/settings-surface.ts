@@ -1,81 +1,73 @@
 import {
-  type Dirent,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { APP_SHELL_ORIGIN, DEFAULT_SIGTERM_GRACE_MS } from '@inkeep/openknowledge-core';
+import { documentLinkHash } from '@inkeep/openknowledge-core/doc-route';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { AccountSettingValue } from '@inkeep/openknowledge-core/settings';
 import { type ElectronApplication, _electron as electron, type Page } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../../support/git-fixture.test-helper.ts';
-import { captureAppProcess, closeAppBounded } from './electron-cleanup';
+import { parseDocument } from 'yaml';
+import { stopBackgroundHosts } from './background-host-cleanup';
+import { openFolderInWindow } from './brain-window';
+import {
+  captureAppProcess,
+  cleanupIncompleteReport,
+  closeAppBounded,
+  reapDetachedServers,
+} from './electron-cleanup';
 import { type DesktopTarget, desktopLaunchOptions, resolveDesktopTarget } from './launch-desktop';
+import { launchHomeFor, waitForWindowByMode } from './launch-readiness';
+import { pickedFoldersEnv } from './local-brains';
 import { seedMcpConsentComplete } from './mcp-consent';
+import { personalSettingsPath } from './personal-settings.test-helper';
 import { homeEnv, userDataDirFor } from './platform-gate';
-import { findProjectEditorWindow } from './project-editor-window';
 import { expect } from './smoke-test';
 
-export interface SeededProjectProfile {
+export interface SeededBrainProfile {
   readonly tmpHome: string;
   readonly userDataDir: string;
   readonly projectDir: string;
   readonly cleanupDirs: readonly string[];
 }
 
-export interface SeedProjectProfileOptions {
+export interface SeedBrainProfileOptions {
   readonly spellCheckEnabled?: boolean;
 }
 
-function writeSeededAppState(
-  userDataDir: string,
-  lastOpenedProject: string | null,
-  options: SeedProjectProfileOptions = {},
-): void {
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [],
-      recentFiles: [],
-      lastOpenedProject,
-      pendingWindowRestore: null,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-      ...(options.spellCheckEnabled === undefined
-        ? {}
-        : { spellCheckEnabled: options.spellCheckEnabled }),
-    }),
-  );
-}
+export const SEEDED_NOTE = storedDocumentPath('note.md');
 
-export function seedProjectProfile(
+export function seedBrainProfile(
   prefix: string,
-  options: SeedProjectProfileOptions = {},
-): SeededProjectProfile {
+  options: SeedBrainProfileOptions = {},
+): SeededBrainProfile {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), `ok-${prefix}-home-`)));
-  const projectDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-${prefix}-project-`)));
-  mkdirSync(join(projectDir, '.ok'), { recursive: true });
-  writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(projectDir, 'note.md'), '# Note\n\nProse for the checker to look at.\n');
+  const brainDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-${prefix}-project-`)));
+  writeFileSync(join(brainDir, SEEDED_NOTE), '# Note\n\nProse for the checker to look at.\n');
   const userDataDir = userDataDirFor(tmpHome);
-  mkdirSync(userDataDir, { recursive: true });
-  writeSeededAppState(userDataDir, projectDir, options);
+  if (options.spellCheckEnabled !== undefined) {
+    const file = personalSettingsPath(tmpHome);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `spelling:\n  checkWhileTyping: ${options.spellCheckEnabled}\n`);
+  }
   seedMcpConsentComplete(tmpHome);
-  return { tmpHome, userDataDir, projectDir, cleanupDirs: [tmpHome, projectDir] };
+  return { tmpHome, userDataDir, projectDir: brainDir, cleanupDirs: [tmpHome, brainDir] };
 }
 
 export interface LaunchOnProfileOptions {
   readonly target?: DesktopTarget;
   readonly onLaunch?: (app: ElectronApplication) => void;
+  readonly pickedAfter?: readonly string[];
 }
 
 export async function launchOnSeededProfile(
-  profile: SeededProjectProfile,
+  profile: SeededBrainProfile,
   options: LaunchOnProfileOptions = {},
 ): Promise<ElectronApplication> {
   const app = await electron.launch(
@@ -86,6 +78,7 @@ export async function launchOnSeededProfile(
         ...process.env,
         ...homeEnv(profile.tmpHome),
         OK_DESKTOP_E2E_SMOKE: '1',
+        ...pickedFoldersEnv(profile.projectDir, ...(options.pickedAfter ?? [])),
       },
     }),
   );
@@ -93,42 +86,19 @@ export async function launchOnSeededProfile(
   return app;
 }
 
-export async function findEditorWindow(
+export async function openProfileBrain(
   app: ElectronApplication,
-  timeoutMs = 45_000,
+  profile: SeededBrainProfile,
+  path: DocumentPath = SEEDED_NOTE,
 ): Promise<Page> {
-  const readMode = (page: Page): Promise<string | undefined> =>
-    page.evaluate(() => window.okDesktop?.config?.mode).catch(() => undefined);
-  await expect
-    .poll(
-      async () => {
-        for (const page of app.windows()) {
-          if ((await readMode(page)) === 'editor') return true;
-        }
-        return false;
-      },
-      { timeout: timeoutMs, message: 'project window did not appear within timeout' },
-    )
-    .toBe(true);
-  for (const page of app.windows()) {
-    if ((await readMode(page)) === 'editor') return page;
-  }
-  throw new Error('project window vanished between poll resolution and read');
+  const editor = await waitForWindowByMode(app, 'main');
+  await openFolderInWindow(editor, profile.projectDir, path);
+  return editor;
 }
 
-export async function openSettingsDialog(editor: Page): Promise<void> {
-  await editor.getByTestId('header-settings-button').click({ timeout: 30_000 });
-  await expect(editor.getByTestId('settings-dialog')).toBeVisible({ timeout: 20_000 });
-  await expect(editor.getByTestId('settings-content-skeleton')).toHaveCount(0, { timeout: 30_000 });
-}
-
-export async function showUserPreferences(editor: Page): Promise<void> {
-  const languageField = editor.locator('[data-field="appearance.language"]');
-  const item = editor.getByTestId('settings-sidebar-item-preferences');
-  await expect(async () => {
-    if (!(await languageField.isVisible())) await item.click({ timeout: 5_000 });
-    await expect(languageField).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 30_000 });
+export async function openSpellingPage(editor: Page): Promise<void> {
+  await editor.goto(`${APP_SHELL_ORIGIN}/~/account/spelling`);
+  await expect(editor.getByRole('heading', { level: 1, name: 'Spelling' })).toBeVisible();
 }
 
 export interface OpenSpellingSettingsOptions extends LaunchOnProfileOptions {
@@ -141,15 +111,13 @@ export interface SpellingSettingsSession {
 }
 
 export async function openSpellingSettings(
-  profile: SeededProjectProfile,
+  profile: SeededBrainProfile,
   options: OpenSpellingSettingsOptions = {},
 ): Promise<SpellingSettingsSession> {
   const app = await launchOnSeededProfile(profile, options);
-  const editor = await findEditorWindow(app);
-  await configureDesktopGitRepositories(editor, profile.projectDir);
+  const editor = await waitForWindowByMode(app, 'main');
   await options.beforeSettings?.(app, editor);
-  await openSettingsDialog(editor);
-  await showUserPreferences(editor);
+  await openSpellingPage(editor);
   return { app, editor };
 }
 
@@ -161,121 +129,47 @@ export interface SessionSpellingTruth {
 
 export async function readSessionSpellingTruth(
   app: ElectronApplication,
+  editor: Page,
 ): Promise<SessionSpellingTruth> {
-  return app.evaluate(({ session }) => ({
-    enabled: session.defaultSession.isSpellCheckerEnabled(),
-    selected: [...session.defaultSession.getSpellCheckerLanguages()],
-    available: [...session.defaultSession.availableSpellCheckerLanguages],
+  const window = await app.browserWindow(editor);
+  return window.evaluate((win: Electron.BrowserWindow) => ({
+    enabled: win.webContents.session.isSpellCheckerEnabled(),
+    selected: [...win.webContents.session.getSpellCheckerLanguages()],
+    available: [...win.webContents.session.availableSpellCheckerLanguages],
   }));
 }
 
-export async function seedSessionSpellingLanguages(
-  app: ElectronApplication,
-  languages: readonly string[],
-): Promise<void> {
-  await app.evaluate(
-    ({ session }, codes) => {
-      session.defaultSession.setSpellCheckerLanguages(codes);
-    },
-    [...languages],
-  );
-}
-
-function userConfigPath(profile: SeededProjectProfile): string {
-  return join(profile.tmpHome, '.ok', 'global.yml');
-}
-
-function readUserConfig(profile: SeededProjectProfile): string {
-  const path = userConfigPath(profile);
-  return existsSync(path) ? readFileSync(path, 'utf8') : '';
-}
-
 export async function awaitUserInterfaceLanguage(
-  profile: SeededProjectProfile,
-  locale: string,
+  profile: SeededBrainProfile,
+  locale: AccountSettingValue<'appearance.language'>,
 ): Promise<void> {
+  const path = personalSettingsPath(profile.tmpHome);
   await expect
-    .poll(() => readUserConfig(profile), {
+    .poll(() => parseDocument(readFileSync(path, 'utf8')).getIn(['appearance', 'language']), {
       timeout: 20_000,
-      message: `the interface-language choice never reached ${userConfigPath(profile)}`,
+      message: `the interface-language choice never reached ${path}`,
     })
-    .toMatch(new RegExp(`language:\\s*['"]?${locale}`));
+    .toBe(locale);
 }
 
-export function seedExtraProject(prefix: string): string {
+export function seedExtraBrain(prefix: string): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), `ok-${prefix}-project2-`)));
-  mkdirSync(join(dir, '.ok'), { recursive: true });
-  writeFileSync(join(dir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(dir, 'note.md'), '# Second\n\nMore prose for the checker.\n');
+  writeFileSync(join(dir, SEEDED_NOTE), '# Second\n\nMore prose for the checker.\n');
   return dir;
 }
 
-export function projectConfigBytes(profile: SeededProjectProfile): string {
-  return readFileSync(join(profile.projectDir, '.ok', 'config.yml'), 'utf8');
+export function brainConfigBytes(profile: SeededBrainProfile): string | null {
+  const path = join(profile.projectDir, '.openknowledge', 'config.yml');
+  return existsSync(path) ? readFileSync(path, 'utf8') : null;
 }
 
-export function readAppStateFile(profile: SeededProjectProfile): Record<string, unknown> {
+export function readAppStateFile(profile: SeededBrainProfile): Record<string, unknown> {
   const raw = readFileSync(join(profile.userDataDir, 'state.json'), 'utf8');
   return JSON.parse(raw) as Record<string, unknown>;
 }
 
-export function findAppStateFiles(root: string, depth = 6): string[] {
-  const found: string[] = [];
-  const walk = (dir: string, left: number): void => {
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(dir, { withFileTypes: true, encoding: 'utf8' });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (entry.isFile() && entry.name === 'state.json') found.push(join(dir, entry.name));
-      else if (entry.isDirectory() && left > 0) walk(join(dir, entry.name), left - 1);
-    }
-  };
-  walk(root, depth);
-  return found.sort();
-}
-
-export async function findEditorWindowForProject(
-  app: ElectronApplication,
-  projectPath: string,
-  timeoutMs = 45_000,
-): Promise<Page> {
-  await expect
-    .poll(async () => (await findProjectEditorWindow(app, projectPath)) !== undefined, {
-      timeout: timeoutMs,
-      message: `no editor window opened on ${projectPath}`,
-    })
-    .toBe(true);
-  const page = await findProjectEditorWindow(app, projectPath);
-  if (page === undefined) {
-    throw new Error(`the window on ${projectPath} vanished between poll resolution and read`);
-  }
-  await configureDesktopGitRepositories(page, projectPath);
-  return page;
-}
-
-export async function openProjectFromRecents(editor: Page, projectPath: string): Promise<void> {
-  await editor.evaluate(
-    (path) => window.okDesktop?.menu.dispatch({ kind: 'open-recent-project', path }),
-    projectPath,
-  );
-}
-
-export async function closeSettingsDialog(editor: Page): Promise<void> {
-  await editor.keyboard.press('Escape');
-  await expect(editor.getByTestId('settings-dialog')).toBeHidden({ timeout: 15_000 });
-}
-
-export async function reopenUserPreferences(editor: Page): Promise<void> {
-  await closeSettingsDialog(editor);
-  await openSettingsDialog(editor);
-  await showUserPreferences(editor);
-}
-
 export async function setSpellcheckToggle(editor: Page, next: boolean): Promise<void> {
-  const toggle = editor.getByTestId('settings-spellcheck-toggle');
+  const toggle = editor.getByRole('switch', { name: 'Check spelling while typing' });
   await expect(toggle).toBeVisible({ timeout: 20_000 });
   await expect(async () => {
     if ((await toggle.getAttribute('aria-checked')) !== String(next)) {
@@ -286,46 +180,27 @@ export async function setSpellcheckToggle(editor: Page, next: boolean): Promise<
 }
 
 export async function readSpellcheckToggleChecked(editor: Page): Promise<string | null> {
-  const toggle = editor.getByTestId('settings-spellcheck-toggle');
+  const toggle = editor.getByRole('switch', { name: 'Check spelling while typing' });
   await expect(toggle).toBeVisible({ timeout: 20_000 });
   return toggle.getAttribute('aria-checked');
 }
 
-export type RendererSpellingResult =
-  | { readonly outcome: 'no-bridge' }
-  | { readonly outcome: 'failed'; readonly reason: string }
-  | { readonly outcome: 'ok'; readonly selected: string[]; readonly available: string[] };
-
-export async function setLanguagesFromRenderer(
-  editor: Page,
-  languages: readonly string[],
-): Promise<RendererSpellingResult> {
-  return editor.evaluate(
-    async (codes): Promise<RendererSpellingResult> => {
-      const spellcheck = window.okDesktop?.spellcheck;
-      if (!spellcheck) return { outcome: 'no-bridge' };
-      const result = await spellcheck.setLanguages(codes);
-      if (!result.ok) return { outcome: 'failed', reason: result.reason };
-      return {
-        outcome: 'ok',
-        selected: [...result.state.selected],
-        available: [...result.state.available],
-      };
-    },
-    [...languages],
-  );
-}
-
-export async function readLanguagesFromRenderer(editor: Page): Promise<RendererSpellingResult> {
-  return editor.evaluate(async (): Promise<RendererSpellingResult> => {
-    const spellcheck = window.okDesktop?.spellcheck;
-    if (!spellcheck) return { outcome: 'no-bridge' };
-    const result = await spellcheck.languages();
-    if (!result.ok) return { outcome: 'failed', reason: result.reason };
+export async function readDeviceSpelling(editor: Page) {
+  return editor.evaluate(async () => {
+    const host = window.okDesktop?.shellWindow?.localEndpoint.current();
+    if (host?.state !== 'available') throw new Error('The device endpoint is unavailable.');
+    const response = await fetch(new URL('/v1/local/device/settings', host.endpoint.origin), {
+      headers: {
+        'openknowledge-connection-type': 'cli',
+        'openknowledge-local-capability': host.endpoint.capability,
+      },
+      redirect: 'error',
+    });
+    if (!response.ok) throw new Error(`Device settings answered ${response.status}.`);
+    const { settings } = await response.json();
     return {
-      outcome: 'ok',
-      selected: [...result.state.selected],
-      available: [...result.state.available],
+      checking: settings['spelling.checkWhileTyping'],
+      languages: settings['spelling.languages'],
     };
   });
 }
@@ -411,35 +286,49 @@ export async function applicationMenuSpellcheck(
 
 export async function awaitEngineSpellcheckEnabled(
   app: ElectronApplication,
+  editor: Page,
   expected: boolean,
 ): Promise<void> {
   await expect
-    .poll(async () => (await readSessionSpellingTruth(app)).enabled, {
+    .poll(async () => (await readSessionSpellingTruth(app, editor)).enabled, {
       timeout: 20_000,
-      message: `session.defaultSession never reported spellcheck enabled=${expected}`,
+      message: `the window's session never reported spellcheck enabled=${expected}`,
     })
     .toBe(expected);
 }
 
+const RELAUNCH_QUIT_MARGIN_MS = 5_000;
+
 export async function closeAppForRelaunch(app: ElectronApplication): Promise<void> {
   const proc = captureAppProcess(app);
   void app.close().catch(() => undefined);
-  await closeAppBounded(proc, { gracefulMs: 5_000 }).catch((error: unknown) => {
+  let report: string | undefined;
+  if (resolveDesktopTarget().mode === 'packaged') {
+    const home = launchHomeFor(app);
+    const hostErrors = await stopBackgroundHosts([home], 'quit');
+    const survivors = await reapDetachedServers([home]);
+    report = cleanupIncompleteReport(hostErrors, survivors);
+  }
+  await closeAppBounded(proc, {
+    gracefulMs: DEFAULT_SIGTERM_GRACE_MS + RELAUNCH_QUIT_MARGIN_MS,
+  }).catch((error: unknown) => {
     throw new Error(
-      'app did not close; the relaunch shares this userDataDir and would fail requestSingleInstanceLock',
+      'app did not close; the relaunch shares this userDataDir and would fail requestSingleInstanceLock' +
+        (report === undefined ? '' : `\n\n${report}`),
       { cause: error },
     );
   });
+  if (report !== undefined) throw new Error(report);
 }
 
 export function editorBody(editor: Page) {
   return editor.locator('.ProseMirror[contenteditable="true"]:not(.composer-prosemirror)').first();
 }
 
-export async function openProjectDocument(editor: Page, docName: string): Promise<void> {
-  await editor.evaluate((name) => {
-    window.location.hash = `#/${name}`;
-  }, docName);
+export async function openBrainDocument(editor: Page, path: DocumentPath): Promise<void> {
+  await editor.evaluate((hash) => {
+    window.location.hash = hash;
+  }, documentLinkHash(path));
   await expect(editorBody(editor)).toBeVisible({ timeout: 30_000 });
 }
 

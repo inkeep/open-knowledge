@@ -1,13 +1,4 @@
-import { gracefulTerminate } from './graceful-terminate.ts';
-import type { RunningSlidesDeck, SlidesDeckRegistry, SlidesDeckWindow } from './slides-registry.ts';
-
-function slidesEmbedUrl(port: number): string {
-  return `http://localhost:${port}/?embedded=true`;
-}
-
-const SLIDES_PARTITION = 'slides';
-
-const SLIDES_WINDOW_TITLE = 'Slidev — OpenKnowledge';
+import type { BrowserWindowLike } from './window-manager.ts';
 
 const SLIDEV_RENDER_STABILITY_MS = 500;
 
@@ -30,7 +21,6 @@ export const SLIDEV_RENDERED_CHECK = `(() => {
   }
   return now - readySince >= ${SLIDEV_RENDER_STABILITY_MS};
 })()`;
-const NAVIGATION_TIMEOUT_MS = 30_000;
 const RENDERER_TIMEOUT_MS = 30_000;
 const RENDERER_POLL_INTERVAL_MS = 100;
 
@@ -54,8 +44,31 @@ export function slidesWindowChrome(): SlidesWindowChrome {
   };
 }
 
-function containToDeckOrigin(window: SlidesDeckWindow, port: number): void {
-  const deckOrigin = `http://localhost:${port}`;
+interface DeckSession {
+  setPermissionRequestHandler(
+    handler: (contents: unknown, permission: string, callback: (granted: boolean) => void) => void,
+  ): void;
+  setPermissionCheckHandler(handler: (contents: unknown, permission: string) => boolean): void;
+}
+
+const SLIDEV_PRESENTATION_PERMISSIONS: ReadonlySet<string> = new Set([
+  'fullscreen',
+  'clipboard-sanitized-write',
+]);
+
+function slidevPresentationNeeds(permission: string): boolean {
+  return SLIDEV_PRESENTATION_PERMISSIONS.has(permission);
+}
+
+export type ContainedDeckWindow = BrowserWindowLike & {
+  readonly id: number;
+  readonly webContents: { readonly session: DeckSession };
+};
+
+export function containToDeckOrigin(
+  window: ContainedDeckWindow,
+  deckOrigin: () => string | undefined,
+): void {
   const refuseOffOrigin = (event: { preventDefault: () => void }, url: string): void => {
     let origin: string | null;
     try {
@@ -63,26 +76,17 @@ function containToDeckOrigin(window: SlidesDeckWindow, port: number): void {
     } catch {
       origin = null;
     }
-    if (origin !== deckOrigin) event.preventDefault();
+    if (origin === null || origin !== deckOrigin()) event.preventDefault();
   };
+  window.webContents.session.setPermissionRequestHandler((_contents, permission, callback) => {
+    callback(slidevPresentationNeeds(permission));
+  });
+  window.webContents.session.setPermissionCheckHandler((_contents, permission) =>
+    slidevPresentationNeeds(permission),
+  );
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', refuseOffOrigin);
   window.webContents.on('will-redirect', refuseOffOrigin);
-}
-
-export interface CreateSlidesWindowDeps {
-  createWindow(opts: { partition: string; title: string }): SlidesDeckWindow;
-  registry: Pick<SlidesDeckRegistry, 'register' | 'unregister'>;
-  deck: Omit<RunningSlidesDeck, 'window'>;
-  waitForRenderer?(window: SlidesDeckWindow): Promise<SlidevRendererOutcome>;
-  navigationTimeoutMs?: number;
-  rendererTimeoutMs?: number;
-  terminateClock?: {
-    now(): number;
-    sleep(ms: number): Promise<void>;
-    graceMs?: number;
-    pollMs?: number;
-  };
 }
 
 export interface WaitForSlidevRendererDeps {
@@ -98,13 +102,6 @@ export type SlidevRendererOutcome =
   | { readonly kind: 'rendered' }
   | { readonly kind: 'process-exited' }
   | { readonly kind: 'timed-out'; readonly lastProbeError?: string };
-
-export type SlidesWindowOutcome =
-  | { readonly shown: true }
-  | {
-      readonly shown: false;
-      readonly reason: 'cancelled' | 'exited-early' | 'load-failed' | 'renderer-failed';
-    };
 
 type TimeoutOutcome<T> =
   | { readonly timedOut: false; readonly value: T }
@@ -153,159 +150,4 @@ export async function waitForSlidevRenderer(
   stopped = true;
   if (!bounded.timedOut) return bounded.value;
   return deps.isProcessAlive() ? { kind: 'timed-out', lastProbeError } : { kind: 'process-exited' };
-}
-
-export async function createSlidesWindow(
-  deps: CreateSlidesWindowDeps,
-): Promise<SlidesWindowOutcome> {
-  const { deck } = deps;
-  const window = deps.createWindow({ partition: SLIDES_PARTITION, title: SLIDES_WINDOW_TITLE });
-  containToDeckOrigin(window, deck.port);
-
-  const clock = deps.terminateClock;
-  let closed = false;
-  let termination: Promise<void> | undefined;
-
-  const gracefullyTerminateDeck = (): Promise<void> => {
-    if (termination !== undefined) return termination;
-    deps.registry.unregister(deck.docPath);
-    const pending = gracefulTerminate({
-      sendSignal: (sig) => deck.process.signal(sig),
-      isAlive: () => deck.process.isAlive(),
-      now: clock?.now ?? Date.now,
-      sleep: clock?.sleep ?? ((ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms))),
-      graceMs: clock?.graceMs,
-      pollMs: clock?.pollMs,
-    })
-      .then(() => undefined)
-      .catch((err: unknown) => {
-        console.warn(
-          JSON.stringify({
-            event: 'slides-terminate-failed',
-            port: deck.port,
-            message: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      });
-    termination = pending;
-    return pending;
-  };
-
-  const rejectWindow = (): void => {
-    deps.registry.unregister(deck.docPath);
-    if (termination === undefined) {
-      if (deck.process.isAlive()) void deck.process.signal('SIGKILL');
-      termination = Promise.resolve();
-    }
-    if (closed) return;
-    if (window.destroy !== undefined) window.destroy();
-    else window.close?.();
-  };
-
-  window.on('closed', () => {
-    closed = true;
-    void gracefullyTerminateDeck();
-  });
-
-  let navigation: TimeoutOutcome<void>;
-  try {
-    navigation = await withTimeout(
-      window.loadURL(slidesEmbedUrl(deck.port)),
-      deps.navigationTimeoutMs ?? NAVIGATION_TIMEOUT_MS,
-    );
-  } catch (err: unknown) {
-    console.warn(
-      JSON.stringify({
-        event: 'slides-load-failed',
-        windowId: window.id,
-        port: deck.port,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-    rejectWindow();
-    return { shown: false, reason: 'load-failed' };
-  }
-
-  if (navigation.timedOut) {
-    console.warn(
-      JSON.stringify({
-        event: 'slides-load-timed-out',
-        windowId: window.id,
-        port: deck.port,
-      }),
-    );
-    rejectWindow();
-    return { shown: false, reason: 'load-failed' };
-  }
-
-  if (closed) {
-    await gracefullyTerminateDeck();
-    return { shown: false, reason: 'cancelled' };
-  }
-
-  let renderer: SlidevRendererOutcome;
-  try {
-    renderer = await (deps.waitForRenderer?.(window) ??
-      waitForSlidevRenderer({
-        probe: () => window.webContents.executeJavaScript(SLIDEV_RENDERED_CHECK),
-        isProcessAlive: () => deck.process.isAlive(),
-        now: Date.now,
-        sleep: (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)),
-        timeoutMs: deps.rendererTimeoutMs,
-      }));
-  } catch (err: unknown) {
-    console.warn(
-      JSON.stringify({
-        event: 'slides-renderer-probe-failed',
-        windowId: window.id,
-        port: deck.port,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-    rejectWindow();
-    return { shown: false, reason: 'renderer-failed' };
-  }
-
-  if (closed) {
-    await gracefullyTerminateDeck();
-    return { shown: false, reason: 'cancelled' };
-  }
-
-  if (renderer.kind !== 'rendered') {
-    console.warn(
-      JSON.stringify({
-        event:
-          renderer.kind === 'process-exited'
-            ? 'slides-renderer-exited'
-            : 'slides-renderer-timed-out',
-        windowId: window.id,
-        port: deck.port,
-        ...(renderer.kind === 'timed-out' && renderer.lastProbeError !== undefined
-          ? { probeError: renderer.lastProbeError }
-          : {}),
-      }),
-    );
-    rejectWindow();
-    return {
-      shown: false,
-      reason: renderer.kind === 'process-exited' ? 'exited-early' : 'renderer-failed',
-    };
-  }
-
-  try {
-    deps.registry.register({ ...deck, window });
-    window.show?.();
-    return { shown: true };
-  } catch (err: unknown) {
-    console.warn(
-      JSON.stringify({
-        event: 'slides-show-failed',
-        windowId: window.id,
-        port: deck.port,
-        message: err instanceof Error ? err.message : String(err),
-      }),
-    );
-    rejectWindow();
-    return { shown: false, reason: 'renderer-failed' };
-  }
 }

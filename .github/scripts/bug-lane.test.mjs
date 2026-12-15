@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -108,7 +116,8 @@ describe('evaluateBugLane', () => {
     const r = await evaluate({
       pendingChangesets: [cs('one', 'patch', FIX_A), cs('two', 'patch', FIX_A)],
       resolveIssuesForUrl: async (url) => (url.endsWith('/3') ? plainIssues : bugIssues),
-      resolveChangesetPrUrl: (id) => `https://github.com/inkeep/agents-private/pull/${id === 'one' ? 3 : 4}`,
+      resolveChangesetPrUrl: (id) =>
+        `https://github.com/inkeep/agents-private/pull/${id === 'one' ? 3 : 4}`,
     });
     expect(r.fixRefs).toEqual([FIX_A]);
   });
@@ -122,7 +131,9 @@ describe('evaluateBugLane', () => {
       },
     });
     expect(r.fixRefs).toEqual([FIX_B]);
-    expect(r.warnings.some((w) => w.startsWith('containment-error') && w.includes('git lock'))).toBe(true);
+    expect(
+      r.warnings.some((w) => w.startsWith('containment-error') && w.includes('git lock')),
+    ).toBe(true);
     expect(r.perCommit.find((c) => c.sha === FIX_A).reason).toBe('containment-error');
   });
 
@@ -176,7 +187,14 @@ describe('holdBugLaneBatch (no batch a point release would refuse)', () => {
   test('holds it while the newest stable lacks a fix a published stable shipped', () => {
     const verdict = {
       ok: false,
-      uncovered: [{ sha: 'a'.repeat(40), subject: 'fix: the notice (#5610)', pr: '5610', stables: ['v0.31.4'] }],
+      uncovered: [
+        {
+          sha: 'a'.repeat(40),
+          subject: 'fix: the notice (#5610)',
+          pr: '5610',
+          stables: ['v0.31.4'],
+        },
+      ],
     };
     expect(holdBugLaneBatch({ stable: 'v0.32.0', check: check({ verdict }) })).toBe(
       'v0.32.0 lacks 1 fix that a published stable already shipped: #5610 (v0.31.4). ' +
@@ -192,10 +210,20 @@ describe('holdBugLaneBatch (no batch a point release would refuse)', () => {
 });
 
 describe('screenPicksForReleaseHold (no pick that brings the release hold)', () => {
-  const verdict = (sha, held) => ({ kind: 'pick', candidate: sha, sha: sha.padEnd(40, '0'), firstParent: 'f'.repeat(40), path: RELEASE_HOLD_SENTINEL, held });
+  const verdict = (sha, held) => ({
+    kind: 'pick',
+    candidate: sha,
+    sha: sha.padEnd(40, '0'),
+    firstParent: 'f'.repeat(40),
+    path: RELEASE_HOLD_SENTINEL,
+    held,
+  });
 
   test('keeps a pick that does not add the sentinel and says so', () => {
-    const screened = screenPicksForReleaseHold({ fixRefs: ['aaa'], evaluate: (ref) => verdict(ref, false) });
+    const screened = screenPicksForReleaseHold({
+      fixRefs: ['aaa'],
+      evaluate: (ref) => verdict(ref, false),
+    });
     expect(screened.fixRefs).toEqual(['aaa']);
     expect(screened.log).toEqual([
       `bug-lane: aaa (aaa000000000) does not add ${RELEASE_HOLD_SENTINEL} against its first parent ffffffffffff, so the release hold does not apply.`,
@@ -207,15 +235,22 @@ describe('screenPicksForReleaseHold (no pick that brings the release hold)', () 
       fixRefs: ['flip', 'clean', 'shallow'],
       evaluate: (ref) => {
         if (ref === 'shallow') {
-          throw Object.assign(new Error('names first parent 123, which is not in this clone, as at a shallow boundary'), {
-            code: SHALLOW_BOUNDARY,
-          });
+          throw Object.assign(
+            new Error(
+              'names first parent 123, which is not in this clone, as at a shallow boundary',
+            ),
+            {
+              code: SHALLOW_BOUNDARY,
+            },
+          );
         }
         return verdict(ref, ref === 'flip');
       },
     });
     expect(screened.fixRefs).toEqual(['clean']);
-    expect(screened.log[0]).toMatch(/^::warning::bug-lane: holding flip: flip \(flip00000000\) adds /);
+    expect(screened.log[0]).toMatch(
+      /^::warning::bug-lane: holding flip: flip \(flip00000000\) adds /,
+    );
     expect(screened.log[2]).toBe(
       '::warning::bug-lane: holding shallow this tick, because the release-hold check could not decide: names first parent 123, which is not in this clone, as at a shallow boundary',
     );
@@ -267,7 +302,8 @@ describe('makeIsInStable', () => {
           args[0] === 'init' ? undefined : join(dir, '.git', 'fixture-maintenance.jsonl'),
       },
     }).trim();
-  const inRepo = (args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: gitCleanEnv() });
+  const inRepo = (args) =>
+    spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: gitCleanEnv() });
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'ok-bug-lane-containment-'));
@@ -339,7 +375,9 @@ describe('makeIsInStable', () => {
     const bin = mkdtempSync(join(tmpdir(), 'ok-bug-lane-killed-git-'));
     try {
       const shim = join(bin, 'git');
-      writeFileSync(shim, '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n', { mode: 0o755 });
+      writeFileSync(shim, '#!/bin/sh\necho "fatal: out of memory" >&2\nkill -KILL $$\n', {
+        mode: 0o755,
+      });
       const killed = (args) => spawnSync(shim, args, { encoding: 'utf8' });
       expect(() => makeIsInStable('v1.0.0', killed)(laterOnMain)).toThrow(
         `git merge-base --is-ancestor ${laterOnMain} v1.0.0 failed: killed by SIGKILL (fatal: out of memory)`,
@@ -356,13 +394,23 @@ describe('readPendingBumps, run by the job that holds no credential', () => {
     const git = {
       changesetIds: (sha) => (sha === 'HEAD' ? ['fix-crash', 'new-thing'] : []),
       changesetBlobs: (sha) =>
-        new Map(sha === 'HEAD' ? [['fix-crash', 'blob-fix'], ['new-thing', 'blob-feat']] : []),
+        new Map(
+          sha === 'HEAD'
+            ? [
+                ['fix-crash', 'blob-fix'],
+                ['new-thing', 'blob-feat'],
+              ]
+            : [],
+        ),
       bumpTypeOf: (sha, id) => {
         reads.push(`${sha}:${id}`);
         return id === 'new-thing' ? 'minor' : 'patch';
       },
     };
-    expect(Object.fromEntries(readPendingBumps(git))).toEqual({ 'blob-fix': 'patch', 'blob-feat': 'minor' });
+    expect(Object.fromEntries(readPendingBumps(git))).toEqual({
+      'blob-fix': 'patch',
+      'blob-feat': 'minor',
+    });
     expect(reads).toEqual(['HEAD:fix-crash', 'HEAD:new-thing']);
   });
 
@@ -401,22 +449,42 @@ describe('the bug-lane entry points the two jobs run', () => {
     dirs.push(dir);
     return dir;
   };
-  const { BUMP_VERDICTS: _verdicts, LINEAR_API_KEY: _key, LINK_REPO: _repo, ...cleanEnv } = gitCleanEnv();
+  const {
+    BUMP_VERDICTS: _verdicts,
+    LINEAR_API_KEY: _key,
+    LINK_REPO: _repo,
+    ...cleanEnv
+  } = gitCleanEnv();
   const git = (cwd, ...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
-      cwd,
-      encoding: 'utf8',
-      env: {
-        ...gitCleanEnv(),
-        GIT_TRACE2_EVENT:
-          args[0] === 'init' ? undefined : join(cwd, '.git', 'fixture-maintenance.jsonl'),
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      {
+        cwd,
+        encoding: 'utf8',
+        env: {
+          ...gitCleanEnv(),
+          GIT_TRACE2_EVENT:
+            args[0] === 'init' ? undefined : join(cwd, '.git', 'fixture-maintenance.jsonl'),
+        },
       },
-    }).trim();
+    ).trim();
   const pendingRepo = () => {
     const root = scratch('bug-lane-entry-');
     const commit = (id, type, subject) => {
       mkdirSync(join(root, '.changeset'), { recursive: true });
-      writeFileSync(join(root, '.changeset', `${id}.md`), `---\n"@inkeep/open-knowledge": ${type}\n---\n\n${id}\n`);
+      writeFileSync(
+        join(root, '.changeset', `${id}.md`),
+        `---\n"@inkeep/openknowledge": ${type}\n---\n\n${id}\n`,
+      );
       git(root, 'add', '-A');
       git(root, 'commit', '-q', '-m', subject);
       return git(root, 'rev-parse', 'HEAD');
@@ -426,7 +494,7 @@ describe('the bug-lane entry points the two jobs run', () => {
     writeFileSync(join(root, 'README.md'), 'stable\n');
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'stable');
-    git(root, 'tag', 'v0.10.0');
+    git(root, 'tag', 'v1.10.0');
     const fix = commit('fix-crash', 'patch', 'fix: stop the crash (#101)');
     const feat = commit('new-thing', 'minor', 'feat: a new thing (#102)');
     return {
@@ -463,9 +531,17 @@ describe('the bug-lane entry points the two jobs run', () => {
       ].join('\n'),
     );
     writeFileSync(calls, '');
-    return { preload, calls, read: () => readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) };
+    return {
+      preload,
+      calls,
+      read: () =>
+        readFileSync(calls, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line)),
+    };
   };
-  const releasesGh = (listing = [{ tag_name: 'v0.10.0', draft: false, body: '' }]) => {
+  const releasesGh = (listing = [{ tag_name: 'v1.10.0', draft: false, body: '' }]) => {
     const bin = scratch('bug-lane-gh-');
     const listed = listing.map((release) => `'${JSON.stringify(release)}'`).join(' ');
     writeFileSync(
@@ -478,11 +554,20 @@ describe('the bug-lane entry points the two jobs run', () => {
   const run = (script, cwd, { args = [], env = {}, preload, bin = releasesGh() } = {}) => {
     const output = join(scratch('bug-lane-output-'), 'github-output');
     writeFileSync(output, '');
-    const res = spawnSync(process.execPath, [...(preload ? ['--import', preload] : []), script, ...args], {
-      cwd,
-      encoding: 'utf8',
-      env: { ...cleanEnv, GITHUB_OUTPUT: output, PATH: `${bin}${delimiter}${cleanEnv.PATH}`, ...env },
-    });
+    const res = spawnSync(
+      process.execPath,
+      [...(preload ? ['--import', preload] : []), script, ...args],
+      {
+        cwd,
+        encoding: 'utf8',
+        env: {
+          ...cleanEnv,
+          GITHUB_OUTPUT: output,
+          PATH: `${bin}${delimiter}${cleanEnv.PATH}`,
+          ...env,
+        },
+      },
+    );
     return { ...res, output: readFileSync(output, 'utf8') };
   };
 
@@ -500,7 +585,9 @@ describe('the bug-lane entry points the two jobs run', () => {
 
   test('with the reader job verdicts and no node_modules it makes the same Linear queries and writes the same outputs', () => {
     const { root, fix } = pendingRepo();
-    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] }).output.trim().slice('bump_verdicts='.length);
+    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] })
+      .output.trim()
+      .slice('bump_verdicts='.length);
 
     const withReader = linearStub();
     const reader = run(SCRIPT, root, {
@@ -511,18 +598,26 @@ describe('the bug-lane entry points the two jobs run', () => {
 
     const withoutReader = linearStub();
     const verdictMode = run(isolatedScript(), root, {
-      env: { LINEAR_API_KEY: 'placeholder-linear-key', LINEAR_CALLS: withoutReader.calls, BUMP_VERDICTS: verdicts },
+      env: {
+        LINEAR_API_KEY: 'placeholder-linear-key',
+        LINEAR_CALLS: withoutReader.calls,
+        BUMP_VERDICTS: verdicts,
+      },
       preload: withoutReader.preload,
     });
     expect(verdictMode.status, verdictMode.stderr).toBe(0);
 
-    expect(verdictMode.output).toBe(`fix_refs=${fix}\nstable=v0.10.0\nfix_tickets={"${fix}":["PRD-1"]}\n`);
+    expect(verdictMode.output).toBe(
+      `fix_refs=${fix}\nstable=v1.10.0\nfix_tickets={"${fix}":["PRD-1"]}\n`,
+    );
     expect(verdictMode.output).toBe(reader.output);
     expect(withoutReader.read()).toEqual([
       {
         url: 'https://api.linear.app/graphql',
         authorization: 'placeholder-linear-key',
-        body: expect.objectContaining({ variables: { url: 'https://github.com/inkeep/agents-private/pull/101' } }),
+        body: expect.objectContaining({
+          variables: { url: 'https://github.com/inkeep/agents-private/pull/101' },
+        }),
       },
     ]);
     expect(withoutReader.read()).toEqual(withReader.read());
@@ -558,51 +653,94 @@ describe('the bug-lane entry points the two jobs run', () => {
     const { root } = pendingRepo();
     const res = run(isolatedScript(), root, { env: { BUMP_VERDICTS: '' } });
     expect(res.status).toBe(1);
-    expect(res.stderr).toMatch(/BUMP_VERDICTS is empty: the read-bumps job wrote no bump_verdicts output/);
+    expect(res.stderr).toMatch(
+      /BUMP_VERDICTS is empty: the read-bumps job wrote no bump_verdicts output/,
+    );
     expect(res.output).toBe('');
   });
 
   test('holds a qualifying batch, handing nothing to verify, while the newest stable has no published Release', () => {
     const { root } = pendingRepo();
-    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] }).output.trim().slice('bump_verdicts='.length);
+    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] })
+      .output.trim()
+      .slice('bump_verdicts='.length);
     const linear = linearStub();
     const res = run(isolatedScript(), root, {
-      env: { LINEAR_API_KEY: 'placeholder-linear-key', LINEAR_CALLS: linear.calls, BUMP_VERDICTS: verdicts },
+      env: {
+        LINEAR_API_KEY: 'placeholder-linear-key',
+        LINEAR_CALLS: linear.calls,
+        BUMP_VERDICTS: verdicts,
+      },
       preload: linear.preload,
-      bin: releasesGh([{ tag_name: 'v0.10.0', draft: true, body: '' }]),
+      bin: releasesGh([{ tag_name: 'v1.10.0', draft: true, body: '' }]),
     });
     expect(res.status, res.stderr).toBe(0);
-    expect(res.output).toBe('fix_refs=\nstable=v0.10.0\nfix_tickets={}\n');
+    expect(res.output).toBe('fix_refs=\nstable=v1.10.0\nfix_tickets={}\n');
     expect(res.stdout).toContain(
-      '::notice::bug-lane: holding 1 qualifying fix(es) this tick, so no point release is attempted. The newest stable tag v0.10.0 has no published Release',
+      '::notice::bug-lane: holding 1 qualifying fix(es) this tick, so no point release is attempted. The newest stable tag v1.10.0 has no published Release',
     );
   });
 
   test('picks fixes onto the newest stable of the line major, not a newer stable of another major', () => {
     const { root, fix } = pendingRepo();
-    git(root, 'switch', '-q', '--detach', 'v0.10.0');
+    git(root, 'switch', '-q', '--detach', 'v1.10.0');
     git(root, 'commit', '-q', '--allow-empty', '-m', 'feat: v1 work (#400)');
-    git(root, 'tag', 'v1.0.0');
+    git(root, 'tag', 'v2.0.0');
     git(root, 'switch', '-q', 'main');
-    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] }).output.trim().slice('bump_verdicts='.length);
+    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] })
+      .output.trim()
+      .slice('bump_verdicts='.length);
     const linear = linearStub();
     const res = run(isolatedScript(), root, {
-      env: { LINEAR_API_KEY: 'placeholder-linear-key', LINEAR_CALLS: linear.calls, BUMP_VERDICTS: verdicts },
+      env: {
+        LINEAR_API_KEY: 'placeholder-linear-key',
+        LINEAR_CALLS: linear.calls,
+        BUMP_VERDICTS: verdicts,
+      },
       preload: linear.preload,
       bin: releasesGh([
-        { tag_name: 'v0.10.0', draft: false, body: '' },
-        { tag_name: 'v1.0.0', draft: false, body: '' },
+        { tag_name: 'v1.10.0', draft: false, body: '' },
+        { tag_name: 'v2.0.0', draft: false, body: '' },
       ]),
     });
     expect(res.status, res.stderr).toBe(0);
-    expect(res.output).toBe(`fix_refs=${fix}\nstable=v0.10.0\nfix_tickets={"${fix}":["PRD-1"]}\n`);
+    expect(res.output).toBe(`fix_refs=${fix}\nstable=v1.10.0\nfix_tickets={"${fix}":["PRD-1"]}\n`);
+  });
+
+  test('before its first stable, the v1 line hands nothing over rather than pick fixes onto a v0 stable', () => {
+    const { root } = pendingRepo();
+    git(root, 'tag', '-d', 'v1.10.0');
+    git(root, 'tag', 'v0.89.22', 'HEAD~2');
+    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] })
+      .output.trim()
+      .slice('bump_verdicts='.length);
+    const linear = linearStub();
+    const res = run(isolatedScript(), root, {
+      env: {
+        LINEAR_API_KEY: 'placeholder-linear-key',
+        LINEAR_CALLS: linear.calls,
+        BUMP_VERDICTS: verdicts,
+      },
+      preload: linear.preload,
+      bin: releasesGh([{ tag_name: 'v0.89.22', draft: false, body: '' }]),
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.output).toBe('fix_refs=\nstable=\n');
+    expect(res.stdout).toContain('bug-lane: no stable tag exists yet');
+    expect(linear.read()).toEqual([]);
   });
 
   const runWithBugLinks = (root) => {
-    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] }).output.trim().slice('bump_verdicts='.length);
+    const verdicts = run(SCRIPT, root, { args: ['--read-bumps'] })
+      .output.trim()
+      .slice('bump_verdicts='.length);
     const linear = linearStub();
     return run(isolatedScript(), root, {
-      env: { LINEAR_API_KEY: 'placeholder-linear-key', LINEAR_CALLS: linear.calls, BUMP_VERDICTS: verdicts },
+      env: {
+        LINEAR_API_KEY: 'placeholder-linear-key',
+        LINEAR_CALLS: linear.calls,
+        BUMP_VERDICTS: verdicts,
+      },
       preload: linear.preload,
     });
   };
@@ -611,7 +749,7 @@ describe('the bug-lane entry points the two jobs run', () => {
     const { root, fix } = pendingRepo();
     const res = runWithBugLinks(root);
     expect(res.status, res.stderr).toBe(0);
-    expect(res.output).toBe(`fix_refs=${fix}\nstable=v0.10.0\nfix_tickets={"${fix}":["PRD-1"]}\n`);
+    expect(res.output).toBe(`fix_refs=${fix}\nstable=v1.10.0\nfix_tickets={"${fix}":["PRD-1"]}\n`);
     expect(res.stdout).toContain(
       `bug-lane: ${fix} (${fix.slice(0, 12)}) does not add ${RELEASE_HOLD_SENTINEL} against its first parent`,
     );
@@ -621,21 +759,34 @@ describe('the bug-lane entry points the two jobs run', () => {
     const { root, fix } = pendingRepo();
     mkdirSync(join(root, '.github', 'release-holds'), { recursive: true });
     writeFileSync(join(root, RELEASE_HOLD_SENTINEL), 'held\n');
-    writeFileSync(join(root, '.changeset', 'flip.md'), '---\n"@inkeep/open-knowledge": patch\n---\n\nflip\n');
+    writeFileSync(
+      join(root, '.changeset', 'flip.md'),
+      '---\n"@inkeep/openknowledge": patch\n---\n\nflip\n',
+    );
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'fix: the commit that brings the hold (#103)');
     const flip = git(root, 'rev-parse', 'HEAD');
-    writeFileSync(join(root, '.changeset', 'after.md'), '---\n"@inkeep/open-knowledge": patch\n---\n\nafter\n');
+    writeFileSync(
+      join(root, '.changeset', 'after.md'),
+      '---\n"@inkeep/openknowledge": patch\n---\n\nafter\n',
+    );
     git(root, 'add', '-A');
     git(root, 'commit', '-q', '-m', 'fix: a post-flip fix (#104)');
     const after = git(root, 'rev-parse', 'HEAD');
     const res = runWithBugLinks(root);
     expect(res.status, res.stderr).toBe(0);
-    const outputs = Object.fromEntries(res.output.trim().split('\n').map((line) => line.split(/=(.*)/s).slice(0, 2)));
+    const outputs = Object.fromEntries(
+      res.output
+        .trim()
+        .split('\n')
+        .map((line) => line.split(/=(.*)/s).slice(0, 2)),
+    );
     expect(outputs.fix_refs.split(',').sort()).toEqual([fix, after].sort());
-    expect(outputs.stable).toBe('v0.10.0');
+    expect(outputs.stable).toBe('v1.10.0');
     expect(JSON.parse(outputs.fix_tickets)).toEqual({ [fix]: ['PRD-1'], [after]: ['PRD-1'] });
-    expect(res.stdout).toContain(`::warning::bug-lane: holding ${flip}: ${flip} (${flip.slice(0, 12)}) adds ${RELEASE_HOLD_SENTINEL}`);
+    expect(res.stdout).toContain(
+      `::warning::bug-lane: holding ${flip}: ${flip} (${flip.slice(0, 12)}) adds ${RELEASE_HOLD_SENTINEL}`,
+    );
   });
 
   test('holds a pick at a shallow boundary, whose first parent is not in the clone', () => {
@@ -645,24 +796,38 @@ describe('the bug-lane entry points the two jobs run', () => {
     writeFileSync(join(origin, 'README.md'), 'stable\n');
     git(origin, 'add', '-A');
     git(origin, 'commit', '-q', '-m', 'stable');
-    git(origin, 'tag', 'v0.10.0');
+    git(origin, 'tag', 'v1.10.0');
     writeFileSync(join(origin, 'notes.txt'), 'between\n');
     git(origin, 'add', '-A');
     git(origin, 'commit', '-q', '-m', 'chore: between the stable and the fix');
     mkdirSync(join(origin, '.changeset'), { recursive: true });
-    writeFileSync(join(origin, '.changeset', 'fix-crash.md'), '---\n"@inkeep/open-knowledge": patch\n---\n\nfix\n');
+    writeFileSync(
+      join(origin, '.changeset', 'fix-crash.md'),
+      '---\n"@inkeep/openknowledge": patch\n---\n\nfix\n',
+    );
     git(origin, 'add', '-A');
     git(origin, 'commit', '-q', '-m', 'fix: stop the crash (#101)');
     const fix = git(origin, 'rev-parse', 'HEAD');
     const clone = scratch('bug-lane-shallow-');
     git(clone, 'init', '-q', '-b', 'main');
     configureTestGitRepository(clone, (args) => git(clone, ...args));
-    git(clone, 'fetch', '-q', '--depth', '1', `file://${origin}`, 'refs/heads/main:refs/remotes/origin/main', 'refs/tags/v0.10.0:refs/tags/v0.10.0');
+    git(
+      clone,
+      'fetch',
+      '-q',
+      '--depth',
+      '1',
+      `file://${origin}`,
+      'refs/heads/main:refs/remotes/origin/main',
+      'refs/tags/v1.10.0:refs/tags/v1.10.0',
+    );
     git(clone, 'switch', '-q', '-C', 'main', 'origin/main');
     const res = runWithBugLinks(clone);
     expect(res.status, res.stderr).toBe(0);
-    expect(res.output).toBe('fix_refs=\nstable=v0.10.0\nfix_tickets={}\n');
-    expect(res.stdout).toContain(`::warning::bug-lane: holding ${fix} this tick, because the release-hold check could not decide:`);
+    expect(res.output).toBe('fix_refs=\nstable=v1.10.0\nfix_tickets={}\n');
+    expect(res.stdout).toContain(
+      `::warning::bug-lane: holding ${fix} this tick, because the release-hold check could not decide:`,
+    );
     expect(res.stdout).toContain('as at a shallow boundary');
   });
 });

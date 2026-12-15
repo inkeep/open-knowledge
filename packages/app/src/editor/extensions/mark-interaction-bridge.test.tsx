@@ -79,6 +79,9 @@ function makeFakeLayer(): FakeLayer {
     getRegistration(id) {
       return store.getRegistration(id);
     },
+    holdActivation() {
+      return store.holdActivation();
+    },
     destroy() {},
     store,
     registerCalls,

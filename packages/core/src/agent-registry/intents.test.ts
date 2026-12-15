@@ -17,7 +17,6 @@ import { preferredPrerequisite } from './intents.ts';
 
 const CLAUDE_PROJECT_MCP = 'claude/mcp/project/config-entry' as SatisfierId;
 const CLAUDE_USER_MCP = 'claude/mcp/user/config-entry' as SatisfierId;
-const CLAUDE_PROJECT_SKILL = 'claude/skill/project/skill-bundle-copy' as SatisfierId;
 const CLAUDE_USER_SKILL = 'claude/skill/user/skill-bundle-copy' as SatisfierId;
 const CLAUDE_SESSION = 'claude/mcp/session/session-injection' as SatisfierId;
 const CODEX_USER_SKILL = 'codex/skill/user/skill-bundle-copy' as SatisfierId;
@@ -48,7 +47,7 @@ function kinds(plan: IntentPlan): PlanConflictKind[] {
   return plan.conflicts.map((conflict) => conflict.kind);
 }
 
-function positionOf(plan: IntentPlan, satisfierId: SatisfierId): number {
+function _positionOf(plan: IntentPlan, satisfierId: SatisfierId): number {
   return ids(plan).indexOf(satisfierId);
 }
 
@@ -106,65 +105,6 @@ describe('planning a batch', () => {
 });
 
 describe('ordering by prerequisite', () => {
-  it("puts copilot's MCP entries before the skill that needs them", () => {
-    const plan = planIntents(
-      [
-        want(COPILOT_PROJECT_SKILL, 'present'),
-        want(COPILOT_PROJECT_MCP, 'present'),
-        want(COPILOT_USER_MCP, 'present'),
-      ],
-      viewWith(),
-    );
-
-    expect(plan.conflicts).toEqual([]);
-    expect(positionOf(plan, COPILOT_PROJECT_MCP)).toBeLessThan(
-      positionOf(plan, COPILOT_PROJECT_SKILL),
-    );
-    expect(positionOf(plan, COPILOT_USER_MCP)).toBeLessThan(
-      positionOf(plan, COPILOT_PROJECT_SKILL),
-    );
-  });
-
-  it('names the steps a step waits on, so a skipped one can be attributed', () => {
-    const plan = planIntents(
-      [want(CLAUDE_PROJECT_SKILL, 'present'), want(CLAUDE_PROJECT_MCP, 'present')],
-      viewWith(),
-    );
-
-    const skill = plan.steps.find((step) => step.satisfierId === CLAUDE_PROJECT_SKILL);
-    expect(skill?.dependsOn).toEqual([CLAUDE_PROJECT_MCP]);
-  });
-
-  it('adds ONE unmet prerequisite nobody asked for, ordered first and labelled', () => {
-    const plan = planIntents([want(COPILOT_PROJECT_SKILL, 'present')], viewWith());
-
-    expect(plan.conflicts).toEqual([]);
-    const added = plan.steps.filter((step) => step.origin === 'prerequisite');
-    expect(added).toHaveLength(1);
-    expect(positionOf(plan, added[0]?.satisfierId as SatisfierId)).toBeLessThan(
-      positionOf(plan, COPILOT_PROJECT_SKILL),
-    );
-  });
-
-  it("prefers the member the agent owns alone over one borrowed from another agent's file", () => {
-    const plan = planIntents([want(COPILOT_PROJECT_SKILL, 'present')], viewWith());
-
-    expect(plan.conflicts).toEqual([]);
-    expect(ids(plan)).toContain(COPILOT_USER_MCP);
-    expect(ids(plan)).not.toContain(COPILOT_PROJECT_MCP);
-  });
-
-  it('resolves the OR-set to the one remaining unblocked member', () => {
-    const plan = planIntents(
-      [want(COPILOT_PROJECT_SKILL, 'present')],
-      viewWith({ [COPILOT_USER_MCP]: 'foreign' }),
-    );
-
-    expect(plan.conflicts).toEqual([]);
-    expect(ids(plan)).toContain(COPILOT_PROJECT_MCP);
-    expect(ids(plan)).not.toContain(COPILOT_USER_MCP);
-  });
-
   it('ranks an owned entry that needs no consent first, then declaration order', () => {
     const cell = (satisfierId: string, sharedWith: string[], consentClass: string) =>
       ({ satisfierId, sharedWith, consentClass }) as unknown as ConnectionCell;
@@ -179,65 +119,6 @@ describe('ordering by prerequisite', () => {
     expect(preferredPrerequisite([borrowedTrustGated, ownedApproveOnce])).toBe(ownedApproveOnce);
     expect(preferredPrerequisite([ownedPlain, ownedPlainLater])).toBe(ownedPlain);
     expect(preferredPrerequisite([])).toBeUndefined();
-  });
-
-  it('adds nothing when one member of the OR-set is already in place', () => {
-    const plan = planIntents(
-      [want(COPILOT_PROJECT_SKILL, 'present')],
-      viewWith({ [COPILOT_USER_MCP]: 'satisfied' }),
-    );
-
-    expect(plan.conflicts).toEqual([]);
-    expect(ids(plan)).not.toContain(COPILOT_PROJECT_MCP);
-    expect(ids(plan)).not.toContain(COPILOT_USER_MCP);
-  });
-
-  it('leaves a prerequisite already in place out of the plan', () => {
-    const plan = planIntents(
-      [want(CLAUDE_PROJECT_SKILL, 'present')],
-      viewWith({ [CLAUDE_PROJECT_MCP]: 'satisfied' }),
-    );
-
-    expect(ids(plan)).toEqual([CLAUDE_PROJECT_SKILL]);
-  });
-
-  it('removes a dependent before the thing it depends on', () => {
-    const plan = planIntents(
-      [want(CLAUDE_PROJECT_MCP, 'absent'), want(CLAUDE_PROJECT_SKILL, 'absent')],
-      viewWith({
-        [CLAUDE_PROJECT_MCP]: 'satisfied',
-        [CLAUDE_PROJECT_SKILL]: 'satisfied',
-        [COPILOT_PROJECT_MCP]: 'absent',
-      }),
-    );
-
-    expect(positionOf(plan, CLAUDE_PROJECT_SKILL)).toBeLessThan(
-      positionOf(plan, CLAUDE_PROJECT_MCP),
-    );
-  });
-
-  it('holds back work whose prerequisite the same batch takes away', () => {
-    const plan = planIntents(
-      [want(CLAUDE_PROJECT_SKILL, 'present'), want(CLAUDE_PROJECT_MCP, 'absent')],
-      viewWith({ [CLAUDE_PROJECT_MCP]: 'satisfied', [COPILOT_PROJECT_MCP]: 'satisfied' }),
-    );
-
-    expect(kinds(plan)).toContain('prerequisite-removed');
-    expect(ids(plan)).not.toContain(CLAUDE_PROJECT_SKILL);
-    expect(ids(plan)).not.toContain(CLAUDE_PROJECT_MCP);
-  });
-
-  it('refuses to add a prerequisite somebody else owns, and holds back what needed it', () => {
-    const plan = planIntents(
-      [want(CLAUDE_PROJECT_SKILL, 'present')],
-      viewWith({ [CLAUDE_PROJECT_MCP]: 'foreign-replaceable' }),
-    );
-
-    const conflict = plan.conflicts.find((entry) => entry.kind === 'prerequisite-unavailable');
-    expect(conflict?.blockedReason).toBe('foreign-replaceable');
-    expect(conflict?.satisfierIds).toEqual([CLAUDE_PROJECT_MCP, CLAUDE_PROJECT_SKILL]);
-    expect(plan.steps).toEqual([]);
-    expect(plan.withheld).toEqual([CLAUDE_PROJECT_SKILL]);
   });
 
   it('plans the overwrite when the user ticks the foreign row itself', () => {
@@ -412,20 +293,6 @@ describe('what a conflicted batch still licenses', () => {
       expect.arrayContaining([CLAUDE_PROJECT_MCP, CLAUDE_USER_MCP, CLAUDE_USER_SKILL]),
     );
   });
-
-  it('holds back a step whose dependency was held back', () => {
-    const plan = planIntents(
-      [
-        want(CLAUDE_PROJECT_MCP, 'present'),
-        want(CLAUDE_PROJECT_MCP, 'absent'),
-        want(CLAUDE_PROJECT_SKILL, 'present'),
-      ],
-      viewWith(),
-    );
-
-    expect(plan.steps).toEqual([]);
-    expect(plan.withheld).toContain(CLAUDE_PROJECT_SKILL);
-  });
 });
 
 describe('edges that do not resolve', () => {
@@ -541,48 +408,18 @@ function cyclicView(a: SatisfierId, b: SatisfierId): ConnectionsView {
 
 describe('a folder shared with an agent that has no row of its own', () => {
   it('refuses the removal and names the agent even though nothing of theirs can be widened', () => {
-    const cursorProjectSkill = 'cursor/skill/project/skill-bundle-copy' as SatisfierId;
+    const cursorUserSkill = 'cursor/skill/user/skill-bundle-copy' as SatisfierId;
     const probes: ProbeSnapshot = {
       env: 'desktop',
       satisfiers: {
-        [cursorProjectSkill]: { state: 'satisfied', sharedWith: ['lm-studio'] },
+        [cursorUserSkill]: { state: 'satisfied', sharedWith: ['lm-studio'] },
       },
     };
-    const plan = planIntents(
-      [want(cursorProjectSkill, 'absent')],
-      buildConnectionsView({ probes }),
-    );
+    const plan = planIntents([want(cursorUserSkill, 'absent')], buildConnectionsView({ probes }));
 
     const conflict = plan.conflicts.find((entry) => entry.kind === 'unresolved-shared-copy');
-    expect(conflict?.satisfierIds).toEqual([cursorProjectSkill]);
+    expect(conflict?.satisfierIds).toEqual([cursorUserSkill]);
     expect(conflict?.agentIds).toEqual(['cursor', 'lm-studio']);
-    expect(plan.steps).toEqual([]);
-  });
-});
-
-describe('an OR-set of prerequisites', () => {
-  it('lets one satisfied member go when another member stays', () => {
-    const plan = planIntents(
-      [want(COPILOT_USER_MCP, 'absent')],
-      viewWith({
-        [COPILOT_PROJECT_MCP]: 'satisfied',
-        [CLAUDE_PROJECT_MCP]: 'satisfied',
-        [COPILOT_USER_MCP]: 'satisfied',
-        [COPILOT_PROJECT_SKILL]: 'satisfied',
-      }),
-    );
-
-    expect(kinds(plan)).not.toContain('prerequisite-removed');
-    expect(ids(plan)).toEqual([COPILOT_USER_MCP]);
-  });
-
-  it('still refuses when the batch removes the only member the skill has', () => {
-    const plan = planIntents(
-      [want(COPILOT_USER_MCP, 'absent'), want(COPILOT_PROJECT_SKILL, 'present')],
-      viewWith({ [COPILOT_USER_MCP]: 'satisfied', [COPILOT_PROJECT_MCP]: 'absent' }),
-    );
-
-    expect(kinds(plan)).toContain('prerequisite-removed');
     expect(plan.steps).toEqual([]);
   });
 });
@@ -607,5 +444,17 @@ describe('a directly submitted intent for a blocked cell', () => {
     );
 
     expect(kinds(plan)).not.toContain('blocked-satisfier');
+  });
+});
+
+describe('the CLI route', () => {
+  const listView = (states: Record<string, SurfaceState> = {}) =>
+    buildConnectionsView({ probes: snapshotOf(states) });
+
+  it('refuses to install a project skill', () => {
+    const plan = planIntents([want(COPILOT_PROJECT_SKILL, 'present')], listView());
+
+    expect(kinds(plan)).toEqual(['unknown-satisfier']);
+    expect(ids(plan)).toEqual([]);
   });
 });

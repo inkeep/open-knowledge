@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: shell and GitHub expression fixtures must remain literal.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -40,7 +39,9 @@ describe('promotion: promote-stable refuses before it tags', () => {
   test('an existing stable Release stays unpublished until desktop finalization', () => {
     const create = steps.find((step) => step.name === 'Create stable GitHub Release');
     expect(create).toBeDefined();
-    const edits = create.run.split('\n').filter((line) => line.trim().startsWith('gh release edit '));
+    const edits = create.run
+      .split('\n')
+      .filter((line) => line.trim().startsWith('gh release edit '));
     expect(edits.map((line) => line.trim())).toEqual([
       'gh release edit "$STABLE_TAG" --notes-file "$BODY_FILE"',
     ]);
@@ -165,7 +166,10 @@ describe('direct recovery: desktop-release refuses a stable in prepare', () => {
     git('commit', '-q', '-am', 'Second (#2)');
     git('tag', 'v1.0.1');
     const guardDir = join(root, 'guard');
-    for (const file of /git archive "\$GITHUB_SHA" ([^|]+)\|/.exec(guard.run)[1].trim().split(/\s+/)) {
+    for (const file of /git archive "\$GITHUB_SHA" ([^|]+)\|/
+      .exec(guard.run)[1]
+      .trim()
+      .split(/\s+/)) {
       mkdirSync(dirname(join(guardDir, file)), { recursive: true });
       writeFileSync(join(guardDir, file), readFileSync(join(OK_ROOT, file)));
     }
@@ -352,7 +356,6 @@ describe('the bug lane does not hand over a batch a point release would refuse',
   });
 });
 
-
 describe('stable publication recovery reporting', () => {
   test('beta recovery keeps the installer and inventory gates before publication', () => {
     const step = stepsOf('desktop-release.yml', 'alert').find(
@@ -390,100 +393,106 @@ describe('stable publication recovery reporting', () => {
     ['success', 0, 'finalize was cancelled'],
     ['success', 28, 'finalize was cancelled'],
     ['failure', 0, 'Linux packaging'],
-  ])('cancelled finalize reports the blocker with Linux %s and webhook exit %s', (linux, curlStatus, expected) => {
-    const step = stepsOf('desktop-release.yml', 'alert').find(
-      (candidate) => candidate.name === 'Alert on a blocked release (FR5c)',
-    );
-    expect(step).toBeDefined();
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-finalize-cancel-')));
-    scratch.push(dir);
-    const capture = join(dir, 'curl-args');
-    const res = spawnSync(
-      'bash',
-      ['-c', `curl() { printf '%s\\0' "$@" > "$CAPTURE"; return ${curlStatus}; }\n${step.run}`],
-      {
-        cwd: OK_ROOT,
-        encoding: 'utf8',
-        env: {
-          PATH: process.env.PATH,
-          CAPTURE: capture,
-          RELEASE_TAG: 'v1.2.3',
-          SMOKE_VERDICT: 'pass',
-          RESULT_PREPARE: 'success',
-          RESULT_MACOS: 'success',
-          RESULT_WINDOWS: 'success',
-          RESULT_LINUX: linux,
-          RESULT_PUBLISH: 'success',
-          RESULT_FINALIZE: 'cancelled',
-          GITHUB_SERVER_URL: 'https://github.com',
-          GITHUB_REPOSITORY: 'test/release',
-          GITHUB_RUN_ID: '123',
-          SLACK_RELEASES_WEBHOOK_URL: 'https://example.test/slack',
+  ])(
+    'cancelled finalize reports the blocker with Linux %s and webhook exit %s',
+    (linux, curlStatus, expected) => {
+      const step = stepsOf('desktop-release.yml', 'alert').find(
+        (candidate) => candidate.name === 'Alert on a blocked release (FR5c)',
+      );
+      expect(step).toBeDefined();
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-finalize-cancel-')));
+      scratch.push(dir);
+      const capture = join(dir, 'curl-args');
+      const res = spawnSync(
+        'bash',
+        ['-c', `curl() { printf '%s\\0' "$@" > "$CAPTURE"; return ${curlStatus}; }\n${step.run}`],
+        {
+          cwd: OK_ROOT,
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH,
+            CAPTURE: capture,
+            RELEASE_TAG: 'v1.2.3',
+            SMOKE_VERDICT: 'pass',
+            RESULT_PREPARE: 'success',
+            RESULT_MACOS: 'success',
+            RESULT_WINDOWS: 'success',
+            RESULT_LINUX: linux,
+            RESULT_PUBLISH: 'success',
+            RESULT_FINALIZE: 'cancelled',
+            GITHUB_SERVER_URL: 'https://github.com',
+            GITHUB_REPOSITORY: 'test/release',
+            GITHUB_RUN_ID: '123',
+            SLACK_RELEASES_WEBHOOK_URL: 'https://example.test/slack',
+          },
         },
-      },
-    );
-    expect(res.status, res.stderr).toBe(0);
-    const args = readFileSync(capture, 'utf8').split('\0');
-    const payload = JSON.parse(args[args.indexOf('--data') + 1]);
-    const message = payload.text;
-    expect(message).toContain(expected);
-    expect(message).toContain('v1.2.3');
-    if (linux === 'success') expect(message).toContain('publication may have completed');
-    expect(JSON.stringify(payload)).toContain('https://github.com/test/release/actions/runs/123');
-    if (linux === 'success') {
-      expect(res.stdout).not.toContain('The Release stays a draft');
-      expect(message).not.toContain('nothing shipped');
-    }
-    if (curlStatus === 28) expect(res.stdout).toContain('cancelled-finalize alert failed to POST');
-  });
+      );
+      expect(res.status, res.stderr).toBe(0);
+      const args = readFileSync(capture, 'utf8').split('\0');
+      const payload = JSON.parse(args[args.indexOf('--data') + 1]);
+      const message = payload.text;
+      expect(message).toContain(expected);
+      expect(message).toContain('v1.2.3');
+      if (linux === 'success') expect(message).toContain('publication may have completed');
+      expect(JSON.stringify(payload)).toContain('https://github.com/test/release/actions/runs/123');
+      if (linux === 'success') {
+        expect(res.stdout).not.toContain('The Release stays a draft');
+        expect(message).not.toContain('nothing shipped');
+      }
+      if (curlStatus === 28)
+        expect(res.stdout).toContain('cancelled-finalize alert failed to POST');
+    },
+  );
 });
 
-
 describe('stable announcements cannot consume the finalizer job budget', () => {
-  test.each(['Slack', 'Discord'])('%s bounds requests and preserves best-effort failure', (service) => {
-    const step = stepsOf('desktop-release.yml', 'finalize').find(
-      (candidate) => candidate.name === `Announce stable release to ${service}`,
-    );
-    expect(step).toBeDefined();
-    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-finalize-post-')));
-    scratch.push(dir);
-    const capture = join(dir, 'curl-args');
-    const fetchCapture = join(dir, 'fetch-args');
-    writeFileSync(fetchCapture, '');
-    const res = spawnSync(
-      'bash',
-      [
-        '-c',
-        `gh() { printf 'gh %s\\n' "$*" >> "$FETCH_CAPTURE"; }
+  test.each(['Slack', 'Discord'])(
+    '%s bounds requests and preserves best-effort failure',
+    (service) => {
+      const step = stepsOf('desktop-release.yml', 'finalize').find(
+        (candidate) => candidate.name === `Announce stable release to ${service}`,
+      );
+      expect(step).toBeDefined();
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-finalize-post-')));
+      scratch.push(dir);
+      const capture = join(dir, 'curl-args');
+      const fetchCapture = join(dir, 'fetch-args');
+      writeFileSync(fetchCapture, '');
+      const res = spawnSync(
+        'bash',
+        [
+          '-c',
+          `gh() { printf 'gh %s\\n' "$*" >> "$FETCH_CAPTURE"; }
 timeout() { printf 'timeout %s\\n' "$*" >> "$FETCH_CAPTURE"; printf partial-fetch; return 124; }
 curl() { printf '%s\\0' "$@" > "$CAPTURE"; return 28; }
 ${step.run}`,
-      ],
-      {
-        cwd: OK_ROOT,
-        encoding: 'utf8',
-        env: {
-          PATH: process.env.PATH,
-          CAPTURE: capture,
-          FETCH_CAPTURE: fetchCapture,
-          RELEASE_TAG: 'v1.2.3',
-          VERSION: '1.2.3',
-          GITHUB_REPOSITORY: 'test/release',
-          SLACK_RELEASES_WEBHOOK_URL: 'https://example.test/slack',
-          DISCORD_WEBHOOK_URL: 'https://example.test/discord',
+        ],
+        {
+          cwd: OK_ROOT,
+          encoding: 'utf8',
+          env: {
+            PATH: process.env.PATH,
+            CAPTURE: capture,
+            FETCH_CAPTURE: fetchCapture,
+            RELEASE_TAG: 'v1.2.3',
+            VERSION: '1.2.3',
+            GITHUB_REPOSITORY: 'test/release',
+            SLACK_RELEASES_WEBHOOK_URL: 'https://example.test/slack',
+            DISCORD_WEBHOOK_URL: 'https://example.test/discord',
+          },
         },
-      },
-    );
-    expect(res.status, res.stderr).toBe(0);
-    expect(res.stdout).toContain(`::warning::${service} announcement failed`);
-    const args = readFileSync(capture, 'utf8').split('\0');
-    expect(args[args.indexOf('--max-time') + 1]).toBe('30');
-    expect(args[args.indexOf('--connect-timeout') + 1]).toBe('10');
-    expect(readFileSync(fetchCapture, 'utf8')).toContain(
-      'timeout --kill-after=5s 30s gh release view v1.2.3',
-    );
-    const payload = JSON.parse(args[args.indexOf('--data') + 1]);
-    expect(payload.text ?? payload.content).toContain('1.2.3');
-    expect(JSON.stringify(payload)).not.toContain('partial-fetch');
-  });
+      );
+      expect(res.status, res.stderr).toBe(0);
+      expect(res.stdout).toContain(`::warning::${service} announcement failed`);
+      const args = readFileSync(capture, 'utf8').split('\0');
+      expect(args[args.indexOf('--max-time') + 1]).toBe('30');
+      expect(args[args.indexOf('--connect-timeout') + 1]).toBe('10');
+      expect(readFileSync(fetchCapture, 'utf8')).toContain(
+        'timeout --kill-after=5s 30s gh release view v1.2.3',
+      );
+      const payload = JSON.parse(args[args.indexOf('--data') + 1]);
+      expect(payload.text ?? payload.content).toContain('1.2.3');
+      expect(JSON.stringify(payload)).not.toContain('partial-fetch');
+    },
+  );
 });

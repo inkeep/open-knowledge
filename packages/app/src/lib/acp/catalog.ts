@@ -1,24 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import type { AcpCatalogSuccess } from '@inkeep/openknowledge-core/schemas/api';
 import { useEffect } from 'react';
-import { hydrateRegisteredAgentMeta } from './registered-agents';
-
-export interface CatalogAgent {
-  id: string;
-  name: string;
-  version: string;
-  description?: string;
-  license?: string;
-  iconUrl?: string;
-  website?: string;
-  source: 'registry' | 'custom';
-  supported: boolean;
-  featured: boolean;
-  harness?: {
-    cli: 'claude' | 'codex' | 'cursor' | 'gemini' | 'opencode' | 'pi';
-    availability: 'present' | 'not-found' | 'unknown';
-    credentials: 'present' | 'unknown';
-  };
-}
+import { useServerServesAgentThreads } from '@/lib/brain-capabilities';
+import { useResourceQuery } from '@/lib/data/resource';
+import { agentCatalog } from '@/lib/data/resources/agent-catalog';
+import { desktopHostsAgents } from './agent-host';
+import type { CatalogAgent } from './agent-source';
+import { forgetUnlistedCustomAgents, hydrateRegisteredAgentMeta } from './registered-agents';
 
 export function isHarnessDetected(agent: CatalogAgent): boolean {
   if (!agent.supported) return false;
@@ -36,41 +23,18 @@ export function detectedHarnessAgents(agents: readonly CatalogAgent[]): CatalogA
 
 export function harnessPresenceRank(agent: CatalogAgent): number {
   if (agent.harness?.credentials === 'present') return 0;
-  return agent.harness?.availability === 'not-found' ? 1 : 0;
+  return agent.harness?.availability === 'not_found' ? 1 : 0;
 }
 
-export interface AgentCatalog {
-  agents: CatalogAgent[];
-  stale: boolean;
-  maxThreads: number;
+export interface AgentCatalog extends Omit<AcpCatalogSuccess, 'agents'> {
+  readonly agents: CatalogAgent[];
+  readonly unavailable?: boolean;
 }
-
-export async function fetchAgentCatalog(signal?: AbortSignal): Promise<AgentCatalog> {
-  const res = await fetch('/api/acp/catalog', {
-    signal: signal ?? AbortSignal.timeout(20_000),
-  });
-  if (!res.ok) {
-    throw new Error(`agent catalog request failed: HTTP ${res.status}`);
-  }
-  const body = (await res.json()) as AgentCatalog;
-  return {
-    agents: Array.isArray(body.agents) ? body.agents : [],
-    stale: body.stale === true,
-    maxThreads: typeof body.maxThreads === 'number' ? body.maxThreads : 8,
-  };
-}
-
-const AGENT_CATALOG_STALE_MS = 5 * 60 * 1000;
 
 let lastLoggedCatalogError: unknown = null;
 
 export function useAgentCatalogQuery(enabled = true) {
-  const query = useQuery({
-    queryKey: ['acp-catalog'],
-    queryFn: ({ signal }) => fetchAgentCatalog(signal),
-    staleTime: AGENT_CATALOG_STALE_MS,
-    enabled,
-  });
+  const query = useResourceQuery(agentCatalog, { enabled });
   const { error } = query;
   useEffect(() => {
     if (error == null || error === lastLoggedCatalogError) return;
@@ -80,12 +44,20 @@ export function useAgentCatalogQuery(enabled = true) {
   return query;
 }
 
+export function useAgentCatalogEnabled(): boolean {
+  const servesAgentThreads = useServerServesAgentThreads();
+  return servesAgentThreads || desktopHostsAgents();
+}
+
 export function useHydrateRegisteredAgentMeta(): void {
-  const { data } = useAgentCatalogQuery();
+  const enabled = useAgentCatalogEnabled();
+  const { data } = useAgentCatalogQuery(enabled);
 
   const agents = data?.agents;
+  const unavailable = data?.unavailable === true;
   useEffect(() => {
     if (!agents) return;
+    if (!unavailable) forgetUnlistedCustomAgents(agents);
     hydrateRegisteredAgentMeta(
       agents.map((agent) => ({
         source: agent.source,
@@ -93,8 +65,8 @@ export function useHydrateRegisteredAgentMeta(): void {
         name: agent.name,
         supported: agent.supported,
         featured: agent.featured,
-        ...(agent.iconUrl !== undefined ? { iconUrl: agent.iconUrl } : {}),
+        ...(agent.iconUrl != null ? { iconUrl: agent.iconUrl } : {}),
       })),
     );
-  }, [agents]);
+  }, [agents, unavailable]);
 }

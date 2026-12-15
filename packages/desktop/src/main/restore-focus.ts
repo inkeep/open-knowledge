@@ -1,9 +1,33 @@
+import type { AppState } from './state-store.ts';
+
 export function shouldRevealInactiveNow(state: {
   restoreInProgress: boolean;
   appHasEverBeenActive: boolean;
   appIsActive: boolean;
+  updateRelaunchQuiet: boolean;
 }): boolean {
-  return state.restoreInProgress && state.appHasEverBeenActive && !state.appIsActive;
+  if (state.appIsActive) return false;
+  if (state.appHasEverBeenActive) return state.restoreInProgress;
+  return state.updateRelaunchQuiet;
+}
+
+export function recordUpdateRelaunch(state: AppState): AppState {
+  return { ...state, relaunchedForUpdate: true };
+}
+
+export function takeUpdateRelaunch(
+  state: AppState,
+  save: (next: AppState) => boolean,
+): {
+  state: AppState;
+  relaunchedForUpdate: boolean;
+  saveFailed: boolean;
+} {
+  if (!state.relaunchedForUpdate) {
+    return { state, relaunchedForUpdate: false, saveFailed: false };
+  }
+  const next = { ...state, relaunchedForUpdate: false };
+  return { state: next, relaunchedForUpdate: true, saveFailed: !save(next) };
 }
 
 export interface RevealableWindow {
@@ -17,8 +41,6 @@ export interface RestoreFocusDeps {
   clearTimeout: (handle: unknown) => void;
   timeoutMs: number;
 }
-
-export const RESTORE_REVEAL_TIMEOUT_MS = 8_000;
 
 export function whenWindowRevealed(win: RevealableWindow, deps: RestoreFocusDeps): Promise<void> {
   return new Promise<void>((resolve) => {

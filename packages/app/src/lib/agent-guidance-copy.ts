@@ -1,6 +1,6 @@
-import type { GuidanceRef } from '@inkeep/open-knowledge-core/agent-registry';
-import { EDITOR_LABELS } from '@inkeep/open-knowledge-core/constants/editors';
-import { DESKTOP_PRODUCTS } from '@inkeep/open-knowledge-core/constants/product';
+import type { GuidanceRef } from '@inkeep/openknowledge-core/agent-registry';
+import { EDITOR_LABELS } from '@inkeep/openknowledge-core/constants/editors';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import { t } from '@lingui/core/macro';
 
 function desktopMcpServerName(): string | null {
@@ -106,11 +106,6 @@ export function troubleshootingText(ref: GuidanceRef | undefined): string | null
         message: `${agent} reads the workspace MCP config OpenKnowledge writes for ${sourceAgent}; removing it for one removes it for both. ${agent} loads it only after you confirm folder trust on first launch, and skips it silently in a folder you have not trusted, including under copilot -p, which cannot show the trust prompt.`,
       });
     }
-    case 'troubleshooting.openclaw.central-store-missing':
-      return t({
-        id: 'troubleshooting.openclaw.central-store-missing',
-        message: `${agent}'s central skills store does not exist yet; start ${agent} once so it creates it, then try again.`,
-      });
     case 'troubleshooting.pi.folder-trust':
       return t({
         id: 'troubleshooting.pi.folder-trust',

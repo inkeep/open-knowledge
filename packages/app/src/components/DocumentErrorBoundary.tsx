@@ -1,33 +1,93 @@
+import {
+  DOCUMENT_OPEN_BYTE_LIMIT,
+  isDocumentOverOpenByteLimit,
+} from '@inkeep/openknowledge-core/constants/document-open';
 import { t } from '@lingui/core/macro';
-import { Trans } from '@lingui/react/macro';
-import { useEffect, useRef, useState } from 'react';
+import { Trans, useLingui } from '@lingui/react/macro';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary';
-import { toast } from 'sonner';
-import { OkBlobRunnerEasterEgg } from '@/components/OkBlobRunnerEasterEgg';
+import { AppUpdateAction } from '@/components/AppUpdateRequiredBanner';
+import { AssetPreview } from '@/components/AssetPreview';
+import { OkBlobRunnerEasterEgg } from '@/components/blob-run/OkBlobRunnerEasterEgg';
+import { EntityName } from '@/components/entity-name';
+import { ReadOnlyLargePage } from '@/components/LargeFileEditorState';
+import type { Announce } from '@/components/LiveAnnouncement';
+import { OkBlob } from '@/components/OkBlob';
+import { useOptionalPageList } from '@/components/PageListContext';
 import { ReportBugDialog } from '@/components/ReportBugDialog';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from '@/components/ui/base-empty';
+import {
+  ClientOutdatedError,
+  DocumentNotFoundError,
+  SyncCapacityError,
+  SyncNotTextError,
+  SyncPageOpenError,
+  SyncPageSizeError,
+} from '@/editor/document-refusals';
 import { MountAbortError } from '@/editor/mount-promise';
 import {
   BridgeSetupError,
-  DocumentNotFoundError,
+  type CollaborationError,
   invalidateSyncPromise,
+  isRefusedOpenAttempting,
   PreSyncDisconnectError,
+  retryRefusedOpenNow,
   ServerCapabilityMismatchError,
+  SyncAccessError,
+  SyncBrainOpenFailedError,
   SyncTimeoutError,
+  watchRefusedOpenAttempts,
+  whenRefusalClears,
 } from '@/editor/sync-promise';
+import { brainCapabilities } from '@/lib/brain-capabilities';
 import { useBugReport } from '@/lib/bug-report-capture';
+import { formatLocalizedFileSize } from '@/lib/byte-size';
+import { chunkLoadCopy } from '@/lib/chunk-load-copy';
+import { isChunkLoadError } from '@/lib/chunk-load-error';
+import { isCloudBrain } from '@/lib/cloud-connection-copy';
+import { isCloudNetworkError } from '@/lib/cloud-network-error';
 import { recallComponentStack, rememberComponentStack } from '@/lib/component-stack-registry';
-import { restartCollabServer } from '@/lib/restart-collab-server';
+import {
+  type ConnectivityBackoff,
+  createConnectivityRetry,
+  newConnectivityBackoff,
+} from '@/lib/connectivity-retry';
+import { restartCollabServer, showServerRestartFailure } from '@/lib/restart-collab-server';
 
 interface ErrorCopy {
   title: string;
-  summary: string;
+  summary: React.ReactNode;
+  staleChunk?: boolean;
+  appUpdate?: boolean;
 }
 
 const BACK_NAV_RESET_SENTINEL = '__back-nav__' as const;
+const RECOVERY_RESET_SENTINEL = '__recovery-ready__' as const;
 
 export function errorDocName(error: unknown): string | null {
   if (
+    error instanceof SyncAccessError ||
+    error instanceof SyncPageOpenError ||
+    error instanceof SyncBrainOpenFailedError ||
+    error instanceof SyncCapacityError ||
+    error instanceof SyncPageSizeError ||
+    error instanceof SyncNotTextError ||
+    error instanceof ClientOutdatedError ||
     error instanceof SyncTimeoutError ||
     error instanceof PreSyncDisconnectError ||
     error instanceof DocumentNotFoundError ||
@@ -44,48 +104,124 @@ export function isServerReachError(error: unknown): boolean {
   return error instanceof SyncTimeoutError || error instanceof PreSyncDisconnectError;
 }
 
+function isCloudConnectivityError(error: unknown): boolean {
+  return (
+    isCloudBrain() &&
+    (isServerReachError(error) || (isCloudNetworkError(error) && !isChunkLoadError(error)))
+  );
+}
+
+function browserReportsOffline(): boolean {
+  return navigator.onLine === false;
+}
+
+function savedCopyCouldNotBeUsed(error: unknown): boolean {
+  return (
+    (error instanceof SyncTimeoutError || error instanceof PreSyncDisconnectError) &&
+    error.savedCopy === 'unusable'
+  );
+}
+
+function capacityCopy(): ErrorCopy & { summary: string } {
+  return {
+    title: t`Brain is at capacity`,
+    summary: t`The document will reopen automatically.`,
+  };
+}
+
 export function errorCopy(error: unknown): ErrorCopy {
+  if (isCloudConnectivityError(error)) {
+    return {
+      title: browserReportsOffline()
+        ? t`Can't open document while offline`
+        : t`Can't reach the cloud`,
+      summary: savedCopyCouldNotBeUsed(error)
+        ? t`The copy saved on this device couldn't be opened. This document opens automatically when you reconnect.`
+        : t`This document isn't saved on this device yet. It opens automatically when you reconnect.`,
+    };
+  }
   if (error instanceof SyncTimeoutError) {
-    const docName = error.docName;
+    const name = <EntityName>{error.docName}</EntityName>;
     return {
       title: t`Couldn't load document`,
-      summary: t`"${docName}" took too long. Check your connection.`,
+      summary: <Trans>{name} took too long. Check your connection.</Trans>,
     };
   }
   if (error instanceof PreSyncDisconnectError) {
-    const docName = error.docName;
+    const name = <EntityName>{error.docName}</EntityName>;
     return {
       title: t`Connection dropped`,
-      summary: t`Lost connection to "${docName}".`,
+      summary: <Trans>Lost connection to {name}.</Trans>,
+    };
+  }
+  if (error instanceof SyncPageSizeError) {
+    const limit = formatLocalizedFileSize(DOCUMENT_OPEN_BYTE_LIMIT);
+    return {
+      title: t`File too large to open`,
+      summary: t`This cloud page exceeds the ${limit} open limit. Ask an agent to split it into linked pages without losing content, or preserve the current content before restoring a smaller version.`,
+    };
+  }
+  if (error instanceof SyncCapacityError) return capacityCopy();
+  if (error instanceof SyncPageOpenError) {
+    return {
+      title: t`Couldn't open document`,
+      summary: t`The server couldn't open this page.`,
+    };
+  }
+  if (error instanceof SyncBrainOpenFailedError) {
+    return {
+      title: t`Couldn't open document`,
+      summary: t`This brain couldn't finish opening, so this page can't be opened.`,
+    };
+  }
+  if (error instanceof SyncAccessError) {
+    return {
+      title: t`Couldn't open document`,
+      summary: t`Access was refused. Check your sign-in and brain permissions.`,
+    };
+  }
+  if (error instanceof ClientOutdatedError) {
+    if (typeof window !== 'undefined' && window.okDesktop !== undefined) {
+      return {
+        title: t`Update required`,
+        summary: t`This version of OpenKnowledge Desktop can't open this document. Update the app to keep working.`,
+        appUpdate: true,
+      };
+    }
+    return {
+      title: t`Update required`,
+      summary: t`This page is out of date and can't open this document. Reload to update it.`,
+      staleChunk: true,
     };
   }
   if (error instanceof DocumentNotFoundError) {
-    const docName = error.docName;
+    const name = <EntityName>{error.docName}</EntityName>;
     return {
       title: t`Document not found`,
-      summary: t`"${docName}" doesn't exist.`,
+      summary: <Trans>{name} doesn't exist.</Trans>,
     };
   }
   if (error instanceof BridgeSetupError) {
-    const docName = error.docName;
+    const name = <EntityName>{error.docName}</EntityName>;
     return {
       title: t`Couldn't open document`,
-      summary: t`Something went wrong opening "${docName}".`,
+      summary: <Trans>Something went wrong opening {name}.</Trans>,
     };
   }
   if (error instanceof ServerCapabilityMismatchError) {
     return {
       title: t`Server can't open documents`,
-      summary: t`This project's running server doesn't support live editing. Restart OpenKnowledge to fix.`,
+      summary: t`This brain's running server doesn't support live editing. Restart OpenKnowledge to fix.`,
     };
   }
   if (error instanceof MountAbortError) {
-    const docName = error.docName;
+    const name = <EntityName>{error.docName}</EntityName>;
     return {
       title: t`Cancelled`,
-      summary: t`You cancelled loading "${docName}".`,
+      summary: <Trans>You cancelled loading {name}.</Trans>,
     };
   }
+  if (isChunkLoadError(error)) return { ...chunkLoadCopy(), staleChunk: true };
   const message =
     error instanceof Error && error.message ? error.message : t`An unexpected error occurred.`;
   return {
@@ -94,49 +230,141 @@ export function errorCopy(error: unknown): ErrorCopy {
   };
 }
 
-interface DocumentErrorFallbackProps extends FallbackProps {
-  activeDocName: string;
-  previousDocName?: string;
-  onNavigateBack?: (previousDocName: string) => void;
+function focusIsUnheld(): boolean {
+  const held = document.activeElement;
+  return held === null || held === document.body;
 }
 
-function DocumentErrorFallback({
+interface DocumentErrorFallbackProps extends FallbackProps {
+  activeDocName: string;
+  backoff: ConnectivityBackoff;
+  onRecycle: (docName: string) => void | Promise<void>;
+  previousDocName?: string;
+  onNavigateBack?: (previousDocName: string) => void;
+  canClaimFocus: boolean;
+  finishOpeningFocus?: () => boolean;
+  announce?: Announce;
+  onLeave?: (heldFocus: boolean) => void;
+}
+
+function DocumentErrorFallback({ announce, onLeave, ...props }: DocumentErrorFallbackProps) {
+  const [retryError, setRetryError] = useState<unknown>();
+  const error = retryError ?? props.error;
+  if (error instanceof SyncCapacityError)
+    return (
+      <CapacityWait
+        error={error}
+        canClaimFocus={props.canClaimFocus}
+        announce={announce}
+        onLeave={onLeave}
+        onRecovered={() => props.resetErrorBoundary(RECOVERY_RESET_SENTINEL)}
+      />
+    );
+  return <DocumentErrorCard {...props} error={error} onRetryFailed={setRetryError} />;
+}
+
+interface DocumentErrorCardProps extends Omit<DocumentErrorFallbackProps, 'announce' | 'onLeave'> {
+  onRetryFailed: (failure: unknown) => void;
+}
+
+function DocumentErrorCard({
   error,
   resetErrorBoundary,
   activeDocName,
+  backoff,
+  onRecycle,
   previousDocName,
   onNavigateBack,
-}: DocumentErrorFallbackProps) {
-  const { title, summary } = errorCopy(error);
+  canClaimFocus,
+  finishOpeningFocus,
+  onRetryFailed,
+}: DocumentErrorCardProps) {
+  const { title, summary, staleChunk, appUpdate } = errorCopy(error);
   const canGoBack = !!previousDocName && !!onNavigateBack;
   const retryRef = useRef<HTMLButtonElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
   const bugReport = useBugReport();
   const [restarting, setRestarting] = useState(false);
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
-  const restartBridge = bridge && isServerReachError(error) ? bridge : null;
+  const restartBridge =
+    bridge && brainCapabilities().restartServer && isServerReachError(error) ? bridge : null;
+  const recycleForRecovery = useEffectEvent(() => onRecycle(activeDocName));
+  const finishOpening = useEffectEvent(() => finishOpeningFocus?.() ?? false);
 
   useEffect(() => {
-    retryRef.current?.focus();
-  }, []);
+    const openingRowStillFocused = finishOpening();
+    if (canClaimFocus && (focusIsUnheld() || (!appUpdate && openingRowStillFocused))) {
+      (appUpdate ? alertRef.current : retryRef.current)?.focus();
+    }
+  }, [appUpdate, canClaimFocus]);
+
+  useEffect(() => {
+    if (!isServerReachError(error) && !isCloudConnectivityError(error)) return;
+    let disposed = false;
+    const failed = (failure: unknown) => {
+      if (disposed) return;
+      if (isServerReachError(failure) || isCloudConnectivityError(failure)) recovery.failed();
+      else onRetryFailed(failure);
+    };
+    const ready = () => {
+      if (!disposed) resetErrorBoundary(RECOVERY_RESET_SENTINEL);
+    };
+    const recovery = createConnectivityRetry(() => {
+      try {
+        const syncing = recycleForRecovery();
+        if (syncing)
+          void syncing.then(() => {
+            if (disposed) return;
+            recovery.succeeded();
+            ready();
+          }, failed);
+        else ready();
+      } catch (failure) {
+        failed(failure);
+      }
+    }, backoff);
+    recovery.failed();
+    return () => {
+      disposed = true;
+      recovery.dispose();
+    };
+  }, [error, resetErrorBoundary, backoff, onRetryFailed]);
 
   return (
     <div
+      ref={alertRef}
       role="alert"
+      tabIndex={-1}
       aria-labelledby="document-error-title"
       data-slot="document-error-boundary"
-      className="flex h-full flex-col items-center justify-center gap-8 p-8 text-center"
+      className="flex h-full flex-col items-center justify-center gap-8 p-8 text-center outline-none"
     >
       <OkBlobRunnerEasterEgg keyboard={isServerReachError(error)} />
       <div className="flex flex-col items-center gap-1">
-        <h2 id="document-error-title" className="text-2xl font-light tracking-tighter text-balance">
+        <h2
+          id="document-error-title"
+          className="text-2xl font-normal tracking-tighter text-balance"
+        >
           {title}
         </h2>
         <p className="max-w-sm text-sm text-muted-foreground">{summary}</p>
       </div>
       <div className="mt-1 flex gap-2">
-        <Button ref={retryRef} variant="default" onClick={resetErrorBoundary}>
-          <Trans>Try again</Trans>
-        </Button>
+        {appUpdate && bridge ? (
+          <AppUpdateAction bridge={bridge} size="default" primary />
+        ) : staleChunk ? (
+          <Button ref={retryRef} variant="default" onClick={() => window.location.reload()}>
+            <Trans>Reload</Trans>
+          </Button>
+        ) : (
+          <Button ref={retryRef} variant="default" onClick={resetErrorBoundary}>
+            {error instanceof SyncPageSizeError ? (
+              <Trans>Check again after the page is smaller</Trans>
+            ) : (
+              <Trans>Try again</Trans>
+            )}
+          </Button>
+        )}
         {restartBridge ? (
           <Button
             variant="outline-mono"
@@ -145,12 +373,7 @@ function DocumentErrorFallback({
               setRestarting(true);
               restartCollabServer(restartBridge)
                 .then((result) => {
-                  if (!result.ok) {
-                    toast.error(result.message, {
-                      id: 'server-restart-error',
-                      duration: Infinity,
-                    });
-                  }
+                  if (!result.ok) showServerRestartFailure(result.message);
                 })
                 .catch(() => {})
                 .finally(() => setRestarting(false));
@@ -159,19 +382,14 @@ function DocumentErrorFallback({
             <Trans>Restart server</Trans>
           </Button>
         ) : null}
-        {bridge ? (
-          <Button
-            variant="ghost"
-            className="font-mono uppercase"
-            onClick={() => bugReport.start({ launcherBorne: false })}
-          >
+        {bridge && !appUpdate && !isCloudConnectivityError(error) ? (
+          <Button variant="ghost-mono" onClick={() => bugReport.start({ launcherBorne: false })}>
             <Trans>Report this error</Trans>
           </Button>
         ) : null}
         {canGoBack ? (
           <Button
-            variant="ghost"
-            className="font-mono uppercase"
+            variant="ghost-mono"
             onClick={() => {
               if (!previousDocName || !onNavigateBack) return;
               const erroredDoc = errorDocName(error) ?? activeDocName;
@@ -200,32 +418,176 @@ function DocumentErrorFallback({
   );
 }
 
+interface CapacityWaitProps {
+  error: SyncCapacityError;
+  canClaimFocus: boolean;
+  onRecovered: () => void;
+  announce?: Announce;
+  onLeave?: (heldFocus: boolean) => void;
+}
+
+function CapacityWait({ error, canClaimFocus, onRecovered, announce, onLeave }: CapacityWaitProps) {
+  const { t } = useLingui();
+  const { title, summary } = capacityCopy();
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const retrying = useSyncExternalStore(
+    (onAttemptsChange) => watchRefusedOpenAttempts(error, onAttemptsChange),
+    () => isRefusedOpenAttempting(error),
+  );
+  const docName = error.docName;
+  const announceWait = useEffectEvent(() => announce?.(summary));
+  const recover = useEffectEvent((opened: boolean) => {
+    if (opened) announce?.(t`Opened ${docName.slice(docName.lastIndexOf('/') + 1)}`);
+    onRecovered();
+  });
+  useEffect(() => {
+    let cleared = false;
+    const stop = whenRefusalClears(error, (opened) => {
+      cleared = true;
+      recover(opened);
+    });
+    if (!cleared) announceWait();
+    return stop;
+  }, [error]);
+  useEffect(() => {
+    if (canClaimFocus && focusIsUnheld()) retryRef.current?.focus();
+  }, [canClaimFocus]);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    return () => onLeave?.(panel?.contains(document.activeElement) ?? false);
+  }, [onLeave]);
+  return (
+    <Empty
+      ref={panelRef}
+      role="region"
+      aria-labelledby={titleId}
+      data-slot="document-capacity-wait"
+      className="h-full gap-6 p-8"
+    >
+      <OkBlob size={80} variant="sleeping" />
+      <EmptyHeader className="gap-1">
+        <EmptyTitle render={<h2 id={titleId}>{title}</h2>} className="text-lg font-medium" />
+        <EmptyDescription className="text-pretty">{summary}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button
+          ref={retryRef}
+          variant="default"
+          className="aria-disabled:opacity-50"
+          aria-disabled={retrying || undefined}
+          onClick={() => retryRefusedOpenNow(error)}
+        >
+          {retrying ? <Trans>Retrying</Trans> : <Trans>Retry now</Trans>}
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+function showsPageReadOnly(error: unknown): error is SyncPageSizeError {
+  return error instanceof SyncPageSizeError && brainCapabilities().oversizePages === 'read-only';
+}
+
+interface RefusedPageReadOnlyProps {
+  docName: string;
+  retriedRef: React.RefObject<{ docName: string; size: number } | null>;
+  onRecycle: (docName: string) => void | Promise<void>;
+  onRecovered: () => void;
+  backNav?: { previousDocName: string; onNavigateBack: (previousDocName: string) => void };
+}
+
+function RefusedPageReadOnly({
+  docName,
+  retriedRef,
+  onRecycle,
+  onRecovered,
+  backNav,
+}: RefusedPageReadOnlyProps) {
+  const listedSize = useOptionalPageList()?.pageMeta.get(docName)?.size;
+  const reopen = useEffectEvent((size: number) => {
+    const last = retriedRef.current;
+    if (last?.docName === docName && last.size === size) return;
+    retriedRef.current = { docName, size };
+    const syncing = onRecycle(docName);
+    if (syncing) void syncing.then(onRecovered, () => {});
+    else onRecovered();
+  });
+  useEffect(() => {
+    if (listedSize === undefined || isDocumentOverOpenByteLimit(listedSize)) return;
+    reopen(listedSize);
+  }, [listedSize]);
+  return <ReadOnlyLargePage docName={docName} limit={DOCUMENT_OPEN_BYTE_LIMIT} backNav={backNav} />;
+}
+
 interface DocumentErrorBoundaryProps {
+  collaborationError?: CollaborationError;
   activeDocName: string;
   previousDocName?: string;
   onNavigateBack?: (previousDocName: string) => void;
-  onRecycle: (docName: string) => void;
+  onRecycle: (docName: string) => void | Promise<void>;
+  canClaimFocus?: boolean;
+  finishOpeningFocus?: () => boolean;
+  announce?: Announce;
+  onFallbackLeave?: (heldFocus: boolean) => void;
   children: React.ReactNode;
 }
 
 export function DocumentErrorBoundary({
+  collaborationError,
   activeDocName,
   previousDocName,
   onNavigateBack,
   onRecycle,
+  canClaimFocus = true,
+  finishOpeningFocus,
+  announce,
+  onFallbackLeave,
   children,
 }: DocumentErrorBoundaryProps) {
+  const backoff = useRef({ ...newConnectivityBackoff(), docName: activeDocName });
+  const pageLineRetryRef = useRef<{ docName: string; size: number } | null>(null);
+  useEffect(() => {
+    if (backoff.current.docName !== activeDocName) {
+      Object.assign(backoff.current, newConnectivityBackoff(), { docName: activeDocName });
+    }
+  }, [activeDocName]);
   return (
     <ErrorBoundary
-      fallbackRender={(props) => (
-        <DocumentErrorFallback
-          {...props}
-          activeDocName={activeDocName}
-          previousDocName={previousDocName}
-          onNavigateBack={onNavigateBack}
-        />
-      )}
-      resetKeys={[activeDocName]}
+      fallbackRender={(props) => {
+        if (props.error instanceof SyncNotTextError) {
+          return <AssetPreview assetPath={props.error.docName} mediaKind={null} notText />;
+        }
+        if (showsPageReadOnly(props.error)) {
+          return (
+            <RefusedPageReadOnly
+              docName={props.error.docName}
+              retriedRef={pageLineRetryRef}
+              onRecycle={onRecycle}
+              onRecovered={() => props.resetErrorBoundary(RECOVERY_RESET_SENTINEL)}
+              backNav={
+                previousDocName && onNavigateBack ? { previousDocName, onNavigateBack } : undefined
+              }
+            />
+          );
+        }
+        return (
+          <DocumentErrorFallback
+            {...props}
+            backoff={backoff.current}
+            onRecycle={onRecycle}
+            activeDocName={activeDocName}
+            previousDocName={previousDocName}
+            onNavigateBack={onNavigateBack}
+            canClaimFocus={canClaimFocus}
+            finishOpeningFocus={finishOpeningFocus}
+            announce={announce}
+            onLeave={onFallbackLeave}
+          />
+        );
+      }}
+      resetKeys={[activeDocName, collaborationError]}
       onReset={(details) => {
         if (details.reason === 'imperative-api') {
           const isBackNav =
@@ -234,7 +596,9 @@ export function DocumentErrorBoundary({
             console.warn(`[DocumentErrorBoundary] back-nav reset (no recycle)`);
             return;
           }
-          onRecycle(activeDocName);
+          if (details.args[0] === RECOVERY_RESET_SENTINEL) return;
+          const syncing = onRecycle(activeDocName);
+          if (syncing) void syncing.catch(() => {});
           console.warn(`[DocumentErrorBoundary] retry recycled ${activeDocName}`);
         } else {
           console.warn(
@@ -243,6 +607,11 @@ export function DocumentErrorBoundary({
         }
       }}
       onError={(error, info) => {
+        const showsAssetOrReadOnly = error instanceof SyncNotTextError || showsPageReadOnly(error);
+        if (showsAssetOrReadOnly || error instanceof SyncCapacityError) {
+          finishOpeningFocus?.();
+        }
+        if (showsAssetOrReadOnly) return;
         rememberComponentStack(error, info.componentStack);
         console.error(
           `[DocumentErrorBoundary] rendered fallback for ${activeDocName}: ${errorCopy(error).title}`,

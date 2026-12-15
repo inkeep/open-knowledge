@@ -2,21 +2,20 @@ import { statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
   currentCliCommandName,
-  MANAGED_ARTIFACT_SCOPES,
-  type SkillScope,
-} from '@inkeep/open-knowledge-core';
+  documentLinkHash,
+  folderLinkHash,
+  OPENKNOWLEDGE_BRAIN_MARKER,
+  withoutDotSegments,
+} from '@inkeep/openknowledge-core';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
-  encodeDocName,
-  encodeFolderRoute,
-  encodeSkillRoute,
-  findEnclosingProjectRoot,
+  findEnclosingBrainRoot,
   resolveLockDir,
   resolveUiInfo,
-} from '@inkeep/open-knowledge-server';
-import { Command } from 'commander';
-import type { SpawnDetachedScrubbedOutcome } from '../utils/detached-spawn.ts';
+} from '@inkeep/openknowledge-server';
 import {
   type OpenTargetOptions,
+  type OpenTargetOutcome,
   openTargetFailureMessage,
   openTarget as openTargetReal,
 } from '../utils/open-target.ts';
@@ -29,22 +28,24 @@ import {
 } from './desktop-dispatch.ts';
 
 export interface OpenOptions {
-  skill?: boolean;
-  scope?: string;
-  project?: string;
+  brain?: string;
 }
+
+export type OpenTarget =
+  | { readonly kind: 'doc'; readonly path: DocumentPath }
+  | { readonly kind: 'folder'; readonly folderPath: string };
 
 export interface OpenDeps {
   detectDesktopApp: () => DesktopAppTarget | null;
-  resolveBaseUrl: (projectDir: string) => string | null;
-  classifyName: (projectDir: string, name: string) => 'doc' | 'folder';
+  resolveBaseUrl: (brainDir: string) => string | null;
+  locate: (brainDir: string, name: string) => OpenTarget;
   openTarget: (
     target: string,
     options?: Pick<OpenTargetOptions, 'desktopBundlePath'>,
-  ) => Promise<SpawnDetachedScrubbedOutcome>;
-  findAncestorProject: (projectDir: string) => string | null;
-  isProjectRoot: (dir: string) => boolean;
-  enclosingProject: (dir: string) => string | null;
+  ) => Promise<OpenTargetOutcome>;
+  findAncestorBrain: (brainDir: string) => string | null;
+  isBrainRoot: (dir: string) => boolean;
+  enclosingBrain: (dir: string) => string | null;
   log: (message: string) => void;
   error: (message: string) => void;
 }
@@ -54,26 +55,28 @@ export function createRealOpenDeps(
 ): OpenDeps {
   return {
     detectDesktopApp: () => desktopAppTarget(detect()),
-    resolveBaseUrl: (projectDir) => resolveUiInfo({ lockDir: resolveLockDir(projectDir) }).baseUrl,
-    classifyName: (projectDir, name) => {
-      const abs = join(projectDir, name);
+    resolveBaseUrl: (brainDir) => resolveUiInfo({ lockDir: resolveLockDir(brainDir) }).baseUrl,
+    locate: (brainDir, name) => {
+      const abs = join(brainDir, name);
       try {
-        return statSync(abs).isDirectory() ? 'folder' : 'doc';
+        return statSync(abs).isDirectory()
+          ? { kind: 'folder', folderPath: name }
+          : { kind: 'doc', path: storedDocumentPath(name) };
       } catch (err) {
         const code = (err as { code?: string } | null)?.code;
         if (code !== 'ENOENT' && code !== 'ENOTDIR') {
           process.stderr.write(
-            `[ok open] statSync failed for ${abs} (${code ?? 'unknown'}); treating as a doc\n`,
+            `[openknowledge open] statSync failed for ${abs} (${code ?? 'unknown'}); treating as a doc\n`,
           );
         }
-        return 'doc';
+        return { kind: 'doc', path: storedDocumentPath(name) };
       }
     },
     openTarget: openTargetReal,
-    findAncestorProject: (projectDir) =>
-      findEnclosingProjectRoot(dirname(resolve(projectDir)))?.rootPath ?? null,
-    isProjectRoot: (dir) => findEnclosingProjectRoot(dir)?.distance === 0,
-    enclosingProject: (dir) => findEnclosingProjectRoot(resolve(dir))?.rootPath ?? null,
+    findAncestorBrain: (brainDir) =>
+      findEnclosingBrainRoot(dirname(resolve(brainDir)))?.rootPath ?? null,
+    isBrainRoot: (dir) => findEnclosingBrainRoot(dir)?.distance === 0,
+    enclosingBrain: (dir) => findEnclosingBrainRoot(resolve(dir))?.rootPath ?? null,
     log: (message) => process.stdout.write(`${message}\n`),
     error: (message) => process.stderr.write(`${message}\n`),
   };
@@ -94,50 +97,48 @@ function noTargetError(deps: OpenDeps): number {
 async function openAndReport(
   target: string,
   successMessage: string,
-  projectDir: string,
-  isProject: boolean,
+  brainDir: string,
+  isBrain: boolean,
   deps: OpenDeps,
   desktopBundlePath?: string,
 ): Promise<number> {
   const outcome = await deps.openTarget(target, desktopBundlePath ? { desktopBundlePath } : {});
   if (!outcome.ok) {
-    deps.error(`Could not open ${target}: ${openTargetFailureMessage(outcome.reason, target)}.`);
+    deps.error(`Could not open ${target}: ${openTargetFailureMessage(outcome)}.`);
     return 1;
   }
   deps.log(successMessage);
-  if (!isProject) {
-    deps.log(`Working directory: ${projectDir} (not an OpenKnowledge project).`);
+  if (!isBrain) {
+    deps.log(`Working directory: ${brainDir} (not an OpenKnowledge brain).`);
     return 0;
   }
-  deps.log(`Project: ${projectDir}`);
-  const ancestor = deps.findAncestorProject(projectDir);
+  deps.log(`Brain: ${brainDir}`);
+  const ancestor = deps.findAncestorBrain(brainDir);
   if (ancestor !== null) {
     deps.log(
-      `Note: this project (${projectDir}) is nested inside another OpenKnowledge project at ${ancestor}. ` +
-        'Pass --project to choose explicitly.',
+      `Note: this brain (${brainDir}) is nested inside another OpenKnowledge brain at ${ancestor}. ` +
+        'Pass --brain to choose explicitly.',
     );
   }
   return 0;
 }
 
 export async function runOpen(name: string, options: OpenOptions, deps: OpenDeps): Promise<number> {
-  const explicitProject = options.project !== undefined;
-  const cwdProject = explicitProject ? null : deps.enclosingProject(process.cwd());
-  const projectDir = resolve(options.project ?? cwdProject ?? process.cwd());
-  const isProject = explicitProject || cwdProject !== null;
-  const cleanName = name.replace(/\/+$/, '');
+  const explicitBrain = options.brain !== undefined;
+  const cwdBrain = explicitBrain ? null : deps.enclosingBrain(process.cwd());
+  const brainDir = resolve(options.brain ?? cwdBrain ?? process.cwd());
+  const isBrain = explicitBrain || cwdBrain !== null;
+  const cleanName = withoutDotSegments(name.replace(/\/+$/, ''));
 
-  if (explicitProject && !deps.isProjectRoot(projectDir)) {
+  if (explicitBrain && !deps.isBrainRoot(brainDir)) {
     deps.error(
-      `Cannot open with --project ${projectDir}: no .ok/config.yml there, so it is not an OpenKnowledge project.`,
+      `Cannot open with --brain ${brainDir}: no ${OPENKNOWLEDGE_BRAIN_MARKER} there, so it is not an OpenKnowledge brain.`,
     );
     return 1;
   }
 
   if (!cleanName) {
-    deps.error(
-      `Nothing to open: pass a doc, folder, or skill name (e.g. \`${currentCliCommandName()} open specs/foo/SPEC\`).`,
-    );
+    deps.error('Nothing to open: pass a doc or folder path.');
     return 1;
   }
 
@@ -148,67 +149,33 @@ export async function runOpen(name: string, options: OpenOptions, deps: OpenDeps
     return 1;
   }
 
-  if (options.skill === true) {
-    const scope = (options.scope ?? 'project') as SkillScope;
-    if (!(MANAGED_ARTIFACT_SCOPES as readonly string[]).includes(scope)) {
-      deps.error(
-        `Invalid --scope "${options.scope}": expected one of ${MANAGED_ARTIFACT_SCOPES.join(', ')}.`,
-      );
-      return 1;
-    }
-    const desktopApp = deps.detectDesktopApp();
-    if (desktopApp) {
-      const deepLink = `${desktopApp.protocolScheme}://open?project=${encodeURIComponent(
-        projectDir,
-      )}&doc=${encodeURIComponent(`__skill__/${scope}/${cleanName}`)}`;
-      return openAndReport(
-        deepLink,
-        `Opening skill ${cleanName} (${scope}) in the OpenKnowledge desktop app.`,
-        projectDir,
-        isProject,
-        deps,
-        desktopApp.bundlePath,
-      );
-    }
-    const baseUrl = deps.resolveBaseUrl(projectDir);
-    if (baseUrl) {
-      const url = `${baseUrl}/#/${encodeSkillRoute(scope, cleanName)}`;
-      return openAndReport(
-        url,
-        `Opening skill ${cleanName} (${scope}) in your browser: ${url}`,
-        projectDir,
-        isProject,
-        deps,
-      );
-    }
-    return noTargetError(deps);
-  }
-
-  const isFolder = /\/+$/.test(name) || deps.classifyName(projectDir, cleanName) === 'folder';
+  const target: OpenTarget = /\/+$/.test(name)
+    ? { kind: 'folder', folderPath: cleanName }
+    : deps.locate(brainDir, cleanName);
 
   const desktopApp = deps.detectDesktopApp();
-  if (isFolder) {
+  if (target.kind === 'folder') {
     if (desktopApp) {
-      const deepLink = `${desktopApp.protocolScheme}://open?project=${encodeURIComponent(
-        projectDir,
-      )}&folder=${encodeURIComponent(cleanName)}`;
+      const deepLink = `${desktopApp.protocolScheme}://open?${desktopApp.brainField}=${encodeURIComponent(
+        brainDir,
+      )}&folder=${encodeURIComponent(target.folderPath)}`;
       return openAndReport(
         deepLink,
         `Opening folder ${cleanName} in the OpenKnowledge desktop app.`,
-        projectDir,
-        isProject,
+        brainDir,
+        isBrain,
         deps,
         desktopApp.bundlePath,
       );
     }
-    const baseUrl = deps.resolveBaseUrl(projectDir);
+    const baseUrl = deps.resolveBaseUrl(brainDir);
     if (baseUrl) {
-      const url = `${baseUrl}/#/${encodeFolderRoute(cleanName)}`;
+      const url = `${baseUrl}/${folderLinkHash(target.folderPath)}`;
       return openAndReport(
         url,
         `Opening folder ${cleanName} in your browser: ${url}`,
-        projectDir,
-        isProject,
+        brainDir,
+        isBrain,
         deps,
       );
     }
@@ -216,53 +183,28 @@ export async function runOpen(name: string, options: OpenOptions, deps: OpenDeps
   }
 
   if (desktopApp) {
-    const deepLink = `${desktopApp.protocolScheme}://open?project=${encodeURIComponent(
-      projectDir,
-    )}&doc=${encodeURIComponent(cleanName)}`;
+    const deepLink = `${desktopApp.protocolScheme}://open?${desktopApp.brainField}=${encodeURIComponent(
+      brainDir,
+    )}&path=${encodeURIComponent(target.path)}`;
     return openAndReport(
       deepLink,
       `Opening ${cleanName} in the OpenKnowledge desktop app.`,
-      projectDir,
-      isProject,
+      brainDir,
+      isBrain,
       deps,
       desktopApp.bundlePath,
     );
   }
-  const baseUrl = deps.resolveBaseUrl(projectDir);
+  const baseUrl = deps.resolveBaseUrl(brainDir);
   if (baseUrl) {
-    const url = `${baseUrl}/#/${encodeDocName(cleanName)}`;
+    const url = `${baseUrl}/${documentLinkHash(target.path)}`;
     return openAndReport(
       url,
       `Opening ${cleanName} in your browser: ${url}`,
-      projectDir,
-      isProject,
+      brainDir,
+      isBrain,
       deps,
     );
   }
   return noTargetError(deps);
-}
-
-export function openCommand(): Command {
-  return new Command('open')
-    .description(
-      'Open a doc, folder, or skill in the OK Desktop app (falls back to the browser UI). ' +
-        'Docs and folders are auto-detected — no flag needed.',
-    )
-    .argument(
-      '<name>',
-      'Doc path (specs/foo/SPEC), folder path (specs/foo or specs/foo/), or a skill name with --skill',
-    )
-    .option('--skill', 'Open <name> as a skill in the skill editor')
-    .option(
-      '--scope <scope>',
-      `Skill scope when --skill is set: ${MANAGED_ARTIFACT_SCOPES.join(' | ')}`,
-      'project',
-    )
-    .option(
-      '--project <dir>',
-      'Project root (defaults to the project enclosing the current directory)',
-    )
-    .action(async (name: string, options: OpenOptions) => {
-      process.exitCode = await runOpen(name, options, createRealOpenDeps());
-    });
 }

@@ -1,10 +1,9 @@
 /**
- * Lives in its own module because precedent #13(b) bans wall-clock SCHEDULING (`setTimeout`,
- * `setInterval`) in `server-observers.ts` — see `bridge-no-wallclock.test.ts` for the enforced
- * gate's `FORBIDDEN` regex array.
+ * Lives in its own module because precedent #bridge-invariants-enforced(settlement-based-propagation) bans wall-clock SCHEDULING (`setTimeout`,
+ * `setInterval`) in `server-observers.ts` — see `noWallClockInBridgeObservers` in `oxlint.config.ts`
+ * for the enforced ban.
  */
 
-import type { MarkdownManager } from '@inkeep/open-knowledge-core';
 import {
   type BridgeInvariantSite,
   type BridgeInvariantViolation,
@@ -16,9 +15,9 @@ import {
   locateBridgeDivergence,
   normalizeBridge,
   PARSE_EQUIVALENCE_TOLERANCE,
+  type RespelledMarkupReader,
   toBridgeInvariantLog,
-} from '@inkeep/open-knowledge-core';
-import { getLogger } from './logger.ts';
+} from '@inkeep/openknowledge-core';
 import {
   incrementBridgeInvariantViolations,
   incrementBridgeInvariantViolationsSuppressed,
@@ -26,6 +25,7 @@ import {
   incrementBridgeToleranceApplied,
   incrementObserverAPathBFiresSuppressed,
 } from './metrics.ts';
+import { getLogger } from './runtime-logger.ts';
 
 const log = getLogger('bridge-watchdog');
 
@@ -177,40 +177,21 @@ export function shouldThrowOnBridgeInvariantViolation(
   return env.NODE_ENV === 'test' || env.OK_BRIDGE_THROW_ON_VIOLATION === '1';
 }
 
-type DocParseSurface = Pick<
-  NonNullable<Parameters<MarkdownManager['parseWithFallback']>[1]>,
-  'resolveEmbed' | 'resolveSize'
-> & { docName?: string };
+type ParseEquivalenceFallback =
+  | { canonicalizeBody?: undefined; readRespelledMarkup?: undefined }
+  | {
+      canonicalizeBody: (body: string) => string;
+      readRespelledMarkup: RespelledMarkupReader;
+    };
 
-export function createDocCanonicalizer(
-  mdManager: MarkdownManager,
-  opts: DocParseSurface,
-): (body: string) => string {
-  const parseOpts =
-    opts.resolveEmbed && opts.docName
-      ? {
-          resolveEmbed: opts.resolveEmbed,
-          resolveSize: opts.resolveSize,
-          sourcePath: opts.docName,
-        }
-      : undefined;
-  return (body: string): string =>
-    mdManager.serialize(mdManager.parseWithFallback(body, parseOpts));
-}
-
-interface AssertBridgeInvariantOpts {
+type AssertBridgeInvariantOpts = {
+  telemetry?: boolean;
   site: BridgeInvariantSite;
   docName?: string;
   origin?: unknown;
   nowMs?: number;
   suppressDevThrow?: boolean;
-  /**
-   * Parse-equivalence fallback: when inputs diverge beyond every `normalizeBridge` byte class,
-   * canonicalize the ytext body through the caller's own parse-serialize pipeline and accept a
-   * match, since the fragment then IS `parse(ytext)` (precedent #38). Bind the doc's own options.
-   */
-  canonicalizeBody?: (body: string) => string;
-}
+} & ParseEquivalenceFallback;
 
 export function assertBridgeInvariant(
   ytextSnapshot: string,
@@ -218,6 +199,7 @@ export function assertBridgeInvariant(
   opts: AssertBridgeInvariantOpts,
 ): boolean {
   const reportTolerated = (classes: readonly BridgeToleranceSignal[]): void => {
+    if (opts.telemetry === false) return;
     const emittedClasses = classes.filter((cls) =>
       shouldEmitBridgeToleranceApplied(opts.site, cls, opts.nowMs),
     );
@@ -253,7 +235,12 @@ export function assertBridgeInvariant(
 
   if (
     opts.canonicalizeBody &&
-    isParseEquivalentBridge(ytextSnapshot, fragmentMdSnapshot, opts.canonicalizeBody)
+    isParseEquivalentBridge(
+      ytextSnapshot,
+      fragmentMdSnapshot,
+      opts.canonicalizeBody,
+      opts.readRespelledMarkup,
+    )
   ) {
     reportTolerated([
       ...detectAppliedToleranceClasses(ytextSnapshot, fragmentMdSnapshot),
@@ -276,6 +263,7 @@ export function assertBridgeInvariant(
     throw new BridgeInvariantViolationError(violation);
   }
 
+  if (opts.telemetry === false) return false;
   const shouldEmit = shouldEmitBridgeInvariantViolation(opts.site, opts.docName, opts.nowMs);
   if (!shouldEmit) {
     incrementBridgeInvariantViolationsSuppressed();

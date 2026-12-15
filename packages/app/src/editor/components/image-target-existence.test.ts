@@ -1,6 +1,6 @@
-import { createTargetNamespace } from '@inkeep/open-knowledge-core';
+import { createTargetNamespace } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
-import { classifyImageTargetExistence } from './image-target-existence';
+import { classifyImageTargetExistence, loneFileImageSelection } from './image-target-existence';
 
 describe('classifyImageTargetExistence', () => {
   test('server-absolute src present in the referenced-asset set is exists', () => {
@@ -23,7 +23,7 @@ describe('classifyImageTargetExistence', () => {
     expect(state).toBe('exists');
   });
 
-  test('project-local src in neither partition is missing', () => {
+  test('brain-local src in neither partition is missing', () => {
     const state = classifyImageTargetExistence(
       '/images/ghost.png',
       '',
@@ -89,9 +89,85 @@ describe('classifyImageTargetExistence', () => {
     ).toBe('missing');
   });
 
-  test('undefined inventory partitions classify a resolvable src as missing', () => {
+  test('a host that supplies no listing at all answers unknown, so the image is not hidden', () => {
     expect(classifyImageTargetExistence('/images/cat.png', '', undefined, undefined)).toBe(
+      'unknown',
+    );
+  });
+
+  test('a settled empty listing is a listing, so an unresolved src is missing rather than unknown', () => {
+    expect(classifyImageTargetExistence('/assets/sha256-abc.png', '', new Set(), new Set())).toBe(
+      'missing',
+    );
+    expect(classifyImageTargetExistence('/images/ghost.png', '', new Set(), undefined)).toBe(
       'missing',
     );
   });
+
+  test('one populated partition beside an empty one still reports a miss as missing', () => {
+    expect(
+      classifyImageTargetExistence('/assets/ghost.png', '', new Set(['assets/cat.png']), new Set()),
+    ).toBe('missing');
+    expect(
+      classifyImageTargetExistence(
+        '/assets/ghost.png',
+        '',
+        new Set(),
+        new Set(['data/example.csv']),
+      ),
+    ).toBe('missing');
+  });
+
+  test('a missing path a page change just brought in is unknown, not missing', () => {
+    const state = classifyImageTargetExistence(
+      '/assets/fresh.png',
+      '',
+      new Set(['images/cat.png']),
+      undefined,
+      true,
+    );
+    expect(state).toBe('unknown');
+  });
+
+  test('a listed path stays exists however it arrived', () => {
+    const state = classifyImageTargetExistence(
+      '/images/Cat.PNG',
+      '',
+      createTargetNamespace('file', ['images/cat.png']),
+      undefined,
+      true,
+    );
+    expect(state).toBe('exists');
+  });
+
+  test('an image src in the other normalization of a stored asset exists', () => {
+    const assets = createTargetNamespace('file', ['media/Cafe\u0301.png']);
+    const files = createTargetNamespace('file', ['media/Zo\u00eb.png']);
+    expect(classifyImageTargetExistence('/media/Caf%C3%A9.png', '', assets, files)).toBe('exists');
+    expect(classifyImageTargetExistence('/media/Zoe%CC%88.png', '', assets, files)).toBe('exists');
+    expect(classifyImageTargetExistence('../media/Caf%C3%A9.png', 'sub/Rel', assets, files)).toBe(
+      'exists',
+    );
+  });
+});
+
+describe('loneFileImageSelection', () => {
+  const origin = 'https://editor.invalid';
+
+  test.each(['api', 'v1'])('keeps the /%s/ route outside single-file image selection', (name) => {
+    const path = `/${name}/fixture.png`;
+    expect(loneFileImageSelection(origin, path, undefined)).toBeUndefined();
+    const select = loneFileImageSelection(origin, undefined, `/drafts/fixture.png 1x, ${path} 2x`);
+    expect(select?.(`${origin}/drafts/fixture.png`)?.path).toBe('drafts/fixture.png');
+    expect(select?.(`${origin}${path}`)).toBeUndefined();
+  });
+
+  test.each(['api', 'v1'])(
+    'selects a nested image under a percent-encoded %s folder as the file the host serves',
+    (name) => {
+      const encodedName = `%${name.charCodeAt(0).toString(16)}${name.slice(1)}`;
+      const select = loneFileImageSelection(origin, `/${encodedName}/fixture.png`, undefined);
+      expect(select?.(`${origin}/${encodedName}/fixture.png`)?.path).toBe(`${name}/fixture.png`);
+    },
+  );
 });

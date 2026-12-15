@@ -21,7 +21,7 @@
     `com.apple.developer.associated-domains` — a profile-restricted
     entitlement. With no embedded profile on the helper binary, AMFI
     SIGKILLs the helper at launch. Parent observes `exit_code=9`. Symptom:
-    "Unable to open project … utility exited before ready (code=9)" dialog
+    "Unable to open brain … utility exited before ready (code=9)" dialog
     + GPU process exit_code=9 in stderr + eventually `FATAL: GPU process
     isn't usable. Goodbye.` and the app dies.
 
@@ -30,9 +30,8 @@
     `entitlements.mac.plist` regression guard. Update both this file AND
     that test when adding entitlements either side.
 
-    See `build/UNIVERSAL_LINK_ACTIVATION.md` for the associated-domains
-    provisioning context. See `electron-builder.yml`'s `mac.entitlements`
-    + `mac.entitlementsInherit` keys for the wiring.
+    See `electron-builder.yml`'s `mac.entitlements` + `mac.entitlementsInherit`
+    keys for the wiring.
 -->
 <plist version="1.0">
 <dict>

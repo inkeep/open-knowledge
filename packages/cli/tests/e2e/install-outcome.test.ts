@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { expect, test, vi } from 'vitest';
 import { z } from 'zod';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import InstallOutcomeReporter from './install-outcome.test-helper';
 import { CliInstallUnavailableError } from './packed-install.test-helper';
 
@@ -106,7 +107,7 @@ test('a product failure takes precedence over acquisition exhaustion', async () 
   expect(result.stdout + result.stderr).toContain('Packed CLI acquisition did-not-run');
   expect(result.stdout + result.stderr).toContain('missing required asset');
   expect(result.code).toBe(1);
-  expect(result.stderr).not.toContain('INKEEP_GATE_RESULT_V1');
+  expect(outsideTempDir(result.stderr)).not.toContain('INKEEP_GATE_RESULT_V1');
 });
 
 test.each([

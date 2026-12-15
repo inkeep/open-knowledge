@@ -503,7 +503,7 @@ describe('checkOtelCollectorReachable', () => {
     expect(result.kind).toBe('unreachable');
     if (result.kind === 'unreachable') {
       expect(result.reason).toBe('otel-collector-unreachable');
-      expect(result.detail).toMatch(/VITE_OTEL_COLLECTOR_URL/);
+      expect(result.detail).toMatch(/OTEL_EXPORTER_OTLP_ENDPOINT/);
       expect(result.detail).toMatch(/14318/);
     }
   });
@@ -589,7 +589,7 @@ describe('enrichCyclesWithTempo', () => {
   test('populates server + client span timings on success', async () => {
     const successResult: TempoQueryResult = {
       kind: 'success',
-      serverSpanTimings: { syncHandshakeMs: 5, persistenceLoadMs: 3 },
+      serverSpanTimings: { syncHandshakeMs: 5 },
       clientSpanTimings: {
         coldMountMs: 200,
         providerPoolOpenMs: 4,
@@ -603,10 +603,7 @@ describe('enrichCyclesWithTempo', () => {
       query,
     });
     expect(out.enriched.length).toBe(1);
-    expect(out.enriched[0]?.serverSpanTimings).toEqual({
-      syncHandshakeMs: 5,
-      persistenceLoadMs: 3,
-    });
+    expect(out.enriched[0]?.serverSpanTimings).toEqual({ syncHandshakeMs: 5 });
     expect(out.enriched[0]?.clientSpanTimings?.coldMountMs).toBe(200);
     expect(out.emptyCount).toBe(0);
     expect(out.correlationMissingCount).toBe(0);
@@ -663,29 +660,29 @@ describe('enrichCyclesWithTempo', () => {
 });
 
 import {
+  brainRejectRateAtCap,
   computeSyncMethodology,
   DEFAULT_SYNC_METHODOLOGY_LEVERS,
-  projectRejectRateAtCap,
   SYNC_METHODOLOGY_SAFETY_MARGIN_RANGE,
   SYNC_REJECT_RATE_TIER_1_THRESHOLD,
   SYNC_REJECT_RATE_TIER_2_THRESHOLD,
 } from './sweep-convention-cap-graduation.ts';
 
-describe('projectRejectRateAtCap', () => {
+describe('brainRejectRateAtCap', () => {
   test('zero rate when samples are empty', () => {
-    expect(projectRejectRateAtCap([], 1000)).toBe(0);
+    expect(brainRejectRateAtCap([], 1000)).toBe(0);
   });
 
   test('counts the fraction above the cap', () => {
-    expect(projectRejectRateAtCap([100, 200, 300, 400, 500], 350)).toBe(0.4);
+    expect(brainRejectRateAtCap([100, 200, 300, 400, 500], 350)).toBe(0.4);
   });
 
   test('zero when all samples are below the cap', () => {
-    expect(projectRejectRateAtCap([10, 20, 30], 1000)).toBe(0);
+    expect(brainRejectRateAtCap([10, 20, 30], 1000)).toBe(0);
   });
 
   test('one when all samples are above the cap', () => {
-    expect(projectRejectRateAtCap([5000, 6000, 7000], 1000)).toBe(1);
+    expect(brainRejectRateAtCap([5000, 6000, 7000], 1000)).toBe(1);
   });
 });
 
@@ -1114,8 +1111,7 @@ describe('computeDifferentials', () => {
       syncElapsedMs: 100,
       mountElapsedMs: 30,
       rejectedReason: null,
-      serverSpanTimings:
-        syncHandshakeMs !== null ? { syncHandshakeMs, persistenceLoadMs: null } : null,
+      serverSpanTimings: syncHandshakeMs !== null ? { syncHandshakeMs } : null,
       clientSpanTimings:
         providerPoolOpenMs !== null
           ? { coldMountMs: null, providerPoolOpenMs, mountPromiseMs: null, syncPromiseMs: null }

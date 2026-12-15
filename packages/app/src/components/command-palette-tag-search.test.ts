@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import type { TagSummaryEntry } from '../editor/extensions/tag-suggestion.ts';
-import { filterTagList, parseTagPaletteQuery } from './command-palette-tag-search.ts';
+import {
+  filterTagList,
+  parseTagPaletteQuery,
+  tagPageEntryOf,
+} from './command-palette-tag-search.ts';
 
 const tags = (entries: Array<[string, number]>): TagSummaryEntry[] =>
   entries.map(([name, count]) => ({ name, count, isLeaf: true }));
@@ -37,6 +41,7 @@ describe('parseTagPaletteQuery — mode discrimination', () => {
     expect(parseTagPaletteQuery('tag:frontend', known('frontend'))).toEqual({
       kind: 'tag-docs',
       tagName: 'frontend',
+      filter: '',
     });
   });
 
@@ -44,6 +49,7 @@ describe('parseTagPaletteQuery — mode discrimination', () => {
     expect(parseTagPaletteQuery('tag: frontend', known('frontend'))).toEqual({
       kind: 'tag-docs',
       tagName: 'frontend',
+      filter: '',
     });
   });
 
@@ -51,6 +57,7 @@ describe('parseTagPaletteQuery — mode discrimination', () => {
     expect(parseTagPaletteQuery('tag:frontend ', known('frontend'))).toEqual({
       kind: 'tag-docs',
       tagName: 'frontend',
+      filter: '',
     });
   });
 
@@ -76,6 +83,7 @@ describe('parseTagPaletteQuery — mode discrimination', () => {
     expect(parseTagPaletteQuery('tag:proj/team', known('proj/team', 'proj'))).toEqual({
       kind: 'tag-docs',
       tagName: 'proj/team',
+      filter: '',
     });
   });
 
@@ -128,5 +136,28 @@ describe('filterTagList — rank order', () => {
       Array.from({ length: 30 }, (_, i) => [`tag${i}`, 100 - i] as [string, number]),
     );
     expect(filterTagList(many, '').length).toBe(30);
+  });
+});
+
+describe('tagPageEntryOf — a tagged page as a brain palette entry', () => {
+  test.each([
+    { path: 'notes/plan.md', name: 'notes/plan', leaf: 'plan' },
+    { path: 'notes/slides.mdx', name: 'notes/slides', leaf: 'slides' },
+  ])('names $path by its document name, which the palette opens', ({ path, name, leaf }) => {
+    expect(
+      tagPageEntryOf({
+        id: 'doc_01m991fh9yev8bsxrk897n4e4q',
+        path,
+        title: 'Plan',
+        matchingTags: ['topic'],
+      }),
+    ).toEqual({
+      kind: 'file',
+      path: name,
+      documentPath: path,
+      name: leaf,
+      bodyIndexed: true,
+      title: 'Plan',
+    });
   });
 });

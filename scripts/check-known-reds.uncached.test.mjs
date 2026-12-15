@@ -255,6 +255,202 @@ ${declare}('flaky under load', { tags: ['quarantine'], meta: { issue: '${ISSUE}'
   });
 });
 
+const TRACKED_FIELDS = `[
+      { type: 'issue', description: '${ISSUE}' },
+      { type: 'owner', description: 'get-main-green' },
+      { type: 'until', description: '2026-10-15' },
+    ]`;
+const VITEST_META = `{ issue: '${ISSUE}', owner: 'get-main-green', until: '2026-10-15' }`;
+const playwrightDetails = (tag) => `{ tag: '${tag}', annotation: ${TRACKED_FIELDS} }`;
+
+const playwrightDeclared = ({
+  before = '',
+  configure = 'test.describe.configure({ retries: 0 });',
+  declare = 'test',
+  details,
+}) => `
+import { expect, test } from '@playwright/test';
+import { expectKnownBug } from '../../../../test-support/known-bug.test-helper';
+const CLOUD = process.env.OK_DESKTOP_VARIANT === 'cloud';
+const OTHER = process.env.OK_DESKTOP_SMOKE_OTHER === '1';
+${before}
+test.describe('sheet', () => {
+  ${configure}
+  ${declare}('a missing file opens its error sheet', ${details}, async ({ page }) => {
+    if (CLOUD) {
+      await expectKnownBug(/Can't get object\\. \\(-1728\\)/, async () => {
+        await expect(page.getByRole('dialog')).toBeVisible();
+      });
+    }
+  });
+});
+`;
+
+const lineHolding = (source, text) =>
+  source.split('\n').findIndex((line) => line.includes(text)) + 1;
+
+describe('known-reds scanner: where a test declares its pin or quarantine', () => {
+  const PLAYWRIGHT = 'packages/desktop/tests/smoke/sheet.e2e.ts';
+
+  test.each([
+    ['@known-bug', 'test', 'pins'],
+    ['@quarantine', 'test.skip', 'quarantines'],
+  ])(
+    'lists a %s that a conditional between inline details chooses, with its fields',
+    (tag, declare, listing) => {
+      const scan = scanSource(
+        PLAYWRIGHT,
+        playwrightDeclared({
+          configure: 'if (CLOUD) test.describe.configure({ retries: 0 });',
+          declare,
+          details: `CLOUD ? ${playwrightDetails(tag)} : {}`,
+        }),
+      );
+      expect(scan.problems).toEqual([]);
+      expect(scan[listing]).toEqual([
+        expect.objectContaining({
+          path: PLAYWRIGHT,
+          title: 'a missing file opens its error sheet',
+          issue: ISSUE,
+          owner: 'get-main-green',
+          until: '2026-10-15',
+        }),
+      ]);
+    },
+  );
+
+  test('lists a Vitest pin that a conditional between inline details chooses, with its fields and signature', () => {
+    const source = `
+import { expect, test } from 'vitest';
+import { expectKnownBug } from '../../test-support/known-bug.vitest.test-helper';
+const CLOUD = process.env.OK_PRODUCT === 'cloud';
+const timeout = 5_000;
+test('a name resolves to one brain', CLOUD ? { tags: ['known-bug'], meta: ${VITEST_META}, timeout } : { timeout }, async () => {
+  await expectKnownBug(/resolved two brains/, async () => { expect(1).toBe(2); });
+});
+`;
+    const scan = scanSource('packages/server/src/names.test.ts', source);
+    expect(scan.problems).toEqual([]);
+    expect(scan.pins).toEqual([
+      expect.objectContaining({
+        line: lineHolding(source, "test('a name resolves"),
+        issue: ISSUE,
+        owner: 'get-main-green',
+        until: '2026-10-15',
+        signature: '/resolved two brains/',
+      }),
+    ]);
+  });
+
+  test('checks the fields of a pin that a conditional chooses like those of any other pin', () => {
+    const scan = scanSource(
+      PLAYWRIGHT,
+      playwrightDeclared({
+        configure: 'if (CLOUD) test.describe.configure({ retries: 0 });',
+        details: `CLOUD ? { tag: '@known-bug', annotation: [{ type: 'issue', description: '${ISSUE}' }] } : {}`,
+      }),
+    );
+    expect(
+      validate({ ...scan, ciSkips: [] }, { today: TODAY, allowlist: NO_ALLOWLIST }).map(
+        (violation) => violation.message,
+      ),
+    ).toEqual(['known-bug pin has no owner', 'known-bug pin has no until']);
+  });
+
+  test.each([
+    ['@known-bug', 'CLOUD ? SHEET_BUG : {}'],
+    ['@known-bug', 'SHEET_BUG'],
+    ['@known-bug', '{ ...SHEET_BUG, timeout: 60_000 }'],
+    ['@quarantine', 'CLOUD ? SHEET_BUG : {}'],
+    ['@quarantine', 'SHEET_BUG'],
+    ['@quarantine', '{ ...SHEET_BUG, timeout: 60_000 }'],
+  ])(
+    'refuses a %s tag held outside the details the test writes at its declaration (%s), and lists nothing for it',
+    (tag, details) => {
+      const source = playwrightDeclared({
+        before: `const SHEET_BUG = ${playwrightDetails(tag)};`,
+        declare: tag === '@quarantine' ? 'test.skip' : 'test',
+        details,
+      });
+      const scan = scanSource(PLAYWRIGHT, source);
+      expect(scan.problems.map(({ line, rule }) => ({ line, rule }))).toEqual([
+        { line: lineHolding(source, 'const SHEET_BUG'), rule: 'details-not-inline' },
+      ]);
+      expect([...scan.pins, ...scan.quarantines]).toEqual([]);
+    },
+  );
+
+  test('refuses a Vitest known-bug tag held outside the details the test writes, under a conditional', () => {
+    const source = `
+import { expect, test } from 'vitest';
+import { expectKnownBug } from '../../test-support/known-bug.vitest.test-helper';
+const CLOUD = process.env.OK_PRODUCT === 'cloud';
+const AMBIGUOUS_NAME_BUG = { tags: ['known-bug'], meta: ${VITEST_META} };
+const timeout = 5_000;
+test('a name resolves to one brain', CLOUD ? { ...AMBIGUOUS_NAME_BUG, timeout } : { timeout }, async () => {
+  await expectKnownBug(/resolved two brains/, async () => { expect(1).toBe(2); });
+});
+`;
+    const scan = scanSource('packages/server/src/names.test.ts', source);
+    expect(scan.problems.map(({ line, rule }) => ({ line, rule }))).toEqual([
+      { line: lineHolding(source, 'const AMBIGUOUS_NAME_BUG'), rule: 'details-not-inline' },
+    ]);
+    expect(scan.pins).toEqual([]);
+  });
+
+  test('refuses a Playwright pin tag in a *.test-helper.ts file, where no test declaration carries it', () => {
+    expect(
+      rules(
+        scanSource(
+          'packages/desktop/tests/smoke/_helpers/known-bugs.test-helper.ts',
+          `export const SHEET_BUG = ${playwrightDetails('@known-bug')};\n`,
+        ),
+      ),
+    ).toEqual(['details-not-inline']);
+  });
+
+  test('leaves details without a pin or quarantine tag alone, and those words outside a tag', () => {
+    const vitest = `
+import { expect, test } from 'vitest';
+const LIFETIME_CASE = { name: 'a host cannot outlive its file', skip: process.platform !== 'darwin', timeout: 3 * 150_000 };
+const DECISION = { kind: 'quarantine', reason: 'known-bug' };
+test(LIFETIME_CASE.name, LIFETIME_CASE, () => {});
+test('waits for the host', async () => {}, 30_000);
+test('reads the decision', () => { expect(DECISION.kind).toBe('quarantine'); });
+`;
+    const playwright = playwrightDeclared({
+      before: "const SLOW = { tag: '@slow', annotation: { type: 'issue', description: 'none' } };",
+      details: 'SLOW',
+    });
+    expect(scanSource('packages/desktop/tests/smoke/lifetime.test.mjs', vitest).problems).toEqual(
+      [],
+    );
+    expect(scanSource(PLAYWRIGHT, playwright).problems).toEqual([]);
+  });
+
+  test.each([
+    ['if (CLOUD) test.describe.configure({ retries: 0 });', 'conditional', []],
+    ['test.describe.configure({ retries: 0 });', 'conditional', []],
+    ['if (OTHER) test.describe.configure({ retries: 0 });', 'conditional', ['pin-retries']],
+    ['', 'conditional', ['pin-retries']],
+    ['if (CLOUD) test.describe.configure({ retries: 0 });', 'otherwise', ['pin-retries']],
+    ['if (CLOUD) test.describe.configure({ retries: 0 });', 'always', ['pin-retries']],
+  ])(
+    'a Playwright pin runs with retries: 0 set where the pin applies (%j, pinned %s)',
+    (configure, pinned, expected) => {
+      const pin = playwrightDetails('@known-bug');
+      const details = {
+        conditional: `CLOUD ? ${pin} : {}`,
+        otherwise: `CLOUD ? {} : ${pin}`,
+        always: pin,
+      }[pinned];
+      expect(rules(scanSource(PLAYWRIGHT, playwrightDeclared({ configure, details })))).toEqual(
+        expected,
+      );
+    },
+  );
+});
+
 describe('known-reds scanner: bare expected-failure markers', () => {
   test.each([
     ["test.fails('x', () => { expect(1).toBe(2); });", 'packages/app/src/a.test.ts'],
@@ -1558,6 +1754,34 @@ describe('known-reds through its real invocation', () => {
     }
   });
 
+  test('a pin tag held outside the details the test writes is reported as details-not-inline at its line, and no pin is listed for it', () => {
+    const planted = 'packages/desktop/tests/smoke/held-pin.e2e.ts';
+    const source = playwrightDeclared({
+      before: `const SHEET_BUG = ${playwrightDetails('@known-bug')};`,
+      configure: 'if (CLOUD) test.describe.configure({ retries: 0 });',
+      details: 'CLOUD ? SHEET_BUG : {}',
+    });
+    write(planted, source);
+    try {
+      const run = spawnSync(process.execPath, [SCRIPT, '--json', '--root', root], {
+        encoding: 'utf8',
+        env: gitCleanEnv(),
+        windowsHide: true,
+      });
+      expect(run.status, run.stderr).toBe(1);
+      const feed = JSON.parse(run.stdout);
+      expect(feed.files).toBe(5);
+      expect(
+        feed.violations
+          .filter((violation) => violation.path === planted)
+          .map(({ line, rule }) => ({ line, rule })),
+      ).toEqual([{ line: lineHolding(source, 'const SHEET_BUG'), rule: 'details-not-inline' }]);
+      expect(feed.pins.filter((pin) => pin.path === planted)).toEqual([]);
+    } finally {
+      rmSync(join(root, planted), { force: true });
+    }
+  });
+
   test('the listing names the planted sites and points at the convention', () => {
     const run = spawnSync(process.execPath, [SCRIPT, '--root', root], {
       encoding: 'utf8',
@@ -1565,7 +1789,7 @@ describe('known-reds through its real invocation', () => {
       windowsHide: true,
     });
     expect(run.status).toBe(1);
-    expect(run.stdout).toContain('Known reds in open-knowledge on ');
+    expect(run.stdout).toContain('Known reds in OpenKnowledge on ');
     expect(run.stdout).toContain(': 4 test files scanned.');
     expect(run.stdout).toContain(
       'packages/server/src/planted-boot.test.ts:2  file  process.env.CI',
@@ -1658,11 +1882,7 @@ describe('an expired date through the real invocation', () => {
 
 describe('known-reds on this tree', () => {
   const files = listTestFiles(OK_ROOT);
-  let scanned;
-  const tree = () => {
-    scanned ??= scanTree(OK_ROOT);
-    return scanned;
-  };
+  const report = scanTree(OK_ROOT);
 
   test('scans every runner’s test files and nothing under reports/ or specs/', () => {
     expect(files).toEqual(
@@ -1679,7 +1899,6 @@ describe('known-reds on this tree', () => {
   });
 
   test('every gate on this tree names at least one atom', () => {
-    const report = tree();
     expect(
       [...report.ciSkips, ...report.envGates]
         .filter((gate) => gate.atoms.length === 0)
@@ -1688,7 +1907,7 @@ describe('known-reds on this tree', () => {
   });
 
   test('conforms: pins, quarantines, CI skips and early returns follow the convention', () => {
-    const violations = validate(tree(), {
+    const violations = validate(report, {
       today: todayUtc(),
       allowlist: loadAllowlist(),
     });

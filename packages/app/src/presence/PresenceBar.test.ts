@@ -1,5 +1,60 @@
 import { describe, expect, test } from 'vitest';
-import { ANIMAL_ICON_NAMES, pickHumanAvatarKind, WRITING_PULSE_MIN_MS } from './PresenceBar';
+import {
+  ANIMAL_ICON_NAMES,
+  humanParticipantKey,
+  MAX_PRESENCE_SLOTS,
+  pickHumanAvatarKind,
+  splitVisibleParticipants,
+  WRITING_PULSE_MIN_MS,
+} from './PresenceBar';
+import type { HumanParticipant } from './participant-model.ts';
+
+function human(clientId: number, principalId?: string): HumanParticipant {
+  return {
+    kind: 'human',
+    clientId,
+    user: {
+      type: 'human',
+      name: 'Sam',
+      color: '#2563eb',
+      tabId: `tab-${clientId}`,
+      principalId,
+    },
+    mode: 'wysiwyg',
+    tabCount: 1,
+    currentDoc: 'one.md',
+    lastActiveAt: 100,
+  };
+}
+
+describe('humanParticipantKey', () => {
+  test('keeps one person avatar mounted when the representative connection changes', () => {
+    expect(humanParticipantKey(human(10, 'principal-sam'))).toBe(
+      humanParticipantKey(human(20, 'principal-sam')),
+    );
+  });
+
+  test('keeps anonymous connections distinct', () => {
+    expect(humanParticipantKey(human(10))).not.toBe(humanParticipantKey(human(20)));
+  });
+});
+
+describe('splitVisibleParticipants', () => {
+  const people = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+
+  test.each([1, MAX_PRESENCE_SLOTS])('shows all %i participants when they fit', (n) => {
+    expect(splitVisibleParticipants(people(n))).toEqual({ visible: people(n), remainder: [] });
+  });
+
+  test('never spends a slot on an overflow chip that stands for one person', () => {
+    for (let n = MAX_PRESENCE_SLOTS + 1; n <= MAX_PRESENCE_SLOTS + 4; n++) {
+      const { visible, remainder } = splitVisibleParticipants(people(n));
+      expect(visible.length + 1).toBe(MAX_PRESENCE_SLOTS);
+      expect(remainder.length).toBeGreaterThanOrEqual(2);
+      expect([...visible, ...remainder]).toEqual(people(n));
+    }
+  });
+});
 
 describe('WRITING_PULSE_MIN_MS', () => {
   test('is at least 500ms — below this, animate-pulse barely starts', () => {

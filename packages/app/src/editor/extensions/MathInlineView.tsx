@@ -1,13 +1,15 @@
-import { incrementJsxRenderFailure } from '@inkeep/open-knowledge-core/metrics/parse-health';
+import { incrementJsxRenderFailure } from '@inkeep/openknowledge-core/metrics/parse-health';
 import { Trans } from '@lingui/react/macro';
 import type { NodeViewProps } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { NodeViewWrapper } from '@tiptap/react';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
-import { Button } from '../../components/ui/button.tsx';
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover.tsx';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { Button } from '../../components/ui/base-button.tsx';
+import { Popover, PopoverContent, PopoverTitle } from '../../components/ui/base-popover.tsx';
 import { PropPanel } from '../components/PropPanel.tsx';
+import { useEditorTakesEdits } from '../document-access';
 import type { JsxComponentDescriptor } from '../registry/types.ts';
 import { consumeAutoOpen } from '../slash-command/component-items.tsx';
 
@@ -29,7 +31,7 @@ const inlineMathDescriptor = {
   ],
 } as unknown as JsxComponentDescriptor;
 
-const KatexInlineRender = lazy(async () => {
+const KatexInlineRender = lazyWithPreload(async () => {
   const { default: katex } = await import('katex');
 
   function KatexInlineInner(props: { formula: string }) {
@@ -73,8 +75,10 @@ function InlineLoadingPlaceholder(props: { formula: string }) {
 export function MathInlineView({ node, selected, getPos, editor }: NodeViewProps) {
   const formula = typeof node.attrs.formula === 'string' ? node.attrs.formula : '';
   const id = typeof node.attrs.id === 'string' ? node.attrs.id : undefined;
+  const editable = useEditorTakesEdits(editor);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const wasSelected = useRef(false);
+  const formulaRef = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
     const isSoleSelection = selected && editor.state.selection instanceof NodeSelection;
@@ -91,71 +95,69 @@ export function MathInlineView({ node, selected, getPos, editor }: NodeViewProps
 
   return (
     <NodeViewWrapper as="span" className={selected ? 'math-inline-selected' : undefined}>
-      <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-        <PopoverTrigger asChild>
-          <span
-            className="math-inline-trigger"
-            data-component-type="math-inline"
-            data-formula={formula}
-            {...(id ? { id } : {})}
-          >
-            {formula ? (
-              <ErrorBoundary
-                resetKeys={[formula]}
-                onError={(error, info) => {
-                  const err = error instanceof Error ? error : new Error(String(error));
-                  console.warn(
-                    JSON.stringify({
-                      event: 'jsx-render-failure',
-                      component: 'mathInline',
-                      rawComponentName: 'mathInline',
-                      error: String(err),
-                      stack: info.componentStack,
-                    }),
-                  );
-                  incrementJsxRenderFailure('mathInline');
-                }}
-                fallbackRender={() => (
-                  <span className="math math-inline math-error">{formula}</span>
-                )}
-              >
-                <Suspense fallback={<InlineLoadingPlaceholder formula={formula} />}>
-                  <KatexInlineRender formula={formula} />
-                </Suspense>
-              </ErrorBoundary>
-            ) : (
-              <EmptyInlineMathPlaceholder />
-            )}
-          </span>
-        </PopoverTrigger>
+      <Popover open={editable && popoverOpen} onOpenChange={setPopoverOpen}>
+        <span
+          ref={formulaRef}
+          className="math-inline-trigger"
+          data-component-type="math-inline"
+          data-formula={formula}
+          data-source-delimiter={node.attrs.sourceDelimiter}
+          data-language={node.attrs.language}
+          {...(id ? { id } : {})}
+        >
+          {formula ? (
+            <ErrorBoundary
+              resetKeys={[formula]}
+              onError={(error, info) => {
+                const err = error instanceof Error ? error : new Error(String(error));
+                console.warn(
+                  JSON.stringify({
+                    event: 'jsx-render-failure',
+                    component: 'mathInline',
+                    rawComponentName: 'mathInline',
+                    error: String(err),
+                    stack: info.componentStack,
+                  }),
+                );
+                incrementJsxRenderFailure('mathInline');
+              }}
+              fallbackRender={() => <span className="math math-inline math-error">{formula}</span>}
+            >
+              <Suspense fallback={<InlineLoadingPlaceholder formula={formula} />}>
+                <KatexInlineRender formula={formula} />
+              </Suspense>
+            </ErrorBoundary>
+          ) : (
+            <EmptyInlineMathPlaceholder />
+          )}
+        </span>
         <PopoverContent
-          className="z-[60] w-72 p-3"
+          anchor={formulaRef}
+          positionerClassName="z-[60]"
+          className="block w-72 p-3"
           side="bottom"
           align="start"
-          onOpenAutoFocus={(e) => {
-            e.preventDefault();
-          }}
-          onCloseAutoFocus={(e) => {
-            e.preventDefault();
+          initialFocus={false}
+          finalFocus={() => {
+            if (editable && popoverOpen) return false;
             const p = typeof getPos === 'function' ? getPos() : undefined;
-            if (typeof p === 'number') {
-              const state = editor.state;
-              const atomNode = state.doc.nodeAt(p);
-              if (atomNode?.type.name === 'mathInline') {
-                const after = p + atomNode.nodeSize;
-                if (after <= state.doc.content.size) {
-                  editor.view.dispatch(
-                    state.tr.setSelection(TextSelection.create(state.doc, after)),
-                  );
-                }
-              }
+            const state = editor.state;
+            if (
+              typeof p !== 'number' ||
+              !(state.selection instanceof NodeSelection && state.selection.from === p)
+            ) {
+              return false;
             }
+            editor.view.dispatch(
+              state.tr.setSelection(TextSelection.create(state.doc, state.selection.to)),
+            );
             editor.view.focus();
+            return false;
           }}
         >
-          <div className="text-xs font-medium text-muted-foreground mb-2">
+          <PopoverTitle render={<div />} className="text-xs text-muted-foreground mb-2">
             <Trans>Inline Math Properties</Trans>
-          </div>
+          </PopoverTitle>
           <PropPanel
             descriptor={inlineMathDescriptor}
             values={{ formula }}

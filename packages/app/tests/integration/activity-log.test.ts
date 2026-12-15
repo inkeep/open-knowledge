@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import type { EffectValue } from '../../../../packages/server/src/activity-log.ts';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
-  agentWriteMd,
+  agentWriteMdRequest,
   createTestClient,
   createTestServer,
   type TestServer,
@@ -21,6 +21,22 @@ afterAll(async () => {
   await server.cleanup();
 });
 
+async function writeAsConnection(
+  docName: string,
+  markdown: string,
+  connectionId: string,
+): Promise<string> {
+  const response = await agentWriteMdRequest(server, {
+    markdown,
+    docName,
+    position: 'append',
+    agentId: connectionId,
+  });
+  expect(response.ok).toBe(true);
+  const { sessionId: session } = (await response.json()) as { sessionId: string };
+  return `agent-${session}`;
+}
+
 describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('agent write populates Y.Map("agent-effects") with correct key/value shape', async () => {
     const docName = `test-${randomUUID()}`;
@@ -29,9 +45,7 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
 
     const client = await createTestClient(server.port, docName);
     try {
-      const rawUuid = randomUUID();
-      const expectedSessionId = `agent-${rawUuid}`;
-      await agentWriteMd(server.port, '# Hello World', { docName, agentId: rawUuid });
+      const expectedSessionId = await writeAsConnection(docName, '# Hello World', randomUUID());
       await wait(400);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
@@ -41,7 +55,7 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
       const agentEntry = entries.find(([k]) => k.startsWith(`${expectedSessionId}:`));
       if (!agentEntry) throw new Error(`Expected entry for sessionId ${expectedSessionId}`);
       const [key, value] = agentEntry;
-      expect(key).toMatch(new RegExp(`^${expectedSessionId}:\\d+$`));
+      expect(key).toMatch(new RegExp(`^${expectedSessionId}:[0-9a-f]{12}:\\d+$`));
       expect(value.sessionId).toBe(expectedSessionId);
       expect(Array.isArray(value.delta)).toBe(true);
       expect(typeof value.timestamp).toBe('number');
@@ -61,12 +75,53 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
     try {
       for (let i = 0; i < 60; i++) {
         const agentId = `agent-${randomUUID()}`;
-        await agentWriteMd(server.port, `# Write ${i}`, { docName, agentId });
+        const response = await agentWriteMdRequest(server, {
+          markdown: `# Write ${i}`,
+          docName,
+          agentId,
+          position: 'append',
+        });
+        const body = await response.text();
+        expect(response.ok, `Write ${i}: ${response.status} ${body}`).toBe(true);
       }
       await wait(600);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
       expect(effectsMap.size).toBeLessThanOrEqual(50);
+    } finally {
+      await client.cleanup();
+    }
+  });
+
+  test('parallel appends from one agent each record exactly one entry', async () => {
+    const docName = `test-${randomUUID()}`;
+    await testReset(server.port, docName);
+    await wait(200);
+
+    const client = await createTestClient(server.port, docName);
+    try {
+      const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
+      const beforeKeys = new Set(effectsMap.keys());
+      const connectionId = randomUUID();
+      const words = ['parallel-one', 'parallel-two', 'parallel-three'];
+      const sessions = await Promise.all(
+        words.map((word) => writeAsConnection(docName, ` ${word}`, connectionId)),
+      );
+      const added = () =>
+        [...effectsMap.entries()]
+          .filter(([key]) => !beforeKeys.has(key))
+          .map(([, effect]) => effect);
+      await expect.poll(() => added().length, { timeout: 10_000 }).toBe(words.length);
+      await wait(400);
+
+      expect(added()).toHaveLength(words.length);
+      for (const [index, word] of words.entries()) {
+        const matching = added().filter((effect) =>
+          effect.delta.some((op) => typeof op.insert === 'string' && op.insert.includes(word)),
+        );
+        expect(matching).toHaveLength(1);
+        expect(matching[0]?.sessionId).toBe(sessions[index]);
+      }
     } finally {
       await client.cleanup();
     }
@@ -79,13 +134,8 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
 
     const client = await createTestClient(server.port, docName);
     try {
-      const rawUuidA = randomUUID();
-      const rawUuidB = randomUUID();
-      const sessionA = `agent-${rawUuidA}`;
-      const sessionB = `agent-${rawUuidB}`;
-
-      await agentWriteMd(server.port, '# Section A', { docName, agentId: rawUuidA });
-      await agentWriteMd(server.port, '# Section B', { docName, agentId: rawUuidB });
+      const sessionA = await writeAsConnection(docName, '# Section A', randomUUID());
+      const sessionB = await writeAsConnection(docName, '# Section B', randomUUID());
       await wait(500);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');

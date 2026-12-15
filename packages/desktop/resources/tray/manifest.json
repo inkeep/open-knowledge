@@ -1,0 +1,66 @@
+{
+  "none-dark.ico": {
+    "source": "75237c8fb4985757e54017b19268c53b62774c9305bdebd3f9d46d5190a789b3",
+    "bytes": "1d29defb212761e538d6db90fd2340bbbf0cdda9bf17aaee831a9d7a3d2b3f3c"
+  },
+  "none-light.ico": {
+    "source": "ea8803c439bfb38440d06ff71deb60b6ec2c7c3c74d908d2a541077e76b2a024",
+    "bytes": "5513ee6fb4f45347b449799842cba94d07670fc8cfeb30772102970b40418bfb"
+  },
+  "none-outline.png": {
+    "source": "33db8501be3227fb69fe1435f3aec8f25963959cd2501c8e07f1c484a1a2fbbd",
+    "bytes": "6f004d71757e1ee677d48f644548808cdd29db7afdca1c11796dd61f0e9b0e9a"
+  },
+  "none-outline@2x.png": {
+    "source": "ffd4b0537ede6465aebe4add51cf45dba8ad07a45dbf126038d42006729c75da",
+    "bytes": "b524de225a78e0026d31193a74f32eea0d4e45b0ab97237f2362f223ded80f3e"
+  },
+  "gray-dark.ico": {
+    "source": "9e11a068d2f5a00eb504f7da502183ac1b0bf72ca926dfec6edfb93de59f74cf",
+    "bytes": "be445df8c17f5427a13f630bd7e503d45faa94ef98cfb3c214afd27197e490c0"
+  },
+  "gray-light.ico": {
+    "source": "2fd5cae595e382fffa9bf4611ee52dd4509ac1e10497dd5d9cbba9d040c8977e",
+    "bytes": "5aa01236365cacd0386b77aa5e90b937a6a6dab5124ddc5e74695af299a87fd0"
+  },
+  "gray-outline.png": {
+    "source": "988a6ae50915735dd1cb633492475c579f6f33ca2e23c2a7e4cebb0dc7fb881f",
+    "bytes": "ec2faf7190f273614797216365c198d60a7c0c0f108c6890ba8cff7e2d1e7bf5"
+  },
+  "gray-outline@2x.png": {
+    "source": "bb3093483497489b96415ab742bd34bcea4e8622cc4cdce8b56163fa08eb48d1",
+    "bytes": "2007118bc215f9ba79ce1944fc2ec89aab1059d9dd9886dfe023dff0c86561ec"
+  },
+  "green-dark.ico": {
+    "source": "7538aa2e40f1697f3b552aaef3148f3e507f6aab5c5eae93b0d9b02733a967a6",
+    "bytes": "0cbc3852e08a753619fc0df0d9e766407fc719811502e54f07c5d349cb213e5b"
+  },
+  "green-light.ico": {
+    "source": "82d9794c0a08b6f24a9c265e5e3b21aaa65ee8ab21d8ebdfb3bff64d03239f15",
+    "bytes": "9f01ccf3c5a271b2eb6a94e37d40152dddab6d1858c80aa0b6c6a6a4c3bfcf89"
+  },
+  "green-outline.png": {
+    "source": "22f9a09a1f78edba0121fe1a530e93cb8b10d34ae7b9a6d8e93494b10e99eb78",
+    "bytes": "6ff969740c8f5ee357ad8078cfe00836270abb599654f564529671cd4a390dec"
+  },
+  "green-outline@2x.png": {
+    "source": "2e4d7a4a6df8c4227301197c9318c1dcc7c9ffa3e07d5d38eccf596f45eb7664",
+    "bytes": "b9e4db3646e215d8aab67c262803c1cfc3459dc3331f19d2837cdac10963cfc2"
+  },
+  "red-dark.ico": {
+    "source": "14d79d177251f6a55323e8740baab18ca2f0179b1f1012b2e488dd67489f5403",
+    "bytes": "473cebc2333a261459cf52ca6245d41cc555ab7800877f742fb7f3bbbf04adc3"
+  },
+  "red-light.ico": {
+    "source": "304f7ee129cf07c568c93147a357c653588e6dc6f7e689541344e58d1784a94a",
+    "bytes": "432a971e06ed72e681e032125683ad91703c962f4b8c307b66f0374fd44607a8"
+  },
+  "red-outline.png": {
+    "source": "c9849fed60c2f1665f6c3ca52d3153d084b75437c4d6e8a78ba4b49e4a27f375",
+    "bytes": "2f13007aaf780a2688d5ac7d91313382ebf80cfa2de283457a869918d00d2f9f"
+  },
+  "red-outline@2x.png": {
+    "source": "2373832cb4d1368723cd763666a003b3a0f84b76545ca9431a2eca46535038ed",
+    "bytes": "ed9ed2ec839ac7ba651cddf8ddbd70285f2f03104295f522f298e35bcbd9577e"
+  }
+}

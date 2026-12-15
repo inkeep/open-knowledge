@@ -56,6 +56,6 @@ describe(`${RULE} oxlint rule`, () => {
 
   test('the scope table excludes the factory module and includes a sibling server module', () => {
     expect(isInScope(RULE, 'packages/server/src/multipart.ts')).toBe(false);
-    expect(isInScope(RULE, 'packages/server/src/api-extension.ts')).toBe(true);
+    expect(isInScope(RULE, 'packages/server/src/local-uploads.ts')).toBe(true);
   });
 });

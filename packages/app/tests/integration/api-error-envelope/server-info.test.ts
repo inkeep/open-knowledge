@@ -2,8 +2,8 @@ import {
   ProblemDetailsSchema,
   ServerInfoBootSchema,
   ServerInfoSuccessSchema,
-} from '@inkeep/open-knowledge-core';
-import { PROTOCOL_VERSION, RUNTIME_VERSION } from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-core';
+import { PROTOCOL_VERSION, RUNTIME_VERSION } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { createTestServer, type TestServer } from '../test-harness';
@@ -90,7 +90,7 @@ describe('server-info envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:method-not-allowed');
     }
   });
 });

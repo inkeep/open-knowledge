@@ -10,36 +10,40 @@ icon: custom/GitHub
 
 <McpInstall editor="GitHub Copilot CLI" />
 
-`ok init` writes the MCP server to `~/.copilot/mcp-config.json`, or to `$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set. That machine-wide file is the one OpenKnowledge manages for Copilot, so it is where the entry goes. Copilot also reads the project `.mcp.json` OpenKnowledge writes for Claude Code, and a project-level definition of the same server takes precedence over the global one.
+From a terminal, without the desktop app, register the MCP server with:
 
-If the Copilot config directory does not exist yet, launch Copilot CLI once and rerun `ok init` so it can write the MCP configuration.
+```bash
+copilot mcp add openknowledge -- openknowledge mcp
+```
 
-It also installs the project skill at `.github/skills/open-knowledge/SKILL.md` so Copilot can follow the project's OpenKnowledge workflow.
+Connecting GitHub Copilot CLI from the desktop app writes the MCP server to `~/.copilot/mcp-config.json`, or to `$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set. That machine-wide file is the one OpenKnowledge manages for Copilot, so it is where the entry goes. Copilot also reads a project `.mcp.json`, and a project-level definition of the same server takes precedence over the global one.
 
-OpenKnowledge Beta registers as `open-knowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-open-knowledge-writes#beta-uses-its-own-entry).
+If the Copilot config directory does not exist yet, launch Copilot CLI once, then connect it again from **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux).
+
+OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
 ## Folder trust
 
-The machine-wide entry `ok init` writes to `~/.copilot/mcp-config.json`, or to `$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set, is not affected by folder trust.
+The machine-wide entry in `~/.copilot/mcp-config.json`, or in `$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set, is not affected by folder trust.
 
 The project `.mcp.json` is a different path. Copilot loads project-level MCP servers only after you confirm folder trust on first launch, and skips them silently in untrusted folders, including under `copilot -p`, which cannot show the trust prompt.
 
 When you launch `copilot` in a folder for the first time it asks whether you trust it. Trusting it for the current session is enough to load the project `.mcp.json`; choosing to remember the folder makes the grant permanent, as does adding it to Copilot's trusted directories. See GitHub's [Configuring Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli) docs for the trusted-directories setting.
 
 <Callout type="warn">
-  Folder trust is not scoped to MCP: a trusted folder lets Copilot read, modify, and execute files in and below it, and loads that repository's hooks. `ok init` commits `.mcp.json` so the repo is ready for teammates, which means a knowledge base you cloned carries one someone else wrote. Read it before trusting it.
+  Folder trust is not scoped to MCP: a trusted folder lets Copilot read, modify, and execute files in and below it, and loads that repository's hooks. A knowledge base you cloned can carry a `.mcp.json` someone else wrote. Read it before trusting it.
 </Callout>
 
 `GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP=true` overrides the skip, but it is an environment variable, not a per-folder grant: while it is set, `copilot -p` starts project MCP servers declared by any untrusted repository it runs in.
 
 ## Open with AI
 
-In OpenKnowledge's docked terminal, select **GitHub Copilot** from the new-chat picker. It starts Copilot CLI in interactive mode with context for the current project. The option is hidden when the `copilot` executable is not installed.
+In OpenKnowledge's docked terminal, select **GitHub Copilot** from the new-chat picker. It starts Copilot CLI in interactive mode with context for the current brain. The option is hidden when the `copilot` executable is not installed.
 
 ## Verify
 
-Open the project in GitHub Copilot CLI and ask:
+Open the brain in GitHub Copilot CLI and ask:
 
 <VerifyExec subject="GitHub Copilot CLI" />
 
-If you don't see the tool, restart Copilot CLI. If `ok init` reported that your config was left unchanged, fix the reported config issue and rerun `ok init`. To add it manually, create an `open-knowledge` entry in `mcpServers` that runs `ok mcp`.
+If you don't see the tool, restart Copilot CLI. If connecting it from the desktop app says OpenKnowledge left the file alone because it could not parse it safely, fix the file by hand and connect it again. To add it manually, create an `openknowledge` entry in `mcpServers` that runs `openknowledge mcp`.

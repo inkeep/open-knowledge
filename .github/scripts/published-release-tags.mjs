@@ -1,4 +1,3 @@
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint outside Turbo. */
 import { execFileSync } from 'node:child_process';
 
 const STABLE_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -72,7 +71,7 @@ export function previousPublishedRelease(tag, tags) {
 }
 
 export function realPublishedReleaseTags(
-  repo = process.env.GITHUB_REPOSITORY || 'inkeep/open-knowledge',
+  repo = process.env.GITHUB_REPOSITORY || 'inkeep/openknowledge',
 ) {
   const output = execFileSync(
     'gh',

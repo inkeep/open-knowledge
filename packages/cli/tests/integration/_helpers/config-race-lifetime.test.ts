@@ -12,6 +12,7 @@ import {
   type SpawnWriter,
   spawnConfigWriter,
 } from './config-race.test-helper.ts';
+import { trackFakeTimeoutOrigins } from './fake-timeout-origins.test-helper.ts';
 
 class ControlledWriter extends EventEmitter {
   stderr = new PassThrough();
@@ -70,7 +71,7 @@ function arrangeRealPreparation(options: {
   const configPath = join(root, 'config.json');
   const preloadPath = join(root, 'observe-loads.mjs');
   const workerPath = fileURLToPath(new URL('./config-race-worker.ts', import.meta.url));
-  const initUrl = new URL('../../../src/commands/init.ts', import.meta.url).href;
+  const writerUrl = new URL('../../../src/commands/mcp-config-write.ts', import.meta.url).href;
   const existing = { command: 'keep-this-command', args: ['keep-this-argument'] };
   writeFileSync(configPath, JSON.stringify({ mcpServers: { existing } }));
   writeFileSync(
@@ -97,7 +98,7 @@ registerHooks({
 `,
   );
   const preloadUrl = pathToFileURL(preloadPath);
-  if (options.hold) preloadUrl.searchParams.set('hold', initUrl);
+  if (options.hold) preloadUrl.searchParams.set('hold', writerUrl);
   const observed = new Set<string>();
   const reported: string[] = [];
   const premature: string[] = [];
@@ -134,7 +135,11 @@ registerHooks({
         ) {
           return;
         }
-        if (message.type === 'test-module-held' && message.url === initUrl && phase === 'started') {
+        if (
+          message.type === 'test-module-held' &&
+          message.url === writerUrl &&
+          phase === 'started'
+        ) {
           entered.resolve(true);
         }
         if (phase !== 'started') return;
@@ -168,6 +173,39 @@ registerHooks({
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
+});
+
+describe('pending fake timeout origins', () => {
+  it('names every pending timeout creation site without consuming its timers', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pendingOrigins = trackFakeTimeoutOrigins();
+    const completed: string[] = [];
+    function clearedTimeoutOrigin() {
+      return setTimeout(() => {}, 1_000);
+    }
+    function completedTimeoutOrigin() {
+      setTimeout((value: string) => completed.push(value), 0, 'forwarded');
+    }
+    function firstTimeoutOrigin() {
+      setTimeout(() => {}, 1_000);
+    }
+    function secondTimeoutOrigin() {
+      setTimeout(() => {}, 2_000);
+    }
+    clearTimeout(clearedTimeoutOrigin());
+    completedTimeoutOrigin();
+    vi.advanceTimersByTime(0);
+    expect(completed).toEqual(['forwarded']);
+    firstTimeoutOrigin();
+    secondTimeoutOrigin();
+    expect(vi.getTimerCount()).toBe(2);
+    const message = pendingOrigins();
+    expect(message).toEqual(expect.stringContaining('firstTimeoutOrigin'));
+    expect(message).toEqual(expect.stringContaining('secondTimeoutOrigin'));
+    expect(message).not.toEqual(expect.stringContaining('clearedTimeoutOrigin'));
+    expect(message).not.toEqual(expect.stringContaining('completedTimeoutOrigin'));
+    expect(vi.getTimerCount()).toBe(2);
+  });
 });
 
 describe('config writer cohort lifetime', () => {
@@ -364,6 +402,7 @@ describe('config writer preparation progress', () => {
 
   it('accepts real preparation work between coarse phases', async ({ signal }) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pendingOrigins = trackFakeTimeoutOrigins();
     const fixture = arrangeRealPreparation({ signal, advanceOnLoad: true });
     expect(vi.getTimerCount()).toBe(1);
     const settled = await fixture.result;
@@ -379,7 +418,7 @@ describe('config writer preparation progress', () => {
     expect(config).toEqual({
       mcpServers: { existing: fixture.existing, 'progress-writer': expect.any(Object) },
     });
-    expect(vi.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount(), pendingOrigins()).toBe(0);
   });
 
   it('stops genuinely stalled real preparation and joins its close before rejecting', async ({

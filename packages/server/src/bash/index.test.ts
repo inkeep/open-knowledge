@@ -163,6 +163,14 @@ describe('just-bash + OverlayFs (per-call cwd)', () => {
       expect(result).toEqual({ stdout, stderr: '', exitCode });
     });
 
+    it('prints the -o matches of each of two identical lines', async () => {
+      const result = await execBash(
+        createBashInstance(root),
+        "printf 'foo\\nfoo\\n' | grep -o -e foo -e bar",
+      );
+      expect(result).toEqual({ stdout: 'foo\nfoo\n', stderr: '', exitCode: 0 });
+    });
+
     it.each([
       ["-x 'Request\nbar'", 'Request\nbar\n'],
       ["-x -e 'Request\nbar'", 'Request\nbar\n'],

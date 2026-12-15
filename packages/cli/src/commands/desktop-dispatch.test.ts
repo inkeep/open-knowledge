@@ -1,10 +1,11 @@
 import type { SpawnOptions } from 'node:child_process';
-import { OK_CHANNEL_ENV } from '@inkeep/open-knowledge-core';
+import { OK_CHANNEL_ENV } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 import {
   DESKTOP_BUNDLE_ID,
   type DetectDeps,
   detectDesktop,
+  detectDesktopForBareCommand,
   launchDesktop,
   notFoundMessage,
 } from './desktop-dispatch.ts';
@@ -180,6 +181,175 @@ describe('detectDesktop — Windows/Linux install resolution', () => {
   });
 });
 
+describe('detectDesktop: Cloud product', () => {
+  const LOCAL_APP_DATA = 'C:\\Users\\u\\AppData\\Local';
+  const WIN_EXE = `${LOCAL_APP_DATA}\\Programs\\@inkeepopen-knowledge-desktop\\OpenKnowledge.exe`;
+  const BETA_WIN_EXE = `${LOCAL_APP_DATA}\\Programs\\openknowledge-beta-desktop\\OpenKnowledge Beta.exe`;
+  const CLOUD_WIN_EXE = `${LOCAL_APP_DATA}\\Programs\\openknowledge-cloud-desktop\\OpenKnowledge Cloud.exe`;
+  const DEB_EXE = '/opt/OpenKnowledge/openknowledge';
+  const BETA_DEB_EXE = '/opt/OpenKnowledge Beta/openknowledge-beta';
+  const CLOUD_DEB_EXE = '/opt/OpenKnowledge Cloud/openknowledge-cloud';
+  const CLOUD_APP_EXEC = '/Applications/OpenKnowledge Cloud.app/Contents/MacOS/OpenKnowledge Cloud';
+
+  function statForFiles(...paths: string[]): DetectDeps['statSync'] {
+    const installed = new Set(paths);
+    return (p) => (installed.has(p) ? { isFile: () => true, isDirectory: () => false } : null);
+  }
+
+  test('linux: the bundled Cloud CLI opens its own app', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'linux',
+        env: { ELECTRON_RUN_AS_NODE: '1', DISPLAY: ':0' },
+        execPath: CLOUD_DEB_EXE,
+        statSync: () => null,
+      }),
+    );
+    expect(result).toEqual({
+      available: true,
+      reason: 'available',
+      bundlePath: CLOUD_DEB_EXE,
+      product: 'cloud',
+      cliProduct: 'cloud',
+    });
+  });
+
+  test('linux: a Cloud CLI finds the Cloud install at /opt', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'linux',
+        env: { OPENKNOWLEDGE_CHANNEL: 'cloud', DISPLAY: ':0' },
+        statSync: statForFiles(CLOUD_DEB_EXE),
+      }),
+    );
+    expect(result).toEqual({
+      available: true,
+      reason: 'available',
+      bundlePath: CLOUD_DEB_EXE,
+      product: 'cloud',
+      cliProduct: 'cloud',
+    });
+  });
+
+  test('linux: a Cloud CLI prefers the Cloud app over Stable and Beta', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'linux',
+        env: { OPENKNOWLEDGE_CHANNEL: 'cloud', DISPLAY: ':0' },
+        statSync: statForFiles(DEB_EXE, BETA_DEB_EXE, CLOUD_DEB_EXE),
+      }),
+    );
+    expect(result.bundlePath).toBe(CLOUD_DEB_EXE);
+  });
+
+  test('win32: the bundled Cloud CLI opens its own app', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'win32',
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        execPath: CLOUD_WIN_EXE,
+        statSync: () => null,
+      }),
+    );
+    expect(result).toEqual({
+      available: true,
+      reason: 'available',
+      bundlePath: CLOUD_WIN_EXE,
+      product: 'cloud',
+      cliProduct: 'cloud',
+    });
+  });
+
+  test('win32: a Cloud CLI finds the Cloud per-user install', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'win32',
+        env: { LOCALAPPDATA: LOCAL_APP_DATA, OPENKNOWLEDGE_CHANNEL: 'cloud' },
+        statSync: statForFiles(WIN_EXE, CLOUD_WIN_EXE),
+      }),
+    );
+    expect(result).toEqual({
+      available: true,
+      reason: 'available',
+      bundlePath: CLOUD_WIN_EXE,
+      product: 'cloud',
+      cliProduct: 'cloud',
+    });
+  });
+
+  test('darwin: a Cloud CLI prefers the Cloud app over Stable', () => {
+    const result = detectDesktop(
+      baseDeps({
+        env: { OPENKNOWLEDGE_CHANNEL: 'cloud' },
+        statSync: statForFiles(APP_EXEC, CLOUD_APP_EXEC),
+      }),
+    );
+    expect(result.bundlePath).toBe('/Applications/OpenKnowledge Cloud.app');
+  });
+
+  test('darwin: the bundled Cloud CLI reports the Cloud product for its own bundle', () => {
+    const result = detectDesktop(
+      baseDeps({
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        execPath: CLOUD_APP_EXEC,
+        statSync: () => null,
+      }),
+    );
+    expect(result.bundlePath).toBe('/Applications/OpenKnowledge Cloud.app');
+    expect(result.product).toBe('cloud');
+  });
+
+  test('linux: a Stable CLI keeps opening Stable when Cloud is also installed', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'linux',
+        env: { DISPLAY: ':0' },
+        statSync: statForFiles(CLOUD_DEB_EXE, DEB_EXE),
+      }),
+    );
+    expect(result.bundlePath).toBe(DEB_EXE);
+  });
+
+  test('linux: a Stable CLI never opens a Cloud-only install', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'linux',
+        env: { DISPLAY: ':0' },
+        statSync: statForFiles(CLOUD_DEB_EXE),
+      }),
+    );
+    expect(result).toEqual({ available: false, reason: 'no-bundle', cliProduct: 'stable' });
+  });
+
+  test('win32: a Beta CLI keeps the Stable-then-Beta probe order', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'win32',
+        env: { LOCALAPPDATA: LOCAL_APP_DATA, OPENKNOWLEDGE_CHANNEL: 'beta' },
+        statSync: statForFiles(BETA_WIN_EXE, WIN_EXE, CLOUD_WIN_EXE),
+      }),
+    );
+    expect(result.bundlePath).toBe(WIN_EXE);
+  });
+
+  test('an unrecognised OPENKNOWLEDGE_CHANNEL falls back to the Stable probe order', () => {
+    const result = detectDesktop(
+      baseDeps({
+        platform: 'linux',
+        env: { OPENKNOWLEDGE_CHANNEL: 'nightly', DISPLAY: ':0' },
+        statSync: statForFiles(DEB_EXE, CLOUD_DEB_EXE),
+      }),
+    );
+    expect(result).toEqual({
+      available: true,
+      reason: 'available',
+      bundlePath: DEB_EXE,
+      product: 'stable',
+      cliProduct: 'stable',
+    });
+  });
+});
+
 describe('detectDesktop — bundle resolution (FR10 D2 a/b/c)', () => {
   test('darwin + bundle in /Applications → available', () => {
     const result = detectDesktop(baseDeps({ statSync: statForFile(APP_EXEC) }));
@@ -327,11 +497,11 @@ describe('detectDesktop — unsupported channel override', () => {
     });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      `Treating this CLI as OpenKnowledge (Stable) for this command: Unsupported ${OK_CHANNEL_ENV}="nightly". Expected stable or beta or dev.`,
+      `Treating this CLI as OpenKnowledge (Stable) for this command: Unsupported ${OK_CHANNEL_ENV}="nightly". Expected stable or beta or cloud or dev.`,
     );
   });
 
-  test('an unsupported channel falls back to the bundled Beta executable, not Stable', () => {
+  test('inside the bundled Beta executable an unsupported channel is ignored without a warning', () => {
     const warn = vi.fn();
     const result = detectDesktop(
       baseDeps({
@@ -348,9 +518,7 @@ describe('detectDesktop — unsupported channel override', () => {
       product: 'beta',
       cliProduct: 'beta',
     });
-    expect(warn).toHaveBeenCalledWith(
-      `Treating this CLI as OpenKnowledge Beta for this command: Unsupported ${OK_CHANNEL_ENV}="nightly". Expected stable or beta or dev.`,
-    );
+    expect(warn).not.toHaveBeenCalled();
   });
 
   test('a supported channel override does not warn', () => {
@@ -521,12 +689,15 @@ describe('launchDesktop — spawn shape (FR11)', () => {
 
     expect(captured.command).toBe('open');
     expect(captured.args).toEqual(['-a', '/Applications/OpenKnowledge.app']);
+    expect(captured.opts?.cwd).toBe(
+      process.platform === 'win32' ? process.env.SystemRoot || 'C:\\Windows' : '/usr',
+    );
     expect(captured.opts?.detached).toBe(true);
     expect(captured.opts?.stdio).toBe('ignore');
     expect(unrefCalled).toBe(true);
     expect(logged).toContain('Launching OpenKnowledge desktop');
     expect(logged).toContain('OK_FORCE_BROWSER=1');
-    expect(logged).toContain('ok start');
+    expect(logged).toContain('openknowledge start');
   });
 
   test('a Stable CLI opening a Beta-only install names the Beta app but its own start command', () => {
@@ -541,23 +712,27 @@ describe('launchDesktop — spawn shape (FR11)', () => {
 
     expect(spawnedArgs).toEqual(['-a', '/Applications/OpenKnowledge Beta.app']);
     expect(logged).toContain('Launching OpenKnowledge Beta desktop');
-    expect(logged).toContain('`ok start`');
-    expect(logged).not.toContain('ok-beta');
+    expect(logged).toContain('`openknowledge start`');
+    expect(logged).not.toContain('openknowledge-beta');
   });
 
-  test('a Beta CLI that falls back to the Stable app still names its own start command', () => {
+  test('a Cloud CLI that falls back to the Stable app still names its own start command', () => {
     const fakeSpawn = (() => ({ unref: () => {} })) as unknown as Parameters<
       typeof launchDesktop
     >[0]['spawn'];
-    const detection = detectDesktop(
-      baseDeps({ env: { OK_CHANNEL: 'beta' }, statSync: statForFile(APP_EXEC) }),
-    );
     let logged = '';
-    launchDesktop({ spawn: fakeSpawn, log: (m) => (logged = m), platform: 'darwin' }, detection);
-
-    expect(detection).toMatchObject({ product: 'stable', cliProduct: 'beta' });
+    launchDesktop(
+      { spawn: fakeSpawn, log: (m) => (logged = m), platform: 'linux' },
+      {
+        available: true,
+        reason: 'available',
+        bundlePath: '/opt/OpenKnowledge/openknowledge',
+        product: 'stable',
+        cliProduct: 'cloud',
+      },
+    );
     expect(logged).toContain('Launching OpenKnowledge desktop');
-    expect(logged).toContain('`ok-beta start`');
+    expect(logged).toContain('`openknowledge-cloud start`');
   });
 
   test('skips the spawn when the detection carries no executable', () => {
@@ -575,8 +750,42 @@ describe('launchDesktop — spawn shape (FR11)', () => {
     expect(logs).toEqual(['Desktop launch skipped: no resolved desktop executable (caller bug).']);
   });
 
+  test('names the Cloud product and its own CLI command when launching the Cloud app', () => {
+    const fakeSpawn = (() => ({ unref: () => {} })) as unknown as Parameters<
+      typeof launchDesktop
+    >[0]['spawn'];
+    let logged = '';
+    launchDesktop(
+      { spawn: fakeSpawn, log: (m) => (logged = m), platform: 'linux' },
+      {
+        available: true,
+        reason: 'available',
+        bundlePath: '/opt/OpenKnowledge Cloud/openknowledge-cloud',
+        product: 'cloud',
+        cliProduct: 'cloud',
+      },
+    );
+    expect(logged).toContain('Launching OpenKnowledge Cloud desktop');
+    expect(logged).toContain('openknowledge-cloud start');
+  });
+
+  test('a Beta CLI that falls back to the Stable app still names its own start command', () => {
+    const fakeSpawn = (() => ({ unref: () => {} })) as unknown as Parameters<
+      typeof launchDesktop
+    >[0]['spawn'];
+    const detection = detectDesktop(
+      baseDeps({ env: { [OK_CHANNEL_ENV]: 'beta' }, statSync: statForFile(APP_EXEC) }),
+    );
+    let logged = '';
+    launchDesktop({ spawn: fakeSpawn, log: (m) => (logged = m), platform: 'darwin' }, detection);
+
+    expect(detection).toMatchObject({ product: 'stable', cliProduct: 'beta' });
+    expect(logged).toContain('Launching OpenKnowledge desktop');
+    expect(logged).toContain('`openknowledge-beta start`');
+  });
+
   for (const platform of ['win32', 'linux'] as const) {
-    test(`${platform}: spawns the detected desktop executable directly, detached + unref`, () => {
+    test(`${platform}: spawns the detected desktop executable directly, detached + unref, with its window shown`, () => {
       let captured: { command?: string; args?: readonly string[]; opts?: SpawnOptions } = {};
       let unrefCalled = false;
       const fakeSpawn = ((command: string, args: readonly string[], opts: SpawnOptions) => {
@@ -605,8 +814,12 @@ describe('launchDesktop — spawn shape (FR11)', () => {
 
       expect(captured.command).toBe(exe);
       expect(captured.args).toEqual([]);
+      expect(captured.opts?.cwd).toBe(
+        process.platform === 'win32' ? process.env.SystemRoot || 'C:\\Windows' : '/usr',
+      );
       expect(captured.opts?.detached).toBe(true);
       expect(captured.opts?.stdio).toBe('ignore');
+      expect(captured.opts?.windowsHide).toBe(false);
       expect(unrefCalled).toBe(true);
     });
   }
@@ -682,5 +895,49 @@ describe('UX message helpers — FR5 contextual notFoundMessage(reason)', () => 
   test("'available' is a defensive case — caller bug surfaced in the message", () => {
     const msg = notFoundMessage('available');
     expect(msg).toContain('caller bug');
+  });
+});
+
+describe('detectDesktopForBareCommand — /usr/bin/openknowledge typed into a Linux launcher', () => {
+  const DEB_EXE = '/opt/OpenKnowledge/openknowledge';
+  const linuxLauncher = (env: NodeJS.ProcessEnv): DetectDeps =>
+    baseDeps({ platform: 'linux', isTTY: undefined, env, statSync: statForFile(DEB_EXE) });
+
+  test.each([{ DISPLAY: ':0' }, { WAYLAND_DISPLAY: 'wayland-0' }])(
+    'opens the app with no terminal when a display is set (%o)',
+    (env) => {
+      expect(detectDesktopForBareCommand(linuxLauncher(env))).toEqual({
+        available: true,
+        reason: 'available',
+        bundlePath: DEB_EXE,
+        product: 'stable',
+        cliProduct: 'stable',
+      });
+    },
+  );
+
+  test.each([
+    { DISPLAY: ':0', SSH_CONNECTION: '10.0.0.1 22 192.168.1.1 22' },
+    { DISPLAY: ':0', SSH_TTY: '/dev/pts/0' },
+    { DISPLAY: ':0', CI: 'true' },
+    {},
+  ])('stays headless with no terminal when %o', (env) => {
+    expect(detectDesktopForBareCommand(linuxLauncher(env)).reason).toBe('headless');
+  });
+
+  test('leaves macOS with no terminal headless', () => {
+    const result = detectDesktopForBareCommand(
+      baseDeps({ isTTY: undefined, env: { DISPLAY: ':0' }, statSync: statForFile(APP_EXEC) }),
+    );
+    expect(result.reason).toBe('headless');
+  });
+
+  test('changes nothing for a Linux call made from a terminal', () => {
+    const deps = baseDeps({
+      platform: 'linux',
+      env: { DISPLAY: ':0' },
+      statSync: statForFile(DEB_EXE),
+    });
+    expect(detectDesktopForBareCommand(deps)).toEqual(detectDesktop(deps));
   });
 });

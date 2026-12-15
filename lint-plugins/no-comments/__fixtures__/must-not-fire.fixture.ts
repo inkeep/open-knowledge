@@ -40,23 +40,14 @@ export const upstreamCommonMark = 11;
 // UPSTREAM(yjs@13.6.27): transaction origins are compared by identity, not value
 export const upstreamPackage = 12;
 
-// The alignment here follows precedent #42.
+// The alignment here follows precedent #lint-rules-are-oxlint-plugins.
 export const validPrecedent = 13;
 
 // error-log-shape-ok: the message snapshot is the assertion subject here
 export const errorLogShapeOk = 15;
 
-/**
- * A documented exemption from Precedent #30 lives here so the invariant guard
- * can find and strip it.
- */
-export const guardMarker = 16;
-
 /** @lintignore union member of the exported result type; no direct importer */
 export const knipLintignore = 17;
-
-// presence-exempt: no CRDT write, no agent identity
-export const presenceExempt = 18;
 
 /* STOP: a multi-line marker in block form survives whole, because the
    extractor reads the block as one comment and the marker is its first

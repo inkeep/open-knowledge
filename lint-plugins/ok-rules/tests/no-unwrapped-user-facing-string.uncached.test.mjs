@@ -6,6 +6,7 @@ import {
   readRegisteredRuleNames,
   readRuleScope,
 } from '../../../test-support/read-ok-rules-config.test-helper.ts';
+import { lintAtProductionPaths } from '../../production-path-lint.test-helper.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const RULE = 'no-unwrapped-user-facing-string';
@@ -32,7 +33,7 @@ function fires() {
 }
 
 describe(`${RULE} oxlint rule`, () => {
-  test('fires at exactly its 15 unwrapped user-facing strings, each on its branch, by its own code', () => {
+  test('fires at exactly its unwrapped user-facing strings, each on its branch, by its own code', () => {
     const found = fires();
     expect(found.map((fire) => `${fire.position} ${branchOf(fire.message)}`)).toEqual([
       '23:3 toast',
@@ -50,6 +51,8 @@ describe(`${RULE} oxlint rule`, () => {
       '65:20 property',
       '66:21 property',
       '73:36 property',
+      '183:24 toast',
+      '184:79 toast',
     ]);
     for (const fire of found) {
       const [, , fix] = BRANCHES.find(([name]) => name === branchOf(fire.message));
@@ -57,6 +60,34 @@ describe(`${RULE} oxlint rule`, () => {
       expect(fire.message).toMatch(/https?:\/\/[^\s]+/);
       expect(fire.message).toContain(DOCS);
     }
+  });
+
+  test('in editor files it keeps only the notice check, which still fires there', () => {
+    const probe = [
+      "import { toast } from '@/lib/toast';",
+      '',
+      'export function NoticeProbe() {',
+      "  toast.show({ title: 'Saved' });",
+      "  const menu = { label: 'Open the folder' };",
+      '  return <p title="Shows the folder">Open the folder {menu.label}</p>;',
+      '}',
+      '',
+    ].join('\n');
+    const editor = 'packages/app/src/editor/notice-probe.tsx';
+    const other = 'packages/app/src/lib/notice-probe.tsx';
+    const run = lintAtProductionPaths({ [editor]: probe, [other]: probe });
+    expect(run.linted).toBe(run.planted);
+    expect(
+      run.fires
+        .filter((fire) => fire.code === CODE)
+        .map((fire) => `${fire.file} ${fire.line} ${branchOf(fire.message)}`),
+    ).toEqual([
+      `${editor} 4 toast`,
+      `${other} 4 toast`,
+      `${other} 5 property`,
+      `${other} 6 attribute`,
+      `${other} 6 jsx`,
+    ]);
   });
 
   test('rule is registered, enabled, and scoped to the product surface', async () => {
@@ -73,12 +104,12 @@ describe(`${RULE} oxlint rule`, () => {
         'packages/desktop/src/**/*.tsx',
         'packages/plugin/src/**/*.ts',
         'packages/plugin/src/**/*.tsx',
-        '!packages/app/src/editor/**',
         '!packages/app/src/components/ui/**',
         '!packages/desktop/src/main/**',
         '!**/*.test.ts',
         '!**/*.test.tsx',
         '!**/*.dom.test.tsx',
+        '!**/*.stories.tsx',
         FIXTURE,
       ].sort(),
     );

@@ -1,13 +1,27 @@
-import { isManagedArtifactDocName } from '@inkeep/open-knowledge-core/constants/cc1';
-import type { InlineAssetMediaKind } from '@inkeep/open-knowledge-core/constants/upload';
-import type { DocumentListEntry } from '@inkeep/open-knowledge-core/schemas/api';
+import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { isReservedConfigSegment } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
+import type { InlineAssetMediaKind } from '@inkeep/openknowledge-core/constants/upload';
+import {
+  type DocumentListEntry,
+  knownAssetMediaKind,
+  listedDocumentReferenceKind,
+  listedUploadState,
+} from '@inkeep/openknowledge-core/schemas/api';
+import type { UploadListingState } from '@inkeep/openknowledge-core/uploads';
 import {
   isHiddenDocName,
   isProjectSkillBundlePath,
-} from '@inkeep/open-knowledge-core/util/doc-name';
+} from '@inkeep/openknowledge-core/util/doc-name';
+
+export interface FileTreeLink {
+  readonly target: string;
+  readonly broken: boolean;
+  readonly unsupported?: boolean;
+}
 
 export interface DocumentEntry {
   kind: 'document';
+  entryKey?: string;
   docName: string;
   docExt?: string;
   size: number;
@@ -15,26 +29,36 @@ export interface DocumentEntry {
   isSymlink?: boolean;
   canonicalDocName?: string | null;
   targetPath?: string | null;
+  link?: FileTreeLink;
+  localOnly?: never;
 }
 
 interface AssetEntry {
   kind: 'asset';
+  entryKey?: string;
   path: string;
+  treePath?: string;
   assetExt: string;
   mediaKind: InlineAssetMediaKind | null;
   size: number;
   modified: string;
   referencedBy?: string[];
+  uploadState?: UploadListingState;
+  link?: FileTreeLink;
+  localOnly?: true;
 }
 
 export interface FolderEntry {
   kind: 'folder';
+  entryKey?: string;
   path: string;
   size: number;
   modified: string;
   hasChildren?: boolean;
   isSymlink?: boolean;
   targetPath?: string | null;
+  link?: FileTreeLink;
+  localOnly?: true;
 }
 
 export type FileEntry = DocumentEntry | AssetEntry | FolderEntry;
@@ -54,20 +78,21 @@ export function isFolderEntry(entry: FileEntry): entry is FolderEntry {
 
 export function toFileEntries(entries: readonly DocumentListEntry[]): FileEntry[] {
   const mapped: FileEntry[] = [];
-  let dropped = 0;
+  const droppedKinds: string[] = [];
   for (const entry of entries) {
-    switch (entry.kind) {
+    const kind = listedDocumentReferenceKind(entry.kind);
+    switch (kind) {
       case 'document':
         if (entry.docName === undefined) {
-          dropped += 1;
+          droppedKinds.push(entry.kind);
           break;
         }
         mapped.push({
           kind: 'document',
           docName: entry.docName,
           docExt: entry.docExt,
-          size: entry.size,
-          modified: entry.modified,
+          size: entry.size ?? 0,
+          modified: entry.modified ?? '',
           isSymlink: entry.isSymlink,
           canonicalDocName: entry.canonicalDocName,
           targetPath: entry.targetPath,
@@ -75,22 +100,23 @@ export function toFileEntries(entries: readonly DocumentListEntry[]): FileEntry[
         break;
       case 'asset':
         if (entry.path === undefined || entry.assetExt === undefined) {
-          dropped += 1;
+          droppedKinds.push(entry.kind);
           break;
         }
         mapped.push({
           kind: 'asset',
           path: entry.path,
           assetExt: entry.assetExt,
-          mediaKind: entry.mediaKind ?? null,
-          size: entry.size,
-          modified: entry.modified,
+          mediaKind: knownAssetMediaKind(entry.mediaKind),
+          size: entry.size ?? 0,
+          modified: entry.modified ?? '',
           referencedBy: entry.referencedBy,
+          ...uploadStateOf(entry.state),
         });
         break;
-      case 'file': {
+      case 'file':
         if (entry.path === undefined) {
-          dropped += 1;
+          droppedKinds.push(entry.kind);
           break;
         }
         mapped.push({
@@ -98,39 +124,45 @@ export function toFileEntries(entries: readonly DocumentListEntry[]): FileEntry[
           path: entry.path,
           assetExt: entry.assetExt ?? synthesizeFileAssetExt(entry.path),
           mediaKind: null,
-          size: entry.size,
-          modified: entry.modified,
+          size: entry.size ?? 0,
+          modified: entry.modified ?? '',
           referencedBy: [],
         });
         break;
-      }
       case 'folder':
         if (entry.path === undefined) {
-          dropped += 1;
+          droppedKinds.push(entry.kind);
           break;
         }
         mapped.push({
           kind: 'folder',
           path: entry.path,
-          size: entry.size,
-          modified: entry.modified,
+          size: entry.size ?? 0,
+          modified: entry.modified ?? '',
           hasChildren: entry.hasChildren,
           isSymlink: entry.isSymlink,
           targetPath: entry.targetPath,
         });
         break;
+      case 'symlink':
+        break;
       default: {
-        const _exhaustive: never = entry.kind;
+        const _exhaustive: never = kind;
         break;
       }
     }
   }
-  if (dropped > 0) {
+  if (droppedKinds.length > 0) {
     console.warn(
-      `[file-tree-utils] dropped ${dropped} listing entries missing variant identity fields`,
+      `[file-tree-utils] dropped ${droppedKinds.length} listing entries missing variant identity fields (kinds: ${[...new Set(droppedKinds)].join(', ')})`,
     );
   }
   return mapped;
+}
+
+export function uploadStateOf(state: string | undefined): Pick<AssetEntry, 'uploadState'> {
+  const uploadState = listedUploadState(state);
+  return uploadState === undefined ? {} : { uploadState };
 }
 
 export function synthesizeFileAssetExt(path: string): string {
@@ -161,77 +193,34 @@ export function defaultInitialDir(activeDocName: string | null): string {
 
 interface TreeVisibility {
   showHiddenFiles?: boolean;
-  showOnlyMarkdownFiles?: boolean;
-  showOkFolders?: boolean;
 }
 
-export function hasOkPathSegment(ref: string): boolean {
-  return ref.split('/').some((segment) => segment.toLowerCase() === '.ok');
-}
-
-function failsOnlyMarkdownAxis(kind: unknown, showOnlyMarkdownFiles: boolean): boolean {
-  return showOnlyMarkdownFiles && kind !== 'document' && kind !== 'folder';
+export function hasConfigPathSegment(ref: string): boolean {
+  return ref.split('/').some(isReservedConfigSegment);
 }
 
 function failsHiddenFilesAxis(ref: string, showHiddenFiles: boolean): boolean {
-  return !showHiddenFiles && isHiddenDocName(ref);
+  return !showHiddenFiles && (isProjectSkillBundlePath(ref) || isHiddenDocName(ref));
 }
 
-export function filterVisibleEntries<T extends { kind?: unknown; docName?: string; path?: string }>(
-  entries: ReadonlyArray<T>,
-  visibility: TreeVisibility = {},
-): T[] {
-  const {
-    showHiddenFiles = false,
-    showOnlyMarkdownFiles = false,
-    showOkFolders = false,
-  } = visibility;
+export function filterVisibleEntries<
+  T extends { docName?: string; path?: string; localOnly?: true },
+>(entries: ReadonlyArray<T>, visibility: TreeVisibility = {}): T[] {
+  const { showHiddenFiles = false } = visibility;
   return entries.filter((entry) => {
     const ref = entry.docName ?? entry.path ?? '';
     if (ref === '') return false;
-    if (failsOnlyMarkdownAxis(entry.kind, showOnlyMarkdownFiles)) {
-      return false;
-    }
-    const segments = ref.split('/');
-    const okIndex = segments.indexOf('.ok');
-    if (okIndex !== -1) {
-      if (!showOkFolders) return false;
-      const ancestorPath = segments.slice(0, okIndex).join('/');
-      return showHiddenFiles || ancestorPath === '' || !isHiddenDocName(ancestorPath);
-    }
-    if (isProjectSkillBundlePath(ref)) return false;
+    if (entry.localOnly) return showHiddenFiles;
+    if (hasConfigPathSegment(ref)) return false;
     return !failsHiddenFilesAxis(ref, showHiddenFiles);
   });
 }
 
-export function attributeTreeHiddenAxes(
-  entry: { kind?: unknown; docName?: string; path?: string },
-  visibility: TreeVisibility = {},
-): { hiddenFiles: boolean; onlyMarkdownFiles: boolean } {
-  const { showHiddenFiles = false, showOnlyMarkdownFiles = false } = visibility;
+export function isHiddenByHiddenFilesToggle(
+  entry: { docName?: string; path?: string },
+  showHiddenFiles: boolean,
+): boolean {
   const ref = entry.docName ?? entry.path ?? '';
-  if (
-    ref === '' ||
-    isManagedArtifactDocName(ref) ||
-    isProjectSkillBundlePath(ref) ||
-    hasOkPathSegment(ref)
-  ) {
-    return { hiddenFiles: false, onlyMarkdownFiles: false };
-  }
-  return {
-    hiddenFiles: failsHiddenFilesAxis(ref, showHiddenFiles),
-    onlyMarkdownFiles: failsOnlyMarkdownAxis(entry.kind, showOnlyMarkdownFiles),
-  };
-}
-
-export function classifyEmptyTree(input: {
-  visibility?: TreeVisibility;
-  unfilteredRootEntryCount: number;
-  knownPageCount: number;
-}): 'true-empty' | 'filtered-to-zero' {
-  const { visibility = {}, unfilteredRootEntryCount, knownPageCount } = input;
-  const projectHasEntries = unfilteredRootEntryCount > 0 || knownPageCount > 0;
-  return projectHasEntries && (visibility.showOnlyMarkdownFiles ?? false)
-    ? 'filtered-to-zero'
-    : 'true-empty';
+  if (ref === '' || isManagedArtifactDocName(ref) || hasConfigPathSegment(ref)) return false;
+  return failsHiddenFilesAxis(ref, showHiddenFiles);
 }

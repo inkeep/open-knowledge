@@ -5,16 +5,22 @@ import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { CELL_NODES } from '../table-cell-context';
 
-const COMPONENT_NODE = 'jsxComponent';
+const COMPONENT_NODES = ['jsxComponent', 'rawMdxFallback'] as const;
 
-const CANDIDATE_NODES = new Set([COMPONENT_NODE, 'table', 'tableRow', 'tableCell', 'tableHeader']);
+const CANDIDATE_NODES = new Set<string>([
+  ...COMPONENT_NODES,
+  'table',
+  'tableRow',
+  'tableCell',
+  'tableHeader',
+]);
 
-function countComponentsInCells(doc: ProseMirrorNode): number {
+function countInCells(doc: ProseMirrorNode, nodeName: string): number {
   let count = 0;
   const walk = (node: ProseMirrorNode, inCell: boolean): void => {
     node.forEach((child) => {
       const childInCell = inCell || CELL_NODES.has(child.type.name);
-      if (childInCell && child.type.name === COMPONENT_NODE) count += 1;
+      if (childInCell && child.type.name === nodeName) count += 1;
       walk(child, childInCell);
     });
   };
@@ -53,7 +59,9 @@ export const CellInsertionGate = Extension.create({
               sliceHasCandidate(step.slice),
           );
           if (!candidate) return true;
-          return countComponentsInCells(tr.doc) <= countComponentsInCells(state.doc);
+          return COMPONENT_NODES.every(
+            (nodeName) => countInCells(tr.doc, nodeName) <= countInCells(state.doc, nodeName),
+          );
         },
       }),
     ];

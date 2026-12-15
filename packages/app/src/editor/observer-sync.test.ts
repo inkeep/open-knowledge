@@ -1,11 +1,11 @@
 /**
  * Cross-CRDT sync tests (Observer A writing Y.Text, Observer B writing XmlFragment) live in
  * server-observers.test.ts and C1-C10 integration tests (server-authoritative architecture,
- * precedent #14).
+ * precedent #single-writer-cross-crdt-sync).
  */
 
 import { setTimeout as wait } from 'node:timers/promises';
-import { MarkdownManager } from '@inkeep/open-knowledge-core';
+import { MarkdownManager } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { describe, expect, test } from 'vitest';

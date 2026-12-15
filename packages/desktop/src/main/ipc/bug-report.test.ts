@@ -1,4 +1,4 @@
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
@@ -17,14 +17,46 @@ import {
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { pathToFileURL } from 'node:url';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import {
+  backgroundHostPaths,
+  okBrainLogsDir,
+  thisComputersSettingsFile,
+} from '@inkeep/openknowledge-core/server';
+import { DEFAULT_DIAGNOSTICS_RECORD, DEVICE_SETTINGS } from '@inkeep/openknowledge-core/settings';
+import { settingsFileStore } from '@inkeep/openknowledge-server';
+import { unzipSync } from 'fflate';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
   REFUSED_LOOPBACK_ORIGIN,
   REFUSED_LOOPBACK_ORIGIN_ALT,
 } from '../../../../../test-support/refused-loopback.test-helper.ts';
+import { createDeviceSettings } from '../../../../cli/src/background-host/endpoint/device-settings.ts';
+import { createDesktopPersonalSettings } from '../desktop-personal-settings.ts';
+import {
+  SIGNED_OUT,
+  startAnsweringEndpoint,
+} from '../endpoint-client/endpoint-client.test-helper.ts';
+import { createMainSettingsClient } from '../endpoint-client/main-endpoint-client.ts';
 
 const startedSpanNames: string[] = [];
-vi.mock('@inkeep/open-knowledge-server', async (importOriginal) => {
+let reportFilesystem: { cachesDir: string; diagnosticReportsDir: string };
+
+vi.mock('@inkeep/openknowledge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@inkeep/openknowledge')>();
+  return {
+    ...actual,
+    collectReportBundle: (options: Parameters<typeof actual.collectReportBundle>[0]) =>
+      actual.collectReportBundle({
+        ...options,
+        cachesDir: options.cachesDir ?? reportFilesystem.cachesDir,
+        diagnosticReportsDir: options.diagnosticReportsDir ?? reportFilesystem.diagnosticReportsDir,
+      }),
+  };
+});
+
+vi.mock('@inkeep/openknowledge-server', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
@@ -57,8 +89,9 @@ import {
   type BugReportSendDeps,
   type CapturableImage,
   type CaptureScreenshotDeps,
-  createBugReportScreenshotHold,
+  createBugReportMediaHold,
   DEFAULT_BUG_REPORT_INTAKE_URL,
+  followReportRecording,
   handleBugReportCaptureScreenshot,
   handleBugReportCrashAck,
   handleBugReportCrashDumpAvailability,
@@ -72,6 +105,7 @@ import {
   resolveMinidumpAttachment,
   resolveMinidumpIntent,
   type StagedAttachment,
+  type StagedRecording,
 } from './bug-report.ts';
 
 async function readSidecarValue(path: string) {
@@ -96,6 +130,10 @@ const ENV_KEYS = [
 let envSnapshot: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
 
 beforeEach(() => {
+  reportFilesystem = {
+    cachesDir: makeTmpDir('ok-bugreport-caches-'),
+    diagnosticReportsDir: makeTmpDir('ok-bugreport-diagnostics-'),
+  };
   envSnapshot = {};
   for (const key of ENV_KEYS) envSnapshot[key] = process.env[key];
 });
@@ -119,36 +157,38 @@ function writeAt(baseDir: string, relPath: string, body: string): void {
 }
 
 function listZipEntries(zipPath: string): string[] {
-  const out = execSync(`unzip -Z1 ${JSON.stringify(zipPath)}`, { encoding: 'utf-8' });
-  return out.split('\n').filter(Boolean);
+  const entries: string[] = [];
+  unzipSync(readFileSync(zipPath), {
+    filter({ name }) {
+      entries.push(name);
+      return false;
+    },
+  });
+  return entries;
 }
 
 function readZipEntry(zipPath: string, entry: string): string {
-  const extractDir = makeTmpDir('ok-bugreport-ipc-extract-');
-  execSync(
-    `unzip -q -o ${JSON.stringify(zipPath)} ${JSON.stringify(entry)} -d ${JSON.stringify(extractDir)}`,
-  );
-  return readFileSync(join(extractDir, entry), 'utf8');
+  return readZipEntryBytes(zipPath, entry).toString('utf8');
 }
 
 function readZipEntryBytes(zipPath: string, entry: string): Buffer {
-  const extractDir = makeTmpDir('ok-bugreport-ipc-extract-');
-  execSync(
-    `unzip -q -o ${JSON.stringify(zipPath)} ${JSON.stringify(entry)} -d ${JSON.stringify(extractDir)}`,
-  );
-  return readFileSync(join(extractDir, entry));
+  const entries = unzipSync(readFileSync(zipPath), { filter: ({ name }) => name === entry });
+  if (!Object.hasOwn(entries, entry)) throw new Error(`Missing ZIP entry: ${entry}`);
+  return Buffer.from(entries[entry]);
 }
 
-function makeProjectDir(slug = 'ipc-proj'): string {
-  const projectDir = makeTmpDir();
-  writeAt(projectDir, '.ok/config.yml', `name: ${slug}\n`);
-  return projectDir;
+function makeBrainDir(): string {
+  const brainDir = makeTmpDir();
+  return brainDir;
 }
+
+const TEST_BRAIN_KEY = 'local/brn_00000000-0000-4000-8000-000000000001';
 
 const DESKTOP_META = { version: '0.9.9-test.1', packaged: false, channel: 'beta' };
 
 function makeDeps(overrides: Partial<BugReportCreateDeps> = {}): BugReportCreateDeps {
   return {
+    readDiagnosticsRecord: () => DEFAULT_DIAGNOSTICS_RECORD,
     projectDir: null,
     desktopMeta: DESKTOP_META,
     outputPath: join(makeTmpDir(), 'report.zip'),
@@ -204,7 +244,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
     );
     writeFileSync(join(threadsDir, `${threadId}.meta.json`), '{"version":1}');
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       agentChatThreadDirs: [makeTmpDir('ok-bugreport-empty-'), threadsDir],
     });
 
@@ -216,6 +256,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
 
     if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
     const entries = listZipEntries(result.zipPath);
+    expect(entries.some((entry) => entry.startsWith('logs/ShipIt_'))).toBe(false);
     expect(entries).toContain(`extra/agent-chat/${threadId}.ndjson`);
     expect(entries).toContain(`extra/agent-chat/${threadId}.meta.json`);
     const transcript = readZipEntry(result.zipPath, `extra/agent-chat/${threadId}.ndjson`);
@@ -234,6 +275,79 @@ describe('handleBugReportCreate — agent chat transcript', () => {
     );
   });
 
+  test.each(['standard', 'full'] as const)(
+    'a %s report collects and scrubs synthetic installer logs alongside the transcript',
+    async (level) => {
+      const threadsDir = makeTmpDir('ok-bugreport-threads-');
+      const cachesDir = makeTmpDir('ok-bugreport-caches-');
+      const secret = `ghp_${'d'.repeat(36)}`;
+      writeAt(
+        threadsDir,
+        `${threadId}.ndjson`,
+        `${JSON.stringify({ kind: 'user_message', content: `use ${secret}` })}\n`,
+      );
+      const installerLogs = ['ShipIt_stderr.log', 'ShipIt_stdout.log.1'];
+      for (const name of installerLogs) {
+        writeAt(
+          cachesDir,
+          `com.inkeep.open-knowledge.ShipIt/${name}`,
+          `installer diagnostic ${name}\ntoken ${secret}\n`,
+        );
+      }
+      writeAt(
+        cachesDir,
+        'com.example.unrelated.ShipIt/ShipIt_stdout.log',
+        'unrelated installer diagnostic\n',
+      );
+      const deps = makeDeps({
+        projectDir: makeBrainDir(),
+        agentChatThreadDirs: [threadsDir],
+        cachesDir,
+      });
+
+      const result = await handleBugReportCreate(deps, {
+        kind: 'create',
+        level,
+        agentChatThreadId: threadId,
+      });
+
+      if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+      const entries = listZipEntries(result.zipPath);
+      expect(entries.filter((entry) => entry.startsWith('logs/')).sort()).toEqual(
+        installerLogs.map((name) => `logs/${name}`).sort(),
+      );
+      for (const name of installerLogs) {
+        const body = readZipEntry(result.zipPath, `logs/${name}`);
+        expect(body).toContain(`installer diagnostic ${name}`);
+        expect(body).toContain('[REDACTED-GH-PAT]');
+        expect(body).not.toContain(secret);
+      }
+      const transcriptPath = `extra/agent-chat/${threadId}.ndjson`;
+      const transcript = readZipEntry(result.zipPath, transcriptPath);
+      expect(transcript).toContain('[REDACTED-GH-PAT]');
+      expect(transcript).not.toContain(secret);
+      const audit = [...installerLogs.map((name) => `logs/${name}`), transcriptPath].map(
+        (file) => ({ file, lineCount: 1, patterns: ['github-pat'] }),
+      );
+      expect(result.summary.redactions).toHaveLength(3);
+      expect(result.summary.redactions).toEqual(expect.arrayContaining(audit));
+      expect(result.summary.redactedLineCount).toBe(3);
+      const manifest = JSON.parse(
+        readZipEntry(result.zipPath, level === 'full' ? 'manifest.json' : 'MANIFEST.json'),
+      );
+      const manifestAudit = level === 'full' ? manifest.redaction.secretScrub : manifest;
+      expect(manifestAudit.redactions).toHaveLength(3);
+      expect(manifestAudit.redactions).toEqual(expect.arrayContaining(audit));
+      if (level === 'standard') {
+        expect(readZipEntry(result.zipPath, 'README.md')).toContain(
+          '3 line(s) were scrubbed across 3 file(s).',
+        );
+      } else {
+        expect(manifestAudit.redactedLineCount).toBe(3);
+      }
+    },
+  );
+
   test('a token that starts a line of tool output never reaches the zip', async () => {
     const threadsDir = makeTmpDir('ok-bugreport-threads-');
     const secret = `gho_${'b'.repeat(36)}`;
@@ -241,7 +355,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
       join(threadsDir, `${threadId}.ndjson`),
       `${JSON.stringify({ kind: 'agent_stderr', line: `$ gh auth token\n${secret}\n`, ts: 1 })}\n`,
     );
-    const deps = makeDeps({ projectDir: makeProjectDir(), agentChatThreadDirs: [threadsDir] });
+    const deps = makeDeps({ projectDir: makeBrainDir(), agentChatThreadDirs: [threadsDir] });
 
     const result = await handleBugReportCreate(deps, {
       kind: 'create',
@@ -262,7 +376,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
       join(threadsDir, `${threadId}.ndjson`),
       `${JSON.stringify({ kind: 'agent_stderr', line: `token ${secret}`, ts: 1 })}\n`,
     );
-    const deps = makeDeps({ projectDir: makeProjectDir(), agentChatThreadDirs: [threadsDir] });
+    const deps = makeDeps({ projectDir: makeBrainDir(), agentChatThreadDirs: [threadsDir] });
 
     const result = await handleBugReportCreate(deps, {
       kind: 'create',
@@ -293,7 +407,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
     );
     const recorder = makeLogRecorder();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       agentChatThreadDirs: [threadsDir],
       agentChatTranscriptMaxBytes: 100,
       logger: recorder.logger,
@@ -325,7 +439,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
       chmodSync(locked, 0o000);
       const recorder = makeLogRecorder();
       const deps = makeDeps({
-        projectDir: makeProjectDir(),
+        projectDir: makeBrainDir(),
         agentChatThreadDirs: [locked],
         logger: recorder.logger,
       });
@@ -355,7 +469,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
     writeFileSync(join(threadsDir, `${threadId}.ndjson`), '{"kind":"turn_started","ts":1}\n');
     const recorder = makeLogRecorder();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       agentChatThreadDirs: [threadsDir],
       logger: recorder.logger,
     });
@@ -399,7 +513,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
     );
     const recorder = makeLogRecorder();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       agentChatThreadDirs: [threadsDir],
       logger: recorder.logger,
     });
@@ -434,7 +548,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
       chmodSync(metaPath, 0o000);
       const recorder = makeLogRecorder();
       const deps = makeDeps({
-        projectDir: makeProjectDir(),
+        projectDir: makeBrainDir(),
         agentChatThreadDirs: [threadsDir],
         logger: recorder.logger,
       });
@@ -462,7 +576,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
   test('a transcript that cannot be found leaves the rest of the report intact', async () => {
     const recorder = makeLogRecorder();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       agentChatThreadDirs: [makeTmpDir('ok-bugreport-empty-')],
       logger: recorder.logger,
     });
@@ -488,7 +602,7 @@ describe('handleBugReportCreate — agent chat transcript', () => {
   });
 
   test('rejects a thread id that is not a chat id', async () => {
-    const deps = makeDeps({ projectDir: makeProjectDir() });
+    const deps = makeDeps({ projectDir: makeBrainDir() });
 
     const result = await handleBugReportCreate(deps, {
       kind: 'create',
@@ -501,12 +615,12 @@ describe('handleBugReportCreate — agent chat transcript', () => {
   });
 });
 
-describe('handleBugReportCreate — project bundle', () => {
-  test('builds the zip at the returned path with the project content set and the note', async () => {
-    const projectDir = makeProjectDir();
-    writeAt(projectDir, '.ok/local/server.lock', '{"pid":1234}\n');
-    writeAt(projectDir, '.ok/local/logs/server-current.jsonl', '{"level":30}\n');
-    const deps = makeDeps({ projectDir });
+describe('handleBugReportCreate — brain bundle', () => {
+  test('builds the zip at the returned path with the brain content set and the note', async () => {
+    const brainDir = makeBrainDir();
+    writeAt(brainDir, '.openknowledge/local/server.lock', '{"pid":1234}\n');
+    writeAt(brainDir, '.openknowledge/local/logs/server-current.jsonl', '{"level":30}\n');
+    const deps = makeDeps({ projectDir: brainDir, brainKey: TEST_BRAIN_KEY });
 
     const result = await handleBugReportCreate(deps, {
       kind: 'create',
@@ -521,7 +635,7 @@ describe('handleBugReportCreate — project bundle', () => {
     expect(result.zipSizeBytes).toBeGreaterThan(0);
     expect(result.summary.level).toBe('standard');
     expect(result.summary.systemWide).toBe(false);
-    expect(result.summary.projectSlug).toBe('ipc-proj');
+    expect(result.summary.projectSlug).toBe(TEST_BRAIN_KEY);
 
     const entries = listZipEntries(result.zipPath);
     expect(entries).toContain('lockdir/server.lock');
@@ -538,7 +652,7 @@ describe('handleBugReportCreate — project bundle', () => {
       ['id: 2026-08-19T16-42-03-547Z-bugreport.zip', 'state: upload-failed'].join('\n'),
     );
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       outputPath: join(reportsDir, 'report.zip'),
     });
 
@@ -551,7 +665,7 @@ describe('handleBugReportCreate — project bundle', () => {
   });
 
   test('rejects a create request whose note exceeds the length ceiling', async () => {
-    const deps = makeDeps({ projectDir: makeProjectDir() });
+    const deps = makeDeps({ projectDir: makeBrainDir() });
 
     const result = await handleBugReportCreate(deps, {
       kind: 'create',
@@ -565,9 +679,13 @@ describe('handleBugReportCreate — project bundle', () => {
 
   test('redacts a seeded secret in the bundled copy and audits it in the summary', async () => {
     const secret = 'sk-ant-api03-abcdefghijklmnopqrstuvwx';
-    const projectDir = makeProjectDir();
-    writeAt(projectDir, '.ok/local/logs/server-current.jsonl', `{"msg":"key ${secret}"}\n`);
-    const deps = makeDeps({ projectDir });
+    const brainDir = makeBrainDir();
+    writeAt(
+      brainDir,
+      '.openknowledge/local/logs/server-current.jsonl',
+      `{"msg":"key ${secret}"}\n`,
+    );
+    const deps = makeDeps({ projectDir: brainDir });
 
     const result = await handleBugReportCreate(deps, { kind: 'create', level: 'standard' });
 
@@ -580,8 +698,8 @@ describe('handleBugReportCreate — project bundle', () => {
   });
 
   test('full level stamps the desktop host metadata into the bundle runtime block', async () => {
-    const projectDir = makeProjectDir();
-    const deps = makeDeps({ projectDir });
+    const brainDir = makeBrainDir();
+    const deps = makeDeps({ projectDir: brainDir });
     process.env.OK_DESKTOP_VERSION = 'env-canary-must-not-be-read';
     process.env.OK_DESKTOP_PACKAGED = '1';
     process.env.OK_DESKTOP_CHANNEL = 'env-canary';
@@ -598,26 +716,116 @@ describe('handleBugReportCreate — project bundle', () => {
     });
   });
 
+  test('the full brain manifest holds the last device answer while an earlier log stays eligible for a report', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const home = makeTmpDir();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const paths = backgroundHostPaths(DESKTOP_PRODUCTS.cloud, home);
+    mkdirSync(paths.stateRoot, { recursive: true });
+    const main = createDesktopPersonalSettings({
+      paths,
+      hasDeviceAuthority: true,
+      translate: (s) => s,
+      applyLanguage() {},
+      applyTheme() {},
+      applySpelling() {},
+      refreshMenu() {},
+    });
+    const readDiagnosticsRecord = followReportRecording(main);
+    main.start();
+    expect(main.read('diagnostics.record').value).toBe(true);
+    const service = createDeviceSettings({
+      settings: DEVICE_SETTINGS,
+      store: settingsFileStore(thisComputersSettingsFile(paths)),
+      changed() {},
+    });
+    await service.change({ set: { 'diagnostics.record': false } });
+    const { endpoint } = await startAnsweringEndpoint(
+      async () => SIGNED_OUT,
+      {
+        read: async () => ({ kind: 'settings', settings: { settings: {} } }),
+        change: async () => {
+          throw new Error('Unexpected account write');
+        },
+      },
+      service,
+    );
+    let notifySettingsChanged: () => void = () => {};
+    const stop = main.follow({
+      endpoint: { current: () => endpoint.value, subscribe: () => () => {} },
+      client: createMainSettingsClient(() => endpoint.value),
+      changes: {
+        onPersonalSettingsChanged: (notify) => {
+          notifySettingsChanged = notify;
+          return () => {};
+        },
+      },
+    });
+    const file = thisComputersSettingsFile(paths).path;
+    try {
+      await expect.poll(readDiagnosticsRecord).toBe(false);
+      writeFileSync(file, 'diagnostics: [');
+      notifySettingsChanged();
+      await expect.poll(() => main.read('diagnostics.record').state).toBe('unreadable');
+      expect(main.read('diagnostics.record').value).toBe(true);
+    } finally {
+      await stop();
+    }
+    writeFileSync(file, 'diagnostics:\n  record: true\n');
+    const brainDir = makeBrainDir();
+    writeAt(okBrainLogsDir(brainDir, home), 'server-current.jsonl', '{"msg":"recorded earlier"}\n');
+    const deps = makeDeps({
+      projectDir: brainDir,
+      readDiagnosticsRecord,
+    });
+    const full = await handleBugReportCreate(deps, { kind: 'create', level: 'full' });
+    if (!full.ok) throw new Error(full.error);
+    expect(
+      JSON.parse(readZipEntry(full.zipPath, 'manifest.json')).telemetry.localSink.enabled,
+    ).toBe(false);
+    expect(readZipEntry(full.zipPath, 'logs/server-current.jsonl')).toContain('recorded earlier');
+    const standard = await handleBugReportCreate(deps, { kind: 'create', level: 'standard' });
+    if (!standard.ok) throw new Error(standard.error);
+    expect(readZipEntry(standard.zipPath, 'local-logs/server-current.jsonl')).toContain(
+      'recorded earlier',
+    );
+  });
+
   test('the injected desktop language reaches the bundle, not the POSIX default', async () => {
-    const projectDir = makeProjectDir();
+    const brainDir = makeBrainDir();
     const desktopLanguage = {
       preference: 'zh-Hant',
       locale: 'zh-Hant',
       source: 'explicit',
       systemLanguages: ['zh-TW', 'en-US'],
     } as const;
-    const deps = makeDeps({ projectDir, readLanguage: () => desktopLanguage });
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const deps = makeDeps({
+      projectDir: brainDir,
+      readLanguage: () => desktopLanguage,
+      readDiagnosticsRecord: () => false,
+    });
     const priorLang = process.env.LANG;
     process.env.LANG = 'fr_FR.UTF-8';
 
     try {
       const full = await handleBugReportCreate(deps, { kind: 'create', level: 'full' });
       if (!full.ok) throw new Error(`expected ok, got: ${full.error}`);
+      expect(
+        JSON.parse(readZipEntry(full.zipPath, 'manifest.json')).telemetry.localSink.enabled,
+      ).toBe(false);
       const runtime = JSON.parse(readZipEntry(full.zipPath, 'state/runtime.json'));
       expect(runtime.host.language).toEqual(desktopLanguage);
 
       const standard = await handleBugReportCreate(
-        makeDeps({ projectDir, readLanguage: () => desktopLanguage }),
+        makeDeps({ projectDir: brainDir, readLanguage: () => desktopLanguage }),
         { kind: 'create', level: 'standard' },
       );
       if (!standard.ok) throw new Error(`expected ok, got: ${standard.error}`);
@@ -631,8 +839,8 @@ describe('handleBugReportCreate — project bundle', () => {
   });
 
   test('standard level records the desktop host metadata in sysinfo and the manifest', async () => {
-    const projectDir = makeProjectDir();
-    const deps = makeDeps({ projectDir });
+    const brainDir = makeBrainDir();
+    const deps = makeDeps({ projectDir: brainDir });
 
     const result = await handleBugReportCreate(deps, { kind: 'create', level: 'standard' });
 
@@ -652,7 +860,7 @@ describe('handleBugReportCreate — project bundle', () => {
     delete process.env.OK_DESKTOP_VERSION;
     delete process.env.OK_DESKTOP_PACKAGED;
     delete process.env.OK_DESKTOP_CHANNEL;
-    const deps = makeDeps({ projectDir: makeProjectDir() });
+    const deps = makeDeps({ projectDir: makeBrainDir() });
 
     const result = await handleBugReportCreate(deps, { kind: 'create', level: 'full' });
 
@@ -663,7 +871,49 @@ describe('handleBugReportCreate — project bundle', () => {
   });
 });
 
-describe('handleBugReportCreate — no project (system-wide)', () => {
+describe('handleBugReportCreate — host state', () => {
+  const STATE = `${JSON.stringify({ failures: [] })}\n`;
+
+  test.each(['standard', 'full'] as const)(
+    'a %s report carries the state the host supplies under state/',
+    async (level) => {
+      const deps = makeDeps({
+        projectDir: makeBrainDir(),
+        readStateFiles: async () => [{ name: 'agent-launch-failures.json', content: STATE }],
+      });
+
+      const result = await handleBugReportCreate(deps, { kind: 'create', level });
+
+      if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+      expect(readZipEntry(result.zipPath, 'state/agent-launch-failures.json')).toBe(STATE);
+    },
+  );
+
+  test('a host state that cannot be read is logged as left out, and the report still goes', async () => {
+    const recorder = makeLogRecorder();
+    const deps = makeDeps({
+      logger: recorder.logger,
+      readStateFiles: async () => {
+        throw new Error('marker locked');
+      },
+    });
+
+    const result = await handleBugReportCreate(deps, { kind: 'create', level: 'standard' });
+
+    if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+    expect(
+      listZipEntries(result.zipPath).some((e) => e.startsWith('state/agent-launch-failures')),
+    ).toBe(false);
+    expect(recorder.lines).toContainEqual(
+      expect.objectContaining({
+        level: 'warn',
+        payload: expect.objectContaining({ event: 'bug-report.host-state', attached: false }),
+      }),
+    );
+  });
+});
+
+describe('handleBugReportCreate — no brain (system-wide)', () => {
   test('null projectDir degrades to a labeled system-wide bundle of user logs + sysinfo', async () => {
     const userLogsDir = makeTmpDir();
     writeFileSync(join(userLogsDir, 'desktop.log'), 'renderer line\n');
@@ -682,7 +932,7 @@ describe('handleBugReportCreate — no project (system-wide)', () => {
     expect(entries.some((e) => e.startsWith('local-logs/'))).toBe(false);
   });
 
-  test('defaults the destination to ~/.ok/bug-reports/<timestamp>-bugreport.zip', () => {
+  test('defaults the destination to ~/.openknowledge/bug-reports/<timestamp>-bugreport.zip', () => {
     const fakeHome = makeTmpDir('ok-bugreport-home-');
     const userLogsDir = makeTmpDir();
     const driverDir = makeTmpDir('ok-bugreport-driver-');
@@ -690,7 +940,7 @@ describe('handleBugReportCreate — no project (system-wide)', () => {
     writeFileSync(
       join(driverDir, 'driver.ts'),
       [
-        `import { handleBugReportCreate } from ${JSON.stringify(handlerPath)};`,
+        `import { handleBugReportCreate } from ${JSON.stringify(pathToFileURL(handlerPath).href)};`,
         'const result = await handleBugReportCreate(',
         `  { projectDir: null, desktopMeta: ${JSON.stringify(DESKTOP_META)}, userLogsDir: ${JSON.stringify(userLogsDir)} },`,
         "  { kind: 'create', level: 'standard' },",
@@ -700,7 +950,7 @@ describe('handleBugReportCreate — no project (system-wide)', () => {
     );
 
     const stdout = execFileSync(process.execPath, [join(driverDir, 'driver.ts')], {
-      env: { ...process.env, HOME: fakeHome },
+      env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome },
       encoding: 'utf-8',
     });
     const lines = stdout.trim().split('\n');
@@ -709,7 +959,7 @@ describe('handleBugReportCreate — no project (system-wide)', () => {
     >;
 
     if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
-    expect(dirname(result.zipPath)).toBe(join(fakeHome, '.ok', 'bug-reports'));
+    expect(dirname(result.zipPath)).toBe(join(fakeHome, '.openknowledge', 'bug-reports'));
     expect(result.zipPath.endsWith('-bugreport.zip')).toBe(true);
     expect(existsSync(result.zipPath)).toBe(true);
   });
@@ -755,6 +1005,8 @@ function startIntakeStub(
     screenshotMintStatus?: number;
     screenshotPutStatus?: number;
     screenshotMintBody?: unknown;
+    recordingMintStatus?: number;
+    recordingPutStatus?: number;
   } = {},
 ): Promise<IntakeStub> {
   const requests: RecordedRequest[] = [];
@@ -787,6 +1039,12 @@ function startIntakeStub(
         if (mintedContentType === 'image/png' && overrides.screenshotMintBody !== undefined) {
           return respond(200, overrides.screenshotMintBody);
         }
+        if (
+          String(mintedContentType).startsWith('video/') &&
+          overrides.recordingMintStatus !== undefined
+        ) {
+          return respond(overrides.recordingMintStatus, { error: 'recording mint refused' });
+        }
         respond(
           overrides.mintStatus ?? 200,
           overrides.mintBody ?? {
@@ -797,6 +1055,12 @@ function startIntakeStub(
         );
       } else if (method === 'PUT' && path === '/upload/dest') {
         if (overrides.stallPut === true) return;
+        if (
+          String(req.headers['content-type']).startsWith('video/') &&
+          overrides.recordingPutStatus !== undefined
+        ) {
+          return respond(overrides.recordingPutStatus, { error: 'recording put refused' });
+        }
         putCount += 1;
         if (putCount === 2 && overrides.screenshotPutStatus !== undefined) {
           return respond(overrides.screenshotPutStatus, { error: 'screenshot put refused' });
@@ -1098,9 +1362,10 @@ describe('bug-report screenshot hold — two reports composed from one window', 
     const windowStore = new Map<number, BugReportScreenshotEntry>();
     const capture = (png: Buffer) =>
       windowStore.set(SENDER_ID, { png, cleanup: () => windowStore.delete(SENDER_ID) });
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     const createDeps = (zipName: string): BugReportCreateDeps => ({
       projectDir: null,
+      readDiagnosticsRecord: () => DEFAULT_DIAGNOSTICS_RECORD,
       desktopMeta: DESKTOP_META,
       outputPath: join(bugReportsRoot, zipName),
       userLogsDir: makeTmpDir(),
@@ -1149,7 +1414,7 @@ describe('bug-report screenshot hold — two reports composed from one window', 
   });
 
   test('create files the capture under the report id, and files nothing without one', async () => {
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     const reportsDir = makeTmpDir();
     const holdDeps = (zipName: string) =>
       makeDeps({
@@ -1199,7 +1464,7 @@ describe('bug-report screenshot hold — two reports composed from one window', 
   });
 
   test('an unknown report reads as null rather than as some other report', () => {
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     hold.remember('report-a', SCREENSHOT_A, 7);
 
     expect(hold.read('report-never-created')).toBeNull();
@@ -1208,7 +1473,7 @@ describe('bug-report screenshot hold — two reports composed from one window', 
   });
 
   test('reading is non-destructive, so a failed send leaves the bytes for the retry', () => {
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     hold.remember('report-a', SCREENSHOT_A, 7);
 
     expect(hold.read('report-a')?.equals(SCREENSHOT_A)).toBe(true);
@@ -1217,7 +1482,7 @@ describe('bug-report screenshot hold — two reports composed from one window', 
   });
 
   test('the hold evicts oldest-first at the cap, and re-filing refreshes recency', () => {
-    const hold = createBugReportScreenshotHold({ maxReports: 2 });
+    const hold = createBugReportMediaHold({ maxReports: 2 });
     hold.remember('one', Buffer.from([1]), 7);
     hold.remember('two', Buffer.from([2]), 7);
     hold.remember('one', Buffer.from([1]), 7);
@@ -1230,7 +1495,7 @@ describe('bug-report screenshot hold — two reports composed from one window', 
 
   test('an eviction names the report it dropped, so triage can tell it from a stale retry', () => {
     const evicted: string[] = [];
-    const hold = createBugReportScreenshotHold({
+    const hold = createBugReportMediaHold({
       maxReports: 1,
       onEvict: (reportId) => evicted.push(reportId),
     });
@@ -1244,7 +1509,7 @@ describe('bug-report screenshot hold — two reports composed from one window', 
   });
 
   test('losing a window drops every report it composed and nothing another window did', () => {
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     hold.remember('from-window-7-a', Buffer.from([1]), 7);
     hold.remember('from-window-7-b', Buffer.from([2]), 7);
     hold.remember('from-window-9', Buffer.from([3]), 9);
@@ -1955,7 +2220,7 @@ describe('handleBugReportCreate — crash-dump decision record', () => {
   test('the full level puts the intent in the bundle and leaves the outcome out', async () => {
     const userLogsDir = makeTmpDir();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       userLogsDir,
       logger: makeFileLogger(userLogsDir),
       newestMinidumpForReport: () => dumpLookup(seedDump()),
@@ -2012,7 +2277,7 @@ describe('handleBugReportCreate — crash-dump decision record', () => {
     const dumpPath = seedDump();
     const recorder = makeLogRecorder();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       newestMinidumpForReport: () => dumpLookup(dumpPath),
       logger: recorder.logger,
     });
@@ -2031,7 +2296,7 @@ describe('handleBugReportCreate — crash-dump decision record', () => {
   test('the full level records stage-failed rather than failing the whole report', async () => {
     const recorder = makeLogRecorder();
     const deps = makeDeps({
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
       newestMinidumpForReport: () => dumpLookup(join(makeTmpDir(), 'already-cleaned.dmp')),
       logger: recorder.logger,
     });
@@ -2619,7 +2884,7 @@ describe('handleBugReportCrashAck', () => {
         readPreviousStall: () => ({ kind: 'absent' }) as const,
         start: () => ({ stop: () => {} }),
       },
-      logger: { info: () => {}, warn: () => {} },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
     };
     const seedMinidump = (relPath: string): void => {
       const dumpPath = join(deps.crashDumpsDir, relPath);
@@ -2752,7 +3017,8 @@ describe('bug-report sidecar wiring — create writes the record, send tracks st
     const store = createBugReportSidecarStore({ dir });
     const zipPath = join(dir, REPORT_ID);
     const createDeps: BugReportCreateDeps = {
-      projectDir: makeProjectDir(),
+      projectDir: makeBrainDir(),
+      readDiagnosticsRecord: () => DEFAULT_DIAGNOSTICS_RECORD,
       desktopMeta: DESKTOP_META,
       outputPath: zipPath,
       userLogsDir: makeTmpDir(),
@@ -3415,9 +3681,9 @@ describe('handleBugReportSend — reporter attachments and contact email', () =>
   });
 });
 
-describe('createBugReportScreenshotHold — attachments', () => {
+describe('createBugReportMediaHold — attachments', () => {
   test('a screenshot and attachments for one report share a lifetime', () => {
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     const png = Buffer.from([0x01]);
     const attachments: StagedAttachment[] = [
       { contentType: 'image/png', bytes: Buffer.from([0x02]) },
@@ -3435,7 +3701,7 @@ describe('createBugReportScreenshotHold — attachments', () => {
   });
 
   test('forgetOwner drops attachments alongside the screenshot', () => {
-    const hold = createBugReportScreenshotHold();
+    const hold = createBugReportMediaHold();
     hold.rememberAttachments(
       'report-b',
       [{ contentType: 'image/webp', bytes: Buffer.from([0x03]) }],
@@ -3447,7 +3713,7 @@ describe('createBugReportScreenshotHold — attachments', () => {
 
   test('eviction keeps the cap across both kinds of held bytes', () => {
     const evicted: string[] = [];
-    const hold = createBugReportScreenshotHold({
+    const hold = createBugReportMediaHold({
       maxReports: 2,
       onEvict: (id) => evicted.push(id),
     });
@@ -3456,6 +3722,254 @@ describe('createBugReportScreenshotHold — attachments', () => {
     hold.remember('r3', Buffer.from([0x03]), 1);
     expect(evicted).toEqual(['r1']);
     expect(hold.read('r1')).toBeNull();
+  });
+});
+
+describe('handleBugReportCreate — on-device diagnostic recording', () => {
+  const RECORDING = new TextEncoder().encode(
+    JSON.stringify({
+      format: 'openknowledge-local-diagnostics',
+      version: 1,
+      entries: [{ at: 1, kind: 'jump', writer: { method: 'scrollTop', ago: 4 } }],
+    }),
+  );
+
+  test('a full report carries the recording as extra/local-diagnostics.json', async () => {
+    const result = await handleBugReportCreate(makeDeps({}), {
+      kind: 'create',
+      level: 'full',
+      localDiagnostics: RECORDING,
+    });
+
+    if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+    expect(result.summary.files).toContain('extra/local-diagnostics.json');
+    expect(
+      readZipEntryBytes(result.zipPath, 'extra/local-diagnostics.json').equals(
+        Buffer.from(RECORDING),
+      ),
+    ).toBe(true);
+  });
+
+  test.each([
+    ['with a standard report', 'standard', RECORDING],
+    ['when empty', 'full', new Uint8Array(0)],
+    ['over 12 MiB', 'full', new Uint8Array(12 * 1024 * 1024 + 1)],
+    ['when it is not a typed array', 'full', [1, 2, 3]],
+  ])('refuses the recording %s', async (_label, level, localDiagnostics) => {
+    expect(
+      await handleBugReportCreate(makeDeps({}), {
+        kind: 'create',
+        level: level as 'standard' | 'full',
+        localDiagnostics: localDiagnostics as Uint8Array,
+      }),
+    ).toEqual({ ok: false, error: 'invalid-request' });
+  });
+});
+
+describe('handleBugReportCreate — screen recording', () => {
+  const WEBM = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03]);
+
+  test('writes the recording to extra/recording.webm and hands it to the hold', async () => {
+    const staged: { reportId: string; recording: StagedRecording }[] = [];
+    const deps = makeDeps({
+      onRecordingStaged: (reportId, recording) => staged.push({ reportId, recording }),
+    });
+
+    const result = await handleBugReportCreate(deps, {
+      kind: 'create',
+      level: 'standard',
+      recording: { contentType: 'video/webm', bytes: new Uint8Array(WEBM) },
+    });
+
+    if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+    expect(listZipEntries(result.zipPath)).toContain('extra/recording.webm');
+    expect(readZipEntryBytes(result.zipPath, 'extra/recording.webm').equals(WEBM)).toBe(true);
+    expect(staged).toHaveLength(1);
+    expect(staged[0]?.reportId).toBe(basename(result.zipPath));
+    expect(staged[0]?.recording.contentType).toBe('video/webm');
+    expect(staged[0]?.recording.bytes.equals(WEBM)).toBe(true);
+  });
+
+  test('stores a codec-qualified recording under its base type', async () => {
+    const staged: StagedRecording[] = [];
+    const deps = makeDeps({ onRecordingStaged: (_id, recording) => staged.push(recording) });
+
+    const result = await handleBugReportCreate(deps, {
+      kind: 'create',
+      level: 'standard',
+      recording: {
+        contentType: 'video/webm;codecs=vp9' as 'video/webm',
+        bytes: new Uint8Array(WEBM),
+      },
+    });
+
+    if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+    expect(listZipEntries(result.zipPath)).toContain('extra/recording.webm');
+    expect(staged[0]?.contentType).toBe('video/webm');
+  });
+
+  test('writes an mp4 recording under its own extension', async () => {
+    const deps = makeDeps({});
+    const result = await handleBugReportCreate(deps, {
+      kind: 'create',
+      level: 'standard',
+      recording: { contentType: 'video/mp4', bytes: new Uint8Array(WEBM) },
+    });
+    if (!result.ok) throw new Error(`expected ok, got: ${result.error}`);
+    expect(listZipEntries(result.zipPath)).toContain('extra/recording.mp4');
+  });
+
+  test.each([
+    ['a non-video type', { contentType: 'image/png', bytes: new Uint8Array(WEBM) }],
+    ['an empty recording', { contentType: 'video/webm', bytes: new Uint8Array(0) }],
+    [
+      'a recording over 16 MiB',
+      { contentType: 'video/webm', bytes: new Uint8Array(16 * 1024 * 1024 + 1) },
+    ],
+    ['bytes that are not a typed array', { contentType: 'video/webm', bytes: [1, 2, 3] }],
+  ])('rejects %s as an invalid request', async (_label, recording) => {
+    const deps = makeDeps({});
+    expect(
+      await handleBugReportCreate(deps, {
+        kind: 'create',
+        level: 'standard',
+        recording: recording as unknown as { contentType: 'video/webm'; bytes: Uint8Array },
+      }),
+    ).toEqual({ ok: false, error: 'invalid-request' });
+  });
+});
+
+describe('handleBugReportSend — screen recording', () => {
+  const WEBM = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x04, 0x05]);
+
+  function rigWithRecording(intakeUrl: string, recording: StagedRecording | null) {
+    const rig = makeSendRig(intakeUrl);
+    return { zipPath: rig.zipPath, deps: { ...rig.deps, recordingBytes: () => recording } };
+  }
+
+  test('uploads the recording as its own video asset and passes its URL to completion', async () => {
+    const stub = await startIntakeStub();
+    const { deps, zipPath } = rigWithRecording(stub.url, {
+      contentType: 'video/webm',
+      bytes: WEBM,
+    });
+
+    const result = await handleBugReportSend(deps, {
+      kind: 'send',
+      zipPath,
+      metadata: SEND_METADATA,
+      includeRecording: true,
+    });
+
+    expect(result).toEqual({ ok: true, reference: 'OK-1042' });
+    const mints = stub.requests.filter((r) => r.path === '/api/bug-report');
+    expect(mints).toHaveLength(2);
+    expect(JSON.parse(mints[1]?.body.toString('utf8') ?? '')).toMatchObject({
+      filename: 'recording.webm',
+      contentType: 'video/webm',
+      sizeBytes: WEBM.byteLength,
+    });
+    const recordingPut = stub.requests.find(
+      (r) => r.method === 'PUT' && r.headers['content-type'] === 'video/webm',
+    );
+    expect(recordingPut?.body.equals(WEBM)).toBe(true);
+    expect(JSON.parse(stub.requests.at(-1)?.body.toString('utf8') ?? '')).toMatchObject({
+      recordingAssetUrl: 'https://uploads.example.invalid/asset/dest',
+    });
+  });
+
+  test.each([
+    ['the recording mint is refused', { recordingMintStatus: 400 }],
+    ['the recording upload is refused', { recordingPutStatus: 503 }],
+  ])('still completes the report without a recording URL when %s', async (_label, overrides) => {
+    const stub = await startIntakeStub(overrides);
+    const { deps, zipPath } = rigWithRecording(stub.url, {
+      contentType: 'video/webm',
+      bytes: WEBM,
+    });
+
+    const result = await handleBugReportSend(deps, {
+      kind: 'send',
+      zipPath,
+      metadata: SEND_METADATA,
+      includeRecording: true,
+    });
+
+    expect(result).toEqual({ ok: true, reference: 'OK-1042' });
+    const complete = stub.requests.at(-1);
+    expect(complete?.path).toBe('/api/bug-report/complete');
+    const body = JSON.parse(complete?.body.toString('utf8') ?? '') as Record<string, unknown>;
+    expect('recordingAssetUrl' in body).toBe(false);
+    expect(body.assetUrl).toBe('https://uploads.example.invalid/asset/dest');
+  });
+
+  test('does not upload a held recording the send request did not include', async () => {
+    const stub = await startIntakeStub();
+    const { deps, zipPath } = rigWithRecording(stub.url, {
+      contentType: 'video/webm',
+      bytes: WEBM,
+    });
+
+    await handleBugReportSend(deps, { kind: 'send', zipPath, metadata: SEND_METADATA });
+
+    expect(stub.requests.filter((r) => r.path === '/api/bug-report')).toHaveLength(1);
+    const body = JSON.parse(stub.requests.at(-1)?.body.toString('utf8') ?? '') as Record<
+      string,
+      unknown
+    >;
+    expect('recordingAssetUrl' in body).toBe(false);
+  });
+
+  test('completes without a recording when none is held at send time', async () => {
+    const stub = await startIntakeStub();
+    const { deps, zipPath } = rigWithRecording(stub.url, null);
+
+    const result = await handleBugReportSend(deps, {
+      kind: 'send',
+      zipPath,
+      metadata: SEND_METADATA,
+      includeRecording: true,
+    });
+
+    expect(result).toEqual({ ok: true, reference: 'OK-1042' });
+    expect(stub.requests.filter((r) => r.path === '/api/bug-report')).toHaveLength(1);
+  });
+
+  test('rejects a non-boolean includeRecording as an invalid request', async () => {
+    const stub = await startIntakeStub();
+    const { deps, zipPath } = rigWithRecording(stub.url, null);
+
+    const result = await handleBugReportSend(deps, {
+      kind: 'send',
+      zipPath,
+      metadata: SEND_METADATA,
+      includeRecording: 'yes' as unknown as boolean,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(stub.requests).toHaveLength(0);
+  });
+});
+
+describe('createBugReportMediaHold — recording', () => {
+  test('a recording shares the report lifetime with the screenshot and attachments', () => {
+    const hold = createBugReportMediaHold();
+    const recording: StagedRecording = { contentType: 'video/webm', bytes: Buffer.from([1]) };
+    hold.remember('report-a', Buffer.from([0x01]), 7);
+    hold.rememberRecording('report-a', recording, 7);
+
+    expect(hold.readRecording('report-a')).toBe(recording);
+    expect(hold.read('report-a')).not.toBeNull();
+
+    hold.forget('report-a');
+    expect(hold.readRecording('report-a')).toBeNull();
+  });
+
+  test('forgetOwner drops the recording', () => {
+    const hold = createBugReportMediaHold();
+    hold.rememberRecording('report-b', { contentType: 'video/mp4', bytes: Buffer.from([2]) }, 9);
+    hold.forgetOwner(9);
+    expect(hold.readRecording('report-b')).toBeNull();
   });
 });
 
@@ -3488,7 +4002,7 @@ describe('handleBugReportCreate — the crash dump that armed the invitation', (
         readPreviousStall: () => ({ kind: 'absent' }) as const,
         start: () => ({ stop: () => {} }),
       },
-      logger: { info: () => {}, warn: () => {} },
+      logger: { info: () => {}, warn: () => {}, error: () => {} },
     };
     const crashDump = (stamp: number) =>
       buildMinidump([mainModule], { exceptionCode: 0xc000_0005, timeDateStamp: stamp });

@@ -21,7 +21,7 @@ function recoveryHarness(overrides = {}) {
   const logs = [];
   const deps = {
     channel: 'beta',
-    selfRepo: 'inkeep/open-knowledge',
+    selfRepo: 'inkeep/openknowledge',
     live: true,
     listCandidates: async () => [
       {
@@ -93,7 +93,7 @@ test('both channels reuse successful PR, commit-message and mirrored-history loo
   const counts = { pr: 0, message: 0, mirror: 0 };
   const sha = 'a'.repeat(40);
   const resolve = createVersionFor({
-    selfRepo: 'inkeep/open-knowledge',
+    selfRepo: 'inkeep/openknowledge',
     stableTags: ['v0.78.0-beta.6', 'v0.78.0'],
     resolvePrMergeSha: () => {
       counts.pr++;
@@ -127,7 +127,7 @@ test('a dry-run previews the correction without changing receipts or posting', a
 test('resolution caches keep distinct PR numbers and SHAs separate', () => {
   const counts = { pr: 0, message: 0, mirror: 0 };
   const resolve = createVersionFor({
-    selfRepo: 'inkeep/open-knowledge',
+    selfRepo: 'inkeep/openknowledge',
     stableTags: ['v0.78.0-beta.6', 'v0.78.0-beta.9', 'v0.78.0'],
     resolvePrMergeSha: ({ number }) => {
       counts.pr++;
@@ -159,11 +159,11 @@ test.each(['pr', 'message', 'mirror'])(
     const sha = 'a'.repeat(40);
     const read = (name, value) => {
       counts[name]++;
-      if (name === failureAt && counts[name] === 1) throw new Error('transient ' + name);
+      if (name === failureAt && counts[name] === 1) throw new Error(`transient ${name}`);
       return value;
     };
     const resolve = createVersionFor({
-      selfRepo: 'inkeep/open-knowledge',
+      selfRepo: 'inkeep/openknowledge',
       stableTags: ['v0.78.0-beta.6', 'v0.78.0'],
       resolvePrMergeSha: () => read('pr', sha),
       readCommitMessage: () => read('message', `GitOrigin-RevId: ${sha}`),
@@ -171,7 +171,7 @@ test.each(['pr', 'message', 'mirror'])(
       contains: () => true,
     });
     const node = { attachmentUrls: ['https://github.com/inkeep/open-knowledge/pull/1500'] };
-    expect(() => resolve(node, 'beta')).toThrow('transient ' + failureAt);
+    expect(() => resolve(node, 'beta')).toThrow(`transient ${failureAt}`);
     expect(resolve(node, 'beta')).toBe('0.78.0-beta.6');
     expect(resolve(node, 'stable')).toBe('0.78.0');
     expect(counts[failureAt]).toBe(2);
@@ -196,7 +196,7 @@ test('a genuinely later corrective fix still gets an update after an earlier pub
 });
 
 test('only unavailable receipts for this origin and channel trigger a correction', () => {
-  const other = notificationMarkerUrl({ version: oldVersion, originUrl: origin + '0' });
+  const other = notificationMarkerUrl({ version: oldVersion, originUrl: `${origin}0` });
   const stable = notificationMarkerUrl({ version: '0.77.9', originUrl: origin });
   expect(
     unavailableNotificationVersions({
@@ -214,6 +214,22 @@ test('only unavailable receipts for this origin and channel trigger a correction
       isPublishedVersion: () => true,
     }),
   ).toEqual([]);
+});
+
+test('a receipt recorded while the public repository was inkeep/open-knowledge still triggers a correction', () => {
+  const recorded = oldMarker.replace(
+    'github.com/inkeep/openknowledge/',
+    'github.com/inkeep/open-knowledge/',
+  );
+  expect(recorded).not.toBe(oldMarker);
+  expect(
+    unavailableNotificationVersions({
+      attachmentUrls: [recorded],
+      originUrl: origin,
+      channel: 'beta',
+      isPublishedVersion: () => false,
+    }),
+  ).toEqual([oldVersion]);
 });
 
 test('a missed beta notice is suppressed once all required work is available in stable', async () => {
@@ -246,6 +262,6 @@ test('a corrected beta receipt does not suppress the later stable follow-up', as
   h.deps.classifyRelease = makeReleaseWindow({ releaseTag: 'v0.78.0' });
   await h.run();
   expect(h.posts).toHaveLength(2);
-  expect(h.posts[1].text).toContain('This shipped in Open Knowledge v0.78.0');
+  expect(h.posts[1].text).toContain('This shipped in OpenKnowledge v0.78.0');
   expect(h.posts[1].text).not.toContain('Correction');
 });

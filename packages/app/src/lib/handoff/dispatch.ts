@@ -4,93 +4,57 @@ import {
   buildCursorUrl,
   type HandoffOutcome,
   type HandoffPayload,
-  type HandoffTarget,
-} from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/handoff';
+import type { LocalApiInputs } from '@inkeep/openknowledge-core/local-api';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
+import { getCloudBrain } from '@/lib/brain-capabilities';
+import { connectLocalApi } from '@/lib/local-api-client';
+import { openExternal } from './open-external';
 
-interface DispatchHandoffDeps {
-  readonly fetch?: typeof globalThis.fetch;
-}
+type HandoffRequest = LocalApiInputs['agents']['handOff'];
 
-interface HandoffRequestBody {
-  readonly target: HandoffTarget;
-  readonly url: string;
-  readonly workspacePath?: string;
-}
-
-async function postHandoff(
-  body: HandoffRequestBody,
-  fetchImpl: typeof globalThis.fetch,
-): Promise<HandoffOutcome> {
-  let res: Response;
+async function postHandoff(request: HandoffRequest): Promise<HandoffOutcome> {
   try {
-    res = await fetchImpl('/api/handoff', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const api = await connectLocalApi({ validation: 'full' });
+    if (api === undefined) {
+      if (getCloudBrain() !== null) return openExternal(request.url);
+      return { ok: false, reason: 'dispatch-error', detail: 'no local server to hand off through' };
+    }
+    await api.agents.handOff(request);
+    return { ok: true };
   } catch (err) {
+    const { source, code, status, defined } = classifyPublicApiError(err);
+    if (source === 'api' && code === 'NOT_FOUND' && defined)
+      return {
+        ok: false,
+        reason: 'not-installed',
+        detail: `handoff to ${request.target} returned 404`,
+      };
+    if (status !== undefined)
+      return { ok: false, reason: 'dispatch-error', detail: `handoff returned ${status}` };
     const detail = err instanceof Error ? err.message : String(err);
     return { ok: false, reason: 'dispatch-error', detail };
   }
-  if (res.status === 200) {
-    return { ok: true };
-  }
-  if (res.status === 404) {
-    return { ok: false, reason: 'not-installed', detail: 'POST /api/handoff returned 404' };
-  }
-  if (res.status === 422) {
-    return {
-      ok: false,
-      reason: 'not-installed',
-      detail: `POST /api/handoff returned ${res.status}`,
-    };
-  }
-  return {
-    ok: false,
-    reason: 'dispatch-error',
-    detail: `POST /api/handoff returned ${res.status}`,
-  };
 }
 
-export async function dispatchHandoff(
-  payload: HandoffPayload,
-  deps: DispatchHandoffDeps = {},
-): Promise<HandoffOutcome> {
-  const fetchImpl = deps.fetch ?? globalThis.fetch.bind(globalThis);
+export async function dispatchHandoff(payload: HandoffPayload): Promise<HandoffOutcome> {
   switch (payload.target) {
-    case 'claude-cowork':
-      return postHandoff(
-        {
-          target: 'claude-cowork',
-          url: buildClaudeUrl({ mode: 'cowork' }, payload),
-        },
-        fetchImpl,
-      );
     case 'claude-code':
-      return postHandoff(
-        {
-          target: 'claude-code',
-          url: buildClaudeUrl({ mode: 'code' }, payload),
-        },
-        fetchImpl,
-      );
+      return postHandoff({
+        target: 'claude-code',
+        url: buildClaudeUrl(payload),
+      });
     case 'codex':
-      return postHandoff(
-        {
-          target: 'codex',
-          url: buildCodexUrl(payload),
-        },
-        fetchImpl,
-      );
+      return postHandoff({
+        target: 'codex',
+        url: buildCodexUrl(payload),
+      });
     case 'cursor':
-      return postHandoff(
-        {
-          target: 'cursor',
-          url: buildCursorUrl(payload),
-          workspacePath: payload.projectDir,
-        },
-        fetchImpl,
-      );
+      return postHandoff({
+        target: 'cursor',
+        url: buildCursorUrl(payload),
+        workspacePath: payload.projectDir,
+      });
     case 'copilot':
       return {
         ok: false,

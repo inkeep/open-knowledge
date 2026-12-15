@@ -30,7 +30,7 @@ function docName(label: string): string {
 async function openTallDoc(page: Page, api: ApiHelpers, name: string): Promise<void> {
   const { markdown } = generateTallDoc({ blockCount: 400 });
   await api.seedDocs([{ name, markdown }]);
-  await page.goto(`/#/${name}`);
+  await page.goto(`/#/${name}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator(WYSIWYG).first()).toBeVisible();
 }
@@ -102,6 +102,12 @@ async function startEstimateDrift(page: Page): Promise<void> {
     const TALL_PX = 1400;
     const STEP_PX = 4;
     const root = document.documentElement;
+    const style = document.createElement('style');
+    style.textContent = `
+      :root { --test-landing-estimate: var(--ok-cv-h); }
+      ${wrapperSelector} { --ok-cv-h: var(--test-landing-estimate) !important; }
+    `;
+    document.head.append(style);
     let tall = false;
     let frames = 0;
     let steps = 0;
@@ -121,9 +127,22 @@ async function startEstimateDrift(page: Page): Promise<void> {
       apply();
       frame = requestAnimationFrame(onFrame);
     };
-    const stop = (): EstimateDriftReport => {
+    const observer = new PerformanceObserver((list) => {
+      if (
+        list
+          .getEntries()
+          .some(({ name }) => name === 'ok/landing/land' || name === 'ok/landing/abandoned')
+      ) {
+        stopDrift();
+      }
+    });
+    const stopDrift = (): void => {
+      observer.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener('contentvisibilityautostatechange', advance, true);
+    };
+    const stop = (): EstimateDriftReport => {
+      stopDrift();
       const wrapper = document.querySelector<HTMLElement>(wrapperSelector);
       const intrinsicHeight = wrapper
         ? getComputedStyle(wrapper).getPropertyValue('contain-intrinsic-height')
@@ -131,11 +150,13 @@ async function startEstimateDrift(page: Page): Promise<void> {
       const length = intrinsicHeight ? /(-?\d+(?:\.\d+)?)px\s*$/.exec(intrinsicHeight) : null;
       const intrinsicHeightPx = length ? Number(length[1]) : null;
       root.style.removeProperty('--ok-cv-h');
+      style.remove();
       return { frames, steps, intrinsicHeight, intrinsicHeightPx, lastEstimatePx };
     };
     // STOP: this must stay a capture-phase registration on an ancestor of the scroll container, because landing-controller.ts measures from its own capture listener on that container.
     document.addEventListener('contentvisibilityautostatechange', advance, true);
     (window as unknown as { __okEstimateDrift?: EstimateDriftHandle }).__okEstimateDrift = { stop };
+    observer.observe({ type: 'measure' });
     apply();
     frame = requestAnimationFrame(onFrame);
   }, CHUNK_WRAPPER_SELECTOR);

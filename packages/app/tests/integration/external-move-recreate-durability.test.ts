@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  DocumentReadSuccessSchema,
-  MetricsWatcherRecentSuccessSchema,
-  PageHeadingsSuccessSchema,
-} from '@inkeep/open-knowledge-core';
+import { DocumentContentSchema } from '@inkeep/openknowledge-core';
+import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
+import { DocumentHeadingsSchema } from '@inkeep/openknowledge-core/public-api';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
+  agentWriteMdRequest,
+  brainApiUrl,
+  createPageRequest,
   createTestClient,
   createTestServer,
   HARNESS_BOOT_TIMEOUT_MS,
@@ -33,16 +35,15 @@ test('persists an accepted replacement at a recreated path after an external mov
   const original = '# Original first\n\nOriginal body.\n\n## Original second\n';
   const replacement = '# Recreated first\n\nNew body.\n\n## Recreated second\n';
 
+  const api = createLocalApiClient({ validation: 'except-outputs', origin: server.baseUrl });
   writeFileSync(originalPath, original, { encoding: 'utf-8', flag: 'wx' });
   await pollUntil(
     async () => {
-      const response = await fetch(`${server.baseUrl}/api/metrics/watcher-recent`);
-      expect(response.status).toBe(200);
-      const { decisions } = MetricsWatcherRecentSuccessSchema.parse(await response.json());
+      const { decisions } = await api.metrics.watcherDecisions.get();
       return decisions.some(
         (decision) =>
           decision.decision === 'dispatched' &&
-          decision.kind === 'create' &&
+          decision.event === 'create' &&
           decision['doc.name'].endsWith(`/${originalName}.md`),
       );
     },
@@ -61,12 +62,7 @@ test('persists an accepted replacement at a recreated path after an external mov
 
     renameSync(originalPath, destinationPath);
     await pollUntil(
-      () =>
-        closed &&
-        server.instance.hocuspocus.documents
-          .get(originalName)
-          ?.getMap('lifecycle')
-          .get('status') === 'renamed',
+      () => closed && client.doc.getMap('lifecycle').get('status') === 'renamed',
       undefined,
       undefined,
       `the client close and renamed lifecycle after the external move of ${originalName}`,
@@ -77,37 +73,33 @@ test('persists an accepted replacement at a recreated path after an external mov
     await client.cleanup();
   }
 
-  const created = await fetch(`${server.baseUrl}/api/create-page`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: `${originalName}.md` }),
-  });
-  expect(created.status).toBe(200);
-  expect(await created.json()).toMatchObject({ docName: originalName });
+  const created = await createPageRequest(server.baseUrl, { path: `${originalName}.md` });
+  expect(created.status).toBe(201);
+  expect(await created.json()).toMatchObject({ document: { path: `${originalName}.md` } });
   expect(readFileSync(originalPath, 'utf-8')).toBe('');
 
-  const written = await fetch(`${server.baseUrl}/api/agent-write-md`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      docName: originalName,
-      markdown: replacement,
-      position: 'replace',
-      agentId: `writer-${randomUUID()}`,
-    }),
+  const written = await agentWriteMdRequest(server.baseUrl, {
+    docName: originalName,
+    markdown: replacement,
+    position: 'replace',
+    agentId: `writer-${randomUUID()}`,
   });
   expect(written.status).toBe(200);
 
   const recreatedDisk = readFileSync(originalPath, 'utf-8');
   const destinationDisk = readFileSync(destinationPath, 'utf-8');
-  const liveResponse = await fetch(`${server.baseUrl}/api/document?docName=${originalName}`);
+  const liveResponse = await fetch(
+    brainApiUrl(server.baseUrl, 'documents/content', { path: `${originalName}.md` }),
+    { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
+  );
   expect(liveResponse.status).toBe(200);
-  const live = DocumentReadSuccessSchema.parse(await liveResponse.json());
+  const live = DocumentContentSchema.parse(await liveResponse.json());
   const headingsResponse = await fetch(
-    `${server.baseUrl}/api/page-headings?docName=${originalName}`,
+    brainApiUrl(server.baseUrl, `documents/${encodeURIComponent(live.document.id)}/headings`),
+    { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
   );
   expect(headingsResponse.status).toBe(200);
-  const { headings } = PageHeadingsSuccessSchema.parse(await headingsResponse.json());
+  const { items: headings } = DocumentHeadingsSchema.parse(await headingsResponse.json());
 
   expect({
     live: live.content,

@@ -215,7 +215,7 @@ describe('installPerfMeasurementHttpRoute', () => {
     if (!extension) return;
 
     const { res, captured } = makeRes();
-    await invokeExtensionOnRequest(extension, makeReq('GET', '/api/pages'), res);
+    await invokeExtensionOnRequest(extension, makeReq('GET', '/api/skills'), res);
 
     expect(captured.status).toBe(0);
     expect(captured.body).toBe('');

@@ -1,4 +1,4 @@
-/** Narrowing it would violate precedent #9 the same way the Code widening documents. */
+/** Narrowing it would violate precedent #schema-is-add-only the same way the Code widening documents. */
 
 import Underline from '@tiptap/extension-underline';
 

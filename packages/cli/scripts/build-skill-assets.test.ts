@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUNDLE_IDS } from '@inkeep/open-knowledge-server';
+import { BUNDLE_IDS } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createSocketPathOverflowingTempDir } from '../../../test-support/temp-dir.test-helper.ts';
 import { okVitestBase } from '../../../test-support/vitest.base';
@@ -23,9 +23,9 @@ import { composeSkillAssets, resolveSkillAssetPaths } from './build-skill-assets
 const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER_ROOT = join(PACKAGE_ROOT, '..', 'server');
 const SOURCE_SKILLS = join(SERVER_ROOT, 'assets', 'skills');
-const SOURCE_PACKS = join(SOURCE_SKILLS, 'packs');
 const SHIPPED_SKILLS = join(PACKAGE_ROOT, 'dist', 'assets', 'skills');
-const DECOMPOSED_MEMBER = join('packs', 'software-lifecycle', 'write-a-spec', 'SKILL.md');
+const privateFile = ['secret', 'private', 'md'].join('.');
+const guide = ['foo', 'private-guide', 'md'].join('.');
 const commandFixtures: string[] = [];
 
 let scratchServerRoot: string;
@@ -33,11 +33,21 @@ let scratchCliRoot: string;
 let scratchSkills: string;
 let scratchRoot: string;
 
-function sourcePackIds(): string[] {
-  return readdirSync(SOURCE_PACKS, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => entry.name)
-    .sort();
+function expectRuntimeSkills(assets: string) {
+  for (const file of [
+    'discovery/SKILL.md',
+    'write-skill/SKILL.md',
+    'write-skill/references/pressure-testing.md',
+    'write-skill/references/description-optimization.md',
+  ]) {
+    expect(readFileSync(join(assets, file), 'utf8')).toBe(
+      readFileSync(join(SOURCE_SKILLS, file), 'utf8'),
+    );
+  }
+  const entries = readdirSync(assets, { recursive: true, withFileTypes: true });
+  expect(
+    entries.filter(({ name }) => name === '_changelog.md' || name.includes('.private.')),
+  ).toEqual([]);
 }
 
 function runSkillAssetCommand(depth: string) {
@@ -47,16 +57,7 @@ function runSkillAssetCommand(depth: string) {
   const serverRoot = join(root, 'server');
   for (const [sourceRoot, targetRoot, files] of [
     [PACKAGE_ROOT, cliRoot, ['scripts/build-skill-assets.ts']],
-    [
-      SERVER_ROOT,
-      serverRoot,
-      [
-        'scripts/build-skill-bundles.ts',
-        'src/skill-bundles.ts',
-        'src/skill-pack-sources.ts',
-        'src/build-skill-zip.ts',
-      ],
-    ],
+    [SERVER_ROOT, serverRoot, ['scripts/build-skill-bundles.ts', 'src/skill-bundles.ts']],
   ] as const) {
     for (const file of files) {
       const target = join(targetRoot, file);
@@ -68,6 +69,11 @@ function runSkillAssetCommand(depth: string) {
     recursive: true,
     dereference: true,
   });
+  const skill = join(serverRoot, 'assets', 'skills', 'write-skill');
+  writeFileSync(join(skill, '_changelog.md'), 'history');
+  writeFileSync(join(skill, 'references', privateFile), 'draft');
+  writeFileSync(join(skill, '_changelog-guide.md'), 'public');
+  writeFileSync(join(skill, 'references', guide), 'guide');
   const { packageManager } = JSON.parse(
     readFileSync(join(PACKAGE_ROOT, '../../package.json'), 'utf8'),
   ) as { packageManager: string };
@@ -123,20 +129,6 @@ describe('composing skill assets for a cli package root', () => {
     }
   });
 
-  it('writes every source pack under that package root', () => {
-    const packs = sourcePackIds();
-    expect(packs.length).toBeGreaterThan(0);
-    for (const pack of packs) {
-      expect(existsSync(join(scratchSkills, 'packs', pack, 'SKILL.md'))).toBe(true);
-    }
-  });
-
-  it('writes the decomposed member skills, not just the pack roots', () => {
-    const member = join(scratchSkills, DECOMPOSED_MEMBER);
-    expect(existsSync(member)).toBe(true);
-    expect(readFileSync(member, 'utf-8').length).toBeGreaterThan(0);
-  });
-
   it('never brings the server package dist into existence', () => {
     expect(existsSync(join(scratchSkills, 'discovery', 'SKILL.md'))).toBe(true);
     expect(existsSync(join(scratchServerRoot, 'dist'))).toBe(false);
@@ -159,37 +151,28 @@ describe('the shipped build:skill-asset step', () => {
   it.each(['ordinary', 'deep'])('runs the cli composer and nothing else (%s TMPDIR)', (depth) => {
     const { result, cliRoot, serverRoot } = runSkillAssetCommand(depth);
     const assets = join(cliRoot, 'dist', 'assets', 'skills');
-    const expectedFiles = [
-      ...BUNDLE_IDS.map((bundle) => join(assets, bundle, 'SKILL.md')),
-      ...sourcePackIds().map((pack) => join(assets, 'packs', pack, 'SKILL.md')),
-      join(assets, DECOMPOSED_MEMBER),
-    ];
-    const member = join(assets, DECOMPOSED_MEMBER);
+    const expectedFiles = BUNDLE_IDS.map((bundle) => join(assets, bundle, 'SKILL.md'));
     expect(
       {
         status: result.status,
         files: expectedFiles.filter((file) => existsSync(file)),
-        memberHasContent: existsSync(member) && readFileSync(member, 'utf8').length > 0,
         serverDistExists: existsSync(join(serverRoot, 'dist')),
       },
       result.stderr,
     ).toEqual({
       status: 0,
       files: expectedFiles,
-      memberHasContent: true,
       serverDistExists: false,
     });
+    expectRuntimeSkills(assets);
+    expect(readFileSync(join(assets, 'write-skill', '_changelog-guide.md'), 'utf8')).toBe('public');
+    expect(readFileSync(join(assets, 'write-skill', 'references', guide), 'utf8')).toBe('guide');
   });
 
-  it('leaves every bundle, pack and decomposed member in the built cli dist', () => {
+  it('leaves every bundle in the built cli dist', () => {
+    expectRuntimeSkills(SHIPPED_SKILLS);
     for (const bundle of BUNDLE_IDS) {
       expect(existsSync(join(SHIPPED_SKILLS, bundle, 'SKILL.md'))).toBe(true);
     }
-    const packs = sourcePackIds();
-    expect(packs.length).toBeGreaterThan(0);
-    for (const pack of packs) {
-      expect(existsSync(join(SHIPPED_SKILLS, 'packs', pack, 'SKILL.md'))).toBe(true);
-    }
-    expect(existsSync(join(SHIPPED_SKILLS, DECOMPOSED_MEMBER))).toBe(true);
   });
 });

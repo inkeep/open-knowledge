@@ -2,15 +2,21 @@ import { describe, expect, test } from 'vitest';
 import { msg, Plural, plural, Select, select, Trans, t, useLingui } from '../lingui-macro-shim';
 
 describe('lingui-macro-shim — @lingui/core/macro', () => {
-  test('t / msg as a tagged template interpolate values', () => {
+  test('t translates and msg retains a descriptor with interpolation values', () => {
     const name = 'Ada';
     expect(t`Hello ${name}`).toBe('Hello Ada');
-    expect(msg`Hello ${name}`).toBe('Hello Ada');
+    const descriptor = msg`Hello ${name}`;
+    expect(descriptor).toEqual({ id: 'Hello {0}', message: 'Hello {0}', values: { 0: name } });
+    expect(t(descriptor)).toBe('Hello Ada');
   });
 
-  test('t / msg as a descriptor object return the message', () => {
+  test('t translates and msg retains a descriptor object', () => {
     expect(t({ message: 'Back', comment: 'nav' })).toBe('Back');
-    expect(msg({ message: 'Save', comment: 'toolbar' })).toBe('Save');
+    expect(msg({ message: 'Save', comment: 'toolbar' })).toEqual({
+      id: 'Save',
+      message: 'Save',
+      comment: 'toolbar',
+    });
   });
 
   test('t descriptor interpolates {placeholder} values', () => {

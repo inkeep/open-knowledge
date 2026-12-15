@@ -16,8 +16,8 @@ describe('diffFrontmatter — change kinds', () => {
   });
 
   test('reports an added key', () => {
-    const delta = diffFrontmatter(doc('status: draft'), doc('status: draft\nreviewer: shagun'));
-    expect(delta.changes).toEqual([{ key: 'reviewer', kind: 'added', after: 'shagun' }]);
+    const delta = diffFrontmatter(doc('status: draft'), doc('status: draft\nreviewer: sheila'));
+    expect(delta.changes).toEqual([{ key: 'reviewer', kind: 'added', after: 'sheila' }]);
   });
 
   test('reports a removed key', () => {
@@ -51,14 +51,14 @@ describe('diffFrontmatter — change kinds', () => {
 
 describe('diffFrontmatter — reserialization is not a change', () => {
   test('key reorder reports no changes', () => {
-    const before = doc('title: Spec\nstatus: draft\nowner: shagun');
-    const after = doc('owner: shagun\ntitle: Spec\nstatus: draft');
+    const before = doc('title: Spec\nstatus: draft\nowner: sheila');
+    const after = doc('owner: sheila\ntitle: Spec\nstatus: draft');
     expect(diffFrontmatter(before, after).changes).toEqual([]);
   });
 
   test('requoting reports no changes', () => {
-    const before = doc(`title: "Spec"\nowner: 'shagun'`);
-    const after = doc('title: Spec\nowner: shagun');
+    const before = doc(`title: "Spec"\nowner: 'sheila'`);
+    const after = doc('title: Spec\nowner: sheila');
     expect(diffFrontmatter(before, after).changes).toEqual([]);
   });
 
@@ -83,16 +83,16 @@ describe('diffFrontmatter — reserialization is not a change', () => {
 
 describe('diffFrontmatter — nested values', () => {
   test('a deep change inside a nested object is one changed row', () => {
-    const before = doc('meta:\n  owner: shagun\n  tier: 1');
-    const after = doc('meta:\n  owner: shagun\n  tier: 2');
+    const before = doc('meta:\n  owner: sheila\n  tier: 1');
+    const after = doc('meta:\n  owner: sheila\n  tier: 2');
     const delta = diffFrontmatter(before, after);
     expect(delta.changes).toHaveLength(1);
     expect(delta.changes[0]).toMatchObject({ key: 'meta', kind: 'changed' });
   });
 
   test('a structurally identical nested object reports no change', () => {
-    const before = doc('meta:\n  owner: shagun\n  tier: 1');
-    const after = doc('meta: { owner: shagun, tier: 1 }');
+    const before = doc('meta:\n  owner: sheila\n  tier: 1');
+    const after = doc('meta: { owner: sheila, tier: 1 }');
     expect(diffFrontmatter(before, after).changes).toEqual([]);
   });
 
@@ -119,7 +119,7 @@ describe('diffFrontmatter — regions that are absent or malformed', () => {
   });
 
   test('adding a first frontmatter block reports every key as added', () => {
-    const delta = diffFrontmatter('Body.\n', doc('status: draft\nowner: shagun'));
+    const delta = diffFrontmatter('Body.\n', doc('status: draft\nowner: sheila'));
     expect(delta.changes.map((c) => [c.key, c.kind])).toEqual([
       ['status', 'added'],
       ['owner', 'added'],
@@ -127,7 +127,7 @@ describe('diffFrontmatter — regions that are absent or malformed', () => {
   });
 
   test('deleting the frontmatter block reports every key as removed', () => {
-    const delta = diffFrontmatter(doc('status: draft\nowner: shagun'), 'Body.\n');
+    const delta = diffFrontmatter(doc('status: draft\nowner: sheila'), 'Body.\n');
     expect(delta.changes.map((c) => [c.key, c.kind])).toEqual([
       ['status', 'removed'],
       ['owner', 'removed'],

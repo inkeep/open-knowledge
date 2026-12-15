@@ -46,15 +46,17 @@ async function getXmlFragmentText(page: Page): Promise<string> {
   });
 }
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
-const visualToggle = (page: Page) => page.getByRole('radio', { name: 'Visual editor' });
+const sourceToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: false });
+const visualToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: true });
 
 let docName: string;
 
 test.beforeEach(async ({ page, api }) => {
   docName = `test-midtype-${randomUUID().slice(0, 8)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 });

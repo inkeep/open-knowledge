@@ -1,3 +1,4 @@
+import { visibleMarkdown } from './link-targets.ts';
 export interface Base64Result {
   markdown: string;
   assets: Array<{ filename: string; bytes: Uint8Array }>;
@@ -27,20 +28,26 @@ function slugify(name: string): string {
 export function extractBase64Images(
   markdown: string,
   pageName: string,
-  opts: { strip?: boolean } = {},
+  {
+    strip,
+    selectFilename = (preferredName) => preferredName,
+  }: { strip?: boolean; selectFilename?: (preferredName: string) => string } = {},
 ): Base64Result {
   const assets: Base64Result['assets'] = [];
+  if (!/data:image\//i.test(markdown)) return { markdown, assets };
+  const visible = visibleMarkdown(markdown);
   const slug = slugify(pageName);
   let n = 0;
 
   const out = markdown.replace(
     DATA_IMAGE,
-    (_match, _bang, alt: string, subtype: string, payload: string) => {
-      if (opts.strip) return '';
+    (_match, _bang, alt: string, subtype: string, payload: string, offset: number) => {
+      if (visible[offset] !== markdown[offset]) return _match;
+      if (strip) return '';
       n += 1;
       const ext =
         EXT_BY_SUBTYPE[subtype.toLowerCase()] ?? subtype.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const filename = `${slug}-inline-${n}.${ext}`;
+      const filename = selectFilename(`${slug}-inline-${n}.${ext}`);
       const bytes = new Uint8Array(Buffer.from(payload.replace(/\s+/g, ''), 'base64'));
       assets.push({ filename, bytes });
       return `![${alt}](${filename})`;

@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797303197259,
+      "tag": "0000_brain_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797303197260,
+      "tag": "0001_brain_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797306754567,
+      "tag": "0002_custody_time_names",
+      "breakpoints": true
+    }
+  ]
+}

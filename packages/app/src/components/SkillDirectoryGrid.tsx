@@ -1,5 +1,5 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
-import type { SkillSearchResult } from '@inkeep/open-knowledge-core/skills-catalog/schema';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import type { SkillSearchResult } from '@inkeep/openknowledge-core/skills-catalog/schema';
 import type { ReactNode } from 'react';
 import { SkillDirectoryResult } from '@/components/SkillDirectoryResult';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -28,7 +28,7 @@ export function SkillDirectoryGrid({
   readonly onNavigate?: () => void;
   readonly testId?: string;
 }) {
-  const { importedEntry, openResult } = useSkillDirectory({ scope, onNavigate });
+  const { addedScopes, openResult } = useSkillDirectory({ scope, onNavigate });
 
   return (
     <section className="flex flex-col gap-3" data-testid={testId}>
@@ -55,7 +55,7 @@ export function SkillDirectoryGrid({
             <SkillDirectoryResult
               key={r.id ?? `${r.source}/${r.name}`}
               result={r}
-              imported={importedEntry(r)}
+              addedScopes={addedScopes(r)}
               onOpen={() => openResult(r)}
             />
           ))}

@@ -1,7 +1,7 @@
 /**
  * Tier-3 coverage of the composer's `/` slash-command surface end to end: host gating, token
  * decoration states, hint copy, live command-list updates, the picker lifecycle, and the
- * one-transaction insertion pin (precedent #58).
+ * one-transaction insertion pin (precedent #one-transaction-menu-insert).
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';

@@ -1,25 +1,17 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { augmentAgentSpawnPath } from '@inkeep/open-knowledge-core';
+import { augmentAgentSpawnPath } from '@inkeep/openknowledge-core';
+import { isProgramLookupSwitch } from '@inkeep/openknowledge-core/util/windows-program-lookup';
 import {
   composeOkChildEnv,
   hasNoResolvableOkHome,
   type OkManagedBinDirsOptions,
   okChildEnvOptionsFromProcess,
-  okManagedBinDirs,
   okPathDelimiter,
 } from '../shared/ok-child-env.ts';
-import {
-  commandWithManagedPath,
-  interactiveShellArgs,
-  quoteShellArg,
-  type ShellCommandFamily,
-  shellCommandFamily,
-} from '../shared/terminal-shell.ts';
 import { windowsPathKey } from '../shared/windows-env.ts';
 import { getLogger } from './desktop-logger.ts';
-import { projectLocalSlidevBin } from './slidev-resolve.ts';
 
 export interface SlidevProcess {
   onExit(cb: (code: number | null) => void): void;
@@ -27,11 +19,13 @@ export interface SlidevProcess {
   isAlive(): boolean;
   readonly pid: number | undefined;
   readonly spawnError?: NodeJS.ErrnoException | undefined;
+  readonly failureOutput?: string;
+  readonly listenerPort?: number;
 }
 
 export type ReadinessProbe = { reachable: false } | { reachable: true; hasVersionMeta: boolean };
 
-type SlidevStartFailure =
+export type SlidevStartFailure =
   | 'spawn-error'
   | 'port-error'
   | 'exited-early'
@@ -51,6 +45,7 @@ export interface StartSlidevDeps {
   onSpawned?(process: SlidevProcess): void;
   timeoutMs?: number;
   pollIntervalMs?: number;
+  portFromProcess?: boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -88,24 +83,36 @@ export async function startSlidevServer(deps: StartSlidevDeps): Promise<StartSli
     exited = true;
   });
 
+  const cleanupFailedStart = async () => {
+    try {
+      await child.signal('SIGKILL');
+    } catch (err) {
+      logSlidevFailure('slides-cleanup-error', err);
+    }
+  };
+
   const deadline = deps.now() + timeoutMs;
   while (true) {
     if (exited) {
       if (child.spawnError !== undefined) return { ok: false, reason: 'spawn-error' };
       return { ok: false, reason: 'exited-early' };
     }
-    const probe = await deps.probeReady(port);
+    if (deps.portFromProcess && child.listenerPort) port = child.listenerPort;
+    const probe =
+      deps.portFromProcess && !child.listenerPort
+        ? { reachable: false as const }
+        : await deps.probeReady(port);
     if (exited) {
       if (child.spawnError !== undefined) return { ok: false, reason: 'spawn-error' };
       return { ok: false, reason: 'exited-early' };
     }
     if (probe.reachable) {
       if (probe.hasVersionMeta) return { ok: true, port, process: child };
-      void child.signal('SIGKILL');
+      await cleanupFailedStart();
       return { ok: false, reason: 'unsupported-server' };
     }
     if (deps.now() >= deadline) {
-      void child.signal('SIGKILL');
+      await cleanupFailedStart();
       return { ok: false, reason: 'timeout' };
     }
     await deps.delay(pollIntervalMs);
@@ -116,7 +123,7 @@ export function findFreePort(): Promise<number> {
   return new Promise<number>((resolvePort, rejectPort) => {
     const server = createServer();
     server.once('error', rejectPort);
-    server.listen(0, 'localhost', () => {
+    server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       if (addr === null || typeof addr === 'string') {
         server.close();
@@ -133,10 +140,14 @@ const SLIDEV_VERSION_META_RE = /<meta[^>]*slidev:version/i;
 
 const PROBE_TIMEOUT_MS = 2_000;
 
-export async function probeSlidevReady(port: number): Promise<ReadinessProbe> {
+export async function probeSlidevReady(
+  port: number,
+  compilerToken: string,
+): Promise<ReadinessProbe> {
   try {
-    const res = await fetch(`http://localhost:${port}/`, {
+    const res = await fetch(`http://127.0.0.1:${port}/`, {
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      headers: { 'openknowledge-slidev-compiler': compilerToken },
     });
     if (!res.ok) return { reachable: false };
     const html = await res.text();
@@ -146,72 +157,32 @@ export async function probeSlidevReady(port: number): Promise<ReadinessProbe> {
   }
 }
 
-export type SlidevSpawnConfig = {
+export interface SlidevSpawnConfig {
   readonly docPath: string;
-  readonly shell: string;
-} & (
-  | { readonly source: 'project-local'; readonly projectRoot: string }
-  | { readonly source: 'global'; readonly projectRoot: string | undefined }
-);
-
-export type SlidevInvocation =
-  | { readonly mode: 'direct'; readonly file: string; readonly args: readonly string[] }
-  | {
-      readonly mode: 'interactive-shell';
-      readonly file: string;
-      readonly args: readonly string[];
-      readonly family: ShellCommandFamily;
-    }
-  | {
-      readonly mode: 'windows-shell';
-      readonly file: string;
-      readonly args: readonly string[];
-      readonly verbatim: true;
-    };
-
-function cmdQuote(value: string): string {
-  return `"${value}"`;
+  readonly projectRoot: string;
+  readonly nodeExecutable: string;
+  readonly runnerScript: string;
+  readonly payloadRoot: string;
+  readonly compilerToken: string;
+  readonly previewPreset: 'default' | 'none';
 }
 
-const JOB_CONTROL_OPT_OUT: Record<ShellCommandFamily, string> = {
-  posix: 'set +m; ',
-  fish: 'status job-control none; ',
-  fallback: '',
-};
+export interface SlidevInvocation {
+  readonly file: string;
+  readonly args: readonly string[];
+}
 
-export function buildSlidevInvocation(
-  config: SlidevSpawnConfig,
-  port: number,
-  platform: NodeJS.Platform,
-  managedBinDirs: readonly string[],
-): SlidevInvocation {
-  const portArgs = ['--port', String(port)];
-  if (platform === 'win32') {
-    const target =
-      config.source === 'project-local'
-        ? projectLocalSlidevBin(config.projectRoot, platform)
-        : 'slidev';
-    const cmdline = `"${cmdQuote(target)} ${cmdQuote(config.docPath)} ${portArgs.join(' ')}"`;
-    return {
-      mode: 'windows-shell',
-      file: 'cmd.exe',
-      args: ['/d', '/s', '/c', cmdline],
-      verbatim: true,
-    };
-  }
-  if (config.source === 'project-local') {
-    const bin = projectLocalSlidevBin(config.projectRoot, platform);
-    return { mode: 'direct', file: bin, args: [config.docPath, ...portArgs] };
-  }
-  const family = shellCommandFamily(config.shell);
-  const runSlidev = `slidev ${quoteShellArg(config.shell, config.docPath)} ${portArgs.join(' ')}`;
-  const launched = `${JOB_CONTROL_OPT_OUT[family]}${runSlidev}`;
-  const cmdline = commandWithManagedPath(config.shell, launched, managedBinDirs);
+export function buildSlidevInvocation(config: SlidevSpawnConfig, port: number): SlidevInvocation {
   return {
-    mode: 'interactive-shell',
-    file: config.shell,
-    args: [...interactiveShellArgs(platform), '-c', cmdline],
-    family,
+    file: config.nodeExecutable,
+    args: [
+      config.runnerScript,
+      config.docPath,
+      '--payload',
+      config.payloadRoot,
+      '--port',
+      String(port),
+    ],
   };
 }
 
@@ -342,7 +313,11 @@ export function slidevSpawnEnv(
   return composeSlidevSpawnEnv(process.env, options);
 }
 
-export function adaptSlidevChild(child: ChildProcess): SlidevProcess {
+export function adaptSlidevChild(
+  child: ChildProcess,
+  output?: () => string,
+  listener?: () => number | undefined,
+): SlidevProcess {
   let alive = true;
   let spawnError: NodeJS.ErrnoException | undefined;
   child.on('exit', () => {
@@ -371,6 +346,12 @@ export function adaptSlidevChild(child: ChildProcess): SlidevProcess {
     get spawnError() {
       return spawnError;
     },
+    get failureOutput() {
+      return output?.();
+    },
+    get listenerPort() {
+      return listener?.();
+    },
     signal: (sig) => signalSlidevChild(child, sig),
     isAlive: () => alive,
     get pid() {
@@ -379,32 +360,58 @@ export function adaptSlidevChild(child: ChildProcess): SlidevProcess {
   };
 }
 
+const BUNDLED_COMPILER_ENV_KEY =
+  /^(PATH|Path|PATHEXT|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|TMP|TEMP|TMPDIR|SystemRoot|SYSTEMROOT|COMSPEC|LANG|LC_[A-Z_]+)$/;
+
+export function bundledCompilerEnv(
+  parentEnv: NodeJS.ProcessEnv,
+  config: Pick<SlidevSpawnConfig, 'compilerToken' | 'previewPreset'>,
+): NodeJS.ProcessEnv {
+  return Object.fromEntries([
+    ...Object.entries(parentEnv).filter(
+      ([key]) => BUNDLED_COMPILER_ENV_KEY.test(key) || isProgramLookupSwitch(key),
+    ),
+    ['ELECTRON_RUN_AS_NODE', '1'],
+    ['OK_SLIDEV_COMPILER_TOKEN', config.compilerToken],
+    ['OK_SLIDEV_PRESET', config.previewPreset],
+  ]);
+}
+
 export function realSpawnSlidev(config: SlidevSpawnConfig, port: number): SlidevProcess {
-  const options = okChildEnvOptionsFromProcess();
-  const invocation = buildSlidevInvocation(
-    config,
-    port,
-    process.platform,
-    okManagedBinDirs(options),
-  );
-  if (invocation.mode === 'interactive-shell') {
-    getLogger('slidev-server').info(
-      {
-        event: 'slides-launch-shell-resolved',
-        platform: options.platform,
-        shellCommandFamily: invocation.family,
-      },
-      'Slidev deck launches through an interactive shell',
-    );
-  }
+  let output = '';
+  let listenerPort: number | undefined;
+  const invocation = buildSlidevInvocation(config, port);
   const child = spawn(invocation.file, [...invocation.args], {
     cwd: config.projectRoot,
-    env: slidevSpawnEnv(options),
-    stdio: 'ignore',
+    env: bundledCompilerEnv(slidevSpawnEnv(), config),
+    stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     shell: false,
     detached: process.platform !== 'win32',
     windowsHide: true,
-    windowsVerbatimArguments: invocation.mode === 'windows-shell',
   });
-  return adaptSlidevChild(child);
+  child.stderr?.on('data', (chunk: Buffer) => {
+    output = (output + chunk.toString()).slice(-16_384);
+    output = output.replaceAll(config.compilerToken, '<redacted>');
+  });
+  child.on('message', (message: unknown) => {
+    if (
+      listenerPort !== undefined ||
+      !message ||
+      typeof message !== 'object' ||
+      !('type' in message) ||
+      message.type !== 'ok-slidev-listening/1' ||
+      !('port' in message) ||
+      typeof message.port !== 'number' ||
+      !Number.isInteger(message.port) ||
+      message.port < 1 ||
+      message.port > 65535
+    )
+      return;
+    listenerPort = message.port;
+  });
+  return adaptSlidevChild(
+    child,
+    () => output,
+    () => listenerPort,
+  );
 }

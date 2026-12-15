@@ -1,3 +1,4 @@
+import { externalSkillLiveDocName } from '@inkeep/openknowledge-core/constants/cc1';
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { readManagedHashHistoryEntry } from '@/lib/doc-hash';
@@ -18,24 +19,27 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+const EXTERNAL_SKILL = externalSkillLiveDocName('external-skill');
+
 describe('useOpenSkillForEdit navigation disposition', () => {
   test('an active-tab replacement keeps its preview disposition in the hash metadata', async () => {
     window.history.replaceState(null, '', '/app#/old-skill');
-    editExternalSkill.mockResolvedValue({ ok: true, docName: 'external-skill/SKILL' });
+    editExternalSkill.mockResolvedValue({ ok: true, docName: EXTERNAL_SKILL });
     const { result } = renderHook(() => useOpenSkillForEdit());
 
     await expect(
       result.current('external-skill', '/workspace', { replaceActive: true }),
-    ).resolves.toEqual({ ok: true, docName: 'external-skill/SKILL' });
+    ).resolves.toEqual({ ok: true, docName: EXTERNAL_SKILL });
 
     expect(openTarget).toHaveBeenCalledWith(
       {
         kind: 'doc',
-        target: 'external-skill/SKILL',
-        docName: 'external-skill/SKILL',
+        target: EXTERNAL_SKILL,
+        docName: EXTERNAL_SKILL,
       },
       { tabBehavior: 'replace-active', disposition: 'preview' },
     );
+    expect(window.location.hash).toBe(`#/${EXTERNAL_SKILL}`);
     expect(readManagedHashHistoryEntry(window.history.state)).toEqual(
       expect.objectContaining({ disposition: 'preview' }),
     );

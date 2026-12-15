@@ -4,6 +4,8 @@ packages/desktop/out/
 packages/desktop/dist-desktop/
 packages/desktop/dev-app-update.yml
 packages/desktop/electron.vite.config.*.mjs
+packages/core/src/public-api-openapi.generated.ts
+packages/core/src/local-api-openapi.generated.ts
 .turbo/
 turbo-cache-key.json
 tmp/
@@ -27,7 +29,9 @@ blob-report/
 .cursor/mcp.json
 .claude/
 .codex/
-.open-knowledge/
+/.openknowledge/
+/.open-knowledge/
+/.ok/
 .mirror-output/
 /test-doc.md
 

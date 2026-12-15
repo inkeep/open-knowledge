@@ -3,14 +3,14 @@ import {
   UNINSTALL_FEEDBACK_NOTE_MAX_LEN,
   UNINSTALL_FEEDBACK_REASONS,
   type UninstallFeedbackReason,
-} from '@inkeep/open-knowledge-core/constants/uninstall-feedback';
+} from '@inkeep/openknowledge-core/constants/uninstall-feedback';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/base-button';
+import { Checkbox } from '@/components/ui/base-checkbox';
+import { Label } from '@/components/ui/base-label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/base-radio-group';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 
 interface UninstallSurveyAnswers {
@@ -20,6 +20,7 @@ interface UninstallSurveyAnswers {
 }
 
 interface UninstallSurveyScreenProps {
+  accountEmail?: string;
   onSend: (answers: UninstallSurveyAnswers) => void;
   onSkip: () => void;
 }
@@ -37,7 +38,11 @@ function useUninstallReasonLabels(): Record<UninstallFeedbackReason, string> {
   };
 }
 
-export function UninstallSurveyScreen({ onSend, onSkip }: UninstallSurveyScreenProps) {
+export function UninstallSurveyScreen({
+  accountEmail,
+  onSend,
+  onSkip,
+}: UninstallSurveyScreenProps) {
   const { t } = useLingui();
   const reasonLabels = useUninstallReasonLabels();
   const [reason, setReason] = useState<string>('');
@@ -77,7 +82,15 @@ export function UninstallSurveyScreen({ onSend, onSkip }: UninstallSurveyScreenP
         onSubmit={(event) => {
           event.preventDefault();
           const trimmedNote = note.trim();
-          const trimmedEmail = emailOptIn ? email.trim() : '';
+          const answered = reason !== '' || trimmedNote !== '';
+          const trimmedEmail =
+            accountEmail === undefined
+              ? emailOptIn
+                ? email.trim()
+                : ''
+              : answered
+                ? accountEmail
+                : '';
           onSend({
             ...(reason === '' ? {} : { reason: reason as UninstallFeedbackReason }),
             ...(trimmedNote === '' ? {} : { note: trimmedNote }),
@@ -118,34 +131,38 @@ export function UninstallSurveyScreen({ onSend, onSkip }: UninstallSurveyScreenP
             />
           </div>
 
-          <div className="mb-2 flex items-center gap-2.5">
-            <Checkbox
-              id={optInId}
-              checked={emailOptIn}
-              onCheckedChange={(next) => setEmailOptIn(next === true)}
-            />
-            <Label htmlFor={optInId} className="font-medium text-sm">
-              <Trans>Let us follow up by email</Trans>
-            </Label>
-          </div>
+          {accountEmail === undefined && (
+            <>
+              <div className="mb-2 flex items-center gap-2.5">
+                <Checkbox
+                  id={optInId}
+                  checked={emailOptIn}
+                  onCheckedChange={(next) => setEmailOptIn(next === true)}
+                />
+                <Label htmlFor={optInId} className="font-medium text-sm">
+                  <Trans>Let us follow up by email</Trans>
+                </Label>
+              </div>
 
-          <div className="mb-6" hidden={!emailOptIn}>
-            <Label htmlFor={emailId} className="mb-2 font-medium text-sm sr-only">
-              <Trans>Email address</Trans>
-            </Label>
-            <Input
-              id={emailId}
-              ref={emailRef}
-              type="email"
-              maxLength={UNINSTALL_FEEDBACK_EMAIL_MAX_LEN}
-              autoComplete="email"
-              spellCheck={false}
-              placeholder={t`you@company.com`}
-              disabled={!emailOptIn}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
+              <div className="mb-6" hidden={!emailOptIn}>
+                <Label htmlFor={emailId} className="mb-2 font-medium text-sm sr-only">
+                  <Trans>Email address</Trans>
+                </Label>
+                <Input
+                  id={emailId}
+                  ref={emailRef}
+                  type="email"
+                  maxLength={UNINSTALL_FEEDBACK_EMAIL_MAX_LEN}
+                  autoComplete="email"
+                  spellCheck={false}
+                  placeholder={t`you@company.com`}
+                  disabled={!emailOptIn}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <footer className="flex items-center justify-end gap-2.5 border-border border-t bg-muted/50 px-6 pt-3.5 pb-4">

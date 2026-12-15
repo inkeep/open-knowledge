@@ -5,7 +5,9 @@ import {
   buildRelativeMarkdownHref,
   classifyMarkdownHref,
   classifyWikiLinkTarget,
-  resolveAssetProjectPath,
+  extractAssetExtension,
+  htmlAttributeUrl,
+  resolveAssetBrainPath,
 } from './link-targets.ts';
 import { resolveInternalHref } from './resolve-internal-href.ts';
 
@@ -71,9 +73,34 @@ describe('classifyMarkdownHref', () => {
       ext: 'pdf',
       literal: false,
     });
-    expect(resolveAssetProjectPath('./meeting%2Epdf', 'docs/notes', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('./meeting%2Epdf', 'docs/notes', { literal: false })).toBe(
       'docs/meeting.pdf',
     );
+  });
+
+  test.each([
+    ['c%23-snippets.py', 'notes/c#-snippets.py'],
+    ['what%3F.py', 'notes/what?.py'],
+    ['./nested%23dir/what%3F%2Epy', 'notes/nested#dir/what?.py'],
+  ])('resolves encoded asset name %s', (href, brainPath) => {
+    expect(classifyMarkdownHref(href, 'notes/index')).toEqual({
+      kind: 'asset',
+      url: href,
+      ext: 'py',
+      literal: false,
+    });
+    expect(resolveAssetBrainPath(href, 'notes/index', { literal: false })).toBe(brainPath);
+  });
+
+  test.each(['#heading', '?download=1'])('ignores real asset URL suffix %s', (suffix) => {
+    const href = `./snippet.py${suffix}`;
+    expect(classifyMarkdownHref(href, 'notes/index')).toEqual({
+      kind: 'asset',
+      url: href,
+      ext: 'py',
+      literal: false,
+    });
+    expect(resolveAssetBrainPath(href, 'notes/index', { literal: false })).toBe('notes/snippet.py');
   });
 
   test('strips .mdx extension when resolving doc-link', () => {
@@ -101,19 +128,23 @@ describe('classifyMarkdownHref', () => {
   });
 
   test('skill bundle ref from a SKILL doc resolves into the skill dir (§8.2)', () => {
-    expect(classifyMarkdownHref('references/setup.md', '.ok/skills/demo/SKILL')).toEqual({
+    expect(classifyMarkdownHref('references/setup.md', '.openknowledge/skills/demo/SKILL')).toEqual(
+      {
+        kind: 'doc',
+        docName: '.openknowledge/skills/demo/references/setup',
+        anchor: null,
+      },
+    );
+    expect(
+      classifyMarkdownHref('references/setup#usage', '.openknowledge/skills/demo/SKILL'),
+    ).toEqual({
       kind: 'doc',
-      docName: '.ok/skills/demo/references/setup',
-      anchor: null,
-    });
-    expect(classifyMarkdownHref('references/setup#usage', '.ok/skills/demo/SKILL')).toEqual({
-      kind: 'doc',
-      docName: '.ok/skills/demo/references/setup',
+      docName: '.openknowledge/skills/demo/references/setup',
       anchor: 'usage',
     });
-    expect(classifyMarkdownHref('scripts/run', '.ok/skills/demo/SKILL')).toEqual({
+    expect(classifyMarkdownHref('scripts/run', '.openknowledge/skills/demo/SKILL')).toEqual({
       kind: 'doc',
-      docName: '.ok/skills/demo/scripts/run',
+      docName: '.openknowledge/skills/demo/scripts/run',
       anchor: null,
     });
   });
@@ -136,7 +167,7 @@ describe('classifyMarkdownHref', () => {
 
   test('bundle overlay is narrow: non-skill source is unaffected', () => {
     expect(classifyMarkdownHref('references/setup.md', 'docs/index')?.docName).not.toBe(
-      '.ok/skills/docs/references/setup',
+      '.openknowledge/skills/docs/references/setup',
     );
   });
 });
@@ -181,12 +212,12 @@ describe('classifyWikiLinkTarget', () => {
       literal: false,
     });
     if (wiki?.kind !== 'asset' || markdown?.kind !== 'asset') throw new Error('expected assets');
-    expect(resolveAssetProjectPath(wiki.url, 'notes/readme', { literal: wiki.literal })).toBe(
+    expect(resolveAssetBrainPath(wiki.url, 'notes/readme', { literal: wiki.literal })).toBe(
       'notes/100%20done.png',
     );
-    expect(
-      resolveAssetProjectPath(markdown.url, 'notes/readme', { literal: markdown.literal }),
-    ).toBe('notes/100 done.png');
+    expect(resolveAssetBrainPath(markdown.url, 'notes/readme', { literal: markdown.literal })).toBe(
+      'notes/100 done.png',
+    );
   });
 
   test('wiki targets are literal doc names — percent-escapes are never decoded', () => {
@@ -198,107 +229,105 @@ describe('classifyWikiLinkTarget', () => {
   });
 });
 
-describe('resolveAssetProjectPath', () => {
+describe('resolveAssetBrainPath', () => {
   test('same-dir asset resolves to sourceDoc-dir/basename', () => {
-    expect(resolveAssetProjectPath('./meeting.pdf', 'notes/readme', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('./meeting.pdf', 'notes/readme', { literal: false })).toBe(
       'notes/meeting.pdf',
     );
   });
 
   test('parent-relative asset walks up one dir', () => {
-    expect(resolveAssetProjectPath('../shared.pdf', 'notes/sub/readme', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('../shared.pdf', 'notes/sub/readme', { literal: false })).toBe(
       'notes/shared.pdf',
     );
   });
 
   test('subdir-relative asset descends into sub', () => {
-    expect(resolveAssetProjectPath('./assets/photo.png', 'docs/guide', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('./assets/photo.png', 'docs/guide', { literal: false })).toBe(
       'docs/assets/photo.png',
     );
   });
 
   test('path escape above project root returns null', () => {
     expect(
-      resolveAssetProjectPath('../../etc/passwd', 'notes/readme', { literal: false }),
+      resolveAssetBrainPath('../../etc/passwd', 'notes/readme', { literal: false }),
     ).toBeNull();
   });
 
   test('strips anchor from returned path', () => {
-    expect(
-      resolveAssetProjectPath('./meeting.pdf#page=3', 'notes/readme', { literal: false }),
-    ).toBe('notes/meeting.pdf');
+    expect(resolveAssetBrainPath('./meeting.pdf#page=3', 'notes/readme', { literal: false })).toBe(
+      'notes/meeting.pdf',
+    );
   });
 
   test('server-absolute path is treated as project-root-relative (2026-04-24b)', () => {
-    expect(resolveAssetProjectPath('/docs/file.pdf', 'notes/readme', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('/docs/file.pdf', 'notes/readme', { literal: false })).toBe(
       'docs/file.pdf',
     );
-    expect(resolveAssetProjectPath('/vale_15.m4v', 'notes/readme', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('/vale_15.m4v', 'notes/readme', { literal: false })).toBe(
       'vale_15.m4v',
     );
-    expect(resolveAssetProjectPath('/sub/dir/photo.png', 'docs/guide', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('/sub/dir/photo.png', 'docs/guide', { literal: false })).toBe(
       'sub/dir/photo.png',
     );
   });
 
   test('server-absolute path still refuses escape attempts', () => {
+    expect(resolveAssetBrainPath('/../etc/passwd', 'notes/readme', { literal: false })).toBeNull();
     expect(
-      resolveAssetProjectPath('/../etc/passwd', 'notes/readme', { literal: false }),
-    ).toBeNull();
-    expect(
-      resolveAssetProjectPath('/docs/../../../etc/passwd', 'notes/readme', { literal: false }),
+      resolveAssetBrainPath('/docs/../../../etc/passwd', 'notes/readme', { literal: false }),
     ).toBeNull();
   });
 
   test('HTTPS URL returns null', () => {
     expect(
-      resolveAssetProjectPath('https://example.com/doc.pdf', 'notes/readme', { literal: false }),
+      resolveAssetBrainPath('https://example.com/doc.pdf', 'notes/readme', { literal: false }),
     ).toBeNull();
   });
 
   test('source doc at root — `..` pop fails', () => {
-    expect(resolveAssetProjectPath('../escape.pdf', 'readme', { literal: false })).toBeNull();
+    expect(resolveAssetBrainPath('../escape.pdf', 'readme', { literal: false })).toBeNull();
   });
 
   test('empty href returns null', () => {
-    expect(resolveAssetProjectPath('', 'notes/readme', { literal: false })).toBeNull();
+    expect(resolveAssetBrainPath('', 'notes/readme', { literal: false })).toBeNull();
   });
 
   test('decodes percent-escapes in asset hrefs', () => {
     expect(
-      resolveAssetProjectPath('./design%20spec.pdf', 'blogs/drafts/index', { literal: false }),
+      resolveAssetBrainPath('./design%20spec.pdf', 'blogs/drafts/index', { literal: false }),
     ).toBe('blogs/drafts/design spec.pdf');
   });
 
   test('%2F in an asset href stays literal data under the source dir', () => {
     expect(
-      resolveAssetProjectPath('..%2F..%2Fetc%2Fpasswd.pdf', 'notes/readme', { literal: false }),
+      resolveAssetBrainPath('..%2F..%2Fetc%2Fpasswd.pdf', 'notes/readme', { literal: false }),
     ).toBe('notes/..%2F..%2Fetc%2Fpasswd.pdf');
   });
 
   test('%5C in an asset href stays literal data under the source dir', () => {
-    expect(
-      resolveAssetProjectPath('..%5C..%5Cwindows.pdf', 'notes/readme', { literal: false }),
-    ).toBe('notes/..%5C..%5Cwindows.pdf');
+    expect(resolveAssetBrainPath('..%5C..%5Cwindows.pdf', 'notes/readme', { literal: false })).toBe(
+      'notes/..%5C..%5Cwindows.pdf',
+    );
   });
 
   test('a literal asset target keeps its percent sequences undecoded', () => {
-    expect(resolveAssetProjectPath('100%20done.png', 'notes/readme', { literal: true })).toBe(
+    expect(resolveAssetBrainPath('100%20done.png', 'notes/readme', { literal: true })).toBe(
       'notes/100%20done.png',
     );
   });
 
   test('a literal asset target never resolves to its decoded neighbour', () => {
-    expect(resolveAssetProjectPath('100%20done.png', 'notes/readme', { literal: true })).not.toBe(
+    expect(resolveAssetBrainPath('100%20done.png', 'notes/readme', { literal: true })).not.toBe(
       'notes/100 done.png',
     );
-    expect(resolveAssetProjectPath('100%20done.png', 'notes/readme', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('100%20done.png', 'notes/readme', { literal: false })).toBe(
       'notes/100 done.png',
     );
   });
 
   test('malformed escapes fall back to the raw asset path without throwing', () => {
-    expect(resolveAssetProjectPath('./100%ZZ.pdf', 'notes/readme', { literal: false })).toBe(
+    expect(resolveAssetBrainPath('./100%ZZ.pdf', 'notes/readme', { literal: false })).toBe(
       'notes/100%ZZ.pdf',
     );
   });
@@ -435,5 +464,37 @@ describe('percent-encoded hrefs decode on every classify branch', () => {
     expect(classifyMarkdownHref('./Agent%20Memory.md#section%20two', 'blogs/drafts/index')).toEqual(
       { kind: 'doc', docName: 'blogs/drafts/Agent Memory', anchor: 'section%20two' },
     );
+  });
+});
+
+describe('a stored file name that ends in whitespace', () => {
+  test('a raw HTML attribute drops only C0 controls and ASCII spaces at its ends, so a name padded with no-break spaces keeps them', () => {
+    expect(htmlAttributeUrl('\u00a0shot.png\u202f')).toBe('\u00a0shot.png\u202f');
+    expect(htmlAttributeUrl('\u0000 shot.png\t\u001f')).toBe('shot.png');
+  });
+
+  test('a markdown destination keeps the whitespace in the asset path while the kind ignores it', () => {
+    expect(classifyMarkdownHref('shot.png ', 'notes/readme')).toEqual({
+      kind: 'asset',
+      url: 'shot.png ',
+      ext: 'png',
+      literal: false,
+    });
+    expect(extractAssetExtension('shot.PNG\u00a0')).toBe('png');
+    expect(resolveAssetBrainPath('shot.png ', 'notes/readme', { literal: false })).toBe(
+      'notes/shot.png ',
+    );
+    expect(resolveAssetBrainPath('/shot.png%20', 'notes/readme', { literal: false })).toBe(
+      'shot.png ',
+    );
+  });
+
+  test('whitespace around a scheme, a protocol-relative host or an anchor still names no project path', () => {
+    expect(
+      resolveAssetBrainPath(' https://example.com/a.png ', 'notes/readme', { literal: false }),
+    ).toBeNull();
+    expect(resolveAssetBrainPath(' //host/a.png', 'notes/readme', { literal: false })).toBeNull();
+    expect(resolveAssetBrainPath(' #top', 'notes/readme', { literal: false })).toBeNull();
+    expect(resolveAssetBrainPath('   ', 'notes/readme', { literal: false })).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { Spinner } from '@/components/ui/spinner';
 export function UninstallProgressScreen() {
   return (
     <main className="grid h-dvh place-items-center bg-background text-foreground">
-      <div role="status" className="max-w-vw px-7 py-7 text-center">
+      <div role="status" className="max-w-dvw px-7 py-7 text-center">
         <Spinner aria-hidden="true" className="mx-auto mb-4 size-8 text-primary" />
         <h1 className="mb-2 font-medium text-base leading-none">
           {/* oxlint-disable-next-line ok/microcopy-ellipsis -- the uninstall migration to React is a

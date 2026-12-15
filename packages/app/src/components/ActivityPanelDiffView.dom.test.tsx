@@ -1,7 +1,8 @@
+import { sourceDiffFixture } from '@/test-utils/source-diff-worker.test-helper';
 // @vitest-environment jsdom
 
 import * as actualLinguiMacro from '@lingui/react/macro';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import axe from 'axe-core';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -34,7 +35,7 @@ afterEach(() => {
 describe('ActivityPanelDiffView — No changes branches', () => {
   test('renders the No changes placeholder when before equals after', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before="same content\n" after="same content\n" cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture('same content\n', 'same content\n')} />,
     );
     await settle();
     expect(container.textContent).toContain('No changes');
@@ -42,16 +43,14 @@ describe('ActivityPanelDiffView — No changes branches', () => {
   });
 
   test('renders the No changes placeholder for empty strings', async () => {
-    const { container } = render(<ActivityPanelDiffView before="" after="" cacheKey="doc@v1" />);
+    const { container } = render(<ActivityPanelDiffView diff={sourceDiffFixture('', '')} />);
     await settle();
     expect(container.textContent).toContain('No changes');
     expect(container.querySelector('diffs-container')).toBeNull();
   });
 
   test('keeps the activity-panel-diff wrapper on the placeholder', async () => {
-    const { container } = render(
-      <ActivityPanelDiffView before="x\n" after="x\n" cacheKey="doc@v1" />,
-    );
+    const { container } = render(<ActivityPanelDiffView diff={sourceDiffFixture('x\n', 'x\n')} />);
     await settle();
     expect(container.querySelector('.activity-panel-diff')).not.toBeNull();
   });
@@ -60,7 +59,7 @@ describe('ActivityPanelDiffView — No changes branches', () => {
 describe('ActivityPanelDiffView — shadow root contract', () => {
   test('mounts a diffs-container with an open shadow root for changed before/after', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
     expect(shadow).not.toBeNull();
@@ -69,7 +68,7 @@ describe('ActivityPanelDiffView — shadow root contract', () => {
 
   test('wraps the Pierre renderer in the activity-panel-diff div', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     await settle();
     await settle();
@@ -78,11 +77,7 @@ describe('ActivityPanelDiffView — shadow root contract', () => {
 
   test('mounts Pierre without error on unusual string content', async () => {
     const { container } = render(
-      <ActivityPanelDiffView
-        before="---\n!!!\n@@@\n"
-        after="different content\n"
-        cacheKey="doc@v1"
-      />,
+      <ActivityPanelDiffView diff={sourceDiffFixture('---\n!!!\n@@@\n', 'different content\n')} />,
     );
     const shadow = await pierreShadow(container);
     expect(shadow.textContent).toContain('!!!');
@@ -92,7 +87,7 @@ describe('ActivityPanelDiffView — shadow root contract', () => {
 
   test('renders with overflow:wrap — data-overflow attribute present in shadow root', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
     expect(shadow.querySelector('pre[data-overflow="wrap"]')).not.toBeNull();
@@ -102,7 +97,7 @@ describe('ActivityPanelDiffView — shadow root contract', () => {
 describe('ActivityPanelDiffView — data-line-type canary', () => {
   test('a known fixture yields at least one change-addition and change-deletion row', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const root = await pierreShadow(container);
     expect(root.querySelector('[data-line-type="change-addition"]')).not.toBeNull();
@@ -117,31 +112,46 @@ describe('ActivityPanelDiffView — whole-file context (no hunk separator)', () 
     const tail = 'another changed\n';
     const before = `${head}${middle}unchanged tail\n`;
     const after = `${head.replace('changed', 'modified')}${middle}${tail}`;
-    const { container } = render(
-      <ActivityPanelDiffView before={before} after={after} cacheKey="doc@v1" />,
-    );
+    const { container } = render(<ActivityPanelDiffView diff={sourceDiffFixture(before, after)} />);
     const shadow = await pierreShadow(container);
     expect(shadow.textContent).toContain('context line 18');
     expect(shadow.textContent).not.toContain('unmodified lines');
   });
 });
 
-describe('ActivityPanelDiffView — maxLineDiffLength', () => {
-  test('a long-line fixture with one changed word produces data-diff-span in [data-content]', async () => {
+describe('ActivityPanelDiffView — whole-line change highlighting', () => {
+  test('a modified line is marked as a changed row without word-level emphasis', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={LONG_LINE_BEFORE} after={LONG_LINE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
-    await waitFor(() =>
-      expect(shadow.querySelectorAll('[data-content] [data-diff-span]').length).toBeGreaterThan(0),
+    expect(
+      shadow.querySelector('[data-content] [data-line-type="change-deletion"]')?.textContent,
+    ).toContain('original line');
+    expect(
+      shadow.querySelector('[data-content] [data-line-type="change-addition"]')?.textContent,
+    ).toContain('changed line');
+    expect(shadow.querySelectorAll('[data-content] [data-diff-span]')).toHaveLength(0);
+  });
+});
+
+describe('ActivityPanelDiffView — bounded line rendering', () => {
+  test('long modified lines render as changed rows', async () => {
+    const { container } = render(
+      <ActivityPanelDiffView diff={sourceDiffFixture(LONG_LINE_BEFORE, LONG_LINE_AFTER)} />,
     );
+    const shadow = await pierreShadow(container);
+    expect(
+      shadow.querySelector('[data-content] [data-line-type="change-addition"]'),
+    ).not.toBeNull();
+    expect(shadow.textContent).toContain('changedword');
   });
 });
 
 describe('ActivityPanelDiffView — axe accessibility', () => {
   test('mounted Pierre pane has no WCAG violations in jsdom', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     await pierreShadow(container);
     const results = await axe.run(container, {
@@ -154,7 +164,7 @@ describe('ActivityPanelDiffView — axe accessibility', () => {
 describe('ActivityPanelDiffView — Pierre option contract', () => {
   test('renders with classic indicators and no Pierre file header', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const root = await pierreShadow(container);
     expect(root.querySelector('pre[data-indicators="classic"]')).not.toBeNull();
@@ -163,7 +173,7 @@ describe('ActivityPanelDiffView — Pierre option contract', () => {
 
   test('renders unified (single-column), never split', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
     expect(shadow.querySelector('pre[data-diff-type="single"]')).not.toBeNull();
@@ -171,7 +181,7 @@ describe('ActivityPanelDiffView — Pierre option contract', () => {
 
   test('applies the OK theme — shadow :host maps Pierre tokens onto app tokens', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
     const css = Array.from(shadow.querySelectorAll('style'))
@@ -185,7 +195,7 @@ describe('ActivityPanelDiffView — Pierre option contract', () => {
 describe('ActivityPanelDiffView — gutter aria-hidden injection', () => {
   test('gutter rows carry aria-hidden="true" after Pierre settles', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
     const allLineTypeEls = Array.from(shadow.querySelectorAll('[data-line-type]'));
@@ -198,7 +208,7 @@ describe('ActivityPanelDiffView — gutter aria-hidden injection', () => {
 
   test('glyph-override style element is injected into the shadow root', async () => {
     const { container } = render(
-      <ActivityPanelDiffView before={SIMPLE_BEFORE} after={SIMPLE_AFTER} cacheKey="doc@v1" />,
+      <ActivityPanelDiffView diff={sourceDiffFixture(SIMPLE_BEFORE, SIMPLE_AFTER)} />,
     );
     const shadow = await pierreShadow(container);
     expect(shadow.querySelector('[data-ok-glyph-override]')).not.toBeNull();

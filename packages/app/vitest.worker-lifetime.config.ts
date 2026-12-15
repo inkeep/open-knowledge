@@ -1,6 +1,6 @@
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
-import { appVitestConfig } from './vitest.config';
-import { appIntegrationVitestConfig, WORKER_LIFETIME_TESTS } from './vitest.integration.config';
+import { appVitestConfig } from './vitest.config.ts';
+import { appIntegrationVitestConfig, WORKER_LIFETIME_TESTS } from './vitest.integration.config.ts';
 
 export default defineConfig({
   ...appIntegrationVitestConfig,

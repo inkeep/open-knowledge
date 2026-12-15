@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +46,15 @@ function makeRepo(dir = tempDir('ok-release-hold-')) {
   const git = (...args) =>
     execFileSync(
       'git',
-      ['-c', 'user.name=Release Bot', '-c', 'user.email=bot@example.com', '-c', 'commit.gpgsign=false', ...args],
+      [
+        '-c',
+        'user.name=Release Bot',
+        '-c',
+        'user.email=bot@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
       { cwd: dir, env: fixtureEnv, encoding: 'utf8', stdio: 'pipe' },
     ).trim();
   git('init', '--quiet', '--initial-branch=main');
@@ -69,9 +85,13 @@ function releaseLine() {
     'host.txt': 'converged\n',
   });
   repo.git('tag', 'v1.1.0-beta.0');
-  const postFlipFix = repo.commit('fix: a post-flip fix (#201)', { 'post-flip-fix.txt': 'post-flip\n' });
+  const postFlipFix = repo.commit('fix: a post-flip fix (#201)', {
+    'post-flip-fix.txt': 'post-flip\n',
+  });
   repo.git('tag', 'v1.1.0-beta.1');
-  const release = repo.commit('chore: release the converged-host hold (#202)', {}, [RELEASE_HOLD_SENTINEL]);
+  const release = repo.commit('chore: release the converged-host hold (#202)', {}, [
+    RELEASE_HOLD_SENTINEL,
+  ]);
   repo.git('tag', 'v1.1.0-beta.2');
   return { ...repo, stable, preFlipBeta, flip, postFlipFix, release };
 }
@@ -136,7 +156,9 @@ describe('a tree candidate: a beta or stable tag, or a synthetic commit', () => 
 
   test('a sentinel that is a directory still holds', () => {
     const repo = makeRepo();
-    repo.commit('add a directory at the sentinel path', { [`${RELEASE_HOLD_SENTINEL}/marker`]: 'held\n' });
+    repo.commit('add a directory at the sentinel path', {
+      [`${RELEASE_HOLD_SENTINEL}/marker`]: 'held\n',
+    });
     expect(evaluateTree({ candidate: 'HEAD', git: repo.reader }).held).toBe(true);
   });
 
@@ -151,7 +173,9 @@ describe('a tree candidate: a beta or stable tag, or a synthetic commit', () => 
     const sha = repo.commit('one commit', { 'README.md': 'stable\n' });
     const tree = repo.git('rev-parse', `${sha}^{tree}`);
     unlinkSync(join(repo.dir, '.git', 'objects', tree.slice(0, 2), tree.slice(2)));
-    expect(() => evaluateTree({ candidate: sha, git: repo.reader })).toThrow(/git ls-tree .* failed/);
+    expect(() => evaluateTree({ candidate: sha, git: repo.reader })).toThrow(
+      /git ls-tree .* failed/,
+    );
   });
 
   test('a git read that fails outright cannot be decided', () => {
@@ -166,7 +190,9 @@ describe("a bug-lane pick: the commit's own diff against its first parent", () =
   test('the commit that brought the flip to main is held', () => {
     const verdict = evaluatePick({ candidate: line.flip, git: line.reader });
     expect(verdict).toMatchObject({ kind: 'pick', held: true, firstParent: line.preFlipBeta });
-    expect(holdHeadline(verdict, 'fix')).toContain(`adds ${RELEASE_HOLD_SENTINEL} against its first parent`);
+    expect(holdHeadline(verdict, 'fix')).toContain(
+      `adds ${RELEASE_HOLD_SENTINEL} against its first parent`,
+    );
   });
 
   test('a fix authored after the flip is not held, though its tree carries the sentinel', () => {
@@ -197,10 +223,16 @@ describe("a bug-lane pick: the commit's own diff against its first parent", () =
   test('a root commit is read against the empty tree', () => {
     const held = makeRepo();
     held.commit('root with the sentinel', { [RELEASE_HOLD_SENTINEL]: 'held\n' });
-    expect(evaluatePick({ candidate: 'HEAD', git: held.reader })).toMatchObject({ held: true, firstParent: null });
+    expect(evaluatePick({ candidate: 'HEAD', git: held.reader })).toMatchObject({
+      held: true,
+      firstParent: null,
+    });
     const clear = makeRepo();
     clear.commit('root without it', { 'README.md': 'stable\n' });
-    expect(evaluatePick({ candidate: 'HEAD', git: clear.reader })).toMatchObject({ held: false, firstParent: null });
+    expect(evaluatePick({ candidate: 'HEAD', git: clear.reader })).toMatchObject({
+      held: false,
+      firstParent: null,
+    });
   });
 
   test('a pick at a shallow boundary is refused, because its first parent is not in the clone', () => {
@@ -236,9 +268,13 @@ describe('the command line', () => {
   });
 
   test('refuses a sentinel-carrying beta with exit 2 and an error annotation', () => {
-    const res = runCli(['--candidate', 'v1.1.0-beta.0', '--label', 'v1.1.0 from v1.1.0-beta.0'], { cwd: line.dir });
+    const res = runCli(['--candidate', 'v1.1.0-beta.0', '--label', 'v1.1.0 from v1.1.0-beta.0'], {
+      cwd: line.dir,
+    });
     expect(res.status).toBe(REFUSED_EXIT);
-    expect(res.stdout).toContain(`::error::v1.1.0 from v1.1.0-beta.0 (${line.flip.slice(0, 12)}) carries`);
+    expect(res.stdout).toContain(
+      `::error::v1.1.0 from v1.1.0-beta.0 (${line.flip.slice(0, 12)}) carries`,
+    );
     expect(res.summary).toContain('### Release hold: v1.1.0 from v1.1.0-beta.0 held');
   });
 
@@ -258,12 +294,18 @@ describe('the command line', () => {
   test('--main reports whether the hold is in force without changing the verdict', () => {
     const inForce = runCli(['--candidate', 'v1.0.0', '--main', 'v1.1.0-beta.1'], { cwd: line.dir });
     expect(inForce.status, inForce.stderr).toBe(0);
-    expect(inForce.stdout).toContain(`::notice::Release hold in force: v1.1.0-beta.1 carries ${RELEASE_HOLD_SENTINEL}`);
+    expect(inForce.stdout).toContain(
+      `::notice::Release hold in force: v1.1.0-beta.1 carries ${RELEASE_HOLD_SENTINEL}`,
+    );
     const lifted = runCli(['--candidate', 'v1.0.0', '--main', 'HEAD'], { cwd: line.dir });
-    expect(lifted.stdout).toContain(`Release hold not in force: HEAD does not carry ${RELEASE_HOLD_SENTINEL}.`);
+    expect(lifted.stdout).toContain(
+      `Release hold not in force: HEAD does not carry ${RELEASE_HOLD_SENTINEL}.`,
+    );
     const unreadable = runCli(['--candidate', 'v1.0.0', '--main', 'nope'], { cwd: line.dir });
     expect(unreadable.status).toBe(0);
-    expect(unreadable.stdout).toContain('::warning::Release hold: could not read whether nope carries');
+    expect(unreadable.stdout).toContain(
+      '::warning::Release hold: could not read whether nope carries',
+    );
   });
 
   test('mainHoldReport warns rather than throwing when the ref is unreadable', () => {

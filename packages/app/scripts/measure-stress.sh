@@ -11,13 +11,8 @@ Usage: bash scripts/measure-stress.sh --context "<why>" [--seed N]
 Ad-hoc sampling wrapper for tests/stress/server-authoritative-stress.test.ts.
 Samples the architectural CRDT residual in the 5-client × 30s stress-load
 scenario, with optional seed replay for triaging a known-bad seed, and appends
-one JSONL record to
-specs/2026-04-16-bridge-correctness/evidence/residual-measurements.jsonl.
-
-Every specs/ path in this message lives in Inkeep's internal tree and is absent
-from the open-source repository. The script creates the evidence directory it
-writes to, so a clone without them still measures; only the schema notes and the
-trend history are unavailable.
+one JSONL record to residual-measurements.jsonl. The script creates the log directory
+and prints the path as logFile. CI does not check the trend.
 
 Unlike measure-fuzz.sh, which sweeps N seeds in one run, this script measures one
 seed per invocation — the underlying test is a 30-second multi-client
@@ -37,7 +32,7 @@ cannot honor. If the test ever parameterizes duration, add the flag here and in
 the test body together.
 
 Examples:
-  bash scripts/measure-stress.sh --seed 42 --context "pre-PR-218 baseline"
+  bash scripts/measure-stress.sh --seed 42 --context "before changing the bridge"
   bash scripts/measure-stress.sh --context "investigate a residual rate shift"
   pnpm run measure:stress --seed 1776381158793 --context "reproduce a CI flake"
 
@@ -57,8 +52,7 @@ Output:
   A run that measured nothing appends NOTHING: the RESULT line is missing on a
   zero exit, a RESULT-pass is contradicted by a non-zero exit, or no seed could
   be attributed at all (no banner, no RESULT seed, no --seed).
-  Full schema + query patterns: `bash scripts/measure-fuzz.sh --help` and
-  specs/2026-04-16-bridge-correctness/evidence/residual-measurements-SCHEMA.md.
+  For example queries, run bash scripts/measure-fuzz.sh --help.
 
 Exit codes:
   0   measurement appended, the stress run passed
@@ -95,7 +89,7 @@ done
 
 if [[ -z "$CONTEXT" ]]; then
   echo "error: --context is required (free-text annotation for JSONL record)" >&2
-  echo "example: --context 'pre-PR-218 baseline'" >&2
+  echo "example: --context 'before changing the bridge'" >&2
   exit 2
 fi
 

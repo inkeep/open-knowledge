@@ -51,7 +51,7 @@ describe('getGitHubStars', () => {
 
     const request = requested[0];
     if (request === undefined) throw new Error('no request was made');
-    expect(new URL(request.url).pathname).toBe('/repos/inkeep/open-knowledge');
+    expect(new URL(request.url).pathname).toBe('/repos/inkeep/openknowledge');
     expect(request.headers.get('accept')).toBe('application/vnd.github+json');
     expect(request.headers.get('user-agent')).toBe('openknowledge.ai');
   });
@@ -65,6 +65,18 @@ describe('getGitHubStars', () => {
     expect((inits[0] as { next?: unknown } | undefined)?.next).toEqual({ revalidate: 3600 });
   });
 
+  test('merges caller headers over the defaults instead of replacing them', async () => {
+    answer = () => json({ stargazers_count: 1234 });
+
+    await getGitHubStars({ headers: { authorization: 'Bearer t0ken' } });
+
+    const request = requested[0];
+    if (request === undefined) throw new Error('no request was made');
+    expect(request.headers.get('authorization')).toBe('Bearer t0ken');
+    expect(request.headers.get('accept')).toBe('application/vnd.github+json');
+    expect(request.headers.get('user-agent')).toBe('openknowledge.ai');
+  });
+
   test('returns null when the response is not ok, even though the body would parse', async () => {
     answer = () => json({ stargazers_count: 1234 }, 403);
 
@@ -73,7 +85,7 @@ describe('getGitHubStars', () => {
   });
 
   test('returns null when the payload omits stargazers_count', async () => {
-    answer = () => json({ full_name: 'inkeep/open-knowledge' });
+    answer = () => json({ full_name: 'inkeep/openknowledge' });
 
     expect(await getGitHubStars()).toBeNull();
     expect(requested).toHaveLength(1);

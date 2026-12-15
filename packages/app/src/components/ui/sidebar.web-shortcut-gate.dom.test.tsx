@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { SIDEBAR_PINS_KEY } from '@/lib/sidebar-pin-store';
-import { SidebarProvider, useSidebar } from './sidebar';
+import { FileSidebarProvider } from '../FileSidebarProvider';
+import { useSidebar } from './base-sidebar';
 
 function StateProbe() {
   const { state } = useSidebar();
@@ -20,7 +21,7 @@ function setOkDesktop(value: unknown) {
   (window as { okDesktop?: unknown }).okDesktop = value;
 }
 
-describe('SidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
+describe('FileSidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
   beforeEach(() => {
     window.innerWidth = 1400;
     setOkDesktop(undefined);
@@ -35,9 +36,9 @@ describe('SidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
 
   test('web host (no window.okDesktop): ⌥⌘S toggles the sidebar', () => {
     render(
-      <SidebarProvider>
+      <FileSidebarProvider>
         <StateProbe />
-      </SidebarProvider>,
+      </FileSidebarProvider>,
     );
     expect(screen.getByTestId('sidebar-state').textContent).toBe('expanded');
 
@@ -49,9 +50,9 @@ describe('SidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
   test('Electron host (window.okDesktop set): ⌥⌘S does NOT toggle (native menu owns it)', () => {
     setOkDesktop({});
     render(
-      <SidebarProvider>
+      <FileSidebarProvider>
         <StateProbe />
-      </SidebarProvider>,
+      </FileSidebarProvider>,
     );
     expect(screen.getByTestId('sidebar-state').textContent).toBe('expanded');
 
@@ -65,7 +66,7 @@ describe('SidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
       '@/components/ui/dialog'
     );
     render(
-      <SidebarProvider>
+      <FileSidebarProvider>
         <StateProbe />
         <Dialog open>
           <DialogContent>
@@ -73,7 +74,7 @@ describe('SidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
             <DialogDescription>Search files and commands</DialogDescription>
           </DialogContent>
         </Dialog>
-      </SidebarProvider>,
+      </FileSidebarProvider>,
     );
     await waitFor(() => expect(screen.getByRole('dialog')).not.toBeNull());
     expect(screen.getByTestId('sidebar-state').textContent).toBe('expanded');
@@ -85,9 +86,9 @@ describe('SidebarProvider web-mode ⌥⌘S shortcut — Electron gate', () => {
 
   test('web host (Win/Linux modifier): Ctrl+Alt+S also toggles the sidebar', () => {
     render(
-      <SidebarProvider>
+      <FileSidebarProvider>
         <StateProbe />
-      </SidebarProvider>,
+      </FileSidebarProvider>,
     );
     expect(screen.getByTestId('sidebar-state').textContent).toBe('expanded');
 

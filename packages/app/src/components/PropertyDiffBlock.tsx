@@ -1,8 +1,5 @@
-import { type FrontmatterValue, inferType } from '@inkeep/open-knowledge-core/frontmatter/schema';
-import type {
-  FrontmatterDelta,
-  PropertyChange,
-} from '@inkeep/open-knowledge-core/frontmatter-diff';
+import { type FrontmatterValue, inferType } from '@inkeep/openknowledge-core/frontmatter/schema';
+import type { FrontmatterDelta, PropertyChange } from '@inkeep/openknowledge-core/frontmatter-diff';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { Minus, Pencil, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -10,7 +7,7 @@ import { PropertyDisclosure } from '@/components/PropertyDisclosure';
 import { PropertyDisplayRow } from '@/components/PropertyDisplayRow';
 import { ComplexValueWidget, isComplexValue, TYPE_ICON } from '@/components/PropertyWidgets';
 
-export const MAX_RENDERED_CHANGES = 50;
+const MAX_RENDERED_CHANGES = 50;
 
 const MAX_VALUE_CHARS = 200;
 

@@ -1,5 +1,5 @@
 /**
- * Exercises `render` under the jsdom substrate (precedent #43).
+ * Exercises `render` under the jsdom substrate (precedent #no-new-jsdom-tests).
  */
 
 import { cleanup, render, screen } from '@testing-library/react';
@@ -37,6 +37,26 @@ describe('EditorBreadcrumb (Tier-3 mount)', () => {
     expectVisualClassTokens(pages[2]?.className, ['font-medium', 'text-foreground']);
   });
 
+  test('a folder or page name with a bidi override shows escaped, collapsed segments included', () => {
+    const rlo = String.fromCodePoint(0x202e);
+    const shown = `${String.fromCharCode(92)}u202e`;
+    render(
+      <EditorBreadcrumb
+        docName={`a${rlo}1/b${rlo}2/c${rlo}3/d${rlo}4/notes${rlo}y`}
+        includeCurrentPage
+      />,
+    );
+
+    const nav = screen.getByRole('navigation', { name: /breadcrumb/i });
+    const pages = [...nav.querySelectorAll('[data-slot="breadcrumb-page"]')];
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages.at(-1)?.textContent).toBe(`notes${shown}y`);
+    expect(pages.at(-1)?.getAttribute('title')).toBe(`notes${shown}y`);
+    expect(pages[0]?.textContent).toBe(`a${shown}1`);
+    expect(nav.textContent).toContain(`b${shown}2`);
+    expect(nav.textContent).not.toContain(rlo);
+  });
+
   test('renders a root-level document when the current page is requested', () => {
     render(<EditorBreadcrumb docName="notes" includeCurrentPage />);
 
@@ -65,11 +85,7 @@ describe('EditorBreadcrumb (Tier-3 mount)', () => {
 
     const list = nav.querySelector('ol[data-slot="breadcrumb-list"]');
     expect(list?.firstElementChild?.getAttribute('data-slot')).toBe('breadcrumb-item');
-    expectVisualClassTokens(list?.className, [
-      'text-muted-foreground/70',
-      'text-xs',
-      'overflow-hidden',
-    ]);
+    expectVisualClassTokens(list?.className, ['text-xs', 'overflow-hidden']);
   });
 
   test('renders the basename folder for a one-deep docName', () => {

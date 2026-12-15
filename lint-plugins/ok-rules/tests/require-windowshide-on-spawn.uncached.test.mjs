@@ -18,16 +18,24 @@ function fires() {
 }
 
 describe(`${RULE} oxlint rule`, () => {
-  test('fires at exactly its 7 spawns that hide neither way, by its own code, and on no negative case', () => {
+  test('fires at exactly its 10 spawns that hide neither way, by its own code, and on no negative case', () => {
     const found = fires();
-    expect(found.map((fire) => fire.position)).toEqual([
-      '35:19',
-      '36:19',
-      '37:19',
-      '38:19',
-      '39:19',
-      '40:19',
-      '41:19',
+    expect(
+      found.map((fire) => [
+        fire.position,
+        fire.message.includes('to something other than') ? 'value' : 'missing',
+      ]),
+    ).toEqual([
+      ['38:19', 'missing'],
+      ['39:19', 'missing'],
+      ['40:19', 'missing'],
+      ['41:19', 'missing'],
+      ['42:19', 'missing'],
+      ['43:19', 'missing'],
+      ['44:19', 'missing'],
+      ['71:19', 'missing'],
+      ['72:19', 'missing'],
+      ['73:20', 'value'],
     ]);
     for (const fire of found) {
       expect(fire.message).toContain('child_process spawn without a hidden Windows console');

@@ -158,7 +158,7 @@ describe('full-page-cm-views discriminates the host a registered CodeMirror belo
         `the registry must hand \`${host}\` back paired with the view it was given, so the caret ` +
           'reveal can pick that host scrollport. Which components actually register which host is ' +
           'a producer contract, pinned one component at a time in the three host-contract tests',
-      ).toEqual({ view, host });
+      ).toMatchObject({ view, host });
     },
   );
 
@@ -191,7 +191,7 @@ describe('full-page-cm-views discriminates the host a registered CodeMirror belo
 
     registerFullPageCmView(HOST_DOC, textDocView, 'textDocEditor');
 
-    expect(getFullPageCmEntryForDoc(HOST_DOC)).toEqual({
+    expect(getFullPageCmEntryForDoc(HOST_DOC)).toMatchObject({
       view: textDocView,
       host: 'textDocEditor',
     });
@@ -216,6 +216,9 @@ describe('full-page-cm-views discriminates the host a registered CodeMirror belo
 
     unregisterFullPageCmView(HOST_DOC, previous);
 
-    expect(getFullPageCmEntryForDoc(HOST_DOC)).toEqual({ view: current, host: 'textDocEditor' });
+    expect(getFullPageCmEntryForDoc(HOST_DOC)).toMatchObject({
+      view: current,
+      host: 'textDocEditor',
+    });
   });
 });

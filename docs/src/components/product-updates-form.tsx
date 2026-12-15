@@ -8,7 +8,7 @@ import { MarketingButton } from '@/components/marketing-button';
 import { Input } from '@/components/ui/input';
 
 const subscribeSchema = z.object({
-  email: z.email({ message: 'Please enter a valid email address.' }),
+  email: z.email({ error: 'Please enter a valid email address.' }),
 });
 
 type SubscribeValues = z.infer<typeof subscribeSchema>;

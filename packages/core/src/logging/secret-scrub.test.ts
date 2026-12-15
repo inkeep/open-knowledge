@@ -256,6 +256,25 @@ describe('redactSecrets', () => {
     }
   });
 
+  it('catches AWS, OpenAI, Stripe and Atlassian keys right after a JSON escape and keeps the line parseable', () => {
+    const keys = [
+      `AKIA${'J'.repeat(16)}`,
+      `sk-${'f'.repeat(24)}`,
+      `sk-proj-${'a'.repeat(24)}`,
+      `sk_live_${'d'.repeat(24)}`,
+      `ATATT3x${'a'.repeat(24)}`,
+      `ATBB${'b'.repeat(24)}`,
+    ];
+    for (const key of keys) {
+      for (const before of ['\n', '\t', '\r', '\u001b']) {
+        const line = JSON.stringify({ msg: `upstream error:${before}${key}` });
+        const redacted = redactSecrets(line).redacted;
+        expect(redacted, line).not.toContain(key);
+        expect(() => JSON.parse(redacted)).not.toThrow();
+      }
+    }
+  });
+
   it('catches vendor tokens whatever character comes right before them', () => {
     const tokens = [
       `gho_${'a'.repeat(36)}`,
@@ -372,6 +391,26 @@ describe('redactSecrets', () => {
     expect(result.patterns).toContain('windows-home-path');
     expect(result.redacted).not.toContain('alice');
     expect(result.redacted).toBe(String.raw`opening ~\AppData`);
+  });
+
+  it('scrubs a lowercase Windows profile root written with forward slashes in a span line', () => {
+    const attribute = (key: string, stringValue: string) => ({ key, value: { stringValue } });
+    const line = JSON.stringify({
+      attributes: [
+        attribute('ok.worktree.gitdir', 'c:/users/alice/notes/.git/worktrees/topic'),
+        attribute('ok.home', 'c:/users/alice'),
+      ],
+    });
+
+    const result = redactSecrets(line);
+    expect(result.patterns).toContain('windows-home-path');
+    expect(result.redacted).not.toContain('alice');
+    expect(JSON.parse(result.redacted)).toEqual({
+      attributes: [
+        attribute('ok.worktree.gitdir', '~/notes/.git/worktrees/topic'),
+        attribute('ok.home', '~'),
+      ],
+    });
   });
 
   it('over-redacts prose after a terminal Windows profile root rather than leaking it', () => {

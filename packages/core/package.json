@@ -1,10 +1,112 @@
 {
-  "name": "@inkeep/open-knowledge-core",
+  "name": "@inkeep/openknowledge-core",
   "version": "0.0.0-unknown",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
   "exports": {
+    "./slides-preview": {
+      "@inkeep/source": "./src/slides-preview.ts",
+      "development": "./src/slides-preview.ts",
+      "types": "./dist/slides-preview.d.mts",
+      "default": "./dist/slides-preview.mjs"
+    },
+    "./cloud-auth": {
+      "@inkeep/source": "./src/cloud-auth.ts",
+      "development": "./src/cloud-auth.ts",
+      "types": "./dist/cloud-auth.d.mts",
+      "default": "./dist/cloud-auth.mjs"
+    },
+    "./uploads": {
+      "@inkeep/source": "./src/uploads.ts",
+      "development": "./src/uploads.ts",
+      "types": "./dist/uploads.d.mts",
+      "default": "./dist/uploads.mjs"
+    },
+    "./asset-constants": {
+      "@inkeep/source": "./src/asset-constants.ts",
+      "development": "./src/asset-constants.ts",
+      "types": "./dist/asset-constants.d.mts",
+      "default": "./dist/asset-constants.mjs"
+    },
+    "./asset-type": {
+      "@inkeep/source": "./src/asset-type.ts",
+      "development": "./src/asset-type.ts",
+      "types": "./dist/asset-type.d.mts",
+      "default": "./dist/asset-type.mjs"
+    },
+    "./asset-type-eager": {
+      "@inkeep/source": "./src/asset-type-eager.ts",
+      "development": "./src/asset-type-eager.ts",
+      "types": "./dist/asset-type-eager.d.mts",
+      "default": "./dist/asset-type-eager.mjs"
+    },
+    "./asset-naming": {
+      "@inkeep/source": "./src/asset-naming/index.ts",
+      "development": "./src/asset-naming/index.ts",
+      "types": "./dist/asset-naming.d.mts",
+      "default": "./dist/asset-naming.mjs"
+    },
+    "./account-name": {
+      "@inkeep/source": "./src/account-name.ts",
+      "development": "./src/account-name.ts",
+      "types": "./dist/account-name.d.mts",
+      "default": "./dist/account-name.mjs"
+    },
+    "./unsafe-name-characters": {
+      "@inkeep/source": "./src/unsafe-name-characters.ts",
+      "development": "./src/unsafe-name-characters.ts",
+      "types": "./dist/unsafe-name-characters.d.mts",
+      "default": "./dist/unsafe-name-characters.mjs"
+    },
+    "./document-save-notices": {
+      "@inkeep/source": "./src/document-save-notices.ts",
+      "development": "./src/document-save-notices.ts",
+      "types": "./dist/document-save-notices.d.mts",
+      "default": "./dist/document-save-notices.mjs"
+    },
+    "./link-resolution": {
+      "@inkeep/source": "./src/link-resolution.ts",
+      "development": "./src/link-resolution.ts",
+      "types": "./dist/link-resolution.d.mts",
+      "default": "./dist/link-resolution.mjs"
+    },
+    "./secret-paths": {
+      "@inkeep/source": "./src/secret-paths.ts",
+      "development": "./src/secret-paths.ts",
+      "types": "./dist/secret-paths.d.mts",
+      "default": "./dist/secret-paths.mjs"
+    },
+    "./route-admit": {
+      "@inkeep/source": "./src/route-admit.ts",
+      "development": "./src/route-admit.ts",
+      "types": "./dist/route-admit.d.mts",
+      "default": "./dist/route-admit.mjs"
+    },
+    "./cloud-account-deletion": {
+      "@inkeep/source": "./src/cloud-account-deletion.ts",
+      "development": "./src/cloud-account-deletion.ts",
+      "types": "./dist/cloud-account-deletion.d.mts",
+      "default": "./dist/cloud-account-deletion.mjs"
+    },
+    "./cloud-constants": {
+      "@inkeep/source": "./src/constants/cloud.ts",
+      "development": "./src/constants/cloud.ts",
+      "types": "./dist/cloud-constants.d.mts",
+      "default": "./dist/cloud-constants.mjs"
+    },
+    "./launcher-shell": {
+      "@inkeep/source": "./src/launcher-shell.ts",
+      "development": "./src/launcher-shell.ts",
+      "types": "./dist/launcher-shell.d.mts",
+      "default": "./dist/launcher-shell.mjs"
+    },
+    "./public-api-alias": {
+      "@inkeep/source": "./src/public-api/alias-schema.ts",
+      "development": "./src/public-api/alias-schema.ts",
+      "types": "./dist/public-api-alias.d.mts",
+      "default": "./dist/public-api-alias.mjs"
+    },
     ".": {
       "@inkeep/source": "./src/index.ts",
       "development": "./src/index.ts",
@@ -16,12 +118,6 @@
       "development": "./src/shadow-repo-layout.ts",
       "types": "./dist/shadow-repo-layout.d.mts",
       "default": "./dist/shadow-repo-layout.mjs"
-    },
-    "./skill-folder-state": {
-      "@inkeep/source": "./src/skill-folder-state.ts",
-      "development": "./src/skill-folder-state.ts",
-      "types": "./dist/skill-folder-state.d.mts",
-      "default": "./dist/skill-folder-state.mjs"
     },
     "./git-repository": {
       "@inkeep/source": "./src/git-repository.ts",
@@ -47,6 +143,12 @@
       "types": "./dist/helper-bundle.d.mts",
       "default": "./dist/helper-bundle.mjs"
     },
+    "./html-to-markdown": {
+      "@inkeep/source": "./src/html-to-markdown.ts",
+      "development": "./src/html-to-markdown.ts",
+      "types": "./dist/html-to-markdown.d.mts",
+      "default": "./dist/html-to-markdown.mjs"
+    },
     "./skills-catalog": {
       "@inkeep/source": "./src/skills-catalog/index.ts",
       "development": "./src/skills-catalog/index.ts",
@@ -71,6 +173,12 @@
       "types": "./dist/acp-permissive-mode.d.mts",
       "default": "./dist/acp-permissive-mode.mjs"
     },
+    "./acp/new-chat-settings": {
+      "@inkeep/source": "./src/acp/new-chat-settings/index.ts",
+      "development": "./src/acp/new-chat-settings/index.ts",
+      "types": "./dist/acp-new-chat-settings.d.mts",
+      "default": "./dist/acp-new-chat-settings.mjs"
+    },
     "./acp/codex-legacy-notice": {
       "@inkeep/source": "./src/acp/codex-legacy-notice.ts",
       "development": "./src/acp/codex-legacy-notice.ts",
@@ -89,6 +197,218 @@
       "types": "./dist/desktop-bridge.d.mts",
       "default": "./dist/desktop-bridge.mjs"
     },
+    "./config-api": {
+      "@inkeep/source": "./src/config-api.ts",
+      "development": "./src/config-api.ts",
+      "types": "./dist/config-api.d.mts",
+      "default": "./dist/config-api.mjs"
+    },
+    "./user-settings-api": {
+      "@inkeep/source": "./src/user-settings-api.ts",
+      "development": "./src/user-settings-api.ts",
+      "types": "./dist/user-settings-api.d.mts",
+      "default": "./dist/user-settings-api.mjs"
+    },
+    "./public-api": {
+      "@inkeep/source": "./src/public-api.ts",
+      "development": "./src/public-api.ts",
+      "types": "./dist/public-api.d.mts",
+      "default": "./dist/public-api.mjs"
+    },
+    "./public-api-openapi": {
+      "@inkeep/source": "./src/public-api-openapi.ts",
+      "development": "./src/public-api-openapi.ts",
+      "types": "./dist/public-api-openapi.d.mts",
+      "default": "./dist/public-api-openapi.mjs"
+    },
+    "./local-api": {
+      "@inkeep/source": "./src/local-api.ts",
+      "development": "./src/local-api.ts",
+      "types": "./dist/local-api.d.mts",
+      "default": "./dist/local-api.mjs"
+    },
+    "./local-api-openapi": {
+      "@inkeep/source": "./src/local-api-openapi.ts",
+      "development": "./src/local-api-openapi.ts",
+      "types": "./dist/local-api-openapi.d.mts",
+      "default": "./dist/local-api-openapi.mjs"
+    },
+    "./public-api/action-refusal": {
+      "@inkeep/source": "./src/public-api/action-refusal.ts",
+      "development": "./src/public-api/action-refusal.ts",
+      "types": "./dist/public-api-action-refusal.d.mts",
+      "default": "./dist/public-api-action-refusal.mjs"
+    },
+    "./public-api/session-headers": {
+      "@inkeep/source": "./src/public-api/session-headers.ts",
+      "development": "./src/public-api/session-headers.ts",
+      "types": "./dist/public-api-session-headers.d.mts",
+      "default": "./dist/public-api-session-headers.mjs"
+    },
+    "./public-api/answer": {
+      "@inkeep/source": "./src/public-api/answer.ts",
+      "development": "./src/public-api/answer.ts",
+      "types": "./dist/public-api-answer.d.mts",
+      "default": "./dist/public-api-answer.mjs"
+    },
+    "./public-api/search-refused": {
+      "@inkeep/source": "./src/public-api/search-refused.ts",
+      "development": "./src/public-api/search-refused.ts",
+      "types": "./dist/public-api-search-refused.d.mts",
+      "default": "./dist/public-api-search-refused.mjs"
+    },
+    "./public-api/brain-action-denied": {
+      "@inkeep/source": "./src/public-api/brain-action-denied.ts",
+      "development": "./src/public-api/brain-action-denied.ts",
+      "types": "./dist/public-api-brain-action-denied.d.mts",
+      "default": "./dist/public-api-brain-action-denied.mjs"
+    },
+    "./public-api/brain-authorization-refusal": {
+      "@inkeep/source": "./src/public-api/brain-authorization-refusal.ts",
+      "development": "./src/public-api/brain-authorization-refusal.ts",
+      "types": "./dist/public-api-brain-authorization-refusal.d.mts",
+      "default": "./dist/public-api-brain-authorization-refusal.mjs"
+    },
+    "./public-api/brain-routes": {
+      "@inkeep/source": "./src/public-api/brain-routes.ts",
+      "development": "./src/public-api/brain-routes.ts",
+      "types": "./dist/public-api-brain-routes.d.mts",
+      "default": "./dist/public-api-brain-routes.mjs"
+    },
+    "./public-api/file-entry": {
+      "@inkeep/source": "./src/public-api/file-entry.ts",
+      "development": "./src/public-api/file-entry.ts",
+      "types": "./dist/public-api-file-entry.d.mts",
+      "default": "./dist/public-api-file-entry.mjs"
+    },
+    "./public-api/file-transfer-routes": {
+      "@inkeep/source": "./src/public-api/file-transfer-routes.ts",
+      "development": "./src/public-api/file-transfer-routes.ts",
+      "types": "./dist/public-api-file-transfer-routes.d.mts",
+      "default": "./dist/public-api-file-transfer-routes.mjs"
+    },
+    "./public-api/guard-refusals": {
+      "@inkeep/source": "./src/public-api/guard-refusals.ts",
+      "development": "./src/public-api/guard-refusals.ts",
+      "types": "./dist/public-api-guard-refusals.d.mts",
+      "default": "./dist/public-api-guard-refusals.mjs"
+    },
+    "./public-api/import-records": {
+      "@inkeep/source": "./src/public-api/import-records.ts",
+      "development": "./src/public-api/import-records.ts",
+      "types": "./dist/public-api-import-records.d.mts",
+      "default": "./dist/public-api-import-records.mjs"
+    },
+    "./public-api/errors/causes": {
+      "@inkeep/source": "./src/public-api/errors/causes/index.ts",
+      "development": "./src/public-api/errors/causes/index.ts",
+      "types": "./dist/public-api-errors-causes.d.mts",
+      "default": "./dist/public-api-errors-causes.mjs"
+    },
+    "./public-api/errors/names": {
+      "@inkeep/source": "./src/public-api/errors/names.ts",
+      "development": "./src/public-api/errors/names.ts",
+      "types": "./dist/public-api-errors-names.d.mts",
+      "default": "./dist/public-api-errors-names.mjs"
+    },
+    "./public-api/document-permissions": {
+      "@inkeep/source": "./src/public-api/document-permissions.ts",
+      "development": "./src/public-api/document-permissions.ts",
+      "types": "./dist/public-api-document-permissions.d.mts",
+      "default": "./dist/public-api-document-permissions.mjs"
+    },
+    "./public-api/brain-permissions": {
+      "@inkeep/source": "./src/public-api/brain-permissions.ts",
+      "development": "./src/public-api/brain-permissions.ts",
+      "types": "./dist/public-api-brain-permissions.d.mts",
+      "default": "./dist/public-api-brain-permissions.mjs"
+    },
+    "./public-api/authz-permissions": {
+      "@inkeep/source": "./src/public-api/authz-permissions.ts",
+      "development": "./src/public-api/authz-permissions.ts",
+      "types": "./dist/public-api-authz-permissions.d.mts",
+      "default": "./dist/public-api-authz-permissions.mjs"
+    },
+    "./public-api/workspace-entitlement-state": {
+      "@inkeep/source": "./src/public-api/workspace-entitlement-state.ts",
+      "development": "./src/public-api/workspace-entitlement-state.ts",
+      "types": "./dist/public-api-workspace-entitlement-state.d.mts",
+      "default": "./dist/public-api-workspace-entitlement-state.mjs"
+    },
+    "./public-api/capabilities": {
+      "@inkeep/source": "./src/public-api/capabilities.ts",
+      "development": "./src/public-api/capabilities.ts",
+      "types": "./dist/public-api-capabilities.d.mts",
+      "default": "./dist/public-api-capabilities.mjs"
+    },
+    "./public-api/document-access": {
+      "@inkeep/source": "./src/public-api/document-access.ts",
+      "development": "./src/public-api/document-access.ts",
+      "types": "./dist/public-api-document-access.d.mts",
+      "default": "./dist/public-api-document-access.mjs"
+    },
+    "./public-api/contract-client": {
+      "@inkeep/source": "./src/public-api/contract-client.ts",
+      "development": "./src/public-api/contract-client.ts",
+      "types": "./dist/public-api-contract-client.d.mts",
+      "default": "./dist/public-api-contract-client.mjs"
+    },
+    "./public-api/schemas": {
+      "@inkeep/source": "./src/public-api/schemas.ts",
+      "development": "./src/public-api/schemas.ts",
+      "types": "./dist/public-api-schemas.d.mts",
+      "default": "./dist/public-api-schemas.mjs"
+    },
+    "./public-api-values": {
+      "@inkeep/source": "./src/public-api-values.ts",
+      "development": "./src/public-api-values.ts",
+      "types": "./dist/public-api-values.d.mts",
+      "default": "./dist/public-api-values.mjs"
+    },
+    "./publish-card": {
+      "@inkeep/source": "./src/publish-card/index.ts",
+      "development": "./src/publish-card/index.ts",
+      "types": "./dist/publish-card.d.mts",
+      "default": "./dist/publish-card.mjs"
+    },
+    "./publish-card/dm-sans-300.woff": {
+      "@inkeep/source": "./src/publish-card/fonts/dm-sans-300.woff",
+      "default": "./src/publish-card/fonts/dm-sans-300.woff"
+    },
+    "./publish-card/dm-sans-500.woff": {
+      "@inkeep/source": "./src/publish-card/fonts/dm-sans-500.woff",
+      "default": "./src/publish-card/fonts/dm-sans-500.woff"
+    },
+    "./doc-route": {
+      "@inkeep/source": "./src/doc-route.ts",
+      "development": "./src/doc-route.ts",
+      "types": "./dist/doc-route.d.mts",
+      "default": "./dist/doc-route.mjs"
+    },
+    "./document-path": {
+      "@inkeep/source": "./src/document-path.ts",
+      "development": "./src/document-path.ts",
+      "types": "./dist/document-path.d.mts",
+      "default": "./dist/document-path.mjs"
+    },
+    "./notifications-api": {
+      "@inkeep/source": "./src/notifications-api.ts",
+      "development": "./src/notifications-api.ts",
+      "types": "./dist/notifications-api.d.mts",
+      "default": "./dist/notifications-api.mjs"
+    },
+    "./comments-api": {
+      "@inkeep/source": "./src/comments-api.ts",
+      "development": "./src/comments-api.ts",
+      "types": "./dist/comments-api.d.mts",
+      "default": "./dist/comments-api.mjs"
+    },
+    "./rename-links": {
+      "@inkeep/source": "./src/rename-links.ts",
+      "development": "./src/rename-links.ts",
+      "types": "./dist/rename-links.d.mts",
+      "default": "./dist/rename-links.mjs"
+    },
     "./agent-registry": {
       "@inkeep/source": "./src/agent-registry/index.ts",
       "development": "./src/agent-registry/index.ts",
@@ -101,17 +421,65 @@
       "types": "./dist/bridge.d.mts",
       "default": "./dist/bridge.mjs"
     },
+    "./bridge/apply-diff": {
+      "@inkeep/source": "./src/bridge/apply-diff.ts",
+      "development": "./src/bridge/apply-diff.ts",
+      "types": "./dist/bridge-apply-diff.d.mts",
+      "default": "./dist/bridge-apply-diff.mjs"
+    },
+    "./bridge/compose": {
+      "@inkeep/source": "./src/bridge/compose.ts",
+      "development": "./src/bridge/compose.ts",
+      "types": "./dist/bridge-compose.d.mts",
+      "default": "./dist/bridge-compose.mjs"
+    },
+    "./bridge/hash-util": {
+      "@inkeep/source": "./src/bridge/hash-util.ts",
+      "development": "./src/bridge/hash-util.ts",
+      "types": "./dist/bridge-hash-util.d.mts",
+      "default": "./dist/bridge-hash-util.mjs"
+    },
+    "./bridge/doc-boundary-space": {
+      "@inkeep/source": "./src/bridge/doc-boundary-space.ts",
+      "development": "./src/bridge/doc-boundary-space.ts",
+      "types": "./dist/bridge-doc-boundary-space.d.mts",
+      "default": "./dist/bridge-doc-boundary-space.mjs"
+    },
+    "./bug-report-consent": {
+      "@inkeep/source": "./src/bug-report-consent.ts",
+      "development": "./src/bug-report-consent.ts",
+      "types": "./dist/bug-report-consent.d.mts",
+      "default": "./dist/bug-report-consent.mjs"
+    },
+    "./bug-report-recorder": {
+      "@inkeep/source": "./src/bug-report-recorder.ts",
+      "development": "./src/bug-report-recorder.ts",
+      "types": "./dist/bug-report-recorder.d.mts",
+      "default": "./dist/bug-report-recorder.mjs"
+    },
+    "./recording-input-log": {
+      "@inkeep/source": "./src/recording-input-log.ts",
+      "development": "./src/recording-input-log.ts",
+      "types": "./dist/recording-input-log.d.mts",
+      "default": "./dist/recording-input-log.mjs"
+    },
+    "./recording-performance": {
+      "@inkeep/source": "./src/recording-performance.ts",
+      "development": "./src/recording-performance.ts",
+      "types": "./dist/recording-performance.d.mts",
+      "default": "./dist/recording-performance.mjs"
+    },
+    "./user-agent": {
+      "@inkeep/source": "./src/user-agent.ts",
+      "development": "./src/user-agent.ts",
+      "types": "./dist/user-agent.d.mts",
+      "default": "./dist/user-agent.mjs"
+    },
     "./bug-report-sidecar/note-content": {
       "@inkeep/source": "./src/bug-report-sidecar/note-content.ts",
       "development": "./src/bug-report-sidecar/note-content.ts",
       "types": "./dist/bug-report-sidecar-note-content.d.mts",
       "default": "./dist/bug-report-sidecar-note-content.mjs"
-    },
-    "./checkpoint-kinds": {
-      "@inkeep/source": "./src/checkpoint-kinds.ts",
-      "development": "./src/checkpoint-kinds.ts",
-      "types": "./dist/checkpoint-kinds.d.mts",
-      "default": "./dist/checkpoint-kinds.mjs"
     },
     "./client-version": {
       "@inkeep/source": "./src/client-version.ts",
@@ -119,11 +487,71 @@
       "types": "./dist/client-version.d.mts",
       "default": "./dist/client-version.mjs"
     },
+    "./cloud-brain-url": {
+      "@inkeep/source": "./src/cloud-brain-url.ts",
+      "development": "./src/cloud-brain-url.ts",
+      "types": "./dist/cloud-brain-url.d.mts",
+      "default": "./dist/cloud-brain-url.mjs"
+    },
+    "./cloud-desktop-link": {
+      "@inkeep/source": "./src/cloud-desktop-link.ts",
+      "development": "./src/cloud-desktop-link.ts",
+      "types": "./dist/cloud-desktop-link.d.mts",
+      "default": "./dist/cloud-desktop-link.mjs"
+    },
+    "./case-fold": {
+      "@inkeep/source": "./src/case-fold.ts",
+      "development": "./src/case-fold.ts",
+      "types": "./dist/case-fold.d.mts",
+      "default": "./dist/case-fold.mjs"
+    },
+    "./stored-brain-keys": {
+      "@inkeep/source": "./src/stored-brain-keys.ts",
+      "development": "./src/stored-brain-keys.ts",
+      "types": "./dist/stored-brain-keys.d.mts",
+      "default": "./dist/stored-brain-keys.mjs"
+    },
+    "./cloud-request-headers": {
+      "@inkeep/source": "./src/cloud-request-headers.ts",
+      "development": "./src/cloud-request-headers.ts",
+      "types": "./dist/cloud-request-headers.d.mts",
+      "default": "./dist/cloud-request-headers.mjs"
+    },
+    "./cloud-token-client": {
+      "@inkeep/source": "./src/cloud-token-client.ts",
+      "development": "./src/cloud-token-client.ts",
+      "types": "./dist/cloud-token-client.d.mts",
+      "default": "./dist/cloud-token-client.mjs"
+    },
+    "./sync-tone": {
+      "@inkeep/source": "./src/sync-tone.ts",
+      "development": "./src/sync-tone.ts",
+      "types": "./dist/sync-tone.d.mts",
+      "default": "./dist/sync-tone.mjs"
+    },
+    "./collaboration-liveness": {
+      "@inkeep/source": "./src/collaboration-liveness.ts",
+      "development": "./src/collaboration-liveness.ts",
+      "types": "./dist/collaboration-liveness.d.mts",
+      "default": "./dist/collaboration-liveness.mjs"
+    },
+    "./collaboration-reconnect": {
+      "@inkeep/source": "./src/collaboration-reconnect.ts",
+      "development": "./src/collaboration-reconnect.ts",
+      "types": "./dist/collaboration-reconnect.d.mts",
+      "default": "./dist/collaboration-reconnect.mjs"
+    },
     "./commands/command-identity": {
       "@inkeep/source": "./src/commands/command-identity.ts",
       "development": "./src/commands/command-identity.ts",
       "types": "./dist/commands-command-identity.d.mts",
       "default": "./dist/commands-command-identity.mjs"
+    },
+    "./comments/anchor-search": {
+      "@inkeep/source": "./src/comments/anchor-search.ts",
+      "development": "./src/comments/anchor-search.ts",
+      "types": "./dist/comments-anchor-search.d.mts",
+      "default": "./dist/comments-anchor-search.mjs"
     },
     "./comments/leaf-text": {
       "@inkeep/source": "./src/comments/leaf-text.ts",
@@ -137,59 +565,23 @@
       "types": "./dist/comments-passage-match.d.mts",
       "default": "./dist/comments-passage-match.mjs"
     },
-    "./config/auto-sync-mode": {
-      "@inkeep/source": "./src/config/auto-sync-mode.ts",
-      "development": "./src/config/auto-sync-mode.ts",
-      "types": "./dist/config-auto-sync-mode.d.mts",
-      "default": "./dist/config-auto-sync-mode.mjs"
-    },
-    "./config/bind-config-doc": {
-      "@inkeep/source": "./src/config/bind-config-doc.ts",
-      "development": "./src/config/bind-config-doc.ts",
-      "types": "./dist/config-bind-config-doc.d.mts",
-      "default": "./dist/config-bind-config-doc.mjs"
-    },
-    "./config/bind-okignore-doc": {
-      "@inkeep/source": "./src/config/bind-okignore-doc.ts",
-      "development": "./src/config/bind-okignore-doc.ts",
-      "types": "./dist/config-bind-okignore-doc.d.mts",
-      "default": "./dist/config-bind-okignore-doc.mjs"
-    },
-    "./config/errors": {
-      "@inkeep/source": "./src/config/errors.ts",
-      "development": "./src/config/errors.ts",
-      "types": "./dist/config-errors.d.mts",
-      "default": "./dist/config-errors.mjs"
-    },
-    "./config/field-registry": {
-      "@inkeep/source": "./src/config/field-registry.ts",
-      "development": "./src/config/field-registry.ts",
-      "types": "./dist/config-field-registry.d.mts",
-      "default": "./dist/config-field-registry.mjs"
-    },
-    "./config/merge-layered": {
-      "@inkeep/source": "./src/config/merge-layered.ts",
-      "development": "./src/config/merge-layered.ts",
-      "types": "./dist/config-merge-layered.d.mts",
-      "default": "./dist/config-merge-layered.mjs"
-    },
-    "./config/schema": {
-      "@inkeep/source": "./src/config/schema.ts",
-      "development": "./src/config/schema.ts",
-      "types": "./dist/config-schema.d.mts",
-      "default": "./dist/config-schema.mjs"
-    },
-    "./config/schema-leaf": {
-      "@inkeep/source": "./src/config/schema-leaf.ts",
-      "development": "./src/config/schema-leaf.ts",
-      "types": "./dist/config-schema-leaf.d.mts",
-      "default": "./dist/config-schema-leaf.mjs"
+    "./comments/thread-mark-bridge": {
+      "@inkeep/source": "./src/comments/thread-mark-bridge.ts",
+      "development": "./src/comments/thread-mark-bridge.ts",
+      "types": "./dist/comments-thread-mark-bridge.d.mts",
+      "default": "./dist/comments-thread-mark-bridge.mjs"
     },
     "./constants/activity": {
       "@inkeep/source": "./src/constants/activity.ts",
       "development": "./src/constants/activity.ts",
       "types": "./dist/constants-activity.d.mts",
       "default": "./dist/constants-activity.mjs"
+    },
+    "./constants/asset-links": {
+      "@inkeep/source": "./src/constants/asset-links.ts",
+      "development": "./src/constants/asset-links.ts",
+      "types": "./dist/constants-asset-links.d.mts",
+      "default": "./dist/constants-asset-links.mjs"
     },
     "./constants/cc1": {
       "@inkeep/source": "./src/constants/cc1.ts",
@@ -215,11 +607,23 @@
       "types": "./dist/constants-create-new-banner.d.mts",
       "default": "./dist/constants-create-new-banner.mjs"
     },
-    "./constants/create-new-project-reason": {
-      "@inkeep/source": "./src/constants/create-new-project-reason.ts",
-      "development": "./src/constants/create-new-project-reason.ts",
-      "types": "./dist/constants-create-new-project-reason.d.mts",
-      "default": "./dist/constants-create-new-project-reason.mjs"
+    "./constants/create-new-brain-reason": {
+      "@inkeep/source": "./src/constants/create-new-brain-reason.ts",
+      "development": "./src/constants/create-new-brain-reason.ts",
+      "types": "./dist/constants-create-new-brain-reason.d.mts",
+      "default": "./dist/constants-create-new-brain-reason.mjs"
+    },
+    "./constants/desktop-notification-text": {
+      "@inkeep/source": "./src/constants/desktop-notification-text.ts",
+      "development": "./src/constants/desktop-notification-text.ts",
+      "types": "./dist/constants-desktop-notification-text.d.mts",
+      "default": "./dist/constants-desktop-notification-text.mjs"
+    },
+    "./constants/doc-extensions": {
+      "@inkeep/source": "./src/constants/doc-extensions.ts",
+      "development": "./src/constants/doc-extensions.ts",
+      "types": "./dist/constants-doc-extensions.d.mts",
+      "default": "./dist/constants-doc-extensions.mjs"
     },
     "./constants/doc-lifecycle": {
       "@inkeep/source": "./src/constants/doc-lifecycle.ts",
@@ -233,6 +637,12 @@
       "types": "./dist/constants-document-open.d.mts",
       "default": "./dist/constants-document-open.mjs"
     },
+    "./constants/cloud-skill-roots": {
+      "@inkeep/source": "./src/constants/cloud-skill-roots.ts",
+      "development": "./src/constants/cloud-skill-roots.ts",
+      "types": "./dist/constants-cloud-skill-roots.d.mts",
+      "default": "./dist/constants-cloud-skill-roots.mjs"
+    },
     "./constants/editors": {
       "@inkeep/source": "./src/constants/editors.ts",
       "development": "./src/constants/editors.ts",
@@ -244,18 +654,6 @@
       "development": "./src/constants/embedded-host.ts",
       "types": "./dist/constants-embedded-host.d.mts",
       "default": "./dist/constants-embedded-host.mjs"
-    },
-    "./constants/feature-flags": {
-      "@inkeep/source": "./src/constants/feature-flags.ts",
-      "development": "./src/constants/feature-flags.ts",
-      "types": "./dist/constants-feature-flags.d.mts",
-      "default": "./dist/constants-feature-flags.mjs"
-    },
-    "./constants/github": {
-      "@inkeep/source": "./src/constants/github.ts",
-      "development": "./src/constants/github.ts",
-      "types": "./dist/constants-github.d.mts",
-      "default": "./dist/constants-github.mjs"
     },
     "./constants/graph": {
       "@inkeep/source": "./src/constants/graph.ts",
@@ -275,6 +673,12 @@
       "types": "./dist/constants-mcp.d.mts",
       "default": "./dist/constants-mcp.mjs"
     },
+    "./constants/mcp-launcher": {
+      "@inkeep/source": "./src/constants/mcp-launcher.ts",
+      "development": "./src/constants/mcp-launcher.ts",
+      "types": "./dist/constants-mcp-launcher.d.mts",
+      "default": "./dist/constants-mcp-launcher.mjs"
+    },
     "./constants/menu-labels": {
       "@inkeep/source": "./src/constants/menu-labels.ts",
       "development": "./src/constants/menu-labels.ts",
@@ -287,17 +691,17 @@
       "types": "./dist/constants-native-menu-labels.d.mts",
       "default": "./dist/constants-native-menu-labels.mjs"
     },
-    "./constants/ok-dir": {
-      "@inkeep/source": "./src/constants/ok-dir.ts",
-      "development": "./src/constants/ok-dir.ts",
-      "types": "./dist/constants-ok-dir.d.mts",
-      "default": "./dist/constants-ok-dir.mjs"
+    "./constants/openknowledge-dir": {
+      "@inkeep/source": "./src/constants/openknowledge-dir.ts",
+      "development": "./src/constants/openknowledge-dir.ts",
+      "types": "./dist/constants-openknowledge-dir.d.mts",
+      "default": "./dist/constants-openknowledge-dir.mjs"
     },
-    "./constants/ok-user-home": {
-      "@inkeep/source": "./src/constants/ok-user-home.ts",
-      "development": "./src/constants/ok-user-home.ts",
-      "types": "./dist/constants-ok-user-home.d.mts",
-      "default": "./dist/constants-ok-user-home.mjs"
+    "./constants/openknowledge-user-home": {
+      "@inkeep/source": "./src/constants/openknowledge-user-home.ts",
+      "development": "./src/constants/openknowledge-user-home.ts",
+      "types": "./dist/constants-openknowledge-user-home.d.mts",
+      "default": "./dist/constants-openknowledge-user-home.mjs"
     },
     "./constants/preview-embed-starters": {
       "@inkeep/source": "./src/constants/preview-embed-starters.ts",
@@ -316,6 +720,12 @@
       "development": "./src/constants/product.ts",
       "types": "./dist/constants-product.d.mts",
       "default": "./dist/constants-product.mjs"
+    },
+    "./constants/saved-theme-suffix-text": {
+      "@inkeep/source": "./src/constants/saved-theme-suffix-text.ts",
+      "development": "./src/constants/saved-theme-suffix-text.ts",
+      "types": "./dist/constants-saved-theme-suffix-text.d.mts",
+      "default": "./dist/constants-saved-theme-suffix-text.mjs"
     },
     "./constants/skills": {
       "@inkeep/source": "./src/constants/skills.ts",
@@ -340,6 +750,12 @@
       "development": "./src/extensions/code-block-fidelity.ts",
       "types": "./dist/extensions-code-block-fidelity.d.mts",
       "default": "./dist/extensions-code-block-fidelity.mjs"
+    },
+    "./extensions/comment-thread-mark": {
+      "@inkeep/source": "./src/extensions/comment-thread-mark.ts",
+      "development": "./src/extensions/comment-thread-mark.ts",
+      "types": "./dist/extensions-comment-thread-mark.d.mts",
+      "default": "./dist/extensions-comment-thread-mark.mjs"
     },
     "./extensions/footnote-reference": {
       "@inkeep/source": "./src/extensions/footnote-reference.ts",
@@ -407,6 +823,12 @@
       "types": "./dist/extensions-tag.d.mts",
       "default": "./dist/extensions-tag.mjs"
     },
+    "./extensions/user-mention": {
+      "@inkeep/source": "./src/extensions/user-mention.ts",
+      "development": "./src/extensions/user-mention.ts",
+      "types": "./dist/extensions-user-mention.d.mts",
+      "default": "./dist/extensions-user-mention.mjs"
+    },
     "./extensions/wiki-link": {
       "@inkeep/source": "./src/extensions/wiki-link.ts",
       "development": "./src/extensions/wiki-link.ts",
@@ -437,23 +859,23 @@
       "types": "./dist/frontmatter-schema.d.mts",
       "default": "./dist/frontmatter-schema.mjs"
     },
+    "./page-title": {
+      "@inkeep/source": "./src/page-title.ts",
+      "development": "./src/page-title.ts",
+      "types": "./dist/page-title.d.mts",
+      "default": "./dist/page-title.mjs"
+    },
+    "./frontmatter/record": {
+      "@inkeep/source": "./src/frontmatter/record.ts",
+      "development": "./src/frontmatter/record.ts",
+      "types": "./dist/frontmatter-record.d.mts",
+      "default": "./dist/frontmatter-record.mjs"
+    },
     "./frontmatter/tags": {
       "@inkeep/source": "./src/frontmatter/tags.ts",
       "development": "./src/frontmatter/tags.ts",
       "types": "./dist/frontmatter-tags.d.mts",
       "default": "./dist/frontmatter-tags.mjs"
-    },
-    "./git/worktree-inventory-model": {
-      "@inkeep/source": "./src/git/worktree-inventory-model.ts",
-      "development": "./src/git/worktree-inventory-model.ts",
-      "types": "./dist/git-worktree-inventory-model.d.mts",
-      "default": "./dist/git-worktree-inventory-model.mjs"
-    },
-    "./git/worktree-selector-model": {
-      "@inkeep/source": "./src/git/worktree-selector-model.ts",
-      "development": "./src/git/worktree-selector-model.ts",
-      "types": "./dist/git-worktree-selector-model.d.mts",
-      "default": "./dist/git-worktree-selector-model.mjs"
     },
     "./handoff": {
       "@inkeep/source": "./src/handoff/index.ts",
@@ -515,17 +937,23 @@
       "types": "./dist/markdown-code-fence.d.mts",
       "default": "./dist/markdown-code-fence.mjs"
     },
+    "./markdown/entity-ref-guard": {
+      "@inkeep/source": "./src/markdown/entity-ref-guard.ts",
+      "development": "./src/markdown/entity-ref-guard.ts",
+      "types": "./dist/markdown-entity-ref-guard.d.mts",
+      "default": "./dist/markdown-entity-ref-guard.mjs"
+    },
     "./markdown/html-to-mdast": {
       "@inkeep/source": "./src/markdown/html-to-mdast.ts",
       "development": "./src/markdown/html-to-mdast.ts",
       "types": "./dist/markdown-html-to-mdast.d.mts",
       "default": "./dist/markdown-html-to-mdast.mjs"
     },
-    "./markdown/lint": {
-      "@inkeep/source": "./src/markdown/lint/index.ts",
-      "development": "./src/markdown/lint/index.ts",
-      "types": "./dist/markdown-lint.d.mts",
-      "default": "./dist/markdown-lint.mjs"
+    "./markdown/inline-link": {
+      "@inkeep/source": "./src/markdown/inline-link.ts",
+      "development": "./src/markdown/inline-link.ts",
+      "types": "./dist/markdown-inline-link.d.mts",
+      "default": "./dist/markdown-inline-link.mjs"
     },
     "./markdown/mdast-to-html": {
       "@inkeep/source": "./src/markdown/mdast-to-html.ts",
@@ -533,17 +961,41 @@
       "types": "./dist/markdown-mdast-to-html.d.mts",
       "default": "./dist/markdown-mdast-to-html.mjs"
     },
+    "./markdown/non-rendering-contexts": {
+      "@inkeep/source": "./src/markdown/non-rendering-contexts.ts",
+      "development": "./src/markdown/non-rendering-contexts.ts",
+      "types": "./dist/markdown-non-rendering-contexts.d.mts",
+      "default": "./dist/markdown-non-rendering-contexts.mjs"
+    },
+    "./markdown/parser-reservations": {
+      "@inkeep/source": "./src/markdown/parser-reservations.ts",
+      "development": "./src/markdown/parser-reservations.ts",
+      "types": "./dist/markdown-parser-reservations.d.mts",
+      "default": "./dist/markdown-parser-reservations.mjs"
+    },
     "./markdown/plain-text": {
       "@inkeep/source": "./src/markdown/plain-text.ts",
       "development": "./src/markdown/plain-text.ts",
       "types": "./dist/markdown-plain-text.d.mts",
       "default": "./dist/markdown-plain-text.mjs"
     },
+    "./markdown/raw-html": {
+      "@inkeep/source": "./src/markdown/raw-html.ts",
+      "development": "./src/markdown/raw-html.ts",
+      "types": "./dist/markdown-raw-html.d.mts",
+      "default": "./dist/markdown-raw-html.mjs"
+    },
     "./markdown/reference-label": {
       "@inkeep/source": "./src/markdown/reference-label.ts",
       "development": "./src/markdown/reference-label.ts",
       "types": "./dist/markdown-reference-label.d.mts",
       "default": "./dist/markdown-reference-label.mjs"
+    },
+    "./markdown/representation-attributes": {
+      "@inkeep/source": "./src/markdown/representation-attributes.ts",
+      "development": "./src/markdown/representation-attributes.ts",
+      "types": "./dist/markdown-representation-attributes.d.mts",
+      "default": "./dist/markdown-representation-attributes.mjs"
     },
     "./markdown/resolve-image-url": {
       "@inkeep/source": "./src/markdown/resolve-image-url.ts",
@@ -557,6 +1009,12 @@
       "types": "./dist/markdown-safe-url.d.mts",
       "default": "./dist/markdown-safe-url.mjs"
     },
+    "./markdown/strip-trailing-edge": {
+      "@inkeep/source": "./src/markdown/strip-trailing-edge.ts",
+      "development": "./src/markdown/strip-trailing-edge.ts",
+      "types": "./dist/markdown-strip-trailing-edge.d.mts",
+      "default": "./dist/markdown-strip-trailing-edge.mjs"
+    },
     "./markdown/tag-promotion": {
       "@inkeep/source": "./src/markdown/tag-promotion.ts",
       "development": "./src/markdown/tag-promotion.ts",
@@ -568,6 +1026,48 @@
       "development": "./src/metrics/parse-health.ts",
       "types": "./dist/metrics-parse-health.d.mts",
       "default": "./dist/metrics-parse-health.mjs"
+    },
+    "./namespace/order": {
+      "@inkeep/source": "./src/namespace/order.ts",
+      "development": "./src/namespace/order.ts",
+      "types": "./dist/namespace-order.d.mts",
+      "default": "./dist/namespace-order.mjs"
+    },
+    "./names": {
+      "@inkeep/source": "./src/names/index.ts",
+      "development": "./src/names/index.ts",
+      "types": "./dist/names.d.mts",
+      "default": "./dist/names.mjs"
+    },
+    "./shell-bridge": {
+      "@inkeep/source": "./src/shell-bridge/index.ts",
+      "development": "./src/shell-bridge/index.ts",
+      "types": "./dist/shell-bridge.d.mts",
+      "default": "./dist/shell-bridge.mjs"
+    },
+    "./process-identity": {
+      "@inkeep/source": "./src/process-identity.ts",
+      "development": "./src/process-identity.ts",
+      "types": "./dist/process-identity.d.mts",
+      "default": "./dist/process-identity.mjs"
+    },
+    "./brain-discovery": {
+      "@inkeep/source": "./src/brain-discovery.ts",
+      "development": "./src/brain-discovery.ts",
+      "types": "./dist/brain-discovery.d.mts",
+      "default": "./dist/brain-discovery.mjs"
+    },
+    "./brain-tool-schemas": {
+      "@inkeep/source": "./src/brain-tool-schemas.ts",
+      "development": "./src/brain-tool-schemas.ts",
+      "types": "./dist/brain-tool-schemas.d.mts",
+      "default": "./dist/brain-tool-schemas.mjs"
+    },
+    "./protocol-version": {
+      "@inkeep/source": "./src/protocol-version.ts",
+      "development": "./src/protocol-version.ts",
+      "types": "./dist/protocol-version.d.mts",
+      "default": "./dist/protocol-version.mjs"
     },
     "./registry": {
       "@inkeep/source": "./src/registry/index.ts",
@@ -593,29 +1093,23 @@
       "types": "./dist/schemas-cc1.d.mts",
       "default": "./dist/schemas-cc1.mjs"
     },
-    "./search/workspace-search": {
-      "@inkeep/source": "./src/search/workspace-search.ts",
-      "development": "./src/search/workspace-search.ts",
-      "types": "./dist/search-workspace-search.d.mts",
-      "default": "./dist/search-workspace-search.mjs"
-    },
-    "./seed-plan-work": {
-      "@inkeep/source": "./src/seed-plan-work.ts",
-      "development": "./src/seed-plan-work.ts",
-      "types": "./dist/seed-plan-work.d.mts",
-      "default": "./dist/seed-plan-work.mjs"
-    },
-    "./sharing": {
-      "@inkeep/source": "./src/sharing/index.ts",
-      "development": "./src/sharing/index.ts",
-      "types": "./dist/sharing.d.mts",
-      "default": "./dist/sharing.mjs"
+    "./search/brain-search": {
+      "@inkeep/source": "./src/search/brain-search.ts",
+      "development": "./src/search/brain-search.ts",
+      "types": "./dist/search-brain-search.d.mts",
+      "default": "./dist/search-brain-search.mjs"
     },
     "./skill-targets/schema": {
       "@inkeep/source": "./src/skill-targets/schema.ts",
       "development": "./src/skill-targets/schema.ts",
       "types": "./dist/skill-targets-schema.d.mts",
       "default": "./dist/skill-targets-schema.mjs"
+    },
+    "./skills-catalog/bundle-hash": {
+      "@inkeep/source": "./src/skills-catalog/bundle-hash.ts",
+      "development": "./src/skills-catalog/bundle-hash.ts",
+      "types": "./dist/skills-catalog-bundle-hash.d.mts",
+      "default": "./dist/skills-catalog-bundle-hash.mjs"
     },
     "./skills-catalog/schema": {
       "@inkeep/source": "./src/skills-catalog/schema.ts",
@@ -629,11 +1123,35 @@
       "types": "./dist/skills-catalog-scope.d.mts",
       "default": "./dist/skills-catalog-scope.mjs"
     },
+    "./skills-catalog/builtin-skill": {
+      "@inkeep/source": "./src/skills-catalog/builtin-skill.ts",
+      "development": "./src/skills-catalog/builtin-skill.ts",
+      "types": "./dist/skills-catalog-builtin-skill.d.mts",
+      "default": "./dist/skills-catalog-builtin-skill.mjs"
+    },
+    "./skills-catalog/companion-bytes": {
+      "@inkeep/source": "./src/skills-catalog/companion-bytes.ts",
+      "development": "./src/skills-catalog/companion-bytes.ts",
+      "types": "./dist/skills-catalog-companion-bytes.d.mts",
+      "default": "./dist/skills-catalog-companion-bytes.mjs"
+    },
+    "./skills-catalog/served-skill": {
+      "@inkeep/source": "./src/skills-catalog/served-skill.ts",
+      "development": "./src/skills-catalog/served-skill.ts",
+      "types": "./dist/skills-catalog-served-skill.d.mts",
+      "default": "./dist/skills-catalog-served-skill.mjs"
+    },
     "./skills-catalog/skill-cost": {
       "@inkeep/source": "./src/skills-catalog/skill-cost.ts",
       "development": "./src/skills-catalog/skill-cost.ts",
       "types": "./dist/skills-catalog-skill-cost.d.mts",
       "default": "./dist/skills-catalog-skill-cost.mjs"
+    },
+    "./skills-catalog/acquire/source-spec": {
+      "@inkeep/source": "./src/skills-catalog/acquire/source-spec.ts",
+      "development": "./src/skills-catalog/acquire/source-spec.ts",
+      "types": "./dist/skills-catalog-acquire-source-spec.d.mts",
+      "default": "./dist/skills-catalog-acquire-source-spec.mjs"
     },
     "./skills-catalog/source-fields": {
       "@inkeep/source": "./src/skills-catalog/source-fields.ts",
@@ -641,23 +1159,29 @@
       "types": "./dist/skills-catalog-source-fields.d.mts",
       "default": "./dist/skills-catalog-source-fields.mjs"
     },
-    "./sync-paused-reason": {
-      "@inkeep/source": "./src/sync-paused-reason.ts",
-      "development": "./src/sync-paused-reason.ts",
-      "types": "./dist/sync-paused-reason.d.mts",
-      "default": "./dist/sync-paused-reason.mjs"
-    },
     "./terminal-layout": {
       "@inkeep/source": "./src/terminal-layout.ts",
       "development": "./src/terminal-layout.ts",
       "types": "./dist/terminal-layout.d.mts",
       "default": "./dist/terminal-layout.mjs"
     },
+    "./machine-transition-log": {
+      "@inkeep/source": "./src/machine-transition-log.ts",
+      "development": "./src/machine-transition-log.ts",
+      "types": "./dist/machine-transition-log.d.mts",
+      "default": "./dist/machine-transition-log.mjs"
+    },
     "./theme/base16": {
       "@inkeep/source": "./src/theme/base16.ts",
       "development": "./src/theme/base16.ts",
       "types": "./dist/theme-base16.d.mts",
       "default": "./dist/theme-base16.mjs"
+    },
+    "./theme/custom-theme": {
+      "@inkeep/source": "./src/theme/custom-theme.ts",
+      "development": "./src/theme/custom-theme.ts",
+      "types": "./dist/theme-custom-theme.d.mts",
+      "default": "./dist/theme-custom-theme.mjs"
     },
     "./theme/theme-plugins": {
       "@inkeep/source": "./src/theme/theme-plugins.ts",
@@ -695,17 +1219,41 @@
       "types": "./dist/uninstall-bridge.d.mts",
       "default": "./dist/uninstall-bridge.mjs"
     },
+    "./background-host/control/folder-sync": {
+      "@inkeep/source": "./src/background-host/control/folder-sync.ts",
+      "development": "./src/background-host/control/folder-sync.ts",
+      "types": "./dist/background-host-control-folder-sync.d.mts",
+      "default": "./dist/background-host-control-folder-sync.mjs"
+    },
+    "./background-host/control/local-brain-create": {
+      "@inkeep/source": "./src/background-host/control/local-brain-create.ts",
+      "development": "./src/background-host/control/local-brain-create.ts",
+      "types": "./dist/background-host-control-local-brain-create.d.mts",
+      "default": "./dist/background-host-control-local-brain-create.mjs"
+    },
     "./util/atomic-yaml-write": {
       "@inkeep/source": "./src/util/atomic-yaml-write.ts",
       "development": "./src/util/atomic-yaml-write.ts",
       "types": "./dist/util-atomic-yaml-write.d.mts",
       "default": "./dist/util-atomic-yaml-write.mjs"
     },
+    "./util/cause-code": {
+      "@inkeep/source": "./src/util/cause-code.ts",
+      "development": "./src/util/cause-code.ts",
+      "types": "./dist/util-cause-code.d.mts",
+      "default": "./dist/util-cause-code.mjs"
+    },
     "./util/doc-name": {
       "@inkeep/source": "./src/util/doc-name.ts",
       "development": "./src/util/doc-name.ts",
       "types": "./dist/util-doc-name.d.mts",
       "default": "./dist/util-doc-name.mjs"
+    },
+    "./util/escape-regexp": {
+      "@inkeep/source": "./src/util/escape-regexp.ts",
+      "development": "./src/util/escape-regexp.ts",
+      "types": "./dist/util-escape-regexp.d.mts",
+      "default": "./dist/util-escape-regexp.mjs"
     },
     "./util/windows-program-lookup": {
       "@inkeep/source": "./src/util/windows-program-lookup.ts",
@@ -742,6 +1290,12 @@
       "development": "./src/utils/extension.ts",
       "types": "./dist/utils-extension.d.mts",
       "default": "./dist/utils-extension.mjs"
+    },
+    "./utils/brain-file-address": {
+      "@inkeep/source": "./src/utils/brain-file-address.ts",
+      "development": "./src/utils/brain-file-address.ts",
+      "types": "./dist/utils-brain-file-address.d.mts",
+      "default": "./dist/utils-brain-file-address.mjs"
     },
     "./utils/file-size": {
       "@inkeep/source": "./src/utils/file-size.ts",
@@ -856,17 +1410,42 @@
       "development": "./src/utils/youtube-embed.ts",
       "types": "./dist/utils-youtube-embed.d.mts",
       "default": "./dist/utils-youtube-embed.mjs"
+    },
+    "./editor-content.css": {
+      "@inkeep/source": "./src/styles/editor-content.css",
+      "default": "./src/styles/editor-content.css"
+    },
+    "./brain-reads": {
+      "@inkeep/source": "./src/brain-reads/index.ts",
+      "development": "./src/brain-reads/index.ts",
+      "types": "./dist/brain-reads.d.mts",
+      "default": "./dist/brain-reads.mjs"
+    },
+    "./settings": {
+      "@inkeep/source": "./src/settings/index.ts",
+      "development": "./src/settings/index.ts",
+      "types": "./dist/settings.d.mts",
+      "default": "./dist/settings.mjs"
+    },
+    "./resource-ids": {
+      "@inkeep/source": "./src/resource-ids.ts",
+      "development": "./src/resource-ids.ts",
+      "types": "./dist/resource-ids.d.mts",
+      "default": "./dist/resource-ids.mjs"
     }
   },
   "files": [
     "dist",
-    "src"
+    "src",
+    "openapi"
   ],
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.1.0",
     "@handlewithcare/remark-prosemirror": "0.1.5",
-    "@opentelemetry/api": "^1.9.0",
     "@orama/orama": "^3.1.18",
+    "@orpc/client": "2.0.0-beta.55",
+    "@orpc/contract": "2.0.0-beta.55",
+    "@orpc/openapi": "2.0.0-beta.55",
     "@tiptap/core": "^3.22.3",
     "@tiptap/extension-blockquote": "^3.22.3",
     "@tiptap/extension-bold": "^3.22.3",
@@ -884,12 +1463,11 @@
     "@tiptap/extension-underline": "^3.22.3",
     "@tiptap/pm": "^3.22.3",
     "@tiptap/starter-kit": "^3.22.3",
-    "ajv": "^8.18.0",
-    "ajv-formats": "^3.0.1",
     "decode-named-character-reference": "^1.3.0",
+    "diff": "^8.0.4",
     "diff-match-patch": "^1.0.5",
+    "file-type": "^22.0.1",
     "ipaddr.js": "^2.3.0",
-    "markdownlint": "^0.41.0",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-math": "^3.0.0",
     "mdast-util-mdx": "3.0.0",
@@ -902,8 +1480,7 @@
     "micromark-util-decode-numeric-character-reference": "^2.0.2",
     "micromark-util-sanitize-uri": "^2.0.1",
     "micromark-util-types": "^2.0.2",
-    "node-diff3": "^3.2.0",
-    "picomatch": "^4.0.5",
+    "mrmime": "^2.0.1",
     "rehype-parse": "^9.0.1",
     "rehype-remark": "^10.0.1",
     "rehype-stringify": "^10.0.1",
@@ -915,9 +1492,8 @@
     "remark-rehype": "^11.1.2",
     "remark-stringify": "^11.0.0",
     "remend": "1.3.0",
-    "undici": "~7.29.0",
+    "undici": "~7.30.2",
     "unified": "^11.0.5",
-    "unified-lint-rule": "^3.0.0",
     "unist-util-visit": "^5.1.0",
     "vfile": "^6.0.0",
     "vfile-message": "^4.0.3",
@@ -926,20 +1502,23 @@
     "zod": "^4.6.7"
   },
   "scripts": {
+    "postinstall": "node scripts/generate-openapi-modules.ts",
     "build": "node scripts/build-output.mjs build",
     "verify:exports": "node scripts/verify-exports-targets.mjs",
-    "typecheck": "tsrs --noEmit && tsrs -p tsconfig.perf.json --noEmit && tsrs -p tests/contract/subpath-types/tsconfig.json --noEmit",
-    "check:dts": "tsrs -p tsconfig.check.json --noEmit",
+    "typecheck": "pnpm run generate:openapi-modules && tsrs --noEmit && tsrs -p tsconfig.perf.json --noEmit && tsrs -p tests/contract/subpath-types/tsconfig.json --noEmit",
+    "check:dts": "pnpm run generate:openapi-modules && tsrs -p tsconfig.check.json --noEmit",
     "test": "vitest run src/ tests/contract/ scripts/",
     "test:perf:bench": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --expose-gc\" RUN_BENCH=1 vitest run tests/perf/markdown-bench.test.ts",
-    "test:perf:regression:unit": "vitest run tests/perf/regression-gate.test.ts",
-    "test:perf:regression": "node --import tsx tests/perf/run-regression-gate.ts",
     "test:health:unit": "vitest run tests/health/parse-health-gate.test.ts",
     "test:health": "node --import tsx tests/health/parse-health-gate.ts tests/health/baseline.json",
-    "generate:lint-catalog": "node --import tsx scripts/generate-markdownlint-catalog.ts && biome check --write src/markdown/lint/rule-catalog.generated.ts",
-    "regen-schema-snapshot": "node --import tsx scripts/regen-schema-snapshot.ts"
+    "generate:openapi-modules": "node scripts/generate-openapi-modules.ts",
+    "regen-schema-snapshot": "node --import tsx scripts/regen-schema-snapshot.ts",
+    "api:snapshot": "node scripts/write-api-route-tables.ts && node scripts/write-openapi-documents.ts && pnpm run generate:openapi-modules && biome format --write openapi/public-api.v1.json openapi/local-api.v1.json src/public-api/brain-routes.generated.ts src/public-api/operation-actions.generated.ts src/public-api/guarded-answers.generated.ts",
+    "api:patterns:prune": "OK_PRUNE_API_PATTERN_BACKLOG=1 vitest run src/public-api/api-patterns.test.ts; status=$?; biome check --write src/public-api/api-patterns.allowlist.json src/public-api/api-patterns.time-exceptions.json src/public-api/api-patterns.paging-exceptions.json src/public-api/api-patterns.length-exceptions.json && exit $status"
   },
   "devDependencies": {
+    "@hocuspocus/provider": "4.7.1",
+    "@orpc/zod": "2.0.0-beta.55",
     "@standard-schema/spec": "^1.1.0",
     "@tiptap/extension-document": "^3.22.3",
     "@tiptap/extension-paragraph": "^3.22.3",
@@ -950,18 +1529,21 @@
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
     "@types/node": "^25.6.0",
-    "@types/picomatch": "^4.0.3",
     "@types/unist": "^3.0.3",
+    "ajv": "^8.18.0",
+    "ajv-formats": "^3.0.1",
     "commonmark.json": "0.31.0",
     "culori": "^4.0.2",
     "fast-check": "^4.6.0",
     "mdast-util-to-hast": "^13.2.1",
-    "micromark": "^4.0.2",
+    "micromark": "4.0.2",
     "micromark-util-symbol": "^2.0.1",
+    "node-diff3": "3.2.1",
     "tsdown": "^0.22.14",
-    "tsrs": "0.20.0-ts7.1.0-beta",
+    "tsrs": "0.20.1-ts7.1.0-beta",
     "typescript": "~7.0.2",
-    "vitest": "^5.0.3",
-    "y-prosemirror": "1.3.7"
+    "vitest": "^5.1.0",
+    "y-prosemirror": "1.3.7",
+    "y-protocols": "^1.0.7"
   }
 }

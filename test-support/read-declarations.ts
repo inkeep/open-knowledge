@@ -1,6 +1,5 @@
 import childProcess from 'node:child_process';
 import {
-  type Dirent,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -10,105 +9,29 @@ import {
   statSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import {
-  basename,
-  dirname,
-  isAbsolute,
-  join,
-  matchesGlob,
-  relative,
-  resolve,
-  sep,
-} from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { aroundAll, expect } from 'vitest';
-import { derivedReads } from './read-declarations-closure';
-import { declares, type ReadDeclaration, withDerivedReads } from './read-declarations-match';
+import { isGeneratedOutput } from './generated-files';
+import { readClosures } from './read-declarations-closure';
+import {
+  type Declared,
+  declaredReadsOf,
+  display,
+  LISTING_BUFFER_BYTES,
+  OK_ROOT,
+} from './read-declarations-lookup';
+import { declares, matchingPaths, withDerivedReads } from './read-declarations-match';
 import {
   installReadObserver,
   observerNodeOptions,
   READ_LOG_ENV,
   READ_ROOT_ENV,
+  syncReadObserverTarget,
 } from './read-declarations-observer';
+import { type ReadScope, scopeBounds, scopeDeclares } from './read-scopes';
 
 const runGit = childProcess.spawnSync;
-const OK_ROOT = realpathSync(join(dirname(fileURLToPath(import.meta.url)), '..'));
-const DECLARATION_MODULE = /\.reads\.(?:ts|mjs)$/;
-const LISTING_BUFFER_BYTES = 256 * 1024 * 1024;
-const PUBLIC_TREE_OMITS = '*.private.*';
-const UNWALKED_DIRECTORIES = new Set(['.git', 'node_modules']);
-
-type Declared = { module: string; declaration: ReadDeclaration; roots: string[] };
-
-function isGlobList(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((glob) => typeof glob === 'string');
-}
-
-function display(path: string): string {
-  const within = relative(OK_ROOT, path);
-  return within.startsWith('..') || isAbsolute(within) ? path : within.split(sep).join('/');
-}
-
-function entriesOf(dir: string): Dirent[] {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return [];
-    throw error;
-  }
-}
-
-function holdsOnDiskAFileThePublicTreeOmits(): boolean {
-  const pending = [OK_ROOT];
-  for (const dir of pending) {
-    for (const entry of entriesOf(dir)) {
-      if (entry.isFile() && matchesGlob(entry.name, PUBLIC_TREE_OMITS)) return true;
-      if (entry.isDirectory() && !UNWALKED_DIRECTORIES.has(entry.name)) {
-        pending.push(join(dir, entry.name));
-      }
-    }
-  }
-  return false;
-}
-
-function holdsAPathThePublicTreeOmits(): boolean {
-  const listed = runGit('git', ['ls-files', '-z', '--', PUBLIC_TREE_OMITS], {
-    cwd: OK_ROOT,
-    encoding: 'utf8',
-    maxBuffer: LISTING_BUFFER_BYTES,
-  });
-  if (listed.error === undefined && listed.status === 0) return listed.stdout !== '';
-  return holdsOnDiskAFileThePublicTreeOmits();
-}
-
-async function declarationFor(testPath: string): Promise<Declared | null> {
-  const dir = dirname(testPath);
-  const testName = basename(testPath);
-  const candidates = readdirSync(dir)
-    .filter(
-      (entry) =>
-        DECLARATION_MODULE.test(entry) &&
-        testName.startsWith(`${entry.replace(DECLARATION_MODULE, '')}.`),
-    )
-    .sort();
-  if (candidates.length === 0 || !holdsAPathThePublicTreeOmits()) return null;
-  for (const name of candidates) {
-    const module = join(dir, name);
-    const loaded = (await import(module)) as {
-      ROUND_READS?: { test?: unknown; include?: unknown; exclude?: unknown; roots?: unknown };
-    };
-    const declared = loaded.ROUND_READS;
-    if (typeof declared?.test !== 'string' || resolve(dir, declared.test) !== testPath) continue;
-    const { include = [], exclude = [], roots = [] } = declared;
-    if (!isGlobList(include) || !isGlobList(exclude) || !isGlobList(roots)) {
-      throw new Error(
-        `The read declaration ${display(module)} names ${display(testPath)} but its include, exclude or roots is not a list of globs.`,
-      );
-    }
-    return { module, declaration: { include, exclude }, roots };
-  }
-  return null;
-}
+const RECORDING_PROBE = join(OK_ROOT, 'test-support', '.read-declarations-recording-probe');
 
 function listedPaths(): Set<string> {
   const listed = runGit('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], {
@@ -124,24 +47,56 @@ function listedPaths(): Set<string> {
   return new Set(listed.stdout.split('\0').filter((path) => path !== ''));
 }
 
-function undeclaredReads(declared: Declared, logDir: string, testPath: string): string[] {
+type Unaccounted = { undeclared: string[]; untraceable: string[] };
+
+function isDependencyPath(path: string): boolean {
+  return path.split('/').includes('node_modules');
+}
+
+function recordedReads(logDir: string): Set<string> {
   const read = new Set<string>();
   for (const name of readdirSync(logDir)) {
     for (const line of readFileSync(join(logDir, name), 'utf8').split('\n')) {
       if (line !== '') read.add(line);
     }
   }
+  return read;
+}
+
+function unaccountedReads(
+  declared: Declared | null,
+  scopes: readonly ReadScope[],
+  read: ReadonlySet<string>,
+  testPath: string,
+): Unaccounted {
   const listed = listedPaths();
-  const coverage = withDerivedReads(
-    declared.declaration,
-    derivedReads(OK_ROOT, declared.roots, listed, (glob, path) =>
-      declares({ include: [glob] }, path),
-    ),
-  );
-  const exempt = new Set([display(testPath), display(declared.module)]);
+  const coverage =
+    declared === null
+      ? null
+      : withDerivedReads(
+          declared.declaration,
+          readClosures(OK_ROOT, listed, (glob) => matchingPaths(glob, listed))(declared.roots),
+        );
+  const exempt = new Set([
+    display(testPath),
+    ...(declared === null ? [] : [display(declared.module)]),
+    ...scopes.map((scope) => scope.module),
+  ]);
   const undeclared = new Set<string>();
+  const untraceable = new Set<string>();
   const judge = (path: string): void => {
-    if (listed.has(path) && !exempt.has(path) && !declares(coverage, path)) undeclared.add(path);
+    if (exempt.has(path)) return;
+    const bounding = scopes.filter((scope) => scopeBounds(scope, path));
+    if (!listed.has(path) && !(bounding.length > 0 && isGeneratedOutput(path))) {
+      if (bounding.length > 0 && !isDependencyPath(path) && existsSync(join(OK_ROOT, path))) {
+        untraceable.add(path);
+      }
+      return;
+    }
+    if (coverage === null && bounding.length === 0) return;
+    if (coverage !== null && declares(coverage, path)) return;
+    if (bounding.some((scope) => scopeDeclares(scope, path))) return;
+    undeclared.add(path);
   };
   for (const path of read) {
     const real = existsSync(path) ? realpathSync(path) : path;
@@ -154,24 +109,83 @@ function undeclaredReads(declared: Declared, logDir: string, testPath: string): 
       judge(okPath);
     }
   }
-  return [...undeclared].sort();
+  return { undeclared: [...undeclared].sort(), untraceable: [...untraceable].sort() };
 }
 
-function undeclaredFailure(declared: Declared, testPath: string, undeclared: string[]): Error {
-  const declaration = display(declared.module);
+function checkedAgainst(declared: Declared | null, scopes: readonly ReadScope[]): string[] {
+  return [
+    ...(declared === null ? [] : [`its read declaration ${display(declared.module)}`]),
+    ...scopes.map((scope) => `its read scope ${scope.module}`),
+  ];
+}
+
+function probeRecording(): void {
+  try {
+    readFileSync(RECORDING_PROBE);
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+  }
+}
+
+function unrecordedFailure(
+  declared: Declared | null,
+  scopes: readonly ReadScope[],
+  testPath: string,
+): Error {
+  const named = checkedAgainst(declared, scopes).join(' and ');
   return new Error(
-    [
-      `${display(testPath)} read ${undeclared.length} tracked file(s) at run time that its read declaration ${declaration} does not list, so a change to one of them would not select it:`,
-      ...undeclared.map((path) => `  ${path}`),
-      `List each path, or a glob covering it, in ROUND_READS.include of ${declaration}; a module the run loads by path goes in ROUND_READS.roots instead, which also covers what it imports.`,
-    ].join('\n'),
+    `${display(testPath)} ran without the read-declaration observer recording its reads: the read of ${display(RECORDING_PROBE)} this check attempts after the file's tests, a path that holds no file, is missing from the file's read log, so what the file read cannot be checked against ${named}. Something in this worker stopped the functions test-support/read-declarations-observer.ts installs from recording for this file, such as an earlier file replacing them or the observer module losing its shared state. Editing ${named} does not clear this failure. Run this file alone: when it passes, a file that ran before it in the same worker is the cause; when it still fails, this file is. Find the code there that replaces the node:fs or fs.promises read functions without restoring them, or deletes the observer's process-global state, and make it restore what it changed.`,
   );
 }
 
-const testPath = expect.getState().testPath;
-const declared = testPath === undefined ? null : await declarationFor(testPath);
+function unaccountedFailure(
+  declared: Declared | null,
+  scopes: readonly ReadScope[],
+  testPath: string,
+  { undeclared, untraceable }: Unaccounted,
+): Error {
+  const named = checkedAgainst(declared, scopes);
+  const remedies = [
+    ...(declared === null
+      ? []
+      : [
+          `List each path, or a glob covering it, in ROUND_READS.include of ${display(declared.module)}; a module the run loads by path goes in ROUND_READS.roots instead, which also covers what it imports.`,
+        ]),
+    ...scopes.map(
+      (scope) =>
+        `For a path under ${scope.within}, list it, or a glob covering it, in READ_SCOPE.include of ${scope.module}, or name this test in its READ_SCOPE.except, which leaves the test selected by every change to a file of ${scope.within} that is not a module.`,
+    ),
+  ];
+  const files = scopes.length === 0 ? 'tracked file(s)' : 'file(s) of this tree';
+  const lines: string[] = [];
+  if (undeclared.length > 0) {
+    lines.push(
+      `${display(testPath)} read ${undeclared.length} ${files} at run time that ${named.join(' and ')} ${named.length === 1 ? 'does' : 'do'} not list, so a change to one of them would not select it:`,
+      ...undeclared.map((path) => `  ${path}`),
+      ...remedies,
+    );
+  }
+  if (untraceable.length > 0) {
+    const bounded = scopes
+      .filter((scope) => untraceable.some((path) => scopeBounds(scope, path)))
+      .map((scope) => scope.within);
+    lines.push(
+      `${display(testPath)} read ${untraceable.length} file(s) under ${[...new Set(bounded)].join(' and ')} that git does not track and test-support/generated-files.ts does not derive from tracked sources, so no change can be traced to them:`,
+      ...untraceable.map((path) => `  ${path}`),
+      ...scopes.map(
+        (scope) =>
+          `Name the script that writes each file, with its sources and outputs, in GENERATED_FILES of test-support/generated-files.ts, or name this test in READ_SCOPE.except of ${scope.module}.`,
+      ),
+    );
+  }
+  return new Error(lines.join('\n'));
+}
 
-if (testPath !== undefined && declared !== null) {
+const testPath = expect.getState().testPath;
+const checked = testPath === undefined ? null : await declaredReadsOf(testPath);
+
+if (testPath !== undefined && checked !== null) {
+  const { declared, scopes } = checked;
   const logDir = mkdtempSync(join(tmpdir(), 'ok-read-declaration-'));
   const saved = [READ_LOG_ENV, READ_ROOT_ENV, 'NODE_OPTIONS'].map(
     (name) => [name, process.env[name]] as const,
@@ -185,15 +199,21 @@ if (testPath !== undefined && declared !== null) {
   aroundAll(async (runSuite) => {
     try {
       await runSuite();
+      probeRecording();
     } finally {
       for (const [name, value] of saved) {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
+      syncReadObserverTarget();
     }
     try {
-      const undeclared = undeclaredReads(declared, logDir, testPath);
-      if (undeclared.length > 0) throw undeclaredFailure(declared, testPath, undeclared);
+      const read = recordedReads(logDir);
+      if (!read.has(RECORDING_PROBE)) throw unrecordedFailure(declared, scopes, testPath);
+      const unaccounted = unaccountedReads(declared, scopes, read, testPath);
+      if (unaccounted.undeclared.length > 0 || unaccounted.untraceable.length > 0) {
+        throw unaccountedFailure(declared, scopes, testPath, unaccounted);
+      }
     } finally {
       rmSync(logDir, { recursive: true, force: true });
     }

@@ -1,5 +1,7 @@
-import type { Document } from '@hocuspocus/server';
-import { sharedExtensions, stripFrontmatter } from '@inkeep/open-knowledge-core';
+import assert from 'node:assert/strict';
+import { Document } from '@hocuspocus/server';
+import { MarkdownManager, sharedExtensions, stripFrontmatter } from '@inkeep/openknowledge-core';
+import { ACTIVITY_TTL_MS } from '@inkeep/openknowledge-core/constants/activity';
 import { metrics } from '@opentelemetry/api';
 import {
   AggregationTemporality,
@@ -9,7 +11,7 @@ import {
 } from '@opentelemetry/sdk-metrics';
 import { getSchema } from '@tiptap/core';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { sessionWriterId } from './agent-id.ts';
 import {
@@ -19,14 +21,15 @@ import {
   applyAgentMarkdownWrite,
   applyAgentUndo,
   CONCURRENT_REPLACE_WINDOW_MS,
+  DocumentClosingError,
 } from './agent-sessions.ts';
+import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { ConcurrentOverwriteRefusedError } from './concurrent-overwrite-refused-error.ts';
-import { bindConflictAuthority } from './conflict-authority.ts';
-import { DocInConflictError } from './conflict-errors.ts';
-import { _resetDocExtensionsForTests, registerDocExtension } from './doc-extensions.ts';
-import { DocumentDurabilityState, WRITE_WAIT_BUDGET_MS } from './document-durability-state.ts';
 import { __resetFrontmatterTelemetryForTests } from './frontmatter-telemetry.ts';
-import { getLogger } from './logger.ts';
+import { localDocExtensions } from './local-doc-extensions.ts';
+import { setupServerObservers } from './server-observers.ts';
+import { flashAgentWrite } from './storage/agent-write-flash.ts';
+import { parseDocId } from './storage/doc-id.ts';
 
 function createMockHocuspocus() {
   const openedDocs: string[] = [];
@@ -111,73 +114,19 @@ describe('getSession — composite key (docName + agentId)', () => {
     expect(mockHocuspocus.openedDocs).toEqual(['doc.md']);
   });
 
-  test('holds new and cached sessions until write admission opens', async () => {
-    let admissions = 0;
-    let open: () => void = () => {};
-    let gate = Promise.resolve(true);
-    manager = new AgentSessionManager(mockHocuspocus as never, {
-      awaitWriteAdmission: () => {
-        admissions++;
-        return gate;
-      },
-    });
-    const first = await manager.getSession('doc.md', 'agent-alice');
-    gate = new Promise<boolean>((resolve) => {
-      open = () => resolve(true);
-    });
-
-    const settled: string[] = [];
-    const cached = manager.getSession('doc.md', 'agent-alice').then((session) => {
-      settled.push('cached');
-      return session;
-    });
-    const fresh = manager.getSession('other.md', 'agent-alice').then(() => {
-      settled.push('fresh');
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(settled).toEqual([]);
-    expect(mockHocuspocus.openedDocs).toEqual(['doc.md']);
-
-    open();
-    expect(await cached).toBe(first);
-    await fresh;
-    expect(settled.sort()).toEqual(['cached', 'fresh']);
-    expect(mockHocuspocus.openedDocs).toEqual(['doc.md', 'other.md']);
-    expect(admissions).toBe(3);
-  });
-
-  test('admits the write once the bound elapses while admission is still held, with a warning', async () => {
-    vi.useFakeTimers();
-    const warn = vi.spyOn(getLogger('agent-sessions'), 'warn');
+  test('refuses a new or cached session while its document is closing', async () => {
+    await manager.getSession('cached.md', 'agent-alice');
+    const release = manager.holdClosingDocuments(['cached.md', 'fresh.md']);
     try {
-      const durabilityState = new DocumentDurabilityState();
-      durabilityState.holdWriteAdmission();
-      manager = new AgentSessionManager(mockHocuspocus as never, {
-        awaitWriteAdmission: () => durabilityState.whenWriteAdmitted(),
-      });
-
-      let opened = false;
-      const pending = manager.getSession('doc.md', 'agent-alice').then((session) => {
-        opened = true;
-        return session;
-      });
-      await vi.advanceTimersByTimeAsync(WRITE_WAIT_BUDGET_MS - 1);
-      expect(opened).toBe(false);
-      expect(mockHocuspocus.openedDocs).toEqual([]);
-
-      await vi.advanceTimersByTimeAsync(1);
-      const session = await pending;
-
-      expect(session.docName).toBe('doc.md');
-      expect(mockHocuspocus.openedDocs).toEqual(['doc.md']);
-      expect(durabilityState.isWriteAdmissionHeld()).toBe(true);
-      expect(warn).toHaveBeenCalledWith(
-        { docName: 'doc.md', waitedMs: WRITE_WAIT_BUDGET_MS },
-        expect.stringContaining('admission wait'),
+      await expect(manager.getSession('cached.md', 'agent-alice')).rejects.toBeInstanceOf(
+        DocumentClosingError,
       );
+      await expect(manager.getSession('fresh.md', 'agent-alice')).rejects.toBeInstanceOf(
+        DocumentClosingError,
+      );
+      expect(mockHocuspocus.openedDocs).toEqual(['cached.md']);
     } finally {
-      warn.mockRestore();
-      vi.useRealTimers();
+      release();
     }
   });
 
@@ -245,17 +194,38 @@ describe('getSession — composite key (docName + agentId)', () => {
     expect(replacement).toBeDefined();
     await capped.closeAll();
   });
+});
 
-  test('rejects reserved config doc names with a thrown error (D49 / FR-29)', async () => {
-    await expect(manager.getSession('__config__/project', 'agent-alice')).rejects.toThrow(
-      /reserved doc/i,
+describe('sessions an avatar key links to', () => {
+  test('an avatar key finds the sessions written under it, keeping its 16 most recent', async () => {
+    for (let index = 0; index < 20; index += 1) {
+      await manager.getSession('doc.md', `agent-mcp-run-${index}`);
+      manager.linkPresence('agent-writer-shared', `agent-mcp-run-${index}`);
+    }
+
+    const linked = [...manager.sessionsForConnection('agent-writer-shared')].map(
+      (session) => session.agentId,
     );
-    await expect(manager.getSession('__local__/project', 'agent-alice')).rejects.toThrow(
-      /reserved doc/i,
+
+    expect(linked.toSorted()).toEqual(
+      Array.from({ length: 16 }, (_, index) => `agent-mcp-run-${index + 4}`).toSorted(),
     );
-    await expect(manager.getSession('__user__/config.yml', 'agent-alice')).rejects.toThrow(
-      /reserved doc/i,
+  });
+
+  test('a session that keeps writing stays linked while newer sessions push older ones out', async () => {
+    await manager.getSession('doc.md', 'agent-long-lived');
+    for (let index = 0; index < 16; index += 1) {
+      manager.linkPresence('agent-writer-shared', 'agent-long-lived');
+      await manager.getSession('doc.md', `agent-mcp-run-${index}`);
+      manager.linkPresence('agent-writer-shared', `agent-mcp-run-${index}`);
+    }
+
+    const linked = [...manager.sessionsForConnection('agent-writer-shared')].map(
+      (session) => session.agentId,
     );
+
+    expect(linked).toContain('agent-long-lived');
+    expect(linked).toHaveLength(16);
   });
 });
 
@@ -309,7 +279,279 @@ describe('closeAllForDoc', () => {
   });
 });
 
+describe('whenAttachable', () => {
+  function residentRig() {
+    const documents = new Map<string, Document>();
+    const retired = new Set<Document>();
+    const sessions = new AgentSessionManager({ documents } as never, {
+      admitsDocument: (candidate) => !retired.has(candidate),
+    });
+    return { documents, retired, sessions };
+  }
+
+  function track(waiting: Promise<boolean>) {
+    const outcome: { answer?: boolean } = {};
+    void waiting.then((attachable) => {
+      outcome.answer = attachable;
+    });
+    return outcome;
+  }
+
+  test('answers once the last closing hold on the name is released, without the bound elapsing', async () => {
+    vi.useFakeTimers();
+    const { sessions } = residentRig();
+    const first = sessions.holdClosingDocuments(['a']);
+    const second = sessions.holdClosingDocuments(['a']);
+    const outcome = track(sessions.whenAttachable('a', 1_000));
+
+    first();
+    sessions.documentUnloaded('b');
+    await vi.advanceTimersByTimeAsync(999);
+    expect(outcome.answer).toBeUndefined();
+
+    second();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(outcome.answer).toBe(true);
+  });
+
+  test('answers once a refused resident under the name reports its unload, without the bound elapsing', async () => {
+    vi.useFakeTimers();
+    const { documents, retired, sessions } = residentRig();
+    const resident = new Document('a');
+    documents.set('a', resident);
+    retired.add(resident);
+    try {
+      const outcome = track(sessions.whenAttachable('a', 1_000));
+
+      sessions.documentUnloaded('a');
+      await vi.advanceTimersByTimeAsync(999);
+      expect(outcome.answer).toBeUndefined();
+
+      documents.delete('a');
+      sessions.documentUnloaded('a');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(outcome.answer).toBe(true);
+    } finally {
+      resident.destroy();
+    }
+  });
+
+  test('refuses when the bound runs out before the name stops closing', async () => {
+    vi.useFakeTimers();
+    const { sessions } = residentRig();
+    const release = sessions.holdClosingDocuments(['a']);
+    const outcome = track(sessions.whenAttachable('a', 1_000));
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(outcome.answer).toBe(false);
+    release();
+  });
+});
+
+describe('sessions bound to an exact document', () => {
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  function exactHocuspocus(attached: () => Document) {
+    const disconnected: Array<{ document: Document; agent: string }> = [];
+    const gates = new Map<string, PromiseWithResolvers<void>>();
+    const opening = { held: undefined as PromiseWithResolvers<void> | undefined };
+    const reached = Promise.withResolvers<void>();
+    const hocuspocus = {
+      async openDirectConnection(_docName: string, context: { session_id: string }) {
+        const document = attached();
+        if (opening.held) {
+          reached.resolve();
+          await opening.held.promise;
+        }
+        return {
+          document,
+          disconnect: async () => {
+            await gates.get(context.session_id)?.promise;
+            disconnected.push({ document, agent: context.session_id });
+          },
+        };
+      },
+    };
+    return { hocuspocus, disconnected, gates, opening, reached: reached.promise };
+  }
+
+  test('two callers joining a session whose creation finishes after its document was retired are both refused and it is disconnected once', async () => {
+    const document = new Document('a');
+    const retired = new Set<Document>();
+    const rig = exactHocuspocus(() => document);
+    const held = Promise.withResolvers<void>();
+    rig.opening.held = held;
+    const destroyed = vi.spyOn(Y.UndoManager.prototype, 'destroy');
+    const sessions = new AgentSessionManager(rig.hocuspocus as never, {
+      admitsDocument: (candidate) => !retired.has(candidate),
+    });
+    try {
+      const creating = sessions.getSession('a', 'agent-racing').catch((error: unknown) => error);
+      await rig.reached;
+      const joining = sessions.getSession('a', 'agent-racing').catch((error: unknown) => error);
+      retired.add(document);
+      held.resolve();
+      const [created, joined] = await Promise.all([creating, joining]);
+
+      expect(created).toBeInstanceOf(DocumentClosingError);
+      expect(joined).toBe(created);
+      expect(rig.disconnected).toEqual([{ document, agent: 'racing' }]);
+      expect(destroyed).toHaveBeenCalledTimes(1);
+      expect(sessions.hasSession('a', 'agent-racing')).toBe(false);
+      expect(sessions.liveSessionCount).toBe(0);
+    } finally {
+      held.resolve();
+      destroyed.mockRestore();
+      await sessions.closeAll();
+      document.destroy();
+    }
+  });
+
+  test('a session whose document is still admitted when its creation finishes is installed once for every caller', async () => {
+    const document = new Document('a');
+    const rig = exactHocuspocus(() => document);
+    const held = Promise.withResolvers<void>();
+    rig.opening.held = held;
+    const sessions = new AgentSessionManager(rig.hocuspocus as never, {
+      admitsDocument: () => true,
+    });
+    try {
+      const creating = sessions.getSession('a', 'agent-racing');
+      await rig.reached;
+      const joining = sessions.getSession('a', 'agent-racing');
+      held.resolve();
+      const [created, joined] = await Promise.all([creating, joining]);
+
+      expect(joined).toBe(created);
+      expect(created.dc.document).toBe(document);
+      expect(sessions.hasSession('a', 'agent-racing')).toBe(true);
+      expect(rig.disconnected).toEqual([]);
+    } finally {
+      held.resolve();
+      await sessions.closeAll();
+      document.destroy();
+    }
+  });
+
+  test('a session installed for the page that replaced a retired one survives a stale keepalive cleanup begun while it was pending and every close of the retired page', async () => {
+    const retiredPage = new Document('a');
+    const replacement = new Document('a');
+    const retired = new Set<Document>();
+    let attached = retiredPage;
+    const rig = exactHocuspocus(() => attached);
+    const sessions = new AgentSessionManager(rig.hocuspocus as never, {
+      admitsDocument: (candidate) => !retired.has(candidate),
+    });
+    const retiredGate = Promise.withResolvers<void>();
+    const opening = Promise.withResolvers<void>();
+    let generation = 1;
+    try {
+      await sessions.getSession('a', 'agent-alice');
+      retired.add(retiredPage);
+      rig.gates.set('alice', retiredGate);
+      const retiring = sessions.closeForDocument(retiredPage);
+      attached = replacement;
+      rig.opening.held = opening;
+      const installing = sessions.getSession('a', 'agent-alice');
+      await rig.reached;
+      const staleCleanup = sessions.closeAllForAgent('agent-alice', () => generation === 1);
+      generation = 2;
+      opening.resolve();
+      const installed = await installing;
+      await staleCleanup;
+      const lateRetirement = sessions.closeForDocument(retiredPage);
+      await settle();
+      retiredGate.resolve();
+      await Promise.all([retiring, lateRetirement]);
+
+      expect(installed.dc.document).toBe(replacement);
+      expect(sessions.hasSession('a', 'agent-alice')).toBe(true);
+      expect(rig.disconnected).toEqual([{ document: retiredPage, agent: 'alice' }]);
+    } finally {
+      retiredGate.resolve();
+      opening.resolve();
+      await sessions.closeAll();
+      retiredPage.destroy();
+      replacement.destroy();
+    }
+  });
+
+  test('closing one document waits for its own closing sessions and leaves the sessions and closings of a later document under the same name alone', async () => {
+    const old = new Document('a');
+    const later = new Document('a');
+    let attached = old;
+    const rig = exactHocuspocus(() => attached);
+    const sessions = new AgentSessionManager(rig.hocuspocus as never);
+    const oldGate = Promise.withResolvers<void>();
+    const laterGate = Promise.withResolvers<void>();
+    try {
+      await sessions.getSession('a', 'agent-old-live');
+      await sessions.getSession('a', 'agent-old-closing');
+      attached = later;
+      await sessions.getSession('a', 'agent-later-live');
+      await sessions.getSession('a', 'agent-later-closing');
+      rig.gates.set('old-closing', oldGate);
+      rig.gates.set('later-closing', laterGate);
+      const oldClosing = sessions.closeSession('a', 'agent-old-closing');
+      const laterClosing = sessions.closeSession('a', 'agent-later-closing');
+
+      let closed = false;
+      const closing = sessions.closeForDocument(old).then(() => {
+        closed = true;
+      });
+      expect(sessions.hasSession('a', 'agent-old-live')).toBe(false);
+      expect(sessions.hasSession('a', 'agent-later-live')).toBe(true);
+      await settle();
+      expect(closed).toBe(false);
+
+      oldGate.resolve();
+      await settle();
+      expect(closed).toBe(true);
+      await closing;
+      await oldClosing;
+      expect(rig.disconnected).toEqual([
+        { document: old, agent: 'old-live' },
+        { document: old, agent: 'old-closing' },
+      ]);
+      expect(sessions.hasSession('a', 'agent-later-live')).toBe(true);
+
+      laterGate.resolve();
+      await laterClosing;
+      expect(rig.disconnected.filter(({ document }) => document === later)).toEqual([
+        { document: later, agent: 'later-closing' },
+      ]);
+    } finally {
+      oldGate.resolve();
+      laterGate.resolve();
+      await sessions.closeAll();
+      old.destroy();
+      later.destroy();
+    }
+  });
+});
+
 describe('closeAllForAgent', () => {
+  test('a reconnected owner retains sessions that were pending when stale cleanup began', async () => {
+    const { promise: opening, resolve: entered } = Promise.withResolvers<void>();
+    const { promise: held, resolve: release } = Promise.withResolvers<void>();
+    const open = mockHocuspocus.openDirectConnection;
+    mockHocuspocus.openDirectConnection = async (name) => {
+      entered();
+      await held;
+      return open(name);
+    };
+    const pending = manager.getSession('doc.md', 'agent-alice');
+    await opening;
+    let current = true;
+    const closing = manager.closeAllForAgent('agent-alice', () => current);
+    current = false;
+    release();
+    const session = await pending;
+    await closing;
+    expect(manager.hasSession('doc.md', 'agent-alice')).toBe(true);
+    expect(session.dc.isDisconnected()).toBe(false);
+  });
+
   test('closes all docs for an agent, leaving others intact', async () => {
     await manager.getSession('doc-a.md', 'agent-alice');
     await manager.getSession('doc-b.md', 'agent-alice');
@@ -426,8 +668,159 @@ describe('per-session UndoManager — US-008', () => {
   });
 });
 
-describe('applyAgentUndo — scope drain semantics (V0-14)', () => {
-  test("scope='session' drains every UM frame in one call and reports it", async () => {
+describe('bindStagedWriter', () => {
+  test('two publications through one bound writer are two undo frames whatever time separates them', async () => {
+    const document = new Document('notes');
+    const source = document.getText('source');
+    const stopObservers = setupServerObservers({
+      doc: document,
+      xmlFragment: document.getXmlFragment('default'),
+      ytext: source,
+      mdManager: new MarkdownManager({ extensions: sharedExtensions }),
+      schema: getSchema(sharedExtensions),
+    });
+    const sessions = new AgentSessionManager({
+      documents: new Map([['notes', document]]),
+      loadingDocuments: new Set<string>(),
+      openDirectConnection: async () => ({ document, disconnect: async () => {} }),
+    } as never);
+    try {
+      const session = await sessions.getSession('notes', 'agent-shell');
+      session.um.captureTimeout = Number.POSITIVE_INFINITY;
+      const writer = sessions.bindStagedWriter('notes', 'epoch-1', 'agent-shell', undefined);
+      if (writer === undefined) throw new Error('the resident document must accept a bound writer');
+      const append = (line: string) =>
+        writer.publish(async (origin) => {
+          const body = `${source.toString()}${line}\n\n`;
+          document.transact(() => composeAndWriteRawBody(document, body, 'agent'), origin);
+          return true;
+        });
+
+      const published = [await append('First edit.'), await append('Second edit.')];
+      expect(source.toString()).toBe('First edit.\n\nSecond edit.\n\n');
+
+      expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+      expect({ published, afterUndo: source.toString() }).toEqual({
+        published: [true, true],
+        afterUndo: 'First edit.\n\n',
+      });
+    } finally {
+      await sessions.closeAll();
+      stopObservers();
+      document.destroy();
+    }
+  });
+});
+
+describe('applyAgentUndo — a growth line', () => {
+  const LINE = 120;
+  const MEMBER = { source: 'member' };
+
+  function realDocument(docName: string): AgentDirectConnection {
+    const document = Object.assign(new Y.Doc(), {
+      name: docName,
+      awareness: { setLocalState() {}, setLocalStateField() {} },
+    });
+    let disconnected = false;
+    return {
+      document,
+      disconnect: async () => {
+        disconnected = true;
+      },
+      isDisconnected: () => disconnected,
+      transact: () => {},
+    } as unknown as AgentDirectConnection;
+  }
+
+  async function sessionOver(
+    text: string,
+    docName = `src/grow-${Math.random().toString(36).slice(2)}.ts`,
+  ) {
+    const connection = realDocument(docName);
+    const growing = new AgentSessionManager({
+      openDirectConnection: async () => connection,
+    } as never);
+    onTestFinished(() => growing.closeAll());
+    const session = await growing.getSession(docName, 'agent-grower');
+    const source = session.dc.document.getText('source');
+    session.dc.document.transact(() => source.insert(0, text), MEMBER);
+    return { session, source };
+  }
+
+  function agentEdit(
+    session: Awaited<ReturnType<typeof sessionOver>>['session'],
+    change: () => void,
+  ): void {
+    session.dc.document.transact(change, session.origin);
+    session.um.stopCapturing();
+  }
+
+  test('an undo that would take the source past the line is refused with the size line and changes nothing', async () => {
+    const { session, source } = await sessionOver('a'.repeat(100));
+    agentEdit(session, () => source.delete(0, 30));
+    session.dc.document.transact(() => source.insert(0, 'm'.repeat(30)), MEMBER);
+    const before = source.toString();
+
+    expect(() => applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toThrow(
+      expect.objectContaining({
+        name: 'AgentWriteRefusedError',
+        reason: 'document-too-large',
+        message: expect.stringContaining('130 UTF-8 bytes'),
+      }),
+    );
+    expect(source.toString()).toBe(before);
+    expect(session.um.undoStack.length).toBe(1);
+  });
+
+  test('a refused undo on a document keeps the document wording', async () => {
+    const { session, source } = await sessionOver('a'.repeat(100), 'notes/grow.md');
+    agentEdit(session, () => source.delete(0, 30));
+    session.dc.document.transact(() => source.insert(0, 'm'.repeat(30)), MEMBER);
+
+    expect(() => applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toThrow(
+      expect.objectContaining({
+        reason: 'document-too-large',
+        message: expect.stringContaining('over the 120-byte document limit'),
+      }),
+    );
+  });
+
+  test('an undo that ends within the line is applied', async () => {
+    const { session, source } = await sessionOver('a'.repeat(100));
+    agentEdit(session, () => source.delete(0, 30));
+
+    expect(applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toBe(true);
+    expect(source.toString()).toBe('a'.repeat(100));
+  });
+
+  test('the line counts what every popped frame does, not only the newest', async () => {
+    const { session, source } = await sessionOver('a'.repeat(100));
+    agentEdit(session, () => source.delete(0, 30));
+    agentEdit(session, () => source.insert(0, 'b'.repeat(10)));
+    session.dc.document.transact(() => source.insert(0, 'm'.repeat(30)), MEMBER);
+
+    expect(
+      () => applyAgentUndo(localDocExtensions, session, 'all', undefined, LINE).undone,
+    ).toThrow(expect.objectContaining({ reason: 'document-too-large' }));
+    expect(session.um.undoStack.length).toBe(2);
+    expect(applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toBe(true);
+    expect(source.toString()).toBe(`${'m'.repeat(30)}${'a'.repeat(70)}`);
+  });
+
+  test('text an earlier undo restored is removed by the next undo, so that undo is not refused', async () => {
+    const { session, source } = await sessionOver('a'.repeat(100));
+    agentEdit(session, () => source.insert(0, 'x'.repeat(30)));
+    agentEdit(session, () => source.delete(0, 30));
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(source.length).toBe(130);
+
+    expect(applyAgentUndo(localDocExtensions, session, 1, undefined, LINE).undone).toBe(true);
+    expect(source.toString()).toBe('a'.repeat(100));
+  });
+});
+
+describe('applyAgentUndo — step drain semantics (V0-14)', () => {
+  test("steps 'all' drains every UM frame in one call and reports it", async () => {
     const session = await manager.getSession('doc-drain.md', 'agent-drain');
     const ytext = session.dc.document.getText('source');
 
@@ -439,15 +832,15 @@ describe('applyAgentUndo — scope drain semantics (V0-14)', () => {
 
     expect(session.um.undoStack.length).toBe(3);
 
-    const undone = applyAgentUndo(session, 'session');
+    const undone = applyAgentUndo(localDocExtensions, session, 'all').undone;
     expect(undone).toBe(true);
     expect(session.um.undoStack.length).toBe(0);
 
-    const undoneAgain = applyAgentUndo(session, 'session');
+    const undoneAgain = applyAgentUndo(localDocExtensions, session, 'all').undone;
     expect(undoneAgain).toBe(false);
   });
 
-  test("scope='last' pops exactly one frame", async () => {
+  test('one step pops exactly one frame', async () => {
     const session = await manager.getSession('doc-last.md', 'agent-last');
     const ytext = session.dc.document.getText('source');
 
@@ -457,12 +850,34 @@ describe('applyAgentUndo — scope drain semantics (V0-14)', () => {
 
     expect(session.um.undoStack.length).toBe(2);
 
-    const undone = applyAgentUndo(session, 'last');
+    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
     expect(undone).toBe(true);
     expect(session.um.undoStack.length).toBe(1);
   });
 
-  test("scope='count' pops the N newest frames and keeps the rest", async () => {
+  test('a new edit after a text-changing undo leaves the earlier step independently undoable', async () => {
+    const session = await manager.getSession('notes', 'writer');
+    const doc = session.dc.document;
+    const source = doc.getText('source');
+    const append = (text: string) =>
+      doc.transact(() => source.insert(source.length, text), session.origin);
+    session.um.captureTimeout = Number.POSITIVE_INFINITY;
+
+    append('first');
+    session.um.stopCapturing();
+    append(' second');
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(source.toString()).toBe('first');
+
+    append(' third');
+    expect(source.toString()).toBe('first third');
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(source.toString()).toBe('first');
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+    expect(source.toString()).toBe('');
+  });
+
+  test('a step count pops that many newest frames, counts them and keeps the rest', async () => {
     const session = await manager.getSession('doc-count.md', 'agent-count');
     const ytext = session.dc.document.getText('source');
 
@@ -472,12 +887,139 @@ describe('applyAgentUndo — scope drain semantics (V0-14)', () => {
     }
     expect(session.um.undoStack.length).toBe(4);
 
-    const undone = applyAgentUndo(session, 'count', undefined, 2);
-    expect(undone).toBe(true);
+    expect(applyAgentUndo(localDocExtensions, session, 2)).toEqual({
+      undone: true,
+      undoneSteps: 2,
+    });
+    expect(ytext.toString()).toBe('ba');
     expect(session.um.undoStack.length).toBe(2);
   });
 
-  test("scope='count' clamps an over-large count to a full drain", async () => {
+  test('last undo cannot fall through an edit already removed by a collaborator', async () => {
+    const session = await manager.getSession('notes', 'writer');
+    const doc = session.dc.document;
+    const source = doc.getText('source');
+    doc.transact(() => source.insert(0, 'first'), session.origin);
+    session.um.stopCapturing();
+    doc.transact(() => source.insert(source.length, ' latest'), session.origin);
+    doc.transact(() => {
+      source.delete(5, 7);
+      source.insert(source.length, ' from peer');
+    });
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+    expect(source.toString()).toBe('first from peer');
+    expect(applyAgentUndo(localDocExtensions, session, 'all')).toEqual({
+      undone: true,
+      undoneSteps: 1,
+    });
+    expect(source.toString()).toBe(' from peer');
+  });
+
+  test.each([
+    { age: ACTIVITY_TTL_MS, retained: true },
+    { age: ACTIVITY_TTL_MS + 1, retained: false },
+  ])(
+    'undo restores the previous highlight at age $age only while fresh',
+    async ({ age, retained }) => {
+      const session = await manager.getSession('notes', 'writer');
+      const doc = session.dc.document;
+      const source = doc.getText('source');
+      const highlights = doc.getMap('agent-flash');
+      const start = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+      onTestFinished(() => clock.mockRestore());
+      for (const text of ['first', ' second']) {
+        const before = source.toString();
+        doc.transact(() => {
+          source.insert(source.length, text);
+          flashAgentWrite(doc, before, { agentId: 'writer' });
+        }, session.origin);
+        session.um.stopCapturing();
+        clock.mockReturnValue(start + 1);
+      }
+      expect(highlights.get('writer')).toMatchObject({ timestamp: start + 1 });
+      clock.mockReturnValue(start + age);
+      expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(true);
+      expect(source.toString()).toBe('first');
+      expect(session.um.undoStack).toHaveLength(1);
+      if (retained) expect(highlights.get('writer')).toMatchObject({ timestamp: start });
+      else expect(highlights.has('writer')).toBe(false);
+    },
+  );
+
+  test('last undo of a highlighted edit a collaborator removed leaves earlier edits in place', async () => {
+    const session = await manager.getSession('notes', 'writer');
+    const doc = session.dc.document;
+    const source = doc.getText('source');
+    doc.transact(() => source.insert(0, 'first'), session.origin);
+    session.um.stopCapturing();
+    doc.transact(() => {
+      const before = source.toString();
+      source.insert(source.length, ' latest');
+      flashAgentWrite(doc, before, { agentId: 'writer' });
+    }, session.origin);
+    session.um.stopCapturing();
+    doc.transact(() => source.delete(5, 7));
+    expect(source.toString()).toBe('first');
+    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+      undone: false,
+      undoneSteps: 1,
+    });
+    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+      undone: false,
+      undoneSteps: 0,
+    });
+    expect(source.toString()).toBe('first');
+  });
+
+  test('an edit inside the capture window after a one-step undo that changed no text is its own step', async () => {
+    const session = await manager.getSession('notes', 'writer');
+    session.um.captureTimeout = Number.POSITIVE_INFINITY;
+    const doc = session.dc.document;
+    const source = doc.getText('source');
+    doc.transact(() => source.insert(0, 'first'), session.origin);
+    session.um.stopCapturing();
+    doc.transact(() => {
+      const before = source.toString();
+      source.insert(source.length, ' latest');
+      flashAgentWrite(doc, before, { agentId: 'writer' });
+    }, session.origin);
+    doc.transact(() => source.delete(5, 7));
+    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+      undone: false,
+      undoneSteps: 1,
+    });
+    doc.transact(() => source.insert(source.length, ' newest'), session.origin);
+    expect(source.toString()).toBe('first newest');
+
+    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+      undone: true,
+      undoneSteps: 1,
+    });
+    expect(source.toString()).toBe('first');
+    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+      undone: false,
+      undoneSteps: 0,
+    });
+    expect(source.toString()).toBe('first');
+  });
+
+  test('a later captured frame can be undone without crossing an uncaptured write', async () => {
+    const session = await manager.getSession('notes', 'writer');
+    const doc = session.dc.document;
+    const source = doc.getText('source');
+    doc.transact(() => source.insert(0, 'first'), session.origin);
+    doc.transact(() => source.insert(source.length, ' landed'));
+    manager.markUncapturedWrite('notes', 'writer', doc);
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+    doc.transact(() => source.insert(source.length, ' newest'), session.origin);
+    expect(applyAgentUndo(localDocExtensions, session, 2).undone).toBe(true);
+    expect(source.toString()).toBe('first landed');
+    expect(applyAgentUndo(localDocExtensions, session, 1).undone).toBe(false);
+  });
+
+  test('a step count above the stack drains it and counts only the frames there were', async () => {
     const session = await manager.getSession('doc-count-clamp.md', 'agent-count-clamp');
     const ytext = session.dc.document.getText('source');
 
@@ -486,25 +1028,34 @@ describe('applyAgentUndo — scope drain semantics (V0-14)', () => {
     session.dc.document.transact(() => ytext.insert(0, 'y'), session.origin);
     expect(session.um.undoStack.length).toBe(2);
 
-    expect(applyAgentUndo(session, 'count', undefined, 99)).toBe(true);
+    expect(applyAgentUndo(localDocExtensions, session, 99)).toEqual({
+      undone: true,
+      undoneSteps: 2,
+    });
     expect(session.um.undoStack.length).toBe(0);
   });
 
-  test("scope='count' with a non-positive count is a no-op", async () => {
+  test('a step count of zero is a no-op', async () => {
     const session = await manager.getSession('doc-count-zero.md', 'agent-count-zero');
     const ytext = session.dc.document.getText('source');
     session.dc.document.transact(() => ytext.insert(0, 'z'), session.origin);
     expect(session.um.undoStack.length).toBe(1);
 
-    expect(applyAgentUndo(session, 'count', undefined, 0)).toBe(false);
+    expect(applyAgentUndo(localDocExtensions, session, 0).undone).toBe(false);
     expect(session.um.undoStack.length).toBe(1);
   });
 
-  test("scope='session' returns false on an empty stack (no-op)", async () => {
+  test('every step count on an empty stack undoes nothing and counts no step', async () => {
     const session = await manager.getSession('doc-empty.md', 'agent-empty');
     expect(session.um.undoStack.length).toBe(0);
-    expect(applyAgentUndo(session, 'session')).toBe(false);
-    expect(applyAgentUndo(session, 'last')).toBe(false);
+    expect(applyAgentUndo(localDocExtensions, session, 'all')).toEqual({
+      undone: false,
+      undoneSteps: 0,
+    });
+    expect(applyAgentUndo(localDocExtensions, session, 1)).toEqual({
+      undone: false,
+      undoneSteps: 0,
+    });
   });
 
   test('post-undo XmlFragment uses embedResolver for `![[file]]` refs', async () => {
@@ -519,17 +1070,29 @@ describe('applyAgentUndo — scope drain semantics (V0-14)', () => {
     };
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '![[photo.png]]\n', 'replace', embedResolver);
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '![[photo.png]]\n',
+        'replace',
+        embedResolver,
+      );
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Heading\n', 'replace', embedResolver);
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Heading\n',
+        'replace',
+        embedResolver,
+      );
     }, session.origin);
 
     expect(ytext.toString()).toContain('# Heading');
 
-    const undone = applyAgentUndo(session, 'last', embedResolver);
+    const undone = applyAgentUndo(localDocExtensions, session, 1, embedResolver).undone;
     expect(undone).toBe(true);
 
     const schema = getSchema(sharedExtensions);
@@ -550,17 +1113,22 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '__foo__\r\nLine 2.\r\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '__foo__\r\nLine 2.\r\n',
+        'replace',
+      );
     }, session.origin);
     expect(ytext.toString()).toBe('__foo__\r\nLine 2.\r\n');
 
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Heading\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '# Heading\n', 'replace');
     }, session.origin);
 
-    const undone = applyAgentUndo(session, 'last');
+    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
     expect(undone).toBe(true);
 
     expect(ytext.toString()).toBe('__foo__\r\nLine 2.\r\n');
@@ -571,17 +1139,22 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '---\n# H\n\nBody.\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '---\n# H\n\nBody.\n',
+        'replace',
+      );
     }, session.origin);
     expect(ytext.toString()).toBe('---\n# H\n\nBody.\n');
 
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Other\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '# Other\n', 'replace');
     }, session.origin);
 
-    const undone = applyAgentUndo(session, 'last');
+    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
     expect(undone).toBe(true);
 
     expect(ytext.toString()).toBe('---\n# H\n\nBody.\n');
@@ -594,15 +1167,20 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '__bold__ and _italic_\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '__bold__ and _italic_\n',
+        'replace',
+      );
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Heading\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '# Heading\n', 'replace');
     }, session.origin);
 
-    const undone = applyAgentUndo(session, 'last');
+    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
     expect(undone).toBe(true);
 
     expect(ytext.toString()).toBe('__bold__ and _italic_\n');
@@ -610,27 +1188,27 @@ describe('applyAgentUndo — Y.Text-is-truth contract (FR-40)', () => {
     expect(ytext.toString().includes('*italic*')).toBe(false);
   });
 
-  test("scope='session' drains across multiple source-form writes — final state empty", async () => {
+  test("steps 'all' drains across multiple source-form writes — final state empty", async () => {
     const session = await manager.getSession('doc-session-drain.md', 'agent-drain');
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '__a__\r\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '__a__\r\n', 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '---\n# B\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '---\n# B\n', 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '## H ##\nC\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '## H ##\nC\n', 'replace');
     }, session.origin);
 
     expect(session.um.undoStack.length).toBe(3);
 
-    const undone = applyAgentUndo(session, 'session');
+    const undone = applyAgentUndo(localDocExtensions, session, 'all').undone;
     expect(undone).toBe(true);
     expect(session.um.undoStack.length).toBe(0);
     expect(ytext.toString()).toBe('');
@@ -644,6 +1222,7 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
 
     session.dc.document.transact(() => {
       applyAgentMarkdownWrite(
+        localDocExtensions,
         session.dc.document,
         '---\ntitle: Keep Me\ntags: [a, b]\n---\n# Heading\n\nbody text\n',
         'replace',
@@ -652,7 +1231,7 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     expect(ytext.toString()).toContain('# Heading');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'replace');
     }, session.origin);
 
     const after = ytext.toString();
@@ -668,12 +1247,17 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Hello\n\nworld\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Hello\n\nworld\n',
+        'replace',
+      );
     }, session.origin);
     expect(ytext.toString()).toContain('# Hello');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toBe('');
@@ -690,12 +1274,17 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Notes\n\nalpha\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Notes\n\nalpha\n',
+        'replace',
+      );
     }, session.origin);
     const before = ytext.toString();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '', 'append');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'append');
     }, session.origin);
 
     expect(ytext.toString()).toBe(before);
@@ -706,12 +1295,17 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Notes\n\nalpha\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Notes\n\nalpha\n',
+        'replace',
+      );
     }, session.origin);
     const before = ytext.toString();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '', 'prepend');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'prepend');
     }, session.origin);
 
     expect(ytext.toString()).toBe(before);
@@ -722,12 +1316,22 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Notes\n\nalpha\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Notes\n\nalpha\n',
+        'replace',
+      );
     }, session.origin);
     const before = ytext.toString();
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '---\nx: 1\n---\n', 'append');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '---\nx: 1\n---\n',
+        'append',
+      );
     }, session.origin);
 
     expect(ytext.toString()).toBe(before);
@@ -742,7 +1346,7 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     }, session.origin);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, 'beta line', 'append');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, 'beta line', 'append');
     }, session.origin);
 
     expect(ytext.toString()).toBe('alpha line\n\nbeta line');
@@ -758,100 +1362,11 @@ describe('empty / whitespace content writes (PRD-6835)', () => {
     }, session.origin);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, 'beta line\n', 'prepend');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, 'beta line\n', 'prepend');
     }, session.origin);
 
     expect(ytext.toString()).toBe('beta line\n\nalpha line');
     expect(ytext.toString()).not.toContain('\n\n\n');
-  });
-});
-
-describe('conflict-aware write gate (FR9 a, d)', () => {
-  test('applyAgentMarkdownWrite throws DocInConflictError when the doc is tracked as conflicted', async () => {
-    const session = await manager.getSession('conflicted-doc', 'agent-gate');
-    bindConflictAuthority(session.dc.document, { has: () => true });
-
-    let caught: unknown;
-    try {
-      applyAgentMarkdownWrite(session.dc.document, 'new content\n', 'replace');
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught instanceof DocInConflictError).toBe(true);
-    if (caught instanceof DocInConflictError) {
-      expect(caught.file).toBe('conflicted-doc.md');
-    }
-
-    expect(session.dc.document.getText('source').toString()).toBe('');
-  });
-
-  test('applyAgentMarkdownWrite content-irrelevant gate (FR13) — refuses even byte-equal-to-theirs writes', async () => {
-    const theirsBytes = '# Theirs\n\nTeam version.\n';
-    const session = await manager.getSession('content-eq-doc', 'agent-eq');
-    session.dc.document.transact(() => {
-      session.dc.document.getText('source').insert(0, theirsBytes);
-    });
-    bindConflictAuthority(session.dc.document, { has: () => true });
-
-    let caught: unknown;
-    try {
-      applyAgentMarkdownWrite(session.dc.document, theirsBytes, 'replace');
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught instanceof DocInConflictError).toBe(true);
-  });
-
-  test('applyAgentUndo throws DocInConflictError when the doc is tracked as conflicted', async () => {
-    const session = await manager.getSession('conflicted-undo', 'agent-undo-gate');
-    session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Pre-conflict\n', 'replace');
-    }, session.origin);
-    session.um.stopCapturing();
-    expect(session.um.undoStack.length).toBeGreaterThan(0);
-
-    bindConflictAuthority(session.dc.document, { has: () => true });
-
-    let caught: unknown;
-    try {
-      applyAgentUndo(session, 'last');
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught instanceof DocInConflictError).toBe(true);
-    if (caught instanceof DocInConflictError) {
-      expect(caught.file).toBe('conflicted-undo.md');
-    }
-    expect(session.um.undoStack.length).toBeGreaterThan(0);
-  });
-
-  test('applyAgentMarkdownWrite passes through when the doc is not tracked as conflicted', async () => {
-    const session = await manager.getSession('clean-doc', 'agent-clean');
-    expect(() =>
-      applyAgentMarkdownWrite(session.dc.document, '# Hello\n', 'replace'),
-    ).not.toThrow();
-    expect(session.dc.document.getText('source').toString()).toContain('# Hello');
-  });
-
-  test('applyAgentMarkdownWrite envelope file carries .mdx when getDocExtension knows', async () => {
-    _resetDocExtensionsForTests();
-    registerDocExtension('mdx-doc', '.mdx');
-
-    const session = await manager.getSession('mdx-doc', 'agent-mdx');
-    bindConflictAuthority(session.dc.document, { has: () => true });
-
-    let caught: unknown;
-    try {
-      applyAgentMarkdownWrite(session.dc.document, 'whatever\n', 'replace');
-    } catch (e) {
-      caught = e;
-    }
-    expect(caught instanceof DocInConflictError).toBe(true);
-    if (caught instanceof DocInConflictError) {
-      expect(caught.file).toBe('mdx-doc.mdx');
-    }
-
-    _resetDocExtensionsForTests();
   });
 });
 
@@ -867,6 +1382,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       first.dc.document.transact(() => {
         applyAgentMarkdownWrite(
+          localDocExtensions,
           first.dc.document,
           '# First replacement\n',
           'replace',
@@ -880,6 +1396,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         first.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
+              localDocExtensions,
               first.dc.document,
               '# Peer replacement\n',
               'replace',
@@ -903,7 +1420,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const seed = 'aaaa bbbb cccc\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, seed, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, seed, 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe(seed);
 
@@ -921,7 +1438,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const replacePayload = 'aaaa bbbb cccc and extra\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, replacePayload, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, replacePayload, 'replace');
     }, session.origin);
     ytext.unobserve(observer);
 
@@ -935,7 +1452,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const seed = 'head line\n\naaaa bbbb cccc\n\ntail line\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, seed, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, seed, 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe(seed);
 
@@ -952,7 +1469,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     ytext.observe(observer);
     const patchedBody = 'head line\n\naaaa XXXX cccc\n\ntail line\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, patchedBody, 'patch');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, patchedBody, 'patch');
     }, session.origin);
     ytext.unobserve(observer);
 
@@ -963,15 +1480,15 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     expect(insertCharCount).toBeLessThanOrEqual('aaaa XXXX cccc\n'.length);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '', 'patch');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'patch');
     }, session.origin);
     expect(ytext.toString()).toBe('');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, 'restored\n', 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, 'restored\n', 'replace');
     }, session.origin);
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '', 'append');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, '', 'append');
     }, session.origin);
     expect(ytext.toString()).toBe('restored\n');
   });
@@ -981,12 +1498,17 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '# Heading\n\nOld body text.\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Heading\n\nOld body text.\n',
+        'replace',
+      );
     }, session.origin);
 
     const payload = '# Heading\n\nCompletely different body text.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, payload, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, payload, 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toBe(payload);
@@ -997,13 +1519,18 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     const ytext = session.dc.document.getText('source');
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, '---\ntitle: Old\n---\nOld body.\n', 'replace');
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '---\ntitle: Old\n---\nOld body.\n',
+        'replace',
+      );
     }, session.origin);
     expect(ytext.toString()).toContain('title: Old');
 
     const payload = '---\ntitle: New\n---\nNew body.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, payload, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, payload, 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toBe(payload);
@@ -1017,6 +1544,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     session.dc.document.transact(() => {
       applyAgentMarkdownWrite(
+        localDocExtensions,
         session.dc.document,
         '---\ntitle: Existing\n---\nOriginal body.\n',
         'replace',
@@ -1025,7 +1553,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const bodyOnly = 'Body-only replacement, no FM.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, bodyOnly, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, bodyOnly, 'replace');
     }, session.origin);
 
     expect(ytext.toString()).toContain('title: Existing');
@@ -1039,7 +1567,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const content = '# Heading\n\nBody paragraph.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, content, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, content, 'replace');
     }, session.origin);
 
     let mutationCount = 0;
@@ -1049,7 +1577,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     ytext.observe(observer);
 
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, content, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, content, 'replace');
     }, session.origin);
     ytext.unobserve(observer);
 
@@ -1061,7 +1589,12 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     const session = await manager.getSession('doc-gate-negative.md', 'agent-gate-negative');
     let divergence: unknown;
     session.dc.document.transact(() => {
-      divergence = applyAgentMarkdownWrite(session.dc.document, '# Heading\n\nBody.\n', 'replace');
+      divergence = applyAgentMarkdownWrite(
+        localDocExtensions,
+        session.dc.document,
+        '# Heading\n\nBody.\n',
+        'replace',
+      );
     }, session.origin);
     expect(divergence).toBeUndefined();
   });
@@ -1072,17 +1605,17 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
 
     const seed = '# Seed Heading\n\nSeed body text.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, seed, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, seed, 'replace');
     }, session.origin);
     session.um.stopCapturing();
 
     const replacement = '# Replacement Heading\n\nDifferent body content.\n';
     session.dc.document.transact(() => {
-      applyAgentMarkdownWrite(session.dc.document, replacement, 'replace');
+      applyAgentMarkdownWrite(localDocExtensions, session.dc.document, replacement, 'replace');
     }, session.origin);
     expect(ytext.toString()).toBe(replacement);
 
-    const undone = applyAgentUndo(session, 'last');
+    const undone = applyAgentUndo(localDocExtensions, session, 1).undone;
     expect(undone).toBe(true);
     expect(ytext.toString()).toBe(seed);
   });
@@ -1094,6 +1627,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       first.dc.document.transact(() => {
         applyAgentMarkdownWrite(
+          localDocExtensions,
           first.dc.document,
           '# First replacement\n',
           'replace',
@@ -1109,6 +1643,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         first.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
+              localDocExtensions,
               first.dc.document,
               '# Peer replacement\n',
               'replace',
@@ -1133,6 +1668,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       first.dc.document.transact(() => {
         applyAgentMarkdownWrite(
+          localDocExtensions,
           first.dc.document,
           '# First replacement\n',
           'replace',
@@ -1148,6 +1684,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         first.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
+              localDocExtensions,
               first.dc.document,
               '# Peer replacement\n',
               'replace',
@@ -1163,6 +1700,57 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     } finally {
       clock.mockRestore();
     }
+  });
+
+  test('adopting a create again keeps the creator protected by its later write', async () => {
+    const documentId = parseDocId('doc_fresh_create_later_write');
+    const creator = await manager.getSession('fresh-create-later-write.md', 'agent-a');
+    const createdAtMs = 10_000;
+    let nowMs = createdAtMs;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
+    onTestFinished(() => clock.mockRestore());
+    const creatorWriterId = sessionWriterId(creator);
+    assert.ok(creatorWriterId);
+    manager.recordAgentCreate(documentId, creatorWriterId);
+
+    nowMs = createdAtMs + CONCURRENT_REPLACE_WINDOW_MS - 500;
+    manager.adoptAgentCreates(documentId, creator.dc.document);
+    creator.dc.document.transact(() => {
+      applyAgentMarkdownWrite(
+        localDocExtensions,
+        creator.dc.document,
+        '# Creator rewrite\n',
+        'replace',
+        undefined,
+        undefined,
+        undefined,
+        sessionWriterId(creator),
+      );
+    }, creator.origin);
+
+    nowMs = createdAtMs + CONCURRENT_REPLACE_WINDOW_MS - 100;
+    manager.adoptAgentCreates(documentId, creator.dc.document);
+
+    nowMs = createdAtMs + CONCURRENT_REPLACE_WINDOW_MS + 500;
+    manager.adoptAgentCreates(documentId, creator.dc.document);
+    expect(() =>
+      creator.dc.document.transact(
+        () => {
+          applyAgentMarkdownWrite(
+            localDocExtensions,
+            creator.dc.document,
+            '# Peer replacement\n',
+            'replace',
+            undefined,
+            undefined,
+            undefined,
+            sessionWriterId({ agentId: 'agent-c' }),
+          );
+        },
+        { agentId: 'agent-c' },
+      ),
+    ).toThrow(ConcurrentOverwriteRefusedError);
+    expect(creator.dc.document.getText('source').toString()).toContain('Creator rewrite');
   });
 
   test('a refused frontmatter-carrying replace leaves the edit-surface counter unchanged', async () => {
@@ -1191,6 +1779,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
     try {
       session.dc.document.transact(() => {
         applyAgentMarkdownWrite(
+          localDocExtensions,
           session.dc.document,
           'Body without frontmatter.\n',
           'replace',
@@ -1207,6 +1796,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
         session.dc.document.transact(
           () => {
             applyAgentMarkdownWrite(
+              localDocExtensions,
               session.dc.document,
               peerPayload,
               'replace',
@@ -1226,6 +1816,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
       session.dc.document.transact(
         () => {
           applyAgentMarkdownWrite(
+            localDocExtensions,
             session.dc.document,
             peerPayload,
             'replace',
@@ -1272,6 +1863,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
       try {
         first.dc.document.transact(() => {
           applyAgentMarkdownWrite(
+            localDocExtensions,
             first.dc.document,
             '# First replacement\n',
             'replace',
@@ -1287,6 +1879,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
           first.dc.document.transact(
             () => {
               applyAgentMarkdownWrite(
+                localDocExtensions,
                 first.dc.document,
                 '# Peer replacement\n',
                 'replace',
@@ -1305,6 +1898,7 @@ describe('applyAgentMarkdownWrite — position: "replace" atomic-overwrite contr
           first.dc.document.transact(
             () => {
               applyAgentMarkdownWrite(
+                localDocExtensions,
                 first.dc.document,
                 payload,
                 position,

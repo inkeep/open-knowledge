@@ -1,79 +1,25 @@
-import { existsSync, lstatSync, readdirSync, rmdirSync, rmSync } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { USER_SKILL_HOSTS } from '@inkeep/open-knowledge-core';
+import { rmSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import {
+  AGENTS_SKILLS_ROOT,
+  CLOUD_SKILL_ROOTS,
+  currentDesktopProduct,
+  retiredBuiltinSkillNames,
+  USER_SKILL_HOSTS,
+} from '@inkeep/openknowledge-core';
 import {
   BUNDLE_SKILL_NAME,
   type BundleId,
   USER_GLOBAL_BUNDLE_IDS,
-} from '@inkeep/open-knowledge-server';
-
-interface LegacyFanoutHost {
-  readonly hostDir: string;
-  readonly pruneRoot: string;
-}
-
-const LEGACY_FANOUT_HOSTS: readonly LegacyFanoutHost[] = [
-  { hostDir: '.adal', pruneRoot: '.adal' },
-  { hostDir: '.aider-desk', pruneRoot: '.aider-desk' },
-  { hostDir: '.astrbot/data', pruneRoot: '.astrbot' },
-  { hostDir: '.augment', pruneRoot: '.augment' },
-  { hostDir: '.autohand', pruneRoot: '.autohand' },
-  { hostDir: '.bob', pruneRoot: '.bob' },
-  { hostDir: '.codeartsdoer', pruneRoot: '.codeartsdoer' },
-  { hostDir: '.codebuddy', pruneRoot: '.codebuddy' },
-  { hostDir: '.codeium/windsurf', pruneRoot: '.codeium' },
-  { hostDir: '.codemaker', pruneRoot: '.codemaker' },
-  { hostDir: '.codestudio', pruneRoot: '.codestudio' },
-  { hostDir: '.commandcode', pruneRoot: '.commandcode' },
-  { hostDir: '.config/crush', pruneRoot: '.config/crush' },
-  { hostDir: '.config/devin', pruneRoot: '.config/devin' },
-  { hostDir: '.config/goose', pruneRoot: '.config/goose' },
-  { hostDir: '.config/kimchi/harness', pruneRoot: '.config/kimchi' },
-  { hostDir: '.continue', pruneRoot: '.continue' },
-  { hostDir: '.factory', pruneRoot: '.factory' },
-  { hostDir: '.forge', pruneRoot: '.forge' },
-  { hostDir: '.grok', pruneRoot: '.grok' },
-  { hostDir: '.iflow', pruneRoot: '.iflow' },
-  { hostDir: '.inferencesh', pruneRoot: '.inferencesh' },
-  { hostDir: '.jazz', pruneRoot: '.jazz' },
-  { hostDir: '.junie', pruneRoot: '.junie' },
-  { hostDir: '.kilocode', pruneRoot: '.kilocode' },
-  { hostDir: '.kiro', pruneRoot: '.kiro' },
-  { hostDir: '.kode', pruneRoot: '.kode' },
-  { hostDir: '.lingma', pruneRoot: '.lingma' },
-  { hostDir: '.mcpjam', pruneRoot: '.mcpjam' },
-  { hostDir: '.moxby', pruneRoot: '.moxby' },
-  { hostDir: '.mux', pruneRoot: '.mux' },
-  { hostDir: '.neovate', pruneRoot: '.neovate' },
-  { hostDir: '.ona', pruneRoot: '.ona' },
-  { hostDir: '.openhands', pruneRoot: '.openhands' },
-  { hostDir: '.pochi', pruneRoot: '.pochi' },
-  { hostDir: '.qoder', pruneRoot: '.qoder' },
-  { hostDir: '.qoder-cn', pruneRoot: '.qoder-cn' },
-  { hostDir: '.qwen', pruneRoot: '.qwen' },
-  { hostDir: '.reasonix', pruneRoot: '.reasonix' },
-  { hostDir: '.roo', pruneRoot: '.roo' },
-  { hostDir: '.rovodev', pruneRoot: '.rovodev' },
-  { hostDir: '.snowflake/cortex', pruneRoot: '.snowflake' },
-  { hostDir: '.tabnine/agent', pruneRoot: '.tabnine' },
-  { hostDir: '.terramind', pruneRoot: '.terramind' },
-  { hostDir: '.tinycloud', pruneRoot: '.tinycloud' },
-  { hostDir: '.trae', pruneRoot: '.trae' },
-  { hostDir: '.trae-cn', pruneRoot: '.trae-cn' },
-  { hostDir: '.vibe', pruneRoot: '.vibe' },
-  { hostDir: '.zcode', pruneRoot: '.zcode' },
-  { hostDir: '.zencoder', pruneRoot: '.zencoder' },
-];
-
-const LEGACY_SWEEPABLE_SKILL_NAMES: readonly string[] = [
-  ...USER_GLOBAL_BUNDLE_IDS.map((id) => BUNDLE_SKILL_NAME[id]),
-  'open-knowledge',
-];
-
-export interface LegacyFanoutSweepPlan {
-  readonly skillDirs: string[];
-  readonly emptyDirs: string[];
-}
+} from '@inkeep/openknowledge-server';
+import {
+  assertSkillTargetContained,
+  cloudSkillFolderState,
+  cloudSkillRootDir,
+  cloudUserSkillRootBase,
+} from './cloud-skill-roots.ts';
+import { classifyDiscoverySkillCopy } from './discovery-skill-index.ts';
+import { isRetiredBuiltinSkillName, retiredSkillCopyState } from './retired-skill-copies.ts';
 
 function assertUsableHome(home: string): string {
   if (!isAbsolute(home)) {
@@ -88,155 +34,117 @@ function assertUsableHome(home: string): string {
   return normalized;
 }
 
-function isSymlinkFreeUnder(home: string, dir: string): boolean {
-  const rel = relative(home, dir);
-  if (rel.startsWith('..') || isAbsolute(rel)) return false;
-  let cur = home;
-  for (const segment of rel.split(sep)) {
-    cur = join(cur, segment);
-    try {
-      if (!lstatSync(cur).isDirectory()) return false;
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
-
-function willBeEmpty(dir: string, doomed: ReadonlySet<string>): boolean {
-  try {
-    return readdirSync(dir).every((name) => doomed.has(join(dir, name)));
-  } catch {
-    return false;
-  }
-}
-
-export function planLegacyFanoutSweep(homeInput: string): LegacyFanoutSweepPlan {
-  const home = assertUsableHome(homeInput);
-  const skillDirs: string[] = [];
-  const emptyDirs: string[] = [];
-  const doomed = new Set<string>();
-
-  for (const entry of LEGACY_FANOUT_HOSTS) {
-    const skillsDir = join(home, entry.hostDir, 'skills');
-    if (!isSymlinkFreeUnder(home, skillsDir)) continue;
-    const present = LEGACY_SWEEPABLE_SKILL_NAMES.map((name) => join(skillsDir, name)).filter(
-      (path) => existsSync(path),
-    );
-    skillDirs.push(...present);
-    for (const path of present) doomed.add(path);
-
-    const stopAt = join(home, entry.pruneRoot);
-    let cur = skillsDir;
-    while (willBeEmpty(cur, doomed)) {
-      emptyDirs.push(cur);
-      doomed.add(cur);
-      if (cur === stopAt) break;
-      const parent = dirname(cur);
-      if (parent === cur || parent === home || !parent.startsWith(home + sep)) break;
-      cur = parent;
-    }
-  }
-
-  return { skillDirs, emptyDirs };
-}
-
-function isRemovableBundleDir(dir: string): boolean {
-  try {
-    if (!lstatSync(dir).isDirectory()) return false;
-    const entries = readdirSync(dir);
-    return entries.length === 0 || entries.includes('SKILL.md');
-  } catch {
-    return false;
-  }
-}
-
-function legalSweepPaths(home: string): { skillDirs: Set<string>; emptyDirs: Set<string> } {
-  const skillDirs = new Set<string>();
-  const emptyDirs = new Set<string>();
-  for (const entry of LEGACY_FANOUT_HOSTS) {
-    const skillsDir = join(home, entry.hostDir, 'skills');
-    for (const name of LEGACY_SWEEPABLE_SKILL_NAMES) skillDirs.add(join(skillsDir, name));
-    const stopAt = join(home, entry.pruneRoot);
-    let cur = skillsDir;
-    while (true) {
-      emptyDirs.add(cur);
-      if (cur === stopAt) break;
-      const parent = dirname(cur);
-      if (parent === cur || parent === home || !parent.startsWith(home + sep)) break;
-      cur = parent;
-    }
-  }
-  return { skillDirs, emptyDirs };
-}
-
-export function applyLegacyFanoutSweep(homeInput: string, plan: LegacyFanoutSweepPlan): string[] {
-  const home = assertUsableHome(homeInput);
-  const legal = legalSweepPaths(home);
-
-  const illegal = [
-    ...plan.skillDirs.filter((p) => !legal.skillDirs.has(p)),
-    ...plan.emptyDirs.filter((p) => !legal.emptyDirs.has(p)),
-  ];
-  if (illegal.length > 0) {
-    throw new Error(
-      `refusing skill cleanup — ${illegal.length} path(s) outside the known legacy set: ${illegal.join(', ')}`,
-    );
-  }
-
-  const removed: string[] = [];
-  for (const dir of plan.skillDirs) {
-    if (!isSymlinkFreeUnder(home, dir)) continue;
-    if (!isRemovableBundleDir(dir)) continue;
-    try {
-      rmSync(dir, { recursive: true, force: true });
-      removed.push(dir);
-    } catch {}
-  }
-  for (const dir of plan.emptyDirs) {
-    if (!isSymlinkFreeUnder(home, dir)) continue;
-    try {
-      rmdirSync(dir);
-      removed.push(dir);
-    } catch {}
-  }
-  return removed;
-}
-
 export interface SkillBundleTarget {
   path: string;
+  containWithin: string;
   bundleId: BundleId;
   scope: 'central' | 'host';
   hostDir?: string;
+  requireOurSkill?: true;
 }
 
-export function userGlobalSkillBundleTargets(homeInput: string): SkillBundleTarget[] {
+export interface UserGlobalSkillBundleTargetOptions {
+  readonly cloud?: boolean;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+}
+
+function cloudOnlyUserRoots(): string[] {
+  const stableRoots = new Set([AGENTS_SKILLS_ROOT, ...USER_SKILL_HOSTS.map((h) => h.skillsRoot)]);
+  const cloudRoots: readonly (string | null)[] = Object.values(CLOUD_SKILL_ROOTS.user);
+  return [...new Set(cloudRoots)].filter(
+    (root): root is string => root !== null && !stableRoots.has(root),
+  );
+}
+
+export function userGlobalSkillBundleTargets(
+  homeInput: string,
+  options: UserGlobalSkillBundleTargetOptions = {},
+): SkillBundleTarget[] {
   const home = assertUsableHome(homeInput);
   const targets: SkillBundleTarget[] = [];
-  for (const bundleId of USER_GLOBAL_BUNDLE_IDS) {
-    const name = BUNDLE_SKILL_NAME[bundleId];
-    targets.push({
-      path: join(home, '.agents', 'skills', name),
-      bundleId,
-      scope: 'central',
-    });
-    for (const host of USER_SKILL_HOSTS) {
+  for (const bundleId of USER_GLOBAL_BUNDLE_IDS)
+    for (const name of [
+      BUNDLE_SKILL_NAME[bundleId],
+      ...retiredBuiltinSkillNames(BUNDLE_SKILL_NAME[bundleId]),
+    ]) {
+      const retired = isRetiredBuiltinSkillName(name);
       targets.push({
-        path: join(home, host.skillsRoot, name),
+        path: join(home, '.agents', 'skills', name),
+        containWithin: home,
         bundleId,
-        scope: 'host',
-        hostDir: host.hostDir,
+        scope: 'central',
+        ...(retired ? { requireOurSkill: true as const } : {}),
       });
+      for (const host of USER_SKILL_HOSTS) {
+        const literal = join(home, host.skillsRoot, name);
+        if (host.editorId !== 'pi') {
+          targets.push({
+            path: literal,
+            containWithin: home,
+            bundleId,
+            scope: 'host',
+            hostDir: host.hostDir,
+            ...(retired ? { requireOurSkill: true as const } : {}),
+          });
+          continue;
+        }
+        const resolved = join(cloudSkillRootDir('user', home, host.skillsRoot, options.env), name);
+        const pathBases = new Map([
+          [literal, home],
+          [resolved, cloudUserSkillRootBase(home, host.skillsRoot, options.env)],
+        ]);
+        for (const [path, containWithin] of pathBases) {
+          targets.push({
+            path,
+            containWithin,
+            bundleId,
+            scope: 'host',
+            hostDir: host.hostDir,
+            requireOurSkill: true,
+          });
+        }
+      }
+      if (!options.cloud) continue;
+      for (const root of cloudOnlyUserRoots()) {
+        targets.push({
+          path: join(cloudSkillRootDir('user', home, root, options.env), name),
+          containWithin: cloudUserSkillRootBase(home, root, options.env),
+          bundleId,
+          scope: 'host',
+          hostDir: root,
+          requireOurSkill: true,
+        });
+      }
     }
-  }
   return targets;
 }
 
-export function removeUserGlobalSkillBundle(home: string, bundleId: BundleId): void {
+export function removeUserGlobalSkillBundle(
+  home: string,
+  bundleId: (typeof USER_GLOBAL_BUNDLE_IDS)[number],
+  options: UserGlobalSkillBundleTargetOptions = {},
+): string[] {
   const failures: Error[] = [];
-  for (const target of userGlobalSkillBundleTargets(home)) {
+  const kept: string[] = [];
+  for (const target of userGlobalSkillBundleTargets(home, options)) {
     if (target.bundleId !== bundleId) continue;
+    const retired = isRetiredBuiltinSkillName(basename(target.path));
+    if (retired) {
+      const state = retiredSkillCopyState(target.path);
+      if (state === 'changed') kept.push(target.path);
+      if (state !== 'ours') continue;
+    }
+    const checkOwnership = (options.cloud || target.requireOurSkill) && !retired;
+    if (checkOwnership && cloudSkillFolderState(target.path) !== 'cloud') continue;
     try {
+      if (
+        checkOwnership &&
+        classifyDiscoverySkillCopy(target.path, currentDesktopProduct()).kind !== 'ours'
+      ) {
+        kept.push(target.path);
+        continue;
+      }
+      assertSkillTargetContained(target.path, target.containWithin);
       rmSync(target.path, { recursive: true, force: true });
     } catch (err) {
       failures.push(err instanceof Error ? err : new Error(String(err)));
@@ -245,7 +153,8 @@ export function removeUserGlobalSkillBundle(home: string, bundleId: BundleId): v
   if (failures.length > 0) {
     throw new AggregateError(
       failures,
-      `Failed to remove ${failures.length} path(s) for ${bundleId}`,
+      `Failed to remove ${failures.length} path(s) for ${bundleId}: ${failures.map((failure) => failure.message.replace(/[^.]$/, '$&.')).join(' ')}`,
     );
   }
+  return kept;
 }

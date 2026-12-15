@@ -1,10 +1,15 @@
 import { chmodSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { machineIdFilePath, type ProcessStart } from '@inkeep/open-knowledge-server';
+import { machineIdFilePath, type ProcessStart } from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createTempDirFactory } from '../../../../test-support/temp-dir.test-helper.ts';
-import { describeLockOwnershipRefusal, inspectLock } from './lock-state.ts';
+import { HOLDER_PID, inspectHolderLock } from './lock-holder-identity.test-helper.ts';
+import {
+  describeLockOwnershipRefusal,
+  describeUnconfirmedHolder,
+  inspectLock,
+} from './lock-state.ts';
 
 const startedBeforeFixtureLocks = (): ProcessStart => ({
   startedAtMs: Date.parse('2026-04-15T00:00:00Z'),
@@ -253,23 +258,51 @@ describe('inspectLock', () => {
   });
 
   test.each([
-    ['started before the lock was written', startedBeforeFixtureLocks],
-    ['cannot be identified', () => null],
-  ] as const)('a live pid whose holder %s stays alive', (_case, readProcessStart) => {
-    const dir = freshLockDir();
-    const lock = writeSameHostLock(dir);
-    expect(
-      inspectLock(dir, 'server', {
-        isAlive: () => true,
-        readProcessStart,
-        readBootInstant: bootedBeforeFixtureLocks,
-      }),
-    ).toEqual({
-      status: 'alive',
-      lockPath: join(dir, 'server.lock'),
-      lock,
-    });
+    [
+      'started before a lock recording only a host name was written',
+      startedBeforeFixtureLocks,
+      'writer-identity-unrecorded',
+    ],
+    ['cannot be identified', () => null, 'process-start-unreadable'],
+  ] as const)(
+    'a live pid whose holder %s stays alive with the reason it is unconfirmed',
+    (_case, readProcessStart, identityCause) => {
+      const dir = freshLockDir();
+      const lock = writeSameHostLock(dir);
+      expect(
+        inspectLock(dir, 'server', {
+          isAlive: () => true,
+          readProcessStart,
+          readBootInstant: bootedBeforeFixtureLocks,
+        }),
+      ).toEqual({
+        status: 'alive',
+        lockPath: join(dir, 'server.lock'),
+        lock,
+        identityCause,
+      });
+    },
+  );
+
+  test('a confirmed holder is alive with no identity cause', () => {
+    const state = inspectHolderLock(freshLockDir(), 'confirmed');
+    expect(state.status).toBe('alive');
+    expect(state).not.toHaveProperty('identityCause');
   });
+
+  test.each([
+    ['unreadable', 'process-start-unreadable'],
+    ['mismatch', 'process-start-mismatch'],
+  ] as const)(
+    'a holder whose identity is %s stays alive and carries %s',
+    (identity, identityCause) => {
+      expect(inspectHolderLock(freshLockDir(), identity)).toMatchObject({
+        status: 'alive',
+        lock: { pid: HOLDER_PID },
+        identityCause,
+      });
+    },
+  );
 
   test('a recorded process start naming another process decides over the lock start time', () => {
     const dir = freshLockDir();
@@ -307,7 +340,7 @@ describe('inspectLock', () => {
     ).toBe('dead-pid');
   });
 
-  test('peeks do not mutate filesystem (dead pid lock remains for ok clean)', () => {
+  test('peeks do not mutate filesystem (a dead pid lock stays until the next server start)', () => {
     const dir = freshLockDir();
     writeFileSync(
       join(dir, 'server.lock'),
@@ -373,10 +406,10 @@ describe('describeLockOwnershipRefusal', () => {
       ),
     ).toBe(
       `Cannot verify shutdown: the server lock at ${lockPath} records a machine ID different from the one in ${machineIdFilePath()}. ` +
-        'If the server was started on this machine from another account, run `ok stop` as that account while it is running, or `ok clean` once it has exited. ' +
-        'If it was started from this account with a different home folder, run the same command with `HOME` set to that folder. ' +
-        'Otherwise run the same command on the machine that owns the lock. ' +
-        'This lock records no process start; a server started by this release records one, which lets `ok stop` confirm it from any home folder. ' +
+        'If the server was started on this machine from another account, stop it as that account while it is running (`openknowledge stop <brain>` for a brain the app runs, Ctrl+C where `openknowledge start` runs, or, for a server an AI tool started, ending its process (left alone, it stops 30 minutes after its last client disconnects)); once it has exited, the next server started from that account replaces the lock. ' +
+        'If it was started from this account with a different home folder, do the same with `HOME` set to that folder. ' +
+        'Otherwise do the same on the machine that owns the lock. ' +
+        'This lock records no process start; a server started by this release records one, which lets `openknowledge stop` confirm it from any home folder. ' +
         keepTheLockUntilConfirmed,
     );
   });
@@ -403,7 +436,7 @@ describe('describeLockOwnershipRefusal', () => {
   });
 
   test('a Beta CLI names its own stop command in the account and home folder remedies', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     try {
       const text = describeLockOwnershipRefusal(
         {
@@ -418,10 +451,10 @@ describe('describeLockOwnershipRefusal', () => {
         'darwin',
       );
       expect(text).toContain(
-        'run `ok-beta stop` as that account while it is running, or `ok-beta clean` once it has exited',
+        '(`openknowledge-beta stop <brain>` for a brain the app runs, Ctrl+C where `openknowledge-beta start` runs, or, for a server an AI tool started, ending its process (left alone, it stops 30 minutes after its last client disconnects))',
       );
-      expect(text).toContain('which lets `ok-beta stop` confirm it');
-      expect(text).not.toMatch(/`ok (stop|clean)/);
+      expect(text).toContain('which lets `openknowledge-beta stop` confirm it');
+      expect(text).not.toMatch(/`openknowledge (stop|clean)/);
     } finally {
       vi.unstubAllEnvs();
     }
@@ -448,6 +481,48 @@ describe('describeLockOwnershipRefusal', () => {
       `Cannot verify shutdown: the server lock at ${lockPath} records a machine ID or host name that is not this machine's, so its server may run on another machine, or on this one from another account, with a different home folder, or under an earlier host name. ` +
         'Stop OpenKnowledge wherever it was started. ' +
         keepTheLockUntilConfirmed,
+    );
+  });
+});
+
+describe('describeUnconfirmedHolder', () => {
+  const lockPath = '/brain/.openknowledge/local/server.lock';
+  const willNotSignal = ', and `openknowledge stop` will not signal it.';
+  const confirmFirst = `Before ending process ${HOLDER_PID} yourself, confirm that it is an OpenKnowledge server.`;
+
+  test.each([
+    [
+      'linux',
+      ` Linux reads the process start from /proc/${HOLDER_PID}/stat and /proc/stat; restore read access to /proc and retry. `,
+    ],
+    [
+      'darwin',
+      ' macOS reads the process start with ps, and that read failed, as it does inside some sandboxes; retry from a shell where ps can run. ',
+    ],
+    ['win32', ' '],
+  ] as const)(
+    'an unreadable start on %s gives the recovery stop gives without a native failure',
+    (platform, recovery) => {
+      expect(
+        describeUnconfirmedHolder(
+          { cause: 'process-start-unreadable', pid: HOLDER_PID, lockPath },
+          platform,
+        ),
+      ).toBe(
+        `Could not read when process ${HOLDER_PID} started, so it cannot be confirmed as the server that wrote ${lockPath}${willNotSignal}${recovery}${confirmFirst}`,
+      );
+    },
+  );
+
+  test('a lock without a machine ID or process start says a restarted server can be confirmed', () => {
+    expect(
+      describeUnconfirmedHolder(
+        { cause: 'writer-identity-unrecorded', pid: HOLDER_PID, lockPath },
+        'linux',
+      ),
+    ).toBe(
+      `The server lock at ${lockPath} records neither a machine ID nor a process start, as locks written by version 0.25.0 and earlier do, so process ${HOLDER_PID} cannot be confirmed as the server that wrote it${willNotSignal} ${confirmFirst} ` +
+        'A server you start again with this release records its machine ID, so `openknowledge stop` can confirm it.',
     );
   });
 });

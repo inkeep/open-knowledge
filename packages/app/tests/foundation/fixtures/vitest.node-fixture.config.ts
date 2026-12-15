@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { appNodeVitestConfig } from '../../../vitest.node.config';
+import { appNodeVitestConfig } from '../../../vitest.node.config.ts';
 
 export default defineConfig({
   ...appNodeVitestConfig,

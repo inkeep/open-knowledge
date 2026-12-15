@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import type { AssetVersion } from '@/editor/components/asset-upload-view';
 import {
   focalYToObjectPosition,
+  pageCoverAssetPath,
+  pageIconAssetPath,
   parseFocalY,
   pickCoverKey,
   resolvePageCover,
@@ -54,7 +57,7 @@ describe('resolvePageIcon', () => {
   test('classifies a relative path with an image extension as path', () => {
     const r = resolvePageIcon('assets/logo.png');
     expect(r.kind).toBe('path');
-    expect(r.value).toContain('/api/asset?path=');
+    expect(r.value).toContain('/v1/brains/local/assets/download?path=');
     expect(r.value).toContain(encodeURIComponent('assets/logo.png'));
   });
 
@@ -96,7 +99,7 @@ describe('resolvePageIcon', () => {
   test('tolerates a single leading slash (upload-pipeline shape)', () => {
     const r = resolvePageIcon('/attachments/banner.png');
     expect(r.kind).toBe('path');
-    expect(r.value).toContain('/api/asset?path=');
+    expect(r.value).toContain('/v1/brains/local/assets/download?path=');
     expect(r.value).toContain(encodeURIComponent('attachments/banner.png'));
     expect(r.value).not.toContain(encodeURIComponent('/attachments/banner.png'));
   });
@@ -118,6 +121,110 @@ describe('resolvePageIcon', () => {
   });
 });
 
+describe('pageCoverAssetPath', () => {
+  test.for([
+    ['a root-anchored path', '/assets/shot.png', 'assets/shot.png'],
+    ['a project-relative path', 'assets/shot.png', 'assets/shot.png'],
+    ['a dot-relative path', './assets/shot.png', 'assets/shot.png'],
+    ['a wiki-form path', '[[assets/shot.png]]', 'assets/shot.png'],
+    ['a name holding a literal percent sign', '/assets/50%25.png', 'assets/50%25.png'],
+  ] as const)('names the brain asset a cover shows for %s', ([, raw, path]) => {
+    expect(pageCoverAssetPath(raw)).toBe(path);
+  });
+
+  test.for([
+    ['an image URL', 'https://example.com/banner.jpg'],
+    ['a non-image file', 'docs/note.md'],
+    ['a path escaping the project', '../outside.png'],
+    ['an empty value', '  '],
+    ['a non-string value', 42],
+  ] as const)('names no brain asset for %s', ([, raw]) => {
+    expect(pageCoverAssetPath(raw)).toBeNull();
+  });
+});
+
+describe('pageIconAssetPath', () => {
+  test.for([
+    ['a root-anchored path', '/assets/logo.png', 'assets/logo.png'],
+    ['a project-relative path', 'assets/logo.png', 'assets/logo.png'],
+    ['a dot-relative path', './assets/logo.png', 'assets/logo.png'],
+    ['a name holding a literal percent sign', '/assets/50%25.png', 'assets/50%25.png'],
+  ] as const)('names the brain asset an icon shows for %s', ([, raw, path]) => {
+    expect(pageIconAssetPath(raw)).toBe(path);
+  });
+
+  test.for([
+    ['an emoji', '📝'],
+    ['an image URL', 'https://example.com/logo.png'],
+    ['a non-image file', 'docs/note.md'],
+    ['a path escaping the project', '../outside.png'],
+    ['an empty value', '  '],
+    ['a non-string value', 42],
+  ] as const)('names no brain asset for %s', ([, raw]) => {
+    expect(pageIconAssetPath(raw)).toBeNull();
+  });
+});
+
+describe('a content version passed to the icon and cover resolvers', () => {
+  const LISTED: AssetVersion = { kind: 'known', version: 'v1' };
+  const AWAITING: AssetVersion = { kind: 'awaiting-listing' };
+
+  test('reaches the request of a brain asset icon and cover', () => {
+    expect({
+      icon: resolvePageIcon('assets/logo.png', LISTED),
+      cover: resolvePageCover('assets/banner.jpg', LISTED),
+    }).toEqual({
+      icon: {
+        kind: 'path',
+        value: '/v1/brains/local/assets/download?path=assets%2Flogo.png&etag=v1',
+      },
+      cover: {
+        kind: 'path',
+        value: '/v1/brains/local/assets/download?path=assets%2Fbanner.jpg&etag=v1',
+      },
+    });
+  });
+
+  test('leaves a brain asset icon and cover with no request while the listing is awaited', () => {
+    expect({
+      icon: resolvePageIcon('assets/logo.png', AWAITING),
+      cover: resolvePageCover('assets/banner.jpg', AWAITING),
+    }).toEqual({
+      icon: { kind: 'path', value: undefined },
+      cover: { kind: 'path', value: undefined },
+    });
+  });
+
+  test.for([
+    ['an emoji', '📝', { kind: 'emoji', value: '📝' }],
+    [
+      'an image URL',
+      'https://example.com/logo.png',
+      { kind: 'url', value: 'https://example.com/logo.png' },
+    ],
+    ['a non-image file', 'docs/note.md', { kind: 'unsupported', value: '' }],
+  ] as const)('leaves an icon given as %s unchanged', ([, raw, resolved]) => {
+    expect([resolvePageIcon(raw, LISTED), resolvePageIcon(raw, AWAITING)]).toEqual([
+      resolved,
+      resolved,
+    ]);
+  });
+
+  test.for([
+    [
+      'an image URL',
+      'https://example.com/banner.jpg',
+      { kind: 'url', value: 'https://example.com/banner.jpg' },
+    ],
+    ['a non-image file', 'archive.zip', { kind: 'unsupported', value: '' }],
+  ] as const)('leaves a cover given as %s unchanged', ([, raw, resolved]) => {
+    expect([resolvePageCover(raw, LISTED), resolvePageCover(raw, AWAITING)]).toEqual([
+      resolved,
+      resolved,
+    ]);
+  });
+});
+
 describe('resolvePageCover', () => {
   test('rejects emoji (covers require an image)', () => {
     expect(resolvePageCover('🏔️').kind).toBe('unsupported');
@@ -130,7 +237,7 @@ describe('resolvePageCover', () => {
   test('classifies a relative path with an image extension as path', () => {
     const r = resolvePageCover('assets/banner.jpg');
     expect(r.kind).toBe('path');
-    expect(r.value).toContain('/api/asset?path=');
+    expect(r.value).toContain('/v1/brains/local/assets/download?path=');
   });
 
   test('rejects empty + whitespace-only', () => {
@@ -172,7 +279,7 @@ describe('resolvePageCover', () => {
     expect(resolvePageCover('//evil.com/banner.png').kind).toBe('unsupported');
   });
 
-  test('unwraps an Obsidian wikilink to a project asset path', () => {
+  test('unwraps an Obsidian wikilink to a brain asset path', () => {
     const r = resolvePageCover('[[Attachments/pic.png]]');
     expect(r.kind).toBe('path');
     expect(r.value).toContain(encodeURIComponent('Attachments/pic.png'));

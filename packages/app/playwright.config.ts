@@ -1,6 +1,7 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig } from '@playwright/test';
 import { FINAL_FAILURE_ANNOTATIONS } from '../../test-support/playwright-final-failure-annotations.ts';
+import { testRunProvenance } from '../../test-support/test-run-provenance.ts';
 import { SETUP_NON_RESULT_REPORTER } from './tests/stress/_helpers/setup-non-result-reporter.ts';
 
 /**
@@ -76,9 +77,10 @@ export function resolveWorkerCount(logicalCpus: number): number {
 export const EXPECT_TIMEOUT_MS = 15_000;
 
 export default defineConfig({
+  metadata: { okTestRun: testRunProvenance(process.platform) },
+  outputDir: 'test-results/e2e',
   testDir: './tests/stress',
   testMatch: /.*\.e2e\.ts$/,
-  testIgnore: ['**/frontmatter-edit.e2e.ts'],
   globalSetup: [
     './tests/stress/_helpers/i18n-catalog-compile.ts',
     // Build the per-run Vite optimizer seed cache once, before any worker
@@ -130,7 +132,7 @@ export default defineConfig({
   fullyParallel: true,
   workers: isCI ? 4 : resolveWorkerCount(availableParallelism()),
   reporter: [
-    ['html', { open: 'never' }],
+    ['html', { open: 'never', outputFolder: 'playwright-report/e2e' }],
     ['list'],
     [SETUP_NON_RESULT_REPORTER],
     ...(isCI

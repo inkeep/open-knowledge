@@ -14,7 +14,7 @@ import { findOkProcessPids, scanLockProcesses } from './process-scan.ts';
 
 const originalPlatform = process.platform;
 const fixturePid = 24680;
-const lockDir = resolve('/missing/notes-é/.ok/local');
+const lockDir = resolve('/missing/notes-é/.openknowledge/local');
 const command = `node --ok-lock-dir-b64=${Buffer.from(lockDir).toString('base64url')}`;
 const row = `${fixturePid} ${command}`;
 const enobufs = Object.assign(new Error('output exceeds the buffered reader'), { code: 'ENOBUFS' });
@@ -104,17 +104,20 @@ describe('process enumeration', () => {
     },
   );
 
-  it('retains project paths split across byte chunks and an unterminated final row', async () => {
-    const project = resolve('/missing/notes-é');
+  it('retains brain paths split across byte chunks and an unterminated final row', async () => {
+    const brain = resolve('/missing/notes-é');
     const output = Buffer.from(
-      `PID COMMAND\n12345 /usr/bin/unrelated-service\n${fixturePid} node --ok-project-path=${project}`,
+      `PID COMMAND\n12345 /usr/bin/unrelated-service\n${fixturePid} node --ok-project-path=${brain}`,
     );
     providePsOutput(Array.from(output, (byte) => Buffer.from([byte])));
 
     expect(await scanLockProcesses()).toEqual({
       candidates: [
-        { lockDir: join(project, '.ok', 'local'), pid: fixturePid, source: 'project-argument' },
-        { lockDir: join(project, '.ok'), pid: fixturePid, source: 'project-argument' },
+        {
+          lockDir: join(brain, '.openknowledge', 'local'),
+          pid: fixturePid,
+          source: 'project-argument',
+        },
       ],
       unavailable: [],
     });
@@ -164,7 +167,7 @@ describe('process enumeration', () => {
 
   it('discovers accepted dev commands alongside a matching server on Linux', async () => {
     Object.defineProperty(process, 'platform', { value: 'linux' });
-    const project = resolve('/missing/dev-project');
+    const brain = resolve('/missing/dev-project');
     const devPid = 13579;
     const readSync = providePsOutput([
       'PID COMMAND\n',
@@ -174,15 +177,14 @@ describe('process enumeration', () => {
     spawnSync.mockImplementation((program: string, args: string[]) => {
       if (program === 'pgrep') return { status: 0, stdout: `${row}\n` };
       if (program === 'lsof' && args.includes('cwd'))
-        return { status: 0, stdout: `p${devPid}\nn${project}\n` };
+        return { status: 0, stdout: `p${devPid}\nn${brain}\n` };
       return readSync(program);
     });
 
     expect(await scanLockProcesses()).toEqual({
       candidates: [
         { lockDir, pid: fixturePid, source: 'lock-dir-argument' },
-        { lockDir: join(project, '.ok', 'local'), pid: devPid, source: 'process-cwd' },
-        { lockDir: join(project, '.ok'), pid: devPid, source: 'process-cwd' },
+        { lockDir: join(brain, '.openknowledge', 'local'), pid: devPid, source: 'process-cwd' },
       ],
       unavailable: [],
     });

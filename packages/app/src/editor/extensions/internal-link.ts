@@ -1,91 +1,32 @@
-/** Schema unchanged (precedent #9 add-only). */
+/** Schema unchanged (precedent #schema-is-add-only add-only). */
 
-import { LinkFidelity } from '@inkeep/open-knowledge-core/extensions/link-fidelity';
-import {
-  assertNeverLinkTarget,
-  classifyMarkdownHref,
-  extractAssetExtension,
-  resolveAssetProjectPath,
-} from '@inkeep/open-knowledge-core/utils/link-targets';
-import { type Editor, mergeAttributes } from '@tiptap/core';
+import { LinkFidelity } from '@inkeep/openknowledge-core/extensions/link-fidelity';
+import type { LoneFileLinkRequest } from '@inkeep/openknowledge-core/shell-bridge';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
+import { classifyMarkdownHref } from '@inkeep/openknowledge-core/utils/link-targets';
+import { type Editor, getMarkRange, mergeAttributes } from '@tiptap/core';
 import { createElement } from 'react';
-import { openExternalUrl } from '@/lib/external-link';
-import { resolveLinkTargetIntent } from '../../components/link-target-intent';
-import {
-  activateAssetLink,
-  navigateToMarkdownTarget,
-  openInternalHashHrefInNewTab,
-} from '../internal-link-helpers';
-import { getPageListCache, type PageListCacheSnapshot } from '../page-list-cache';
+import { claimFileUrlLinkClick, isFileUrlHref } from '../file-url-link-click';
+import { openMarkdownLink, resolveMarkdownLink } from '../markdown-link-destination';
+import { getPageListCache } from '../page-list-cache';
 import { createAssetContextMenuPlugin } from '../plugins/asset-context-menu';
-import { isSafeNavigationUrl } from '../safe-navigation-url';
+import { claimSingleFileLinkClick } from '../single-file-link-click';
+import { resolveUnresolvedWikiEmbedHref } from '../wiki-embed-target';
 import { InternalLinkPropPanel } from './InternalLinkPropPanel';
-import { makeLinkResolutionAttrsComputer, resolveAssetHrefPath } from './link-resolution';
+import { makeLinkResolutionAttrsComputer } from './link-resolution';
 import { linkResolutionDecorationPlugin } from './link-resolution-decoration';
 import { createMarkInteractionBridgePlugin, getCurrentMarkInfo } from './mark-interaction-bridge';
 
 export interface InternalLinkOptions {
   docName: string;
+  opensFileUrlLinks: boolean;
 }
 
-export type LinkMarkAssetActivation =
-  | { kind: 'not-asset' }
-  | { kind: 'refused' }
-  | { kind: 'asset'; url: string; ext: string; literal: boolean; projectRelPath: string };
-
-export function resolveLinkMarkAssetActivation(params: {
-  href: string;
-  sourceForm: unknown;
-  docName: string;
-  classified: ReturnType<typeof classifyMarkdownHref>;
-}): LinkMarkAssetActivation {
-  const { href, sourceForm, docName, classified } = params;
-  const hrefExt = extractAssetExtension(href);
-  const isWikiEmbed = sourceForm === 'wikiembed';
-  if (classified?.kind !== 'asset' && !(isWikiEmbed && hrefExt !== null)) {
-    return { kind: 'not-asset' };
-  }
-  const url = classified?.kind === 'asset' ? classified.url : href;
-  const ext = classified?.kind === 'asset' ? classified.ext : (hrefExt ?? '');
-  const literal = isWikiEmbed;
-  const projectRelPath = resolveAssetProjectPath(url, docName, { literal });
-  if (!projectRelPath) return { kind: 'refused' };
-  return { kind: 'asset', url, ext, literal, projectRelPath };
-}
-
-type AssetLinkActivationTarget = Omit<Parameters<typeof activateAssetLink>[0], 'newTab'>;
-
-function activationTarget(
-  url: string,
-  projectRelPath: string,
-  ext: string,
-): AssetLinkActivationTarget {
-  return { url, projectRelPath, ext, title: projectRelPath.split('/').pop() ?? url };
-}
-
-export function resolveStoredAssetActivation(
-  activation: { url: string; ext: string; literal: boolean; projectRelPath: string },
-  docName: string,
-  cache: PageListCacheSnapshot,
-): AssetLinkActivationTarget | null {
-  const { url, ext, literal, projectRelPath } = activation;
-  if (cache.assetPaths === undefined && cache.filePaths === undefined) {
-    return activationTarget(url, projectRelPath, ext);
-  }
-  const stored = resolveAssetHrefPath(url, docName, cache.assetPaths, cache.filePaths, { literal });
-  return stored === null ? null : activationTarget(url, stored, ext);
-}
-
-export function resolveTrackedFileActivation(
-  href: string,
-  docName: string,
-  cache: PageListCacheSnapshot | null,
-): AssetLinkActivationTarget | null {
-  if (cache === null) return null;
-  const stored = resolveAssetHrefPath(href, docName, cache.assetPaths, cache.filePaths, {
-    literal: false,
-  });
-  return stored === null ? null : activationTarget(href, stored, extractAssetExtension(href) ?? '');
+function linkAsWritten(attrs: Record<string, unknown>, href: string): LoneFileLinkRequest {
+  const wikiTarget = attrs.sourceForm === 'wikiembed' ? attrs.target : undefined;
+  return typeof wikiTarget === 'string' && wikiTarget !== ''
+    ? { text: wikiTarget, kind: 'wiki' }
+    : { text: href, kind: 'markdown' };
 }
 
 export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
@@ -93,12 +34,13 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
     return {
       ...this.parent?.(),
       docName: '',
+      opensFileUrlLinks: true,
     };
   },
 
   renderHTML({ HTMLAttributes }) {
     const href = typeof HTMLAttributes.href === 'string' ? HTMLAttributes.href : '';
-    const ariaLabel = href ? `Link: ${href}` : 'Link';
+    const ariaLabel = href ? `Link: ${escapeNameForDisplay(href)}` : 'Link';
     return [
       'span',
       mergeAttributes(HTMLAttributes, {
@@ -112,76 +54,79 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
     ];
   },
 
+  addKeyboardShortcuts() {
+    const deleteAdjacentInternalLink = (direction: 'backward' | 'forward'): boolean => {
+      const { state, view } = this.editor;
+      const { selection } = state;
+      if (!selection.empty) return false;
+
+      const adjacentNode =
+        direction === 'backward' ? selection.$from.nodeBefore : selection.$from.nodeAfter;
+      const link = adjacentNode?.marks.find((mark) => mark.type.name === 'link');
+      const href = link?.attrs.href;
+      if (
+        !link ||
+        typeof href !== 'string' ||
+        classifyMarkdownHref(href, this.options.docName)?.kind !== 'doc'
+      ) {
+        return false;
+      }
+
+      const range = getMarkRange(selection.$from, link.type, link.attrs);
+      if (!range) return false;
+      const touchesExpectedEdge =
+        direction === 'backward' ? range.to === selection.from : range.from === selection.from;
+      if (!touchesExpectedEdge) return false;
+
+      view.dispatch(state.tr.delete(range.from, range.to));
+      return true;
+    };
+
+    return {
+      ...this.parent?.(),
+      Backspace: () => deleteAdjacentInternalLink('backward'),
+      Delete: () => deleteAdjacentInternalLink('forward'),
+    };
+  },
+
   addProseMirrorPlugins() {
     const docName = this.options.docName ?? '';
+    const opensFileUrlLinks = this.options.opensFileUrlLinks;
     const handlePrimary = ({
       editor,
       nodeId,
       newTab,
+      newWindow = newTab,
+      repeat,
     }: {
       editor: Editor;
       nodeId: string;
       newTab: boolean;
+      newWindow?: boolean;
+      repeat: boolean;
     }): boolean => {
       const info = getCurrentMarkInfo(editor.state, nodeId);
-      const href = info?.attrs?.href;
-      if (typeof href !== 'string' || !href) return false;
+      const storedHref = info?.attrs?.href;
+      if (typeof storedHref !== 'string' || !storedHref) return false;
+      if (!opensFileUrlLinks && isFileUrlHref(storedHref)) return false;
+      const fileUrlClick = claimFileUrlLinkClick(storedHref, { repeat });
+      if (fileUrlClick !== null) return fileUrlClick;
+      const singleFileClick = claimSingleFileLinkClick(
+        linkAsWritten(info?.attrs ?? {}, storedHref),
+        docName,
+        { repeat },
+      );
+      if (singleFileClick !== null) return singleFileClick;
+      const href =
+        resolveUnresolvedWikiEmbedHref(info?.attrs, docName, getPageListCache()) ?? storedHref;
 
-      const target = classifyMarkdownHref(href, docName);
-      const activation = resolveLinkMarkAssetActivation({
+      const destination = resolveMarkdownLink({
         href,
         sourceForm: info?.attrs?.sourceForm,
         docName,
-        classified: target,
+        cache: getPageListCache(),
       });
-      if (activation.kind === 'refused') return false;
-      if (activation.kind === 'asset') {
-        const cache = getPageListCache();
-        if (cache === null) return false;
-        const stored = resolveStoredAssetActivation(activation, docName, cache);
-        if (stored === null) return false;
-        activateAssetLink({ ...stored, newTab });
-        return true;
-      }
-
-      if (!target) return false;
-
-      switch (target.kind) {
-        case 'asset':
-          return false;
-        case 'doc': {
-          const cache = getPageListCache();
-          const intent = resolveLinkTargetIntent(target.docName, {
-            pages: cache?.pages ?? new Set<string>(),
-            folderPaths: cache?.folderPaths ?? new Set<string>(),
-          });
-          if (intent.kind === 'create') {
-            const trackedFile = resolveTrackedFileActivation(href, docName, cache);
-            if (trackedFile === null) return false;
-            activateAssetLink({ ...trackedFile, newTab });
-            return true;
-          }
-          if (newTab) {
-            openInternalHashHrefInNewTab({ docName: target.docName, anchor: target.anchor });
-          } else {
-            navigateToMarkdownTarget(target);
-          }
-          return true;
-        }
-        case 'anchor':
-          if (newTab) {
-            openInternalHashHrefInNewTab({ docName, anchor: target.anchor });
-          } else {
-            navigateToMarkdownTarget(target);
-          }
-          return true;
-        case 'external':
-          if (!isSafeNavigationUrl(target.url)) return false;
-          openExternalUrl(target.url);
-          return true;
-        default:
-          return assertNeverLinkTarget(target);
-      }
+      return destination !== null && openMarkdownLink(destination, { docName, newTab, newWindow });
     };
     return [
       createMarkInteractionBridgePlugin({
@@ -193,7 +138,8 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
             nodeId,
             sourceDocName: docName,
             onClose: deactivate,
-            onNavigate: (newTab: boolean) => handlePrimary({ editor, nodeId, newTab }),
+            onNavigate: (newTab: boolean, repeat: boolean, newWindow?: boolean) =>
+              handlePrimary({ editor, nodeId, newTab, newWindow, repeat }),
           }),
         handlePrimary,
       }),
@@ -201,7 +147,7 @@ export const InternalLink = LinkFidelity.extend<InternalLinkOptions>({
         markTypes: ['link'],
         computeAttrs: makeLinkResolutionAttrsComputer(docName),
       }),
-      createAssetContextMenuPlugin({ sourceDocName: docName }),
+      createAssetContextMenuPlugin({ editor: this.editor, sourceDocName: docName }),
     ];
   },
 });

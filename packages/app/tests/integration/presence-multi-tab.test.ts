@@ -30,7 +30,6 @@ function buildHumans(provider: HocuspocusProvider): HumanParticipant[] {
       kind: 'human',
       clientId,
       user,
-      mode: (s.mode as HumanParticipant['mode']) ?? 'wysiwyg',
       tabCount: 1,
     });
   }
@@ -185,7 +184,6 @@ describe('presence dedupe — tab navigates away (clears local awareness without
           tabId: 'tab-a',
           principalId: PID,
         },
-        mode: 'wysiwyg',
       });
       await pollUntil(() => clientB.provider.awareness?.getStates().has(clientAId) === true, 2000);
       expect(dedupeHumansByPrincipalId(buildHumans(clientB.provider))[0].tabCount).toBe(2);

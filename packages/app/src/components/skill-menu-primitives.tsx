@@ -1,24 +1,6 @@
 import type { ComponentProps } from 'react';
-import {
-  ContextMenuCheckboxItem,
-  ContextMenuGroup,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-} from '@/components/ui/context-menu';
-import {
-  DropdownMenuCheckboxItem,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@/components/ui/dropdown-menu';
+import * as ContextMenu from '@/components/ui/base-context-menu';
+import * as DropdownMenu from '@/components/ui/base-dropdown-menu';
 
 export type SkillMenuKind = 'context' | 'dropdown';
 
@@ -27,79 +9,62 @@ type MenuKindProp = { menuKind: SkillMenuKind };
 export function SkillMenuGroup({
   menuKind,
   ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuGroup>) {
+}: MenuKindProp & ComponentProps<typeof DropdownMenu.DropdownMenuGroup>) {
   return menuKind === 'context' ? (
-    <ContextMenuGroup {...props} />
+    <ContextMenu.ContextMenuGroup {...props} />
   ) : (
-    <DropdownMenuGroup {...props} />
+    <DropdownMenu.DropdownMenuGroup {...props} />
   );
 }
 
 export function SkillMenuItem({
   menuKind,
-  ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuItem>) {
-  return menuKind === 'context' ? <ContextMenuItem {...props} /> : <DropdownMenuItem {...props} />;
-}
-
-export function SkillMenuCheckboxItem({
-  menuKind,
-  ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuCheckboxItem>) {
-  return menuKind === 'context' ? (
-    <ContextMenuCheckboxItem {...props} />
-  ) : (
-    <DropdownMenuCheckboxItem {...props} />
-  );
-}
-
-export function SkillMenuLabel({
-  menuKind,
-  ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuLabel>) {
-  return menuKind === 'context' ? (
-    <ContextMenuLabel {...props} />
-  ) : (
-    <DropdownMenuLabel {...props} />
-  );
+  ...itemProps
+}: MenuKindProp & ComponentProps<typeof DropdownMenu.DropdownMenuItem>) {
+  const Item = menuKind === 'context' ? ContextMenu.ContextMenuItem : DropdownMenu.DropdownMenuItem;
+  return <Item {...itemProps} />;
 }
 
 export function SkillMenuSeparator({
   menuKind,
   ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuSeparator>) {
+}: MenuKindProp & ComponentProps<typeof DropdownMenu.DropdownMenuSeparator>) {
   return menuKind === 'context' ? (
-    <ContextMenuSeparator {...props} />
+    <ContextMenu.ContextMenuSeparator {...props} />
   ) : (
-    <DropdownMenuSeparator {...props} />
+    <DropdownMenu.DropdownMenuSeparator {...props} />
   );
 }
 
 export function SkillMenuSub({
   menuKind,
   ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuSub>) {
-  return menuKind === 'context' ? <ContextMenuSub {...props} /> : <DropdownMenuSub {...props} />;
+}: MenuKindProp & ComponentProps<typeof DropdownMenu.DropdownMenuSub>) {
+  return menuKind === 'context' ? (
+    <ContextMenu.ContextMenuSub {...props} />
+  ) : (
+    <DropdownMenu.DropdownMenuSub {...props} />
+  );
 }
 
 export function SkillMenuSubContent({
   menuKind,
   ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuSubContent>) {
+}: MenuKindProp & ComponentProps<typeof ContextMenu.ContextMenuSubContent>) {
   return menuKind === 'context' ? (
-    <ContextMenuSubContent {...props} />
+    <ContextMenu.ContextMenuSubContent {...props} />
   ) : (
-    <DropdownMenuSubContent {...props} />
+    <DropdownMenu.DropdownMenuSubContent {...props} />
   );
 }
 
 export function SkillMenuSubTrigger({
   menuKind,
   ...props
-}: MenuKindProp & ComponentProps<typeof DropdownMenuSubTrigger>) {
+}: MenuKindProp & ComponentProps<typeof DropdownMenu.DropdownMenuSubTrigger>) {
   return menuKind === 'context' ? (
-    <ContextMenuSubTrigger {...props} />
+    <ContextMenu.ContextMenuSubTrigger {...props} />
   ) : (
-    <DropdownMenuSubTrigger {...props} />
+    <DropdownMenu.DropdownMenuSubTrigger {...props} />
   );
 }

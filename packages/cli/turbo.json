@@ -1,8 +1,17 @@
 {
   "extends": ["//"],
   "tasks": {
-    "build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/THIRD_PARTY_NOTICES.md", "$TURBO_ROOT$/LICENSE"]
+    "build:output": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!README.md",
+        "!CHANGELOG.md",
+        "$TURBO_ROOT$/THIRD_PARTY_NOTICES.md",
+        "$TURBO_ROOT$/LICENSE"
+      ],
+      "outputs": ["dist/**", "project/**"]
     }
   }
 }

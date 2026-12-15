@@ -1,10 +1,5 @@
 import { execFile } from 'node:child_process';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { InstalledAgentsSuccessSchema } from '@inkeep/open-knowledge-core';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
-import { errorResponse } from './http/error-response.ts';
-import { successResponse } from './http/success-response.ts';
-import { getLogger } from './logger.ts';
 
 export const INSTALLED_AGENTS_SCHEMES = ['claude', 'codex', 'cursor'] as const;
 export type InstalledAgentScheme = (typeof INSTALLED_AGENTS_SCHEMES)[number];
@@ -78,65 +73,6 @@ export function createInstalledAgentsProbe(deps: InstalledAgentsProbeDeps): {
   }
 
   return { probeAll, probeWithCache };
-}
-
-export function isLocalWebHost(req: IncomingMessage): boolean {
-  const hostHeader = req.headers.host;
-  if (typeof hostHeader === 'string' && hostHeader.length > 0) {
-    try {
-      const { hostname } = new URL(`http://${hostHeader}/`);
-      return isLoopbackHostname(hostname);
-    } catch {}
-  }
-  const origin = req.headers.origin;
-  if (typeof origin === 'string' && origin.length > 0) {
-    try {
-      return isLoopbackHostname(new URL(origin).hostname);
-    } catch {
-      return false;
-    }
-  }
-  return true;
-}
-
-function isLoopbackHostname(hostname: string): boolean {
-  return (
-    hostname === 'localhost' ||
-    hostname === '127.0.0.1' ||
-    hostname === '[::1]' ||
-    hostname === '::1'
-  );
-}
-
-export async function handleInstalledAgents(
-  req: IncomingMessage,
-  res: ServerResponse,
-  probeAll: () => Promise<Record<InstalledAgentScheme, boolean>>,
-): Promise<void> {
-  if (req.method !== 'GET') {
-    errorResponse(res, 405, 'urn:ok:error:method-not-allowed', 'Method not allowed.', {
-      handler: 'installed-agents',
-      extraHeaders: { Allow: 'GET' },
-    });
-    return;
-  }
-  try {
-    const result = isLocalWebHost(req)
-      ? await probeAll()
-      : (Object.fromEntries(INSTALLED_AGENTS_SCHEMES.map((s) => [s, true] as const)) as Record<
-          InstalledAgentScheme,
-          boolean
-        >);
-    successResponse(res, 200, InstalledAgentsSuccessSchema, result, {
-      handler: 'installed-agents',
-    });
-  } catch (e) {
-    getLogger('handoff').error({ err: e }, '[installed-agents] handler failed');
-    errorResponse(res, 500, 'urn:ok:error:internal-server-error', 'Internal server error.', {
-      handler: 'installed-agents',
-      cause: e,
-    });
-  }
 }
 
 export function createOsProbe(

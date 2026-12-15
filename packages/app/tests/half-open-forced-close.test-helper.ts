@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import type { HocuspocusProvider, WebSocketStatus } from '@hocuspocus/provider';
+import { HocuspocusProvider, type WebSocketStatus } from '@hocuspocus/provider';
+import * as Y from 'yjs';
 import { pollUntil, type TestServer } from './integration/test-harness';
 
 const PROBE_KEY = 'forced-close-probe';
@@ -27,14 +28,23 @@ export function makeTransportProof(
   return async () => {
     const marker = `alive-${randomUUID()}`;
     provider.document.getText(PROBE_KEY).insert(0, marker);
-    await waitForTransport(
-      `the server to receive ${marker}`,
-      () => {
-        const serverDoc = server.instance.hocuspocus.documents.get(docName);
-        return serverDoc?.getText(PROBE_KEY).toString().includes(marker) ?? false;
-      },
-      timeoutMs,
-    );
+    const relayed = new Y.Doc();
+    const observer = new HocuspocusProvider({
+      token: JSON.stringify({ clientConnectionType: 'browser' }),
+      url: `${server.wsUrl}/collab`,
+      name: docName,
+      document: relayed,
+    });
+    try {
+      await waitForTransport(
+        `the server to relay ${marker}`,
+        () => relayed.getText(PROBE_KEY).toString().includes(marker),
+        timeoutMs,
+      );
+    } finally {
+      observer.destroy();
+      relayed.destroy();
+    }
   };
 }
 

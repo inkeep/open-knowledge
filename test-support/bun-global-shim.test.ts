@@ -196,6 +196,29 @@ describe('Bun global facade', () => {
     ).toThrow();
   });
 
+  test('spawnSync stops a child that outlives its timeout, as Bun does', () => {
+    const result = bunFacade.spawnSync({
+      cmd: [process.execPath, '-e', 'setTimeout(() => {}, 20_000)'],
+      timeout: 200,
+    });
+    expect(result.exitedDueToTimeout).toBe(true);
+    expect(result.signalCode).toBe('SIGTERM');
+    expect(result.success).toBe(false);
+  });
+
+  test("spawnSync gives the child no stdin for stdin: 'ignore', as Bun does", () => {
+    const result = bunFacade.spawnSync({
+      cmd: [
+        process.execPath,
+        '-e',
+        'process.stdout.write(JSON.stringify(require("node:fs").readFileSync(0, "utf8")))',
+      ],
+      stdin: 'ignore',
+    });
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout.toString())).toBe('');
+  });
+
   test('a real non-zero exit still reports its code (not swallowed by the guard)', () => {
     const result = bunFacade.spawnSync([process.execPath, '-e', 'process.exit(78)']);
     expect(result.exitCode).toBe(78);

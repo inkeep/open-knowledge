@@ -1,11 +1,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ElectronApplication, Locator, Page } from '@playwright/test';
 import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { launchDesktopApp, waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
 import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   PTY_PLATFORM_SKIP_REASON,
@@ -50,44 +52,28 @@ interface Seed {
 
 function seed(prefix: string): Seed {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), `ok-tabs-${prefix}-home-`)));
-  const projectDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-tabs-${prefix}-proj-`)));
-  mkdirSync(join(projectDir, '.ok', 'local'), { recursive: true });
-  writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-  writeFileSync(join(projectDir, '.ok', 'local', 'config.yml'), 'terminal:\n  enabled: true\n');
-  writeFileSync(join(projectDir, 'start.md'), '# Start\n\nSeed document.\n');
+  const brainDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-tabs-${prefix}-proj-`)));
+  writeFileSync(join(brainDir, 'start.md'), '# Start\n\nSeed document.\n');
   seedTerminalShellProfiles(tmpHome, { posixRestrictPath: true });
 
   const userDataDir = userDataDirFor(tmpHome);
   mkdirSync(userDataDir, { recursive: true });
-  writeFileSync(
-    join(userDataDir, 'state.json'),
-    JSON.stringify({
-      recentProjects: [
-        { path: projectDir, name: 'Terminal Tabs Smoke', lastOpenedAt: new Date().toISOString() },
-      ],
-      lastOpenedProject: projectDir,
-      versionPendingInstall: null,
-      lastSeenVersion: null,
-      lastSuccessfulCheckAt: null,
-      stuckHintShown: false,
-    }),
-  );
-  return { tmpHome, userDataDir, projectDir };
+  return { tmpHome, userDataDir, projectDir: brainDir };
 }
 
 async function launchApp(s: Seed): Promise<ElectronApplication> {
-  const deepLink = `openknowledge://open?project=${encodeURIComponent(s.projectDir)}&doc=start`;
   return launchDesktopApp(
     electron,
     desktopLaunchOptions({
       target: TARGET,
-      args: [`--user-data-dir=${s.userDataDir}`, deepLink],
+      args: [`--user-data-dir=${s.userDataDir}`],
       timeout: 30_000,
       env: {
         ...process.env,
         ...terminalSmokeEnvironment(s.tmpHome, { restrictPath: true }),
         OK_DESKTOP_E2E_SMOKE: '1',
-        OK_RECLAIM_DISABLE: '1',
+        OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
+        ...pickedFoldersEnv(s.projectDir),
       },
     }),
     { home: s.tmpHome },
@@ -101,11 +87,26 @@ async function launchApp(s: Seed): Promise<ElectronApplication> {
   });
 }
 
-async function findEditorWindow(app: ElectronApplication): Promise<Page> {
-  return waitForWindowByMode(app, 'editor', { capMs: 25_000 });
+async function showBrain(app: ElectronApplication, s: Seed): Promise<Page> {
+  const page = await waitForWindowByMode(app, 'main', { capMs: 25_000 });
+  await openFolderInWindow(page, s.projectDir, storedDocumentPath('start.md'));
+  return page;
 }
 
-async function clickViewTerminalItem(app: ElectronApplication): Promise<void> {
+async function clickViewTerminalItem(app: ElectronApplication, page: Page): Promise<void> {
+  const editorWindowId = await (await app.browserWindow(page)).evaluate(
+    (win: Electron.BrowserWindow) => {
+      win.show();
+      win.focus();
+      return win.id;
+    },
+  );
+  await expect
+    .poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getFocusedWindow()?.id ?? null), {
+      timeout: 10_000,
+      message: 'the editor window did not take focus, so a menu click would reach no window',
+    })
+    .toBe(editorWindowId);
   await app.evaluate(async ({ Menu }) => {
     const menu = Menu.getApplicationMenu();
     if (!menu) throw new Error('application menu is unavailable');
@@ -120,10 +121,10 @@ async function clickViewTerminalItem(app: ElectronApplication): Promise<void> {
 
 const visibleSection = (page: Page) => page.locator('section[aria-label="Terminal"]:visible');
 const activeTerminalPanel = (page: Page) =>
-  page.locator('[data-terminal-session][data-state="active"]').first();
+  page.locator('[data-terminal-session]:not([inert])').first();
 async function openTerminal(app: ElectronApplication, page: Page): Promise<void> {
   await expect(async () => {
-    if (!(await visibleSection(page).isVisible())) await clickViewTerminalItem(app);
+    if (!(await visibleSection(page).isVisible())) await clickViewTerminalItem(app, page);
     await expect(visibleSection(page)).toBeVisible({ timeout: 5_000 });
     await expect(activeTerminalPanel(page).locator('[data-terminal-status]')).toHaveAttribute(
       'data-terminal-status',
@@ -199,8 +200,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('initial-prompts');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     const expectPrompt = async () => {
       await expect(visibleSection(page)).toBeVisible();
       await expect
@@ -208,7 +208,7 @@ test.describe('Terminal tabs — live Electron', () => {
         .not.toBe('');
       await expect(visibleSection(page).getByTestId('terminal-starting-notice')).toHaveCount(0);
     };
-    await clickViewTerminalItem(app);
+    await clickViewTerminalItem(app, page);
     await expectPrompt();
     await openBareTerminalTab(page, expectPrompt);
     await expect(terminalTabs(page)).toHaveCount(2);
@@ -221,9 +221,8 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('delayed-attach');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
-    await clickViewTerminalItem(app);
+    const page = await showBrain(app, s);
+    await clickViewTerminalItem(app, page);
     await expect(visibleSection(page)).toBeVisible();
     await expect
       .poll(async () => (await readActiveText(page)).trim(), { timeout: 25_000 })
@@ -284,8 +283,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('two-shells');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
 
     const marker1 = `TAB1_PID_${Date.now().toString(36)}`;
@@ -331,8 +329,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('close-one');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
     await openBareTab(page);
     const [, survivingTabId] = await terminalTabIds(page);
@@ -356,8 +353,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('rename-pin');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
 
     await typeInActive(page, `${SHELL_COMMANDS.oscTitle('PROGRAM_TITLE_ZZZ', 'OSC_FED_QQQ')}\r`);
@@ -399,8 +395,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('psreadline-state');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
 
     expect(
@@ -440,8 +435,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('reorder-survive');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
 
     await typeInActive(page, `${SHELL_COMMANDS.setEnvironment('OK_TABMARK', 'SURVIVED_888')}\r`);
@@ -489,8 +483,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('drag-survive');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
 
     await typeInActive(
@@ -533,8 +526,7 @@ test.describe('Terminal tabs — live Electron', () => {
     const s = seed('reload-preserve');
     const app = await launchApp(s);
     captureStderrFor(app, { home: s.tmpHome, cleanupDirs: [s.tmpHome, s.projectDir] });
-    const page = await findEditorWindow(app);
-    await configureDesktopGitRepositories(page, s.projectDir);
+    const page = await showBrain(app, s);
     await openTerminal(app, page);
 
     await openBareTab(page);

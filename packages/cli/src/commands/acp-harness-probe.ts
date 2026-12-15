@@ -4,7 +4,8 @@ import {
   entryRunsOwnManagedServer,
   openCodeEntryRunsOwnManagedServer,
 } from './editors.ts';
-import { readExistingMcpEntry } from './init.ts';
+import { retiredMcpServerNames } from './mcp-config-key-move.ts';
+import { classifyExistingMcpEntry } from './mcp-entry-classification.ts';
 
 export interface OwnManagedMcpEntryHit {
   editorId: EditorId;
@@ -25,15 +26,21 @@ export function probeOwnManagedEditorMcpEntry(
   const target = EDITOR_TARGETS[editorId];
   const runsOwnServer = ownServerMatcherFor(editorId);
   const surfaces: Array<{ scope: 'project' | 'user'; configPath: string }> = [];
-  const projectPath = target.projectConfigPath?.(cwd);
-  if (projectPath !== undefined) surfaces.push({ scope: 'project', configPath: projectPath });
+  const brainPath = target.projectConfigPath?.(cwd);
+  if (brainPath !== undefined) surfaces.push({ scope: 'project', configPath: brainPath });
   try {
     surfaces.push({ scope: 'user', configPath: target.configPath(cwd, home) });
   } catch {}
+  const names = [
+    target.serverName(cwd),
+    ...(process.platform === 'win32' ? [] : retiredMcpServerNames()),
+  ];
   for (const surface of surfaces) {
-    const entry = readExistingMcpEntry(target, cwd, home, surface.configPath);
-    if (entry !== null && runsOwnServer(entry)) {
-      return { editorId, scope: surface.scope, configPath: surface.configPath };
+    for (const name of names) {
+      const found = classifyExistingMcpEntry(target, cwd, home, surface.configPath, name);
+      if (found.kind === 'present' && runsOwnServer(found.entry)) {
+        return { editorId, scope: surface.scope, configPath: surface.configPath };
+      }
     }
   }
   return null;

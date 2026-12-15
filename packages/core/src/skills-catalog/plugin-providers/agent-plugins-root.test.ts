@@ -41,7 +41,7 @@ describe('enumerateAgentPluginsRoot', () => {
       name: 'ok',
       version: '1.2.0',
       description: 'Team skills',
-      repository: 'https://github.com/inkeep/open-knowledge',
+      repository: 'https://github.com/inkeep/openknowledge',
     });
 
     const bundles = enumerateAgentPluginsRoot(root, 'agent-plugins', {
@@ -59,7 +59,7 @@ describe('enumerateAgentPluginsRoot', () => {
       pluginProvider: 'agent-plugins',
       plugin: 'ok',
       version: '1.2.0',
-      repositoryUrl: 'https://github.com/inkeep/open-knowledge',
+      repositoryUrl: 'https://github.com/inkeep/openknowledge',
       scope: 'project',
       projectPath: '/proj',
     });

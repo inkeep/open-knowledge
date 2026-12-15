@@ -12,6 +12,7 @@ export const SUPPORTED_LOCALES = [
   'ur',
   'ko',
   'pl',
+  'ru',
 ] as const satisfies readonly string[];
 
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
@@ -28,6 +29,7 @@ export const PICKER_LOCALES = [
   'id',
   'ko',
   'pl',
+  'ru',
 ] as const satisfies readonly SupportedLocale[];
 
 export const LAYOUT_DEFERRED_LOCALES = ['ar', 'ur'] as const satisfies readonly SupportedLocale[];

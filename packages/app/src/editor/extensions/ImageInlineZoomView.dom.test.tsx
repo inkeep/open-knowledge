@@ -1,28 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-
-vi.doMock('react-medium-image-zoom', () => ({
-  default: ({
-    children,
-    wrapElement,
-    zoomMargin,
-    zoomImg,
-  }: {
-    children: React.ReactNode;
-    wrapElement?: string;
-    zoomMargin?: number;
-    zoomImg?: { sizes?: string };
-  }) => (
-    <span
-      data-zoom-mock
-      data-wrap-element={wrapElement}
-      data-zoom-margin={String(zoomMargin)}
-      data-zoom-img-sizes={zoomImg !== undefined ? String(zoomImg.sizes) : 'ABSENT'}
-    >
-      {children}
-    </span>
-  ),
-}));
+import { afterEach, describe, expect, test } from 'vitest';
 
 const { ImageInlineZoomView } = await import('./ImageInlineZoomView');
 const { setEditorDocName } = await import('./doc-context.ts');
@@ -42,15 +19,6 @@ function makeEditorWithDocName(docName: string): object {
 describe('ImageInlineZoomView — inline-image lightbox wrap', () => {
   afterEach(() => {
     cleanup();
-  });
-
-  test('wraps the inline `<img>` in `<Zoom>` with descriptor-side parity args (wrapElement / zoomMargin / zoomImg.sizes)', () => {
-    render(<ImageInlineZoomView {...makeNode({ src: '/a.png', alt: 'A', title: 't' })} />);
-    const zoom = document.querySelector('[data-zoom-mock]');
-    expect(zoom).not.toBeNull();
-    expect(zoom?.getAttribute('data-wrap-element')).toBe('span');
-    expect(zoom?.getAttribute('data-zoom-margin')).toBe('20');
-    expect(zoom?.getAttribute('data-zoom-img-sizes')).toBe('undefined');
   });
 
   test('outer NodeViewWrapper renders as `<span>` so inline images fit inside a `<p>` (HTML spec compliance)', () => {

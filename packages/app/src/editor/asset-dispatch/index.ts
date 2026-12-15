@@ -1,1 +1,6 @@
-export { dispatchAssetClick } from './dispatcher.ts';
+export {
+  assetClickHandsOffToOs,
+  delegatedAssetClickDownloads,
+  dispatchAssetClick,
+  openAssetWithItsApp,
+} from './dispatcher.ts';

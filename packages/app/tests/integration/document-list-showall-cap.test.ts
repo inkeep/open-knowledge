@@ -1,8 +1,13 @@
 import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DocumentListSuccessSchema } from '@inkeep/open-knowledge-core';
+import { FilePageSchema } from '@inkeep/openknowledge-core/schemas/api';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import {
+  fetchBrainListing,
+  listingEntryPath,
+  readBrainListing,
+} from '../brain-listing.test-helper';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import { awaitFileWatcherIndexed, createTestServer, type TestServer } from './test-harness';
 
@@ -23,52 +28,23 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-async function fetchShowAll() {
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/documents?showAll=true`);
+async function fetchFirstPage(limit: number) {
+  const res = await fetchBrainListing(server.port, { limit });
   expect(res.ok).toBe(true);
-  return DocumentListSuccessSchema.parse(await res.json());
+  return FilePageSchema.parse(await res.json());
 }
 
-async function fetchDefaultRaw(): Promise<Record<string, unknown>> {
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/documents`);
-  expect(res.ok).toBe(true);
-  return (await res.json()) as Record<string, unknown>;
-}
-
-describe('GET /api/documents?showAll=true entry cap', () => {
-  test('a low OK_SHOWALL_MAX_ENTRIES truncates the walk and reports truncated:true', async () => {
-    const cap = 5;
-    const prev = process.env.OK_SHOWALL_MAX_ENTRIES;
-    process.env.OK_SHOWALL_MAX_ENTRIES = String(cap);
-    try {
-      const body = await fetchShowAll();
-      expect(body.truncated).toBe(true);
-      expect(body.documents.length).toBeLessThanOrEqual(cap);
-      expect(body.documents.length).toBeGreaterThan(0);
-    } finally {
-      if (prev === undefined) delete process.env.OK_SHOWALL_MAX_ENTRIES;
-      else process.env.OK_SHOWALL_MAX_ENTRIES = prev;
-    }
-  });
-
-  test('the default cap leaves a small fixture untruncated', async () => {
-    const prev = process.env.OK_SHOWALL_MAX_ENTRIES;
-    delete process.env.OK_SHOWALL_MAX_ENTRIES;
-    try {
-      const body = await fetchShowAll();
-      expect(body.truncated).toBeUndefined();
-      const docNames = body.documents.filter((e) => e.kind === 'document').map((e) => e.docName);
-      expect(docNames).toContain('file-00');
-      expect(docNames).toContain('file-24');
-    } finally {
-      if (prev === undefined) delete process.env.OK_SHOWALL_MAX_ENTRIES;
-      else process.env.OK_SHOWALL_MAX_ENTRIES = prev;
-    }
-  });
-
-  test('the non-showAll branch never emits a truncated key (AC3 / D3)', async () => {
-    const body = await fetchDefaultRaw();
-    expect('truncated' in body).toBe(false);
-    expect(DocumentListSuccessSchema.safeParse(body).success).toBe(true);
+describe('listing pages', () => {
+  test('a small page limit walks every entry once through nextCursor', async () => {
+    const whole = await readBrainListing(server.port);
+    const first = await fetchFirstPage(7);
+    expect(first.items).toHaveLength(7);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const paged = await readBrainListing(server.port, { limit: 7 });
+    expect(paged.items.map(listingEntryPath)).toEqual(whole.items.map(listingEntryPath));
+    expect(new Set(paged.items.map(listingEntryPath)).size).toBe(paged.items.length);
+    expect(paged.items.filter((entry) => entry.kind === 'document')).toHaveLength(
+      FIXTURE_FILE_COUNT,
+    );
   });
 });

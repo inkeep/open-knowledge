@@ -1,5 +1,5 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { SKILL_NAME_REGEX, type SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+import { SKILL_NAME_REGEX, type SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Gauge, Type } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
@@ -9,12 +9,13 @@ import { SkillCostValue } from '@/components/SkillCostValue';
 import { Input } from '@/components/ui/input';
 import { useSkills } from '@/hooks/use-skills';
 import { SKILL_RESERVED_KEYS } from '@/lib/reserved-property-keys';
-import { skillEntryDirs } from '@/lib/skill-scope';
+import { skillEntryDirs, skillEntryFor } from '@/lib/skill-scope';
 
 export function SkillProperties({
   provider,
   scope,
   name,
+  path,
   onRename,
   nameError,
   onNameDraftChange,
@@ -23,6 +24,7 @@ export function SkillProperties({
   provider: HocuspocusProvider;
   scope: SkillScope;
   name: string;
+  path?: string;
   onRename?: (next: string) => void;
   nameError?: string | null;
   onNameDraftChange?: (next: string) => void;
@@ -31,10 +33,12 @@ export function SkillProperties({
   const { t } = useLingui();
   const nameId = useId();
   const skillsState = useSkills();
-  const entry =
-    skillsState.status === 'ready'
-      ? skillsState.data.find((sk) => sk.scope === scope && sk.name === name)
-      : undefined;
+  const entry = skillEntryFor(
+    skillsState.status === 'ready' ? skillsState.data : undefined,
+    scope,
+    name,
+    path,
+  );
 
   const [nameDraft, setNameDraft] = useState(name);
   useEffect(() => setNameDraft(name), [name]);
@@ -50,7 +54,12 @@ export function SkillProperties({
   const showNameError = nameInvalid || Boolean(nameError);
 
   const nameRow = (
-    <PropertyDisplayRow icon={<Type className="size-3.5" />} label={t`name`} htmlFor={nameId}>
+    <PropertyDisplayRow
+      icon={<Type className="size-3.5" />}
+      label={t`name`}
+      htmlFor={nameId}
+      besidePropertyRows
+    >
       <Input
         id={nameId}
         data-testid="skill-name-input"
@@ -70,7 +79,7 @@ export function SkillProperties({
         className="h-7 rounded-sm border-transparent bg-transparent px-2 font-mono text-sm shadow-none focus-visible:border-transparent focus-visible:bg-muted focus-visible:ring-0 dark:bg-transparent"
       />
       {showNameError ? (
-        <p id={`${nameId}-error`} className="px-1 pt-0.5 text-[11px] text-destructive">
+        <p id={`${nameId}-error`} className="px-2 pt-0.5 text-[11px] text-destructive">
           {nameError ? (
             nameError
           ) : (
@@ -80,12 +89,12 @@ export function SkillProperties({
           )}
         </p>
       ) : trimmedName ? (
-        <p className="px-1 pt-0.5 text-[11px] text-muted-foreground">
+        <p className="px-2 pt-0.5 text-[11px] text-muted-foreground">
           <Trans>Saved to</Trans>{' '}
           {entry && trimmedName === name ? (
             skillEntryDirs(entry).map((d, i) => (
               <span key={d.dir}>
-                {i > 0 ? ', ' : null}
+                {i > 0 ? <span>, </span> : null}
                 <code className="font-mono">{d.dir}</code>
                 {d.symlink ? (
                   <span className="italic">
@@ -104,11 +113,13 @@ export function SkillProperties({
                 .join('/')}/${trimmedName}`}
             </code>
           ) : (
-            <Trans>the default skills folder (the exact path appears once saved)</Trans>
+            <span>
+              <Trans>the default skills folder (the exact path appears once saved)</Trans>
+            </span>
           )}
         </p>
       ) : (
-        <p className="px-1 pt-0.5 text-[11px] text-muted-foreground">
+        <p className="px-2 pt-0.5 text-[11px] text-muted-foreground">
           <Trans>The folder on disk and the id agents use to invoke this skill.</Trans>
         </p>
       )}
@@ -116,8 +127,10 @@ export function SkillProperties({
   );
 
   const tokensRow = entry?.size ? (
-    <PropertyDisplayRow icon={<Gauge className="size-3.5" />} label={t`tokens`}>
-      <SkillCostValue size={entry.size} />
+    <PropertyDisplayRow icon={<Gauge className="size-3.5" />} label={t`tokens`} besidePropertyRows>
+      <div className="px-2">
+        <SkillCostValue size={entry.size} />
+      </div>
     </PropertyDisplayRow>
   ) : null;
 

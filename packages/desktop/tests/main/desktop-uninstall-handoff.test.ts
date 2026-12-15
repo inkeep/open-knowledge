@@ -1,4 +1,4 @@
-import { type SpawnSyncReturns, spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { EventEmitter, once } from 'node:events';
 import {
   existsSync,
@@ -10,11 +10,17 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import {
+  type ChildRun,
+  runChildWithSilenceBound,
+} from '../../../../test-support/child-silence-bound.test-helper.ts';
+import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import { shellQuote } from '../../src/main/desktop-uninstall.ts';
 import {
   buildDesktopUninstallHandoffScript,
@@ -24,10 +30,8 @@ import {
 } from '../../src/main/desktop-uninstall-handoff.ts';
 import { UNINSTALL_PROGRESS_READY_TIMEOUT_MS } from '../../src/main/desktop-uninstall-result.ts';
 import {
-  BoundedSpawnTimeoutError,
   DEFAULT_BOUNDED_SPAWN_TIMEOUT_MS,
   spawnSyncBounded,
-  withCallTrail,
 } from '../support/bounded-sync-spawn.test-helper.ts';
 
 const fixtures: string[] = [];
@@ -307,10 +311,10 @@ describe('desktop uninstall handoff flow', () => {
 });
 
 describe.skipIf(process.platform === 'win32')('desktop cleanup failure boundaries', () => {
-  test('reports failure when selected projects succeed but global cleanup fails', async () => {
+  test('reports failure when selected brains succeed but global cleanup fails', async () => {
     const f = fixture();
-    const project = join(f.dir, 'project');
-    mkdirSync(join(project, '.ok'), { recursive: true });
+    const brain = join(f.dir, 'project');
+    mkdirSync(join(brain, '.openknowledge'), { recursive: true });
     const logPath = join(f.dir, 'cleanup.log');
     const script = buildDesktopUninstallHandoffScript(
       {
@@ -319,7 +323,7 @@ describe.skipIf(process.platform === 'win32')('desktop cleanup failure boundarie
           `printf '%s\\n' "$1" >> '${f.events}'
 if [ "$1" = 'uninstall' ]; then exit 31; fi`,
         ),
-        projectPaths: [project],
+        projectPaths: [brain],
         logPath,
         appBundlePath: '/Applications/OpenKnowledge.app',
         parentPid: 123,
@@ -339,19 +343,19 @@ if [ "$1" = 'uninstall' ]; then exit 31; fi`,
     expect(log).toContain('Cleanup result: failed');
   });
 
-  test('retains global settings after any selected project fails while still trying other selected projects', async () => {
+  test('retains global settings after any selected brain fails while still trying other selected brains', async () => {
     const f = fixture();
-    const projects = [join(f.dir, 'failed'), join(f.dir, 'succeeded')];
-    for (const project of projects) mkdirSync(join(project, '.ok'), { recursive: true });
+    const brains = [join(f.dir, 'failed'), join(f.dir, 'succeeded')];
+    for (const brain of brains) mkdirSync(join(brain, '.openknowledge'), { recursive: true });
     const cliPath = f.executable(
       'cli',
       `printf '%s\\n' "$1 $3" >> '${f.events}'
-if [ "$3" = '${projects[0]}' ]; then exit 1; fi`,
+if [ "$3" = '${brains[0]}' ]; then exit 1; fi`,
     );
     const script = buildDesktopUninstallHandoffScript(
       {
         cliPath,
-        projectPaths: projects,
+        projectPaths: brains,
         logPath: join(f.dir, 'cleanup.log'),
         appBundlePath: '/Applications/OpenKnowledge.app',
         parentPid: 123,
@@ -362,8 +366,8 @@ if [ "$3" = '${projects[0]}' ]; then exit 1; fi`,
     const child = spawn('/bin/sh', ['-c', script], { stdio: 'ignore' });
     await expect(once(child, 'close')).resolves.toEqual([1, null]);
     const events = readFileSync(f.events, 'utf8');
-    for (const project of projects) expect(events).toContain(`deinit ${project}`);
-    expect(events).not.toContain('uninstall ');
+    for (const brain of brains) expect(events).toContain(`deinit ${brain}`);
+    expect(outsideTempDir(events)).not.toContain('uninstall ');
     expect(events).toContain('Cleanup didn’t finish');
   });
 
@@ -875,7 +879,7 @@ type BoundedHandoffOutcome = {
 
 function readBoundedHandoffOutcome(
   dir: string,
-  result: SpawnSyncReturns<string>,
+  result: Pick<HandoffRun, 'status'>,
   logBeforeRun: string,
 ): BoundedHandoffOutcome {
   return {
@@ -940,18 +944,27 @@ async function describeQueryProbeResidueAcrossSettleWindow(dir: string, settleWi
 type HandoffStateTrail = {
   boundMs: number;
   fixtureDir: string;
-  residueReadAt: string;
+  residueReadAt: 'at the bound' | 'when the attempts budget ran out';
 };
 
 async function readHandoffStateTrail({ boundMs, fixtureDir, residueReadAt }: HandoffStateTrail) {
   const settleWindowMs = settleWindowFor(boundMs);
   const residue = await describeQueryProbeResidueAcrossSettleWindow(fixtureDir, settleWindowMs);
-  return () =>
+  const residueMeaning =
+    residueReadAt === 'at the bound'
+      ? 'SIGKILL can leave probe files after their owners exit, so residue in either reading does not prove a wait is still alive.\n'
+      : 'residue removed during the settle window means cleanup continued after the attempts stopped; residue present in both readings was not removed during that window and does not by itself prove a process is still alive.\n';
+  return (
     `query probe residue ${residueReadAt}: ${residue.atBound}\n` +
     `query probe residue after a further ${settleWindowMs}ms settle window: ${residue.afterSettleWindow}\n` +
-    'residue in the first reading that is gone after the settle window means a probe was still doing honest work when that reading was taken and the window it was given was sized below it; residue present in both readings means a wait outlived that window and was never reaped.\n' +
+    residueMeaning +
     `script log: ${readTextOrDescribeWhyNot(join(fixtureDir, 'cleanup.log'))}\n` +
-    `script events: ${readTextOrDescribeWhyNot(join(fixtureDir, 'events'))}`;
+    `script events: ${readTextOrDescribeWhyNot(join(fixtureDir, 'events'))}`
+  );
+}
+
+async function appendHandoffTrail(error: Error, readTrail: () => Promise<string>): Promise<void> {
+  error.message += await readTrail();
 }
 
 type BoundedHandoffTrail = {
@@ -962,21 +975,43 @@ type BoundedHandoffTrail = {
 };
 
 async function withBoundedHandoffTrail(
-  boundError: BoundedSpawnTimeoutError,
+  boundError: HandoffTimeoutError,
   { boundMs, elapsedMs, scriptStallsForMs, fixtureDir }: BoundedHandoffTrail,
-): Promise<unknown> {
-  const readStateTrail = await readHandoffStateTrail({
-    boundMs,
-    fixtureDir,
-    residueReadAt: 'at the bound',
-  });
-  return withCallTrail(
-    boundError,
-    () =>
+): Promise<HandoffTimeoutError> {
+  await appendHandoffTrail(boundError, async () => {
+    const stateTrail = await readHandoffStateTrail({
+      boundMs,
+      fixtureDir,
+      residueReadAt: 'at the bound',
+    });
+    return (
       `\nthe script ran ${elapsedMs}ms against its ${boundMs}ms bound, while the stall this call polices parks for ${scriptStallsForMs}ms.\n` +
-      readStateTrail(),
-  );
+      stateTrail
+    );
+  });
+  return boundError;
 }
+
+type HandoffRun = Pick<ChildRun, 'status' | 'signal' | 'stdout' | 'stderr'> & {
+  readonly pid: number;
+};
+
+class HandoffTimeoutError extends Error {
+  readonly timeoutMs: number;
+
+  constructor(shell: string, timeoutMs: number) {
+    super(
+      `${shell} exceeded its ${timeoutMs}ms handoff budget. ` +
+        'The harness requests SIGKILL for the held process group only while the direct child is still running. ' +
+        'This deadline is not the child’s own exit verdict and does not prove that every descendant ended: ' +
+        'processes that leave the group, or hold pipes after the direct child exits, are outside that cleanup guarantee.',
+    );
+    this.name = 'HandoffTimeoutError';
+    this.timeoutMs = timeoutMs;
+  }
+}
+
+const HANDOFF_OUTPUT_LIMIT_BYTES = 1024 * 1024;
 
 type BoundedHandoffSpawn = {
   shell: string;
@@ -994,7 +1029,10 @@ async function runBoundedHandoffScript({
   scriptCompletesWithinMs,
   scriptStallsForMs,
   fixtureDir,
-}: BoundedHandoffSpawn): Promise<SpawnSyncReturns<string>> {
+}: BoundedHandoffSpawn): Promise<HandoffRun> {
+  if (!Number.isFinite(boundMs) || boundMs <= 0) {
+    throw new Error(`runBoundedHandoffScript needs a positive finite budget in ms, got ${boundMs}`);
+  }
   expect(
     boundMs,
     `a ${boundMs}ms bound must be at least ${HANDOFF_BOUND_OVER_SUBJECT_WORK}x the ${scriptCompletesWithinMs}ms of work this call asks the script to do, or the bound preempts the script instead of backstopping it`,
@@ -1003,23 +1041,206 @@ async function runBoundedHandoffScript({
     scriptStallsForMs,
     `the stall this call polices parks the script for ${scriptStallsForMs}ms, which must be at least ${HANDOFF_STALL_OVER_BOUND}x the ${boundMs}ms bound, or finishing inside the bound is no proof the script never stalled`,
   ).toBeGreaterThanOrEqual(HANDOFF_STALL_OVER_BOUND * boundMs);
-  const startedAt = Date.now();
+  const startedAt = performance.now();
+  const controller = new AbortController();
+  const timeoutError = new HandoffTimeoutError(shell, boundMs);
+  const timer = setTimeout(() => controller.abort(timeoutError), boundMs);
+  let child: ChildProcess | undefined;
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const collectStdout = (chunk: string) => stdout.push(chunk);
+  const collectStderr = (chunk: string) => stderr.push(chunk);
+  const tail = (chunks: string[]) => {
+    const captured = chunks.join('').trim();
+    return captured.length > 2_000 ? `...${captured.slice(-2_000)}` : captured;
+  };
   try {
-    return spawnSyncBounded(shell, ['-c', script], {
-      timeoutMs: boundMs,
+    const run = await runChildWithSilenceBound(shell, ['-c', script], {
       cwd: '/',
       env: { ...process.env, TMPDIR: fixtureDir },
+      signal: controller.signal,
+      silenceBoundMs: null,
+      outputLimitBytes: HANDOFF_OUTPUT_LIMIT_BYTES,
+      reportAbortOutput: false,
+      onSpawn: (spawned) => {
+        child = spawned;
+        spawned.stdout?.on('data', collectStdout);
+        spawned.stderr?.on('data', collectStderr);
+      },
     });
+    if (child === undefined || child.pid === undefined) {
+      throw new Error('the handoff completed without an observed child pid');
+    }
+    return {
+      pid: child.pid,
+      status: run.status,
+      signal: run.signal,
+      stdout: run.stdout,
+      stderr: run.stderr,
+    };
   } catch (boundError) {
-    if (!(boundError instanceof BoundedSpawnTimeoutError)) throw boundError;
-    throw await withBoundedHandoffTrail(boundError, {
+    if (boundError !== timeoutError) throw boundError;
+    timeoutError.message += `\nstdout tail: ${tail(stdout)}\nstderr tail: ${tail(stderr)}`;
+    throw await withBoundedHandoffTrail(timeoutError, {
       boundMs,
-      elapsedMs: Date.now() - startedAt,
+      elapsedMs: Math.ceil(performance.now() - startedAt),
       scriptStallsForMs,
       fixtureDir,
     });
+  } finally {
+    clearTimeout(timer);
+    child?.stdout?.off('data', collectStdout);
+    child?.stderr?.off('data', collectStderr);
   }
 }
+
+const UNINSTALL_SHELLS = distinctInstalledShells(['/bin/sh', '/bin/dash']);
+
+describe.skipIf(process.platform === 'win32')('bounded handoff runner', () => {
+  const boundMs = 1_000;
+
+  test.each(
+    UNINSTALL_SHELLS.flatMap((shell) => [
+      { shell, ending: 'exit 0', status: 0, signal: null },
+      { shell, ending: 'exit 7', status: 7, signal: null },
+      { shell, ending: 'kill -s TERM "$$"', status: null, signal: 'SIGTERM' },
+    ]),
+  )(
+    '$shell retains natural $ending, its pid and both streams',
+    async ({ shell, ending, status, signal }) => {
+      const f = fixture();
+      const pidPath = join(f.dir, 'script-pid');
+      const result = await runBoundedHandoffScript({
+        shell,
+        script: `printf '%s\\n' "$$" > ${shellQuote(pidPath)}\nprintf 'handoff stdout\\n'\nprintf 'handoff stderr\\n' >&2\n${ending}`,
+        boundMs,
+        scriptCompletesWithinMs: 0,
+        scriptStallsForMs: HANDOFF_STALL_OVER_BOUND * boundMs,
+        fixtureDir: f.dir,
+      });
+      expect(result).toMatchObject({
+        pid: Number(readFileSync(pidPath, 'utf8').trim()),
+        status,
+        signal,
+        stdout: 'handoff stdout\n',
+        stderr: 'handoff stderr\n',
+      });
+    },
+  );
+
+  test('rejects output beyond the cap without reporting a timeout', async () => {
+    const f = fixture();
+    const capBytes = 1024 * 1024;
+    const logging = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const raised = await runBoundedHandoffScript({
+        shell: '/bin/sh',
+        script: `exec ${shellQuote(process.execPath)} -e ${shellQuote(`process.stdout.write('x'.repeat(${capBytes + 1}));`)}`,
+        boundMs,
+        scriptCompletesWithinMs: 0,
+        scriptStallsForMs: HANDOFF_STALL_OVER_BOUND * boundMs,
+        fixtureDir: f.dir,
+      }).then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+      if (!(raised instanceof Error)) {
+        throw new Error('output beyond the cap did not raise an error', { cause: raised });
+      }
+      expect(raised instanceof HandoffTimeoutError).toBe(false);
+      expect(raised.message.split('\n')[0]).toContain(`printed more than ${capBytes} bytes`);
+    } finally {
+      logging.mockRestore();
+    }
+  });
+
+  test(
+    'ends a chatty notice descendant at the absolute bound',
+    async ({ signal }) => {
+      const f = fixture();
+      const tetherPath = join(f.dir, 'tether');
+      const connections = new Set<Socket>();
+      let reported = '';
+      let noticeClosed = false;
+      const server = createServer((connection) => {
+        connections.add(connection);
+        connection.setEncoding('utf8').on('data', (chunk: string) => {
+          reported += chunk;
+        });
+        connection.once('close', () => {
+          noticeClosed = true;
+        });
+        if (signal.aborted) connection.destroy();
+      });
+      const releaseTether = () => {
+        for (const connection of connections) connection.destroy();
+      };
+      const noticeScript = `
+const tether = require('node:net').connect(${JSON.stringify(tetherPath)}, () => {
+  tether.write('notice-ready\\n');
+  for (const [output, message] of [
+    [process.stdout, 'notice stdout\\n'],
+    [process.stderr, 'notice stderr\\n'],
+  ]) {
+    output.on('error', (error) => {
+      if (error.code !== 'EPIPE') throw error;
+    });
+    output.write(message);
+    setInterval(() => {
+      if (!output.destroyed) output.write(message);
+    }, ${boundMs / 10});
+  }
+});
+tether.on('close', () => process.exit(0));
+tether.on('error', () => process.exit(1));
+`;
+      const notice = f.executable(
+        'held-notice',
+        `exec ${shellQuote(process.execPath)} -e ${shellQuote(noticeScript)}`,
+      );
+      signal.addEventListener('abort', releaseTether, { once: true });
+      try {
+        const listening = once(server, 'listening', { signal });
+        server.listen(tetherPath);
+        await listening;
+        const raised = await runBoundedHandoffScript({
+          shell: '/bin/sh',
+          script: `${shellQuote(notice)}\nexit 0`,
+          boundMs,
+          scriptCompletesWithinMs: 0,
+          scriptStallsForMs: HANDOFF_STALL_OVER_BOUND * boundMs,
+          fixtureDir: f.dir,
+        }).then(
+          () => undefined,
+          (reason: unknown) => reason,
+        );
+        await expect
+          .poll(() => reported, {
+            timeout: boundMs,
+            message: 'the notice must connect before its disappearance can prove cleanup',
+          })
+          .toBe('notice-ready\n');
+        expect(raised).toBeInstanceOf(HandoffTimeoutError);
+        if (!(raised instanceof HandoffTimeoutError)) throw raised;
+        expect(raised.timeoutMs).toBe(boundMs);
+        expect(raised.message).toContain('notice stdout');
+        expect(raised.message).toContain('notice stderr');
+        await expect
+          .poll(() => noticeClosed, {
+            timeout: boundMs,
+            message: 'the notice still holds its tether after the handoff bound fired',
+          })
+          .toBe(true);
+      } finally {
+        signal.removeEventListener('abort', releaseTether);
+        const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+        releaseTether();
+        await closed;
+      }
+    },
+    boundMs * 6,
+  );
+});
 
 type ExhaustedAttemptsBudgetTrail = {
   attemptsRun: number;
@@ -1037,19 +1258,19 @@ async function withExhaustedAttemptsBudgetTrail({
   elapsedMs,
   deadlineMs,
   fixtureDir,
-}: ExhaustedAttemptsBudgetTrail): Promise<unknown> {
-  const readStateTrail = await readHandoffStateTrail({
-    boundMs,
-    fixtureDir,
-    residueReadAt: 'when the attempts budget ran out',
-  });
-  return withCallTrail(
-    new Error(
-      `the attempts loop stopped before attempt ${attemptsRun + 1}, having run ${attemptsRun} of ${attempts} attempts: ${elapsedMs}ms of the ${HANDOFF_EXECUTION_TIMEOUT_MS}ms this row is given are spent, past the ${deadlineMs}ms deadline the loop runs its attempts under.\n` +
-        `the deadline holds ${boundTrailReserveFor(boundMs)}ms back so a ${boundMs}ms bound firing on a further attempt is raised with the readings below instead of being cut off with the row, and running on would spend it.\n`,
-    ),
-    readStateTrail,
+}: ExhaustedAttemptsBudgetTrail): Promise<Error> {
+  const error = new Error(
+    `the attempts loop stopped before attempt ${attemptsRun + 1}, having run ${attemptsRun} of ${attempts} attempts: ${elapsedMs}ms of the ${HANDOFF_EXECUTION_TIMEOUT_MS}ms this row is given are spent, past the ${deadlineMs}ms deadline the loop runs its attempts under.\n` +
+      `the deadline holds ${boundTrailReserveFor(boundMs)}ms back so a ${boundMs}ms bound firing on a further attempt is raised with the readings below instead of being cut off with the row, and running on would spend it.\n`,
   );
+  await appendHandoffTrail(error, () =>
+    readHandoffStateTrail({
+      boundMs,
+      fixtureDir,
+      residueReadAt: 'when the attempts budget ran out',
+    }),
+  );
+  return error;
 }
 
 type BoundedHandoffAttempts = {
@@ -1312,7 +1533,7 @@ describe('bounded uninstall handoff spawns', () => {
     expect(
       raised,
       'a loop stopped on its own deadline raises the type a blown spawn bound raises, so the two reds cannot be told apart by anything but prose',
-    ).not.toBeInstanceOf(BoundedSpawnTimeoutError);
+    ).not.toBeInstanceOf(HandoffTimeoutError);
     if (!(raised instanceof Error)) throw raised;
     const rendered = raised.message;
     expect(
@@ -1350,7 +1571,7 @@ describe('bounded uninstall handoff spawns', () => {
   });
 
   test.skipIf(process.platform === 'win32')(
-    'reports the blown bound with the stall it polices and the residue nothing reaped',
+    'reports the blown bound with the stall it polices and the remaining fixture residue',
     async () => {
       const FIRED_BOUND_MS = 400;
       const FIRED_BOUND_STALL_SECONDS = 2;
@@ -1370,7 +1591,7 @@ describe('bounded uninstall handoff spawns', () => {
       } catch (boundError) {
         raised = boundError;
       }
-      if (!(raised instanceof BoundedSpawnTimeoutError)) throw raised;
+      if (!(raised instanceof HandoffTimeoutError)) throw raised;
       expect(
         raised.timeoutMs,
         'the seat did not raise the bound it was given, so the catch that composes the trail below never ran against a real fired bound',
@@ -1394,7 +1615,7 @@ describe('bounded uninstall handoff spawns', () => {
       ).toBeGreaterThanOrEqual(Number(timings?.[2]));
       expect(
         rendered,
-        `the probe planted in ${f.dir} is missing from one of the two readings, so the failure does not show a wait that outlived the bound and was never reaped`,
+        `the probe planted in ${f.dir} is missing from one of the two readings, so the failure omits fixture residue left after the bound`,
       ).toContain(
         `query probe residue at the bound: ${JSON.stringify([UNREAPED_PROBE])}\n` +
           `query probe residue after a further ${settleWindowFor(FIRED_BOUND_MS)}ms settle window: ${JSON.stringify([UNREAPED_PROBE])}\n`,
@@ -1411,29 +1632,25 @@ describe('bounded uninstall handoff spawns', () => {
         existsSync(unreadableFixtureDir),
         'this case needs a state dir the residue read cannot list, and one is present, so the read would succeed and the case would assert nothing',
       ).toBe(false);
-      const startedAt = Date.now();
       let raised: unknown = new Error('the spawn returned instead of blowing its bound');
       try {
-        spawnSyncBounded('/bin/sh', ['-c', 'exec /bin/sleep 1'], {
-          timeoutMs: TRAIL_READ_FAILURE_BOUND_MS,
-          cwd: '/',
-          env: { ...process.env, TMPDIR: unreadableFixtureDir },
+        await runBoundedHandoffScript({
+          shell: '/bin/sh',
+          script: 'exec /bin/sleep 1',
+          boundMs: TRAIL_READ_FAILURE_BOUND_MS,
+          scriptCompletesWithinMs: 0,
+          scriptStallsForMs: inMilliseconds(1),
+          fixtureDir: unreadableFixtureDir,
         });
       } catch (boundError) {
-        raised =
-          boundError instanceof BoundedSpawnTimeoutError
-            ? await withBoundedHandoffTrail(boundError, {
-                boundMs: TRAIL_READ_FAILURE_BOUND_MS,
-                elapsedMs: Date.now() - startedAt,
-                scriptStallsForMs: inMilliseconds(1),
-                fixtureDir: unreadableFixtureDir,
-              })
-            : boundError;
+        raised = boundError;
       }
       expect(
-        raised instanceof BoundedSpawnTimeoutError ? raised.timeoutMs : raised,
+        raised instanceof HandoffTimeoutError ? raised.timeoutMs : raised,
         'composing the diagnostic trail replaced the blown bound with an unrelated failure, so the caller can no longer tell a run that outlived its budget from a state dir that could not be read',
       ).toBe(TRAIL_READ_FAILURE_BOUND_MS);
+      if (!(raised instanceof HandoffTimeoutError)) throw raised;
+      expect(raised.message).toContain('query probe residue at the bound: <unreadable');
     },
   );
 });
@@ -1577,7 +1794,6 @@ function distinctInstalledShells(candidates: readonly string[]) {
   });
 }
 
-const UNINSTALL_SHELLS = distinctInstalledShells(['/bin/sh', '/bin/dash']);
 const ZSH = '/bin/zsh';
 
 type HandoffFixture = ReturnType<typeof fixture>;
@@ -1839,11 +2055,11 @@ const UNHELD_SIGNAL_FAILURE =
 
 async function runKeepingTheBoundFailure(
   spawn: BoundedHandoffSpawn,
-): Promise<SpawnSyncReturns<string> | BoundedSpawnTimeoutError> {
+): Promise<HandoffRun | HandoffTimeoutError> {
   try {
     return await runBoundedHandoffScript(spawn);
   } catch (boundError) {
-    if (boundError instanceof BoundedSpawnTimeoutError) return boundError;
+    if (boundError instanceof HandoffTimeoutError) return boundError;
     throw boundError;
   }
 }
@@ -1970,6 +2186,15 @@ printf '%s %s %s\\n' "$held" "$released" "$?"`,
     expectEverySignalRoutedThrough(recorder.path, build(f, recorder.path));
   });
 
+  test('the success dialog names everything a default uninstall keeps', () => {
+    const script = buildDesktopUninstallResultScript({
+      appBundlePath: '/owned/App.app',
+      logPath: '/owned/cleanup.log',
+      cleanup: { ok: true },
+    });
+    expect(script).toContain('Your markdown content, SQLite brains and authored skills were kept.');
+  });
+
   test('flags every non-zero signal that is not a KILL a probe of the same child guards on its line, and nothing adjacent to one', () => {
     const planted = [
       '    if [ -n "$watchdog" ]; then "$KILL" -s TERM "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null; fi',
@@ -2073,7 +2298,7 @@ printf '%s %s %s\\n' "$held" "$released" "$?"`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect({
         status: run.status,
         probeResidue: readQueryProbeResidue(f.dir),
@@ -2115,7 +2340,7 @@ printf '%s %s %s\\n' "$held" "$released" "$?"`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect({
         status: run.status,
         announcedReady: run.stdout.includes('OK_UNINSTALL_READY'),
@@ -2151,7 +2376,7 @@ printf '%s %s %s\\n' "$held" "$released" "$?"`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(readBoundedHandoffOutcome(f.dir, run, '')).toEqual(
         expectedBoundedHandoffOutcome({ status: 0, loggedOutcome: CLEANUP_SUCCEEDED_OUTCOME }),
       );
@@ -2320,7 +2545,7 @@ exec /bin/sleep ${COUNTED_PROGRESS_WAIT_STALL_MS / 1000}`,
           fixtureDir: f.dir,
         });
         expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-        if (run instanceof BoundedSpawnTimeoutError) throw run;
+        if (run instanceof HandoffTimeoutError) throw run;
         expect(
           countRecordedLines(sleeps),
           'the readiness wait never slept through commands.sleep, so this run never stretched a single poll and says nothing about the wait the logged reason reports',
@@ -2388,7 +2613,7 @@ exec /bin/sleep ${COUNTED_PROGRESS_WAIT_STALL_MS / 1000}`,
         });
         const elapsedMs = Date.now() - startedAt;
         expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-        if (run instanceof BoundedSpawnTimeoutError) throw run;
+        if (run instanceof HandoffTimeoutError) throw run;
         expect(
           countRecordedLines(sleeps),
           'the readiness wait never slept through commands.sleep, so this run never polled the window the way the wait it reports is measured',
@@ -2469,7 +2694,7 @@ exec /bin/sleep "$1"`,
         });
         const finishedAt = Date.now();
         expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-        if (run instanceof BoundedSpawnTimeoutError) throw run;
+        if (run instanceof HandoffTimeoutError) throw run;
         expect(
           countRecordedLines(sleeps),
           'the readiness wait never slept through commands.sleep, so it never polled the window with the real, exactly requested sleeps this test gives it, and the whole second its give-up lands in was not read under that polling',
@@ -2550,7 +2775,7 @@ exec /bin/sleep "$1"`,
           fixtureDir: f.dir,
         });
         expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-        if (run instanceof BoundedSpawnTimeoutError) throw run;
+        if (run instanceof HandoffTimeoutError) throw run;
         expect(
           countRecordedLines(sleeps),
           'the readiness wait never slept through commands.sleep, so no poll read the clock the script reads, and there is no poll to hold to the declared wait',
@@ -2791,7 +3016,7 @@ async function settledInsideBound<T>(pending: Promise<T>, boundMs: number) {
   }
 }
 
-function readQueryGiveUp(dir: string, run: SpawnSyncReturns<string>) {
+function readQueryGiveUp(dir: string, run: Pick<HandoffRun, 'status'>) {
   return {
     status: run.status,
     probeResidue: readQueryProbeResidue(dir),
@@ -2799,7 +3024,7 @@ function readQueryGiveUp(dir: string, run: SpawnSyncReturns<string>) {
   };
 }
 
-function readProgressGiveUp(dir: string, run: SpawnSyncReturns<string>) {
+function readProgressGiveUp(dir: string, run: Pick<HandoffRun, 'status' | 'stdout'>) {
   return {
     status: run.status,
     announcedReady: run.stdout.includes('OK_UNINSTALL_READY'),
@@ -2861,7 +3086,7 @@ describe.skipIf(process.platform === 'win32')('how the process query gives up', 
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         readQueryGiveUp(f.dir, run),
         `a process query that never answered must be logged as having run out of its ${STUCK_QUERY_WATCHDOG_SECONDS}s timeout, ahead of the lines that fail the handoff closed, or a query that timed out reads in the log exactly like one that could not run at all`,
@@ -2907,7 +3132,7 @@ describe.skipIf(process.platform === 'win32')('how the process query gives up', 
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         countRecordedLines(failedSleeps),
         'no sleep through commands.sleep failed while the process query was running, so this run never reached the early exit it is here to pin',
@@ -2997,7 +3222,7 @@ exec /bin/sleep "$1"`,
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         countRecordedLines(failedSleeps),
         'no sleep through commands.sleep failed while the process query was running, so this run never reached the early exit whose stop it is here to pin',
@@ -3058,7 +3283,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         readQueryGiveUp(f.dir, run),
         'a process query whose subshell was sent TERM must be logged as interrupted, ahead of the lines that fail the handoff closed, and must leave no probe behind',
@@ -3103,7 +3328,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         countRecordedLines(sleeps),
         'the process query never slept through commands.sleep, so this run never stretched a single poll and says nothing about how the wait is bounded',
@@ -3153,7 +3378,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       const polls = countRecordedLines(sleeps);
       expect(
         polls,
@@ -3323,7 +3548,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         reportsAFailedWriteOfItsFile(
           run.stderr,
@@ -3391,7 +3616,7 @@ describe.skipIf(process.platform === 'win32')('the timer a process query starts'
       const timerListedAtClose = RECORDED_PID.test(timer) && listedInProcessTable(timer);
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(readBoundedHandoffOutcome(f.dir, run, '')).toEqual(
         expectedBoundedHandoffOutcome({ status: 0, loggedOutcome: CLEANUP_SUCCEEDED_OUTCOME }),
       );
@@ -3576,7 +3801,7 @@ describe.skipIf(process.platform === 'win32')('how the progress window gives up'
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         readProgressGiveUp(f.dir, run),
         `a progress window that exited ${BROKEN_WINDOW_EXIT_STATUS} before it was ready must be logged as having exited before it was ready, with that status, or a window that crashed reads the same as one that was too slow`,
@@ -3622,7 +3847,7 @@ describe.skipIf(process.platform === 'win32')('how the progress window gives up'
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         countRecordedLines(clockReads),
         `the script read the clock through commands.date fewer than the ${failingRead} times this row fails it at, so this run never reached the give-up it is here to pin`,
@@ -3682,7 +3907,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         countRecordedLines(failedSleeps),
         'no sleep through commands.sleep failed while the progress window was running, so this run never reached the give-up it is here to pin',
@@ -3763,7 +3988,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
         countRecordedLines(failedWatchSleeps),
         'no watch sleep through commands.watchSleep failed while the progress window was running, so the supervisor never reached the give-up this run is here to pin',
       ).toBeGreaterThan(0);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         readProgressGiveUp(f.dir, run),
         `a supervisor whose watch sleep failed stops the window it watches with a KILL, so the readiness wait must log that the window exited before it was ready, with the status ${KILLED_WINDOW_EXIT_STATUS} that KILL leaves, and must start no cleanup`,
@@ -3835,7 +4060,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       const [watch] = records.filter(
         (record) =>
           record.signal === '0' &&
@@ -3927,7 +4152,7 @@ exec '${recorder.path}' -s 0 "$$"`,
       });
       const records = recorder.read();
       expect(signalsTheirSenderDidNotHold(records), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         countRecordedLines(failedSleeps),
         'no sleep through commands.sleep failed while the progress window was running, so this run never reached the give-up whose cleanup it is here to pin',
@@ -4113,7 +4338,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         { ...readProgressGiveUp(f.dir, run), windowStarted: existsSync(windowIdentity) },
         'a progress window whose profile could not be created must be logged as a progress window that could not be started, and must start neither the window nor any cleanup, or a handoff that gave up before it could show its progress leaves no reason why',
@@ -4178,7 +4403,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
         fixtureDir: f.dir,
       });
       expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-      if (run instanceof BoundedSpawnTimeoutError) throw run;
+      if (run instanceof HandoffTimeoutError) throw run;
       expect(
         reportsAFailedWriteOfItsFile(
           run.stderr,
@@ -4401,7 +4626,7 @@ exec /bin/sleep ${STUCK_QUERY_SECONDS}`,
           fixtureDir: f.dir,
         });
         expect(signalsTheirSenderDidNotHold(recorder.read()), UNHELD_SIGNAL_FAILURE).toEqual([]);
-        if (run instanceof BoundedSpawnTimeoutError) throw run;
+        if (run instanceof HandoffTimeoutError) throw run;
         expect(
           reportsAFailedWriteOfItsFile(
             run.stderr,

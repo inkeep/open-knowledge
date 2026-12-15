@@ -1,19 +1,23 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { OK_HOSTED_AGENT_ENV } from '@inkeep/open-knowledge-core';
+import {
+  CONNECTION_TYPE_HEADER,
+  OK_AGENT_NAME_ENV,
+  OK_CONNECTION_ID_ENV,
+  OK_HOSTED_AGENT_ENV,
+} from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
-import { resolveOnPath } from '../git-preflight.ts';
+import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
-import { MCP_HOSTED_AGENT_HEADER } from '../mcp/agent-identity.ts';
-import { AGENT_BROWSER_MCP_PACKAGE, resolveBrowserNpx } from './browser-mcp.ts';
+import { MCP_SESSION_ID_HEADER, MCP_SESSION_NAME_HEADER } from '../mcp/agent-identity.ts';
 import { agentSpawnPath } from './launch.ts';
-import { AcpPermissionStore, readAgentBrowserTools } from './permissions.ts';
 import { AcpRegistry } from './registry.ts';
 import {
   AcpThreadManager,
   type AcpThreadManagerOptions,
+  agentCliEnvFor,
   type HarnessManagedMcpEntryHit,
   type OkMcpHostedMarker,
 } from './thread-manager.ts';
@@ -39,9 +43,10 @@ afterEach(async () => {
   managers = [];
   for (const d of dirs) rmSync(d, { recursive: true, force: true });
   dirs = [];
+  vi.unstubAllEnvs();
 });
 
-type SeamLaunchTicket = { initialPrompt: null };
+type SeamLaunchTicket = { firstMessage: null };
 
 type BuildMcpServersSeam = {
   buildMcpServers: (
@@ -50,7 +55,12 @@ type BuildMcpServersSeam = {
       cwd: string;
       info: { threadId: string };
       launchTicket: SeamLaunchTicket;
-      agentNpmCache?: string | null;
+      cloudMcp?: {
+        name: string;
+        command: string;
+        args: string[];
+        env: Array<{ name: string; value: string }>;
+      };
     },
     ticket: SeamLaunchTicket,
     init: { agentCapabilities?: { mcpCapabilities?: { http?: boolean } } },
@@ -63,38 +73,30 @@ type BuildMcpServersSeam = {
       headers?: Array<{ name: string; value: string }>;
     }>;
     hostedMarker: OkMcpHostedMarker;
-    browserUnavailable: 'no-node' | 'failed' | null;
-    browserInjected: boolean;
   }>;
 };
 
 function makeManager(
   probe?: AcpThreadManagerOptions['probeHarnessManagedMcpEntry'],
   stdio: AcpThreadManagerOptions['getMcpStdioCommand'] = () => ({
-    command: 'open-knowledge',
+    command: 'openknowledge',
     args: ['mcp', '--port', '4242'],
   }),
   pi?: {
     probePiAcpBridge?: AcpThreadManagerOptions['probePiAcpBridge'];
     ensurePiAcpBridge?: AcpThreadManagerOptions['ensurePiAcpBridge'];
   },
-  browser?: {
-    enabled: AcpThreadManagerOptions['agentBrowserTools'];
-    resolveNpx?: AcpThreadManagerOptions['resolveBrowserNpx'];
-    ensurePackage?: AcpThreadManagerOptions['ensureBrowserPackage'];
-    installWaitMs?: number;
-    localDir?: string;
-    globalDir?: string | null;
-  },
+  okBrainMcp?: AcpThreadManagerOptions['okProjectMcp'],
+  getMcpHttp?: AcpThreadManagerOptions['getMcpHttp'],
 ): BuildMcpServersSeam {
-  const localDir = browser?.localDir ?? tmp();
-  const globalDir =
-    browser === undefined ? null : browser.globalDir === undefined ? tmp() : browser.globalDir;
+  const localDir = tmp();
   const manager = new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     ...pi,
     contentDir: tmp(),
     localDir,
-    globalDir,
+    globalDir: null,
     registry: new AcpRegistry({
       localDir,
       log,
@@ -102,17 +104,14 @@ function makeManager(
         throw new Error('offline test');
       }) as typeof fetch,
     }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager: fakeSessionManager,
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
     getServerUrl: () => 'http://127.0.0.1:4242',
     getMcpStdioCommand: stdio,
+    ...(getMcpHttp ? { getMcpHttp } : {}),
     probeHarnessManagedMcpEntry: probe,
-    agentBrowserTools: browser?.enabled,
-    resolveBrowserNpx: browser?.resolveNpx,
-    ensureBrowserPackage: browser?.ensurePackage ?? (async () => {}),
-    browserInstallWaitMs: browser?.installWaitMs,
+    okProjectMcp: okBrainMcp,
     log,
     resolveLoginShellPath: async () => null,
   });
@@ -122,13 +121,13 @@ function makeManager(
 
 const THREAD_ID = '6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
 
-const PROJECT = '/tmp/acp-injection-skip-project';
+const BRAIN = '/tmp/acp-injection-skip-project';
 
-const LAUNCH: SeamLaunchTicket = { initialPrompt: null };
+const LAUNCH: SeamLaunchTicket = { firstMessage: null };
 
 const record = (source: 'registry' | 'custom', id: string) => ({
   agentRef: { source, id },
-  cwd: PROJECT,
+  cwd: BRAIN,
   info: { threadId: THREAD_ID },
   launchTicket: LAUNCH,
 });
@@ -156,23 +155,23 @@ describe('buildMcpServers × probeHarnessManagedMcpEntry', () => {
     const m = makeManager(() => null);
     const { servers } = await m.buildMcpServers(record('registry', 'codex-acp'), LAUNCH, HTTP_INIT);
     expect(servers).toHaveLength(1);
-    expect(servers[0]).toMatchObject({ name: 'open-knowledge', type: 'http' });
+    expect(servers[0]).toMatchObject({ name: 'openknowledge', type: 'http' });
   });
 
   test('a Beta server injects its own server name on both transports', async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     try {
       const m = makeManager(() => null);
       const http = await m.buildMcpServers(record('registry', 'codex-acp'), LAUNCH, HTTP_INIT);
       const stdio = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
-      expect(http.servers[0]).toMatchObject({ name: 'open-knowledge-beta', type: 'http' });
-      expect(stdio.servers[0]).toMatchObject({ name: 'open-knowledge-beta' });
+      expect(http.servers[0]).toMatchObject({ name: 'openknowledge-beta', type: 'http' });
+      expect(stdio.servers[0]).toMatchObject({ name: 'openknowledge-beta' });
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  test('the injected HTTP server carries the hosted-agent header', async () => {
+  test('the injected HTTP server names a desktop chat connection, the agent and the chat', async () => {
     const m = makeManager(() => null);
     const { servers, hostedMarker } = await m.buildMcpServers(
       record('registry', 'codex-acp'),
@@ -181,12 +180,60 @@ describe('buildMcpServers × probeHarnessManagedMcpEntry', () => {
     );
     expect(servers[0]).toMatchObject({
       type: 'http',
-      headers: [{ name: MCP_HOSTED_AGENT_HEADER, value: '1' }],
+      headers: [
+        { name: CONNECTION_TYPE_HEADER, value: 'desktop_acp_mcp' },
+        { name: MCP_SESSION_NAME_HEADER, value: 'codex' },
+        { name: MCP_SESSION_ID_HEADER, value: THREAD_ID },
+      ],
     });
     expect(hostedMarker).toBe('http-header');
   });
 
-  test('the injected stdio server carries the hosted-agent marker and PATH', async () => {
+  test('an HTTP-capable agent gets the gateway with its token and brain pin when one is offered', async () => {
+    const gateway = {
+      url: 'http://127.0.0.1:24819/mcp',
+      headers: [
+        { name: 'authorization', value: 'Bearer gateway-token' },
+        { name: 'openknowledge-pinned-brain-id', value: 'p1' },
+      ],
+    };
+    const m = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      undefined,
+      async () => gateway,
+    );
+    const http = await m.buildMcpServers(record('registry', 'codex-acp'), LAUNCH, HTTP_INIT);
+    expect(http.servers[0]).toEqual({
+      type: 'http',
+      name: 'openknowledge',
+      url: gateway.url,
+      headers: [
+        { name: CONNECTION_TYPE_HEADER, value: 'desktop_acp_mcp' },
+        { name: MCP_SESSION_NAME_HEADER, value: 'codex' },
+        { name: MCP_SESSION_ID_HEADER, value: THREAD_ID },
+        ...gateway.headers,
+      ],
+    });
+    const stdio = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
+    expect(stdio.servers[0]).toMatchObject({ command: 'openknowledge' });
+    const unavailable = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      undefined,
+      async () => null,
+    );
+    const fallback = await unavailable.buildMcpServers(
+      record('registry', 'codex-acp'),
+      LAUNCH,
+      HTTP_INIT,
+    );
+    expect(fallback.servers[0]).toMatchObject({ url: 'http://127.0.0.1:4242/brain-mcp' });
+  });
+
+  test('the injected stdio server carries the hosted-agent marker, the chat as its connection and PATH', async () => {
     const m = makeManager(() => null);
     const { servers, hostedMarker } = await m.buildMcpServers(
       record('registry', 'claude-acp'),
@@ -194,10 +241,100 @@ describe('buildMcpServers × probeHarnessManagedMcpEntry', () => {
       {},
     );
     expect(servers).toHaveLength(1);
-    expect(servers[0]).toMatchObject({ name: 'open-knowledge' });
+    expect(servers[0]).toMatchObject({ name: 'openknowledge' });
     const env = (servers[0] as { env: Array<{ name: string; value: string }> }).env;
     expect(env).toContainEqual({ name: OK_HOSTED_AGENT_ENV, value: '1' });
+    expect(env).toContainEqual({ name: OK_CONNECTION_ID_ENV, value: THREAD_ID });
     expect(hostedMarker).toBe('stdio-entry-env');
+  });
+
+  test.each([undefined, '/local/certificates.pem'])(
+    'preserves local Desktop identity and certificate trust across stdio clients: %s',
+    async (certificate) => {
+      const profile = tmp();
+      const home = join(profile, 'home');
+      vi.stubEnv('OK_LOCAL_DEV_PROFILE', profile);
+      vi.stubEnv('HOME', home);
+      vi.stubEnv('USERPROFILE', home);
+      vi.stubEnv('NODE_EXTRA_CA_CERTS', certificate);
+      const m = makeManager(() => null);
+      const { servers } = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
+      const env = Object.fromEntries(
+        servers[0]?.env?.map(({ name, value }) => [name, value]) ?? [],
+      );
+      expect(env.OK_LOCAL_DEV_PROFILE).toBe(profile);
+      expect(env.HOME).toBe(home);
+      expect(env.USERPROFILE).toBe(home);
+      expect(env.NODE_EXTRA_CA_CERTS).toBe(certificate);
+      expect(Object.values(env).every((value) => typeof value === 'string')).toBe(true);
+    },
+  );
+
+  test('normal stdio injection does not forward home or local certificate overrides', async () => {
+    vi.stubEnv('OK_LOCAL_DEV_PROFILE', undefined);
+    vi.stubEnv('NODE_EXTRA_CA_CERTS', '/normal/certificates.pem');
+    const m = makeManager(() => null);
+    const { servers } = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
+    const path = agentSpawnPath();
+    expect(servers[0]?.env).toEqual([
+      { name: OK_HOSTED_AGENT_ENV, value: '1' },
+      { name: OK_CONNECTION_ID_ENV, value: THREAD_ID },
+      { name: OK_AGENT_NAME_ENV, value: 'claude-code' },
+      ...(path !== undefined && path !== '' ? [{ name: 'PATH', value: path }] : []),
+    ]);
+  });
+
+  test.each([
+    ['claude-acp', 'claude-code'],
+    ['codex-acp', 'codex'],
+  ])(
+    'a %s chat gives its HTTP entry, stdio entry, hosted entry and agent CLI one agent name',
+    async (id, agentName) => {
+      const m = makeManager(() => null);
+      const chat = {
+        ...record('registry', id),
+        cloudMcp: {
+          name: 'open-knowledge-cloud',
+          command: 'open-knowledge-cloud',
+          args: ['host', 'mcp-proxy'],
+          env: [],
+        },
+      };
+      const http = await m.buildMcpServers(chat, LAUNCH, HTTP_INIT);
+      const stdio = await m.buildMcpServers(chat, LAUNCH, {});
+      const envName = (server: { env?: Array<{ name: string; value: string }> } | undefined) =>
+        server?.env?.find(({ name }) => name === OK_AGENT_NAME_ENV)?.value;
+
+      expect({
+        http: http.servers[0]?.headers?.find(({ name }) => name === MCP_SESSION_NAME_HEADER)?.value,
+        stdio: envName(stdio.servers[0]),
+        hosted: envName(stdio.servers.find(({ name }) => name === chat.cloudMcp.name)),
+        cli: agentCliEnvFor({ binDir: '/cli', pin: {} }, chat.agentRef, THREAD_ID).vars[
+          OK_AGENT_NAME_ENV
+        ],
+      }).toEqual({ http: agentName, stdio: agentName, hosted: agentName, cli: agentName });
+    },
+  );
+
+  test('the hosted MCP entry added beside the local one names the chat, its thread and its agent', async () => {
+    const m = makeManager(() => null);
+    const cloudMcp = {
+      name: 'open-knowledge-cloud',
+      command: 'open-knowledge-cloud',
+      args: ['host', 'mcp-proxy'],
+      env: [{ name: 'OPENKNOWLEDGE_CHANNEL', value: 'cloud' }],
+    };
+    const { servers } = await m.buildMcpServers(
+      { ...record('registry', 'codex-acp'), cloudMcp },
+      LAUNCH,
+      {},
+    );
+    expect(servers.find((server) => server.name === cloudMcp.name)?.env).toEqual([
+      { name: 'OPENKNOWLEDGE_CHANNEL', value: 'cloud' },
+      { name: OK_HOSTED_AGENT_ENV, value: '1' },
+      { name: OK_CONNECTION_ID_ENV, value: THREAD_ID },
+      { name: OK_AGENT_NAME_ENV, value: 'codex' },
+    ]);
   });
 
   test('the injected stdio server carries the channel its host CLI was built with', async () => {
@@ -206,12 +343,12 @@ describe('buildMcpServers × probeHarnessManagedMcpEntry', () => {
       () => ({
         command: 'node',
         args: ['/src/cli.mjs', 'mcp', '--port', '4242'],
-        env: { OK_CHANNEL: 'dev' },
+        env: { OPENKNOWLEDGE_CHANNEL: 'dev' },
       }),
     );
     const { servers } = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
     const env = (servers[0] as { env: Array<{ name: string; value: string }> }).env;
-    expect(env).toContainEqual({ name: 'OK_CHANNEL', value: 'dev' });
+    expect(env).toContainEqual({ name: 'OPENKNOWLEDGE_CHANNEL', value: 'dev' });
     expect(env).toContainEqual({ name: OK_HOSTED_AGENT_ENV, value: '1' });
   });
 
@@ -256,7 +393,7 @@ describe('buildMcpServers × probeHarnessManagedMcpEntry', () => {
       },
     );
     expect(servers).toHaveLength(1);
-    expect(servers[0]).toMatchObject({ name: 'open-knowledge', type: 'http' });
+    expect(servers[0]).toMatchObject({ name: 'openknowledge', type: 'http' });
     expect(hostedMarker).toBe('http-header');
     expect(calls).toBe(0);
   });
@@ -267,14 +404,14 @@ describe('buildMcpServers × probeHarnessManagedMcpEntry', () => {
     });
     const { servers } = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
     expect(servers).toHaveLength(1);
-    expect(servers[0]).toMatchObject({ name: 'open-knowledge', command: 'open-knowledge' });
+    expect(servers[0]).toMatchObject({ name: 'openknowledge', command: 'openknowledge' });
   });
 
   test('unwired seam keeps unconditional injection', async () => {
     const m = makeManager(undefined);
     expect(
       (await m.buildMcpServers(record('registry', 'codex-acp'), LAUNCH, HTTP_INIT)).servers,
-    ).toEqual([expect.objectContaining({ name: 'open-knowledge' })]);
+    ).toEqual([expect.objectContaining({ name: 'openknowledge' })]);
   });
 });
 
@@ -304,285 +441,12 @@ describe('buildMcpServers hosted-marker outcomes', () => {
   });
 });
 
-describe.skipIf(process.platform === 'win32')('buildMcpServers × agentBrowserTools', () => {
-  const fakeNpx = () => {
-    const dir = tmp();
-    writeFileSync(join(dir, 'npx'), '');
-    writeFileSync(join(dir, 'node'), '');
-    return { npx: join(dir, 'npx'), path: dir };
-  };
-  const names = async (m: BuildMcpServersSeam, id: string, init = HTTP_INIT) =>
-    (await m.buildMcpServers(record('registry', id), LAUNCH, init)).servers.map((s) => s.name);
-  const unavailable = async (m: BuildMcpServersSeam, id = 'claude-acp') =>
-    (await m.buildMcpServers(record('registry', id), LAUNCH, HTTP_INIT)).browserUnavailable;
-
-  test('adds the browser after OK tools, relayed through the node beside the resolved npx, from its own folder', async () => {
-    const localDir = tmp();
-    const globalDir = tmp();
-    const npx = fakeNpx();
-    const seen: Array<readonly (string | null | undefined)[]> = [];
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: (candidates) => {
-        seen.push(candidates);
-        return npx;
-      },
-      localDir,
-      globalDir,
-    });
-    const { servers } = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
-    expect(servers.map((s) => s.name)).toEqual(['open-knowledge', 'ok-browser']);
-    const browser = servers[1] as { command?: string; args?: string[]; env?: unknown };
-    expect(browser.command).toBe(join(npx.path, 'node'));
-    const chat = join(globalDir, 'agent-browser', THREAD_ID);
-    expect(browser.args?.slice(2, 7)).toEqual([
-      join(chat, 'npm'),
-      join(chat, 'files'),
-      npx.npx,
-      '--prefix',
-      join(chat, 'npm'),
-    ]);
-    expect(browser.args).toContain('--no-webmcp');
-    expect(browser.args?.join(' ')).toContain(`--output-dir ${join(chat, 'files')}`);
-    expect(browser.args?.join(' ')).not.toContain(localDir);
-    expect(browser.env).toEqual([
-      { name: 'PATH', value: npx.path },
-      { name: 'npm_config_prefer_offline', value: 'true' },
-    ]);
-    expect(seen[0]?.at(-1)).toBe(agentSpawnPath());
-  });
-
-  test('the injected npx resolves on the PATH it is handed', async () => {
-    const npx = resolveOnPath('npx', agentSpawnPath());
-    if (npx === null) return;
-    const m = makeManager(undefined, undefined, undefined, { enabled: () => true });
-    const { servers } = await m.buildMcpServers(
-      record('registry', 'claude-acp'),
-      LAUNCH,
-      HTTP_INIT,
-    );
-    const browser = servers.find((s) => s.name === 'ok-browser') as
-      | { args: string[]; env: Array<{ name: string; value: string }> }
-      | undefined;
-    const path = browser?.env.find((e) => e.name === 'PATH')?.value;
-    expect(browser?.args[4]).toBe(resolveOnPath('npx', path));
-  });
-
-  test('adds the browser even when the harness already loads OK tools', async () => {
-    const npx = fakeNpx();
-    const m = makeManager(() => hit, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-    });
-    expect(await names(m, 'codex-acp')).toEqual(['ok-browser']);
-  });
-
-  test('leaves the browser out when it is off, unset, npx is missing, or there is no per-user folder', async () => {
-    const npx = fakeNpx();
-    const off = makeManager(undefined, undefined, undefined, {
-      enabled: () => false,
-      resolveNpx: () => npx,
-    });
-    const noNpx = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => null,
-    });
-    const noGlobalDir = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-      globalDir: null,
-    });
-    expect(await names(off, 'claude-acp')).toEqual(['open-knowledge']);
-    expect(await names(makeManager(), 'claude-acp')).toEqual(['open-knowledge']);
-    expect(await names(noNpx, 'claude-acp')).toEqual(['open-knowledge']);
-    expect(await names(noGlobalDir, 'claude-acp')).toEqual(['open-knowledge']);
-    expect(await unavailable(off)).toBeNull();
-    expect(await unavailable(makeManager())).toBeNull();
-    expect(await unavailable(noNpx)).toBe('no-node');
-    expect(await unavailable(noGlobalDir)).toBe('failed');
-  });
-
-  test('leaves the browser out when installing its package fails from cached and from fresh package data', async () => {
-    const npx = fakeNpx();
-    const installs: Array<{
-      cmd: string;
-      path: string | undefined;
-      acquired: string;
-      reacquire: boolean | undefined;
-      preferOffline: string | undefined;
-    }> = [];
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-      ensurePackage: async (launch, acquired, _log, acquisition) => {
-        installs.push({
-          cmd: launch.cmd,
-          path: launch.env.PATH,
-          acquired,
-          reacquire: acquisition.reacquire,
-          preferOffline: launch.env.npm_config_prefer_offline,
-        });
-        throw new Error('npm install failed');
-      },
-    });
-    const { servers, browserUnavailable } = await m.buildMcpServers(
-      record('registry', 'claude-acp'),
-      LAUNCH,
-      HTTP_INIT,
-    );
-    expect(servers.map((s) => s.name)).toEqual(['open-knowledge']);
-    expect(browserUnavailable).toBe('failed');
-    expect(installs).toEqual(
-      ['true', 'false'].map((preferOffline) => ({
-        cmd: npx.npx,
-        path: npx.path,
-        acquired: AGENT_BROWSER_MCP_PACKAGE,
-        reacquire: true,
-        preferOffline,
-      })),
-    );
-  });
-
-  test("installs and starts the browser from the npm cache the chat's agent runs with", async () => {
-    const npx = fakeNpx();
-    const installCaches: Array<string | undefined> = [];
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-      ensurePackage: async (launch) => {
-        installCaches.push(launch.env.npm_config_cache);
-      },
-    });
-    const { servers } = await m.buildMcpServers(
-      { ...record('registry', 'codex-acp'), agentNpmCache: '/runtime/npm-cache' },
-      LAUNCH,
-      HTTP_INIT,
-    );
-    const browser = servers.find((s) => s.name === 'ok-browser');
-    expect(browser?.env).toContainEqual({ name: 'npm_config_cache', value: '/runtime/npm-cache' });
-    expect(installCaches).toEqual(['/runtime/npm-cache']);
-  });
-
-  test('starts the chat without the browser when installing it outlasts the wait', async () => {
-    const npx = fakeNpx();
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-      ensurePackage: () => new Promise<void>(() => {}),
-      installWaitMs: 20,
-    });
-    const { servers, browserUnavailable } = await m.buildMcpServers(
-      record('registry', 'claude-acp'),
-      LAUNCH,
-      HTTP_INIT,
-    );
-    expect(servers.map((s) => s.name)).toEqual(['open-knowledge']);
-    expect(browserUnavailable).toBe('failed');
-  });
-
-  test('waits on the browser install no longer than the budget of a resume or retry', async () => {
-    const npx = fakeNpx();
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-      ensurePackage: () => new Promise<void>(() => {}),
-    });
-    const { browserUnavailable } = await m.buildMcpServers(
-      record('registry', 'claude-acp'),
-      LAUNCH,
-      HTTP_INIT,
-      20,
-    );
-    expect(browserUnavailable).toBe('failed');
-  });
-
-  test('gives the browser only to Claude Code and Codex chats, whose adapters name the tool each call runs', async () => {
-    const npx = fakeNpx();
-    const on = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-    });
-    expect(await names(on, 'claude-acp')).toEqual(['open-knowledge', 'ok-browser']);
-    expect(await names(on, 'codex-acp')).toEqual(['open-knowledge', 'ok-browser']);
-    for (const id of ['gemini', 'cursor', 'opencode', 'github-copilot-cli']) {
-      expect(await names(on, id)).toEqual(['open-knowledge']);
-    }
-    expect(await names(on, 'pi-acp')).toEqual([]);
-    const custom = await on.buildMcpServers(record('custom', 'claude-acp'), LAUNCH, HTTP_INIT);
-    expect(custom.servers.map((s) => s.name)).toEqual(['open-knowledge']);
-  });
-
-  test('refuses an npx inside the project, or one with no node beside it, and tries the next PATH', async () => {
-    const tried: string[] = [];
-    const bare = tmp();
-    const safe = fakeNpx();
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: (_candidates, _resolveCommand, accept) =>
-        resolveBrowserNpx(
-          [join(PROJECT, 'node_modules', '.bin'), bare, safe.path],
-          (name, path) => {
-            tried.push(path);
-            return join(path, name);
-          },
-          accept,
-        ),
-    });
-    const { servers } = await m.buildMcpServers(
-      record('registry', 'claude-acp'),
-      LAUNCH,
-      HTTP_INIT,
-    );
-    const browser = servers.find((s) => s.name === 'ok-browser') as { args?: string[] } | undefined;
-    expect(browser?.args?.[4]).toBe(safe.npx);
-    expect(tried).toEqual([join(PROJECT, 'node_modules', '.bin'), bare, safe.path]);
-
-    const onlyProject = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: (_candidates, _resolveCommand, accept) =>
-        resolveBrowserNpx([join(PROJECT, 'bin')], (name, path) => join(path, name), accept),
-    });
-    expect(await names(onlyProject, 'claude-acp')).toEqual(['open-knowledge']);
-    expect(await unavailable(onlyProject)).toBe('no-node');
-    expect(await unavailable(m)).toBeNull();
-  });
-
-  test('a failure preparing the browser still starts the chat with OK tools', async () => {
-    const globalDir = tmp();
-    writeFileSync(join(globalDir, 'agent-browser'), 'not a folder');
-    const npx = fakeNpx();
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => true,
-      resolveNpx: () => npx,
-      globalDir,
-    });
-    expect(await names(m, 'claude-acp')).toEqual(['open-knowledge']);
-    expect(await unavailable(m)).toBe('failed');
-  });
-
-  test('follows agents.browserTools in the user config file', async () => {
-    const home = tmp();
-    const projectDir = tmp();
-    const npx = fakeNpx();
-    const m = makeManager(undefined, undefined, undefined, {
-      enabled: () => readAgentBrowserTools(projectDir, home),
-      resolveNpx: () => npx,
-    });
-    expect(await names(m, 'claude-acp')).toEqual(['open-knowledge']);
-    mkdirSync(join(home, '.ok'), { recursive: true });
-    writeFileSync(join(home, '.ok', 'global.yml'), 'agents:\n  browserTools: true\n');
-    expect(await names(m, 'claude-acp')).toEqual(['open-knowledge', 'ok-browser']);
-    writeFileSync(join(home, '.ok', 'global.yml'), 'agents:\n  browserTools: false\n');
-    expect(await names(m, 'claude-acp')).toEqual(['open-knowledge']);
-  });
-});
-
 describe('buildMcpServers × pi-acp', () => {
   const PI_LOADABLE = {
     project: 'ready' as const,
     cwd: '/tmp/acp-injection-skip-project',
     canonicalCwd: '/tmp/acp-injection-skip-project',
-    bridgePath: '/tmp/acp-injection-skip-project/.pi/extensions/open-knowledge.ts',
+    bridgePath: '/tmp/acp-injection-skip-project/.pi/extensions/openknowledge.ts',
     trustPath: '/tmp/acp-injection-skip-home/.pi/agent/trust.json',
     bridge: 'own-current' as const,
     trust: 'trusted' as const,
@@ -649,5 +513,115 @@ describe('buildMcpServers × pi-acp', () => {
     const m = makeManager(() => null, undefined, { probePiAcpBridge: () => PI_LOADABLE });
     const { servers } = await m.buildMcpServers(record('custom', 'pi-acp'), LAUNCH, HTTP_INIT);
     expect(servers).toHaveLength(1);
+  });
+});
+
+describe('buildMcpServers × okProjectMcp', () => {
+  test('injects local and Cloud MCPs during a breaking Cloud divergence', async () => {
+    const m = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      () => false,
+    );
+    const diverged = {
+      ...record('registry', 'claude-acp'),
+      cloudMcp: {
+        name: 'openknowledge-cloud-hosted',
+        command: '/app/ok',
+        args: ['host', 'mcp-proxy', '--resource', 'https://cloud.example.com/v1/mcp'],
+        env: [],
+      },
+    };
+    const { servers } = await m.buildMcpServers(diverged, LAUNCH, {});
+    expect(servers.map((server) => server.name)).toEqual([
+      'openknowledge-local',
+      'openknowledge-cloud-hosted',
+    ]);
+  });
+
+  test('withholds the OK brain MCP on both http and stdio routes when the host opts out', async () => {
+    const m = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      () => false,
+    );
+    for (const init of [HTTP_INIT, {}]) {
+      const { servers, hostedMarker } = await m.buildMcpServers(
+        record('registry', 'claude-acp'),
+        LAUNCH,
+        init,
+      );
+      expect(servers).toEqual([]);
+      expect(hostedMarker).toBe('withheld');
+    }
+  });
+
+  test('injects the OK brain MCP when the host opts in', async () => {
+    const m = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      () => true,
+    );
+    const { servers } = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
+    expect(servers.map((s) => s.name)).toEqual(['openknowledge']);
+  });
+
+  test('the host picks the brain MCP per agent, so one chat gets it while another does not', async () => {
+    const m = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      (agentId) => agentId === 'codex-acp',
+    );
+    const claude = await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {});
+    expect(claude.servers).toEqual([]);
+    expect(claude.hostedMarker).toBe('withheld');
+    const codex = await m.buildMcpServers(record('registry', 'codex-acp'), LAUNCH, {});
+    expect(codex.servers.map((s) => s.name)).toEqual(['openknowledge']);
+  });
+
+  test('reads the opt-in per session, so a changed setting applies to the next chat', async () => {
+    let enabled = false;
+    const m = makeManager(
+      () => null,
+      undefined,
+      undefined,
+      () => enabled,
+    );
+    expect((await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {})).servers).toEqual(
+      [],
+    );
+    enabled = true;
+    expect(
+      (await m.buildMcpServers(record('registry', 'claude-acp'), LAUNCH, {})).servers.map(
+        (s) => s.name,
+      ),
+    ).toEqual(['openknowledge']);
+  });
+
+  test('skips the Pi bridge and harness probe entirely when withheld', async () => {
+    let piProbes = 0;
+    let harnessProbes = 0;
+    const m = makeManager(
+      () => {
+        harnessProbes++;
+        return null;
+      },
+      undefined,
+      {
+        probePiAcpBridge: () => {
+          piProbes++;
+          throw new Error('must not probe');
+        },
+      },
+      () => false,
+    );
+    const pi = await m.buildMcpServers(record('registry', 'pi-acp'), LAUNCH, HTTP_INIT);
+    const codex = await m.buildMcpServers(record('registry', 'codex-acp'), LAUNCH, HTTP_INIT);
+    expect([pi.hostedMarker, codex.hostedMarker]).toEqual(['withheld', 'withheld']);
+    expect([piProbes, harnessProbes]).toEqual([0, 0]);
   });
 });

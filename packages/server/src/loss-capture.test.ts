@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { okBrainLogsDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   LOSS_CAPTURE_SCHEMA_VERSION,
@@ -19,19 +20,19 @@ import {
   parseLossCaptureLines,
 } from './loss-capture.ts';
 
-let projectDir: string;
+let brainDir: string;
 
 beforeEach(() => {
-  projectDir = mkdtempSync(join(tmpdir(), 'ok-loss-capture-'));
+  brainDir = mkdtempSync(join(tmpdir(), 'ok-loss-capture-'));
 });
 
 afterEach(() => {
-  rmSync(projectDir, { recursive: true, force: true });
+  rmSync(brainDir, { recursive: true, force: true });
 });
 
 function readAllRetained(): LossCaptureEvent[] {
-  const prevPath = lossCapturePreviousPath(projectDir);
-  const currentPath = lossCaptureCurrentPath(projectDir);
+  const prevPath = lossCapturePreviousPath(brainDir);
+  const currentPath = lossCaptureCurrentPath(brainDir);
   const events: LossCaptureEvent[] = [];
   if (existsSync(prevPath)) {
     events.push(...parseLossCaptureLines(readFileSync(prevPath, 'utf-8')));
@@ -43,8 +44,12 @@ function readAllRetained(): LossCaptureEvent[] {
 }
 
 describe('LossCaptureRing.record', () => {
-  it('writes a content-free event line under .ok/local/loss-capture/', async () => {
-    const ring = new LossCaptureRing({ projectDir, maxBytes: 1_000_000, now: () => 4242 });
+  it("writes a content-free event line to loss-current.jsonl in the project's logs folder", async () => {
+    const ring = new LossCaptureRing({
+      projectDir: brainDir,
+      maxBytes: 1_000_000,
+      now: () => 4242,
+    });
     await ring.record({
       event: LOSS_EVENT_GUARD_DEFER,
       docName: 'notes/plan',
@@ -55,10 +60,8 @@ describe('LossCaptureRing.record', () => {
     });
     await ring.drain();
 
-    const currentPath = lossCaptureCurrentPath(projectDir);
-    expect(currentPath.endsWith(join('.ok', 'local', 'loss-capture', 'loss-current.jsonl'))).toBe(
-      true,
-    );
+    const currentPath = join(okBrainLogsDir(brainDir), 'loss-current.jsonl');
+    expect(lossCaptureCurrentPath(brainDir)).toBe(currentPath);
     expect(existsSync(currentPath)).toBe(true);
 
     const events = parseLossCaptureLines(readFileSync(currentPath, 'utf-8'));
@@ -80,7 +83,7 @@ describe('LossCaptureRing.record', () => {
   it('produces one distinguishable kind per loss-class mechanism', async () => {
     expect(new Set(LOSS_EVENT_KINDS).size).toBe(6);
 
-    const ring = new LossCaptureRing({ projectDir, maxBytes: 1_000_000, now: () => 1 });
+    const ring = new LossCaptureRing({ projectDir: brainDir, maxBytes: 1_000_000, now: () => 1 });
     for (const kind of LOSS_EVENT_KINDS) {
       await ring.record({ event: kind, docName: 'd', writerId: null });
     }
@@ -99,14 +102,14 @@ describe('LossCaptureRing.record', () => {
   });
 
   it('keeps the newest events when the file rotates at its cap', async () => {
-    const ring = new LossCaptureRing({ projectDir, maxBytes: 400, now: () => 7 });
+    const ring = new LossCaptureRing({ projectDir: brainDir, maxBytes: 400, now: () => 7 });
     const total = 24;
     for (let i = 0; i < total; i++) {
       await ring.record({ event: LOSS_EVENT_GUARD_DEFER, docName: 'doc', writerId: null });
     }
     await ring.drain();
 
-    expect(existsSync(lossCapturePreviousPath(projectDir))).toBe(true);
+    expect(existsSync(lossCapturePreviousPath(brainDir))).toBe(true);
 
     const retained = readAllRetained();
     const seqs = retained.map((e) => e.seq);
@@ -116,14 +119,14 @@ describe('LossCaptureRing.record', () => {
   });
 
   it('keeps per-doc counters monotonic across rotation, independent per doc', async () => {
-    const ring = new LossCaptureRing({ projectDir, maxBytes: 400, now: () => 9 });
+    const ring = new LossCaptureRing({ projectDir: brainDir, maxBytes: 400, now: () => 9 });
     const perDoc = 20;
     for (let i = 0; i < perDoc; i++) {
       await ring.record({ event: LOSS_EVENT_DETECTOR_TRIP, docName: 'alpha', writerId: null });
       await ring.record({ event: LOSS_EVENT_DETECTOR_TRIP, docName: 'beta', writerId: null });
     }
     await ring.drain();
-    expect(existsSync(lossCapturePreviousPath(projectDir))).toBe(true);
+    expect(existsSync(lossCapturePreviousPath(brainDir))).toBe(true);
 
     const retained = readAllRetained();
     for (const docName of ['alpha', 'beta']) {
@@ -141,7 +144,6 @@ describe('LossCaptureEventSchema (content-free BY SCHEMA)', () => {
   it('declares exactly the shape+correlation fields — no content field can exist', () => {
     const keys = Object.keys(LossCaptureEventSchema.shape).sort();
     expect(keys).toEqual([
-      'checkpointSha',
       'connections',
       'digest',
       'direction',
@@ -182,7 +184,6 @@ describe('LossCaptureEventSchema (content-free BY SCHEMA)', () => {
       direction: 'B',
       lostLen: 88,
       digest: 'abc123',
-      checkpointSha: 'f00dcafe',
       which: 'growth',
       witnessAvailable: false,
       connections: 2,

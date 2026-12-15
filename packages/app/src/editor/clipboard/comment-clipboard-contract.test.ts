@@ -1,4 +1,4 @@
-import { MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { describe, expect, test, vi } from 'vitest';
@@ -465,8 +465,14 @@ function fakeView(parentNodeName = 'paragraph'): any {
         }),
       },
       tr: {
-        replaceSelectionWith: () => ({ setMeta: () => ({ scrollIntoView: () => ({}) }) }),
-        replaceSelection: () => ({ setMeta: () => ({ scrollIntoView: () => ({}) }) }),
+        replaceSelectionWith: () => ({
+          doc: { childCount: 0, forEach: () => {} },
+          setMeta: () => ({ scrollIntoView: () => ({}) }),
+        }),
+        replaceSelection: () => ({
+          doc: { childCount: 0, forEach: () => {} },
+          setMeta: () => ({ scrollIntoView: () => ({}) }),
+        }),
       },
     },
     dispatch: vi.fn(),

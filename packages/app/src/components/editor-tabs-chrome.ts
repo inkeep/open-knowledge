@@ -5,9 +5,9 @@ import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 
 type TabDroppableContainer = Parameters<CollisionDetection>[0]['droppableContainers'][number];
-type SortableTabKeyDownEvent = Pick<KeyboardEvent, 'code' | 'currentTarget' | 'target'>;
-type SortableTabKeyDownDecisionEvent = SortableTabKeyDownEvent &
-  Pick<KeyboardEvent, 'defaultPrevented'>;
+type SortableTabActivationKeyEvent = Pick<KeyboardEvent, 'code'>;
+type SortableTabKeyDownDecisionEvent = SortableTabActivationKeyEvent &
+  Pick<KeyboardEvent, 'currentTarget' | 'defaultPrevented' | 'target'>;
 type TabContextMenuKeyDownEvent = Pick<KeyboardEvent, 'key' | 'shiftKey'>;
 type SortableTabKeyDownAction = 'activate-tab' | 'delegate-sortable' | 'ignore';
 
@@ -56,6 +56,7 @@ export interface TabReorderBounds {
 export function getTabCloseButtonClass(isActive: boolean): string {
   return cn(
     TAB_CLOSE_BUTTON_CLASS,
+    'pointer-coarse:size-8',
     isActive
       ? 'mr-1 opacity-100'
       : 'pointer-events-none absolute right-1 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100',
@@ -85,8 +86,10 @@ export function getSortableTabClassName({
   return cn(className, isDragging && DRAGGING_TAB_ACTIVE_CLASS);
 }
 
-export function shouldActivateSortableTabFromKeyDown(event: SortableTabKeyDownEvent): boolean {
-  return event.code === KeyboardCode.Enter && event.target === event.currentTarget;
+export function shouldActivateSortableTabFromKeyDown(
+  event: SortableTabActivationKeyEvent,
+): boolean {
+  return event.code === KeyboardCode.Enter;
 }
 
 export function shouldOpenTabContextMenu(event: TabContextMenuKeyDownEvent): boolean {
@@ -116,6 +119,7 @@ export function getSortableTabKeyDownAction({
   isDragging: boolean;
 }): SortableTabKeyDownAction {
   if (event.defaultPrevented) return 'ignore';
+  if (event.target !== event.currentTarget) return 'ignore';
   if (!isDragging && hasKeyboardActivation && shouldActivateSortableTabFromKeyDown(event)) {
     return 'activate-tab';
   }

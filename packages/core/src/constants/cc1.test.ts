@@ -1,15 +1,18 @@
 import { describe, expect, test } from 'vitest';
 import {
   isManagedArtifactDocName,
+  isReservedCatalogPath,
+  isStoredFileSessionName,
+  managedArtifactScopeOf,
+  parseBrainSkillBundleDoc,
   parseGlobalSkillBundleDoc,
-  parseLegacyTemplateDocName,
   parseManagedArtifactName,
-  parseProjectSkillBundleDoc,
-  parseTemplateContentDocName,
+  reservedAppFolderOf,
   resolveSkillBundleWikiTarget,
+  STORED_FILE_SESSION_PREFIX,
   skillFileLiveDocName,
   skillLiveDocName,
-  templateContentDocName,
+  storedFilePathOfSession,
 } from './cc1.ts';
 
 describe('parseManagedArtifactName — skill name/rel split (per-file editability)', () => {
@@ -61,7 +64,7 @@ describe('parseManagedArtifactName — skill name/rel split (per-file editabilit
 
   test('skillFileLiveDocName(project) is a content doc, not a managed-artifact name', () => {
     expect(skillFileLiveDocName('project', 'demo', 'references/patterns.md')).toBe(
-      '.ok/skills/demo/references/patterns',
+      '.openknowledge/skills/demo/references/patterns',
     );
     expect(skillLiveDocName('global', 'demo')).toBe('__skill__/global/demo');
   });
@@ -80,40 +83,45 @@ describe('parseManagedArtifactName — __template__ tombstone', () => {
   });
 
   test('a template content name is NOT a managed-artifact name', () => {
-    expect(parseManagedArtifactName('docs/.ok/templates/note')).toBeNull();
-    expect(isManagedArtifactDocName('docs/.ok/templates/note')).toBe(false);
+    expect(parseManagedArtifactName('docs/.openknowledge/templates/note')).toBeNull();
+    expect(isManagedArtifactDocName('docs/.openknowledge/templates/note')).toBe(false);
   });
 });
 
 describe('resolveSkillBundleWikiTarget', () => {
-  const skill = '.ok/skills/demo/SKILL';
+  const skill = '.openknowledge/skills/demo/SKILL';
 
   test('resolves a references/ wiki-target to the sibling bundle ref', () => {
     expect(resolveSkillBundleWikiTarget('references/notes', skill)).toBe(
-      '.ok/skills/demo/references/notes',
+      '.openknowledge/skills/demo/references/notes',
     );
     expect(resolveSkillBundleWikiTarget('references/sub/deep', skill)).toBe(
-      '.ok/skills/demo/references/sub/deep',
+      '.openknowledge/skills/demo/references/sub/deep',
     );
   });
 
   test('strips a markdown extension so [[references/x.md]] == [[references/x]]', () => {
     expect(resolveSkillBundleWikiTarget('references/notes.md', skill)).toBe(
-      '.ok/skills/demo/references/notes',
+      '.openknowledge/skills/demo/references/notes',
     );
     expect(resolveSkillBundleWikiTarget('references/notes.MDX', skill)).toBe(
-      '.ok/skills/demo/references/notes',
+      '.openknowledge/skills/demo/references/notes',
     );
   });
 
   test('resolves a scripts/ wiki-target too', () => {
-    expect(resolveSkillBundleWikiTarget('scripts/run', skill)).toBe('.ok/skills/demo/scripts/run');
+    expect(resolveSkillBundleWikiTarget('scripts/run', skill)).toBe(
+      '.openknowledge/skills/demo/scripts/run',
+    );
   });
 
   test('resolves from a REFERENCE doc, an IN-PLACE bundle, a GLOBAL artifact, and an extskill', () => {
     expect(
-      resolveSkillBundleWikiTarget('references/sibling', '.ok/skills/demo/references/notes'),
-    ).toBe('.ok/skills/demo/references/sibling');
+      resolveSkillBundleWikiTarget(
+        'references/sibling',
+        '.openknowledge/skills/demo/references/notes',
+      ),
+    ).toBe('.openknowledge/skills/demo/references/sibling');
     expect(
       resolveSkillBundleWikiTarget('references/notes', '.agents/skills/demo/references/deep/x'),
     ).toBe('.agents/skills/demo/references/notes');
@@ -161,9 +169,9 @@ describe('resolveSkillBundleWikiTarget', () => {
   });
 });
 
-describe('parseProjectSkillBundleDoc', () => {
+describe('parseBrainSkillBundleDoc', () => {
   test('parses a project SKILL doc', () => {
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo/SKILL')).toEqual({
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/SKILL')).toEqual({
       name: 'demo',
       kind: 'skill',
       rel: null,
@@ -171,40 +179,40 @@ describe('parseProjectSkillBundleDoc', () => {
   });
 
   test('parses a project reference doc (flat and nested)', () => {
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo/references/notes')).toEqual({
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/notes')).toEqual({
       name: 'demo',
       kind: 'reference',
       rel: 'notes',
     });
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo/references/sub/deep')).toEqual({
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/sub/deep')).toEqual({
       name: 'demo',
       kind: 'reference',
       rel: 'sub/deep',
     });
   });
 
-  test('parses an IN-PLACE editor-dir skill (SKILL + references), same shape as .ok/skills', () => {
-    expect(parseProjectSkillBundleDoc('.claude/skills/demo/SKILL')).toEqual({
+  test('parses an IN-PLACE editor-dir skill (SKILL + references), same shape as .openknowledge/skills', () => {
+    expect(parseBrainSkillBundleDoc('.claude/skills/demo/SKILL')).toEqual({
       name: 'demo',
       kind: 'skill',
       rel: null,
     });
-    expect(parseProjectSkillBundleDoc('.codex/skills/demo/references/notes')).toEqual({
+    expect(parseBrainSkillBundleDoc('.codex/skills/demo/references/notes')).toEqual({
       name: 'demo',
       kind: 'reference',
       rel: 'notes',
     });
-    expect(parseProjectSkillBundleDoc('.claude/skills/demo/scripts/run')).toBeNull();
+    expect(parseBrainSkillBundleDoc('.claude/skills/demo/scripts/run')).toBeNull();
   });
 
   test('rejects non-bundle docs, scripts, global skills, and the bare skill dir', () => {
-    expect(parseProjectSkillBundleDoc('notes/index')).toBeNull();
-    expect(parseProjectSkillBundleDoc('notes/references/x')).toBeNull();
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo/scripts/run')).toBeNull();
-    expect(parseProjectSkillBundleDoc('__skill__/global/demo')).toBeNull();
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo')).toBeNull();
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo/references')).toBeNull();
-    expect(parseProjectSkillBundleDoc('.ok/skills/demo/references/')).toBeNull();
+    expect(parseBrainSkillBundleDoc('notes/index')).toBeNull();
+    expect(parseBrainSkillBundleDoc('notes/references/x')).toBeNull();
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/scripts/run')).toBeNull();
+    expect(parseBrainSkillBundleDoc('__skill__/global/demo')).toBeNull();
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo')).toBeNull();
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references')).toBeNull();
+    expect(parseBrainSkillBundleDoc('.openknowledge/skills/demo/references/')).toBeNull();
   });
 });
 
@@ -234,8 +242,8 @@ describe('parseGlobalSkillBundleDoc', () => {
   });
 
   test('rejects project bundle docs, scripts, the bare dir, and other scopes', () => {
-    expect(parseGlobalSkillBundleDoc('.ok/skills/demo/SKILL')).toBeNull();
-    expect(parseGlobalSkillBundleDoc('.ok/skills/demo/references/notes')).toBeNull();
+    expect(parseGlobalSkillBundleDoc('.openknowledge/skills/demo/SKILL')).toBeNull();
+    expect(parseGlobalSkillBundleDoc('.openknowledge/skills/demo/references/notes')).toBeNull();
     expect(parseGlobalSkillBundleDoc('__skill__/global/demo/scripts/run')).toBeNull();
     expect(parseGlobalSkillBundleDoc('__skill__/global/demo/references')).toBeNull();
     expect(parseGlobalSkillBundleDoc('__skill__/global/demo/references/')).toBeNull();
@@ -246,128 +254,72 @@ describe('parseGlobalSkillBundleDoc', () => {
   });
 });
 
-describe('templateContentDocName', () => {
-  test('builds a root template content doc name (ext-less, raw)', () => {
-    expect(templateContentDocName('', 'daily')).toBe('.ok/templates/daily');
+describe('stored-file session names', () => {
+  test.each(['src/a.ts', 'Makefile', 'café.txt', 'a/b/c.json', '__file__/inner.ts'])(
+    '%s round-trips through its session name',
+    (path) => {
+      const name = `${STORED_FILE_SESSION_PREFIX}${path}`;
+
+      expect(isStoredFileSessionName(name)).toBe(true);
+      expect(storedFilePathOfSession(name)).toBe(path);
+    },
+  );
+
+  test.each(['src/a.ts', 'config.json', 'notes/__file__/a', '__file__', '__files__/a.ts'])(
+    'the page or file name %s is not a session name',
+    (name) => {
+      expect(isStoredFileSessionName(name)).toBe(false);
+      expect(storedFilePathOfSession(name)).toBeUndefined();
+    },
+  );
+
+  test('a bare prefix names no file', () => {
+    expect(storedFilePathOfSession('__file__/')).toBeUndefined();
   });
 
-  test('builds a single-level folder template content doc name', () => {
-    expect(templateContentDocName('docs', 'daily')).toBe('docs/.ok/templates/daily');
-  });
-
-  test('builds a nested-folder template content doc name', () => {
-    expect(templateContentDocName('a/b', 'daily')).toBe('a/b/.ok/templates/daily');
-  });
-
-  test('normalizes leading/trailing slashes on the folder', () => {
-    expect(templateContentDocName('/docs/', 'daily')).toBe('docs/.ok/templates/daily');
-  });
-
-  test('keeps a spaced folder RAW — no percent-encoding', () => {
-    expect(templateContentDocName('My Notes', 'daily')).toBe('My Notes/.ok/templates/daily');
-  });
-});
-
-describe('parseTemplateContentDocName', () => {
-  test('parses a root template leaf', () => {
-    expect(parseTemplateContentDocName('.ok/templates/daily')).toEqual({
-      folder: '',
-      name: 'daily',
-    });
-  });
-
-  test('parses a template leaf under a folder, preserving the folder segment', () => {
-    expect(parseTemplateContentDocName('docs/.ok/templates/daily')).toEqual({
-      folder: 'docs',
-      name: 'daily',
-    });
-    expect(parseTemplateContentDocName('a/b/.ok/templates/daily')).toEqual({
-      folder: 'a/b',
-      name: 'daily',
-    });
-  });
-
-  test('returns null for a subdirectory under .ok/templates — templates are single leaves', () => {
-    expect(parseTemplateContentDocName('.ok/templates/sub/daily')).toBeNull();
-    expect(parseTemplateContentDocName('docs/.ok/templates/sub/daily')).toBeNull();
-  });
-
-  test('returns null for a non-template .ok path', () => {
-    expect(parseTemplateContentDocName('.ok/skills/demo/SKILL')).toBeNull();
-    expect(parseTemplateContentDocName('.ok/config.yml')).toBeNull();
-  });
-
-  test('returns null for an ordinary content doc name', () => {
-    expect(parseTemplateContentDocName('docs/getting-started')).toBeNull();
-    expect(parseTemplateContentDocName('readme')).toBeNull();
-    expect(parseTemplateContentDocName('')).toBeNull();
-  });
-
-  test('strips a `.md` suffix but no other extension — a template IS a `.md` leaf', () => {
-    expect(parseTemplateContentDocName('.ok/templates/daily.md')).toEqual({
-      folder: '',
-      name: 'daily',
-    });
-    expect(parseTemplateContentDocName('docs/.ok/templates/daily.mdx')).toEqual({
-      folder: 'docs',
-      name: 'daily.mdx',
-    });
-  });
-
-  test('parses by SHAPE only — a name that would fail the template-name grammar still parses', () => {
-    expect(parseTemplateContentDocName('.ok/templates/Has Spaces')).toEqual({
-      folder: '',
-      name: 'Has Spaces',
-    });
-    expect(parseTemplateContentDocName('docs/.ok/templates/UPPER_case!')).toEqual({
-      folder: 'docs',
-      name: 'UPPER_case!',
-    });
+  test('no page, file or folder can take a session name, so the two namespaces never meet', () => {
+    expect(isReservedCatalogPath('__file__')).toBe(true);
+    expect(isReservedCatalogPath('__file__/notes')).toBe(true);
+    expect(isReservedCatalogPath('__file__/src/a.ts')).toBe(true);
+    expect(isReservedCatalogPath('notes/__file__/a')).toBe(false);
+    expect(isReservedCatalogPath('__files__/a')).toBe(false);
   });
 });
 
-describe('parseLegacyTemplateDocName', () => {
-  test('parses a stale synthetic root template name', () => {
-    expect(parseLegacyTemplateDocName('__template__/daily')).toEqual({ folder: '', name: 'daily' });
+describe('reservedAppFolderOf', () => {
+  test('a path under a root folder the app reserves names that folder', () => {
+    expect(reservedAppFolderOf('__file__/x.txt')).toBe('__file__/');
+    expect(reservedAppFolderOf('__file__/deep/y.png')).toBe('__file__/');
+    expect(reservedAppFolderOf('__skill__/notes')).toBe('__skill__/');
   });
 
-  test('parses a stale synthetic name under a folder (flat and nested)', () => {
-    expect(parseLegacyTemplateDocName('__template__/docs/daily')).toEqual({
-      folder: 'docs',
-      name: 'daily',
-    });
-    expect(parseLegacyTemplateDocName('__template__/a/b/daily')).toEqual({
-      folder: 'a/b',
-      name: 'daily',
-    });
-  });
-
-  test('percent-DECODES each segment so an encoded stale name maps to the raw folder/name', () => {
-    expect(parseLegacyTemplateDocName('__template__/My%20Notes/daily')).toEqual({
-      folder: 'My Notes',
-      name: 'daily',
-    });
-  });
-
-  test('returns null for a content-shaped name and other non-synthetic names', () => {
-    expect(parseLegacyTemplateDocName('docs/.ok/templates/daily')).toBeNull();
-    expect(parseLegacyTemplateDocName('docs/getting-started')).toBeNull();
-    expect(parseLegacyTemplateDocName('__skill__/global/demo')).toBeNull();
-    expect(parseLegacyTemplateDocName('__template__/')).toBeNull();
-    expect(parseLegacyTemplateDocName('')).toBeNull();
+  test('the same folder name below the root, or a reserved path that is no folder, names none', () => {
+    expect(reservedAppFolderOf('docs/__file__/x.txt')).toBeUndefined();
+    expect(reservedAppFolderOf('__files__/x.txt')).toBeUndefined();
+    expect(reservedAppFolderOf('__system__')).toBeUndefined();
+    expect(reservedAppFolderOf('.ok/config.yml')).toBeUndefined();
   });
 });
 
-describe('template content name round-trips (build → parse)', () => {
+describe('the reserved catalog paths', () => {
+  test('a spelling a host file system resolves to .git is reserved like .git itself', () => {
+    expect(isReservedCatalogPath('GIT~1/config')).toBe(true);
+  });
+
   test.each([
-    { label: 'root', folder: '', name: 'daily' },
-    { label: 'single-level folder', folder: 'docs', name: 'daily' },
-    { label: 'nested folder', folder: 'a/b', name: 'daily' },
-    { label: 'spaced folder', folder: 'My Notes', name: 'daily' },
-  ])('round-trips a $label', ({ folder, name }) => {
-    expect(parseTemplateContentDocName(templateContentDocName(folder, name))).toEqual({
-      folder,
-      name,
-    });
+    '.git::$INDEX_ALLOCATION/hooks/pre-commit',
+    '.OK./config.yml',
+    '.open-know\u200cledge/config.yml',
+  ])('%s, which a host file system resolves to reserved project state, is reserved', (path) => {
+    expect(isReservedCatalogPath(path)).toBe(true);
   });
+});
+
+test('a skill level other than global, including one this build does not know, is stored at the brain level', () => {
+  expect(['brain', 'project', 'global', 'workspace'].map(managedArtifactScopeOf)).toEqual([
+    'project',
+    'project',
+    'global',
+    'project',
+  ]);
 });

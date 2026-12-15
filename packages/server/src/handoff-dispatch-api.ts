@@ -1,30 +1,19 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   agentIdForHandoffTarget,
   sleep as defaultSleep,
-  type HandoffTarget,
   type HostSnapshot,
-} from '@inkeep/open-knowledge-core';
-import { z } from 'zod';
+} from '@inkeep/openknowledge-core';
+import type { HANDOFF_DISPATCH_TARGETS } from '@inkeep/openknowledge-core/local-api';
 import { LauncherArgumentError } from './acp/launch.ts';
 import { observeReadiness } from './agent-registry-gate.ts';
-import { createOsProbe, type InstalledAgentScheme } from './handoff-api.ts';
-import { errorResponse } from './http/error-response.ts';
-import {
-  PayloadTooLargeError,
-  RequestBodyTimeoutError,
-  readBoundedJsonBody,
-  respondUnsupportedMediaType,
-  UnsupportedMediaTypeError,
-} from './http/request-validation.ts';
-import { successResponse } from './http/success-response.ts';
-import { getLogger } from './logger.ts';
 import {
   type CursorSpawnInvocation,
   isPathWithinDir,
   resolveCursorBinaryDefault,
   resolveCursorSpawnInvocation,
-} from './spawn-cursor-api.ts';
+} from './cursor-launch.ts';
+import { createOsProbe, type InstalledAgentScheme } from './handoff-api.ts';
+import { getLogger } from './logger.ts';
 import {
   type SpawnDetachedOptions,
   type SpawnDetachedOutcome,
@@ -33,14 +22,15 @@ import {
 
 const log = getLogger('handoff-dispatch');
 
-const HANDLER = 'handoff';
-const HANDOFF_MAX_BODY_BYTES = 4 * 1024;
-const HANDOFF_BODY_READ_TIMEOUT_MS = 5_000;
 const SPAWN_TIMEOUT_MS = 2_000;
 const WHICH_TIMEOUT_MS = 500;
 const QUIT_SETTLE_MS = 3_000;
 const APP_BUNDLE_SETTLE_MS = 5_000;
 const CURSOR_SETTLE_MS = 1_500;
+
+type HandoffDispatchTarget = (typeof HANDOFF_DISPATCH_TARGETS)[number];
+
+type SpawnDetachedFailure = Extract<SpawnDetachedOutcome, { ok: false }>['reason'];
 
 type Recipe =
   | {
@@ -57,13 +47,6 @@ type Recipe =
     };
 
 const RECIPES = {
-  'claude-cowork': {
-    type: 'app-bundle',
-    appName: 'Claude',
-    urlScheme: 'claude:',
-    probeScheme: 'claude',
-    quitFirst: false,
-  },
   'claude-code': {
     type: 'app-bundle',
     appName: 'Claude',
@@ -83,27 +66,9 @@ const RECIPES = {
     binaryName: 'cursor',
     urlScheme: 'cursor:',
   },
-} as const satisfies Record<
-  Exclude<HandoffTarget, 'copilot' | 'opencode' | 'pi' | 'antigravity' | 'openclaw' | 'hermes'>,
-  Recipe
->;
+} as const satisfies Record<HandoffDispatchTarget, Recipe>;
 
-const TARGET_VALUES = Object.keys(RECIPES) as [
-  Exclude<HandoffTarget, 'copilot' | 'opencode' | 'pi' | 'antigravity' | 'openclaw' | 'hermes'>,
-  ...Exclude<
-    HandoffTarget,
-    'copilot' | 'opencode' | 'pi' | 'antigravity' | 'openclaw' | 'hermes'
-  >[],
-];
-const HandoffRequestSchema = z.object({
-  target: z.enum(TARGET_VALUES),
-  url: z.string().min(1).max(4096),
-  workspacePath: z.string().optional(),
-});
-
-const HandoffSuccessSchema = z.object({}).loose();
-
-export interface HandleHandoffDispatchDeps {
+export interface HandoffDispatchDeps {
   readonly contentDir: string;
   readonly platform: NodeJS.Platform;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -120,81 +85,53 @@ export interface HandleHandoffDispatchDeps {
 
 export type { SpawnDetachedOutcome as SpawnOutcome } from './spawn-detached.ts';
 
-export async function handleHandoffDispatch(
-  req: IncomingMessage,
-  res: ServerResponse,
-  deps: HandleHandoffDispatchDeps,
-): Promise<void> {
-  if (req.method !== 'POST') {
-    errorResponse(res, 405, 'urn:ok:error:method-not-allowed', 'Method not allowed.', {
-      handler: HANDLER,
-      extraHeaders: { Allow: 'POST' },
-    });
-    return;
-  }
+export interface HandoffDispatchRequest {
+  readonly target: HandoffDispatchTarget;
+  readonly url: string;
+  readonly workspacePath?: string;
+}
 
-  let body: Buffer;
-  try {
-    body = await readBoundedJsonBody(req, {
-      maxBytes: HANDOFF_MAX_BODY_BYTES,
-      timeoutMs: HANDOFF_BODY_READ_TIMEOUT_MS,
-    });
-  } catch (err) {
-    if (err instanceof UnsupportedMediaTypeError) {
-      respondUnsupportedMediaType(res, HANDLER);
-      return;
-    }
-    if (err instanceof PayloadTooLargeError) {
-      errorResponse(res, 413, 'urn:ok:error:payload-too-large', 'Payload too large.', {
-        handler: HANDLER,
-        cause: err,
-      });
-      return;
-    }
-    if (err instanceof RequestBodyTimeoutError) {
-      errorResponse(res, 408, 'urn:ok:error:request-timeout', 'Request body read timed out.', {
-        handler: HANDLER,
-        cause: err,
-      });
-      return;
-    }
-    errorResponse(res, 500, 'urn:ok:error:internal-server-error', 'Failed to read request body.', {
-      handler: HANDLER,
-      cause: err,
-    });
-    return;
-  }
+export type HandoffDispatchResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'invalid-request'; readonly message: string }
+  | { readonly ok: false; readonly reason: 'path-escape' }
+  | {
+      readonly ok: false;
+      readonly reason: 'not-installed' | 'timeout' | 'spawn-error';
+      readonly target: HandoffDispatchTarget;
+      readonly message: string;
+    };
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body.toString('utf-8'));
-  } catch (err) {
-    errorResponse(res, 400, 'urn:ok:error:invalid-request', 'Malformed JSON body.', {
-      handler: HANDLER,
-      cause: err,
-    });
-    return;
-  }
+const NOT_INSTALLED_MESSAGE = 'Required binary or application not found.';
 
-  const reqResult = HandoffRequestSchema.safeParse(parsed);
-  if (!reqResult.success) {
-    errorResponse(res, 400, 'urn:ok:error:invalid-request', 'Invalid request body.', {
-      handler: HANDLER,
-    });
-    return;
+function spawnFailure(
+  target: HandoffDispatchTarget,
+  reason: SpawnDetachedFailure,
+): HandoffDispatchResult {
+  switch (reason) {
+    case 'not-installed':
+      return { ok: false, reason, target, message: NOT_INSTALLED_MESSAGE };
+    case 'timeout':
+      return { ok: false, reason, target, message: `Opening ${target} did not finish in time.` };
+    case 'spawn-error':
+      return { ok: false, reason, target, message: `Opening ${target} failed.` };
+    default:
+      throw new Error(`Unhandled spawn reason: ${String(reason satisfies never)}`);
   }
-  const { target, url, workspacePath } = reqResult.data;
+}
 
+export async function runHandoffDispatch(
+  request: HandoffDispatchRequest,
+  deps: HandoffDispatchDeps,
+): Promise<HandoffDispatchResult> {
+  const { target, url, workspacePath } = request;
   const recipe = RECIPES[target];
   if (!url.startsWith(recipe.urlScheme)) {
-    errorResponse(
-      res,
-      400,
-      'urn:ok:error:invalid-request',
-      `URL scheme must be ${recipe.urlScheme} for target ${target}.`,
-      { handler: HANDLER },
-    );
-    return;
+    return {
+      ok: false,
+      reason: 'invalid-request',
+      message: `URL scheme must be ${recipe.urlScheme} for target ${target}.`,
+    };
   }
 
   const sleep = deps.sleep ?? defaultSleep;
@@ -225,90 +162,53 @@ export async function handleHandoffDispatch(
         ['-a', recipe.appName],
         SPAWN_TIMEOUT_MS,
       );
-      if (!activate.ok) {
-        emitSpawnFailure(res, target, activate.reason);
-        return;
-      }
+      if (!activate.ok) return spawnFailure(target, activate.reason);
       await sleep(APP_BUNDLE_SETTLE_MS);
-    } else {
-      const registered = await isSchemeRegistered(recipe.probeScheme);
-      if (!registered) {
-        errorResponse(
-          res,
-          422,
-          'urn:ok:error:handoff-target-not-installed',
-          'Required binary or application not found.',
-          { handler: HANDLER, extensions: { target } },
-        );
-        return;
-      }
+    } else if (!(await isSchemeRegistered(recipe.probeScheme))) {
+      return { ok: false, reason: 'not-installed', target, message: NOT_INSTALLED_MESSAGE };
     }
 
     const open = resolveUrlOpenInvocation(url, deps.platform);
     const openUrl = await spawnDetached(open.exec, open.args, SPAWN_TIMEOUT_MS);
-    if (!openUrl.ok) {
-      emitSpawnFailure(res, target, openUrl.reason);
-      return;
-    }
-    successResponse(res, 200, HandoffSuccessSchema, {}, { handler: HANDLER });
-    return;
+    return openUrl.ok ? { ok: true } : spawnFailure(target, openUrl.reason);
   }
 
   if (!workspacePath) {
-    errorResponse(
-      res,
-      400,
-      'urn:ok:error:invalid-request',
-      'workspacePath is required for cursor handoff.',
-      { handler: HANDLER },
-    );
-    return;
+    return {
+      ok: false,
+      reason: 'invalid-request',
+      message: 'workspacePath is required for cursor handoff.',
+    };
   }
   if (!isPathWithinDir(workspacePath, deps.contentDir, deps.platform)) {
-    errorResponse(res, 403, 'urn:ok:error:path-escape', 'Path escapes the content directory.', {
-      handler: HANDLER,
-    });
-    return;
+    return { ok: false, reason: 'path-escape' };
   }
   const resolveCursorBinary = deps.resolveCursorBinary ?? resolveCursorBinaryDefault;
   const cursorBin = await resolveCursorBinary(WHICH_TIMEOUT_MS);
   if (!cursorBin) {
-    errorResponse(
-      res,
-      422,
-      'urn:ok:error:handoff-target-not-installed',
-      'Cursor CLI not found on this machine.',
-      { handler: HANDLER, extensions: { target: 'cursor' } },
-    );
-    return;
+    return {
+      ok: false,
+      reason: 'not-installed',
+      target: 'cursor',
+      message: 'Cursor CLI not found on this machine.',
+    };
   }
   let invocation: CursorSpawnInvocation;
   try {
     invocation = resolveCursorSpawnInvocation(cursorBin, workspacePath, deps.platform);
   } catch (err) {
     if (!(err instanceof LauncherArgumentError)) throw err;
-    errorResponse(res, 502, 'urn:ok:error:handoff-spawn-failed', 'Handoff spawn failed.', {
-      handler: HANDLER,
-      detail: err.message,
-      extensions: { target },
-    });
-    return;
+    log.warn({ err, target }, '[handoff] launch refused');
+    return spawnFailure(target, 'spawn-error');
   }
   const spawnBinary = await spawnDetached(invocation.exec, invocation.args, SPAWN_TIMEOUT_MS, {
     windowsVerbatimArguments: invocation.windowsVerbatimArguments,
   });
-  if (!spawnBinary.ok) {
-    emitSpawnFailure(res, target, spawnBinary.reason);
-    return;
-  }
+  if (!spawnBinary.ok) return spawnFailure(target, spawnBinary.reason);
   await sleep(CURSOR_SETTLE_MS);
   const open = resolveUrlOpenInvocation(url, deps.platform);
   const openUrl = await spawnDetached(open.exec, open.args, SPAWN_TIMEOUT_MS);
-  if (!openUrl.ok) {
-    emitSpawnFailure(res, target, openUrl.reason);
-    return;
-  }
-  successResponse(res, 200, HandoffSuccessSchema, {}, { handler: HANDLER });
+  return openUrl.ok ? { ok: true } : spawnFailure(target, openUrl.reason);
 }
 
 export function resolveUrlOpenInvocation(
@@ -320,43 +220,4 @@ export function resolveUrlOpenInvocation(
     return { exec: 'rundll32.exe', args: ['url.dll,FileProtocolHandler', url] };
   }
   return { exec: 'xdg-open', args: [url] };
-}
-
-function emitSpawnFailure(
-  res: ServerResponse,
-  target: HandoffTarget,
-  reason: 'not-installed' | 'timeout' | 'spawn-error',
-): void {
-  switch (reason) {
-    case 'not-installed':
-      errorResponse(
-        res,
-        422,
-        'urn:ok:error:handoff-target-not-installed',
-        'Required binary or application not found.',
-        { handler: HANDLER, extensions: { target } },
-      );
-      return;
-    case 'timeout':
-      errorResponse(
-        res,
-        504,
-        'urn:ok:error:handoff-spawn-timeout',
-        'Handoff spawn exceeded the deadline.',
-        { handler: HANDLER, extensions: { target } },
-      );
-      return;
-    case 'spawn-error':
-      errorResponse(res, 502, 'urn:ok:error:handoff-spawn-failed', 'Handoff spawn failed.', {
-        handler: HANDLER,
-        extensions: { target },
-      });
-      return;
-    default:
-      assertNeverReason(reason);
-  }
-}
-
-function assertNeverReason(_reason: never): never {
-  throw new Error(`Unhandled spawn reason: ${String(_reason)}`);
 }

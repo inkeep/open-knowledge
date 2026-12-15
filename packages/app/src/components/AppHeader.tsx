@@ -1,10 +1,27 @@
-import { parseManagedArtifactName } from '@inkeep/open-knowledge-core/constants/cc1';
-import { APP_HEADER_HEIGHT } from '@inkeep/open-knowledge-core/constants/chrome';
+import { parseManagedArtifactName } from '@inkeep/openknowledge-core/constants/cc1';
+import { APP_HEADER_HEIGHT } from '@inkeep/openknowledge-core/constants/chrome';
 import { useLingui } from '@lingui/react/macro';
-import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  Suspense,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { ErrorBoundary } from 'react-error-boundary';
+import { AccountMenu, AccountSignOutHandoff } from '@/components/AccountMenu';
+import { AppHeaderHostContext, type AppHeaderSlots } from '@/components/app-header-host';
 import { shouldShowAppMenubar } from '@/components/app-menubar-gate';
-import { BetaBadge } from '@/components/BetaBadge';
+import { CloudFolderBadge } from '@/components/CloudFolderBadge';
+import { takeAddToCloudResume } from '@/components/cloud/add-to-cloud-resume';
+import { CloudFolderBranchRequestHost } from '@/components/cloud/CloudFolderBranchDialog';
+import { LazyAddToCloudDialog } from '@/components/cloud/LazyAddToCloudDialog';
+import { LocalBrainChip } from '@/components/cloud/LocalBrainChip';
+import { FolderSyncPopover } from '@/components/folder-sync/FolderSyncPopover';
 import {
   HEADER_OVERFLOW_SLACK_PX,
   HeaderOverflowActions,
@@ -13,48 +30,55 @@ import { HeaderPaneButtons, useHeaderPaneButtonSet } from '@/components/HeaderPa
 import { HeaderSearchBar, onPillRenderError } from '@/components/HeaderSearchBar';
 import { HelpPopover } from '@/components/HelpPopover';
 import { InstanceBadge } from '@/components/InstanceBadge';
+import { LazyOverlay } from '@/components/LazySurface';
 import { NavigationHistoryControls } from '@/components/NavigationHistoryControls';
-import { ProjectSwitcher } from '@/components/ProjectSwitcher';
-import { PublishToGitHubDialog } from '@/components/PublishToGitHubDialog';
 import { SettingsButton } from '@/components/SettingsButton';
-import { ShareButton, type ShareButtonProps } from '@/components/ShareButton';
-import { displayState, SyncStatusBadge } from '@/components/SyncStatusBadge';
-import { WebProjectName } from '@/components/WebProjectName';
+import { SyncStatusDot } from '@/components/SyncStatusDot';
 import { useDocumentContext } from '@/editor/DocumentContext';
-import { useGitSyncStatusDetailed } from '@/hooks/use-git-sync-status';
 import { useTrailingOverflow } from '@/hooks/use-trailing-overflow';
-import { authPromptStore } from '@/lib/auth-prompt-store';
-import {
-  buildDocShareInput,
-  buildFolderShareInput,
-  type ShareTargetInput,
-} from '@/lib/share/run-share-action';
+import { brainCapabilities, useServerServesSearch } from '@/lib/brain-capabilities';
+import { useShownBrain } from '@/lib/brain-scope';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
+import { extractFolderBasename } from '@/lib/path-utils';
+import { useShowReportableDocument } from '@/lib/reportable-document';
+import { useShownBrainName, useShownLocalBrainFolder } from '@/lib/shown-brain-listing';
 import { useSingleFileMode } from '@/lib/single-file-mode';
+import { useBrain } from '@/lib/use-brain';
 import { cn } from '@/lib/utils';
+import {
+  readWindowControlsReserve,
+  subscribeWindowControlsReserve,
+} from '@/lib/window-controls-reserve';
+import { NotificationBell } from '@/notifications/NotificationBell';
+import { useHostedWorkspaceInbox } from '@/notifications/use-hosted-notifications';
 import { PresenceBar } from '@/presence/PresenceBar';
-import { SyncToastHost } from '@/presence/SyncToastHost';
 import { usePresence } from '@/presence/use-presence';
+import { openBrainSettingsPanel } from '@/settings/today/brain-settings-panel-store';
 
-const AppMenubar = lazy(() =>
+const AppMenubar = lazyWithPreload(() =>
   import('@/components/AppMenubar').then((m) => ({ default: m.AppMenubar })),
+);
+
+function preloadAddToCloudDialog(): void {
+  void LazyAddToCloudDialog.preload();
+}
+
+const OpenInDesktopButton = lazyWithPreload(() =>
+  import('@/components/OpenInDesktopButton').then((module) => ({
+    default: module.OpenInDesktopButton,
+  })),
+);
+
+const BackgroundHostBadge = lazyWithPreload(() =>
+  import('@/components/BackgroundHostBadge').then((module) => ({
+    default: module.BackgroundHostBadge,
+  })),
 );
 
 export { APP_HEADER_HEIGHT };
 
 const HEADER_FOCUSABLE_SELECTOR =
   'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function centreNaturalWidth(centre: HTMLElement): number {
-  let width = 0;
-  for (const child of centre.children) {
-    if (child instanceof HTMLElement) width += child.offsetWidth;
-  }
-  if (centre.clientWidth > width + 1) return width;
-  for (const label of centre.querySelectorAll<HTMLElement>('[data-app-header-center-label]')) {
-    width += Math.max(0, label.scrollWidth - label.clientWidth);
-  }
-  return width;
-}
 
 function hiddenInstanceBadgeLabelWidth(leading: HTMLElement): number {
   const label = leading.querySelector<HTMLElement>('[data-instance-badge-label]');
@@ -83,7 +107,6 @@ function AppHeaderBadges({
 }) {
   return (
     <div data-app-header-badges="" className="flex items-center gap-1 empty:hidden">
-      <BetaBadge />
       <InstanceBadge
         compact={compact}
         className={cn(isElectronHost && '[-webkit-app-region:no-drag]')}
@@ -92,60 +115,151 @@ function AppHeaderBadges({
   );
 }
 
+function laidOutChildren(element: Element): Element[] {
+  return Array.from(element.children).flatMap((child) =>
+    getComputedStyle(child).display === 'contents' ? laidOutChildren(child) : [child],
+  );
+}
+
+function trailingWidth(elements: { readonly trailing: HTMLElement }): number {
+  return (
+    elements.trailing.offsetWidth +
+    (Number.parseFloat(getComputedStyle(elements.trailing).marginInlineEnd) || 0)
+  );
+}
+
 function centreFloorWidth(centre: HTMLElement): number {
-  let width = 0;
-  for (const child of centre.children) {
-    if (child instanceof HTMLElement) width += child.offsetWidth;
-  }
-  for (const label of centre.querySelectorAll<HTMLElement>('[data-app-header-center-label]')) {
-    width -= label.offsetWidth;
-  }
-  return Math.max(0, width);
+  return laidOutChildren(centre).reduce(
+    (width, child) =>
+      width +
+      (Number.parseFloat(getComputedStyle(child).minWidth) || child.getBoundingClientRect().width),
+    0,
+  );
 }
 
 interface AppHeaderProps {
   onOpenSearch: () => void;
+  onSearchIntent: () => void;
 }
 
-export function AppHeader({ onOpenSearch }: AppHeaderProps) {
-  const { t } = useLingui();
+export function AppHeader({ onOpenSearch, onSearchIntent }: AppHeaderProps) {
+  const host = use(AppHeaderHostContext);
+  if (host === null)
+    return (
+      <AppHeaderBar
+        onOpenSearch={onOpenSearch}
+        onSearchIntent={onSearchIntent}
+        slots={null}
+        hostBrainName={null}
+        hostJoinAction={null}
+        hostActions={null}
+        hostActionsUnread={0}
+      />
+    );
+  if (host.slots === null) return null;
+  return (
+    <>
+      <AppHeaderBar
+        onOpenSearch={onOpenSearch}
+        onSearchIntent={onSearchIntent}
+        slots={host.slots}
+        hostBrainName={host.brainName}
+        hostJoinAction={host.joinAction}
+        hostActions={host.actions}
+        hostActionsUnread={host.actionsUnread}
+      />
+      <HostActionsClaim claim={host.claimActions} />
+      <AccountSignOutHandoff onSignOutChange={host.onAccountSignOutChange} />
+    </>
+  );
+}
+
+function HostActionsClaim({ claim }: { claim: () => () => void }) {
+  useLayoutEffect(claim, [claim]);
+  return null;
+}
+
+function AppHeaderBar({
+  onOpenSearch,
+  onSearchIntent,
+  slots,
+  hostBrainName,
+  hostJoinAction,
+  hostActions,
+  hostActionsUnread,
+}: AppHeaderProps & {
+  slots: AppHeaderSlots | null;
+  hostBrainName: string | null;
+  hostJoinAction: ReactNode;
+  hostActions: ReactNode;
+  hostActionsUnread: number;
+}) {
+  const { t, i18n } = useLingui();
   const singleFile = useSingleFileMode();
-  const { activeDocName, activeTarget, activeProvider, systemProvider } = useDocumentContext();
+  const searchAvailable = useServerServesSearch();
+  const { cloudFolderMirror } = brainCapabilities();
+  const { activeDocName, activeProvider, systemProvider } = useDocumentContext();
   const presence = usePresence(activeProvider, systemProvider, activeDocName);
+  useShowReportableDocument(activeProvider);
+  const managedArtifact = activeDocName ? parseManagedArtifactName(activeDocName) : null;
   const desktopBridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
   const isElectronHost = desktopBridge != null;
   const foldsBadges = isElectronHost && desktopBridge.platform !== 'darwin';
-  const [publishOpen, setPublishOpen] = useState(false);
+  const shownBrain = useShownBrain();
+  const shownFolder = useShownLocalBrainFolder();
+  const shownBrainName = useShownBrainName();
+  const project = useBrain();
+  const brainName =
+    hostBrainName ??
+    shownBrainName ??
+    (project === null ? null : extractFolderBasename(project.contentDir) || null);
+  const [syncDotShown, setSyncDotShown] = useState(false);
+  const canStartSync = desktopBridge !== undefined && shownBrain?.kind === 'local';
+  const [syncToCloudOpen, setSyncToCloudOpen] = useState(false);
+  const [syncResumedAfterSignIn, setSyncResumedAfterSignIn] = useState(false);
+  useEffect(() => {
+    if (!canStartSync || !takeAddToCloudResume()) return;
+    setSyncResumedAfterSignIn(true);
+    setSyncToCloudOpen(true);
+  }, [canStartSync]);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [badgeCompact, setBadgeCompact] = useState(false);
   const badgeCompactRef = useRef(false);
+  const [searchIconOnly, setSearchIconOnly] = useState(false);
+  const searchIconOnlyRef = useRef(false);
+  const searchBarFloorRef = useRef(0);
   const leadingBadgesRef = useRef({ width: 0, labelWidth: 0, hasLabel: false });
-  const [header, setHeader] = useState<HTMLElement | null>(null);
-  const [leading, setLeading] = useState<HTMLDivElement | null>(null);
-  const [trailing, setTrailing] = useState<HTMLDivElement | null>(null);
-  const [centre, setCentre] = useState<HTMLDivElement | null>(null);
-  const shareButtonRef = useRef<HTMLButtonElement>(null);
+  const [ownHeader, setHeader] = useState<HTMLElement | null>(null);
+  const [ownLeading, setLeading] = useState<HTMLDivElement | null>(null);
+  const [ownTrailing, setTrailing] = useState<HTMLDivElement | null>(null);
+  const [ownCentre, setCentre] = useState<HTMLDivElement | null>(null);
+  const header = slots?.header ?? ownHeader;
+  const leading = slots?.leading ?? ownLeading;
+  const trailing = slots?.trailing ?? ownTrailing;
+  const centre = slots?.centre ?? ownCentre;
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
   const overflowFocusRemovedRef = useRef(false);
 
-  const shareInput: ShareTargetInput | null = singleFile
-    ? null
-    : (() => {
-        if (activeTarget?.kind === 'folder') return buildFolderShareInput(activeTarget.folderPath);
-        if (activeDocName && !parseManagedArtifactName(activeDocName)) {
-          return buildDocShareInput(activeDocName);
-        }
-        if (!activeTarget && !activeDocName) return buildFolderShareInput('');
-        return null;
-      })();
-  const { status: gitSyncStatus } = useGitSyncStatusDetailed();
+  const hostedInbox = useHostedWorkspaceInbox();
+  const unreadNotifications = slots === null ? (hostedInbox?.unread ?? 0) : hostActionsUnread;
   const paneButtonSet = useHeaderPaneButtonSet();
+  const controlsReserve = useSyncExternalStore(
+    subscribeWindowControlsReserve,
+    readWindowControlsReserve,
+    readWindowControlsReserve,
+  );
   const trailingContentSignature = [
-    String(shareInput != null),
-    gitSyncStatus?.hasRemote ? displayState(gitSyncStatus) : 'no-remote',
+    String(canStartSync),
+    String(cloudFolderMirror),
+    String(managedArtifact != null),
+    String(unreadNotifications > 0),
+    String(hostJoinAction != null),
     paneButtonSet.join(','),
+    String(syncDotShown),
+    i18n.locale,
     presence.current.length,
     presence.crossDoc.length,
+    controlsReserve,
   ].join('|');
 
   const { overflowed: actionsOverflowed, remeasuring: actionsRemeasuring } = useTrailingOverflow({
@@ -156,11 +270,12 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
     signature: trailingContentSignature,
     deferRemeasure: overflowOpen,
     slack: HEADER_OVERFLOW_SLACK_PX,
-    measureTrailingWidth: (elements) =>
-      elements.trailing.offsetWidth +
-      (Number.parseFloat(getComputedStyle(elements.trailing).marginInlineEnd) || 0),
+    measureTrailingWidth: trailingWidth,
     measureAvailableWidth: (elements, latchedTrailingWidth) => {
       const headerWidth = elements.header.offsetWidth;
+      if (centre === null || laidOutChildren(centre).length === 0) searchBarFloorRef.current = 0;
+      else if (!searchIconOnlyRef.current) searchBarFloorRef.current = centreFloorWidth(centre);
+      const centreFloor = searchBarFloorRef.current;
       const badgesWidth = leadingBadgesWidth(elements.leading);
       if (badgesWidth !== null) {
         const labelWidth = hiddenInstanceBadgeLabelWidth(elements.leading);
@@ -171,24 +286,32 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
         };
       }
       const badges = leadingBadgesRef.current;
+      const leadingWidth =
+        elements.leading.offsetWidth +
+        (Number.parseFloat(getComputedStyle(elements.leading).marginInlineStart) || 0);
       const leadingExpandedWidth =
         badgesWidth === null
-          ? elements.leading.offsetWidth + badges.width
-          : elements.leading.offsetWidth + (badgeCompactRef.current ? badges.labelWidth : 0);
+          ? leadingWidth + badges.width
+          : leadingWidth + (badgeCompactRef.current ? badges.labelWidth : 0);
       const compact =
         centre != null &&
         badges.hasLabel &&
-        leadingExpandedWidth +
-          centreNaturalWidth(centre) +
-          latchedTrailingWidth +
-          HEADER_OVERFLOW_SLACK_PX >
+        leadingExpandedWidth + centreFloor + latchedTrailingWidth + HEADER_OVERFLOW_SLACK_PX >
           headerWidth;
       badgeCompactRef.current = compact;
       setBadgeCompact(compact);
       const leadingSettledWidth = compact
         ? leadingExpandedWidth - badges.labelWidth
         : leadingExpandedWidth;
-      return headerWidth - leadingSettledWidth - (centre != null ? centreFloorWidth(centre) : 0);
+      const leadingOccupiedWidth = badgesWidth === null ? leadingWidth : leadingSettledWidth;
+      const iconOnly =
+        actionsOverflowed &&
+        centreFloor > 0 &&
+        leadingOccupiedWidth + centreFloor + trailingWidth(elements) + HEADER_OVERFLOW_SLACK_PX >
+          headerWidth;
+      searchIconOnlyRef.current = iconOnly;
+      setSearchIconOnly(iconOnly);
+      return headerWidth - leadingSettledWidth - centreFloor;
     },
   });
   useLayoutEffect(() => {
@@ -215,24 +338,114 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
   });
   const badgesFolded = (foldsBadges || singleFile) && actionsOverflowed;
 
-  const renderTrailingActions = (onClickWhenNoRemote: ShareButtonProps['onClickWhenNoRemote']) => (
+  const trailingActions = (
     <>
       <PresenceBar {...presence} />
-      {!singleFile && (
-        <ShareButton
-          input={shareInput}
-          onClickWhenNoRemote={onClickWhenNoRemote}
-          triggerRef={shareButtonRef}
-        />
+      {hostJoinAction}
+      {!managedArtifact && (
+        <Suspense fallback={null}>
+          <OpenInDesktopButton doc={activeDocName} />
+        </Suspense>
       )}
-      <SyncStatusBadge
-        onSignIn={() => authPromptStore.request('auth')}
-        onSetIdentity={() => authPromptStore.request('identity')}
-      />
-      {!singleFile && <SettingsButton />}
-      <HelpPopover />
+      {canStartSync && desktopBridge !== undefined ? (
+        <LocalBrainChip
+          bridge={desktopBridge}
+          folder={shownFolder ?? ''}
+          dialogOpen={syncToCloudOpen}
+          onStartSync={() => {
+            setSyncResumedAfterSignIn(false);
+            setSyncToCloudOpen(true);
+          }}
+          onStartSyncIntent={preloadAddToCloudDialog}
+        />
+      ) : cloudFolderMirror ? (
+        <CloudFolderBadge />
+      ) : null}
+      {cloudFolderMirror && (
+        <Suspense fallback={null}>
+          <BackgroundHostBadge />
+        </Suspense>
+      )}
+      {cloudFolderMirror ? <CloudFolderBranchRequestHost /> : null}
+      {actionsOverflowed ? null : <FolderSyncPopover />}
+      {slots === null && <NotificationBell inbox={hostedInbox} />}
+      {slots === null && <AccountMenu />}
+      {!singleFile && slots === null && <SettingsButton onOpen={() => openBrainSettingsPanel()} />}
+      {slots === null && <HelpPopover />}
+      {hostActions}
     </>
   );
+
+  const leadingControls = (
+    <>
+      {shouldShowAppMenubar() && (
+        <Suspense fallback={null}>
+          <AppMenubar className={slots === null ? 'ms-0.5' : '-ms-0.5'} />
+        </Suspense>
+      )}
+      {isElectronHost && !singleFile && <NavigationHistoryControls />}
+      {!badgesFolded && <AppHeaderBadges compact={badgeCompact} isElectronHost={isElectronHost} />}
+    </>
+  );
+
+  const centreControls =
+    !singleFile && searchAvailable ? (
+      <ErrorBoundary
+        fallbackRender={() => null}
+        onError={onPillRenderError}
+        resetKeys={[activeDocName]}
+      >
+        <HeaderSearchBar
+          onClick={onOpenSearch}
+          onIntent={onSearchIntent}
+          brainName={brainName}
+          iconOnly={searchIconOnly}
+          compact={actionsOverflowed}
+        />
+      </ErrorBoundary>
+    ) : null;
+
+  const trailingControls = (
+    <>
+      {actionsOverflowed ? <FolderSyncPopover /> : null}
+      <SyncStatusDot onShownChange={setSyncDotShown} />
+      {actionsOverflowed ? (
+        <HeaderOverflowActions
+          unreadNotifications={unreadNotifications}
+          triggerRef={overflowTriggerRef}
+          open={overflowOpen}
+          onOpenChange={setOverflowOpen}
+          unmountedWhileFocusedRef={overflowFocusRemovedRef}
+        >
+          {badgesFolded && <AppHeaderBadges compact={false} isElectronHost={isElectronHost} />}
+          {trailingActions}
+        </HeaderOverflowActions>
+      ) : (
+        trailingActions
+      )}
+      <HeaderPaneButtons compact={actionsOverflowed} />
+      {canStartSync && desktopBridge !== undefined ? (
+        <LazyOverlay open={syncToCloudOpen} onDismiss={() => setSyncToCloudOpen(false)}>
+          <LazyAddToCloudDialog
+            open={syncToCloudOpen}
+            onOpenChange={setSyncToCloudOpen}
+            bridge={desktopBridge}
+            signInOnOpen={!syncResumedAfterSignIn}
+          />
+        </LazyOverlay>
+      ) : null}
+    </>
+  );
+
+  if (slots !== null) {
+    return (
+      <>
+        {createPortal(leadingControls, slots.leadingSlot)}
+        {createPortal(centreControls, slots.centreSlot)}
+        {createPortal(trailingControls, slots.trailingSlot)}
+      </>
+    );
+  }
 
   return (
     // biome-ignore lint/a11y/useAriaPropsSupportedByRole: App mounts this header outside main, article and section, where it is the banner landmark and takes a name; the rule reads every header as generic.
@@ -244,6 +457,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
       className={cn(
         'grid h-[var(--ok-app-header-height,2.75rem)] w-full shrink-0 items-center',
         'grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] grid-rows-1',
+        'max-md:pointer-coarse:grid-cols-[max-content_minmax(0,auto)_minmax(max-content,1fr)]',
         'bg-desk',
         isElectronHost &&
           '[-webkit-app-region:drag] [&_a]:[-webkit-app-region:no-drag] [&_button]:[-webkit-app-region:no-drag]',
@@ -254,35 +468,14 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
         data-app-header-leading=""
         className="flex min-w-0 items-center gap-1 justify-self-start ps-[calc(var(--ok-titlebar-reserve-left,0px)+0.625rem)] rtl:ps-[calc(var(--ok-titlebar-reserve-right,0px)+0.625rem)]"
       >
-        {shouldShowAppMenubar() && (
-          <Suspense fallback={null}>
-            <AppMenubar className="-ms-0.5" />
-          </Suspense>
-        )}
-        {isElectronHost && !singleFile && <NavigationHistoryControls />}
-        {!singleFile && (
-          <ErrorBoundary
-            fallbackRender={() => null}
-            onError={onPillRenderError}
-            resetKeys={[activeDocName]}
-          >
-            <HeaderSearchBar onClick={onOpenSearch} />
-          </ErrorBoundary>
-        )}
-        {!badgesFolded && (
-          <AppHeaderBadges compact={badgeCompact} isElectronHost={isElectronHost} />
-        )}
+        {leadingControls}
       </div>
       <div
         ref={setCentre}
         data-app-header-center=""
         className="flex min-w-0 items-center justify-center"
       >
-        {singleFile ? null : desktopBridge ? (
-          <ProjectSwitcher bridge={desktopBridge} />
-        ) : (
-          <WebProjectName />
-        )}
+        {centreControls}
       </div>
       <div
         ref={setTrailing}
@@ -294,32 +487,7 @@ export function AppHeader({ onOpenSearch }: AppHeaderProps) {
             'me-[var(--ok-titlebar-reserve-right,0px)] rtl:me-[var(--ok-titlebar-reserve-left,0px)]',
         )}
       >
-        {actionsOverflowed ? (
-          <HeaderOverflowActions
-            syncStatus={gitSyncStatus}
-            triggerRef={overflowTriggerRef}
-            open={overflowOpen}
-            onOpenChange={setOverflowOpen}
-            unmountedWhileFocusedRef={overflowFocusRemovedRef}
-          >
-            {badgesFolded && <AppHeaderBadges compact={false} isElectronHost={isElectronHost} />}
-            {renderTrailingActions(() => {
-              setOverflowOpen(false);
-              setPublishOpen(true);
-            })}
-          </HeaderOverflowActions>
-        ) : (
-          renderTrailingActions(() => setPublishOpen(true))
-        )}
-        <HeaderPaneButtons />
-        <SyncToastHost />
-        {!singleFile && (
-          <PublishToGitHubDialog
-            open={publishOpen}
-            onOpenChange={setPublishOpen}
-            returnFocus={() => (shareButtonRef.current ?? overflowTriggerRef.current)?.focus()}
-          />
-        )}
+        {trailingControls}
       </div>
     </header>
   );

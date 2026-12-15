@@ -1,6 +1,6 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { z } from 'zod';
+import * as z from 'zod';
 import { MANAGED_ARTIFACT_SCOPES } from '../constants/cc1.ts';
+import { responseEnum } from '../public-api/response-enum.ts';
 
 export const OK_PACK_SCHEMA_VERSION = 1;
 
@@ -67,7 +67,7 @@ export const SkillsInstalledSuccessSchema = z
     skills: z.array(CatalogSkillSchema),
     packs: z.array(OkPackSchema),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SkillsInstalledSuccess = z.infer<typeof SkillsInstalledSuccessSchema>;
 
 export const SkillSearchResultSchema = z
@@ -79,28 +79,47 @@ export const SkillSearchResultSchema = z
     installs: z.number().int().nonnegative().nullable(),
     publisher: z.string().nullable(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SkillSearchResult = z.infer<typeof SkillSearchResultSchema>;
 
 export const SkillsSearchSuccessSchema = z
   .object({
-    results: z.array(SkillSearchResultSchema),
-    backend: z.enum(['skills.sh', 'github-fallback']),
-    degraded: z.boolean(),
+    items: z.array(SkillSearchResultSchema).meta({ description: 'The skill listings found.' }),
+    backend: responseEnum(['skills.sh', 'github_fallback'], {
+      description:
+        'Where the results came from: `skills.sh`, or `github_fallback` when skills.sh search failed and a GitHub topic search answered instead.',
+    }),
+    degraded: z.boolean().meta({
+      description:
+        'True when the results may be incomplete: the GitHub fallback answered, or skills.sh returned no listings.',
+    }),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SkillsSearchSuccess = z.infer<typeof SkillsSearchSuccessSchema>;
 
 export const SkillDetailSchema = z
   .object({
-    title: z.string(),
-    description: z.string(),
-    image: z.string().nullable(),
-    skillsUrl: z.string().nullable(),
-    sourceKind: z.enum(['github', 'site']),
-    sourceUrl: z.string(),
+    title: z.string().meta({
+      description: 'Title of the skills.sh page, or the skill name when the page gives none.',
+    }),
+    description: z.string().meta({
+      description: 'Description from the skills.sh page, or an empty string when it gives none.',
+    }),
+    image: z.string().nullable().meta({
+      description: 'URL of the preview image of the skills.sh page, or null when it has none.',
+    }),
+    listingUrl: z.string().nullable().meta({
+      description:
+        'URL of the skills.sh page of the skill, or null when the page could not be read.',
+    }),
+    sourceKind: responseEnum(['github', 'site'], {
+      description: '`github` for a GitHub repository source, `site` for a website catalog.',
+    }),
+    sourceUrl: z.string().meta({
+      description: 'URL of the source: the GitHub repository or the website.',
+    }),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SkillDetail = z.infer<typeof SkillDetailSchema>;
 
 const DiscoveredSkillSchema = z
@@ -108,11 +127,15 @@ const DiscoveredSkillSchema = z
     name: z.string(),
     description: z.string().nullable(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const SkillDiscoverSchema = z
-  .object({ skills: z.array(DiscoveredSkillSchema) })
-  .loose() satisfies StandardSchemaV1;
+  .object({
+    skills: z.array(DiscoveredSkillSchema).meta({
+      description: 'Skills found in the source, each with its name and description.',
+    }),
+  })
+  .loose();
 export type SkillDiscover = z.infer<typeof SkillDiscoverSchema>;
 
 export const SkillRefResolutionSchema = z
@@ -125,34 +148,114 @@ export const SkillRefResolutionSchema = z
     ref: z.string().optional(),
     via: z.enum(['source', 'publisher']).optional(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SkillRefResolution = z.infer<typeof SkillRefResolutionSchema>;
+
+const RegistrySkillRowSchema = z
+  .object({
+    name: z.string().min(1).meta({ description: 'Skill name within its source.' }),
+    source: z.string().min(1).meta({
+      description: 'Source to use when fetching or importing the skill.',
+    }),
+    description: z.string().nullable().meta({
+      description: 'Listing description, or `null` if missing.',
+    }),
+    installs: z.number().int().nonnegative().nullable().meta({
+      description: 'Install count, or `null` if the registry has no count.',
+    }),
+  })
+  .loose();
+
+export const RegistrySearchSchema = z
+  .object({
+    items: z.array(RegistrySkillRowSchema).meta({
+      description: 'All matching skills, best match first. The registry returns a single page.',
+    }),
+    degraded: z.boolean().meta({
+      description:
+        'If `true`, the registry was unavailable. Results come from GitHub topic search, may be incomplete and omit install counts.',
+    }),
+  })
+  .loose();
+export type RegistrySearch = z.infer<typeof RegistrySearchSchema>;
+
+export const RegistryLeaderboardSchema = z
+  .object({
+    items: z.array(RegistrySkillRowSchema.omit({ description: true })).meta({
+      description: 'Popular skills, sorted by install count from highest to lowest.',
+    }),
+  })
+  .loose();
+export type RegistryLeaderboard = z.infer<typeof RegistryLeaderboardSchema>;
+
+export const RegistryDiscoverSchema = z
+  .object({
+    items: z.array(RegistrySkillRowSchema.omit({ source: true })).meta({
+      description:
+        'All skills in the source. A subpath limits results to the named skill. An empty list means the source exists but has no matching skills.',
+    }),
+  })
+  .loose();
+export type RegistryDiscover = z.infer<typeof RegistryDiscoverSchema>;
+
+export const RegistrySkillSchema = z
+  .object({
+    title: z.string().meta({
+      description: 'Listing title, or the skill name if there is no listing.',
+    }),
+    description: z.string().nullable().meta({
+      description: 'Listing description, or `null` if missing.',
+    }),
+    image: z.string().nullable().meta({
+      description: 'Preview image URL, or `null` if missing.',
+    }),
+    listingUrl: z.string().nullable().meta({
+      description: 'Registry URL, or `null` if the skill has no listing.',
+    }),
+    files: z
+      .array(
+        z.object({
+          path: z.string().meta({ description: 'Path inside the skill folder.' }),
+          text: z
+            .string()
+            .nullable()
+            .meta({ description: 'File contents, or `null` for binary files.' }),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          'Files from the source, starting with `SKILL.md`. Returned only with `includeContent`.',
+      }),
+  })
+  .loose();
+export type RegistrySkill = z.infer<typeof RegistrySkillSchema>;
 
 const SkillPreviewFileSchema = z
   .object({
     relPath: z.string(),
     content: z.string().nullable(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 
 export const PluginSourceMetadataSchema = z
   .object({
     provider: z.string(),
     plugin: z.string(),
-    version: z.string().optional(),
-    marketplace: z.string().optional(),
-    repositoryUrl: z.string().optional(),
+    version: z.string().nullable(),
+    marketplace: z.string().nullable(),
+    repositoryUrl: z.string().nullable(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type PluginSourceMetadata = z.infer<typeof PluginSourceMetadataSchema>;
 
 export const PluginBundleMetadataSchema = z
   .object({
     provider: z.string(),
     plugin: z.string(),
-    version: z.string().optional(),
-    description: z.string().optional(),
-    repositoryUrl: z.string().optional(),
+    version: z.string().nullable(),
+    description: z.string().nullable(),
+    repositoryUrl: z.string().nullable(),
     bundledSkills: z.array(z.string()),
     capabilities: z.object({
       commands: z.boolean(),
@@ -162,17 +265,30 @@ export const PluginBundleMetadataSchema = z
     }),
     setupSupported: z.boolean(),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type PluginBundleMetadata = z.infer<typeof PluginBundleMetadataSchema>;
 
 export const SkillPreviewSchema = z
   .object({
-    name: z.string(),
-    description: z.string().nullable(),
-    skillMd: z.string(),
-    files: z.array(SkillPreviewFileSchema),
-    plugin: PluginSourceMetadataSchema.optional(),
-    pluginBundle: PluginBundleMetadataSchema.optional(),
+    name: z.string().meta({
+      description: 'Skill name from the SKILL.md `name` frontmatter, or the skill folder name.',
+    }),
+    description: z.string().nullable().meta({
+      description: 'The SKILL.md `description` frontmatter, or null when it is not set.',
+    }),
+    skillMd: z.string().meta({ description: 'Full text of the SKILL.md, frontmatter included.' }),
+    files: z.array(SkillPreviewFileSchema).meta({
+      description:
+        "The skill's other files, each with its path inside the skill folder and its text, or null for a binary file.",
+    }),
+    plugin: PluginSourceMetadataSchema.optional().meta({
+      description:
+        'Present when the source names a plugin of a known agent plugin provider: the provider, plugin name and repository.',
+    }),
+    pluginBundle: PluginBundleMetadataSchema.optional().meta({
+      description:
+        'Present when the fetched source is a plugin bundle that holds skills: the plugin, its bundled skills and its capabilities.',
+    }),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SkillPreview = z.infer<typeof SkillPreviewSchema>;

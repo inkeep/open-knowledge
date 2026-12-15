@@ -2,9 +2,10 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Browser, WorkerInfo } from '@playwright/test';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { WORKER_SERVER_SETUP_STARVATION_LINE_MS } from '../stress/_helpers/fixtures.ts';
 import { E2E_SERVING_ENV } from '../stress/_helpers/prebuilt/prebuilt-serving.ts';
+import { productionShellLockPath } from '../stress/_helpers/production-shell-readiness.ts';
 import { leaseWorkerServer, type ServerLease } from '../stress/_helpers/reuse/lease-fixture.ts';
 import { REUSE_RUN_ENV, REUSE_SOCKET_ENV } from '../stress/_helpers/reuse/lease-protocol.ts';
 import {
@@ -23,6 +24,7 @@ const WORKTREE = realpathSync(join(APP_PACKAGE_ROOT, '..', '..'));
 const CALL_MS = 30_000;
 const DISCARD_MS = 30_000;
 const LEASE_ENV_NAMES = [REUSE_SOCKET_ENV, REUSE_RUN_ENV, E2E_SERVING_ENV] as const;
+const HOST_EXPECTATION_ENV_NAMES = ['OK_TEST_SINGLE_DOC_REL_PATH', 'OK_TEST_BRAIN_DIR'] as const;
 
 const WORKER_INFO = {
   parallelIndex: 0,
@@ -33,7 +35,13 @@ const WORKER_INFO = {
 
 const BROWSER_THE_FAILED_LEASE_NEVER_OPENS = {} as Browser;
 
-const savedEnv = new Map(LEASE_ENV_NAMES.map((name) => [name, process.env[name]]));
+const savedEnv = new Map(
+  [...LEASE_ENV_NAMES, ...HOST_EXPECTATION_ENV_NAMES].map((name) => [name, process.env[name]]),
+);
+
+beforeEach(() => {
+  for (const name of HOST_EXPECTATION_ENV_NAMES) delete process.env[name];
+});
 const openEndpoints: SupervisorEndpoint[] = [];
 const openSupervisors: WorkerServerSupervisor[] = [];
 const scratchDirs: string[] = [];
@@ -41,6 +49,7 @@ const openGates: Array<(launch: boolean) => void> = [];
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   for (const [name, value] of savedEnv) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -183,5 +192,33 @@ describe('a worker whose lease request fails', () => {
 
     finishUse();
     expect(await fixtureFailure).toBeUndefined();
+  }, 60_000);
+});
+
+describe('a worker whose leased server is not the host it asked for', () => {
+  test('ends the lease as discarded and fails before it warms the server up', async () => {
+    const rig = await supervisorWithGatedLaunch();
+    rig.openGate(true);
+    const offered: Array<ServerLease | undefined> = [];
+
+    const failure = await failureOf(
+      leaseThroughWorkerFixture(rig.endpoint.socketPath, async (lease) => {
+        offered.push(lease);
+      }),
+    );
+
+    const [leased] = rig.launcher.launched;
+    if (leased === undefined) throw new Error('the supervisor launched no server for the slot');
+    if (!(failure instanceof Error))
+      throw new Error(`the fixture did not fail: ${String(failure)}`);
+    expect(failure.message).toContain(
+      `slot 0: the leased server failed its host check, so it was discarded: this worker expected the store-backed host, but the server lock at ${productionShellLockPath(leased.contentDir)} could not be read: reading it failed: ENOENT`,
+    );
+    expect(offered).toEqual([]);
+    await expect
+      .poll(() => rig.supervisor.status()[0]?.leasedBy, { timeout: DISCARD_MS })
+      .toBeNull();
+    await expect.poll(() => serving(leased.baseURL), { timeout: DISCARD_MS }).toBe(false);
+    expect(rig.supervisor.status()[0]?.baseURL).toBeNull();
   }, 60_000);
 });

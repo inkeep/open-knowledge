@@ -1,11 +1,20 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { stripFrontmatter } from '../extensions/frontmatter.ts';
 
 export const SkillCostTiersSchema = z
   .object({
-    alwaysOn: z.number().int().nonnegative(),
-    onTrigger: z.number().int().nonnegative(),
-    onDemand: z.number().int().nonnegative(),
+    alwaysOn: z.number().int().nonnegative().meta({
+      description:
+        'Estimated tokens an agent always loads for the skill: its name and description.',
+    }),
+    onTrigger: z.number().int().nonnegative().meta({
+      description:
+        'Estimated tokens of the SKILL.md body, which an agent loads when it uses the skill.',
+    }),
+    onDemand: z.number().int().nonnegative().meta({
+      description:
+        "Estimated tokens of the skill's other `.md`, `.mdx` and `.txt` files, which an agent loads only when it reads them. Other files, and the `upstream/` folder of a skill with an `overlay.yaml`, are not counted.",
+    }),
   })
   .strict();
 export type SkillCostTiers = z.infer<typeof SkillCostTiersSchema>;

@@ -11,34 +11,21 @@ export const RC_FILES = ['.zshrc', '.zprofile', '.bashrc', '.bash_profile', '.pr
 export interface ScratchOkHomeOptions {
   readonly prefix: string;
   readonly bins: readonly string[];
-  readonly exitCode?: number;
-  readonly recordPath?: string;
 }
 
-function sentinelScript(exitCode: number, recordPath: string | undefined): string {
-  const record =
-    recordPath === undefined
-      ? ''
-      : `printf '%s' "$PATH" > '${recordPath.replace(/'/g, `'\\''`)}'\nprintf '%s' "$HOME" > '${recordPath.replace(/'/g, `'\\''`)}.home'\n`;
-  return `#!/bin/sh\n${record}exit ${exitCode}\n`;
-}
+const SENTINEL_SCRIPT = '#!/bin/sh\nexit 0\n';
 
 export function createScratchHomeWithOkBin(options: ScratchOkHomeOptions): string {
   const home = mkdtempSync(join(tmpdir(), options.prefix));
-  const okBin = join(home, '.ok', 'bin');
-  mkdirSync(okBin, { recursive: true });
-  const script = sentinelScript(options.exitCode ?? 0, options.recordPath);
+  const openKnowledgeBin = join(home, '.openknowledge', 'bin');
+  mkdirSync(openKnowledgeBin, { recursive: true });
   for (const bin of options.bins) {
-    const path = join(okBin, bin);
-    writeFileSync(path, script);
+    const path = join(openKnowledgeBin, bin);
+    writeFileSync(path, SENTINEL_SCRIPT);
     chmodSync(path, 0o755);
   }
   for (const rc of RC_FILES) writeFileSync(join(home, rc), RC_WITHOUT_MANAGED_BLOCK);
   return home;
-}
-
-export function createRecordDir(): string {
-  return mkdtempSync(join(tmpdir(), 'ok-bin-child-record-'));
 }
 
 export function firstShellOnDisk(): string {

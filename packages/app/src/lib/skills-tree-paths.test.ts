@@ -1,4 +1,4 @@
-import type { CatalogSkill, SkillsListEntry } from '@inkeep/open-knowledge-core';
+import type { CatalogSkill, SkillsListEntry } from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
 import {
   buildSkillsTreePaths,
@@ -114,8 +114,13 @@ describe('detected skills', () => {
     expect(r.detectedByPrefix.size).toBe(0);
   });
 
-  it("skips OK's own product skills — managing them with OK is circular", () => {
-    const r = build({ detected: [detectedSkill('open-knowledge')] });
+  it.each([
+    'openknowledge',
+    'openknowledge-write-skill',
+    'open-knowledge',
+    'open-knowledge-discovery',
+  ])("skips OK's own product skill %s — managing it with OK is circular", (name) => {
+    const r = build({ detected: [detectedSkill(name)] });
     expect(r.detectedByPrefix.size).toBe(0);
   });
 
@@ -288,7 +293,6 @@ describe('same repo TAIL from different owners never merges', () => {
         imported('tdd', 'mattpocock/skills'),
         imported('evals', 'mattpocock/skills'),
       ],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/anthropics/frontend-design/SKILL.md');
     expect(r.paths).toContain('PROJECT/mattpocock/tdd/SKILL.md');
@@ -300,7 +304,6 @@ describe('same repo TAIL from different owners never merges', () => {
   it('a generic tail labels by owner even uncontested — the label never flips later', () => {
     const r = build({
       skills: [imported('a', 'anthropics/skills'), imported('b', 'anthropics/skills')],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/anthropics/a/SKILL.md');
     expect(r.groupByPrefix.get('PROJECT/anthropics')?.publisher).toBe('anthropics');
@@ -318,7 +321,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
         packed('c', 'beta'),
         packed('d', 'beta'),
       ],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/alpha/a/SKILL.md');
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/beta/c/SKILL.md');
@@ -330,7 +332,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
   it('a pack plus a loose import from the same repo: pack nests, loose sits under the parent', () => {
     const r = build({
       skills: [packed('a', 'alpha'), packed('b', 'alpha'), imported('loose', OKS)],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/alpha/a/SKILL.md');
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/loose/SKILL.md');
@@ -340,7 +341,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
   it('a one-skill pack beside a loose repo sibling nests the full hierarchy', () => {
     const r = build({
       skills: [packed('note-taking', 'plain-notes'), imported('open-knowledge', OKS)],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/plain-notes/note-taking/SKILL.md');
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/open-knowledge/SKILL.md');
@@ -351,7 +351,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
   it('a single pack with no repo siblings collapses the parent away', () => {
     const r = build({
       skills: [packed('a', 'alpha'), packed('b', 'alpha')],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/alpha/a/SKILL.md');
     expect(r.groupByPrefix.has('PROJECT/open-knowledge-skills')).toBe(false);
@@ -367,7 +366,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
       }) as CatalogSkill;
     const r = build({
       detected: [mkt('pr', 'eng'), mkt('review', 'eng'), mkt('ship', 'gtm'), mkt('brief', 'gtm')],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/team/eng/pr/SKILL.md');
     expect(r.paths).toContain('PROJECT/team/gtm/ship/SKILL.md');
@@ -395,7 +393,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
         ),
       ],
       detected: [mkt('pr', 'eng'), mkt('review', 'eng'), mkt('ship', 'gtm'), mkt('brief', 'gtm')],
-      showSkillGroups: true,
     });
     const parents = [...r.groupByPrefix.keys()].filter((k) => k.split('/').length === 2);
     expect(parents).toEqual(['PROJECT/inkeep-team-skills']);
@@ -411,7 +408,6 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
         imported('corp-a', 'https://git.corp.example/skills.git'),
         imported('corp-b', 'https://git.corp.example/skills.git'),
       ],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/anthropics/frontend-design/SKILL.md');
     expect(r.paths).toContain('PROJECT/skills/corp-a/SKILL.md');
@@ -420,14 +416,9 @@ describe('two-level provenance nesting (repo parent over pack/plugin child)', ()
   });
 });
 
-describe('grouping is opt-in', () => {
-  it('is off by default, so the tree is byte-identical to the flat one', () => {
-    const skills = [imported('a', OKS), imported('b', OKS)];
-    expect(build({ skills }).paths).toEqual(build({ skills, showSkillGroups: false }).paths);
-  });
-
+describe('grouping by source', () => {
   it('emits no group rows when nothing has provenance', () => {
-    const r = build({ skills: [skill({ name: 'mine' })], showSkillGroups: true });
+    const r = build({ skills: [skill({ name: 'mine' })] });
     expect(r.groupByPrefix.size).toBe(0);
     expect(r.paths).toContain('PROJECT/mine/SKILL.md');
   });
@@ -437,7 +428,6 @@ describe('bucket size decides the shape', () => {
   it('groups a source contributing two or more to a scope', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS)],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['PROJECT/open-knowledge-skills']);
     expect(r.paths).toContain('PROJECT/open-knowledge-skills/a/SKILL.md');
@@ -445,15 +435,14 @@ describe('bucket size decides the shape', () => {
   });
 
   it('flattens a bucket of one onto the skill row — no group row', () => {
-    const r = build({ skills: [imported('lonely', OKS)], showSkillGroups: true });
+    const r = build({ skills: [imported('lonely', OKS)] });
     expect(r.groupByPrefix.size).toBe(0);
     expect(r.paths).toContain('PROJECT/lonely/SKILL.md');
   });
 
-  it('counts per scope, so one source can group in PROJECT and flatten in GLOBAL', () => {
+  it('counts per scope, so one source can group in BRAIN and flatten in GLOBAL', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS), imported('c', OKS, { scope: 'global' })],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['PROJECT/open-knowledge-skills']);
     expect(r.paths).toContain('GLOBAL/c/SKILL.md');
@@ -467,7 +456,6 @@ describe('built-ins are not a population', () => {
         imported('open-knowledge-discovery', OKS, { scope: 'global' }),
         imported('open-knowledge-write-skill', OKS, { scope: 'global' }),
       ],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['GLOBAL/open-knowledge-skills']);
     expect(r.paths).toContain('GLOBAL/open-knowledge-skills/open-knowledge-discovery/SKILL.md');
@@ -478,7 +466,6 @@ describe('plugins', () => {
   it('groups detected plugin residents by their plugin', () => {
     const r = build({
       detected: [pluginDetected('pr', 'eng'), pluginDetected('review', 'eng')],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['PROJECT/eng']);
     expect(r.paths).toContain('PROJECT/eng/pr/SKILL.md');
@@ -488,7 +475,6 @@ describe('plugins', () => {
     const r = build({
       skills: [imported('pr', PLUGIN_DIR)],
       detected: [pluginDetected('review', 'eng')],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['PROJECT/eng']);
     expect(r.paths).toContain('PROJECT/eng/pr/SKILL.md');
@@ -499,7 +485,6 @@ describe('plugins', () => {
     const r = build({
       skills: [imported('pr', PLUGIN_DIR)],
       detected: [pluginDetected('pr', 'eng'), pluginDetected('review', 'eng')],
-      showSkillGroups: true,
     });
     expect(r.paths).toContain('PROJECT/eng/pr/SKILL.md');
     expect(r.paths).toContain('PROJECT/eng/review/SKILL.md');
@@ -510,7 +495,6 @@ describe('plugins', () => {
     const r = build({
       skills: [skill({ name: 'pr' })],
       detected: [pluginDetected('pr', 'eng')],
-      showSkillGroups: true,
     });
     expect([...r.skillByPrefix.keys()]).toEqual(['PROJECT/pr']);
     expect([...r.detectedByPrefix.keys()]).toEqual(['PROJECT/eng/pr']);
@@ -525,7 +509,6 @@ describe('plugins', () => {
   it('off Claude there is no plugin provenance, so nothing groups', () => {
     const r = build({
       detected: [detectedSkill('a', 'project'), detectedSkill('b', 'project')],
-      showSkillGroups: true,
     });
     expect(r.groupByPrefix.size).toBe(0);
   });
@@ -535,7 +518,6 @@ describe('grouped rows stay navigable', () => {
   it('expands the group folder on the way to the active skill', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS)],
-      showSkillGroups: true,
       isSkillMdActive: (s) => s.name === 'a',
     });
     expect(r.activePath).toBe('PROJECT/open-knowledge-skills/a/SKILL.md');
@@ -547,7 +529,6 @@ describe('grouped rows stay navigable', () => {
   it('keys skillByPrefix on the grouped path so row lookup still resolves', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS)],
-      showSkillGroups: true,
     });
     expect(r.skillByPrefix.get('PROJECT/open-knowledge-skills/a')?.name).toBe('a');
   });
@@ -557,7 +538,6 @@ describe('group ids and skill names share a level', () => {
   it('does not form a group whose id collides with a sibling skill segment', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS), skill({ name: 'open-knowledge-skills' })],
-      showSkillGroups: true,
     });
     expect(r.groupByPrefix.size).toBe(0);
     expect(r.paths).toContain('PROJECT/a/SKILL.md');
@@ -570,7 +550,6 @@ describe('group ids and skill names share a level', () => {
   it('still groups when no skill segment claims the id', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS)],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['PROJECT/open-knowledge-skills']);
   });
@@ -582,7 +561,6 @@ describe('group ids and skill names share a level', () => {
         pluginDetected('ponytail-audit', 'ponytail', 'user'),
         pluginDetected('ponytail-debt', 'ponytail', 'user'),
       ],
-      showSkillGroups: true,
     });
     expect([...r.groupByPrefix.keys()]).toEqual(['GLOBAL/ponytail']);
     expect(r.paths).toContain('GLOBAL/ponytail/ponytail/SKILL.md');
@@ -597,92 +575,9 @@ describe('group ids and skill names share a level', () => {
         pluginDetected('ponytail-audit', 'ponytail', 'user'),
         pluginDetected('ponytail-debt', 'ponytail', 'user'),
       ],
-      showSkillGroups: true,
     });
     expect(r.groupByPrefix.size).toBe(0);
     expect(r.paths).toContain('GLOBAL/ponytail-audit/SKILL.md');
-  });
-});
-
-describe('pinned skills', () => {
-  const pins = (project: string[] = [], global_: string[] = []) => ({
-    project: new Set(project),
-    global: new Set(global_),
-  });
-
-  it('a GROUPED pinned skill keeps its group row AND floats a marked twin', () => {
-    const r = build({
-      skills: [imported('a', OKS), imported('b', OKS), skill({ name: 'mine' })],
-      showSkillGroups: true,
-      pinnedByScope: pins(['a']),
-    });
-    expect(r.paths).toContain('PROJECT/a/SKILL.md');
-    expect(r.paths).toContain('PROJECT/open-knowledge-skills/a/SKILL.md');
-    expect(r.pinnedPrefixes.has('PROJECT/a')).toBe(true);
-    expect(r.pinnedPrefixes.has('PROJECT/open-knowledge-skills/a')).toBe(false);
-  });
-
-  it('an ungrouped pinned skill keeps its row, marked', () => {
-    const r = build({ skills: [skill({ name: 'mine' })], pinnedByScope: pins(['mine']) });
-    expect(r.paths).toContain('PROJECT/mine/SKILL.md');
-    expect(r.pinnedPrefixes.has('PROJECT/mine')).toBe(true);
-  });
-
-  it('its bundle files stay under the row', () => {
-    const r = build({
-      skills: [skill({ name: 'mine' })],
-      filesByKey: { 'project:mine': [{ path: 'references/x.md' }] },
-      pinnedByScope: pins(['mine']),
-    });
-    expect(r.paths).toContain('PROJECT/mine/references/x.md');
-  });
-
-  it('both rows resolve to the same skill so either opens it', () => {
-    const r = build({
-      skills: [imported('a', OKS), imported('b', OKS)],
-      showSkillGroups: true,
-      pinnedByScope: pins(['a']),
-    });
-    expect(r.skillByPrefix.get('PROJECT/a')?.name).toBe('a');
-    expect(r.skillByPrefix.get('PROJECT/open-knowledge-skills/a')?.name).toBe('a');
-  });
-
-  it('a pinned DETECTED plugin resident keeps its group row and floats a twin too', () => {
-    const r = build({
-      detected: [pluginDetected('pr', 'eng'), pluginDetected('review', 'eng')],
-      showSkillGroups: true,
-      pinnedByScope: pins(['pr']),
-    });
-    expect(r.paths).toContain('PROJECT/pr/SKILL.md');
-    expect(r.paths).toContain('PROJECT/eng/pr/SKILL.md');
-    expect(r.pinnedPrefixes.has('PROJECT/pr')).toBe(true);
-    expect(r.paths).toContain('PROJECT/eng/review/SKILL.md');
-  });
-
-  it('the active highlight lands on the pinned row', () => {
-    const r = build({
-      skills: [skill({ name: 'mine' })],
-      pinnedByScope: pins(['mine']),
-      isSkillMdActive: () => true,
-    });
-    expect(r.activePath).toBe('PROJECT/mine/SKILL.md');
-  });
-
-  it('a DETECTED pinned skill carries its loaded bundle files', () => {
-    const d = detectedSkill('found');
-    const r = build({
-      detected: [d],
-      detectedFilesById: { [detectedId(d)]: ['references/x.md'] },
-      pinnedByScope: pins([], ['found']),
-    });
-    expect(r.paths).toContain('GLOBAL/found/SKILL.md');
-    expect(r.paths).toContain('GLOBAL/found/references/x.md');
-    expect(r.pinnedPrefixes.has('GLOBAL/found')).toBe(true);
-  });
-
-  it('no pins → no pinned prefixes', () => {
-    const r = build({ skills: [skill({ name: 'mine' })] });
-    expect(r.pinnedPrefixes.size).toBe(0);
   });
 });
 
@@ -690,7 +585,6 @@ describe('restoring hand-expanded folders across a remount', () => {
   it('accepts a GROUP prefix the user opened', () => {
     const r = build({
       skills: [imported('a', OKS), imported('b', OKS)],
-      showSkillGroups: true,
       userExpanded: new Set(['PROJECT/open-knowledge-skills/']),
     });
     expect(r.expanded).toContain('PROJECT/open-knowledge-skills/');

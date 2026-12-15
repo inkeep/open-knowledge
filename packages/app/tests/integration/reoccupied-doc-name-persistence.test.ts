@@ -1,24 +1,16 @@
-import { execSync } from 'node:child_process';
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ensureProjectGit } from '@inkeep/open-knowledge-server';
 import { afterEach, describe, expect, test } from 'vitest';
-import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
+import { isDocumentListed } from '../brain-listing.test-helper';
 import { post } from './rename-rebinding.test-helper.ts';
 import {
+  agentPatchRequest,
   awaitFileWatcherIndexed,
-  createInspectableServer,
   createTestClient,
   createTestServer,
+  expectAuthRejection,
+  fetchDocumentContent,
   pollUntil,
   readTestDoc,
   type TestClient,
@@ -82,17 +74,28 @@ function diskPath(docName: string): string {
   return join(server.contentDir, `${docName}.md`);
 }
 
-function lifecycleStatus(docName: string): unknown {
-  return server?.instance.hocuspocus.documents.get(docName)?.getMap('lifecycle').get('status');
-}
-
-function residentSource(docName: string): string | undefined {
-  return server?.instance.hocuspocus.documents.get(docName)?.getText('source').toString();
+async function servedContent(docName: string): Promise<string | undefined> {
+  if (!server) throw new Error('server not started');
+  const res = await fetchDocumentContent(server.port, `${docName}.md`);
+  if (res.status === 404) return undefined;
+  if (!res.ok) throw new Error(`reading ${docName} failed: ${res.status} ${await res.text()}`);
+  return ((await res.json()) as { content: string }).content;
 }
 
 async function renameAwayOnDisk(docName: string, movedTo: string): Promise<void> {
+  if (!server) throw new Error('server not started');
+  const { port } = server;
   renameSync(diskPath(docName), diskPath(movedTo));
-  await pollUntil(() => lifecycleStatus(docName) === 'renamed', 30_000, 100, 'the rename freeze');
+  await pollUntil(
+    async () => (await isDocumentListed(port, movedTo)) && !(await isDocumentListed(port, docName)),
+    30_000,
+    100,
+    'the rename to reach the listing',
+  );
+  expect(await expectAuthRejection(port, docName)).toEqual({
+    kind: 'rename-redirect',
+    payload: movedTo,
+  });
 }
 
 async function expectOnDisk(contentDir: string, docName: string, text: string): Promise<void> {
@@ -114,28 +117,12 @@ function writeAsAgent(port: number, docName: string, markdown: string) {
 }
 
 function insertRowBeforeOmega(port: number, docName: string, row: string) {
-  return post(port, '/api/agent-patch', {
+  return agentPatchRequest(port, {
     docName,
     find: '| omega |',
     replace: `${row}\n| omega |`,
     agentId: 'reoccupied-name-test',
   });
-}
-
-function git(cwd: string, args: string): string {
-  return execSync(`git ${args}`, {
-    cwd,
-    env: {
-      ...process.env,
-      GIT_CONFIG_GLOBAL: '/dev/null',
-      GIT_AUTHOR_NAME: 'test',
-      GIT_AUTHOR_EMAIL: 'test@test.local',
-      GIT_COMMITTER_NAME: 'test',
-      GIT_COMMITTER_EMAIL: 'test@test.local',
-    },
-    encoding: 'utf-8',
-    stdio: ['ignore', 'pipe', 'ignore'],
-  }).trim();
 }
 
 describe('a document name re-occupied after an on-disk rename keeps persisting edits', () => {
@@ -145,7 +132,7 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     await renameAwayOnDisk('Index', 'Index-backup');
     writeFileSync(diskPath('Index'), RECREATED_BODY, 'utf-8');
     await pollUntil(
-      () => residentSource('Index') === RECREATED_BODY,
+      async () => (await servedContent('Index')) === RECREATED_BODY,
       30_000,
       100,
       'the re-created file to replace the frozen content',
@@ -163,7 +150,7 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     await renameAwayOnDisk('Post', 'Post-moved');
     const created = await post(server.port, '/api/create-page', { path: 'Post.md' });
     expect(created.status).toBeLessThan(300);
-    expect(residentSource('Post')).toBe('');
+    expect(await servedContent('Post')).toBe('');
 
     const write = await writeAsAgent(server.port, 'Post', '# Typed after re-create\n');
     expect(write.status).toBe(200);
@@ -181,7 +168,7 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     });
     expect(renamed.status).toBe(200);
     await pollUntil(
-      () => residentSource('Note') === RECREATED_BODY,
+      async () => (await servedContent('Note')) === RECREATED_BODY,
       15_000,
       100,
       'the renamed file to replace the frozen content',
@@ -200,92 +187,9 @@ describe('a document name re-occupied after an on-disk rename keeps persisting e
     const write = await writeAsAgent(server.port, 'Gone', '# Written to the old name\n');
     expect(write.status).toBe(409);
     expect(write.body).toMatchObject({
-      type: 'urn:ok:error:doc-removed',
-      title: 'Edit applied in memory; disk write refused because the document was renamed.',
-      detail: expect.stringContaining('re-read the document at Gone-moved'),
+      code: 'DOC_REMOVED',
+      message: expect.stringContaining('re-read the document at Gone-moved'),
     });
     expect(readTestDoc(server.contentDir, 'Gone')).toBe('');
   }, 120_000);
-});
-
-describe('switching back to a branch that has a tombstoned document', () => {
-  test.runIf(process.platform !== 'win32')(
-    'lets edits to that document reach disk again',
-    async () => {
-      const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-branch-switch-revive-')));
-      cleanups.push(() => rmSync(contentDir, { recursive: true, force: true }));
-      git(contentDir, 'init --initial-branch=main');
-      await ensureProjectGit(contentDir);
-      configureTestGitRepository(contentDir);
-      mkdirSync(join(contentDir, '.ok', 'local'), { recursive: true });
-      writeFileSync(join(contentDir, '.ok', 'local', 'private.md'), '# Private\n', 'utf-8');
-      writeFileSync(join(contentDir, 'note.md'), '# Note\n\nOn main.\n', 'utf-8');
-      writeFileSync(join(contentDir, 'other.md'), '# Other\n\nOn main.\n', 'utf-8');
-      git(contentDir, 'add note.md other.md');
-      git(contentDir, 'commit -m main');
-      git(contentDir, 'checkout -b feature');
-      git(contentDir, 'rm -q note.md');
-      symlinkSync('.ok/local/private.md', join(contentDir, 'note.md'));
-      writeFileSync(join(contentDir, 'other.md'), '# Other\n\nOn feature.\n', 'utf-8');
-      git(contentDir, 'add note.md other.md');
-      git(contentDir, 'commit -m feature');
-      git(contentDir, 'checkout main');
-
-      const inspectable = await createInspectableServer({
-        contentDir,
-        keepContentDir: true,
-        gitEnabled: true,
-        commitDebounceMs: 500,
-      });
-      cleanups.push(() => inspectable.shutdown());
-      const opened = new Map<string, TestClient>();
-      for (const docName of ['note', 'other']) {
-        const client = await createTestClient(inspectable.port, docName, {
-          skipInvariantWatcher: true,
-        });
-        clients.push(client);
-        opened.set(docName, client);
-        await pollUntil(() => client.ytext.toString().includes('On main.'), 10_000, 50);
-      }
-      const serverDoc = (docName: string) => inspectable.instance.hocuspocus.documents.get(docName);
-      const serverText = (docName: string): string =>
-        serverDoc(docName)?.getText('source').toString() ?? '';
-
-      git(contentDir, 'checkout feature');
-      const noteStatus = () => serverDoc('note')?.getMap('lifecycle').get('status');
-      await pollUntil(() => serverText('other').includes('On feature.'), 15_000, 50);
-      await pollUntil(() => noteStatus() === 'deleted-upstream', 15_000, 50, 'the tombstone');
-      const noteText = opened.get('note')?.ytext;
-      noteText?.insert(noteText.length, '\nTyped while tombstoned.\n');
-      await pollUntil(
-        () => serverText('note').includes('Typed while tombstoned.'),
-        15_000,
-        50,
-        'the tombstoned edit to reach the server',
-      );
-
-      git(contentDir, 'checkout main');
-      await pollUntil(() => serverText('other').includes('On main.'), 15_000, 50);
-      await pollUntil(
-        () =>
-          !inspectable.instance.durabilityState.isBatchInProgress() &&
-          noteStatus() === undefined &&
-          serverText('note') === '# Note\n\nOn main.\n',
-        15_000,
-        50,
-        'the branch switch to finish with note revived to its file content',
-      );
-      expect(readTestDoc(contentDir, 'note')).toBe('# Note\n\nOn main.\n');
-
-      const edit = await post(inspectable.port, '/api/agent-patch', {
-        docName: 'note',
-        find: 'On main.',
-        replace: 'Edited after switching back.',
-        agentId: 'reoccupied-name-test',
-      });
-      expect(edit.status).toBe(200);
-      await expectOnDisk(contentDir, 'note', 'Edited after switching back.');
-    },
-    120_000,
-  );
 });

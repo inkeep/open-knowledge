@@ -30,7 +30,7 @@ const base = {
   tag: 'v1.2.3',
   verdict: 'fail',
   reason: '2 of 16 executed smoke tests failed against the packaged app',
-  runUrl: 'https://github.com/inkeep/open-knowledge/actions/runs/999',
+  runUrl: 'https://github.com/inkeep/openknowledge/actions/runs/999',
 };
 
 describe('alert content', () => {
@@ -152,6 +152,15 @@ describe('a passing smoke is never rendered as a smoke failure', () => {
     expect(body).not.toContain('smoke itself passed');
   });
 
+  test('a post-sign smoke failure after a passing DMG smoke is not cleared as an app regression', () => {
+    const postSign = buildSlackPayload({ ...linuxBlocked, blockedBy: 'macOS post-sign smoke' });
+    expect(postSign.text).toContain('blocked by macOS post-sign smoke');
+    const body = postSign.blocks[1].text.text;
+    expect(body).toContain('macOS post-sign smoke failed');
+    expect(body).toContain('may be a real app regression');
+    expect(body).not.toContain('NOT an app regression');
+  });
+
   test('an error with no known stage keeps the original gate wording', () => {
     const vague = buildSlackPayload({ ...base, verdict: 'error', blockedBy: '' });
     expect(vague.text).toContain('DMG smoke ERRORED');
@@ -215,7 +224,7 @@ describe('parseArgs', () => {
       verdict: 'error',
       reason: 'mount failed',
       runUrl: 'https://example.test/run',
-      repo: 'inkeep/open-knowledge',
+      repo: 'inkeep/openknowledge',
       blockedBy: '',
     });
   });
@@ -299,6 +308,17 @@ describe('workflow wiring', () => {
       expect(step).toContain(src);
     }
     expect(step).toContain('== "failure"');
+  });
+
+  test('a failed post-sign smoke is named as the blocker instead of macOS packaging', () => {
+    const step = alertStep();
+    expect(step).toContain('POST_SIGN_VERDICT: ${{ needs.build-macos.outputs.post_sign_verdict }}');
+    expect(step).toMatch(
+      /if \[\[ "\$\{POST_SIGN_VERDICT:-\}" == "fail" \]\]; then\s*\n\s*blocked\+=\("macOS post-sign smoke"\)/,
+    );
+    expect(desktopRelease).toContain(
+      'post_sign_verdict: ${{ steps.post_sign_smoke.outputs.verdict }}',
+    );
   });
 
   test('only REQUIRED platforms count as blockers', () => {

@@ -15,6 +15,7 @@ import { APP_PACKAGE_ROOT } from '../seed-key.ts';
 export const COVERAGE_RECORD_SCHEMA = 'ok-e2e-coverage-record/1';
 const OK_ROOT = join(APP_PACKAGE_ROOT, '..', '..');
 const SERVER_CALL_TIMEOUT_MS = 10_000;
+let reportedWriteFailure = false;
 
 export interface CoverageRecord {
   readonly schema: typeof COVERAGE_RECORD_SCHEMA;
@@ -75,6 +76,9 @@ class TestCoverage implements E2eCoverage {
     } catch {
       return;
     }
+    page.once('crash', () => {
+      this.sessions.delete(page);
+    });
     const close = page.close.bind(page);
     page.close = async (options) => {
       await this.collectPage(page);
@@ -152,19 +156,31 @@ export async function recordingCoverage(
     browser.newContext = newContext;
     await coverage.collectAll();
     const server = reset === null ? null : await serverCoverage(workerServer.baseURL, 'take');
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(
-      join(dir, `coverage-${process.pid}.jsonl`),
-      coverageRecordLine({
-        schema: COVERAGE_RECORD_SCHEMA,
-        spec: specPath(testInfo.file),
-        title: testInfo.titlePath.slice(1).join(' > '),
-        retry: testInfo.retry,
-        status: testInfo.status ?? 'unknown',
-        browser: [...coverage.browser].sort(),
-        server,
-      }),
-    );
+    const file = join(dir, `coverage-${process.pid}.jsonl`);
+    const line = coverageRecordLine({
+      schema: COVERAGE_RECORD_SCHEMA,
+      spec: specPath(testInfo.file),
+      title: testInfo.titlePath.slice(1).join(' > '),
+      retry: testInfo.retry,
+      status: testInfo.status ?? 'unknown',
+      browser: [...coverage.browser].sort(),
+      server,
+    });
+    let operation = 'mkdir';
+    try {
+      mkdirSync(dir, { recursive: true });
+      operation = 'append';
+      appendFileSync(file, line);
+    } catch (error) {
+      if (!reportedWriteFailure) {
+        reportedWriteFailure = true;
+        const code =
+          error instanceof Error && 'code' in error && typeof error.code === 'string'
+            ? error.code.slice(0, 32)
+            : 'unknown';
+        console.warn(`[e2e-coverage] ${operation} failed (${code})`);
+      }
+    }
   }
 }
 

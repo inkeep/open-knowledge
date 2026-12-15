@@ -1,16 +1,46 @@
-import { AGENT_REGISTRY, type ApplyReport, type HostSnapshot } from '@inkeep/open-knowledge-core';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { AGENT_REGISTRY, type ApplyReport, type HostSnapshot } from '@inkeep/openknowledge-core';
+import {
+  createLocalApiClient,
+  type LocalApiClientOptions,
+} from '@inkeep/openknowledge-core/local-api';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   applyAgentConnectionIntents,
   subscribeAgentConnectionChanges,
 } from './agent-connections.ts';
 
 const SNAPSHOT: HostSnapshot = {
-  probes: { env: 'local-web', satisfiers: {} },
+  probes: { env: 'local_web', satisfiers: {} },
   detection: { detected: ['claude'], probed: true },
 };
 
 const EMPTY_REPORT: ApplyReport = { actions: [], conflicts: [], withheld: [] };
+
+const LOCAL_ORIGIN = 'http://127.0.0.1:4100';
+
+type StubFetch = (url: URL | string, init: RequestInit) => Promise<Response>;
+
+let serverFetch: StubFetch | undefined;
+
+const connectLocalApi = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/local-api-client', () => ({ connectLocalApi }));
+
+beforeEach(() => {
+  serverFetch = undefined;
+  connectLocalApi.mockReset();
+  connectLocalApi.mockImplementation(
+    async (options: Pick<LocalApiClientOptions, 'validation' | 'timeoutMs'>) =>
+      serverFetch === undefined
+        ? undefined
+        : createLocalApiClient({ ...options, origin: LOCAL_ORIGIN, fetch: serverFetch }),
+  );
+});
+
+function answer(response: () => Response): ReturnType<typeof vi.fn<StubFetch>> {
+  const fetchMock = vi.fn<StubFetch>(async () => response());
+  serverFetch = fetchMock;
+  return fetchMock;
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -76,103 +106,120 @@ describe('applyAgentConnectionIntents', () => {
     expect(result).toEqual({ ok: true, report: EMPTY_REPORT, snapshot: SNAPSHOT });
   });
 
-  test('posts to the local-web twin and validates its snapshot', async () => {
+  test('applies through the local server procedure and validates its snapshot', async () => {
     vi.stubGlobal('window', {});
-    const fetch = vi.fn(
-      async () =>
-        new Response(
-          JSON.stringify({ actions: [], conflicts: [], withheld: [], snapshot: SNAPSHOT }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
+    const fetchMock = answer(() =>
+      Response.json({ actions: [], conflicts: [], withheld: [], snapshot: SNAPSHOT }),
     );
-    vi.stubGlobal('fetch', fetch);
+    const intent = {
+      satisfierId: AGENT_REGISTRY.claude.satisfiers[0].id,
+      desired: 'present' as const,
+    };
 
-    const result = await applyAgentConnectionIntents([]);
+    const result = await applyAgentConnectionIntents([intent]);
 
-    expect(fetch).toHaveBeenCalledWith('/api/agent-integrations/apply', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ intents: [] }),
-    });
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(new URL(String(url)).pathname).toBe('/v1/local/agents/apply-integrations');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ intents: [intent] });
     expect(result.ok).toBe(true);
     expect(result.snapshot).toEqual(SNAPSHOT);
   });
 
-  test('forwards the caller web AbortSignal to the local-web fetch', async () => {
+  test('keeps an applied report whose step and probe values this app does not know', async () => {
+    vi.stubGlobal('window', {});
+    const satisfierId = AGENT_REGISTRY.claude.satisfiers[0].id;
+    const step = {
+      satisfierId,
+      agentId: 'claude',
+      piece: 'mcp',
+      scope: 'project',
+      kind: 'config-entry',
+      desired: 'paused',
+      action: 'queued',
+    };
+    const snapshot = {
+      probes: {
+        env: 'cloud-sandbox',
+        satisfiers: { [satisfierId]: { state: 'satisfied', strictness: ['signature-verified'] } },
+      },
+      detection: { detected: ['claude'], probed: true },
+    };
+    answer(() => Response.json({ actions: [step], conflicts: [], withheld: [], snapshot }));
+
+    const result = await applyAgentConnectionIntents([{ satisfierId, desired: 'present' }]);
+
+    expect(result).toEqual({
+      ok: true,
+      report: { actions: [step], conflicts: [], withheld: [] },
+      snapshot,
+    });
+  });
+
+  test('forwards the caller web AbortSignal to the local server request', async () => {
     vi.stubGlobal('window', {});
     const controller = new AbortController();
-    const fetch = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({ actions: [], conflicts: [], withheld: [], snapshot: SNAPSHOT }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
+    const fetchMock = answer(() =>
+      Response.json({ actions: [], conflicts: [], withheld: [], snapshot: SNAPSHOT }),
     );
-    vi.stubGlobal('fetch', fetch);
     const result = await applyAgentConnectionIntents([], { webSignal: controller.signal });
 
     expect(result.ok).toBe(true);
-    expect(fetch.mock.calls[0]?.[1]?.signal).toBe(controller.signal);
+    const sent = fetchMock.mock.calls[0]?.[1]?.signal;
+    expect(sent).toBeInstanceOf(AbortSignal);
+    expect(sent?.aborted).toBe(false);
+    controller.abort();
+    expect(sent?.aborted).toBe(true);
   });
 
   test('keeps the post-apply snapshot when the host reports a planning conflict', async () => {
     vi.stubGlobal('window', {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              actions: [],
-              conflicts: [
-                {
-                  kind: 'unknown-satisfier',
-                  satisfierIds: ['new-agent/mcp/user/config-entry'],
-                  agentIds: [],
-                },
-              ],
-              withheld: ['new-agent/mcp/user/config-entry'],
-              snapshot: SNAPSHOT,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          ),
-      ),
+    answer(() =>
+      Response.json({
+        actions: [],
+        conflicts: [
+          {
+            kind: 'unknown-satisfier',
+            satisfiers: [{ satisfierId: 'new-agent/mcp/user/config-entry' }],
+            agents: [{ agentId: 'codex' }],
+          },
+        ],
+        withheld: ['new-agent/mcp/user/config-entry'],
+        snapshot: SNAPSHOT,
+      }),
     );
 
     const result = await applyAgentConnectionIntents([]);
 
     expect(result.ok).toBe(false);
     expect(result.report.conflicts[0]?.kind).toBe('unknown-satisfier');
+    expect(result.report.conflicts[0]).toMatchObject({
+      satisfierIds: ['new-agent/mcp/user/config-entry'],
+      agentIds: ['codex'],
+    });
     expect(result.snapshot).toEqual(SNAPSHOT);
   });
 
   test('keeps the post-apply snapshot when an action carries an error', async () => {
     vi.stubGlobal('window', {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              actions: [
-                {
-                  satisfierId: 'claude/mcp/project/config-entry',
-                  agentId: 'claude',
-                  piece: 'mcp',
-                  scope: 'project',
-                  kind: 'config-entry',
-                  desired: 'present',
-                  action: 'failed',
-                  errorId: 'write-failed',
-                },
-              ],
-              conflicts: [],
-              withheld: [],
-              snapshot: SNAPSHOT,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          ),
-      ),
+    answer(() =>
+      Response.json({
+        actions: [
+          {
+            satisfierId: 'claude/mcp/project/config-entry',
+            agentId: 'claude',
+            piece: 'mcp',
+            scope: 'project',
+            kind: 'config-entry',
+            desired: 'present',
+            action: 'failed',
+            errorId: 'write-failed',
+          },
+        ],
+        conflicts: [],
+        withheld: [],
+        snapshot: SNAPSHOT,
+      }),
     );
 
     const result = await applyAgentConnectionIntents([]);
@@ -184,20 +231,13 @@ describe('applyAgentConnectionIntents', () => {
 
   test('treats withheld work without conflicts or action errors as successful', async () => {
     vi.stubGlobal('window', {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              actions: [],
-              conflicts: [],
-              withheld: ['claude/mcp/project/config-entry'],
-              snapshot: SNAPSHOT,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          ),
-      ),
+    answer(() =>
+      Response.json({
+        actions: [],
+        conflicts: [],
+        withheld: ['claude/mcp/project/config-entry'],
+        snapshot: SNAPSHOT,
+      }),
     );
 
     const result = await applyAgentConnectionIntents([]);
@@ -276,12 +316,9 @@ describe('what a refused desktop apply carries back', () => {
 describe('what a failed local-web apply carries back', () => {
   test('a network failure keeps the thrown message', async () => {
     vi.stubGlobal('window', {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => {
-        throw new Error('connection refused');
-      }),
-    );
+    serverFetch = async () => {
+      throw new Error('connection refused');
+    };
 
     const result = await applyAgentConnectionIntents([]);
 
@@ -289,24 +326,36 @@ describe('what a failed local-web apply carries back', () => {
     expect(result.error).toBe('connection refused');
   });
 
-  test('a non-2xx response names the status', async () => {
+  test('a refusal names the status and the server message', async () => {
     vi.stubGlobal('window', {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('nope', { status: 503, statusText: 'Service Unavailable' })),
+    answer(() =>
+      Response.json(
+        { defined: false, code: 'SERVICE_UNAVAILABLE', message: 'Store-backed runtime' },
+        { status: 503 },
+      ),
     );
 
     const result = await applyAgentConnectionIntents([]);
 
     expect(result.ok).toBe(false);
-    expect(result.error).toBe('HTTP 503 Service Unavailable');
+    expect(result.error).toBe('HTTP 503 Store-backed runtime');
+  });
+
+  test('without a local server the apply fails without a request', async () => {
+    vi.stubGlobal('window', {});
+
+    const result = await applyAgentConnectionIntents([]);
+
+    expect(result.ok).toBe(false);
+    expect(result.snapshot).toBeNull();
+    expect(result.error).toBeTruthy();
   });
 
   test('a body that is not JSON keeps the parse error', async () => {
     vi.stubGlobal('window', {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response('<html>', { status: 200 })),
+    answer(
+      () =>
+        new Response('<html>', { status: 200, headers: { 'content-type': 'application/json' } }),
     );
 
     const result = await applyAgentConnectionIntents([]);
@@ -317,15 +366,16 @@ describe('what a failed local-web apply carries back', () => {
 
   test('a response of the wrong shape names the fields that drifted', async () => {
     vi.stubGlobal('window', {});
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ actions: 'no' }), { status: 200 })),
-    );
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    answer(() => Response.json({ actions: 'no' }));
 
     const result = await applyAgentConnectionIntents([]);
 
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/^Unexpected response shape at .*actions/);
+    expect(warning).toHaveBeenCalledWith(
+      '[agent-connections] response schema drift',
+      expect.objectContaining({ issues: expect.arrayContaining(['actions']) }),
+    );
   });
 });

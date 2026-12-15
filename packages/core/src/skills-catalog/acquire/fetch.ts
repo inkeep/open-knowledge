@@ -1,100 +1,24 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { isLocalSkillSource } from '../source-fields.ts';
 import { SkillFetchError, SkillSubpathNotFoundError } from './errors.ts';
-import {
-  fetchWellKnownSkill,
-  type WellKnownFetchOptions,
-  type WellKnownSourceSpec,
-} from './well-known.ts';
+import { ALLOWED_GIT_TRANSPORTS, type SourceSpec } from './source-spec.ts';
+import { fetchWellKnownSkill, type WellKnownFetchOptions } from './well-known.ts';
 
 const execFileAsync = promisify(execFile);
 
-export type SourceSpec =
-  | { kind: 'local'; path: string }
-  | { kind: 'git'; url: string; subpath?: string }
-  | WellKnownSourceSpec;
-
-export interface SkillsShSourceRef {
-  owner: string;
-  skill: string;
-}
-
+export { SkillFetchError, SkillSubpathNotFoundError } from './errors.ts';
 export {
-  SkillDestinationPolicyError,
-  SkillFetchError,
-  SkillSubpathNotFoundError,
-} from './errors.ts';
+  ALLOWED_GIT_TRANSPORTS,
+  parseSkillsShSource,
+  parseSource,
+  type SkillsShSourceRef,
+  type SourceSpec,
+} from './source-spec.ts';
 
 const GIT_FETCH_BUDGET_MS = 60_000;
-
-const GITHUB_SHORTHAND = /^(?:github\s+)?([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(.+))?$/;
-
-export const ALLOWED_GIT_TRANSPORTS: readonly RegExp[] = [
-  /^https?:\/\//i,
-  /^ssh:\/\//i,
-  /^git:\/\//i,
-  /^git@[^:]+:/,
-];
-
-export function parseSource(raw: string): SourceSpec | null {
-  const s = raw.trim();
-  if (s === '') return null;
-  if (s.startsWith('file://')) {
-    const path = s.slice('file://'.length);
-    return { kind: 'local', path: /^\/[A-Za-z]:[\\/]/.test(path) ? path.slice(1) : path };
-  }
-  if (isLocalSkillSource(s)) return { kind: 'local', path: s };
-  if (s.startsWith('git@') || s.includes('://')) {
-    if (!ALLOWED_GIT_TRANSPORTS.some((p) => p.test(s))) return null;
-    return { kind: 'git', url: s };
-  }
-  const m = GITHUB_SHORTHAND.exec(s);
-  if (m) {
-    const [, owner, repo, subpath] = m;
-    return { kind: 'git', url: `https://github.com/${owner}/${repo}.git`, subpath };
-  }
-  return null;
-}
-
-export function parseSkillsShSource(raw: string): SkillsShSourceRef | null {
-  const s = raw.trim();
-  if (s === '') return null;
-
-  const fromPath = (path: string): SkillsShSourceRef | null => {
-    const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-    if (parts.length !== 3) return null;
-    const [first, middle, last] = parts;
-    const owner = first === 'site' ? middle : first;
-    const skill = last;
-    return owner && skill ? { owner, skill } : null;
-  };
-
-  if (/^https?:\/\//i.test(s)) {
-    try {
-      const url = new URL(s);
-      const host = url.hostname.toLowerCase();
-      if (host !== 'skills.sh' && host !== 'www.skills.sh') return null;
-      return fromPath(url.pathname);
-    } catch {
-      return null;
-    }
-  }
-
-  const prefixedPath = /^skills\.sh\/(.+)$/i.exec(s);
-  if (prefixedPath) return fromPath(prefixedPath[1] ?? '');
-
-  const prefixedHandle = /^skills\.sh\s+([\w.-]+)\/([\w.-]+)$/i.exec(s);
-  if (prefixedHandle) {
-    const [, owner, skill] = prefixedHandle;
-    return owner && skill ? { owner, skill } : null;
-  }
-
-  return null;
-}
 
 export interface Fetched {
   readonly dir: string;
@@ -182,9 +106,13 @@ function assertAllowedGitTransport(url: string): void {
   }
 }
 
+function gitCwd(): string {
+  return dirname(process.execPath);
+}
+
 function headRef(repo: string): string | undefined {
   try {
-    return execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { stdio: 'pipe' })
+    return execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { cwd: gitCwd(), stdio: 'pipe' })
       .toString()
       .trim();
   } catch {
@@ -200,6 +128,7 @@ function runGit(args: readonly string[], deadline: number, stdin?: string): Prom
     );
   }
   const run = execFileAsync('git', ['-c', 'core.symlinks=false', ...args], {
+    cwd: gitCwd(),
     timeout,
     maxBuffer: 16 * 1024 * 1024,
     env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
@@ -358,6 +287,7 @@ function budgetSpent(e: unknown, deadline: number): boolean {
 function headCommitLacks(repo: string, path: string): boolean {
   try {
     execFileSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `HEAD:${path}`], {
+      cwd: gitCwd(),
       stdio: 'pipe',
     });
     return false;

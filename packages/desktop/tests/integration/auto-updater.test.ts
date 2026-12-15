@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events';
-import { readdirSync, readFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import type { OutgoingHttpHeaders } from 'node:http';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { MANUAL_CHECK_WATCHDOG_MS } from '@inkeep/open-knowledge-core';
-import { describe, expect, test, vi } from 'vitest';
+import { MANUAL_CHECK_WATCHDOG_MS } from '@inkeep/openknowledge-core';
+import { thisComputersSettingsFile } from '@inkeep/openknowledge-core/server';
+import { DEVICE_SETTINGS } from '@inkeep/openknowledge-core/settings';
+import { settingsFileStore } from '@inkeep/openknowledge-server';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { expectKnownBug } from '../../../../test-support/known-bug.vitest.test-helper';
+import { createDeviceSettings } from '../../../cli/src/background-host/endpoint/device-settings.ts';
 import {
   bootAutoUpdater,
   buildCheckNowResultFromError,
@@ -14,8 +16,11 @@ import {
   type IpcMainLike,
   installReached,
   isClassifiedUpdaterError,
+  MACOS_QUIT_HANDOFF_MS,
+  MACOS_RELAUNCH_WATCHDOG_MS,
   MANUAL_CHECK_TIMED_OUT_MESSAGE,
   POST_UPDATE_QUIET_MS,
+  proxyFeedForVariant,
   RELAUNCH_REFRESH_CHECK_MS,
   RELAUNCH_REFRESH_DOWNLOAD_MS,
   RELAUNCH_WATCHDOG_MS,
@@ -33,49 +38,98 @@ import {
   type UpdaterLike,
   versionAtLeast,
 } from '../../src/main/auto-updater.ts';
+import { installCloudCloseGuard } from '../../src/main/cloud/close-guard.ts';
+import {
+  SIGNED_OUT,
+  startAnsweringEndpoint,
+} from '../../src/main/endpoint-client/endpoint-client.test-helper.ts';
+import {
+  createMainSettingsClient,
+  type MainEndpoint,
+} from '../../src/main/endpoint-client/main-endpoint-client.ts';
+import { createNativeUpdateRisk } from '../../src/main/native-update-risk.ts';
 import {
   type AppState,
   emptyState,
   evaluateSchemaCompatibility,
   MAX_SUPPORTED_SCHEMA_VERSION,
+  type UpdateChannel,
 } from '../../src/main/state-store.ts';
 import {
   replayUpdateNoticesOnEveryLoad,
   type UpdateNoticeReplayTarget,
 } from '../../src/main/update-notice-replay.ts';
-import { V1_PROBE_TIMEOUT_MS, type V1ProbeFetch } from '../../src/main/v1-upgrade.ts';
+import { createUpdatePreparation } from '../../src/main/update-preparation.ts';
+import { DESKTOP_VARIANTS } from '../../src/shared/desktop-variant.ts';
 import type { SendableWebContents } from '../../src/shared/ipc-send.ts';
-import { UPDATER_SCAN_ROOT } from './auto-updater.reads.ts';
+import { manualDownloadUrl } from '../../src/shared/release-links.ts';
+import { FakeUpdater, startCloudUpdateSettings } from './update-settings.test-helper.ts';
+
+async function followDeviceSettings(
+  device: ReturnType<typeof startCloudUpdateSettings>,
+  entries = DEVICE_SETTINGS,
+) {
+  let refresh = () => {};
+  let endpointChanged = () => {};
+  const service = createDeviceSettings({
+    settings: entries,
+    store: settingsFileStore(thisComputersSettingsFile(device.paths)),
+    changed: () => refresh(),
+  });
+  const account = {
+    read: async () => ({ kind: 'settings' as const, settings: { settings: {} } }),
+    change: async () => {
+      throw new Error('unexpected account write');
+    },
+  };
+  const { endpoint } = await startAnsweringEndpoint(async () => SIGNED_OUT, account, service);
+  let serving: MainEndpoint | null = endpoint.value;
+  const client = createMainSettingsClient(() => serving);
+  const stop = device.settings.follow({
+    endpoint: {
+      current: () => serving,
+      subscribe(listener) {
+        endpointChanged = listener;
+        return () => {};
+      },
+    },
+    client,
+    changes: {
+      onPersonalSettingsChanged(listener) {
+        refresh = listener;
+        return () => {};
+      },
+    },
+  });
+  onTestFinished(stop);
+  return {
+    refresh: () => refresh(),
+    setConnected(connected: boolean) {
+      serving = connected ? endpoint.value : null;
+      endpointChanged();
+    },
+    async setMode(value: 'automatic' | 'manual') {
+      await client.device.settings.update({ set: { 'updates.mode': value } });
+      await expect
+        .poll(() => device.settings.read('updates.mode').answeredEntry?.value)
+        .toBe(value);
+    },
+  };
+}
 
 interface SendTarget {
   webContents: SendableWebContents;
 }
 
-class FakeUpdater extends EventEmitter implements UpdaterLike {
-  autoDownload = false;
-  autoInstallOnAppQuit = false;
-  channel: string | null = null;
-  allowPrerelease = true;
-  allowDowngrade = true;
-  forceDevUpdateConfig = false;
-  requestHeaders: OutgoingHttpHeaders | null = null;
-  setFeedURL = vi.fn(
-    (
-      _urlOrOptions:
-        | string
-        | { provider: 'generic'; url: string }
-        | { provider: 'github'; owner: string; repo: string },
-    ) => {},
-  );
-  checkForUpdates = vi.fn(() => Promise.resolve(undefined));
-  downloadUpdate = vi.fn(() => Promise.resolve([] as unknown[]));
-  quitAndInstall = vi.fn(() => {});
-  override on(event: string, listener: (...args: unknown[]) => void): this {
-    return super.on(event, listener as (...args: unknown[]) => void);
-  }
-  override off(event: string, listener: (...args: unknown[]) => void): this {
-    return super.off(event, listener as (...args: unknown[]) => void);
-  }
+class FakeNativeUpdater extends EventEmitter {
+  checkForUpdates = vi.fn(() => {
+    this.emit('update-downloaded');
+  });
+}
+
+async function plainQuit(handle: ReturnType<typeof startAutoUpdater>): Promise<void> {
+  await handle.handOffForQuit();
+  handle.recordInstallHandoffOnQuit();
 }
 
 async function rejectAfterErrorEvent(updater: FakeUpdater, err: Error): Promise<never> {
@@ -179,7 +233,10 @@ function makeFakeClock(): FakeClock {
 }
 
 interface TestRig {
+  device: ReturnType<typeof startCloudUpdateSettings>;
+  changeMode(value: 'manual' | 'automatic'): Promise<void>;
   updater: FakeUpdater;
+  native: FakeNativeUpdater;
   ipc: FakeIpc;
   clock: FakeClock;
   captured: CapturedSend[];
@@ -198,6 +255,7 @@ interface TestRig {
 
 function makeRig(
   overrides?: Partial<AppState> & {
+    deviceFile?: string;
     appVersion?: string;
     buildChannel?: Parameters<typeof startAutoUpdater>[0]['buildChannel'];
     isPackaged?: boolean;
@@ -206,28 +264,32 @@ function makeRig(
     feedUrl?: string;
     proxyFeed?: {
       base: string;
-      channels: ReadonlySet<'latest' | 'beta'>;
+      channels: ReadonlySet<UpdateChannel>;
       betaChannel?: 'beta' | 'beta-product';
     };
-    arch?: string;
-    v1ProbeFetch?: Parameters<typeof startAutoUpdater>[0]['v1ProbeFetch'];
-    v1ImpactDeps?: Parameters<typeof startAutoUpdater>[0]['v1ImpactDeps'];
+    manualDownloadUrl?: string;
     updaterSetup?: (u: FakeUpdater) => void;
     extraWindowCount?: number;
-    v1UpgradeDialogWindow?: (windows: readonly SendTarget[]) => SendTarget;
-    prepareForRelaunch?: () => void;
+    windowless?: boolean;
+    prepareForRelaunch?: Parameters<typeof startAutoUpdater>[0]['prepareForRelaunch'];
+    prepareForInstall?: Parameters<typeof startAutoUpdater>[0]['prepareForInstall'];
+    cancelInstallPreparation?: () => void;
+    captureInstallPreparation?: () => () => boolean;
     sweepUpdateSurvivors?: Parameters<typeof startAutoUpdater>[0]['sweepUpdateSurvivors'];
     showCheckNowResult?: Parameters<typeof startAutoUpdater>[0]['showCheckNowResult'];
     reclaimStagedUpdateCache?: Parameters<typeof startAutoUpdater>[0]['reclaimStagedUpdateCache'];
     linuxInstallSupport?: Parameters<typeof startAutoUpdater>[0]['linuxInstallSupport'];
+    nativeUpdateRisk?: Parameters<typeof startAutoUpdater>[0]['nativeUpdateRisk'];
     random?: () => number;
     nowAt?: Date;
+    stagedInSession?: string;
   },
 ): {
   rig: TestRig;
   handle: ReturnType<typeof startAutoUpdater>;
 } {
   const {
+    deviceFile,
     appVersion = '0.3.1',
     buildChannel,
     isPackaged = true,
@@ -235,24 +297,34 @@ function makeRig(
     forceDevBypass,
     feedUrl,
     proxyFeed,
-    arch,
-    v1ProbeFetch = () => Promise.resolve({ status: 404, headers: new Headers() }),
-    v1ImpactDeps,
+    manualDownloadUrl: configuredManualDownloadUrl,
     updaterSetup,
     extraWindowCount = 0,
-    v1UpgradeDialogWindow = (windows) => windows[0] as SendTarget,
+    windowless = false,
     prepareForRelaunch,
+    prepareForInstall,
+    cancelInstallPreparation,
+    captureInstallPreparation,
     sweepUpdateSurvivors,
     showCheckNowResult,
     reclaimStagedUpdateCache,
     linuxInstallSupport,
+    nativeUpdateRisk,
     random = () => 0,
     nowAt,
+    stagedInSession,
     ...stateOverrides
   } = overrides ?? {};
   const primaryCaptured: CapturedSend[] = [];
+  let following: ReturnType<typeof followDeviceSettings> | undefined;
   const rig: TestRig = {
+    async changeMode(value) {
+      following ??= followDeviceSettings(rig.device);
+      await (await following).setMode(value);
+    },
+    device: startCloudUpdateSettings(deviceFile),
     updater: new FakeUpdater(),
+    native: new FakeNativeUpdater(),
     ipc: makeFakeIpc(),
     clock: makeFakeClock(),
     captured: primaryCaptured,
@@ -277,6 +349,7 @@ function makeRig(
   }
   updaterSetup?.(rig.updater as FakeUpdater);
   const handle = startAutoUpdater({
+    personalSettings: rig.device.settings,
     updater: rig.updater,
     ipcMain: rig.ipc,
     readState: () => rig.state,
@@ -284,24 +357,26 @@ function makeRig(
       if (rig.failNextPersist) throw new Error('disk full');
       rig.state = next;
     },
-    getPrimaryWindow: () => primaryWindow,
+    getPrimaryWindow: () => (windowless ? null : primaryWindow),
     getAllWindows: extraWindowCount > 0 ? () => fanOutTargets : undefined,
-    withV1UpgradeDialogWindow: (deliver) => deliver(v1UpgradeDialogWindow(fanOutTargets)),
     getAppVersion: () => appVersion,
     buildChannel,
     isPackaged,
     platform,
-    arch,
     forceDevBypass,
     feedUrl,
     proxyFeed,
-    v1ProbeFetch,
-    v1ImpactDeps,
+    manualDownloadUrl: configuredManualDownloadUrl,
     prepareForRelaunch,
+    prepareForInstall,
+    cancelInstallPreparation,
+    captureInstallPreparation,
     sweepUpdateSurvivors,
     showCheckNowResult,
     reclaimStagedUpdateCache,
     linuxInstallSupport,
+    nativeUpdateRisk,
+    nativeUpdater: rig.native,
     clock: rig.clock,
     now: () => rig.now,
     random,
@@ -310,6 +385,9 @@ function makeRig(
     },
     logger: rig.logger,
   });
+  if (stagedInSession !== undefined) {
+    rig.updater.emit('update-downloaded', { version: stagedInSession });
+  }
   return { rig, handle };
 }
 
@@ -334,15 +412,15 @@ const CLASSIFIED_CODES: readonly string[] = [
 ];
 
 describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', () => {
-  test('sets autoDownload=false, autoInstallOnAppQuit=true, channel=latest', () => {
+  test('sets autoDownload=false and channel=latest, and on macOS hands nothing to Squirrel at download', () => {
     const { rig } = makeRig();
     expect(rig.updater.autoDownload).toBe(false);
-    expect(rig.updater.autoInstallOnAppQuit).toBe(true);
+    expect(rig.updater.autoInstallOnAppQuit).toBe(false);
     expect(rig.updater.channel).toBe('latest');
   });
 
   test('suppressAutoInstallOnQuit disables install-on-quit for self-uninstall', () => {
-    const { rig, handle } = makeRig();
+    const { rig, handle } = makeRig({ platform: 'win32' });
     expect(rig.updater.autoInstallOnAppQuit).toBe(true);
     handle.suppressAutoInstallOnQuit();
     expect(rig.updater.autoInstallOnAppQuit).toBe(false);
@@ -433,6 +511,13 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.allowDowngrade).toBe(false);
   });
 
+  test('Cloud product identity overrides a plain package version and stays on cloud', () => {
+    const { rig } = makeRig({ appVersion: '0.77.0', buildChannel: 'cloud' });
+    expect(rig.updater.channel).toBe('cloud');
+    expect(rig.updater.allowPrerelease).toBe(true);
+    expect(rig.updater.allowDowngrade).toBe(false);
+  });
+
   test('channel is build-derived only — no persisted preference is consulted', () => {
     const stable = makeRig({ appVersion: '0.4.0' });
     expect(stable.rig.updater.channel).toBe('latest');
@@ -443,24 +528,25 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(beta.rig.updater.allowPrerelease).toBe(true);
   });
 
-  test('proxyFeed: beta build with beta enabled → generic feed + version/channel headers', () => {
+  test('proxyFeed: beta build with beta enabled → generic v1-beta feed + version header while keeping beta manifest channel', () => {
     const { rig } = makeRig({
-      appVersion: '0.4.0-beta.7',
+      appVersion: '1.0.0-beta.7',
       proxyFeed: { base: PROXY_BASE, channels: new Set(['beta']) },
     });
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'generic',
-      url: `${PROXY_BASE}/beta`,
+      url: `${PROXY_BASE}/v1-beta`,
+      useMultipleRangeRequest: false,
     });
+    expect(rig.updater.channel).toBe('beta');
     expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0-beta.7',
-      'x-ok-channel': 'beta',
+      'openknowledge-from-version': '1.0.0-beta.7',
     });
   });
 
-  test('separate Beta uses its own feed and manifest without enabling downgrades', () => {
+  test('separate Beta uses the v1-beta-product feed and beta-product manifest without enabling downgrades', () => {
     const { rig } = makeRig({
-      appVersion: '0.78.0-beta.6',
+      appVersion: '1.0.0-beta.6',
       updaterSetup: (updater) => {
         let channel: string | null = null;
         Object.defineProperty(updater, 'channel', {
@@ -475,53 +561,184 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     });
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'generic',
-      url: `${PROXY_BASE}/beta-product`,
+      url: `${PROXY_BASE}/v1-beta-product`,
+      useMultipleRangeRequest: false,
+    });
+    expect(rig.updater.requestHeaders).toEqual({
+      'openknowledge-from-version': '1.0.0-beta.6',
     });
     expect(rig.updater.channel).toBe('beta-product');
     expect(rig.updater.allowPrerelease).toBe(true);
     expect(rig.updater.allowDowngrade).toBe(false);
   });
 
-  test('proxyFeed: stable build maps the latest channel to the proxy /stable path', () => {
+  test.each([
+    {
+      variantKey: 'stable' as const,
+      appVersion: '0.89.18',
+      expectedFeedSlug: 'stable',
+      expectedManifestChannel: 'latest',
+    },
+    {
+      variantKey: 'legacy-beta' as const,
+      appVersion: '0.89.18-beta.0',
+      expectedFeedSlug: 'beta',
+      expectedManifestChannel: 'beta',
+    },
+    {
+      variantKey: 'beta' as const,
+      appVersion: '0.89.18-beta.0',
+      expectedFeedSlug: 'beta-product',
+      expectedManifestChannel: 'beta-product',
+    },
+    {
+      variantKey: 'stable' as const,
+      appVersion: '1.0.0',
+      expectedFeedSlug: 'v1-stable',
+      expectedManifestChannel: 'latest',
+    },
+    {
+      variantKey: 'legacy-beta' as const,
+      appVersion: '1.0.0-beta.0',
+      expectedFeedSlug: 'v1-beta',
+      expectedManifestChannel: 'beta',
+    },
+    {
+      variantKey: 'beta' as const,
+      appVersion: '1.0.0-beta.0',
+      expectedFeedSlug: 'v1-beta-product',
+      expectedManifestChannel: 'beta-product',
+    },
+  ])(
+    'proxyFeedForVariant: $variantKey at $appVersion polls /updates/$expectedFeedSlug while keeping updater.channel=$expectedManifestChannel',
+    ({ variantKey, appVersion, expectedFeedSlug, expectedManifestChannel }) => {
+      const variant = DESKTOP_VARIANTS[variantKey];
+      const { rig } = makeRig({
+        appVersion,
+        buildChannel: variant.updateChannel,
+        proxyFeed: proxyFeedForVariant(variant, PROXY_BASE),
+      });
+      expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
+        provider: 'generic',
+        url: `${PROXY_BASE}/${expectedFeedSlug}`,
+        useMultipleRangeRequest: false,
+      });
+      expect(rig.updater.requestHeaders).toEqual({
+        'openknowledge-from-version': appVersion,
+      });
+      expect(rig.updater.channel).toBe(expectedManifestChannel);
+      expect(rig.updater.channel).toBe(variant.feedChannel);
+    },
+  );
+
+  test('proxyFeed: Cloud product is never proxy-routed and stays on GitHub releases', () => {
     const { rig } = makeRig({
-      appVersion: '0.4.0',
+      appVersion: '0.77.0-cloud.2',
+      buildChannel: 'cloud',
+      proxyFeed: { base: PROXY_BASE, channels: new Set(['cloud']) },
+    });
+    expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
+      provider: 'github',
+      owner: 'inkeep',
+      repo: 'openknowledge',
+      channel: 'cloud',
+    });
+    expect(rig.updater.requestHeaders).toBeNull();
+  });
+
+  test('GitHub feed reads Cloud updates from the public open-knowledge releases', () => {
+    const { rig } = makeRig({
+      appVersion: '0.77.0-cloud.2',
+      buildChannel: 'cloud',
+      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest', 'beta']) },
+    });
+    expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
+      provider: 'github',
+      owner: 'inkeep',
+      repo: 'openknowledge',
+      channel: 'cloud',
+    });
+    expect(rig.updater.requestHeaders).toBeNull();
+  });
+
+  test('Cloud release notices link the release on the public releases page', () => {
+    const { rig } = makeRig({
+      appVersion: '0.77.1-cloud.3',
+      lastSeenVersion: '0.77.1-cloud.2',
+      buildChannel: 'cloud',
+    });
+    expect(rig.captured.find((event) => event.channel === 'ok:update:whats-new')?.payload).toEqual({
+      version: '0.77.1-cloud.3',
+      releaseUrl: 'https://github.com/inkeep/openknowledge/releases/tag/v0.77.1-cloud.3',
+    });
+  });
+
+  test('dev feed override takes precedence over the GitHub feed', () => {
+    const { rig } = makeRig({
+      appVersion: '0.77.0-cloud.2',
+      buildChannel: 'cloud',
+      feedUrl: 'http://127.0.0.1:54321',
+    });
+    expect(rig.updater.setFeedURL).toHaveBeenCalledWith('http://127.0.0.1:54321');
+  });
+
+  test('an unpackaged Cloud run sets no feed, so the dev update config supplies it', () => {
+    const { rig } = makeRig({
+      appVersion: '0.77.0-cloud.2',
+      buildChannel: 'cloud',
+      isPackaged: false,
+      forceDevBypass: true,
+      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest', 'beta']) },
+    });
+    expect(rig.updater.forceDevUpdateConfig).toBe(true);
+    expect(rig.updater.setFeedURL).not.toHaveBeenCalled();
+  });
+
+  test('a Cloud check whose releases feed lists no Cloud prerelease says it cannot tell instead of reporting the build current', async () => {
+    const showCheckNowResult = vi.fn(() => {});
+    const { rig } = makeRig({
+      appVersion: '0.77.0-cloud.2',
+      buildChannel: 'cloud',
+      showCheckNowResult,
+    });
+    await Promise.resolve();
+    const error = Object.assign(new Error('No published versions on GitHub'), {
+      code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS',
+    });
+    rig.updater.checkForUpdates.mockImplementation(() => rejectAfterErrorEvent(rig.updater, error));
+    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(showCheckNowResult).toHaveBeenCalledTimes(1);
+    expect(showCheckNowResult).toHaveBeenCalledWith({
+      kind: 'release-not-listed',
+      currentVersion: '0.77.0-cloud.2',
+    });
+  });
+
+  test('proxyFeed: stable build maps the latest channel to the proxy /v1-stable path while keeping latest manifest channel', () => {
+    const { rig } = makeRig({
+      appVersion: '1.0.0',
       proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
     });
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'generic',
-      url: `${PROXY_BASE}/stable`,
+      url: `${PROXY_BASE}/v1-stable`,
+      useMultipleRangeRequest: false,
     });
+    expect(rig.updater.channel).toBe('latest');
     expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0',
-      'x-ok-channel': 'stable',
+      'openknowledge-from-version': '1.0.0',
     });
   });
 
-  test('proxyFeed: an accepted offer tags the artifact fetch with x-ok-to-version', () => {
+  test('proxyFeed: an accepted offer fetches its artifact with the asking version', () => {
     const { rig } = makeRig({
       appVersion: '0.4.0',
       proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
     });
     rig.updater.emit('update-available', { version: '0.5.0' });
     expect(rig.updater.downloadUpdate).toHaveBeenCalled();
-    expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0',
-      'x-ok-channel': 'stable',
-      'x-ok-to-version': '0.5.0',
-    });
-  });
-
-  test('proxyFeed: a vetoed cross-channel offer does NOT tag a to-version', () => {
-    const { rig } = makeRig({
-      appVersion: '0.4.0',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-    });
-    rig.updater.emit('update-available', { version: '0.6.0-beta.0' });
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0',
-      'x-ok-channel': 'stable',
-    });
+    expect(rig.updater.requestHeaders).toEqual({ 'openknowledge-from-version': '0.4.0' });
   });
 
   test('proxyFeed off: an accepted offer leaves GitHub-bound headers untouched', () => {
@@ -572,7 +789,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.requestHeaders).toBeNull();
     expect(rig.clock.setTimeout).toHaveBeenCalledTimes(3);
@@ -597,6 +814,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
       url: `${PROXY_BASE}/stable`,
+      useMultipleRangeRequest: false,
     });
     expect(rig.updater.requestHeaders).not.toBeNull();
 
@@ -606,7 +824,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.requestHeaders).toBeNull();
   });
@@ -659,15 +877,15 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
       url: `${PROXY_BASE}/stable`,
+      useMultipleRangeRequest: false,
     });
     expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0',
-      'x-ok-channel': 'stable',
+      'openknowledge-from-version': '0.4.0',
     });
   });
 
@@ -684,7 +902,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
 
     const checkObservations: Array<{
@@ -703,10 +921,9 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
 
     expect(checkObservations).toEqual([
       {
-        feed: { provider: 'generic', url: `${PROXY_BASE}/stable` },
+        feed: { provider: 'generic', url: `${PROXY_BASE}/stable`, useMultipleRangeRequest: false },
         requestHeaders: {
-          'x-ok-from-version': '0.4.0',
-          'x-ok-channel': 'stable',
+          'openknowledge-from-version': '0.4.0',
         },
       },
     ]);
@@ -717,7 +934,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(
       rig.updater.setFeedURL.mock.calls.filter(
@@ -741,15 +958,15 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
       url: `${PROXY_BASE}/beta`,
+      useMultipleRangeRequest: false,
     });
     expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0-beta.7',
-      'x-ok-channel': 'beta',
+      'openknowledge-from-version': '0.4.0-beta.7',
     });
     expect(rig.logger.warn).toHaveBeenCalledWith(
       'proxy-feed fallback skipped for beta build (beta has no GitHub fallback by design)',
@@ -770,11 +987,12 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
       url: `${PROXY_BASE}/beta`,
+      useMultipleRangeRequest: false,
     });
 
     rig.updater.checkForUpdates.mockImplementation(() => {
@@ -821,15 +1039,15 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).not.toHaveBeenCalledWith({
       provider: 'github',
       owner: 'inkeep',
-      repo: 'open-knowledge',
+      repo: 'openknowledge',
     });
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
       url: `${PROXY_BASE}/beta`,
+      useMultipleRangeRequest: false,
     });
     expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.4.0-beta.7',
-      'x-ok-channel': 'beta',
+      'openknowledge-from-version': '0.4.0-beta.7',
     });
     expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(
@@ -1001,7 +1219,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
       expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'github',
         owner: 'inkeep',
-        repo: 'open-knowledge',
+        repo: 'openknowledge',
       });
 
       fireTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS);
@@ -1025,10 +1243,10 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
       expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
         provider: 'generic',
         url: `${PROXY_BASE}/stable`,
+        useMultipleRangeRequest: false,
       });
       expect(rig.updater.requestHeaders).toEqual({
-        'x-ok-from-version': '0.4.0',
-        'x-ok-channel': 'stable',
+        'openknowledge-from-version': '0.4.0',
       });
     },
   );
@@ -1063,6 +1281,7 @@ describe('startAutoUpdater — initial configuration (parent §8.10 LOCKED)', ()
     expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
       provider: 'generic',
       url: `${PROXY_BASE}/stable`,
+      useMultipleRangeRequest: false,
     });
   });
 
@@ -1167,7 +1386,7 @@ describe('staging age — how long the update sat before the install was request
   });
 
   test('a newly armed version does not inherit an earlier version staging age', async () => {
-    const { rig: session, handle } = makeRig({ platform: 'darwin' });
+    const { rig: session, handle } = makeRig({ platform: 'win32' });
     session.now = new Date('2026-04-21T12:00:00.000Z');
     session.updater.emit('update-downloaded', { version: '0.3.2' });
     session.now = new Date('2026-04-21T12:00:02.060Z');
@@ -1225,6 +1444,18 @@ describe('cross-channel veto on update-available', () => {
     expect(rig.dispatches).toContain('check-success' as DispatchKind);
   });
 
+  test.each([
+    ['0.77.0-cloud.2', '0.77.0', 'cloud rejects Stable'],
+    ['0.77.0-cloud.2', '0.77.0-beta.9', 'cloud rejects Beta'],
+    ['0.77.0-beta.9', '0.77.0-cloud.2', 'Beta rejects Cloud'],
+    ['0.77.0', '0.77.0-cloud.2', 'Stable rejects Cloud'],
+  ])('%s offered %s: %s', (appVersion, offeredVersion) => {
+    const { rig } = makeRig({ appVersion });
+    rig.updater.emit('update-available', { version: offeredVersion });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(rig.dispatches).toContain('cross-channel-blocked' as DispatchKind);
+  });
+
   test('beta receiving stable-only offers for 8 days does NOT fire stuck-hint on a transient error', () => {
     const eightDaysAgo = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
     const { rig } = makeRig({
@@ -1248,6 +1479,13 @@ describe('cross-channel veto on update-available', () => {
     rig.updater.emit('update-available', { version: '0.5.0-beta.6' });
     expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
     expect(rig.state.lastSuccessfulCheckAt).toBe(rig.now.toISOString());
+    expect(rig.dispatches).not.toContain('cross-channel-blocked' as DispatchKind);
+  });
+
+  test('cloud-to-cloud same-channel offer downloads normally', () => {
+    const { rig } = makeRig({ appVersion: '0.77.0-cloud.2' });
+    rig.updater.emit('update-available', { version: '0.77.0-cloud.3' });
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
     expect(rig.dispatches).not.toContain('cross-channel-blocked' as DispatchKind);
   });
 
@@ -1277,105 +1515,6 @@ describe('cross-channel veto on update-available', () => {
     expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
     expect(rig.dispatches).toContain('cross-channel-blocked' as DispatchKind);
     expect(rig.state.lastSuccessfulCheckAt).toBe(rig.now.toISOString());
-  });
-});
-
-describe('major-version veto on update-available', () => {
-  test('0.89.18 accepts same-major patch and minor offers (0.89.19, 0.90.0)', () => {
-    const patch = makeRig({ appVersion: '0.89.18' });
-    patch.rig.updater.emit('update-available', { version: '0.89.19' });
-    expect(patch.rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-    expect(patch.rig.dispatches).not.toContain('major-version-blocked' as DispatchKind);
-
-    const minor = makeRig({ appVersion: '0.89.18' });
-    minor.rig.updater.emit('update-available', { version: '0.90.0' });
-    expect(minor.rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-    expect(minor.rig.dispatches).not.toContain('major-version-blocked' as DispatchKind);
-  });
-
-  test('0.89.18 rejects 1.0.0 without downloading and records the check as successful', () => {
-    const priorCheckAt = '2026-05-01T00:00:00.000Z';
-    const { rig } = makeRig({
-      appVersion: '0.89.18',
-      lastSuccessfulCheckAt: priorCheckAt,
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-    });
-    rig.updater.emit('update-available', { version: '1.0.0' });
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.89.18',
-      'x-ok-channel': 'stable',
-    });
-    expect(rig.state.lastSuccessfulCheckAt).toBe(rig.now.toISOString());
-    expect(rig.dispatches).toContain('major-version-blocked' as DispatchKind);
-    expect(rig.dispatches).toContain('check-success' as DispatchKind);
-  });
-
-  test('0.89.18 rejects 1.0.0-beta.0 without downloading', () => {
-    const { rig } = makeRig({ appVersion: '0.89.18' });
-    rig.updater.emit('update-available', { version: '1.0.0-beta.0' });
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.dispatches).toContain('cross-channel-blocked' as DispatchKind);
-  });
-
-  test('0.89.18-beta.0 accepts same-major beta and rejects 1.0.0-beta.0', () => {
-    const sameMajor = makeRig({ appVersion: '0.89.18-beta.0' });
-    sameMajor.rig.updater.emit('update-available', { version: '0.89.19-beta.0' });
-    expect(sameMajor.rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-
-    const nextMajor = makeRig({ appVersion: '0.89.18-beta.0' });
-    nextMajor.rig.updater.emit('update-available', { version: '1.0.0-beta.0' });
-    expect(nextMajor.rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(nextMajor.rig.dispatches).toContain('major-version-blocked' as DispatchKind);
-  });
-
-  test('menu-driven check: major-version offer remaps to not-available without downloading', () => {
-    const showCheckNowResult = vi.fn(() => {});
-    const { rig } = makeRig({ appVersion: '0.89.18', showCheckNowResult });
-    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    rig.updater.emit('update-available', { version: '1.0.0' });
-    expect(showCheckNowResult).toHaveBeenCalledWith({
-      kind: 'not-available',
-      currentVersion: '0.89.18',
-    });
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-  });
-
-  test('transient proxy 503 fallback to GitHub feed still vetoes a 1.0.0 offer on 0.89.18', async () => {
-    const showCheckNowResult = vi.fn(() => {});
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      showCheckNowResult,
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    rig.updater.checkForUpdates.mockImplementation(() => {
-      const feed = rig.updater.setFeedURL.mock.calls.at(-1)?.[0];
-      if (typeof feed === 'object' && feed.provider === 'generic') {
-        return rejectAfterErrorEvent(
-          rig.updater,
-          Object.assign(new Error('proxy unavailable'), { code: 'HTTP_ERROR_503' }),
-        );
-      }
-      rig.updater.emit('update-available', { version: '1.0.0' });
-      return Promise.resolve(undefined);
-    });
-
-    await handle.checkForUpdatesNow().catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
-      provider: 'github',
-      owner: 'inkeep',
-      repo: 'open-knowledge',
-    });
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.dispatches).toContain('major-version-blocked' as DispatchKind);
-    expect(showCheckNowResult).toHaveBeenCalledWith({
-      kind: 'not-available',
-      currentVersion: '0.89.18',
-    });
   });
 });
 
@@ -1426,6 +1565,7 @@ describe('persist-before-emit ordering (Finding #2)', () => {
     };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -1460,6 +1600,7 @@ describe('persist-before-emit ordering (Finding #2)', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -1756,16 +1897,16 @@ describe('first-launch version notice (Toast B — AC7, D9)', () => {
 
   test('releaseUrlFor produces the GitHub tag URL', () => {
     expect(releaseUrlFor('1.2.3')).toBe(
-      'https://github.com/inkeep/open-knowledge/releases/tag/v1.2.3',
+      'https://github.com/inkeep/openknowledge/releases/tag/v1.2.3',
     );
   });
 
   test('releaseUrlFor percent-encodes path-traversal chars (Finding #11)', () => {
     expect(releaseUrlFor('../../../etc/passwd')).toBe(
-      'https://github.com/inkeep/open-knowledge/releases/tag/v..%2F..%2F..%2Fetc%2Fpasswd',
+      'https://github.com/inkeep/openknowledge/releases/tag/v..%2F..%2F..%2Fetc%2Fpasswd',
     );
     expect(releaseUrlFor('1.2.3/..')).toBe(
-      'https://github.com/inkeep/open-knowledge/releases/tag/v1.2.3%2F..',
+      'https://github.com/inkeep/openknowledge/releases/tag/v1.2.3%2F..',
     );
   });
 });
@@ -1804,6 +1945,7 @@ describe('boot-time stale versionPendingInstall reconciliation', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -1846,6 +1988,25 @@ describe('boot-time failed-install detection', () => {
     expect(rig.dispatches).not.toContain('attempted-install-reconciled' as DispatchKind);
   });
 
+  test('a Cloud build whose install failed offers the Cloud download', () => {
+    const { rig } = makeRig({
+      attemptedInstall: '0.81.5-cloud.1344',
+      attemptedInstallHandoffAt: COMMITTED_LONG_AGO,
+      appVersion: '0.81.5-cloud.1343',
+      buildChannel: 'cloud',
+      manualDownloadUrl: manualDownloadUrl(DESKTOP_VARIANTS.cloud, 'darwin'),
+    });
+    expect(rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed')).toEqual([
+      {
+        channel: 'ok:update:relaunch-failed',
+        payload: {
+          version: '0.81.5-cloud.1344',
+          downloadUrl: 'https://openknowledge.ai/download/cloud',
+        },
+      },
+    ]);
+  });
+
   test('persistent failure across reboots keeps re-surfacing (attemptedInstall not consumed)', () => {
     const state: AppState = {
       ...emptyState(),
@@ -1858,6 +2019,7 @@ describe('boot-time failed-install detection', () => {
       const dispatches: DispatchKind[] = [];
       startAutoUpdater({
         updater: new FakeUpdater(),
+        personalSettings: startCloudUpdateSettings().settings,
         ipcMain: makeFakeIpc(),
         readState: () => state,
         writeState: (next) => {
@@ -2002,6 +2164,7 @@ describe('boot-time failed-install detection', () => {
       const dispatches: DispatchKind[] = [];
       startAutoUpdater({
         updater: new FakeUpdater(),
+        personalSettings: startCloudUpdateSettings().settings,
         ipcMain: makeFakeIpc(),
         readState: () => state,
         writeState: (next) => {
@@ -2077,6 +2240,7 @@ describe('boot-time failed-install detection', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater: new FakeUpdater(),
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => state,
       writeState: () => {
@@ -2111,6 +2275,7 @@ describe('boot-time failed-install detection', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater: new FakeUpdater(),
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => state,
       writeState: () => {
@@ -2151,6 +2316,7 @@ describe('boot-time failed-install detection', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater: new FakeUpdater(),
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => state,
       writeState: () => {
@@ -2189,6 +2355,7 @@ describe('boot-time failed-install detection', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -2222,6 +2389,7 @@ describe('boot-time failed-install detection', () => {
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater: new FakeUpdater(),
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => state,
       writeState: () => {
@@ -2305,7 +2473,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     rig.now = overrides.committedAt ?? HANDED_OFF_AT;
     if (via === 'relaunch-click')
       await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    else if (via === 'plain-quit') handle.recordInstallHandoffOnQuit();
+    else if (via === 'plain-quit') await plainQuit(handle);
     return rig.state;
   }
 
@@ -2320,11 +2488,11 @@ describe('boot-time failed-install detection — install still in flight', () =>
   const reofferCards = (rig: TestRig): CapturedSend[] =>
     rig.captured.filter((c) => c.channel === 'ok:update:downloaded');
 
-  function reopenAndQuit(
+  async function reopenAndQuit(
     state: AppState,
     at: Date,
     versions: { running: string; attempted: string },
-  ): TestRig {
+  ): Promise<TestRig> {
     const { rig, handle } = makeRig({
       ...state,
       appVersion: versions.running,
@@ -2334,7 +2502,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     rig.now = new Date(at.getTime() + 10 * SECOND);
     rig.updater.emit('update-downloaded', { version: versions.attempted });
     rig.now = new Date(at.getTime() + 20 * SECOND);
-    handle.recordInstallHandoffOnQuit();
+    await plainQuit(handle);
     return rig;
   }
 
@@ -2470,6 +2638,27 @@ describe('boot-time failed-install detection — install still in flight', () =>
     }
   });
 
+  test('an install record staged by a different build is cleared on boot, not surfaced as a failure', () => {
+    const { rig } = makeRig({
+      appVersion: '0.77.1-cloud.436',
+      platform: 'darwin',
+      lastSeenVersion: '0.78.0-cloud.2',
+      versionPendingInstall: '0.78.0-cloud.3',
+      versionPendingInstallStagedAt: STAGED_AT.getTime(),
+      attemptedInstall: '0.78.0-cloud.3',
+      attemptedInstallHandoffAt: HANDED_OFF_AT.getTime(),
+      nowAt: new Date(HANDED_OFF_AT.getTime() + 16 * HOUR),
+    });
+
+    expect(rig.dispatches).toContain('attempted-install-foreign-build' as DispatchKind);
+    expect(rig.dispatches).not.toContain('install-failed-on-boot' as DispatchKind);
+    expect(failureCards(rig)).toHaveLength(0);
+    expect(reofferCards(rig)).toHaveLength(0);
+    expect(rig.state.attemptedInstall).toBeNull();
+    expect(rig.state.versionPendingInstall).toBeNull();
+    expect(rig.state.lastSeenVersion).toBe('0.77.1-cloud.436');
+  });
+
   test('a re-offer taken and then failing still produces a failure verdict on the next boot', async () => {
     const reoffered = reopenAt(
       await stageAndCommit('unobserved-quit'),
@@ -2478,6 +2667,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     expect(reoffered.dispatches).toContain('install-never-committed-reoffered' as DispatchKind);
 
     reoffered.now = new Date(STAGED_AT.getTime() + 24 * HOUR + MINUTE);
+    reoffered.updater.emit('update-downloaded', { version: ATTEMPTED });
     await reoffered.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(reoffered.state.attemptedInstallHandoffAt).not.toBeNull();
 
@@ -2534,15 +2724,31 @@ describe('boot-time failed-install detection — install still in flight', () =>
     rig.updater.emit('update-downloaded', { version: ATTEMPTED });
     handle.suppressAutoInstallOnQuit();
     rig.now = HANDED_OFF_AT;
-    handle.recordInstallHandoffOnQuit();
+    await plainQuit(handle);
 
+    expect(rig.native.checkForUpdates).not.toHaveBeenCalled();
     expect(rig.state.attemptedInstallHandoffAt).toBeNull();
     expect(rig.state.attemptedInstallStagingAgeMs).toBeNull();
   });
 
+  test('a second quit in the session that handed off does not buy the attempt a fresh window', async () => {
+    const { rig, handle } = makeRig({ appVersion: RUNNING, platform: 'darwin' });
+    rig.now = STAGED_AT;
+    rig.updater.emit('update-downloaded', { version: ATTEMPTED });
+    rig.now = HANDED_OFF_AT;
+    await plainQuit(handle);
+    rig.now = new Date(HANDED_OFF_AT.getTime() + 25 * MINUTE);
+    await plainQuit(handle);
+
+    expect(rig.state.attemptedInstallHandoffAt).toBe(HANDED_OFF_AT.getTime());
+    expect(rig.state.attemptedInstallStagingAgeMs).toBe(
+      HANDED_OFF_AT.getTime() - STAGED_AT.getTime(),
+    );
+  });
+
   test('a quit re-handing off an attempt does not buy it a fresh window', async () => {
     const state = await stageAndCommit('plain-quit');
-    const { rig, handle } = makeRig({ ...state, appVersion: RUNNING, platform: 'darwin' });
+    const { rig, handle } = makeRig({ ...state, appVersion: RUNNING, platform: 'win32' });
     rig.now = new Date(HANDED_OFF_AT.getTime() + 25 * MINUTE);
     handle.recordInstallHandoffOnQuit();
 
@@ -2579,7 +2785,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     let state = await stageAndCommit('relaunch-click', versions);
     let reopenedAt = new Date(HANDED_OFF_AT.getTime() + 45 * SECOND);
     for (let cycle = 1; cycle <= 3; cycle++) {
-      const rig = reopenAndQuit(state, reopenedAt, versions);
+      const rig = await reopenAndQuit(state, reopenedAt, versions);
       expect(failureCards(rig)).toHaveLength(0);
       expect(rig.dispatches).toContain('install-in-flight-deferred' as DispatchKind);
       expect(rig.state.attemptedInstallSurfacedCount).toBe(0);
@@ -2610,6 +2816,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     const dispatches: DispatchKind[] = [];
     startAutoUpdater({
       updater: new FakeUpdater(),
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => state,
       writeState: () => {
@@ -2644,7 +2851,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     let state = await stageAndCommit('relaunch-click', versions);
     let reopenedAt = new Date(HANDED_OFF_AT.getTime() + 45 * SECOND);
     for (let cycle = 1; cycle <= 3; cycle++) {
-      const rig = reopenAndQuit(state, reopenedAt, versions);
+      const rig = await reopenAndQuit(state, reopenedAt, versions);
       expect(failureCards(rig)).toHaveLength(0);
       state = rig.state;
       reopenedAt = new Date(reopenedAt.getTime() + 1 * MINUTE);
@@ -2662,7 +2869,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     restaged.updater.emit('update-downloaded', { version: NEXT });
     expect(restaged.state.attemptedInstall).toBe(NEXT);
     restaged.now = new Date(reopenedAt.getTime() + 2 * MINUTE);
-    handle.recordInstallHandoffOnQuit();
+    await plainQuit(handle);
 
     const fresh = reopenAt(
       restaged.state,
@@ -2732,7 +2939,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     meta: {
       issue: 'https://linear.app/inkeep/issue/PRD-8291',
       owner: 'get-main-green',
-      until: '2026-12-01',
+      until: '2026-12-31',
     },
   }, async () => {
     const RUNNING_BETA = '0.54.0-beta.0';
@@ -2835,7 +3042,7 @@ describe('boot-time failed-install detection — install still in flight', () =>
     const RESTAGED_AT = new Date(HANDED_OFF_AT.getTime() + 5 * HOUR);
     const REQUIT_AT = new Date(RESTAGED_AT.getTime() + 10 * MINUTE);
 
-    const { rig, handle } = makeRig({ appVersion: RUNNING, platform: 'darwin' });
+    const { rig, handle } = makeRig({ appVersion: RUNNING, platform: 'win32' });
     rig.now = STAGED_AT;
     rig.updater.emit('update-downloaded', { version: ATTEMPTED });
     rig.now = HANDED_OFF_AT;
@@ -3147,6 +3354,7 @@ describe('periodic check singleton + jitter (AC10, D10)', () => {
     };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -3181,7 +3389,7 @@ describe('relaunch-now dispatch (AC18)', () => {
   });
 
   test('handler invocation WITH versionPendingInstall calls autoUpdater.quitAndInstall', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
     expect(rig.dispatches).toContain('relaunch-now' as DispatchKind);
@@ -3196,7 +3404,11 @@ describe('relaunch-now dispatch (AC18)', () => {
   });
 
   test('broadcasts ok:update:relaunching to EVERY open window so all swap in lockstep', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 2 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 2,
+    });
     expect(rig.windows).toHaveLength(3);
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     for (const win of rig.windows) {
@@ -3208,7 +3420,11 @@ describe('relaunch-now dispatch (AC18)', () => {
   });
 
   test('quitAndInstall throw → state restored + every window re-armed via ok:update:downloaded + invoke rejects', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 2 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 2,
+    });
     rig.updater.quitAndInstall = vi.fn(() => {
       throw new Error('SQRLInstallerErrorDomain Code=-9');
     });
@@ -3249,8 +3465,10 @@ describe('relaunch-now dispatch (AC18)', () => {
     let state: AppState = { ...emptyState(), versionPendingInstall: '0.3.2' };
     let relaunchingSeenAtTeardown = -1;
     const win = makeFakeWindow(captured);
+    const updater = new FakeUpdater();
     startAutoUpdater({
-      updater: new FakeUpdater(),
+      updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -3274,6 +3492,7 @@ describe('relaunch-now dispatch (AC18)', () => {
         debug: vi.fn(() => {}),
       },
     });
+    updater.emit('update-downloaded', { version: '0.3.2' });
     await ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(relaunchingSeenAtTeardown).toBe(1);
   });
@@ -3295,6 +3514,7 @@ describe('relaunch-now dispatch (AC18)', () => {
     let state: AppState = { ...emptyState(), versionPendingInstall: '0.3.2' };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -3318,6 +3538,7 @@ describe('relaunch-now dispatch (AC18)', () => {
         debug: vi.fn(() => {}),
       },
     });
+    updater.emit('update-downloaded', { version: '0.3.2' });
     await ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(calls).toEqual(['prepareForRelaunch', 'sweepUpdateSurvivors', 'quitAndInstall']);
   });
@@ -3330,11 +3551,75 @@ describe('relaunch-now dispatch (AC18)', () => {
     expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
   });
 
+  test.for(['darwin', 'win32', 'linux'] as const)(
+    'a Cloud recovery hold blocks installation on %s and preserves a retryable update',
+    async (platform) => {
+      let held = true;
+      const { rig } = makeRig({
+        platform,
+        versionPendingInstall: '0.3.2',
+        stagedInSession: '0.3.2',
+        prepareForInstall: async () => (held ? 'cloud-recovery-held' : undefined),
+      });
+      await expect(rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' })).resolves.toEqual(
+        { kind: 'relaunch-now', ok: false, reason: 'cloud-recovery-held' },
+      );
+      expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(rig.state.versionPendingInstall).toBe('0.3.2');
+      expect(rig.captured).toContainEqual({
+        channel: 'ok:update:relaunch-failed',
+        payload: { version: '0.3.2', reason: 'cloud-recovery-held' },
+      });
+      held = false;
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+      expect(rig.updater.quitAndInstall).toHaveBeenCalledOnce();
+    },
+  );
+
+  test('incomplete Cloud shutdown blocks installation without clearing the pending update', async () => {
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      prepareForInstall: async () => 'cloud-drain-incomplete',
+    });
+    await expect(rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' })).resolves.toEqual({
+      kind: 'relaunch-now',
+      ok: false,
+      reason: 'cloud-drain-incomplete',
+    });
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(rig.state.versionPendingInstall).toBe('0.3.2');
+  });
+
+  test('a new staged version arriving during Cloud preparation is preserved without installing the old offer', async () => {
+    const entered = Promise.withResolvers<void>();
+    const prepared = Promise.withResolvers<'cloud-recovery-held' | undefined>();
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      prepareForInstall: async () => {
+        entered.resolve();
+        return prepared.promise;
+      },
+    });
+    const installing = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    await entered.promise;
+    rig.updater.emit('update-downloaded', { version: '0.3.3' });
+    prepared.resolve('cloud-recovery-held');
+    await installing;
+    expect(rig.state.versionPendingInstall).toBe('0.3.3');
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
   test('prepareForRelaunch throw does NOT block quitAndInstall', async () => {
     const prepareForRelaunch = vi.fn(() => {
       throw new Error('teardown bug');
     });
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', prepareForRelaunch });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      prepareForRelaunch,
+    });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(prepareForRelaunch).toHaveBeenCalledTimes(1);
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
@@ -3345,7 +3630,11 @@ describe('relaunch-now dispatch (AC18)', () => {
     const sweepUpdateSurvivors = vi.fn(() => {
       throw new Error('process query failed');
     });
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', sweepUpdateSurvivors });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      sweepUpdateSurvivors,
+    });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(sweepUpdateSurvivors).toHaveBeenCalledTimes(1);
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
@@ -3360,7 +3649,11 @@ describe('relaunch-now dispatch (AC18)', () => {
       scanFailed: false,
       revalidationFailed: true,
     }));
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', sweepUpdateSurvivors });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      sweepUpdateSurvivors,
+    });
 
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
 
@@ -3373,24 +3666,38 @@ describe('relaunch-now dispatch (AC18)', () => {
 });
 
 describe('async relaunch failure — error event + no-quit watchdog', () => {
-  test('clean quitAndInstall return arms the watchdog at RELAUNCH_WATCHDOG_MS (packaged)', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(rig.clock.lastMs).toBe(UPDATE_CHECK_INTERVAL_MS);
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    expect(rig.clock.lastMs).toBe(RELAUNCH_WATCHDOG_MS);
-    expect(rig.clock.lastCallback).not.toBeNull();
-  });
+  test.each([
+    { platform: 'darwin' as const, ms: MACOS_RELAUNCH_WATCHDOG_MS },
+    { platform: 'win32' as const, ms: RELAUNCH_WATCHDOG_MS },
+  ])(
+    'clean quitAndInstall return arms the $platform watchdog (packaged)',
+    async ({ platform, ms }) => {
+      const { rig } = makeRig({
+        versionPendingInstall: '0.3.2',
+        stagedInSession: '0.3.2',
+        platform,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(rig.clock.lastMs).toBe(UPDATE_CHECK_INTERVAL_MS);
+      await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+      expect(rig.clock.lastMs).toBe(ms);
+      expect(rig.clock.lastCallback).not.toBeNull();
+    },
+  );
 
   test('watchdog fire → state restored + every window re-armed + relaunch-failed broadcast', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 1 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 1,
+    });
     await Promise.resolve();
     await Promise.resolve();
     expect(rig.clock.lastMs).toBe(UPDATE_CHECK_INTERVAL_MS);
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(rig.state.versionPendingInstall).toBeNull();
-    fireTimerFor(rig.clock, RELAUNCH_WATCHDOG_MS);
+    fireTimerFor(rig.clock, MACOS_RELAUNCH_WATCHDOG_MS);
     expect(rig.state.versionPendingInstall).toBe('0.3.2');
     for (const win of rig.windows) {
       expect(win.filter((c) => c.channel === 'ok:update:downloaded')).toHaveLength(1);
@@ -3405,7 +3712,11 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
   });
 
   test('updater error while in flight → fast fail with the error detail, watchdog cleared', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 1 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 1,
+    });
     await Promise.resolve();
     await Promise.resolve();
     expect(rig.clock.lastMs).toBe(UPDATE_CHECK_INTERVAL_MS);
@@ -3451,7 +3762,7 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
   });
 
   test('CLASSIFIED error while in flight → additive error-classified + relaunch-error-event', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await Promise.resolve();
     await Promise.resolve();
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
@@ -3462,7 +3773,7 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
   });
 
   test('in-flight error with EMPTY message → fallback detail on the failure notice', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await Promise.resolve();
     await Promise.resolve();
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
@@ -3476,12 +3787,16 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
   });
 
   test('updater error AFTER the watchdog already fired → no second relaunch-failed broadcast', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 1 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 1,
+    });
     await Promise.resolve();
     await Promise.resolve();
     expect(rig.clock.lastMs).toBe(UPDATE_CHECK_INTERVAL_MS);
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    fireTimerFor(rig.clock, RELAUNCH_WATCHDOG_MS);
+    fireTimerFor(rig.clock, MACOS_RELAUNCH_WATCHDOG_MS);
     rig.updater.emit('error', new Error('ShipIt swap failed (late)'));
     expect(rig.state.versionPendingInstall).toBe('0.3.2');
     for (const win of rig.windows) {
@@ -3504,8 +3819,10 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
     let state: AppState = { ...emptyState(), versionPendingInstall: '0.3.2' };
     let failWrites = false;
     const ipc = makeFakeIpc();
+    const updater = new FakeUpdater();
     startAutoUpdater({
-      updater: new FakeUpdater(),
+      updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -3516,6 +3833,7 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
       getAllWindows: () => [win],
       getAppVersion: () => '0.3.1',
       isPackaged: true,
+      platform: 'darwin',
       clock,
       now: () => new Date(),
       logger: {
@@ -3525,11 +3843,12 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
         debug: vi.fn(() => {}),
       },
     });
+    updater.emit('update-downloaded', { version: '0.3.2' });
     await Promise.resolve();
     await Promise.resolve();
     await ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     failWrites = true;
-    fireTimerFor(clock, RELAUNCH_WATCHDOG_MS);
+    fireTimerFor(clock, MACOS_RELAUNCH_WATCHDOG_MS);
     expect(state.versionPendingInstall).toBeNull();
     expect(captured.filter((c) => c.channel === 'ok:update:downloaded')).toHaveLength(0);
     const failed = captured.filter((c) => c.channel === 'ok:update:relaunch-failed');
@@ -3542,14 +3861,18 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
   });
 
   test('updater error with NO relaunch in flight → no relaunch-failed broadcast (normal error path)', () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     rig.updater.emit('error', new Error('routine check failure'));
     expect(rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed')).toHaveLength(0);
     expect(rig.state.versionPendingInstall).toBe('0.3.2');
   });
 
   test('watchdog NOT armed when isPackaged=false (dev quitAndInstall no-op is not a failure)', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', isPackaged: false });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      isPackaged: false,
+    });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(rig.clock.lastCallback).toBeNull();
     rig.updater.emit('error', new Error('dev error'));
@@ -3557,7 +3880,7 @@ describe('async relaunch failure — error event + no-quit watchdog', () => {
   });
 
   test('destroy() clears the armed watchdog', async () => {
-    const { rig, handle } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig, handle } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await Promise.resolve();
     await Promise.resolve();
     expect(rig.clock.lastMs).toBe(UPDATE_CHECK_INTERVAL_MS);
@@ -3752,6 +4075,36 @@ describe('check-now → showCheckNowResult feedback dispatch', () => {
       expect(rig.captured.filter((c) => c.channel === 'ok:update:stuck-hint')).toHaveLength(1);
     },
   );
+
+  test('a Cloud build whose check hangs points its stuck hint and wedged verdict at the Cloud download', () => {
+    const showCheckNowResult = vi.fn(() => {});
+    const { rig } = makeRig({
+      appVersion: '0.81.5-cloud.1343',
+      buildChannel: 'cloud',
+      manualDownloadUrl: manualDownloadUrl(DESKTOP_VARIANTS.cloud, 'darwin'),
+      lastSuccessfulCheckAt: '2026-01-01T00:00:00.000Z',
+      stuckHintShown: false,
+      showCheckNowResult,
+      updaterSetup: (updater) => {
+        updater.checkForUpdates = vi.fn(() => new Promise(() => {}));
+      },
+    });
+    rig.now = new Date(rig.now.getTime() + UPDATE_CHECK_DEADLINE_MS);
+    fireTimerFor(rig.clock, UPDATE_CHECK_DEADLINE_MS);
+    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    expect(rig.captured.filter((c) => c.channel === 'ok:update:stuck-hint')).toEqual([
+      {
+        channel: 'ok:update:stuck-hint',
+        payload: { downloadUrl: 'https://openknowledge.ai/download/cloud' },
+      },
+    ]);
+    expect(showCheckNowResult).toHaveBeenCalledExactlyOnceWith({
+      kind: 'error',
+      message: expect.stringContaining(
+        'download the latest build from https://openknowledge.ai/download/cloud.',
+      ),
+    });
+  });
 
   test('a timed-out background proxy check settles later manual checks without redispatching', async () => {
     const showCheckNowResult = vi.fn(() => {});
@@ -4058,7 +4411,13 @@ describe('check-now → showCheckNowResult feedback dispatch', () => {
         expect(rig.clock.clearTimeout).not.toHaveBeenCalledWith(deadlineHandle);
         const feedCalls = rig.updater.setFeedURL.mock.calls.length;
         rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-        expect(manualCheckPhases(rig)).toEqual(['started', 'started', 'settled', 'started']);
+        expect(manualCheckPhases(rig)).toEqual([
+          'started',
+          'started',
+          'settled',
+          'started',
+          'settled',
+        ]);
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(2);
         expect(rig.updater.setFeedURL).toHaveBeenCalledTimes(feedCalls);
@@ -4097,6 +4456,7 @@ describe('check-now → showCheckNowResult feedback dispatch', () => {
         expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
           provider: 'generic',
           url: `${PROXY_BASE}/stable`,
+          useMultipleRangeRequest: false,
         });
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect(showCheckNowResult).toHaveBeenCalledTimes(2);
@@ -4391,7 +4751,7 @@ describe('check-now → showCheckNowResult feedback dispatch', () => {
     rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
     const err = Object.assign(
       new Error(
-        'Cannot find latest-mac.yml in the latest release artifacts (https://github.com/inkeep/open-knowledge/releases/download/v0.5.0-beta.22/latest-mac.yml): HttpError: 404',
+        'Cannot find latest-mac.yml in the latest release artifacts (https://github.com/inkeep/openknowledge/releases/download/v0.5.0-beta.22/latest-mac.yml): HttpError: 404',
       ),
       { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' },
     );
@@ -4403,7 +4763,7 @@ describe('check-now → showCheckNowResult feedback dispatch', () => {
     });
   });
 
-  test('other classified updater errors still surface kind=error (channel-file-not-found is the only narrow case)', () => {
+  test('other classified updater errors still surface kind=error (channel-file-not-found and no-published-versions are the only narrow cases)', () => {
     const showCheckNowResult = vi.fn(() => {});
     const { rig } = makeRig({ showCheckNowResult });
     rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
@@ -4802,6 +5162,7 @@ describe('dev-mode guard (isPackaged=false)', () => {
     const primaryWindow = makeFakeWindow(captured);
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -4945,6 +5306,7 @@ describe('single-window dispatch (Finding #1 guard)', () => {
     let state: AppState = emptyState();
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -4975,6 +5337,7 @@ describe('single-window dispatch (Finding #1 guard)', () => {
     expect(() => {
       startAutoUpdater({
         updater,
+        personalSettings: startCloudUpdateSettings().settings,
         ipcMain: ipc,
         readState: () => state,
         writeState: (next) => {
@@ -5008,6 +5371,7 @@ describe('markCheckSucceeded routes through persistSafely (Critical #1)', () => 
     };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -5034,6 +5398,7 @@ describe('markCheckSucceeded routes through persistSafely (Critical #1)', () => 
     const state: AppState = emptyState();
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -5066,6 +5431,7 @@ describe('Toast B persist-before-emit + whenRendererReady (Major #1)', () => {
     const state: AppState = { ...emptyState(), lastSeenVersion: '0.3.0' };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -5098,6 +5464,7 @@ describe('Toast B persist-before-emit + whenRendererReady (Major #1)', () => {
     let deferredFn: (() => void) | null = null;
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -5130,6 +5497,7 @@ describe('Toast B persist-before-emit + whenRendererReady (Major #1)', () => {
     let state: AppState = { ...emptyState(), lastSeenVersion: '0.3.0' };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -5148,10 +5516,15 @@ describe('Toast B persist-before-emit + whenRendererReady (Major #1)', () => {
 
 describe('relaunch-now idempotency (Major #2)', () => {
   test('second invocation sees the committed install → no second quitAndInstall', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     const first = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     const second = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    await Promise.all([first, second]);
+    const [, duplicate] = await Promise.all([first, second]);
+    expect(duplicate).toEqual({
+      kind: 'relaunch-now',
+      ok: false,
+      reason: 'already-installing',
+    });
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
     expect(rig.dispatches).toContain('relaunch-double-invoke-blocked' as DispatchKind);
     expect(rig.state.versionPendingInstall).toBeNull();
@@ -5166,6 +5539,7 @@ describe('relaunch-now idempotency (Major #2)', () => {
     const state: AppState = { ...emptyState(), versionPendingInstall: '0.3.2' };
     startAutoUpdater({
       updater,
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: () => {
@@ -5183,6 +5557,7 @@ describe('relaunch-now idempotency (Major #2)', () => {
         debug: vi.fn(() => {}),
       },
     });
+    updater.emit('update-downloaded', { version: '0.3.2' });
     await expect(
       Promise.resolve(ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' })),
     ).rejects.toThrow();
@@ -5205,6 +5580,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
     const handle = await bootAutoUpdater(
       () => Promise.reject(new Error('Cannot find module electron-updater')),
       {
+        personalSettings: startCloudUpdateSettings().settings,
         ipcMain: makeFakeIpc(),
         readState: () => state,
         writeState: () => {},
@@ -5230,6 +5606,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
     const primaryWindow = makeFakeWindow(captured);
     let state: AppState = emptyState();
     const handle = await bootAutoUpdater(() => Promise.resolve({ autoUpdater: fakeUpdater }), {
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: ipc,
       readState: () => state,
       writeState: (next) => {
@@ -5268,6 +5645,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
       quitAndInstall: () => {},
     } as unknown as UpdaterLike;
     const handle = await bootAutoUpdater(() => Promise.resolve({ autoUpdater: hostileUpdater }), {
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => emptyState(),
       writeState: () => {},
@@ -5287,6 +5665,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
     const handle = await bootAutoUpdater(
       () => Promise.resolve({ default: { autoUpdater: fakeUpdater } }),
       {
+        personalSettings: startCloudUpdateSettings().settings,
         ipcMain: makeFakeIpc(),
         readState: () => emptyState(),
         writeState: () => {},
@@ -5300,7 +5679,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
     );
     expect(handle).not.toBeNull();
     expect(fakeUpdater.autoDownload).toBe(false);
-    expect(fakeUpdater.autoInstallOnAppQuit).toBe(true);
+    expect(fakeUpdater.autoInstallOnAppQuit).toBe(false);
     expect(fakeUpdater.channel).toBe('latest');
     handle?.destroy();
   });
@@ -5308,6 +5687,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
   test('resolveAutoUpdater still accepts the flat { autoUpdater } shape (test-mock compat)', async () => {
     const fakeUpdater = new FakeUpdater();
     const handle = await bootAutoUpdater(() => Promise.resolve({ autoUpdater: fakeUpdater }), {
+      personalSettings: startCloudUpdateSettings().settings,
       ipcMain: makeFakeIpc(),
       readState: () => emptyState(),
       writeState: () => {},
@@ -5332,6 +5712,7 @@ describe('bootAutoUpdater catch-path (Major #5)', () => {
     const handle = await bootAutoUpdater(
       () => Promise.resolve({ default: {} }) as unknown as Promise<{ autoUpdater: UpdaterLike }>,
       {
+        personalSettings: startCloudUpdateSettings().settings,
         ipcMain: makeFakeIpc(),
         readState: () => emptyState(),
         writeState: () => {},
@@ -5639,6 +6020,64 @@ describe('linux manual-install fallback', () => {
     expect(rig.state.stagedInstallerPath).toBeNull();
   });
 
+  test('a newer download that could not be saved: the offer names the newer file it installs', async () => {
+    const { rig, fallback } = makeLinuxRig({ hasGraphicalAuth: false });
+    rig.failNextPersist = true;
+    rig.updater.emit('update-downloaded', { version: '0.3.3', downloadedFile: STAGED_DEB });
+    rig.failNextPersist = false;
+    expect(rig.state.versionPendingInstall).toBe('0.3.2');
+
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledWith(
+      expect.objectContaining({ version: '0.3.3', installerPath: STAGED_DEB }),
+    );
+  });
+
+  test('a newer build the click-time check staged but could not save: the offer names that build', async () => {
+    const { rig, fallback } = makeLinuxRig({ hasGraphicalAuth: false });
+    await Promise.resolve();
+    rig.updater.checkForUpdates.mockImplementation(() => {
+      rig.updater.emit('update-available', { version: '0.3.3' });
+      return Promise.resolve(undefined);
+    });
+
+    const pending = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    await Promise.resolve();
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    rig.failNextPersist = true;
+    rig.updater.emit('update-downloaded', { version: '0.3.3', downloadedFile: STAGED_DEB });
+    rig.failNextPersist = false;
+    await pending;
+
+    expect(rig.dispatches).toContain('relaunch-refresh-found-newer' as DispatchKind);
+    expect(rig.state.versionPendingInstall).not.toBe('0.3.3');
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledWith(
+      expect.objectContaining({ version: '0.3.3', installerPath: STAGED_DEB }),
+    );
+  });
+
+  test('an install that fails after a newer unsaved download: the follow-up offer names the newer file', async () => {
+    const { rig, fallback } = makeLinuxRig({ hasGraphicalAuth: true });
+    rig.failNextPersist = true;
+    rig.updater.emit('update-downloaded', { version: '0.3.3', downloadedFile: STAGED_DEB });
+    rig.failNextPersist = false;
+    expect(rig.state.versionPendingInstall).toBe('0.3.2');
+
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+    rig.updater.emit('error', new Error('Command pkexec exited with code 127'));
+
+    expect(fallback).toHaveBeenCalledTimes(1);
+    expect(fallback).toHaveBeenCalledWith(
+      expect.objectContaining({ version: '0.3.3', installerPath: STAGED_DEB }),
+    );
+  });
+
   test('non-linux platforms never trigger the fallback even when wired', async () => {
     const fallback = vi.fn(() => Promise.resolve());
     const { rig } = makeRig({
@@ -5743,72 +6182,9 @@ describe('same-version download guard', () => {
   });
 });
 
-describe('cited upstream behaviour stays tied to the pinned dependency', () => {
-  test('the electron-updater version in the UPSTREAM marker matches package.json', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const pkg = JSON.parse(readFileSync(join(here, '../../package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    const pinned =
-      pkg.dependencies?.['electron-updater'] ?? pkg.devDependencies?.['electron-updater'];
-    const mainDir = join(here, '..', '..', '..', '..', UPDATER_SCAN_ROOT);
-    const cited = readdirSync(mainDir, { recursive: true, encoding: 'utf8' })
-      .filter((entry) => entry.endsWith('.ts'))
-      .flatMap((entry) => [
-        ...readFileSync(join(mainDir, entry), 'utf8').matchAll(
-          /UPSTREAM\(electron-updater@([^)]+)\)/g,
-        ),
-      ])
-      .map((match) => match[1]);
-
-    expect(cited.length).toBeGreaterThan(0);
-    expect([...new Set(cited)]).toEqual([pinned]);
-  });
-});
-
 describe('single-flight install handoff', () => {
-  test('a newer offer does not arm a second request beside the pending one', () => {
+  test('a newer offer replaces a staged build nothing has handed to the installer', () => {
     const { rig } = makeRig({ versionPendingInstall: null });
-    stageInSession(rig, '0.3.2');
-
-    rig.updater.emit('update-available', { version: '0.3.3' });
-
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.dispatches).toContain('download-skipped-install-armed' as DispatchKind);
-  });
-
-  test('the declined offer still counts as a successful check', () => {
-    const { rig } = makeRig({ versionPendingInstall: null });
-    stageInSession(rig, '0.3.2');
-    rig.dispatches.length = 0;
-
-    rig.updater.emit('update-available', { version: '0.3.3' });
-
-    expect(rig.dispatches).toContain('download-skipped-install-armed' as DispatchKind);
-    expect(rig.dispatches).toContain('check-success' as DispatchKind);
-  });
-
-  test('the click-time freshness check installs the armed build rather than a second one', async () => {
-    const { rig } = makeRig({ versionPendingInstall: null });
-    await Promise.resolve();
-    stageInSession(rig, '0.3.2');
-    rig.updater.checkForUpdates.mockImplementation(() => {
-      rig.updater.emit('update-available', { version: '0.3.3' });
-      return Promise.resolve(undefined);
-    });
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
-    expect(rig.state.attemptedInstall).toBe('0.3.2');
-    expect(rig.dispatches).toContain('relaunch-refresh-up-to-date' as DispatchKind);
-    expect(rig.dispatches).toContain('download-skipped-install-armed' as DispatchKind);
-  });
-
-  test.each(['win32', 'linux'] as const)('on %s a newer offer still downloads', (platform) => {
-    const { rig } = makeRig({ versionPendingInstall: null, platform });
     stageInSession(rig, '0.3.2');
 
     rig.updater.emit('update-available', { version: '0.3.3' });
@@ -5817,7 +6193,93 @@ describe('single-flight install handoff', () => {
     expect(rig.dispatches).not.toContain('download-skipped-install-armed' as DispatchKind);
   });
 
-  test.each(['win32', 'linux'] as const)(
+  test('on macOS a finished download does not hand the build to the installer', () => {
+    const { rig } = makeRig({ versionPendingInstall: null });
+
+    stageInSession(rig, '0.3.2');
+
+    expect(rig.updater.autoInstallOnAppQuit).toBe(false);
+    expect(rig.state.versionPendingInstall).toBe('0.3.2');
+  });
+
+  test('once a build is handed to the installer, a newer offer does not arm a second request', async () => {
+    const { rig } = makeRig({ versionPendingInstall: null });
+    await Promise.resolve();
+    stageInSession(rig, '0.3.2');
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    rig.dispatches.length = 0;
+
+    rig.updater.emit('update-available', { version: '0.3.3' });
+
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(rig.dispatches).toContain('download-skipped-install-armed' as DispatchKind);
+    expect(rig.dispatches).toContain('check-success' as DispatchKind);
+  });
+
+  test('the click-time freshness check installs the newest build, not the one staged earlier', async () => {
+    const { rig } = makeRig({ versionPendingInstall: null });
+    await Promise.resolve();
+    stageInSession(rig, '0.3.2');
+    rig.updater.checkForUpdates.mockImplementation(() => {
+      rig.updater.emit('update-available', { version: '0.3.3' });
+      return Promise.resolve(undefined);
+    });
+
+    const pending = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    await Promise.resolve();
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    rig.updater.emit('update-downloaded', { version: '0.3.3' });
+    await pending;
+
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(rig.state.attemptedInstall).toBe('0.3.3');
+    expect(rig.dispatches).toContain('relaunch-refresh-found-newer' as DispatchKind);
+    expect(rig.dispatches).not.toContain('download-skipped-install-armed' as DispatchKind);
+  });
+
+  test('a build that came out after the hourly check staged one is the build the click installs', async () => {
+    const { rig } = makeRig({
+      appVersion: '0.89.4-cloud.10828',
+      buildChannel: 'cloud',
+      versionPendingInstall: null,
+    });
+    await Promise.resolve();
+    let offered = '';
+    rig.updater.on('update-available', (info) => {
+      offered = (info as { version: string }).version;
+    });
+    rig.updater.downloadUpdate.mockImplementation(() => {
+      rig.updater.emit('update-downloaded', { version: offered });
+      return Promise.resolve([]);
+    });
+    rig.updater.emit('update-available', { version: '0.89.4-cloud.11038' });
+    rig.updater.emit('update-available', { version: '0.89.4-cloud.11057' });
+    rig.updater.checkForUpdates.mockImplementation(() => {
+      rig.updater.emit('update-available', { version: '0.89.4-cloud.11057' });
+      return Promise.resolve(undefined);
+    });
+
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(rig.state.attemptedInstall).toBe('0.89.4-cloud.11057');
+  });
+
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'on %s a newer offer still downloads',
+    (platform) => {
+      const { rig } = makeRig({ versionPendingInstall: null, platform });
+      stageInSession(rig, '0.3.2');
+
+      rig.updater.emit('update-available', { version: '0.3.3' });
+
+      expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+      expect(rig.dispatches).not.toContain('download-skipped-install-armed' as DispatchKind);
+    },
+  );
+
+  test.each(['darwin', 'win32', 'linux'] as const)(
     'on %s a manual check for a newer offer reports it as downloading',
     (platform) => {
       const showCheckNowResult = vi.fn(() => {});
@@ -5855,25 +6317,28 @@ describe('single-flight install handoff', () => {
     },
   );
 
-  test('a manual check names the build that will install, not the declined offer', () => {
+  test('a manual check after the handoff names the build that will install, not the declined offer', async () => {
     const showCheckNowResult = vi.fn(() => {});
     const { rig } = makeRig({
       appVersion: '0.3.1',
       versionPendingInstall: null,
       showCheckNowResult,
     });
+    await Promise.resolve();
     stageInSession(rig, '0.3.2');
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     showCheckNowResult.mockClear();
 
     rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
     rig.updater.emit('update-available', { version: '0.3.3' });
 
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
     expect(showCheckNowResult).toHaveBeenCalledTimes(1);
     expect(showCheckNowResult).toHaveBeenCalledWith({
       kind: 'ready-to-install',
       currentVersion: '0.3.1',
       stagedVersion: '0.3.2',
-      relaunch: 'available',
+      relaunch: 'installing',
     });
   });
 
@@ -5953,7 +6418,7 @@ describe('single-flight install handoff', () => {
     stageInSession(rig, '0.3.2');
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     rig.failNextPersist = true;
-    fireTimerFor(rig.clock, RELAUNCH_WATCHDOG_MS);
+    fireTimerFor(rig.clock, MACOS_RELAUNCH_WATCHDOG_MS);
     rig.failNextPersist = false;
     expect(rig.dispatches).toContain('relaunch-watchdog-fired' as DispatchKind);
     expect(rig.state.versionPendingInstall).toBeNull();
@@ -6034,9 +6499,201 @@ describe('single-flight install handoff', () => {
   });
 });
 
+describe('macOS quit hands the newest staged build to the installer', () => {
+  test('offline at the click, the failed freshness check still installs the newest download', async () => {
+    const { rig } = makeRig({ versionPendingInstall: null });
+    await Promise.resolve();
+    stageInSession(rig, '0.3.2');
+    rig.updater.emit('update-available', { version: '0.3.3' });
+    rig.updater.emit('update-downloaded', { version: '0.3.3' });
+    rig.updater.checkForUpdates.mockImplementation(() =>
+      rejectAfterErrorEvent(rig.updater, new Error('net::ERR_INTERNET_DISCONNECTED')),
+    );
+
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(rig.state.attemptedInstall).toBe('0.3.3');
+  });
+
+  test('offline at quit, the handoff asks the network nothing and installs the newest download', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    await Promise.resolve();
+    stageInSession(rig, '0.3.2');
+    rig.updater.emit('update-available', { version: '0.3.3' });
+    rig.updater.emit('update-downloaded', { version: '0.3.3' });
+    rig.updater.checkForUpdates.mockClear();
+
+    await plainQuit(handle);
+
+    expect(rig.updater.checkForUpdates).not.toHaveBeenCalled();
+    expect(rig.native.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(rig.state.attemptedInstall).toBe('0.3.3');
+    expect(rig.state.attemptedInstallHandoffAt).toBe(rig.now.getTime());
+  });
+
+  test('a plain quit hands over the build staged last and commits its install', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    rig.updater.emit('update-available', { version: '0.3.3' });
+    rig.updater.emit('update-downloaded', { version: '0.3.3' });
+    expect(rig.native.checkForUpdates).not.toHaveBeenCalled();
+
+    await plainQuit(handle);
+
+    expect(rig.native.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(rig.state.attemptedInstall).toBe('0.3.3');
+    expect(rig.state.attemptedInstallHandoffAt).toBe(rig.now.getTime());
+    expect(rig.dispatches).toContain('quit-handoff' as DispatchKind);
+  });
+
+  test('a build staged while updates were off is committed when the quit hands it over', async () => {
+    const { rig, handle } = makeRig({ deviceFile: 'updates: {mode: manual}' });
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    await rig.changeMode('automatic');
+    expect(rig.state.attemptedInstall).toBeNull();
+
+    await plainQuit(handle);
+
+    expect(rig.state.attemptedInstall).toBe('0.3.2');
+    expect(rig.state.attemptedInstallHandoffAt).toBe(rig.now.getTime());
+  });
+
+  test('once the quit has handed a build over, a newer offer is declined', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    await handle.handOffForQuit();
+
+    rig.updater.emit('update-available', { version: '0.3.3' });
+
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(rig.dispatches).toContain('download-skipped-install-armed' as DispatchKind);
+  });
+
+  test('an installer error leaves the quit uncommitted so the next launch offers it again', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    rig.native.checkForUpdates.mockImplementation(() => {
+      rig.native.emit('error');
+    });
+
+    await plainQuit(handle);
+
+    expect(rig.state.attemptedInstallHandoffAt).toBeNull();
+    expect(rig.dispatches).toContain('quit-handoff-failed' as DispatchKind);
+  });
+
+  test('an installer error frees the session to stage a newer build and hand it over at the next quit', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    rig.native.checkForUpdates.mockImplementationOnce(() => {
+      rig.native.emit('error', new Error('signature rejected'));
+    });
+    await plainQuit(handle);
+
+    rig.updater.emit('update-available', { version: '0.3.3' });
+    rig.updater.emit('update-downloaded', { version: '0.3.3' });
+    await plainQuit(handle);
+
+    expect(rig.updater.downloadUpdate).toHaveBeenCalled();
+    expect(rig.native.checkForUpdates).toHaveBeenCalledTimes(2);
+    expect(rig.state.attemptedInstall).toBe('0.3.3');
+    expect(rig.state.attemptedInstallHandoffAt).toBe(rig.now.getTime());
+  });
+
+  test('a failed handoff logs what ended it and how long it took against the budget', async () => {
+    const err = new Error('signature rejected');
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    rig.native.checkForUpdates.mockImplementation(() => {
+      rig.native.emit('error', err);
+    });
+
+    await handle.handOffForQuit();
+
+    expect(rig.logger.warn).toHaveBeenCalledWith(
+      'quit did not hand the staged build to the installer — it is offered again',
+      {
+        version: '0.3.2',
+        outcome: 'installer-error',
+        elapsedMs: 0,
+        budgetMs: MACOS_QUIT_HANDOFF_MS,
+        err,
+      },
+    );
+  });
+
+  test('once a quit has handed a build over, a later quit asks the installer nothing more', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+
+    await handle.handOffForQuit();
+    await handle.handOffForQuit();
+
+    expect(rig.native.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  test('an installer that may still arm after the budget keeps newer builds out of the session', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    rig.native.checkForUpdates.mockImplementation(() => {});
+    const quitting = handle.handOffForQuit();
+    fireTimerFor(rig.clock, MACOS_QUIT_HANDOFF_MS);
+    await quitting;
+
+    rig.updater.emit('update-available', { version: '0.3.3' });
+
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(rig.logger.warn).toHaveBeenCalledWith(
+      'quit did not hand the staged build to the installer — it is offered again',
+      expect.objectContaining({ outcome: 'timed-out', budgetMs: MACOS_QUIT_HANDOFF_MS }),
+    );
+  });
+
+  test('an installer that never answers releases the quit after its budget', async () => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    stageInSession(rig, '0.3.2');
+    rig.native.checkForUpdates.mockImplementation(() => {});
+
+    const quitting = handle.handOffForQuit();
+    fireTimerFor(rig.clock, MACOS_QUIT_HANDOFF_MS);
+    await quitting;
+
+    expect(rig.dispatches).toContain('quit-handoff-failed' as DispatchKind);
+  });
+
+  test.each([
+    {
+      label: 'install-on-quit is suppressed',
+      setup: (h: ReturnType<typeof startAutoUpdater>) => h.suppressAutoInstallOnQuit(),
+    },
+    { label: 'nothing was staged this session', setup: () => {}, stage: false },
+  ])('nothing is handed over when $label', async ({ setup, stage = true }) => {
+    const { rig, handle } = makeRig({ versionPendingInstall: null });
+    if (stage) stageInSession(rig, '0.3.2');
+    setup(handle);
+
+    await handle.handOffForQuit();
+
+    expect(rig.native.checkForUpdates).not.toHaveBeenCalled();
+  });
+
+  test.each(['win32', 'linux'] as const)(
+    'on %s the quit hands nothing to Squirrel',
+    async (platform) => {
+      const { rig, handle } = makeRig({ versionPendingInstall: null, platform });
+      stageInSession(rig, '0.3.2');
+
+      await handle.handOffForQuit();
+
+      expect(rig.native.checkForUpdates).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('click-gated freshness check', () => {
   test('nothing newer → installs the staged build', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
 
     expect(rig.updater.checkForUpdates).toHaveBeenCalled();
@@ -6045,7 +6702,11 @@ describe('click-gated freshness check', () => {
   });
 
   test('every window is told the click is fetching before the wait begins', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 2 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 2,
+    });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
 
     for (const win of rig.windows) {
@@ -6091,7 +6752,7 @@ describe('click-gated freshness check', () => {
   });
 
   test('a stage that errors out releases the click rather than stranding it', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     rig.updater.emit('update-available', { version: '0.3.3' });
 
     const pending = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
@@ -6102,7 +6763,61 @@ describe('click-gated freshness check', () => {
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
 
-  test('a newer build that never finishes downloading falls through on the timeout', async () => {
+  test('darwin: a pending build this session never staged is dropped, not handed to quitAndInstall', async () => {
+    const { rig } = makeRig({
+      versionPendingInstall: '0.78.0-cloud.3',
+      attemptedInstall: '0.78.0-cloud.3',
+      attemptedInstallSurfacedCount: 1,
+      appVersion: '0.77.1-cloud.436',
+      lastSeenVersion: '0.77.1-cloud.436',
+      extraWindowCount: 1,
+    });
+
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+
+    expect(rig.updater.checkForUpdates).toHaveBeenCalled();
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(rig.dispatches).toContain('relaunch-not-staged' as DispatchKind);
+    expect(rig.state.versionPendingInstall).toBeNull();
+    expect(rig.state.attemptedInstall).toBeNull();
+    for (const win of rig.windows) {
+      expect(win.filter((c) => c.channel === 'ok:update:relaunching')).toHaveLength(0);
+      const failed = win.filter((c) => c.channel === 'ok:update:relaunch-failed');
+      expect(failed).toHaveLength(1);
+      expect(failed[0]?.payload).toMatchObject({
+        version: '0.78.0-cloud.3',
+        dismissPending: true,
+      });
+    }
+
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  test('darwin: a pending build restored from disk installs once the click-time check re-stages it', async () => {
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    await Promise.resolve();
+    rig.updater.checkForUpdates.mockImplementation(() => {
+      rig.updater.emit('update-available', { version: '0.3.2' });
+      return Promise.resolve(undefined);
+    });
+
+    const pending = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    await Promise.resolve();
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    await pending;
+
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  test('linux: a pending build restored from disk still installs from its staged installer', async () => {
+    const { rig } = makeRig({ platform: 'linux', versionPendingInstall: '0.3.2' });
+    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  test('a newer build that never finishes downloading drops the unstaged offer on the timeout', async () => {
     const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
     rig.updater.emit('update-available', { version: '0.3.3' });
 
@@ -6113,15 +6828,18 @@ describe('click-gated freshness check', () => {
     fireTimerFor(rig.clock, RELAUNCH_REFRESH_DOWNLOAD_MS);
     await pending;
 
-    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
-    const relaunching = rig.captured.filter((c) => c.channel === 'ok:update:relaunching');
-    expect(relaunching).toHaveLength(1);
-    expect(relaunching[0]?.payload).toEqual({ version: '0.3.2' });
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(rig.dispatches).toContain('relaunch-not-staged' as DispatchKind);
+    expect(rig.captured.filter((c) => c.channel === 'ok:update:relaunching')).toHaveLength(0);
     expect(rig.state.versionPendingInstall).toBeNull();
   });
 
   test('a staged build that vanishes during the check clears the fetching card', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 2 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 2,
+    });
     await Promise.resolve();
     rig.updater.checkForUpdates.mockImplementation(() => {
       rig.state = { ...rig.state, versionPendingInstall: null };
@@ -6144,7 +6862,7 @@ describe('click-gated freshness check', () => {
   });
 
   test('a check that never reports back falls through on the timeout', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await Promise.resolve();
     rig.updater.checkForUpdates.mockImplementation(() => new Promise(() => {}));
 
@@ -6162,7 +6880,7 @@ describe('click-gated freshness check', () => {
 
 describe('the commit flag releases on every path that re-offers the click', () => {
   test('a persist failure leaves the banner clickable again', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     rig.failNextPersist = true;
 
     await expect(
@@ -6177,7 +6895,7 @@ describe('the commit flag releases on every path that re-offers the click', () =
   });
 
   test('a relaunch failure that restores cleanly does NOT ask to clear the card', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     rig.updater.emit('error', new Error('ShipIt swap failed'));
 
@@ -6190,7 +6908,7 @@ describe('the commit flag releases on every path that re-offers the click', () =
   });
 
   test('a persist failure rejects the click rather than resolving it', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({ versionPendingInstall: '0.3.2', stagedInSession: '0.3.2' });
     rig.failNextPersist = true;
 
     await expect(
@@ -6199,7 +6917,11 @@ describe('the commit flag releases on every path that re-offers the click', () =
   });
 
   test('a persist failure re-arms the banner in EVERY window, not just the clicked one', async () => {
-    const { rig } = makeRig({ versionPendingInstall: '0.3.2', extraWindowCount: 2 });
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      extraWindowCount: 2,
+    });
     rig.failNextPersist = true;
 
     await expect(
@@ -6261,6 +6983,16 @@ describe('post-update quiet window', () => {
     expect(rig.captured.filter((c) => c.channel === 'ok:update:downloaded')).toHaveLength(1);
     expect(rig.dispatches).toContain('toast-a-quiet-window-elapsed' as DispatchKind);
     expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+  });
+
+  test('an update downloaded while its banner is held still installs on quit until suppressed', () => {
+    const { handle, rig } = makeRig({ lastSeenVersion: '0.3.0', appVersion: '0.3.1' });
+    expect(handle.installsOnQuit()).toBe(false);
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    expect(handle.getPendingUpdate()).toBeNull();
+    expect(handle.installsOnQuit()).toBe(true);
+    handle.suppressAutoInstallOnQuit();
+    expect(handle.installsOnQuit()).toBe(false);
   });
 
   test('a fresh install does not arm it', () => {
@@ -6363,6 +7095,77 @@ describe('Update Ready dialog offers Quit and Restart', () => {
     }
     expect(rig.dispatches).toContain('relaunch-now' as DispatchKind);
     expect(rig.logger.error).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    { block: 'cloud-drain-incomplete' as const, label: 'Cloud sync has not confirmed it stopped' },
+    { block: 'cloud-recovery-held' as const, label: 'Cloud sync holds unsaved edits' },
+  ])(
+    'with no window open, a Quit and Restart blocked because $label shows why',
+    async ({ block }) => {
+      const showCheckNowResult = vi.fn(() => Promise.resolve('relaunch' as const));
+      const { rig } = makeRig({
+        versionPendingInstall: null,
+        showCheckNowResult,
+        prepareForInstall: async () => block,
+        windowless: true,
+      });
+      stageInSession(rig, '0.3.2');
+
+      rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+      rig.updater.emit('update-available', { version: '0.3.2' });
+      await settleAsyncWork();
+
+      expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(showCheckNowResult).toHaveBeenCalledTimes(2);
+      expect(showCheckNowResult).toHaveBeenLastCalledWith({
+        kind: 'relaunch-failed',
+        stagedVersion: '0.3.2',
+        reason: block,
+      });
+    },
+  );
+
+  test('with no window open, a Quit and Restart for a build no longer pending says so', async () => {
+    const showCheckNowResult = vi.fn((result: { kind: string }) => {
+      if (result.kind === 'ready-to-install') {
+        rig.state = { ...rig.state, versionPendingInstall: null };
+      }
+      return Promise.resolve('relaunch' as const);
+    });
+    const { rig } = makeRig({ versionPendingInstall: null, showCheckNowResult, windowless: true });
+    stageInSession(rig, '0.3.2');
+
+    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    await settleAsyncWork();
+
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(showCheckNowResult).toHaveBeenLastCalledWith({
+      kind: 'relaunch-failed',
+      stagedVersion: '0.3.2',
+      reason: 'no-longer-pending',
+    });
+  });
+
+  test('with a window open, a blocked Quit and Restart is left to the in-app notice', async () => {
+    const showCheckNowResult = vi.fn(() => Promise.resolve('relaunch' as const));
+    const { rig } = makeRig({
+      versionPendingInstall: null,
+      showCheckNowResult,
+      prepareForInstall: async () => 'cloud-drain-incomplete',
+    });
+    stageInSession(rig, '0.3.2');
+
+    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    await settleAsyncWork();
+
+    expect(showCheckNowResult).toHaveBeenCalledTimes(1);
+    expect(rig.captured).toContainEqual({
+      channel: 'ok:update:relaunch-failed',
+      payload: { version: '0.3.2', reason: 'cloud-drain-incomplete' },
+    });
   });
 
   test('choosing Later logs the answer and leaves the staged build alone', async () => {
@@ -6468,17 +7271,6 @@ describe('a manual check that finds the staged build re-offers the card', () => 
       expect(downloadedBroadcasts(win)).toEqual([{ version: '0.3.2' }]);
     }
     expect(rig.dispatches).toContain('check-now-ready-reoffered' as DispatchKind);
-  });
-
-  test('names the staged build when a newer offer was declined', () => {
-    const { rig } = makeRig({ versionPendingInstall: null });
-    stageInSession(rig, '0.3.2');
-    rig.captured.length = 0;
-
-    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    rig.updater.emit('update-available', { version: '0.3.3' });
-
-    expect(downloadedBroadcasts(rig.captured)).toEqual([{ version: '0.3.2' }]);
   });
 
   test('does not re-offer, or offer Quit and Restart, while the click-time freshness check runs', async () => {
@@ -6862,6 +7654,200 @@ describe('a reloaded window gets the ready card back on every offer route', () =
   });
 });
 
+describe('startAutoUpdater: open-knowledge-cloud update asks the running app', () => {
+  const settleLaunchCheck = () => new Promise((resolve) => setImmediate(resolve));
+  const offers = (rig: TestRig, version: string) =>
+    rig.updater.checkForUpdates.mockImplementation(async () => {
+      rig.updater.emit('update-available', { version });
+    });
+
+  test('--check reports a newer build without relaunching', async () => {
+    const { rig, handle } = makeRig();
+    await settleLaunchCheck();
+    offers(rig, '0.3.2');
+    expect(await handle.updateFromCli(false)).toEqual({
+      current: '0.3.1',
+      available: '0.3.2',
+      action: 'available',
+      channel: 'latest',
+    });
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  test('reports up to date when the feed offers nothing newer', async () => {
+    const { rig, handle } = makeRig();
+    await settleLaunchCheck();
+    rig.updater.checkForUpdates.mockImplementation(async () => {
+      rig.updater.emit('update-not-available', { version: '0.3.1' });
+    });
+    expect(await handle.updateFromCli(true)).toEqual({
+      current: '0.3.1',
+      available: null,
+      action: 'up-to-date',
+      channel: 'latest',
+    });
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    {
+      channel: 'cloud',
+      appVersion: '0.77.0-cloud.2',
+      manualDownloadUrl: 'https://openknowledge.ai/download/cloud',
+      message:
+        'No OpenKnowledge Cloud release is listed among the newest releases, so this check cannot tell whether a newer build exists. Download the latest version from https://openknowledge.ai/download/cloud.',
+    },
+    {
+      channel: 'beta',
+      appVersion: '1.0.3-beta.2',
+      manualDownloadUrl: 'https://github.com/inkeep/openknowledge/releases',
+      message:
+        'No OpenKnowledge Beta release is listed among the newest releases, so this check cannot tell whether a newer build exists. Download the latest version from https://github.com/inkeep/openknowledge/releases.',
+    },
+  ] as const)(
+    'a $channel check whose releases feed lists none of its releases names that app and its download page',
+    async ({ channel, appVersion, manualDownloadUrl, message }) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      onTestFinished(() => vi.unstubAllEnvs());
+      const buildChannel = channel === 'cloud' ? 'cloud' : 'beta';
+      const { rig, handle } = makeRig({ appVersion, buildChannel, manualDownloadUrl });
+      await settleLaunchCheck();
+      const error = Object.assign(new Error('No published versions on GitHub'), {
+        code: 'ERR_UPDATER_NO_PUBLISHED_VERSIONS',
+      });
+      rig.updater.checkForUpdates.mockImplementation(() =>
+        rejectAfterErrorEvent(rig.updater, error),
+      );
+      expect(await handle.updateFromCli(false)).toEqual({
+        current: appVersion,
+        available: null,
+        action: 'failed',
+        channel: buildChannel,
+        message,
+      });
+    },
+  );
+
+  test('a failed check is reported as failed, not up to date', async () => {
+    const { rig, handle } = makeRig();
+    await settleLaunchCheck();
+    rig.updater.checkForUpdates.mockImplementation(() =>
+      rejectAfterErrorEvent(rig.updater, new Error('offline')),
+    );
+    expect(await handle.updateFromCli(true)).toEqual({
+      current: '0.3.1',
+      available: null,
+      action: 'failed',
+      channel: 'latest',
+      message: UPDATE_CHECK_FAILED_MESSAGE,
+    });
+  });
+
+  test('installs a build staged this session by relaunching', async () => {
+    const { rig, handle } = makeRig({ stagedInSession: '0.3.2' });
+    await settleLaunchCheck();
+    expect(await handle.updateFromCli(true)).toMatchObject({
+      action: 'installing',
+      available: '0.3.2',
+    });
+    await vi.waitFor(() => expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1));
+  });
+
+  test('downloads a newer build, then relaunches once it is staged', async () => {
+    const { rig, handle } = makeRig();
+    await settleLaunchCheck();
+    offers(rig, '0.3.2');
+    expect(await handle.updateFromCli(true)).toMatchObject({
+      action: 'installing',
+      available: '0.3.2',
+    });
+    expect(rig.updater.downloadUpdate).toHaveBeenCalled();
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    rig.updater.checkForUpdates.mockImplementation(async () => undefined);
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    await vi.waitFor(() => expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1));
+  });
+
+  test('with updates off, --check reports a newer build without downloading it', async () => {
+    const { rig, handle } = makeRig({ deviceFile: 'updates: {mode: manual}' });
+    await settleLaunchCheck();
+    offers(rig, '0.3.2');
+    expect(await handle.updateFromCli(false)).toEqual({
+      current: '0.3.1',
+      available: '0.3.2',
+      action: 'available',
+      channel: 'latest',
+    });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  test('with updates off, an explicit update downloads and relaunches without offering the card', async () => {
+    const { rig, handle } = makeRig({ deviceFile: 'updates: {mode: manual}' });
+    await settleLaunchCheck();
+    offers(rig, '0.3.2');
+    expect(await handle.updateFromCli(true)).toMatchObject({
+      action: 'installing',
+      available: '0.3.2',
+    });
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    rig.updater.checkForUpdates.mockImplementation(async () => undefined);
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    await vi.waitFor(() => expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1));
+    expect(downloadedSends(rig.captured)).toEqual([]);
+  });
+
+  test('with updates off, an explicit update does not let a later unattended offer download', async () => {
+    const { rig, handle } = makeRig({ deviceFile: 'updates: {mode: manual}' });
+    await settleLaunchCheck();
+    rig.updater.checkForUpdates.mockImplementation(async () => {
+      rig.updater.emit('update-not-available', { version: '0.3.1' });
+    });
+    expect(await handle.updateFromCli(true)).toMatchObject({ action: 'up-to-date' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  test('a downloaded build whose staging could not be saved is still reported, and stages on retry', async () => {
+    const { rig, handle } = makeRig();
+    await settleLaunchCheck();
+    rig.failNextPersist = true;
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    rig.failNextPersist = false;
+    expect(rig.state.versionPendingInstall).toBeNull();
+    rig.updater.downloadUpdate.mockClear();
+    offers(rig, '0.3.2');
+
+    expect(await handle.updateFromCli(false)).toEqual({
+      current: '0.3.1',
+      available: '0.3.2',
+      action: 'available',
+      channel: 'latest',
+    });
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    expect(rig.state.versionPendingInstall).toBe('0.3.2');
+    expect(await handle.updateFromCli(false)).toEqual({
+      current: '0.3.1',
+      available: '0.3.2',
+      action: 'ready',
+      channel: 'latest',
+    });
+  });
+
+  test('a build that does not update itself says so, naming the running app', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    onTestFinished(() => vi.unstubAllEnvs());
+    const { handle } = makeRig({ isPackaged: false });
+    expect(await handle.updateFromCli(true)).toMatchObject({
+      action: 'failed',
+      message:
+        'This build of OpenKnowledge Beta does not update itself. Download the latest version from https://github.com/inkeep/openknowledge/releases.',
+    });
+  });
+});
+
 function liveTimersFor(clock: FakeClock, ms: number): number {
   return [...clock.timers.values()].filter((t) => t.ms === ms && t.state === 'live').length;
 }
@@ -6874,10 +7860,301 @@ function downloadedSends(captured: CapturedSend[]): unknown[] {
   return captured.filter((c) => c.channel === 'ok:update:downloaded').map((c) => c.payload);
 }
 
-describe('update mode off switch', () => {
+describe('device update setting', () => {
+  test('an unreadable file pauses the periodic check through an outage and repair resumes once', async () => {
+    const { rig } = makeRig({
+      platform: 'win32',
+      lastSuccessfulCheckAt: '2026-04-20T00:00:00Z',
+      stuckHintShown: true,
+    });
+    const follow = await followDeviceSettings(rig.device);
+    await settleLaunchCheck();
+    const [, timer] = liveTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS);
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(rig.updater.autoInstallOnAppQuit).toBe(true);
+    const history = { ...rig.state };
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    expect(rig.updater.autoInstallOnAppQuit).toBe(false);
+    follow.setConnected(false);
+    expect(rig.device.settings.read('updates.mode').contactLost).toBe(true);
+    timer.cb();
+    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(0);
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(rig.state).toEqual(history);
+    expect(downloadedSends(rig.captured)).toEqual([]);
+    writeFileSync(rig.device.file, 'updates:\n  mode: automatic\n');
+    follow.setConnected(true);
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('answered');
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    expect(rig.updater.autoInstallOnAppQuit).toBe(true);
+    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
+    writeFileSync(rig.device.file, '{}');
+    follow.refresh();
+    await expect
+      .poll(() => rig.device.settings.read('updates.mode').answeredEntry?.source)
+      .toBe('default');
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
+    expect(downloadedSends(rig.captured)).toEqual([]);
+  });
+
+  test('an unreadable file keeps the staged notice and check history, and repair from Automatic to Manual withdraws and resets them', async () => {
+    const { rig, handle } = makeRig({
+      platform: 'darwin',
+      lastSuccessfulCheckAt: '2026-04-20T00:00:00Z',
+      stuckHintShown: true,
+      stagedInSession: '0.3.2',
+      extraWindowCount: 1,
+    });
+    const follow = await followDeviceSettings(rig.device);
+    const history = { ...rig.state };
+    expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+    expect(handle.installsOnQuit()).toBe(true);
+    for (const win of rig.windows) {
+      expect(downloadedSends(win)).toEqual([{ version: '0.3.2' }]);
+    }
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    await plainQuit(handle);
+    expect(rig.native.checkForUpdates).not.toHaveBeenCalled();
+    expect(handle.installsOnQuit()).toBe(false);
+    expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+    expect(rig.state).toEqual(history);
+    for (const win of rig.windows) {
+      expect(downloadedSends(win)).toEqual([{ version: '0.3.2' }]);
+    }
+    writeFileSync(rig.device.file, 'updates:\n  mode: manual\n');
+    follow.refresh();
+    await expect
+      .poll(() => rig.device.settings.read('updates.mode').answeredEntry?.value)
+      .toBe('manual');
+    expect(rig.state).toEqual({ ...history, lastSuccessfulCheckAt: null, stuckHintShown: false });
+    for (const win of rig.windows) {
+      expect(downloadedSends(win)).toEqual([{ version: '0.3.2' }, { version: null }]);
+    }
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  test('a manual check while paused says quit will not install the staged build and Quit and Restart still does', async () => {
+    const showCheckNowResult = vi.fn(() => Promise.resolve('relaunch' as const));
+    const { rig, handle } = makeRig({
+      platform: 'darwin',
+      stagedInSession: '0.3.2',
+      showCheckNowResult,
+    });
+    const follow = await followDeviceSettings(rig.device);
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    await plainQuit(handle);
+    expect(rig.native.checkForUpdates).not.toHaveBeenCalled();
+    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    await settleAsyncWork();
+    expect(showCheckNowResult).toHaveBeenCalledWith({
+      kind: 'ready-to-install',
+      currentVersion: '0.3.1',
+      stagedVersion: '0.3.2',
+      relaunch: 'available',
+      installOnQuit: 'paused',
+    });
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  test('a manual check while paused does not say updates are paused when Squirrel already holds the build for quit', async () => {
+    const showCheckNowResult = vi.fn(() => Promise.resolve('later' as const));
+    const nativeUpdateRisk = createNativeUpdateRisk('darwin');
+    const { rig } = makeRig({
+      platform: 'darwin',
+      stagedInSession: '0.3.2',
+      showCheckNowResult,
+      nativeUpdateRisk,
+    });
+    nativeUpdateRisk.nativeDownload();
+    const follow = await followDeviceSettings(rig.device);
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    await settleAsyncWork();
+    expect(showCheckNowResult).toHaveBeenCalledWith({
+      kind: 'ready-to-install',
+      currentVersion: '0.3.1',
+      stagedVersion: '0.3.2',
+      relaunch: 'available',
+    });
+  });
+
+  test('repair to Automatic from an unreadable launch offers the build an earlier session staged', async () => {
+    const { rig, handle } = makeRig({ deviceFile: 'updates: [', versionPendingInstall: '0.3.2' });
+    const follow = await followDeviceSettings(rig.device);
+    expect(rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    expect(handle.getPendingUpdate()).toBeNull();
+    expect(downloadedSends(rig.captured)).toEqual([]);
+    writeFileSync(rig.device.file, 'updates:\n  mode: automatic\n');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('answered');
+    expect(downloadedSends(rig.captured)).toEqual([{ version: '0.3.2' }]);
+    expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+  });
+
+  test('darwin: a relaunch while the file is unreadable keeps the build an earlier session staged and can be retried', async () => {
+    const { rig, handle } = makeRig({
+      versionPendingInstall: '0.3.2',
+      versionPendingInstallStagedAt: COMMITTED_LONG_AGO,
+      attemptedInstall: '0.3.2',
+      extraWindowCount: 1,
+    });
+    const follow = await followDeviceSettings(rig.device);
+    await settleLaunchCheck();
+    expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    const history = { ...rig.state };
+    expect(history.versionPendingInstall).toBe('0.3.2');
+    expect(history.attemptedInstall).toBe('0.3.2');
+    for (const win of rig.windows) win.length = 0;
+
+    const paused = await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+
+    expect(rig.state).toEqual(history);
+    expect(paused).toEqual({ kind: 'relaunch-now', ok: false, reason: 'settings-unreadable' });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+    expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+    for (const win of rig.windows) {
+      expect(
+        win.filter((c) => c.channel === 'ok:update:relaunch-failed').map((c) => c.payload),
+      ).toEqual([{ version: '0.3.2', reason: 'settings-unreadable' }]);
+    }
+    await expect(rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' })).resolves.toEqual(
+      paused,
+    );
+    expect(rig.state).toEqual(history);
+
+    writeFileSync(rig.device.file, 'updates:\n  mode: automatic\n');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('answered');
+    rig.updater.checkForUpdates.mockImplementation(() => {
+      rig.updater.emit('update-available', { version: '0.3.2' });
+      return Promise.resolve(undefined);
+    });
+    const retried = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+    await expect.poll(() => rig.updater.downloadUpdate.mock.calls.length).toBe(1);
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    await expect(retried).resolves.toEqual({
+      kind: 'relaunch-now',
+      ok: true,
+      status: 'installing',
+    });
+    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  test('repair resumes the periodic check once after the launch reclaim has settled', async () => {
+    const reclaim = vi.fn(() => Promise.resolve());
+    const { rig } = makeRig({ platform: 'win32', reclaimStagedUpdateCache: reclaim });
+    const follow = await followDeviceSettings(rig.device);
+    await expect.poll(() => liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
+    expect(reclaim).toHaveBeenCalledTimes(1);
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(0);
+    writeFileSync(rig.device.file, 'updates:\n  mode: automatic\n');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('answered');
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
+  });
+
+  test('an endpoint that omits the update setting grants no automatic download', async () => {
+    const { rig } = makeRig({ platform: 'win32' });
+    await followDeviceSettings(
+      rig.device,
+      DEVICE_SETTINGS.filter((entry) => entry.name !== 'updates.mode'),
+    );
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unanswered');
+    expect(rig.device.settings.read('updates.mode').value).toBe('automatic');
+    expect(rig.updater.autoInstallOnAppQuit).toBe(false);
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  test.each(['automatic', 'manual'] as const)(
+    'transport loss keeps the last %s choice in effect',
+    async (mode) => {
+      const { rig } = makeRig({ platform: 'win32', deviceFile: `updates: {mode: ${mode}}` });
+      const follow = await followDeviceSettings(rig.device);
+      follow.setConnected(false);
+      expect(rig.device.settings.read('updates.mode').state).toBe('last-known');
+      rig.updater.emit('update-available', { version: '0.3.2' });
+      expect(rig.updater.autoInstallOnAppQuit).toBe(mode === 'automatic');
+      expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(mode === 'automatic' ? 1 : 0);
+    },
+  );
+
+  test('a file failure between a check and its offer prevents the download', async () => {
+    const { rig } = makeRig();
+    const follow = await followDeviceSettings(rig.device);
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    writeFileSync(rig.device.file, 'updates: [');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    writeFileSync(rig.device.file, 'updates: {mode: automatic}');
+    follow.refresh();
+    await expect.poll(() => rig.device.settings.read('updates.mode').state).toBe('answered');
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  test('an acknowledged check can subsequently report a native error without a window', async () => {
+    const check = Promise.withResolvers<undefined>();
+    const showCheckNowResult = vi.fn();
+    const { rig } = makeRig({
+      deviceFile: 'updates: [',
+      windowless: true,
+      showCheckNowResult,
+      updaterSetup: (updater) => updater.checkForUpdates.mockReturnValue(check.promise),
+    });
+    await expect(rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' })).resolves.toEqual({
+      kind: 'check-now',
+    });
+    expect(showCheckNowResult).not.toHaveBeenCalled();
+    check.reject(new Error('connection refused'));
+    await expect
+      .poll(() => showCheckNowResult.mock.calls)
+      .toEqual([[expect.objectContaining({ kind: 'error' })]]);
+  });
+
+  test('unreadable settings leave a windowless manual check available without downloading', async () => {
+    const showCheckNowResult = vi.fn();
+    const { rig } = makeRig({ deviceFile: 'updates: [', windowless: true, showCheckNowResult });
+    expect(rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    const dispatch = rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    await expect(dispatch).resolves.toEqual({ kind: 'check-now' });
+    expect(showCheckNowResult).toHaveBeenCalledWith({
+      kind: 'available',
+      latestVersion: '0.3.2',
+      currentVersion: '0.3.1',
+      download: 'paused',
+    });
+    expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
   for (const platform of ['darwin', 'win32', 'linux'] as const) {
     test(`${platform}: off at boot issues no check, schedules no timer, and disables install-on-quit`, async () => {
-      const { rig } = makeRig({ platform, updateMode: 'off' });
+      const { rig } = makeRig({ platform, deviceFile: 'updates: {mode: manual}' });
       await settleLaunchCheck();
       expect(rig.updater.checkForUpdates).not.toHaveBeenCalled();
       expect(rig.clock.setTimeout).not.toHaveBeenCalled();
@@ -6887,8 +8164,11 @@ describe('update mode off switch', () => {
     });
   }
 
-  test('an unrecognized persisted mode resolves to auto and still checks', async () => {
-    const { rig } = makeRig({ updateMode: 'never' as unknown as 'off' });
+  test('a readable unusable device mode supplies the registered automatic default', async () => {
+    const { rig } = makeRig({ deviceFile: 'updates: {mode: never}', platform: 'win32' });
+    const reading = rig.device.settings.read('updates.mode');
+    expect(reading.state).toBe('answered');
+    expect(reading.answeredEntry).toMatchObject({ source: 'unusable', value: 'automatic' });
     await settleLaunchCheck();
     expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(rig.updater.autoInstallOnAppQuit).toBe(true);
@@ -6902,7 +8182,7 @@ describe('update mode off switch', () => {
       return promise;
     });
     const { rig } = makeRig({ reclaimStagedUpdateCache: reclaim });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
+    await rig.changeMode('manual');
     settleReclaim();
     await settleLaunchCheck();
     expect(rig.updater.checkForUpdates).not.toHaveBeenCalled();
@@ -6912,44 +8192,56 @@ describe('update mode off switch', () => {
   });
 
   test('a check that succeeds after the switch to off records no check time', async () => {
-    const { rig } = makeRig({ updateMode: 'off' });
+    const { rig } = makeRig({ deviceFile: 'updates: {mode: manual}' });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
     rig.updater.emit('update-not-available', { version: '0.3.1' });
     expect(rig.state.lastSuccessfulCheckAt).toBeNull();
   });
 
-  for (const platform of ['darwin', 'win32'] as const) {
-    test(`${platform}: a build staged while off is re-staged, then committed and offered, when updates come back on`, async () => {
-      const { rig } = makeRig({ platform, updateMode: 'off' });
-      rig.updater.emit('update-available', { version: '0.3.2' });
-      expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-      rig.updater.emit('update-downloaded', { version: '0.3.2' });
-      rig.captured.length = 0;
+  test('darwin: a build downloaded while off is offered as soon as updates come back on', async () => {
+    const { rig, handle } = makeRig({ deviceFile: 'updates: {mode: manual}' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    rig.captured.length = 0;
 
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
-      expect(downloadedSends(rig.captured)).toEqual([]);
-      expect(rig.dispatches).toContain('staged-install-rebind' as DispatchKind);
+    await rig.changeMode('automatic');
 
-      rig.updater.emit('update-available', { version: '0.3.2' });
-      expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-      expect(rig.updater.autoInstallOnAppQuit).toBe(true);
-      rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    expect(rig.dispatches).not.toContain('staged-install-rebind' as DispatchKind);
+    expect(downloadedSends(rig.captured)).toEqual([{ version: '0.3.2' }]);
+    expect(handle.getPendingUpdate()).toEqual({ version: '0.3.2' });
+  });
 
-      expect(rig.state.attemptedInstall).toBe('0.3.2');
-      expect(rig.state.attemptedInstallHandoffAt).toBeNull();
-      expect(downloadedSends(rig.captured)).toEqual([{ version: '0.3.2' }]);
-    });
+  test('win32: a build staged while off is re-staged, then committed and offered, when updates come back on', async () => {
+    const { rig } = makeRig({ platform: 'win32', deviceFile: 'updates: {mode: manual}' });
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    rig.captured.length = 0;
 
-    test(`${platform}: a build staged while off is not committed before it is re-staged, so a quit records no handoff`, async () => {
-      const { rig, handle } = makeRig({ platform, updateMode: 'off' });
-      rig.updater.emit('update-downloaded', { version: '0.3.2' });
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
+    await rig.changeMode('automatic');
+    expect(downloadedSends(rig.captured)).toEqual([]);
+    expect(rig.dispatches).toContain('staged-install-rebind' as DispatchKind);
 
-      expect(rig.state.attemptedInstall).toBeNull();
-      handle.recordInstallHandoffOnQuit();
-      expect(rig.state.attemptedInstallHandoffAt).toBeNull();
-    });
-  }
+    rig.updater.emit('update-available', { version: '0.3.2' });
+    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+    expect(rig.updater.autoInstallOnAppQuit).toBe(true);
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+
+    expect(rig.state.attemptedInstall).toBe('0.3.2');
+    expect(rig.state.attemptedInstallHandoffAt).toBeNull();
+    expect(downloadedSends(rig.captured)).toEqual([{ version: '0.3.2' }]);
+  });
+
+  test('win32: a build staged while off is not committed before it is re-staged, so a quit records no handoff', async () => {
+    const { rig, handle } = makeRig({ platform: 'win32', deviceFile: 'updates: {mode: manual}' });
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    await rig.changeMode('automatic');
+
+    expect(rig.state.attemptedInstall).toBeNull();
+    handle.recordInstallHandoffOnQuit();
+    expect(rig.state.attemptedInstallHandoffAt).toBeNull();
+  });
 
   test('a build staged in an earlier session with install-on-quit off is committed when it is re-downloaded with it on', () => {
     const { rig } = makeRig({ platform: 'win32', versionPendingInstall: '0.3.2' });
@@ -6978,7 +8270,7 @@ describe('update mode off switch', () => {
   test('a re-download while install-on-quit is off commits nothing', () => {
     const { rig } = makeRig({
       platform: 'win32',
-      updateMode: 'off',
+      deviceFile: 'updates: {mode: manual}',
       versionPendingInstall: '0.3.2',
     });
     rig.updater.emit('update-downloaded', { version: '0.3.2' });
@@ -7003,9 +8295,9 @@ describe('update mode off switch', () => {
   });
 
   test('a build waiting to be re-staged is not offered to a window that loads', async () => {
-    const { rig, handle } = makeRig({ platform: 'darwin', updateMode: 'off' });
+    const { rig, handle } = makeRig({ platform: 'win32', deviceFile: 'updates: {mode: manual}' });
     rig.updater.emit('update-downloaded', { version: '0.3.2' });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
+    await rig.changeMode('automatic');
 
     expect(handle.getPendingUpdate()).toBeNull();
     rig.updater.emit('update-not-available', { version: '0.3.1' });
@@ -7017,7 +8309,7 @@ describe('update mode off switch', () => {
   });
 
   test('an explicit relaunch of a build staged while off records the install attempt', async () => {
-    const { rig } = makeRig({ updateMode: 'off' });
+    const { rig } = makeRig({ deviceFile: 'updates: {mode: manual}' });
     rig.updater.emit('update-downloaded', { version: '0.3.2' });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
@@ -7025,13 +8317,12 @@ describe('update mode off switch', () => {
     expect(rig.state.attemptedInstallHandoffAt).not.toBeNull();
   });
 
-  test('set-mode off persists, cancels the periodic timer, and retracts the card in every window', async () => {
+  test('choosing manual persists, cancels the periodic timer, and retracts the card in every window', async () => {
     const { rig } = makeRig({ extraWindowCount: 2, stuckHintShown: true });
     await settleLaunchCheck();
     expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
-    const result = await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
-    expect(result).toEqual({ kind: 'set-mode', ok: true, mode: 'off' });
-    expect(rig.state.updateMode).toBe('off');
+    await rig.changeMode('manual');
+    expect(rig.device.settings.read('updates.mode').answeredEntry?.value).toBe('manual');
     expect(rig.state.stuckHintShown).toBe(false);
     expect(rig.state.lastSuccessfulCheckAt).toBeNull();
     expect(rig.updater.autoInstallOnAppQuit).toBe(false);
@@ -7041,17 +8332,17 @@ describe('update mode off switch', () => {
     }
   });
 
-  test('set-mode auto after off re-arms one timer and checks immediately', async () => {
-    const { rig } = makeRig({ updateMode: 'off' });
+  test('choosing automatic after manual re-arms one timer and checks immediately', async () => {
+    const { rig } = makeRig({ deviceFile: 'updates: {mode: manual}', platform: 'win32' });
     await settleLaunchCheck();
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
+    await rig.changeMode('automatic');
     expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
     expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
     expect(rig.updater.autoInstallOnAppQuit).toBe(true);
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
+    await rig.changeMode('manual');
+    await rig.changeMode('automatic');
     expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
+    await rig.changeMode('manual');
     expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(0);
   });
 
@@ -7061,22 +8352,11 @@ describe('update mode off switch', () => {
     const [timer] = [...rig.clock.timers.values()].filter(
       (t) => t.ms === UPDATE_CHECK_INTERVAL_MS && t.state === 'live',
     );
-    rig.state = { ...rig.state, updateMode: 'off' };
+    await rig.changeMode('manual');
+    expect(timer).toBeDefined();
     timer?.cb();
     expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
-    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(1);
-  });
-
-  test('set-mode refuses an unrecognized mode and reports a failed write', async () => {
-    const { rig } = makeRig();
-    await expect(
-      rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'never' }),
-    ).resolves.toEqual({ kind: 'set-mode', ok: false, reason: 'unrecognized-mode' });
-    rig.failNextPersist = true;
-    await expect(
-      rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' }),
-    ).resolves.toEqual({ kind: 'set-mode', ok: false, reason: 'persist-failed' });
-    expect(rig.state.updateMode).toBeNull();
+    expect(liveTimersFor(rig.clock, UPDATE_CHECK_INTERVAL_MS)).toBe(0);
   });
 
   test('an unknown dispatch kind answers with a named refusal', async () => {
@@ -7091,7 +8371,7 @@ describe('update mode off switch', () => {
   test('a manual check under off reports the update without downloading it', async () => {
     const results: unknown[] = [];
     const { rig } = makeRig({
-      updateMode: 'off',
+      deviceFile: 'updates: {mode: manual}',
       showCheckNowResult: (result) => {
         results.push(result);
         return undefined;
@@ -7140,7 +8420,7 @@ describe('update mode off switch', () => {
 
   test('the stuck hint never fires under off', () => {
     const { rig } = makeRig({
-      updateMode: 'off',
+      deviceFile: 'updates: {mode: manual}',
       lastSuccessfulCheckAt: '2020-01-01T00:00:00.000Z',
     });
     rig.updater.emit('error', Object.assign(new Error('offline'), { code: 'HTTP_ERROR_500' }));
@@ -7149,7 +8429,7 @@ describe('update mode off switch', () => {
   });
 
   test('a download finishing after the switch to off stages quietly without arming an install', () => {
-    const { rig, handle } = makeRig({ updateMode: 'off' });
+    const { rig, handle } = makeRig({ deviceFile: 'updates: {mode: manual}' });
     rig.updater.emit('update-downloaded', { version: '0.3.2' });
     expect(rig.state.versionPendingInstall).toBe('0.3.2');
     expect(rig.state.attemptedInstall).toBeNull();
@@ -7161,7 +8441,7 @@ describe('update mode off switch', () => {
   test('an explicit relaunch still installs a build staged before the switch to off', async () => {
     const { rig } = makeRig();
     rig.updater.emit('update-downloaded', { version: '0.3.2' });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
+    await rig.changeMode('manual');
     const checksBeforeRelaunch = rig.updater.checkForUpdates.mock.calls.length;
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
@@ -7170,7 +8450,7 @@ describe('update mode off switch', () => {
 
   test('the boot install-failure notice is not surfaced under off', () => {
     const { rig } = makeRig({
-      updateMode: 'off',
+      deviceFile: 'updates: {mode: manual}',
       attemptedInstall: '0.3.2',
       attemptedInstallHandoffAt: COMMITTED_LONG_AGO,
     });
@@ -7178,11 +8458,25 @@ describe('update mode off switch', () => {
     expect(rig.dispatches).toContain('install-failed-notice-skipped-updates-off' as DispatchKind);
   });
 
+  test('an unreadable settings file still surfaces the boot install-failure notice it spends', () => {
+    const { rig } = makeRig({
+      deviceFile: 'updates: [',
+      attemptedInstall: '0.3.2',
+      attemptedInstallHandoffAt: COMMITTED_LONG_AGO,
+      attemptedInstallSurfacedCount: INSTALL_FAILURE_MAX_SURFACES - 1,
+    });
+    expect(rig.device.settings.read('updates.mode').state).toBe('unreadable');
+    expect(rig.state.attemptedInstallSurfacedCount).toBe(INSTALL_FAILURE_MAX_SURFACES);
+    expect(
+      rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed').map((c) => c.payload),
+    ).toEqual([{ version: '0.3.2', downloadUrl: STUCK_HINT_DOWNLOAD_URL }]);
+  });
+
   test('switching back to auto re-offers a build staged while it was on to every window', async () => {
     const { rig } = makeRig({ extraWindowCount: 1 });
     rig.updater.emit('update-downloaded', { version: '0.3.2' });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
+    await rig.changeMode('manual');
+    await rig.changeMode('automatic');
     for (const win of rig.windows) {
       expect(downloadedSends(win)).toEqual([
         { version: '0.3.2' },
@@ -7298,1011 +8592,143 @@ describe('install-failure give-up tombstone', () => {
   });
 
   test('an explicit relaunch still installs the given-up version', async () => {
-    const { rig } = makeRig({ gaveUpOnVersion: '0.3.2', versionPendingInstall: '0.3.2' });
+    const { rig } = makeRig({
+      gaveUpOnVersion: '0.3.2',
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+    });
     await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
     expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('v0 -> v1 opt-in upgrade probe, strict updateMode=off, and explicit download flow', () => {
-  const V1_LOCATION =
-    'https://github.com/inkeep/open-knowledge/releases/download/v1.0.0/latest-mac.yml';
-
-  function makeLiveV1Fetch(location = V1_LOCATION) {
-    return vi.fn(async () => ({
-      status: 302,
-      headers: new Headers({ location }),
-    }));
-  }
-
-  function v1Snapshots(captured: CapturedSend[]) {
-    return captured
-      .filter((entry) => entry.channel === 'ok:update:v1-upgrade')
-      .map(
-        (entry) =>
-          entry.payload as ReturnType<ReturnType<typeof startAutoUpdater>['getV1UpgradeSnapshot']>,
-      );
-  }
-
-  test('stays completely dormant when the v1 proxy returns 404', async () => {
-    const probeFetch = vi.fn(async () => ({ status: 404, headers: new Headers() }));
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
-    expect(probeFetch).toHaveBeenCalledTimes(1);
-    expect(probeFetch).toHaveBeenCalledWith(
-      `${PROXY_BASE}/v1-stable/latest-mac.yml`,
-      expect.objectContaining({ method: 'HEAD', redirect: 'manual' }),
-    );
-    expect(handle.getV1UpgradeSnapshot().availableVersion).toBeNull();
-    expect(v1Snapshots(rig.captured)).toHaveLength(0);
-    handle.destroy();
+describe('native staging safety', () => {
+  test('macOS: switching updates off before the handoff leaves nothing to install on quit', async () => {
+    const { rig, handle } = makeRig({ platform: 'darwin' });
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    expect(handle.installsOnQuit()).toBe(true);
+    await rig.changeMode('manual');
+    expect(handle.installsOnQuit()).toBe(false);
   });
 
-  describe('every 1.0 probe identifies the running app version in x-ok-from-version', () => {
-    const APP_VERSION = '0.89.18';
-
-    function dormantProbeFetch() {
-      return vi.fn<V1ProbeFetch>(async () => ({ status: 404, headers: new Headers() }));
-    }
-
-    function fromVersionHeaders(probeFetch: ReturnType<typeof dormantProbeFetch>) {
-      return probeFetch.mock.calls.map(([, init]) =>
-        new Headers(init?.headers).get('x-ok-from-version'),
-      );
-    }
-
-    test('on the launch probe', async () => {
-      const probeFetch = dormantProbeFetch();
-      const { rig, handle } = makeRig({
-        appVersion: APP_VERSION,
-        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-        v1ProbeFetch: probeFetch,
-      });
-
-      await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
-      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION]);
-      handle.destroy();
-    });
-
-    test('on the periodic background probe', async () => {
-      const probeFetch = dormantProbeFetch();
-      const { rig, handle } = makeRig({
-        appVersion: APP_VERSION,
-        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-        v1ProbeFetch: probeFetch,
-      });
-      await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
-      await vi.waitFor(() => liveTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS));
-
-      fireTimerFor(rig.clock, UPDATE_CHECK_INTERVAL_MS);
-
-      await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(2));
-      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION, APP_VERSION]);
-      handle.destroy();
-    });
-
-    test('on a manual check with automatic updates on', async () => {
-      const probeFetch = dormantProbeFetch();
-      const { rig, handle } = makeRig({
-        appVersion: APP_VERSION,
-        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-        v1ProbeFetch: probeFetch,
-      });
-      await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-dormant' as DispatchKind));
-
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-
-      await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(2));
-      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION, APP_VERSION]);
-      handle.destroy();
-    });
-
-    test('on a manual check with automatic updates off', async () => {
-      const probeFetch = dormantProbeFetch();
-      const { rig, handle } = makeRig({
-        appVersion: APP_VERSION,
-        updateMode: 'off',
-        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-        v1ProbeFetch: probeFetch,
-      });
-
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-
-      await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(1));
-      expect(fromVersionHeaders(probeFetch)).toEqual([APP_VERSION]);
-      handle.destroy();
-    });
+  test('macOS: a download callback without a version hands nothing to the installer', () => {
+    const { rig, handle } = makeRig({ platform: 'darwin' });
+    rig.updater.emit('update-downloaded', {});
+    expect(handle.installsOnQuit()).toBe(false);
   });
 
-  test('preserves last known v1 offer on 503 outage, and clears + resets state only on affirmative 404', async () => {
-    let nextResponse: { status: number; headers: Headers } = {
-      status: 302,
-      headers: new Headers({ location: V1_LOCATION }),
-    };
-    const probeFetch = vi.fn(async () => nextResponse);
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    rig.updater.emit('error', new Error('transient error'));
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      availableVersion: '1.0.0',
-      phase: 'error',
-      errorCode: 'download-failed',
-    });
-
-    nextResponse = { status: 503, headers: new Headers() };
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    await vi.waitFor(() => expect(rig.dispatches).toContain('v1-probe-error' as DispatchKind));
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      availableVersion: '1.0.0',
-      phase: 'error',
-      errorCode: 'download-failed',
-    });
-
-    nextResponse = { status: 404, headers: new Headers() };
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBeNull());
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      availableVersion: null,
-      phase: 'idle',
-      progressPercent: null,
-      errorCode: null,
-    });
-    handle.destroy();
+  test('macOS: a Squirrel download marks the quit as installing even with updates switched off', async () => {
+    const nativeUpdateRisk = createNativeUpdateRisk('darwin');
+    const { rig, handle } = makeRig({ platform: 'darwin', nativeUpdateRisk });
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    nativeUpdateRisk.nativeDownload();
+    await rig.changeMode('manual');
+    expect(handle.installsOnQuit()).toBe(true);
   });
 
-  test('detects live v1 release on boot when updateMode is auto and broadcasts snapshot', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-
-    const snapshot = handle.getV1UpgradeSnapshot();
-    expect(snapshot).toMatchObject({
-      availableVersion: '1.0.0',
-      proactiveAllowed: true,
-      toastDismissed: false,
-      canInstallInApp: true,
-      autoInstallOnAppQuit: true,
-      phase: 'idle',
-      progressPercent: null,
-      errorCode: null,
-    });
-    expect(v1Snapshots(rig.captured).at(-1)?.availableVersion).toBe('1.0.0');
-    handle.destroy();
-  });
-
-  test('the 1.0 snapshot sends manual downloads to openknowledge.com/download before and after 1.0 is known', async () => {
-    const probe = Promise.withResolvers<{ status: number; headers: Headers }>();
-    const probeFetch = vi.fn<V1ProbeFetch>(() => probe.promise);
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await vi.waitFor(() => expect(probeFetch).toHaveBeenCalledTimes(1));
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      availableVersion: null,
-      manualDownloadUrl: 'https://openknowledge.com/download',
-    });
-
-    probe.resolve({ status: 302, headers: new Headers({ location: V1_LOCATION }) });
-    await vi.waitFor(() =>
-      expect(v1Snapshots(rig.captured).at(-1)?.availableVersion).toBe('1.0.0'),
-    );
-    expect(v1Snapshots(rig.captured).at(-1)?.manualDownloadUrl).toBe(
-      'https://openknowledge.com/download',
-    );
-    handle.destroy();
-  });
-
-  test('makes zero background v1 probes when updateMode is off, and probes on manual check-now with proactiveAllowed=false', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      updateMode: 'off',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(probeFetch).not.toHaveBeenCalled();
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      availableVersion: null,
-      proactiveAllowed: false,
-    });
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-
-    expect(probeFetch).toHaveBeenCalledTimes(1);
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      availableVersion: '1.0.0',
-      proactiveAllowed: false,
-    });
-    handle.destroy();
-  });
-
-  test('toggling updateMode auto -> off flips proactiveAllowed=false immediately and off -> auto resumes probing', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      updateMode: 'off',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    expect(probeFetch).not.toHaveBeenCalled();
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    expect(handle.getV1UpgradeSnapshot().proactiveAllowed).toBe(true);
-
-    rig.captured.length = 0;
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
-    expect(handle.getV1UpgradeSnapshot().proactiveAllowed).toBe(false);
-    expect(v1Snapshots(rig.captured).at(-1)?.proactiveAllowed).toBe(false);
-    handle.destroy();
-  });
-
-  test('dismiss-v1-toast persists v1ToastDismissed=true and broadcasts updated snapshot', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'dismiss-v1-toast' });
-
-    expect(rig.state.v1ToastDismissed).toBe(true);
-    expect(handle.getV1UpgradeSnapshot().toastDismissed).toBe(true);
-    expect(v1Snapshots(rig.captured).at(-1)?.toastDismissed).toBe(true);
-    handle.destroy();
-  });
-
-  test('opt-in-v1-upgrade switches feed to v1, downloads even when updateMode is off, restores v0 feed, and skips v0 refresh on relaunch', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      updateMode: 'off',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    rig.updater.setFeedURL.mockClear();
-    rig.updater.checkForUpdates.mockClear();
-    rig.updater.downloadUpdate.mockClear();
-
-    const result = await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    expect(result).toEqual({ kind: 'opt-in-v1-upgrade', ok: true });
-    expect(rig.updater.setFeedURL).toHaveBeenCalledWith({
-      provider: 'generic',
-      url: `${PROXY_BASE}/v1-stable`,
-    });
-    expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.89.18',
-      'x-ok-channel': 'v1-stable',
-    });
-    expect(handle.getV1UpgradeSnapshot().phase).toBe('checking');
-
-    rig.updater.emit('update-available', { version: '1.0.0' });
-    expect(rig.updater.downloadUpdate).toHaveBeenCalledTimes(1);
-    expect(handle.getV1UpgradeSnapshot().phase).toBe('downloading');
-
-    rig.updater.emit('download-progress', { percent: 42.6 });
-    expect(handle.getV1UpgradeSnapshot().progressPercent).toBe(43);
-
-    rig.updater.emit('update-downloaded', { version: '1.0.0' });
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'ready',
-      progressPercent: 100,
-      errorCode: null,
-    });
-    expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
-      provider: 'generic',
-      url: `${PROXY_BASE}/stable`,
-    });
+  test('Windows: a download whose staging could not be saved still counts as installing on quit', () => {
+    const { rig, handle } = makeRig({ platform: 'win32' });
+    rig.failNextPersist = true;
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    rig.failNextPersist = false;
     expect(rig.state.versionPendingInstall).toBeNull();
-    expect(rig.state.attemptedInstall).toBeNull();
-
-    rig.updater.checkForUpdates.mockClear();
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    expect(rig.updater.checkForUpdates).not.toHaveBeenCalled();
-    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
-    handle.destroy();
+    expect(rig.updater.autoInstallOnAppQuit).toBe(true);
+    expect(handle.installsOnQuit()).toBe(true);
   });
 
-  test('relaunch-now for staged 1.0.0 with updateMode=auto skips v0 refresh and never leaves stale v1 state on next boot', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const resolveAutoSyncSpy = vi.fn(() => null);
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      updateMode: 'auto',
-      recentProjects: [{ path: '/tmp/proj', name: 'proj', lastOpenedAt: '2026-01-01T00:00:00Z' }],
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-      v1ImpactDeps: { resolveAutoSyncMode: resolveAutoSyncSpy },
-    });
-
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    await Promise.resolve();
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    const scanCountAfterOptIn = resolveAutoSyncSpy.mock.calls.length;
-    expect(scanCountAfterOptIn).toBeGreaterThan(0);
-
-    rig.updater.emit('update-available', { version: '1.0.0' });
-    rig.updater.emit('download-progress', { percent: 10 });
-    rig.updater.emit('download-progress', { percent: 25 });
-    rig.updater.emit('download-progress', { percent: 80 });
-    expect(resolveAutoSyncSpy.mock.calls.length).toBe(scanCountAfterOptIn);
-
-    rig.updater.emit('update-downloaded', { version: '1.0.0' });
-    expect(rig.state.versionPendingInstall).toBeNull();
-    expect(rig.state.attemptedInstall).toBeNull();
-    expect(handle.getV1UpgradeSnapshot().autoInstallOnAppQuit).toBe(true);
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'off' });
-    expect(handle.getV1UpgradeSnapshot().autoInstallOnAppQuit).toBe(true);
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'set-mode', mode: 'auto' });
-
-    rig.updater.checkForUpdates.mockClear();
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    expect(rig.updater.checkForUpdates).not.toHaveBeenCalled();
-    expect(rig.updater.quitAndInstall).toHaveBeenCalledTimes(1);
-    expect(rig.state.versionPendingInstall).toBeNull();
-    expect(rig.state.attemptedInstall).toBeNull();
-    handle.destroy();
-
-    const nextBoot = makeRig({
-      ...rig.state,
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: vi.fn(async () => ({ status: 404, headers: new Headers() })),
-    });
-    expect(nextBoot.handle.getPendingUpdate()).toBeNull();
-    expect(
-      nextBoot.rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed'),
-    ).toHaveLength(0);
-    nextBoot.handle.destroy();
+  test('a download completed with automatic installation disabled does not invent native staging', () => {
+    const { rig, handle } = makeRig({ platform: 'darwin', deviceFile: 'updates: {mode: manual}' });
+    rig.updater.emit('update-downloaded', { version: '0.3.2' });
+    expect(handle.installsOnQuit()).toBe(false);
   });
 
-  test('opt-in-v1-upgrade watchdog times out a hung check, allows immediate retry, and ignores late abandoned settlement', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      updateMode: 'off',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
+  test('an installer refusal invalidates preparation so Cloud sync can resume', async () => {
+    const cancelInstallPreparation = vi.fn();
+    const { rig } = makeRig({
+      versionPendingInstall: '0.3.2',
+      stagedInSession: '0.3.2',
+      prepareForInstall: async () => undefined,
+      cancelInstallPreparation,
     });
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    rig.updater.emit('update-not-available', { version: '0.89.18' });
-    rig.updater.setFeedURL.mockClear();
-
-    const { promise: hungPromise, resolve: resolveHung } = Promise.withResolvers<unknown>();
-    rig.updater.checkForUpdates = vi.fn(() => hungPromise);
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    expect(handle.getV1UpgradeSnapshot().phase).toBe('checking');
-
-    const watchdogTimer = [...rig.clock.timers.values()].find(
-      (t) => t.state === 'live' && t.ms === MANUAL_CHECK_WATCHDOG_MS,
+    rig.updater.quitAndInstall.mockImplementationOnce(() => {
+      throw new Error('synthetic handoff refusal');
+    });
+    await expect(rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' })).rejects.toThrow(
+      'synthetic handoff refusal',
     );
-    expect(watchdogTimer).toBeDefined();
-    watchdogTimer?.cb();
-
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'error',
-      errorCode: 'timeout',
-    });
-    expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
-      provider: 'generic',
-      url: `${PROXY_BASE}/stable`,
-    });
-
-    const dispatchesBeforeLate = rig.dispatches.length;
-    rig.updater.setFeedURL.mockClear();
-    rig.updater.emit('update-not-available', { version: '1.0.0' });
-    rig.updater.emit('error', new Error('late abandoned error'));
-    resolveHung(null);
-    await Promise.resolve();
-    expect(rig.dispatches.slice(dispatchesBeforeLate)).toEqual([]);
-    expect(rig.updater.setFeedURL).not.toHaveBeenCalled();
-
-    rig.updater.checkForUpdates = vi.fn(() =>
-      Promise.resolve({ updateInfo: { version: '1.0.0' } }),
-    );
-    const retryResult = await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    expect(retryResult).toEqual({ kind: 'opt-in-v1-upgrade', ok: true });
-    expect(handle.getV1UpgradeSnapshot().phase).toBe('checking');
-    handle.destroy();
+    expect(cancelInstallPreparation).toHaveBeenCalledOnce();
+    expect(rig.state.versionPendingInstall).toBe('0.3.2');
   });
+});
 
-  describe('Check for updates opens the 1.0 dialog when no v0 update needs attention', () => {
-    const APP_VERSION = '0.89.18';
-    const DIALOG_REQUEST = 'ok:update:v1-upgrade-dialog-requested';
-    type CheckNowResult = Parameters<
-      NonNullable<Parameters<typeof startAutoUpdater>[0]['showCheckNowResult']>
-    >[0];
-    type ProbeResponse = Awaited<ReturnType<V1ProbeFetch>>;
-    type ProbeAnswer = 'finds 1.0' | 'answers dormant' | 'fails' | 'times out';
-
-    function answerProbe(probe: PromiseWithResolvers<ProbeResponse>, answer: ProbeAnswer): void {
-      switch (answer) {
-        case 'finds 1.0':
-          probe.resolve({ status: 302, headers: new Headers({ location: V1_LOCATION }) });
-          return;
-        case 'answers dormant':
-          probe.resolve({ status: 404, headers: new Headers() });
-          return;
-        case 'fails':
-          probe.reject(new TypeError('fetch failed'));
-          return;
-        case 'times out':
-          probe.reject(
-            new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
-          );
-          return;
-      }
-    }
-
-    function checkTimeline(captured: CapturedSend[]): string[] {
-      return captured.flatMap((entry) => {
-        if (entry.channel === 'ok:update:manual-check') {
-          return [`check ${(entry.payload as { phase: string }).phase}`];
-        }
-        if (entry.channel === DIALOG_REQUEST) return ['1.0 dialog requested'];
-        if (entry.channel === 'system box') {
-          return [`system box: ${(entry.payload as CheckNowResult).kind}`];
-        }
-        return [];
-      });
-    }
-
-    const NEXT_V0 = '0.89.19';
-    type V0Answer =
-      | 'up to date'
-      | 'error'
-      | 'update available'
-      | 'update downloaded'
-      | 'download failed'
-      | 'updater inactive';
-
-    function v0CheckAnswers(rig: TestRig, answer: V0Answer): void {
-      if (answer === 'update downloaded') stageInSession(rig, NEXT_V0);
-      if (answer === 'download failed') {
-        rig.updater.downloadUpdate = vi.fn(() => {
-          throw new Error('disk full');
-        });
-      }
-      rig.updater.checkForUpdates = vi.fn(() => {
-        switch (answer) {
-          case 'up to date':
-            rig.updater.emit('update-not-available', { version: APP_VERSION });
-            return Promise.resolve({ updateInfo: { version: APP_VERSION } });
-          case 'error':
-            return rejectAfterErrorEvent(rig.updater, new Error('net::ERR_INTERNET_DISCONNECTED'));
-          case 'update available':
-          case 'update downloaded':
-          case 'download failed':
-            rig.updater.emit('update-available', { version: NEXT_V0 });
-            return Promise.resolve({ updateInfo: { version: NEXT_V0 } });
-          case 'updater inactive':
-            return Promise.resolve(null);
-        }
-      });
-    }
-
-    async function makeCheckRig(opts: {
-      updateMode: 'auto' | 'off';
-      launchProbe?: 'finds 1.0' | 'dormant';
-      extraWindowCount?: number;
-      v1UpgradeDialogWindow?: (windows: readonly SendTarget[]) => SendTarget;
-    }) {
-      const manualProbe = Promise.withResolvers<ProbeResponse>();
-      const probeFetch = vi.fn<V1ProbeFetch>();
-      if (opts.launchProbe === 'finds 1.0') {
-        probeFetch.mockResolvedValueOnce({
-          status: 302,
-          headers: new Headers({ location: V1_LOCATION }),
-        });
-      } else if (opts.launchProbe === 'dormant') {
-        probeFetch.mockResolvedValueOnce({ status: 404, headers: new Headers() });
-      }
-      probeFetch.mockImplementationOnce(() => manualProbe.promise);
-      const timeline: { captured: CapturedSend[] | null } = { captured: null };
-      const showCheckNowResult = vi.fn((result: CheckNowResult) => {
-        timeline.captured?.push({ channel: 'system box', payload: result });
-        return undefined;
-      });
-      const made = makeRig({
-        appVersion: APP_VERSION,
-        updateMode: opts.updateMode,
-        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-        v1ProbeFetch: probeFetch,
-        showCheckNowResult,
-        extraWindowCount: opts.extraWindowCount,
-        v1UpgradeDialogWindow: opts.v1UpgradeDialogWindow,
-      });
-      const captured = made.rig.captured;
-      timeline.captured = captured;
-      if (opts.launchProbe === 'finds 1.0') {
-        await vi.waitFor(() =>
-          expect(made.handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'),
-        );
-      } else if (opts.launchProbe === 'dormant') {
-        await vi.waitFor(() =>
-          expect(made.rig.dispatches).toContain('v1-probe-dormant' as DispatchKind),
-        );
-      }
-      captured.length = 0;
-      return { ...made, manualProbe, probeFetch, showCheckNowResult };
-    }
-
-    test('with automatic updates off, a check that finds 1.0 after the v0 check says up to date opens the 1.0 dialog', async () => {
-      const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
-        updateMode: 'off',
-      });
-      v0CheckAnswers(rig, 'up to date');
-
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-
-      expect(checkTimeline(rig.captured)).toEqual(['check started']);
-      answerProbe(manualProbe, 'finds 1.0');
-
-      await vi.waitFor(() =>
-        expect(checkTimeline(rig.captured)).toEqual([
-          'check started',
-          '1.0 dialog requested',
-          'check settled',
-        ]),
-      );
-      expect(showCheckNowResult).not.toHaveBeenCalled();
-      expect(v1Snapshots(rig.captured).at(-1)).toMatchObject({
-        availableVersion: '1.0.0',
-        proactiveAllowed: false,
-      });
-      expect(
-        rig.captured.findIndex((entry) => entry.channel === 'ok:update:v1-upgrade'),
-      ).toBeLessThan(rig.captured.findIndex((entry) => entry.channel === DIALOG_REQUEST));
-      expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0');
-      handle.destroy();
-    });
-
-    test.for([
-      { v0: 'error', probe: 'finds 1.0' },
-      { v0: 'up to date', probe: 'fails' },
-      { v0: 'error', probe: 'times out' },
-    ] as const)(
-      'with 1.0 known from an earlier probe, a v0 result of "$v0" opens the 1.0 dialog when this check\'s probe $probe',
-      async ({ v0, probe }) => {
-        const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
-          updateMode: 'auto',
-          launchProbe: 'finds 1.0',
-        });
-        v0CheckAnswers(rig, v0);
-
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-        await Promise.resolve();
-
-        expect(checkTimeline(rig.captured)).toEqual(['check started']);
-        answerProbe(manualProbe, probe);
-
-        await vi.waitFor(() =>
-          expect(checkTimeline(rig.captured)).toEqual([
-            'check started',
-            '1.0 dialog requested',
-            'check settled',
-          ]),
-        );
-        expect(showCheckNowResult).not.toHaveBeenCalled();
-        expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0');
-        handle.destroy();
-      },
-    );
-
-    test.for([
-      { v0: 'up to date', probe: 'answers dormant', box: 'not-available' },
-      { v0: 'up to date', probe: 'fails', box: 'not-available' },
-      { v0: 'up to date', probe: 'times out', box: 'not-available' },
-      { v0: 'error', probe: 'answers dormant', box: 'error' },
-    ] as const)(
-      'with nothing known earlier, a v0 result of "$v0" shows today\'s $box box once this check\'s probe $probe',
-      async ({ v0, probe, box }) => {
-        const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
-          updateMode: 'auto',
-          launchProbe: 'dormant',
-        });
-        v0CheckAnswers(rig, v0);
-
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-        await Promise.resolve();
-
-        expect(checkTimeline(rig.captured)).toEqual(['check started']);
-        answerProbe(manualProbe, probe);
-
-        await vi.waitFor(() =>
-          expect(checkTimeline(rig.captured)).toEqual([
-            'check started',
-            'check settled',
-            `system box: ${box}`,
-          ]),
-        );
-        expect(showCheckNowResult).toHaveBeenCalledTimes(1);
-        expect(showCheckNowResult).toHaveBeenCalledWith(expect.objectContaining({ kind: box }));
-        expect(handle.getV1UpgradeSnapshot().availableVersion).toBeNull();
-        handle.destroy();
-      },
-    );
-
-    test.for([
-      { launchProbe: 'dormant', outcome: "today's not-available box" },
-      { launchProbe: 'finds 1.0', outcome: 'the 1.0 dialog' },
-    ] as const)(
-      'a probe that never answers holds the result only for what is left of its own limit, then shows $outcome',
-      async ({ launchProbe, outcome }) => {
-        const { rig, handle, showCheckNowResult } = await makeCheckRig({
-          updateMode: 'auto',
-          launchProbe,
-        });
-        v0CheckAnswers(rig, 'up to date');
-        const probeStartedAt = rig.now.getTime();
-        const elapsedBeforeV0Result = V1_PROBE_TIMEOUT_MS / 4;
-        rig.updater.checkForUpdates.mockImplementationOnce(() => {
-          rig.now = new Date(probeStartedAt + elapsedBeforeV0Result);
-          rig.updater.emit('update-not-available', { version: APP_VERSION });
-          return Promise.resolve({ updateInfo: { version: APP_VERSION } });
-        });
-
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-
-        expect(checkTimeline(rig.captured)).toEqual(['check started']);
-        fireTimerFor(rig.clock, V1_PROBE_TIMEOUT_MS - elapsedBeforeV0Result);
-
-        expect(checkTimeline(rig.captured)).toEqual(
-          outcome === 'the 1.0 dialog'
-            ? ['check started', '1.0 dialog requested', 'check settled']
-            : ['check started', 'check settled', 'system box: not-available'],
-        );
-        expect(showCheckNowResult).toHaveBeenCalledTimes(outcome === 'the 1.0 dialog' ? 0 : 1);
-        handle.destroy();
-      },
-    );
-
-    test.for([
-      { v0: 'update available', box: 'available' },
-      { v0: 'update downloaded', box: 'ready-to-install' },
-      { v0: 'download failed', box: 'download-failed' },
-      { v0: 'updater inactive', box: 'updater-inactive' },
-    ] as const)(
-      'with 1.0 known, a v0 result of "$v0" still shows today\'s $box box',
-      async ({ v0, box }) => {
-        const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
-          updateMode: 'auto',
-          launchProbe: 'finds 1.0',
-        });
-        v0CheckAnswers(rig, v0);
-        rig.captured.length = 0;
-
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-        answerProbe(manualProbe, 'finds 1.0');
-
-        await vi.waitFor(() => expect(showCheckNowResult).toHaveBeenCalledTimes(1));
-        expect(showCheckNowResult).toHaveBeenCalledWith(expect.objectContaining({ kind: box }));
-        expect(checkTimeline(rig.captured)).toEqual([
-          'check started',
-          'check settled',
-          `system box: ${box}`,
-        ]);
-        handle.destroy();
-      },
-    );
-
-    test.for(['checking', 'downloading'] as const)(
-      'while 1.0 is %s, Check for updates opens the 1.0 dialog instead of a system box',
-      async (phase) => {
-        const { rig, handle, showCheckNowResult } = await makeCheckRig({
-          updateMode: 'auto',
-          launchProbe: 'finds 1.0',
-        });
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-        if (phase === 'downloading') rig.updater.emit('update-available', { version: '1.0.0' });
-        expect(handle.getV1UpgradeSnapshot().phase).toBe(phase);
-        rig.captured.length = 0;
-
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-
-        expect(checkTimeline(rig.captured)).toEqual(['1.0 dialog requested', 'check settled']);
-        expect(showCheckNowResult).not.toHaveBeenCalled();
-        expect(handle.getV1UpgradeSnapshot().phase).toBe(phase);
-        handle.destroy();
-      },
-    );
-
-    test('asks only the focused window to open the 1.0 dialog when it can show it, and settles the check in every window', async () => {
-      const { rig, handle, manualProbe } = await makeCheckRig({
-        updateMode: 'off',
-        extraWindowCount: 2,
-        v1UpgradeDialogWindow: (windows) => windows[0] as SendTarget,
-      });
-      v0CheckAnswers(rig, 'up to date');
-
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-      answerProbe(manualProbe, 'finds 1.0');
-
-      await vi.waitFor(() => expect(checkTimeline(rig.captured)).toContain('check settled'));
-      expect(rig.windows.map(checkTimeline)).toEqual([
-        ['check started', '1.0 dialog requested', 'check settled'],
-        ['check started', 'check settled'],
-        ['check started', 'check settled'],
-      ]);
-      handle.destroy();
-    });
-
-    test.for([
-      {
-        route: 'the v0 check says up to date',
-        askedWindow: ['check started', '1.0 dialog requested', 'check settled'],
-        otherWindows: ['check started', 'check settled'],
-      },
-      {
-        route: '1.0 is downloading',
-        askedWindow: ['1.0 dialog requested', 'check settled'],
-        otherWindows: ['check settled'],
-      },
-    ])(
-      'when the focused window cannot show the 1.0 dialog and $route, the window the dialog-window choice picks is asked instead',
-      async ({ route, askedWindow, otherWindows }) => {
-        const { rig, handle, manualProbe } = await makeCheckRig({
-          updateMode: route === '1.0 is downloading' ? 'auto' : 'off',
-          launchProbe: route === '1.0 is downloading' ? 'finds 1.0' : undefined,
-          extraWindowCount: 2,
-          v1UpgradeDialogWindow: (windows) => windows[2] as SendTarget,
-        });
-        if (route === '1.0 is downloading') {
-          await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-          rig.updater.emit('update-available', { version: '1.0.0' });
-          expect(handle.getV1UpgradeSnapshot().phase).toBe('downloading');
-        } else {
-          v0CheckAnswers(rig, 'up to date');
-        }
-        for (const window of rig.windows) window.length = 0;
-
-        await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-        answerProbe(manualProbe, 'finds 1.0');
-
-        await vi.waitFor(() => expect(checkTimeline(rig.captured)).toContain('check settled'));
-        expect(rig.windows.map(checkTimeline)).toEqual([otherWindows, otherWindows, askedWindow]);
-        handle.destroy();
-      },
-    );
-
-    test('a second click while the check waits for its 1.0 probe is acknowledged and the result is presented once', async () => {
-      const { rig, handle, manualProbe, probeFetch } = await makeCheckRig({ updateMode: 'off' });
-      v0CheckAnswers(rig, 'up to date');
-
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-
-      expect(checkTimeline(rig.captured)).toEqual(['check started', 'check started']);
-      expect(rig.updater.checkForUpdates).toHaveBeenCalledTimes(1);
-      expect(probeFetch).toHaveBeenCalledTimes(1);
-      answerProbe(manualProbe, 'finds 1.0');
-
-      await vi.waitFor(() => expect(checkTimeline(rig.captured)).toContain('check settled'));
-      expect(checkTimeline(rig.captured)).toEqual([
-        'check started',
-        'check started',
-        '1.0 dialog requested',
-        'check settled',
-      ]);
-      handle.destroy();
-    });
-
-    test('quitting while the check waits for its 1.0 probe presents nothing afterwards', async () => {
-      const { rig, handle, manualProbe, showCheckNowResult } = await makeCheckRig({
-        updateMode: 'off',
-      });
-      v0CheckAnswers(rig, 'up to date');
-      await rig.ipc.invoke('ok:update:dispatch', { kind: 'check-now' });
-      expect(checkTimeline(rig.captured)).toEqual(['check started']);
-
-      handle.destroy();
-      answerProbe(manualProbe, 'finds 1.0');
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      expect(checkTimeline(rig.captured)).toEqual(['check started', 'check settled']);
-      expect(showCheckNowResult).not.toHaveBeenCalled();
-    });
+test('Stay during relaunch teardown invalidates the old install and a fresh request prepares again', async () => {
+  const entered = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  let preparationCount = 0;
+  const restore = vi.fn();
+  const gate = createUpdatePreparation({
+    selected: () => true,
+    postponeQuit: () => false,
+    unexpectedFailure() {},
+    prepare: async () => {
+      preparationCount++;
+      return undefined;
+    },
+    restore,
+    blocked: vi.fn(),
+    defer: () => {},
+    quit: () => {},
   });
-
-  test('v1 relaunch failure paths broadcast ok:update:relaunch-failed and v1 error snapshot without persisting versionPendingInstall', async () => {
-    const stageV1 = async (
-      overrides: Parameters<typeof makeRig>[0] = {},
-      downloadedFile?: string,
-    ) => {
-      const result = makeRig({
-        appVersion: '0.89.18',
-        proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-        v1ProbeFetch: makeLiveV1Fetch(),
-        ...overrides,
-      });
-      await vi.waitFor(() =>
-        expect(result.handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'),
-      );
-      await Promise.resolve();
-      await result.rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-      result.rig.updater.emit('update-available', { version: '1.0.0' });
-      result.rig.updater.emit('update-downloaded', {
-        version: '1.0.0',
-        ...(downloadedFile ? { downloadedFile } : {}),
-      });
-      result.rig.captured.length = 0;
-      return result;
-    };
-
-    const watchdogCase = await stageV1();
-    await watchdogCase.rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    const relaunchTimer = [...watchdogCase.rig.clock.timers.values()].find(
-      (t) => t.state === 'live' && t.ms === RELAUNCH_WATCHDOG_MS,
-    );
-    expect(relaunchTimer).toBeDefined();
-    relaunchTimer?.cb();
-    expect(watchdogCase.handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'error',
-      errorCode: 'relaunch-failed',
-    });
-    expect(
-      watchdogCase.rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed'),
-    ).toHaveLength(1);
-    expect(
-      watchdogCase.rig.captured.filter((c) => c.channel === 'ok:update:downloaded'),
-    ).toHaveLength(0);
-    expect(watchdogCase.rig.state.versionPendingInstall).toBeNull();
-    watchdogCase.handle.destroy();
-
-    const throwCase = await stageV1();
-    throwCase.rig.updater.quitAndInstall = vi.fn(() => {
-      throw new Error('quit failed');
-    });
-    await expect(
-      throwCase.rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' }),
-    ).rejects.toThrow('quit failed');
-    expect(throwCase.handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'error',
-      errorCode: 'relaunch-failed',
-    });
-    expect(
-      throwCase.rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed'),
-    ).toHaveLength(1);
-    expect(throwCase.rig.state.versionPendingInstall).toBeNull();
-    throwCase.handle.destroy();
-
-    const errorEventCase = await stageV1();
-    await errorEventCase.rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    errorEventCase.rig.updater.emit('error', new Error('installer exited'));
-    expect(errorEventCase.handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'error',
-      errorCode: 'relaunch-failed',
-    });
-    expect(
-      errorEventCase.rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed'),
-    ).toHaveLength(1);
-    expect(errorEventCase.rig.state.versionPendingInstall).toBeNull();
-    errorEventCase.handle.destroy();
-
-    let hasGraphicalAuth = true;
-    const showManualInstallFallback = vi.fn();
-    const linuxCase = await stageV1(
-      {
-        platform: 'linux',
-        arch: 'x64',
-        v1ProbeFetch: makeLiveV1Fetch(
-          'https://github.com/inkeep/open-knowledge/releases/download/v1.0.0/latest-linux.yml',
-        ),
-        linuxInstallSupport: {
-          hasGraphicalAuth: () => hasGraphicalAuth,
-          showManualInstallFallback,
-        },
-      },
-      '/tmp/open-knowledge-1.0.0-amd64.deb',
-    );
-    hasGraphicalAuth = false;
-    await linuxCase.rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
-    expect(showManualInstallFallback).toHaveBeenCalledTimes(1);
-    expect(linuxCase.handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'error',
-      errorCode: 'relaunch-failed',
-    });
-    expect(
-      linuxCase.rig.captured.filter((c) => c.channel === 'ok:update:relaunch-failed'),
-    ).toHaveLength(1);
-    expect(linuxCase.rig.state.versionPendingInstall).toBeNull();
-    linuxCase.handle.destroy();
+  const { rig } = makeRig({
+    versionPendingInstall: '0.3.2',
+    stagedInSession: '0.3.2',
+    prepareForInstall: () => gate.prepare(),
+    captureInstallPreparation: () => gate.capture(),
+    cancelInstallPreparation: () => gate.cancel(),
+    prepareForRelaunch: async () => {
+      entered.resolve();
+      await released.promise;
+    },
   });
-
-  test('opt-in-v1-upgrade restores the v0 feed immediately when the v1 download fails', async () => {
-    const probeFetch = makeLiveV1Fetch();
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-    });
-
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    await Promise.resolve();
-    rig.updater.setFeedURL.mockClear();
-
-    await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    rig.updater.emit('error', new Error('v1 manifest 503'));
-
-    expect(handle.getV1UpgradeSnapshot()).toMatchObject({
-      phase: 'error',
-      errorCode: 'download-failed',
-    });
-    expect(rig.updater.setFeedURL).toHaveBeenLastCalledWith({
-      provider: 'generic',
-      url: `${PROXY_BASE}/stable`,
-    });
-    expect(rig.updater.requestHeaders).toEqual({
-      'x-ok-from-version': '0.89.18',
-      'x-ok-channel': 'stable',
-    });
-
-    rig.updater.downloadUpdate.mockClear();
-    rig.updater.emit('update-available', { version: '1.0.0' });
-    expect(rig.updater.downloadUpdate).not.toHaveBeenCalled();
-    expect(rig.dispatches).toContain('major-version-blocked' as DispatchKind);
-    handle.destroy();
+  const window = Object.assign(new EventEmitter(), {
+    webContents: Object.assign(new EventEmitter(), {
+      id: 7,
+      navigationHistory: { getActiveIndex: () => 0, goToIndex: () => {} },
+      reload() {},
+      reloadIgnoringCache() {},
+    }),
+    close() {},
   });
-
-  test('returns manual-download-required on Linux without graphical auth', async () => {
-    const probeFetch = makeLiveV1Fetch(
-      'https://github.com/inkeep/open-knowledge/releases/download/v1.0.0/latest-linux.yml',
-    );
-    const { rig, handle } = makeRig({
-      appVersion: '0.89.18',
-      platform: 'linux',
-      arch: 'x64',
-      proxyFeed: { base: PROXY_BASE, channels: new Set(['latest']) },
-      v1ProbeFetch: probeFetch,
-      linuxInstallSupport: {
-        hasGraphicalAuth: () => false,
-        showManualInstallFallback: vi.fn(),
-      },
-    });
-
-    await vi.waitFor(() => expect(handle.getV1UpgradeSnapshot().availableVersion).toBe('1.0.0'));
-    expect(handle.getV1UpgradeSnapshot().canInstallInApp).toBe(false);
-
-    const result = await rig.ipc.invoke('ok:update:dispatch', { kind: 'opt-in-v1-upgrade' });
-    expect(result).toEqual({
-      kind: 'opt-in-v1-upgrade',
-      ok: false,
-      reason: 'manual-download-required',
-    });
-    handle.destroy();
+  let beforeQuit: () => void = () => {};
+  const closeGuard = installCloudCloseGuard({
+    onWindowCreated: (cb) => cb(window),
+    onBeforeQuit: (cb) => {
+      beforeQuit = cb;
+    },
+    canAsk: () => true,
+    signal: () => {},
+    quit: () => {},
+    defer: () => {},
+    onQuitCancelled: () => gate.cancel(),
   });
+  const installing = rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+  await entered.promise;
+  expect(gate.beforeQuit({ preventDefault: vi.fn() })).toBe(false);
+  beforeQuit();
+  window.emit('close');
+  window.webContents.emit('will-prevent-unload', { preventDefault() {} });
+  expect(closeGuard.decide(7, 'stay')).toEqual({ ok: true });
+  expect(restore).toHaveBeenCalledOnce();
+  released.resolve();
+  await expect(installing).resolves.toEqual({
+    kind: 'relaunch-now',
+    ok: false,
+    reason: 'cloud-drain-incomplete',
+  });
+  expect(rig.updater.quitAndInstall).not.toHaveBeenCalled();
+  expect(rig.state.versionPendingInstall).toBe('0.3.2');
+  expect(rig.state.attemptedInstallHandoffAt).toBeNull();
+  await rig.ipc.invoke('ok:update:dispatch', { kind: 'relaunch-now' });
+  expect(preparationCount).toBe(2);
+  expect(rig.updater.quitAndInstall).toHaveBeenCalledOnce();
 });

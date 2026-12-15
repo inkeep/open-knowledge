@@ -1,10 +1,15 @@
 import { cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import type { EditorView } from '@tiptap/pm/view';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { sharedExtensions } from '../../src/editor/extensions/shared';
 import { RAW_SOURCE_NODE_TYPES } from '../../src/editor/literal-text-context';
 import { getSuggestionState, suggestionPluginKeys } from './suggestion-plugin-state.test-helper';
+
+vi.mock('../../src/lib/documents-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/documents-fetch')>()),
+  fetchDocumentListShared: async () => ({ entries: [], request: 0 }),
+}));
 
 type TextInputHandler = (view: EditorView, from: number, to: number, text: string) => boolean;
 type KeyDownHandler = (view: EditorView, event: KeyboardEvent) => boolean;
@@ -29,6 +34,7 @@ interface Trigger {
 }
 
 const TRIGGERS: Trigger[] = [
+  { keyPrefix: 'documentMentionSuggestion', typed: 'x @alex', literal: '@alex' },
   { keyPrefix: 'wikiLinkSuggestion', typed: 'x [[note', literal: '[[note' },
   { keyPrefix: 'tagSuggestion', typed: 'x #roadmap', literal: '#roadmap' },
   { keyPrefix: 'slashCommand', typed: 'x /head', literal: '/head' },
@@ -98,7 +104,7 @@ describe('Suggestion plugins refuse inside literal text (byte-preservation contr
     cleanup();
   });
 
-  test('the three covered pickers are the only suggestion plugins in the editor', () => {
+  test('the covered pickers are the only suggestion plugins in the editor', () => {
     const { editor, container } = mountEditor('paragraph');
     try {
       expect(suggestionPluginKeys(editor)).toEqual(TRIGGERS.map((t) => `${t.keyPrefix}$`).sort());
@@ -142,6 +148,7 @@ describe('Suggestion plugins refuse inside literal text (byte-preservation contr
         );
         expect(json).not.toContain('wikiLink');
         expect(json).not.toContain('"type":"tag"');
+        expect(json).not.toContain('userMention');
         expect(json).not.toContain('heading');
       } finally {
         teardown(editor, container);
@@ -165,6 +172,7 @@ describe('Suggestion plugins refuse inside literal text (byte-preservation contr
         );
         expect(json).not.toContain('wikiLink');
         expect(json).not.toContain('"type":"tag"');
+        expect(json).not.toContain('userMention');
       } finally {
         teardown(editor, container);
       }
@@ -189,6 +197,7 @@ describe('Suggestion plugins refuse inside literal text (byte-preservation contr
         expect(json).toContain('jsxInline');
         expect(json).not.toContain('wikiLink');
         expect(json).not.toContain('"type":"tag"');
+        expect(json).not.toContain('userMention');
       } finally {
         teardown(editor, container);
       }

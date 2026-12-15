@@ -1,6 +1,12 @@
+import type {
+  ChatAttachmentRequest,
+  OkDesktopBridge,
+} from '@inkeep/openknowledge-core/desktop-bridge';
 import { i18n } from '@lingui/core';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { Activity, type ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { stagedPathOf, stagingBridge } from '@/editor/composer-drop.test-helper';
 import { useComposerAttachments } from '@/editor/use-composer-attachments';
 import { MAX_TOTAL_ATTACHMENT_BYTES } from '@/lib/acp/image-attachment';
 import { stubImageCanvas } from '@/lib/acp/image-canvas.test-helper';
@@ -20,11 +26,165 @@ function renderAttachments(onError: (message: string) => void = () => {}) {
 }
 
 afterEach(() => {
+  delete window.okDesktop;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('useComposerAttachments', () => {
+  test('a hidden thread composer retains its ready attachments when shown again', async () => {
+    window.okDesktop = {
+      getPathForFile: () => '/Downloads/receipt.pdf',
+      chatAttachments: stagingBridge(),
+    } as unknown as OkDesktopBridge;
+    let mode: 'visible' | 'hidden' = 'visible';
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Activity mode={mode}>{children}</Activity>
+    );
+    const { result, rerender } = renderHook(
+      () =>
+        useComposerAttachments({
+          threadId: 'thread-one',
+          absPathOf: window.okDesktop?.getPathForFile,
+          onError: () => {},
+        }),
+      { wrapper },
+    );
+    await act(() =>
+      result.current.ingestFiles([
+        new File([new Uint8Array([0, 255])], 'receipt.pdf', { type: 'application/pdf' }),
+      ]),
+    );
+    const ready = result.current.pendingAttachments;
+    expect(ready).toHaveLength(1);
+    mode = 'hidden';
+    rerender();
+    mode = 'visible';
+    rerender();
+    expect(result.current.pendingAttachments).toEqual(ready);
+  });
+
+  test('a hidden composer finishes its own pending attachment when shown again', async () => {
+    window.okDesktop = {
+      getPathForFile: () => '/Downloads/pending.pdf',
+      chatAttachments: stagingBridge(),
+    } as unknown as OkDesktopBridge;
+    let mode: 'visible' | 'hidden' = 'visible';
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Activity mode={mode}>{children}</Activity>
+    );
+    const { result, rerender } = renderHook(
+      () =>
+        useComposerAttachments({
+          threadId: 'thread-one',
+          absPathOf: window.okDesktop?.getPathForFile,
+          onError: () => {},
+        }),
+      { wrapper },
+    );
+    let preparation: Promise<void> | undefined;
+    act(() => {
+      preparation = result.current.ingestFiles([
+        new File([new Uint8Array([0, 255])], 'pending.pdf', { type: 'application/pdf' }),
+      ]);
+    });
+    expect(result.current.pendingUploads).toHaveLength(1);
+    mode = 'hidden';
+    rerender();
+    await act(async () => {
+      await preparation;
+    });
+    mode = 'visible';
+    rerender();
+    expect(result.current.pendingAttachments).toMatchObject([
+      { kind: 'path', path: stagedPathOf('pending.pdf') },
+    ]);
+    expect(result.current.pendingUploads).toHaveLength(0);
+  });
+
+  test.each([
+    ['local', '/project'],
+    ['cloud sync off', undefined],
+  ])('Desktop %s delivers the same paths and deduplicates a mixed drop', async (host, root) => {
+    const errors: string[] = [];
+    window.okDesktop = {
+      getPathForFile: (file: File) =>
+        file.name === 'inside.txt'
+          ? `${root ?? '/Downloads'}/inside.txt`
+          : `/Downloads/${file.name}`,
+      chatAttachments: stagingBridge(),
+      platform: 'darwin',
+      config: { cloudProject: host === 'local' ? null : { projectUrl: 'https://cloud/project' } },
+      cloud: { getFolderState: async () => (root === undefined ? null : { folder: root }) },
+    } as unknown as OkDesktopBridge;
+    const { result } = renderHook(() =>
+      useComposerAttachments({
+        absPathOf: window.okDesktop?.getPathForFile,
+        workspaceContentDir: host === 'local' ? root : undefined,
+        onError: (message) => errors.push(message),
+      }),
+    );
+    const pdf = new File([new Uint8Array([0, 255])], 'receipt.pdf', { type: 'application/pdf' });
+    await act(() =>
+      result.current.ingestFiles([
+        pdf,
+        pdf,
+        new File(['notes'], 'notes.txt', { type: 'text/plain' }),
+        new File(['inside'], 'inside.txt', { type: 'text/plain' }),
+      ]),
+    );
+    expect(result.current.pendingAttachments).toHaveLength(3);
+    expect(result.current.pendingAttachments[0]).toEqual({
+      kind: 'path',
+      path: stagedPathOf('receipt.pdf'),
+      name: 'receipt.pdf',
+      attachmentKind: 'file',
+      sizeBytes: 2,
+    });
+    expect(result.current.pendingAttachments[1]).toMatchObject({
+      kind: 'blob',
+      path: stagedPathOf('notes.txt'),
+      data: 'notes',
+    });
+    expect(result.current.pendingAttachments[2]).toMatchObject(
+      root === undefined
+        ? { kind: 'blob', path: stagedPathOf('inside.txt') }
+        : { kind: 'file', path: 'inside.txt' },
+    );
+    expect(errors).toEqual([]);
+  });
+
+  test('interleaved Desktop images retain both paths when only one inline copy fits', async () => {
+    window.okDesktop = {
+      getPathForFile: (file: File) => `/Downloads/${file.name}`,
+      chatAttachments: stagingBridge(),
+    } as unknown as OkDesktopBridge;
+    const errors: string[] = [];
+    const { result } = renderHook(() =>
+      useComposerAttachments({
+        absPathOf: window.okDesktop?.getPathForFile,
+        onError: (message) => errors.push(message),
+      }),
+    );
+    const file = (name: string) =>
+      new File([new Uint8Array(Math.ceil(MAX_TOTAL_ATTACHMENT_BYTES * 0.6))], name, {
+        type: 'image/png',
+      });
+    await act(() =>
+      Promise.all([
+        result.current.ingestFiles([file('one.png')]),
+        result.current.ingestFiles([file('two.png')]),
+      ]),
+    );
+    expect(result.current.pendingAttachments).toHaveLength(2);
+    expect(result.current.pendingAttachments.map((part) => 'path' in part && part.path)).toEqual([
+      stagedPathOf('one.png'),
+      stagedPathOf('two.png'),
+    ]);
+    expect(result.current.pendingAttachments.map((part) => part.kind)).toEqual(['image', 'path']);
+    expect(errors).toEqual([]);
+  });
+
   test('an allowed image becomes a pending attachment with its bytes base64-encoded', async () => {
     const onError = vi.fn();
     const { result } = renderAttachments(onError);
@@ -134,7 +294,7 @@ describe('useComposerAttachments', () => {
 
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0]?.[0]).toBe(
-      "receipt.pdf and archive.zip aren't text files, so they can't be sent with the message. Mention them with @ once they're in your project.",
+      "receipt.pdf and archive.zip aren't text files, so they can't be sent with the message. Mention them with @ once they're in your brain.",
     );
     expect(result.current.pendingAttachments).toEqual([]);
   });
@@ -372,4 +532,101 @@ describe('useComposerAttachments', () => {
     });
     expect(result.current.pendingAttachments).toEqual([]);
   });
+});
+
+test('failed staging stays refused until removed while ready files can send', async () => {
+  window.okDesktop = {
+    getPathForFile: (file: File) => (file.name === 'ready.pdf' ? '/Downloads/ready.pdf' : null),
+    chatAttachments: {
+      dispatch: async (request: ChatAttachmentRequest) =>
+        request.kind === 'stage'
+          ? { ok: false, reason: 'storage-failed' }
+          : stagingBridge().dispatch(request),
+    },
+  } as unknown as OkDesktopBridge;
+  const { result } = renderHook(() =>
+    useComposerAttachments({
+      absPathOf: window.okDesktop?.getPathForFile,
+      onError: () => {},
+    }),
+  );
+  await act(() =>
+    result.current.ingestFiles([
+      new File(['broken'], 'refused.pdf', { type: 'application/pdf' }),
+      new File(['ready'], 'ready.pdf', { type: 'application/pdf' }),
+    ]),
+  );
+  expect(result.current.refusedAttachments).toMatchObject([{ name: 'refused.pdf' }]);
+  expect(result.current.refusedAttachments[0]?.reason).toBe(
+    "Couldn't save a copy of refused.pdf to attach it.",
+  );
+  expect(result.current.pendingAttachments).toHaveLength(1);
+  await act(async () => {
+    await result.current.prepareToSend();
+  });
+  act(() => result.current.clearSent());
+  expect(result.current.pendingAttachments).toHaveLength(0);
+  expect(result.current.refusedAttachments).toHaveLength(1);
+  act(() => result.current.removeRefused(result.current.refusedAttachments[0].id));
+  expect(result.current.refusedAttachments).toHaveLength(0);
+});
+
+test('missing paths become refused and an unavailable Desktop probe still permits delivery', async () => {
+  const seen: string[] = [];
+  window.okDesktop = {
+    getPathForFile: (file: File) => `/Downloads/${file.name}`,
+    chatAttachments: stagingBridge(),
+    project: {
+      checkTargetExists: async ({ path }: { path: string }) => {
+        seen.push(path);
+        return path === 'gone.pdf' ? 'missing' : 'unreadable';
+      },
+    },
+  } as unknown as OkDesktopBridge;
+  const { result } = renderHook(() =>
+    useComposerAttachments({ absPathOf: window.okDesktop?.getPathForFile, onError: () => {} }),
+  );
+  await act(() =>
+    result.current.ingestFiles(
+      ['gone.pdf', 'private.pdf'].map((name) => new File(['x'], name, { type: 'application/pdf' })),
+    ),
+  );
+  let ready: readonly unknown[] | null = [];
+  await act(async () => {
+    ready = await result.current.prepareToSend();
+  });
+  expect(seen).toEqual(['gone.pdf', 'private.pdf']);
+  expect(ready).toMatchObject([{ path: stagedPathOf('private.pdf') }]);
+  expect(result.current.refusedAttachments).toMatchObject([
+    { name: 'gone.pdf', reason: 'This file is no longer available. Attach it again.' },
+  ]);
+});
+
+test('Cloud ingestion exposes pending files before its folder lookup and clears on cancellation', async () => {
+  const { promise: folder, resolve: release } = Promise.withResolvers<{ folder: string }>();
+  window.okDesktop = {
+    config: { cloudProject: { projectUrl: 'https://cloud.test/project' } },
+    cloud: { getFolderState: () => folder },
+    getPathForFile: () => '/Downloads/notes.txt',
+  } as unknown as OkDesktopBridge;
+  const { result } = renderAttachments();
+  let ingest: Promise<void> | undefined;
+  act(() => {
+    ingest = result.current.ingestFiles([new File(['notes'], 'notes.txt', { type: 'text/plain' })]);
+  });
+  try {
+    expect(result.current.pendingUploads.map((file) => file.name)).toEqual(['notes.txt']);
+    act(() => result.current.clear());
+    await act(async () => {
+      release({ folder: '/bound' });
+      await ingest;
+    });
+    expect(result.current.pendingUploads).toEqual([]);
+    expect(result.current.pendingAttachments).toEqual([]);
+  } finally {
+    await act(async () => {
+      release({ folder: '/bound' });
+      await ingest;
+    });
+  }
 });

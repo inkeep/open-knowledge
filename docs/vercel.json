@@ -5,6 +5,6 @@
     }
   },
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "corepack pnpm install --frozen-lockfile",
-  "buildCommand": "corepack enable pnpm --install-directory node_modules/.bin && corepack pnpm exec turbo run build --filter=@inkeep/open-knowledge-docs --cache=local:rw"
+  "installCommand": "npx --yes corepack@0.35.0 pnpm install --frozen-lockfile",
+  "buildCommand": "bash scripts/build-vercel.sh"
 }

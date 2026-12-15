@@ -108,7 +108,7 @@ describe('local-target link-audit seam substrate', () => {
     const deps = { exists: () => true, read: () => '' };
     const violationsFor = (path: string) =>
       validateLinkAuditSubstrate([seamWith(path)], [], deps, new Set([ledgered]));
-    expect(violationsFor(`${BLOCKING_E2E_DIR}local-target-audit.e2e.ts`)).toEqual([]);
+    expect(violationsFor(`${BLOCKING_E2E_DIR}local-target-links.e2e.ts`)).toEqual([]);
     for (const path of [
       `${BLOCKING_E2E_DIR}_helpers/fixtures.ts`,
       ledgered,
@@ -125,7 +125,7 @@ describe('local-target link-audit seam substrate', () => {
     expect(root).toBeDefined();
     const missingReal = validateLinkAuditSubstrate([], [root as LinkAuditCompositionRoot], {
       exists: () => true,
-      read: () => 'const localTargets = toForwardLinkLocalTargets([]);',
+      read: () => 'const assets = toForwardLinkAssets([], idOf);',
     });
     expect(missingReal).toEqual([
       `composition root contains masking path: ${(root as LinkAuditCompositionRoot).path}`,
@@ -133,7 +133,7 @@ describe('local-target link-audit seam substrate', () => {
 
     const adjacentValid = validateLinkAuditSubstrate([], [root as LinkAuditCompositionRoot], {
       exists: () => true,
-      read: () => 'const localTargets = toForwardLinkLocalTargets(realAssessments);',
+      read: () => 'const assets = toForwardLinkAssets(realAssessments, idOf);',
     });
     expect(adjacentValid).toEqual([]);
   });

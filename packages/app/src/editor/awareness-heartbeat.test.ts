@@ -134,6 +134,40 @@ describe('AwarenessHeartbeat starvation contract', () => {
     doc.destroy();
   });
 
+  it('renews a stale entry only while the renewal predicate allows it', () => {
+    const doc = new Y.Doc();
+    const aw = new Awareness(doc);
+
+    let clock = 0;
+    let allowed = false;
+    const ticker = new ManualTicker();
+    const heartbeat = new AwarenessHeartbeat(ticker, {
+      now: () => clock,
+      shouldRenew: (awareness) => awareness === aw && allowed,
+    });
+    heartbeat.setAwareness(aw);
+    heartbeat.start();
+
+    aw.setLocalState({ user: { name: 'me' } });
+    setLastUpdated(aw, 0);
+    let updates = 0;
+    aw.on('update', () => {
+      updates += 1;
+    });
+
+    clock = 20_000;
+    ticker.fire();
+    expect(updates).toBe(0);
+
+    allowed = true;
+    ticker.fire();
+    expect(updates).toBe(1);
+
+    heartbeat.stop();
+    aw.destroy();
+    doc.destroy();
+  });
+
   it('is a no-op when nothing is registered or the local state is null', () => {
     const ticker = new ManualTicker();
     const heartbeat = new AwarenessHeartbeat(ticker);

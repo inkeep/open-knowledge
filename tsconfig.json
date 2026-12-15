@@ -1,6 +1,14 @@
 {
   "compilerOptions": {
     "target": "ES2022",
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable",
+      "DOM.AsyncIterable",
+      "WebWorker.ImportScripts",
+      "ScriptHost"
+    ],
     "module": "ES2022",
     "moduleResolution": "bundler",
     "strict": true,

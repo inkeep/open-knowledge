@@ -1,24 +1,59 @@
 import { execFile as execFileCb, spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { readdir, readFile as readFileAsync } from 'node:fs/promises';
+import {
+  closeSync,
+  constants,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+} from 'node:fs';
+import { lstat, readdir, readFile as readFileAsync } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, extname, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
   attachmentFolderSegmentMatcher,
-  BESIDE_DOCUMENT_ATTACHMENT_FOLDER_PATH,
   DEFAULT_ATTACHMENT_FOLDER_PATH,
-  isValidAttachmentFolderPath,
+  isReservedConfigSegment,
+  isTextDocumentName,
   LEGACY_SKILL_STORE_ROOT,
   LINKABLE_ASSET_EXTENSIONS,
-  normalizeAttachmentFolderPath,
-  OK_DIR,
-} from '@inkeep/open-knowledge-core';
-import ignore, { type Ignore } from 'ignore';
+  OPENKNOWLEDGE_DIR,
+  RESERVED_CONFIG_SEGMENTS,
+  RETIRED_CONFIG_DIR,
+  RETIRED_SHADOW_STORE_DIR,
+} from '@inkeep/openknowledge-core';
+import {
+  foldName,
+  foldNameAsResolved,
+  isGitDirName,
+  isReservedBrainStatePath,
+  shortNamePattern,
+} from '@inkeep/openknowledge-core/constants/openknowledge-dir';
+import { discoverGitRepository } from '@inkeep/openknowledge-core/git-repository';
+import {
+  isSecretPath,
+  isSecretPathOrAlias,
+  pathHasSecretBearingDirSegment,
+  type ReadFileHead,
+  SECRET_FILE_HEAD_BYTES,
+} from '@inkeep/openknowledge-core/secret-paths';
+import { boundedErrnoCode, isAppleDoubleSidecarPath } from '@inkeep/openknowledge-core/server';
+import {
+  SERVED_SKILL_ROOTS,
+  skillCompanionDocumentPaths,
+} from '@inkeep/openknowledge-core/skills-catalog/served-skill';
+import ignore from 'ignore';
 import { isReservedForUserTree } from './cc1-broadcast.ts';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
 import { isSupportedDocFile, stripDocExtension } from './doc-extensions.ts';
-import { isProjectRoot } from './fs/find-project-root.ts';
+import { isProjectRoot } from './fs/find-brain-root.ts';
+import { isRelativePathOutsideRoot } from './fs/path-containment.ts';
+import { gitExecutable } from './git-preflight.ts';
 import { getLogger } from './logger.ts';
 import { incrementInPlaceSkillRescanFailures } from './metrics.ts';
 import { escapesRoot, toPosix } from './path-utils.ts';
@@ -30,7 +65,7 @@ const execFileAsync = promisify(execFileCb);
 
 const EDITOR_HOST_DIRS = ['.claude', '.cursor', '.codex', '.agents', '.opencode', '.pi'] as const;
 
-const BUILTIN_SKIP_DIRS = new Set([
+const DEPENDENCY_AND_BUILD_DIRS = [
   'node_modules',
   '.venv',
   'venv',
@@ -48,23 +83,46 @@ const BUILTIN_SKIP_DIRS = new Set([
   '.turbo',
   '.cache',
   '.parcel-cache',
+  '.tox',
+  '.nox',
+  '.mypy_cache',
+  '.pytest_cache',
+  '.ruff_cache',
+  '.hypothesis',
+  '.docusaurus',
+  '.nyc_output',
+  '.pnpm-store',
+  '.gradle',
   'coverage',
+] as const;
+
+const BUILTIN_SKIP_DIRS = new Set([
+  ...DEPENDENCY_AND_BUILD_DIRS,
+  '.frizz',
+  '.worktrees',
   '.git',
-  '.ok',
-  '.open-knowledge',
-  '.openknowledge',
+  ...RESERVED_CONFIG_SEGMENTS,
+  RETIRED_SHADOW_STORE_DIR,
   ...EDITOR_HOST_DIRS,
   'Library',
   'Applications',
   '.Trash',
 ]);
 
+export function pathHasBuiltinSkipSegment(relativePath: string): boolean {
+  return relativePath.split('/').some((segment) => BUILTIN_SKIP_DIRS.has(segment));
+}
+
+export const VCS_AND_DEPENDENCY_DIRS: ReadonlySet<string> = new Set(['.git', 'node_modules']);
+
+const FOLDED_VCS_AND_DEPENDENCY_DIRS = new Set([...VCS_AND_DEPENDENCY_DIRS].map(foldName));
+
 const ALWAYS_SKIP_DIRS = new Set<string>([
-  '.git',
-  'node_modules',
-  '.ok',
-  '.open-knowledge',
-  '.openknowledge',
+  ...VCS_AND_DEPENDENCY_DIRS,
+  ...RESERVED_CONFIG_SEGMENTS,
+  RETIRED_SHADOW_STORE_DIR,
+  '.frizz',
+  '.worktrees',
   ...EDITOR_HOST_DIRS,
 ]);
 
@@ -76,77 +134,44 @@ function isBuiltinSkipDirName(name: string): boolean {
 
 const LEADING_DOTS_ONLY_SEGMENT = /^\.+(?:\/|$)/;
 
-function hasDotsOnlyLeadingSegment(projectRelPath: string): boolean {
-  return LEADING_DOTS_ONLY_SEGMENT.test(projectRelPath);
+function hasDotsOnlyLeadingSegment(brainRelPath: string): boolean {
+  return LEADING_DOTS_ONLY_SEGMENT.test(brainRelPath);
 }
 
-function isOutsideIgnoreScope(projectRelPath: string): boolean {
-  return escapesRoot(projectRelPath) || hasDotsOnlyLeadingSegment(projectRelPath);
+function isOutsideIgnoreScope(brainRelPath: string): boolean {
+  return escapesRoot(brainRelPath) || hasDotsOnlyLeadingSegment(brainRelPath);
 }
 
-type AttachmentFolderSegment = (candidate: string) => boolean;
-
-type AttachmentFolderShape =
-  | { kind: 'sibling' }
-  | { kind: 'content-root' }
-  | { kind: 'fixed'; segments: readonly AttachmentFolderSegment[] }
-  | { kind: 'doc-relative'; segments: readonly AttachmentFolderSegment[] };
-
-function attachmentFolderShape(value: string): AttachmentFolderShape {
-  const normalized = normalizeAttachmentFolderPath(value);
-  if (!isValidAttachmentFolderPath(normalized)) {
-    throw new Error('Invalid attachment folder path');
-  }
-  if (normalized === BESIDE_DOCUMENT_ATTACHMENT_FOLDER_PATH) return { kind: 'sibling' };
-  if (normalized === '/' || normalized === '.') return { kind: 'content-root' };
-
-  const docRelative = normalized.startsWith('./');
-  const segments = (docRelative ? normalized.slice(2) : normalized)
+const DEFAULT_ATTACHMENT_FOLDER_SEGMENTS: readonly ((candidate: string) => boolean)[] =
+  DEFAULT_ATTACHMENT_FOLDER_PATH.replace(/^\.\//, '')
     .split('/')
-    .filter((segment) => segment !== '' && segment !== '.')
     .map(attachmentFolderSegmentMatcher);
-  if (segments.length === 0) return docRelative ? { kind: 'sibling' } : { kind: 'content-root' };
-  return { kind: docRelative ? 'doc-relative' : 'fixed', segments };
+
+function defaultAttachmentFolderMatchesAt(dirSegments: readonly string[], start: number): boolean {
+  return DEFAULT_ATTACHMENT_FOLDER_SEGMENTS.every((matches, offset) =>
+    matches(dirSegments[start + offset] ?? ''),
+  );
 }
 
-function segmentsMatchAt(
-  dirSegments: readonly string[],
-  start: number,
-  segments: readonly AttachmentFolderSegment[],
-): boolean {
-  return segments.every((matches, offset) => matches(dirSegments[start + offset] ?? ''));
-}
-
-function assertNeverAttachmentShape(shape: never): never {
-  throw new Error(`[AttachmentFolderShape] unhandled variant: ${JSON.stringify(shape)}`);
-}
-
-function isConfiguredAttachmentAsset(
+function isDefaultAttachmentFolderAsset(
   relativePath: string,
-  shape: AttachmentFolderShape,
   hasDocumentInDir: (dir: string) => boolean,
 ): boolean {
   const ext = extname(relativePath).slice(1).toLowerCase();
-  if (!LINKABLE_ASSET_EXTENSIONS.has(ext) || shape.kind === 'sibling') return false;
+  if (!LINKABLE_ASSET_EXTENSIONS.has(ext)) return false;
 
   const lastSlash = relativePath.lastIndexOf('/');
   const fileDir = lastSlash === -1 ? '' : relativePath.slice(0, lastSlash);
-  if (shape.kind === 'content-root') return fileDir === '';
   const dirSegments = fileDir === '' ? [] : fileDir.split('/');
-  if (shape.kind === 'fixed') {
-    return (
-      dirSegments.length >= shape.segments.length && segmentsMatchAt(dirSegments, 0, shape.segments)
-    );
+  for (
+    let start = 0;
+    start <= dirSegments.length - DEFAULT_ATTACHMENT_FOLDER_SEGMENTS.length;
+    start++
+  ) {
+    if (!defaultAttachmentFolderMatchesAt(dirSegments, start)) continue;
+    if (hasDocumentInDir(dirSegments.slice(0, start).join('/'))) return true;
   }
-  if (shape.kind === 'doc-relative') {
-    for (let start = 0; start <= dirSegments.length - shape.segments.length; start++) {
-      if (!segmentsMatchAt(dirSegments, start, shape.segments)) continue;
-      const parentDir = dirSegments.slice(0, start).join('/');
-      if (hasDocumentInDir(parentDir)) return true;
-    }
-    return false;
-  }
-  return assertNeverAttachmentShape(shape);
+  return false;
 }
 
 function pathHasAlwaysSkipSegment(relativePath: string, showOk?: boolean): boolean {
@@ -157,7 +182,7 @@ function pathHasAlwaysSkipSegment(relativePath: string, showOk?: boolean): boole
     if (!ALWAYS_SKIP_DIRS.has(canonicalSegment)) continue;
     if (
       showOk &&
-      canonicalSegment === OK_DIR &&
+      canonicalSegment === OPENKNOWLEDGE_DIR &&
       !OK_ALWAYS_SKIP_CHILDREN.has((segments[i + 1] ?? '').toLowerCase())
     ) {
       continue;
@@ -184,13 +209,13 @@ function isSkillContentFile(relativePath: string): boolean {
 
 function isSkillContentAncestorDir(relativePath: string): boolean {
   return (
-    relativePath === '.ok' ||
+    relativePath === OPENKNOWLEDGE_DIR ||
     relativePath === LEGACY_SKILL_STORE_ROOT ||
     isSkillContentFile(relativePath)
   );
 }
 
-const WATCHER_CARVE_OUT_CAPABLE_DIRS = new Set<string>([OK_DIR, ...EDITOR_HOST_DIRS]);
+const WATCHER_CARVE_OUT_CAPABLE_DIRS = new Set<string>([OPENKNOWLEDGE_DIR, ...EDITOR_HOST_DIRS]);
 const WATCHER_SAFE_BUILTIN_SKIP_DIRS = new Set(
   [...BUILTIN_SKIP_DIRS].filter((dir) => !WATCHER_CARVE_OUT_CAPABLE_DIRS.has(dir)),
 );
@@ -198,9 +223,15 @@ const WATCHER_SAFE_BUILTIN_SKIP_DIRS = new Set(
 export const WATCHER_STRUCTURAL_IGNORE_DIRS = [
   '.git',
   'node_modules',
-  '.ok/local',
-  '.ok/worktrees',
+  `${OPENKNOWLEDGE_DIR}/local`,
+  `${OPENKNOWLEDGE_DIR}/worktrees`,
+  RETIRED_CONFIG_DIR,
 ] as const;
+
+export function isStructurallyUnwatched(relativePath: string): boolean {
+  const bounded = `/${relativePath}/`;
+  return WATCHER_STRUCTURAL_IGNORE_DIRS.some((dir) => bounded.includes(`/${dir}/`));
+}
 
 const WATCHER_STRUCTURAL_IGNORE_GLOBS = WATCHER_STRUCTURAL_IGNORE_DIRS.flatMap((dir) => [
   dir,
@@ -219,22 +250,18 @@ function watcherPatternIsConfinedToAlwaysSkippedTree(pattern: string): boolean {
 
   return segments.some(
     (segment, index) =>
-      segment.toLowerCase() === OK_DIR &&
+      isReservedConfigSegment(segment) &&
       OK_ALWAYS_SKIP_CHILDREN.has((segments[index + 1] ?? '').toLowerCase()),
   );
 }
 
 const WATCHER_MANAGED_CONTENT_PROBES = [
   '.gitignore',
-  '.ok',
-  '.ok/config.yml',
-  '.ok/.gitignore',
-  '.ok/schemas/frontmatter.json',
-  '.ok/templates/example.md',
-  '.ok/skills/example/SKILL.md',
-  'docs/.ok',
-  'docs/.ok/frontmatter.yml',
-  'docs/.ok/templates/example.md',
+  OPENKNOWLEDGE_DIR,
+  `${OPENKNOWLEDGE_DIR}/config.yml`,
+  `${OPENKNOWLEDGE_DIR}/.gitignore`,
+  `${OPENKNOWLEDGE_DIR}/schemas/frontmatter.json`,
+  `${OPENKNOWLEDGE_DIR}/skills/example/SKILL.md`,
   ...EDITOR_HOST_DIRS.flatMap((dir) => [dir, `${dir}/skills/example/SKILL.md`]),
 ] as const;
 
@@ -265,70 +292,54 @@ function buildWatcherIgnoreGlobs(patterns: readonly string[]): string[] {
   return [...new Set([...retained, ...WATCHER_STRUCTURAL_IGNORE_GLOBS])];
 }
 
-function templateFolderPrefixIsSkipped(segments: string[], okIndex: number): boolean {
-  for (let i = 0; i < okIndex; i++) {
-    if (isBuiltinSkipDirName(segments[i])) return true;
-  }
-  return false;
-}
-
-function isTemplateContentFile(relativePath: string): boolean {
+export function isShareableOpenKnowledgeArtifact(relativePath: string): boolean {
   const segments = relativePath.split('/');
   const n = segments.length;
-  if (n < 3) return false;
-  if (
-    segments[n - 3] !== OK_DIR ||
-    segments[n - 2] !== 'templates' ||
-    extname(segments[n - 1]) !== '.md'
-  ) {
-    return false;
-  }
-  return !templateFolderPrefixIsSkipped(segments, n - 3);
-}
-
-function isTemplateContentAncestorDir(relativePath: string): boolean {
-  const segments = relativePath.split('/');
-  const n = segments.length;
-  if (segments[n - 1] === OK_DIR) {
-    return !templateFolderPrefixIsSkipped(segments, n - 1);
-  }
-  if (n >= 2 && segments[n - 1] === 'templates' && segments[n - 2] === OK_DIR) {
-    return !templateFolderPrefixIsSkipped(segments, n - 2);
-  }
-  return false;
-}
-
-/**
- * True for a FILE on the shareable `.ok` artifact allow-list. Exported because the symlink guard's
- * `.ok` write exemption must consult THIS predicate on the resolved path: one predicate for
- * whether a path is in sync scope, never a parallel copy that can drift (precedent #55).
- */
-export function isShareableOkArtifact(relativePath: string): boolean {
-  const segments = relativePath.split('/');
-  const n = segments.length;
-  if (segments[0] === OK_DIR) {
+  if (segments[0] === OPENKNOWLEDGE_DIR) {
     if (n === 2 && (segments[1] === 'config.yml' || segments[1] === '.gitignore')) return true;
     if (n === 3 && segments[1] === 'schemas' && segments[2].toLowerCase().endsWith('.json')) {
       return true;
     }
   }
-  if (isTemplateContentFile(relativePath)) return true;
-  if (n >= 2 && segments[n - 1] === 'frontmatter.yml' && segments[n - 2] === OK_DIR) {
-    return !templateFolderPrefixIsSkipped(segments, n - 2);
-  }
   return false;
 }
 
-function isShareableOkArtifactAncestorDir(relativePath: string): boolean {
-  if (relativePath === OK_DIR || relativePath === `${OK_DIR}/schemas`) return true;
-  return isTemplateContentAncestorDir(relativePath);
+export function isOpenKnowledgeSidecarPath(relativePath: string): boolean {
+  return relativePath.split('/').some((segment) => isReservedConfigSegment(segment));
 }
 
-function isUnderSkillRoot(relativePath: string, roots: ReadonlySet<string>): boolean {
+function isUnderAnySkillRoot(relativePath: string, roots: ReadonlySet<string>): boolean {
   for (const root of roots) {
     if (relativePath === root || relativePath.startsWith(`${root}/`)) return true;
   }
   return false;
+}
+
+function hasExactSkillManifest(contentDir: string, document: string): boolean {
+  const path = join(contentDir, document);
+  try {
+    return (
+      lstatSync(path, { throwIfNoEntry: false })?.isFile() === true &&
+      readdirSync(dirname(path)).includes('SKILL.md')
+    );
+  } catch (err) {
+    log.warn({ path, err }, 'Failed to inspect skill companion manifest');
+    return false;
+  }
+}
+
+async function probeSkillManifest(contentDir: string, document: string): Promise<boolean> {
+  const path = join(contentDir, document);
+  try {
+    const stat = await lstat(path).catch((err: unknown) => {
+      if (boundedErrnoCode(err) === 'ENOENT') return undefined;
+      throw err;
+    });
+    return stat?.isFile() === true && (await readdir(dirname(path))).includes('SKILL.md');
+  } catch (err) {
+    log.warn({ path, err }, 'Failed to inspect skill companion manifest');
+    return false;
+  }
 }
 
 function isInPlaceSkillFile(relativePath: string, dirs: ReadonlySet<string>): boolean {
@@ -363,45 +374,153 @@ const BUILTIN_SKIP_FILES = new Set<string>([
   '.directory',
 ]);
 
-function isAlwaysSkipFile(relativePath: string): boolean {
-  return BUILTIN_SKIP_FILES.has(
-    relativePath.slice(relativePath.lastIndexOf('/') + 1).toLowerCase(),
+const BUILTIN_SKIP_FILE_PREFIXES = ['~$'] as const;
+const BUILTIN_SKIP_FILE_SUFFIXES = ['.tmp'] as const;
+
+export function isAlwaysSkipFile(relativePath: string): boolean {
+  const name = relativePath.slice(relativePath.lastIndexOf('/') + 1).toLowerCase();
+  return (
+    BUILTIN_SKIP_FILES.has(name) ||
+    isAppleDoubleSidecarPath(name) ||
+    BUILTIN_SKIP_FILE_PREFIXES.some((prefix) => name.startsWith(prefix)) ||
+    BUILTIN_SKIP_FILE_SUFFIXES.some((suffix) => name.endsWith(suffix))
   );
 }
 
-const SECRET_BEARING_DIRS = new Set(['.ssh', '.aws', '.gnupg', '.kube', '.docker']);
+type FloorVerdict =
+  | { readonly decided: true; readonly withheld: boolean }
+  | { readonly decided: false };
 
-export function pathHasSecretBearingDirSegment(relativePath: string): boolean {
-  for (const segment of relativePath.split('/')) {
-    if (SECRET_BEARING_DIRS.has(segment.toLowerCase())) return true;
-  }
-  return false;
+const WITHHELD = { decided: true, withheld: true } as const satisfies FloorVerdict;
+const ADMITTED = { decided: true, withheld: false } as const satisfies FloorVerdict;
+const UNDECIDED = { decided: false } as const satisfies FloorVerdict;
+
+function decideFolderStructurallyWithheld(
+  relativePath: string,
+  admitsSkill: (relativePath: string) => boolean,
+): FloorVerdict {
+  if (isReservedForUserTree(stripDocExtension(relativePath))) return WITHHELD;
+  if (isSkillContentFile(relativePath) || admitsSkill(relativePath)) return ADMITTED;
+  if (pathHasAlwaysSkipSegment(relativePath)) return WITHHELD;
+  return UNDECIDED;
 }
 
-const SECRET_CREDENTIAL_BASENAMES = new Set([
-  'credentials',
-  '.netrc',
-  '.npmrc',
-  '.pgpass',
-  '.git-credentials',
-]);
-const SECRET_KEY_SUFFIXES = ['.pem', '.key', '.p12', '.pfx', '.keystore', '.jks', '.ppk'] as const;
-export function isSecretBearingFile(relativePath: string): boolean {
-  const lower = relativePath.slice(relativePath.lastIndexOf('/') + 1).toLowerCase();
-  if (lower === '.env' || lower.startsWith('.env.')) return true;
-  if (SECRET_CREDENTIAL_BASENAMES.has(lower)) return true;
-  if (
-    lower.startsWith('id_rsa') ||
-    lower.startsWith('id_ed25519') ||
-    lower.startsWith('id_ecdsa') ||
-    lower.startsWith('id_dsa')
-  ) {
-    return true;
+function decideStructurallyWithheld(
+  relativePath: string,
+  admitsSkill: (relativePath: string) => boolean,
+): FloorVerdict {
+  const verdict = decideFolderStructurallyWithheld(relativePath, admitsSkill);
+  if (verdict.decided || !isAlwaysSkipFile(relativePath)) return verdict;
+  return WITHHELD;
+}
+
+function decideAlwaysWithheld(
+  relativePath: string,
+  admitsInPlaceSkill: (relativePath: string) => boolean,
+  readHead?: ReadFileHead,
+): FloorVerdict {
+  if (isSecretPath(relativePath, readHead)) return WITHHELD;
+  return decideStructurallyWithheld(relativePath, admitsInPlaceSkill);
+}
+
+export function isPathAlwaysWithheld(relativePath: string, readHead?: ReadFileHead): boolean {
+  const verdict = decideAlwaysWithheld(relativePath, () => false, readHead);
+  return verdict.decided && verdict.withheld;
+}
+
+function isSkillBundleFileByName(relativePath: string): boolean {
+  return SERVED_SKILL_ROOTS.some(({ root }) => {
+    if (!relativePath.startsWith(`${root}/`)) return false;
+    const bundle = relativePath.slice(root.length + 1);
+    const nameEnd = bundle.indexOf('/');
+    return nameEnd > 0 && !isSkillBundlePathWithheld(bundle.slice(nameEnd + 1));
+  });
+}
+
+const ALWAYS_SKIP_SHORT_NAME = shortNamePattern(ALWAYS_SKIP_DIRS);
+
+function isStructurallyWithheldInbound(relativePath: string): boolean {
+  const verdict = decideStructurallyWithheld(relativePath, isSkillBundleFileByName);
+  return verdict.decided && verdict.withheld;
+}
+
+function isFolderStructurallyWithheldInbound(relativePath: string): boolean {
+  const verdict = decideFolderStructurallyWithheld(relativePath, isSkillBundleFileByName);
+  return verdict.decided && verdict.withheld;
+}
+
+function isNeverSyncedInbound(
+  relativePath: string,
+  structurallyWithheld: (relativePath: string) => boolean,
+): boolean {
+  const resolved = relativePath.split('/').map(foldNameAsResolved);
+  return (
+    resolved.some((segment) => ALWAYS_SKIP_SHORT_NAME.test(segment)) ||
+    structurallyWithheld(relativePath) ||
+    structurallyWithheld(resolved.join('/'))
+  );
+}
+
+export function isNeverSyncedInboundPath(relativePath: string): boolean {
+  return isNeverSyncedInbound(relativePath, isStructurallyWithheldInbound);
+}
+
+export function isNeverSyncedInboundFolder(relativePath: string): boolean {
+  return isNeverSyncedInbound(relativePath, isFolderStructurallyWithheldInbound);
+}
+
+const LOCAL_VIEW_HIDDEN_DIRS: ReadonlySet<string> = new Set(DEPENDENCY_AND_BUILD_DIRS);
+
+export function isLocalOnlyViewPath(relativePath: string): boolean {
+  const segments = relativePath.split('/');
+  if (!segments.some((segment) => segment.startsWith('.'))) return false;
+  if (segments.some((segment) => LOCAL_VIEW_HIDDEN_DIRS.has(segment))) return false;
+  if (isAlwaysSkipFile(relativePath)) return false;
+  return (
+    isNeverSyncedInboundPath(relativePath) ||
+    isReservedBrainStatePath(relativePath) ||
+    isSecretPath(relativePath)
+  );
+}
+
+const VCS_AND_DEPENDENCY_SHORT_NAME = shortNamePattern(VCS_AND_DEPENDENCY_DIRS);
+
+function pathHasVcsOrDependencyDirSegment(relativePath: string): boolean {
+  return relativePath.split('/').some((segment) => {
+    const resolved = foldNameAsResolved(segment);
+    return (
+      FOLDED_VCS_AND_DEPENDENCY_DIRS.has(resolved) ||
+      isGitDirName(resolved) ||
+      VCS_AND_DEPENDENCY_SHORT_NAME.test(resolved)
+    );
+  });
+}
+
+export function isPathWithheldFromReads(relativePath: string, readHead?: ReadFileHead): boolean {
+  return (
+    isSecretPathOrAlias(relativePath, readHead) || pathHasVcsOrDependencyDirSegment(relativePath)
+  );
+}
+
+function readFileHead(path: string): Uint8Array | undefined {
+  let fd: number | undefined;
+  try {
+    fd = openSync(
+      path,
+      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
+    );
+    if (!fstatSync(fd).isFile()) return undefined;
+    const head = new Uint8Array(SECRET_FILE_HEAD_BYTES);
+    return head.subarray(0, readSync(fd, head, 0, head.length, 0));
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
-  for (const suffix of SECRET_KEY_SUFFIXES) {
-    if (lower.endsWith(suffix)) return true;
-  }
-  return false;
+}
+
+export function secretFileHeadAt(contentDir: string, relativePath: string): ReadFileHead {
+  return () => readFileHead(join(contentDir, relativePath));
 }
 
 function isSingleDocAncestorDir(relativeDir: string, singleDocRelPath: string): boolean {
@@ -410,15 +529,14 @@ function isSingleDocAncestorDir(relativeDir: string, singleDocRelPath: string): 
 
 /**
  * Consulted by both `isExcluded` and `isDirExcluded` so a walker pruning directories and a caller
- * classifying a single path agree (precedent #55).
+ * classifying a single path agree (precedent #content-filter-decides-scope).
  */
-function createDescendantProjectGate(
-  projectDir: string,
+function createDescendantBrainGate(
   contentDir: string,
   singleDocRelPath: string | undefined,
   isContentScopeExcluded?: (absolutePath: string) => boolean,
 ): {
-  isInside: (relativePath: string, syncScope?: { pathBase: 'content' | 'project' }) => boolean;
+  isInside: (relativePath: string, regularFile: boolean) => boolean;
   reset: () => void;
 } {
   const enabled = singleDocRelPath === undefined;
@@ -438,12 +556,13 @@ function createDescendantProjectGate(
   }
 
   return {
-    isInside(relativePath: string, syncScope?: { pathBase: 'content' | 'project' }): boolean {
+    isInside(relativePath: string, regularFile: boolean): boolean {
       if (!enabled || relativePath === '') return false;
-      const base = syncScope?.pathBase === 'project' ? projectDir : contentDir;
-      if (isContentScopeExcluded?.(resolve(base, relativePath))) return true;
-      let prefix = base;
-      for (const segment of relativePath.split('/')) {
+      if (isContentScopeExcluded?.(resolve(contentDir, relativePath))) return true;
+      const segments = relativePath.split('/');
+      if (regularFile) segments.pop();
+      let prefix = contentDir;
+      for (const segment of segments) {
         prefix = join(prefix, segment);
         if (isRoot(prefix)) return true;
       }
@@ -455,95 +574,103 @@ function createDescendantProjectGate(
   };
 }
 
-const IGNORE_FILE_NAMES = ['.gitignore', '.okignore'] as const;
+const IGNORE_FILE = '.gitignore';
 
 /**
  * Mirroring these into `ContentFilter` keeps the sync walker and `git add` agreed on scope
- * (precedent #55).
+ * (precedent #content-filter-decides-scope).
  */
-function loadGitExcludeSources(projectDir: string, bytesAcc: { value: number }): string[] {
-  const commonDir = readGitCommonDirSync(projectDir);
-  if (commonDir === null) return [];
-
+function loadGitExcludeSources(brainDir: string, bytesAcc: { value: number }): string[] {
   const patterns: string[] = [];
-  appendExcludeFileIfExists(join(commonDir, 'info', 'exclude'), bytesAcc, patterns, 'info/exclude');
-
-  const globalExcludePath = resolveGlobalExcludesfileSync(projectDir);
-  if (globalExcludePath) {
-    appendExcludeFileIfExists(globalExcludePath, bytesAcc, patterns, 'global excludesfile');
-  }
-
+  for (const path of gitExcludeFilePaths(brainDir))
+    appendExcludeFileIfExists(path, bytesAcc, patterns, 'Git exclude file');
   return patterns;
+}
+
+const GIT_PROBE_TIMEOUT_MS = 5_000;
+
+export const GIT_EXCLUDE_PROBES_ALLOWANCE_MS = 2 * GIT_PROBE_TIMEOUT_MS;
+
+function gitExcludeFilePaths(brainDir: string): readonly string[] {
+  const commonDir = readGitCommonDirSync(brainDir);
+  if (commonDir === null) return [];
+  return gitExcludePaths(commonDir, resolveGlobalExcludesfileSync(brainDir));
+}
+
+function gitExcludePaths(commonDir: string, globalExcludePath: string | null): readonly string[] {
+  const paths = [join(commonDir, 'info', 'exclude')];
+  if (globalExcludePath !== null) paths.push(globalExcludePath);
+  return paths;
 }
 
 async function loadGitExcludeSourcesAsync(
-  projectDir: string,
+  brainDir: string,
   bytesAcc: { value: number },
 ): Promise<string[]> {
-  const commonDir = await readGitCommonDirAsync(projectDir);
+  const commonDir = await readGitCommonDirAsync(brainDir);
   if (commonDir === null) return [];
 
   const patterns: string[] = [];
-  await appendExcludeFileIfExistsAsync(
-    join(commonDir, 'info', 'exclude'),
-    bytesAcc,
-    patterns,
-    'info/exclude',
-  );
-
-  const globalExcludePath = await resolveGlobalExcludesfileAsync(projectDir);
-  if (globalExcludePath) {
-    await appendExcludeFileIfExistsAsync(
-      globalExcludePath,
-      bytesAcc,
-      patterns,
-      'global excludesfile',
-    );
-  }
+  const globalExcludePath = await resolveGlobalExcludesfileAsync(brainDir);
+  for (const path of gitExcludePaths(commonDir, globalExcludePath))
+    await appendExcludeFileIfExistsAsync(path, bytesAcc, patterns, 'Git exclude file');
 
   return patterns;
 }
 
-function readGitCommonDirSync(projectDir: string): string | null {
+function readGitCommonDirSync(brainDir: string): string | null {
   const probe = spawnSync(
-    'git',
+    gitExecutable(),
     ['rev-parse', '--git-common-dir'],
     withHiddenWindowsConsole({
-      cwd: projectDir,
+      cwd: brainDir,
       encoding: 'utf-8',
-      timeout: 5_000,
+      timeout: GIT_PROBE_TIMEOUT_MS,
     }),
   );
+  if (probe.error !== undefined || probe.status === null) return readGitCommonDirFromDisk(brainDir);
   if (probe.status !== 0 || !probe.stdout) return null;
-  return resolve(projectDir, probe.stdout.trim());
+  return resolve(brainDir, probe.stdout.trim());
 }
 
-async function readGitCommonDirAsync(projectDir: string): Promise<string | null> {
+export async function readGitCommonDirAsync(brainDir: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync(
-      'git',
+      gitExecutable(),
       ['rev-parse', '--git-common-dir'],
       withHiddenWindowsConsole({
-        cwd: projectDir,
+        cwd: brainDir,
         encoding: 'utf-8',
-        timeout: 5_000,
+        timeout: GIT_PROBE_TIMEOUT_MS,
       }),
     );
     if (!stdout) return null;
-    return resolve(projectDir, stdout.trim());
-  } catch {
-    return null;
+    return resolve(brainDir, stdout.trim());
+  } catch (error) {
+    if (gitExitedWithStatus(error)) return null;
+    return readGitCommonDirFromDisk(brainDir);
   }
 }
 
-function resolveGlobalExcludesfileSync(projectDir: string): string | null {
+function gitExitedWithStatus(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && typeof error.code === 'number';
+}
+
+function readGitCommonDirFromDisk(brainDir: string): string | null {
+  const found = discoverGitRepository(brainDir);
+  if (found.kind !== 'repository') return null;
+  const commonDir = found.repository.readCommonDir();
+  return commonDir.kind === 'resolved' ? commonDir.path : null;
+}
+
+function resolveGlobalExcludesfileSync(brainDir: string): string | null {
   const configProbe = spawnSync(
-    'git',
+    gitExecutable(),
     ['config', '--get', '--type=path', 'core.excludesfile'],
     withHiddenWindowsConsole({
-      cwd: projectDir,
+      cwd: brainDir,
       encoding: 'utf-8',
-      timeout: 5_000,
+      timeout: GIT_PROBE_TIMEOUT_MS,
     }),
   );
   if (configProbe.status === 0 && configProbe.stdout) {
@@ -553,12 +680,16 @@ function resolveGlobalExcludesfileSync(projectDir: string): string | null {
   return xdgGlobalIgnoreDefault();
 }
 
-async function resolveGlobalExcludesfileAsync(projectDir: string): Promise<string | null> {
+async function resolveGlobalExcludesfileAsync(brainDir: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync(
-      'git',
+      gitExecutable(),
       ['config', '--get', '--type=path', 'core.excludesfile'],
-      withHiddenWindowsConsole({ cwd: projectDir, encoding: 'utf-8', timeout: 5_000 }),
+      withHiddenWindowsConsole({
+        cwd: brainDir,
+        encoding: 'utf-8',
+        timeout: GIT_PROBE_TIMEOUT_MS,
+      }),
     );
     const raw = stdout.trim();
     if (raw) return raw;
@@ -605,15 +736,53 @@ async function appendExcludeFileIfExistsAsync(
 }
 
 export interface ContentFilterOptions {
+  includeGitExcludes?: boolean;
+  includeIgnoreRules?: boolean;
+  normalizeIgnorePaths?: boolean;
+  liveIgnoreFiles?: boolean;
+  skipUnreadableIgnoreFiles?: boolean;
   projectDir: string;
   contentDir: string;
   isContentScopeExcluded?: (absolutePath: string) => boolean;
   singleDocRelPath?: string;
-  attachmentFolderPath?: string;
   inPlaceSkillDirs?: ReadonlySet<string>;
   skillRootPaths?: ReadonlySet<string>;
   rescanInPlaceSkillDirs?: (priorAdmission: ReadonlySet<string>) => ReadonlySet<string>;
   onAfterRebuild?: () => void;
+  includeAssets?: boolean;
+  textOnlyDocuments?: boolean;
+}
+
+interface IgnoreMatcher {
+  add(patterns: readonly string[]): void;
+  ignores(path: string): boolean;
+  ignoresCanonical(path: string): boolean;
+}
+
+function createIgnoreMatcher(normalizePaths = false): IgnoreMatcher {
+  const raw = ignore();
+  if (!normalizePaths) {
+    const ignores = (path: string) => raw.ignores(path);
+    return {
+      add(patterns) {
+        raw.add(patterns);
+      },
+      ignores,
+      ignoresCanonical: ignores,
+    };
+  }
+  const canonical = ignore();
+  const ignoresCanonical = (path: string) => canonical.ignores(path.normalize('NFC'));
+  return {
+    add(patterns) {
+      raw.add(patterns);
+      canonical.add(patterns.map((pattern) => pattern.normalize('NFC')));
+    },
+    ignores(path) {
+      return ignoresCanonical(path) || raw.ignores(path);
+    },
+    ignoresCanonical,
+  };
 }
 
 export type RebuildResult =
@@ -630,39 +799,49 @@ export type RebuildResult =
     };
 
 interface ContentFilterCommonReadOpts {
-  respectOkignore?: boolean;
   showOk?: boolean;
 }
 
-type ContentFilterOrdinaryReadOpts = ContentFilterCommonReadOpts & {
+interface IgnoreFileReadOpts {
+  includeBuiltinPaths?: boolean;
+}
+
+type ContentFilterReadOpts = ContentFilterCommonReadOpts & {
   bypassFilters?: boolean;
-  syncScope?: never;
 };
 
-type ContentFilterSyncReadOpts = ContentFilterCommonReadOpts & {
-  bypassFilters?: never;
-  /**
-   * Paths the unified ignore rules reject stay refused even with the scope: the gather walk and
-   * `git add` must agree on every path (precedent #55), and a local-only project's blanket `.ok/`
-   * exclude covers exactly this set.
-   */
-  syncScope: { pathBase: 'content' | 'project' };
+type ContentFilterFileReadOpts = ContentFilterReadOpts & {
+  regularFile?: boolean;
 };
 
-type ContentFilterReadOpts = ContentFilterOrdinaryReadOpts | ContentFilterSyncReadOpts;
+type ContentFilterPathReadOpts = ContentFilterReadOpts & {
+  readHead?: ReadFileHead;
+};
+export type ContentDiscoveryFilter = Pick<
+  ContentFilter,
+  'isExcluded' | 'isDirExcluded' | 'isPathIgnored' | 'isSkillFolderFile' | 'isExcludedByIgnoreFiles'
+>;
 
-type ContentFilterPathReadOpts = Omit<ContentFilterOrdinaryReadOpts, 'syncScope'>;
+export type ContentDiscoverySnapshot = ContentDiscoveryFilter &
+  Pick<LiveContentFilter, 'isSkillFolderFileAsync'>;
+
+export interface LiveContentFilter extends ContentFilter {
+  createDiscoverySnapshot(): ContentDiscoverySnapshot;
+  isSkillFolderFileAsync(relativePath: string): Promise<boolean>;
+  isPhysicalReadExcluded(relativePath: string, directory: boolean): boolean;
+}
 
 export interface ContentFilter {
-  isExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean;
+  isExcluded(relativePath: string, opts?: ContentFilterFileReadOpts): boolean;
   isDirExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean;
   isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean;
-  isExcludedByIgnoreFiles(relativePath: string): boolean;
+  isSkillFolderFile(relativePath: string): boolean;
+  isUnderSkillRoot(relativePath: string): boolean;
+  isExcludedByIgnoreFiles(relativePath: string, opts?: IgnoreFileReadOpts): boolean;
   getWatcherIgnoreGlobs(): string[];
   incrementMdDir(dir: string): void;
   decrementMdDir(dir: string): void;
   rebuildDirCount(): void;
-  setAttachmentFolderPath(value: string): void;
   rebuildIgnorePatterns(): Promise<RebuildResult>;
 
   refreshInPlaceSkillDirs(): void;
@@ -690,26 +869,504 @@ function createSkillRescanReporter(): { failed(err: unknown): void; succeeded():
   };
 }
 
+function isPhysicalReadExcluded(filter: ContentFilter, path: string, directory: boolean): boolean {
+  if (isPathWithheldFromReads(path)) return true;
+  if (filter.isExcludedByIgnoreFiles(directory ? `${path}/` : path, { includeBuiltinPaths: true }))
+    return true;
+  if (directory) return filter.isDirExcluded(path);
+  const artifact = isShareableOpenKnowledgeArtifact(path);
+  if (!artifact && filter.isPathIgnored(path)) return true;
+  if (!artifact && isSupportedDocFile(path) && filter.isExcluded(path)) return true;
+  for (let parent = dirname(path); parent !== '.'; parent = dirname(parent)) {
+    if (artifact && parent.split('/').includes(OPENKNOWLEDGE_DIR)) continue;
+    if (filter.isDirExcluded(parent)) return true;
+  }
+  return false;
+}
+
+export class IgnoreFileReadError extends Error {
+  readonly code?: string;
+  readonly path?: string;
+
+  constructor(message?: string, cause?: unknown) {
+    super(
+      message ?? (cause instanceof Error ? cause.message : 'An ignore file could not be read'),
+      { cause },
+    );
+    this.name = 'IgnoreFileReadError';
+    if (cause instanceof Error) {
+      if ('code' in cause && typeof cause.code === 'string') this.code = cause.code;
+      if ('path' in cause && typeof cause.path === 'string') this.path = cause.path;
+    }
+  }
+}
+
+export const IGNORE_POLICY_UNAVAILABLE_ERRNOS = [
+  'EACCES',
+  'EPERM',
+  'EMFILE',
+  'ENFILE',
+  'EIO',
+  'ELOOP',
+  'ENOSPC',
+  'EDQUOT',
+  'EROFS',
+] as const;
+
+export class IgnorePolicyUnavailableError extends IgnoreFileReadError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options?.cause);
+    this.name = 'IgnorePolicyUnavailableError';
+  }
+}
+
+export class AmbiguousIgnoreDirectoryError extends IgnorePolicyUnavailableError {
+  constructor() {
+    super('Ignore policy directory spelling is ambiguous');
+    this.name = 'AmbiguousIgnoreDirectoryError';
+  }
+}
+
+export class NonRegularIgnoreFileError extends IgnorePolicyUnavailableError {
+  constructor() {
+    super('An ignore file is not a regular file');
+    this.name = 'NonRegularIgnoreFileError';
+  }
+}
+
+function readLiveIgnoreFile(path: string): string | null {
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+    )
+      return null;
+    throw new IgnoreFileReadError(undefined, error);
+  }
+  try {
+    try {
+      if (!fstatSync(fd).isFile()) throw new NonRegularIgnoreFileError();
+      return readFileSync(fd, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
+  } catch (error) {
+    if (error instanceof IgnoreFileReadError) throw error;
+    throw new IgnoreFileReadError(undefined, error);
+  }
+}
+
+interface LiveIgnoreReader {
+  read(path: string): boolean;
+  folderInputs(folder: string): readonly FolderInput[];
+  forkSnapshot(): LiveIgnoreReader;
+}
+
+type FolderInput = string | boolean | symbol | null;
+
+const DIRECTORY_MISSING = Symbol('directory missing');
+const DIRECTORY_GONE_ERRNOS = ['ENOENT', 'ENOTDIR', 'EBADF'] as const;
+const DIRECTORY_UNREADABLE = Symbol('directory unreadable');
+const GIT_EXCLUDES = Symbol('git excludes');
+
+function createLiveIgnoreReader(opts: ContentFilterOptions) {
+  if (opts.includeAssets !== false)
+    throw new TypeError('Live ignore files require a document-only filter');
+  const root = opts.projectDir;
+  const contentRelative = relative(root, opts.contentDir);
+  if (isRelativePathOutsideRoot(contentRelative, 'native'))
+    throw new TypeError('Live ignore files require content within the project root');
+  const gitInputs =
+    opts.includeGitExcludes === false || opts.includeIgnoreRules === false
+      ? []
+      : gitExcludeFilePaths(root);
+  const skippedCodes = new Set<string>();
+  const skipsUnreadable = (error: unknown): boolean => {
+    if (opts.skipUnreadableIgnoreFiles !== true) return false;
+    const code = boundedErrnoCode(error) ?? (error instanceof Error ? error.name : 'unknown');
+    if (!skippedCodes.has(code)) {
+      skippedCodes.add(code);
+      log.warn(
+        { code, outcome: 'rules-skipped' },
+        'An ignore file could not be read; its rules are skipped',
+      );
+    }
+    return true;
+  };
+  const readRuleFile = (path: string): string | null => {
+    try {
+      return readLiveIgnoreFile(path);
+    } catch (error) {
+      if (error instanceof IgnoreFileReadError && skipsUnreadable(error)) return null;
+      throw error;
+    }
+  };
+  const createReader = (snapshot: boolean): LiveIgnoreReader => {
+    interface Directory {
+      readonly canonical: string;
+      readonly spelling: string;
+    }
+    const files = new Map<string, { value: string | null } | { error: unknown }>();
+    const directories = new Map<string, { value: Directory } | { error: unknown }>();
+    const readFile = (path: string): string | null => {
+      if (!snapshot) return readRuleFile(path);
+      const cached = files.get(path);
+      if (cached !== undefined) {
+        if ('error' in cached) throw cached.error;
+        return cached.value;
+      }
+      try {
+        const value = readRuleFile(path);
+        files.set(path, { value });
+        return value;
+      } catch (error) {
+        files.set(path, { error });
+        throw error;
+      }
+    };
+    const recoverEquivalentDirectory = (
+      path: string,
+      requested: string,
+      missing: unknown,
+    ): Directory => {
+      const parent = dirname(path);
+      const entries = readdirSync(parent);
+      const normalized = requested.normalize('NFC');
+      const [stored, ...others] = entries.filter((name) => name.normalize('NFC') === normalized);
+      if (stored === undefined) throw missing;
+      if (others.length > 0) throw new AmbiguousIgnoreDirectoryError();
+      return { canonical: realpathSync.native(join(parent, stored)), spelling: stored };
+    };
+    const resolveDirectory = (path: string): Directory => {
+      const requested = basename(path);
+      if (!opts.normalizeIgnorePaths || path === root)
+        return { canonical: realpathSync.native(path), spelling: requested };
+      let canonical: string;
+      try {
+        canonical = realpathSync.native(path);
+      } catch (error) {
+        if (!(error instanceof Error) || !('code' in error) || error.code !== 'ENOENT') throw error;
+        return recoverEquivalentDirectory(path, requested, error);
+      }
+      const stored = basename(canonical);
+      if (
+        stored === requested ||
+        dirname(canonical) !== dirname(path) ||
+        lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true
+      )
+        return { canonical, spelling: requested };
+      return { canonical, spelling: stored };
+    };
+    const canonicalPath = (path: string): Directory => {
+      if (!snapshot) return resolveDirectory(path);
+      const cached = directories.get(path);
+      if (cached !== undefined) {
+        if ('error' in cached) throw cached.error;
+        return cached.value;
+      }
+      try {
+        const value = resolveDirectory(path);
+        directories.set(path, { value });
+        return value;
+      } catch (error) {
+        directories.set(path, { error });
+        throw error;
+      }
+    };
+    type PathMatcher = Pick<IgnoreMatcher, 'ignores' | 'ignoresCanonical'>;
+    const matcherFor = (patterns: readonly string[]): PathMatcher => {
+      const build = () => {
+        const next = createIgnoreMatcher(opts.normalizeIgnorePaths);
+        next.add(patterns);
+        return next;
+      };
+      let matcher = build();
+      let queries = 0;
+      const current = () => {
+        if (queries === 256) {
+          matcher = build();
+          queries = 0;
+        }
+        queries++;
+        return matcher;
+      };
+      return {
+        ignores: (path) => current().ignores(path),
+        ignoresCanonical: (path) => current().ignoresCanonical(path),
+      };
+    };
+    interface Layer {
+      readonly parent: Layer | null;
+      readonly directory: string;
+      readonly canonical: string;
+      readonly git: string | null;
+      readonly patterns: readonly string[];
+      readonly ig: PathMatcher;
+      readonly requestedPatterns: readonly string[];
+      readonly requestedIg: PathMatcher;
+    }
+    const rootPatterns = ['.git'];
+    const rootIg = matcherFor(rootPatterns);
+    const empty: Layer = {
+      parent: null,
+      directory: '',
+      canonical: root,
+      git: null,
+      patterns: rootPatterns,
+      ig: rootIg,
+      requestedPatterns: rootPatterns,
+      requestedIg: rootIg,
+    };
+    const layers = new Map<string, Layer>();
+    let lastGitBytes: readonly (string | null)[] = [];
+    let gitPatterns: readonly string[] = [];
+    let gitGeneration = 0;
+    const gitMatchers = new WeakMap<PathMatcher, { generation: number; matcher: PathMatcher }>();
+    interface Resolution {
+      readonly layer: Layer;
+      readonly requested: string;
+      readonly inputs: readonly FolderInput[];
+    }
+    const resolutions = new Map<string, Resolution>();
+    const ignoredAt = (
+      layer: Layer,
+      requested: string,
+      ig: PathMatcher,
+      requestedIg: PathMatcher,
+      requestedPath: string,
+    ) => {
+      const storedPath = `${layer.directory}${requestedPath.slice(requested.length)}`;
+      if (requestedIg !== ig)
+        return requestedIg.ignoresCanonical(requestedPath) || ig.ignoresCanonical(storedPath);
+      if (ig.ignores(requestedPath)) return true;
+      return storedPath !== requestedPath && ig.ignoresCanonical(storedPath);
+    };
+    const resolve = (folder: string): Resolution => {
+      const known = resolutions.get(folder);
+      if (known !== undefined) return known;
+      let layer = empty;
+      let requested = '';
+      const inputs: FolderInput[] = [];
+      const segments = folder === '' ? [] : folder.split('/');
+      const directories = [
+        '',
+        ...segments.map((_, index) => segments.slice(0, index + 1).join('/')),
+      ];
+      for (const directory of directories) {
+        if (
+          directory !== '' &&
+          (ignoredAt(layer, requested, layer.ig, layer.requestedIg, directory) ||
+            ignoredAt(layer, requested, layer.ig, layer.requestedIg, `${directory}/`))
+        )
+          break;
+        let resolved: Directory;
+        try {
+          resolved = canonicalPath(
+            directory === ''
+              ? root
+              : join(layer.canonical, directory.slice(directory.lastIndexOf('/') + 1)),
+          );
+        } catch (error) {
+          if (DIRECTORY_GONE_ERRNOS.some((code) => code === boundedErrnoCode(error))) {
+            inputs.push(DIRECTORY_MISSING);
+            break;
+          }
+          if (
+            (error instanceof IgnoreFileReadError ||
+              IGNORE_POLICY_UNAVAILABLE_ERRNOS.some((code) => code === boundedErrnoCode(error))) &&
+            skipsUnreadable(error)
+          ) {
+            inputs.push(DIRECTORY_UNREADABLE);
+            break;
+          }
+          throw error;
+        }
+        const { canonical } = resolved;
+        inputs.push(canonical, resolved.spelling);
+        const policyDirectory =
+          directory === ''
+            ? ''
+            : layer.directory === ''
+              ? resolved.spelling
+              : `${layer.directory}/${resolved.spelling}`;
+        const within = relative(root, canonical);
+        if (isRelativePathOutsideRoot(within, 'native')) break;
+        const git = readFile(join(canonical, '.gitignore'));
+        inputs.push(git);
+        const cached = layers.get(directory);
+        layers.delete(directory);
+        if (
+          cached !== undefined &&
+          cached.parent === layer &&
+          cached.directory === policyDirectory &&
+          cached.canonical === canonical &&
+          cached.git === git
+        ) {
+          layer = cached;
+        } else {
+          const added = git === null ? [] : parseIgnorePatterns(git);
+          const extend = (base: readonly string[], ig: PathMatcher, anchor: string) => {
+            if (added.length === 0) return { patterns: base, ig };
+            const patterns = [
+              ...base,
+              ...added.map((pattern) => (anchor === '' ? pattern : prefixPattern(pattern, anchor))),
+            ];
+            return { patterns, ig: matcherFor(patterns) };
+          };
+          const stored = extend(layer.patterns, layer.ig, policyDirectory);
+          const requestedFrame =
+            directory === policyDirectory
+              ? stored
+              : extend(layer.requestedPatterns, layer.requestedIg, directory);
+          layer = {
+            parent: layer,
+            directory: policyDirectory,
+            canonical,
+            git,
+            patterns: stored.patterns,
+            ig: stored.ig,
+            requestedPatterns: requestedFrame.patterns,
+            requestedIg: requestedFrame.ig,
+          };
+        }
+        requested = directory;
+        layers.set(directory, layer);
+        if (layers.size > 128) {
+          const oldest = layers.keys().next();
+          if (!oldest.done) layers.delete(oldest.value);
+        }
+      }
+      const gitBytes = gitInputs.map(readFile);
+      inputs.push(GIT_EXCLUDES, ...gitBytes);
+      if (
+        gitBytes.length !== lastGitBytes.length ||
+        gitBytes.some((bytes, index) => bytes !== lastGitBytes[index])
+      ) {
+        lastGitBytes = gitBytes;
+        gitPatterns = gitBytes.flatMap((bytes) =>
+          bytes === null ? [] : parseIgnorePatterns(bytes),
+        );
+        gitGeneration++;
+      }
+      const resolution = { layer, requested, inputs };
+      if (snapshot) resolutions.set(folder, resolution);
+      return resolution;
+    };
+    const withGitExcludes = (ig: PathMatcher, patterns: readonly string[]) => {
+      if (gitPatterns.length === 0) return ig;
+      const cached = gitMatchers.get(ig);
+      if (cached?.generation === gitGeneration) return cached.matcher;
+      const matcher = matcherFor([...patterns, ...gitPatterns]);
+      gitMatchers.set(ig, { generation: gitGeneration, matcher });
+      return matcher;
+    };
+    const read = (path: string) => {
+      const slash = path.lastIndexOf('/');
+      const { layer, requested } = resolve(slash < 0 ? '' : path.slice(0, slash));
+      const matcher = withGitExcludes(layer.ig, layer.patterns);
+      return ignoredAt(
+        layer,
+        requested,
+        matcher,
+        layer.requestedIg === layer.ig
+          ? matcher
+          : withGitExcludes(layer.requestedIg, layer.requestedPatterns),
+        path,
+      );
+    };
+    const policyUnavailable = (error: unknown): never => {
+      if (error instanceof IgnorePolicyUnavailableError) throw error;
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        typeof error.code === 'string' &&
+        IGNORE_POLICY_UNAVAILABLE_ERRNOS.some((code) => code === error.code)
+      )
+        throw new IgnorePolicyUnavailableError('Ignore policy could not be read', {
+          cause:
+            error instanceof IgnoreFileReadError && error.cause instanceof Error
+              ? error.cause
+              : error,
+        });
+      throw error;
+    };
+    return {
+      read(path) {
+        try {
+          return read(path);
+        } catch (error) {
+          return policyUnavailable(error);
+        }
+      },
+      folderInputs(folder) {
+        try {
+          return resolve(folder).inputs;
+        } catch (error) {
+          return policyUnavailable(error);
+        }
+      },
+      forkSnapshot: () => createReader(true),
+    };
+  };
+  return createReader(false);
+}
+
+export function createContentFilter(
+  opts: ContentFilterOptions & { liveIgnoreFiles: true },
+): LiveContentFilter;
+export function createContentFilter(opts: ContentFilterOptions): ContentFilter;
 export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
-  const { projectDir, contentDir, onAfterRebuild, singleDocRelPath } = opts;
+  if (!opts.liveIgnoreFiles) return createContentFilterWithReader(opts, null);
+  const nativeOptions = {
+    ...opts,
+    projectDir: realpathSync.native(opts.projectDir),
+    contentDir: realpathSync.native(opts.contentDir),
+  };
+  return createContentFilterWithReader(nativeOptions, createLiveIgnoreReader(nativeOptions));
+}
+
+interface FolderVerdicts {
+  readonly folder: string;
+  readonly token: readonly FolderInput[];
+  readonly excluded: Map<string, boolean>;
+}
+
+interface RegularFileVerdicts {
+  readonly folders: Map<string, FolderVerdicts>;
+  size: number;
+}
+
+const MAX_REMEMBERED_VERDICTS = 1 << 18;
+
+function sameInputs(a: readonly FolderInput[], b: readonly FolderInput[]): boolean {
+  return a.length === b.length && a.every((input, index) => input === b[index]);
+}
+
+function createContentFilterWithReader(
+  opts: ContentFilterOptions,
+  liveIgnore: LiveIgnoreReader | null,
+  snapshot?: { readonly verdicts: RegularFileVerdicts | undefined },
+): LiveContentFilter {
+  const { projectDir: brainDir, contentDir, onAfterRebuild, singleDocRelPath } = opts;
+  const includeAssets = opts.includeAssets ?? true;
+  const textOnlyDocuments = opts.textOnlyDocuments === true;
   let inPlaceSkillDirs: ReadonlySet<string> = opts.inPlaceSkillDirs ?? new Set();
   const skillRescan = createSkillRescanReporter();
-  let configuredAttachmentFolder = attachmentFolderShape(
-    opts.attachmentFolderPath ?? DEFAULT_ATTACHMENT_FOLDER_PATH,
-  );
   const skillRootPaths: ReadonlySet<string> = opts.skillRootPaths ?? new Set();
-  const descendantProjects = createDescendantProjectGate(
-    projectDir,
+  const descendantBrains = createDescendantBrainGate(
     contentDir,
     singleDocRelPath,
     opts.isContentScopeExcluded,
   );
 
-  const contentRelPrefix = toPosix(relative(projectDir, contentDir));
-  const contentOutsideProject = isOutsideIgnoreScope(contentRelPrefix);
+  const contentRelPrefix = toPosix(relative(brainDir, contentDir));
+  const contentOutsideBrain = isOutsideIgnoreScope(contentRelPrefix);
 
-  let ig: Ignore;
-  let okignoreIg: Ignore;
+  let ig: IgnoreMatcher;
   let rootIgnorePatterns: string[];
   let watcherIgnoreGlobs: string[];
   let lastPatternCount = 0;
@@ -721,59 +1378,54 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
     nestedFileCount: number;
     bytes: number;
   } {
-    const newIg = ignore();
-    const newOkignoreIg = ignore();
+    const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths);
 
-    newIg.add('.git');
+    newIg.add(['.git']);
 
     const newRootPatterns: string[] = [];
+    if (liveIgnore !== null || opts.includeIgnoreRules === false) {
+      ig = newIg;
+      rootIgnorePatterns = [];
+      watcherIgnoreGlobs = [];
+      return { patternCount: 0, nestedFileCount: 0, bytes: 0 };
+    }
     let bytes = 0;
     let nestedFileCount = 0;
 
-    for (const name of IGNORE_FILE_NAMES) {
-      const path = join(projectDir, name);
-      if (!existsSync(path)) continue;
+    const rootPath = join(brainDir, IGNORE_FILE);
+    if (existsSync(rootPath)) {
       try {
-        const content = readFileSync(path, 'utf-8');
+        const content = readFileSync(rootPath, 'utf-8');
         bytes += content.length;
         const patterns = parseIgnorePatterns(content);
         newRootPatterns.push(...patterns);
         newIg.add(patterns);
-        if (name === '.okignore') newOkignoreIg.add(patterns);
       } catch (err) {
-        log.warn({ path, err }, `Failed to read ${name} at ${path}`);
+        log.warn({ path: rootPath, err }, `Failed to read ${IGNORE_FILE} at ${rootPath}`);
       }
     }
 
-    if (contentRelPrefix && !contentOutsideProject) {
-      for (const name of IGNORE_FILE_NAMES) {
-        const path = join(contentDir, name);
-        if (!existsSync(path)) continue;
+    if (contentRelPrefix && !contentOutsideBrain) {
+      const contentPath = join(contentDir, IGNORE_FILE);
+      if (existsSync(contentPath)) {
         try {
-          const content = readFileSync(path, 'utf-8');
+          const content = readFileSync(contentPath, 'utf-8');
           bytes += content.length;
           nestedFileCount++;
           const patterns = parseIgnorePatterns(content);
-          const prefixed = patterns.map((p) => prefixPattern(p, contentRelPrefix));
-          newIg.add(prefixed);
-          if (name === '.okignore') newOkignoreIg.add(prefixed);
+          newIg.add(patterns.map((p) => prefixPattern(p, contentRelPrefix)));
         } catch (err) {
-          log.warn({ path, err }, `Failed to read ${name} at ${path}`);
+          log.warn({ path: contentPath, err }, `Failed to read ${IGNORE_FILE} at ${contentPath}`);
         }
       }
     }
 
     const bytesAcc = { value: bytes };
-    nestedFileCount += loadNestedIgnoreFiles(
-      contentDir,
-      projectDir,
-      newIg,
-      newOkignoreIg,
-      bytesAcc,
-    );
+    nestedFileCount += loadNestedIgnoreFiles(contentDir, brainDir, newIg, bytesAcc);
     bytes = bytesAcc.value;
 
-    const gitExcludePatterns = loadGitExcludeSources(projectDir, bytesAcc);
+    const gitExcludePatterns =
+      opts.includeGitExcludes === false ? [] : loadGitExcludeSources(brainDir, bytesAcc);
     bytes = bytesAcc.value;
     if (gitExcludePatterns.length > 0) {
       newRootPatterns.push(...gitExcludePatterns);
@@ -783,7 +1435,6 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
     const newWatcherGlobs = buildWatcherIgnoreGlobs(newRootPatterns);
 
     ig = newIg;
-    okignoreIg = newOkignoreIg;
     rootIgnorePatterns = newRootPatterns;
     watcherIgnoreGlobs = newWatcherGlobs;
     lastPatternCount = newRootPatterns.length;
@@ -801,37 +1452,16 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
 
   const dirCount = new Map<string, number>();
 
-  function isIgnored(
-    relativePath: string,
-    syncScope?: ContentFilterReadOpts['syncScope'],
-  ): boolean {
-    if (contentOutsideProject && syncScope?.pathBase !== 'project') return false;
-    const projectRelPath =
-      syncScope?.pathBase === 'project' || !contentRelPrefix
-        ? relativePath
-        : `${contentRelPrefix}/${relativePath}`;
-    if (hasDotsOnlyLeadingSegment(projectRelPath)) return false;
-    return ig.ignores(projectRelPath);
-  }
-
-  function syncProjectRelPath(
-    relativePath: string,
-    syncScope: NonNullable<ContentFilterReadOpts['syncScope']>,
-  ): string {
-    return syncScope.pathBase === 'project' || !contentRelPrefix
-      ? relativePath
-      : `${contentRelPrefix}/${relativePath}`;
-  }
-
-  function isOkIgnored(relativePath: string): boolean {
-    if (contentOutsideProject) return false;
-    const projectRelPath = contentRelPrefix ? `${contentRelPrefix}/${relativePath}` : relativePath;
-    if (hasDotsOnlyLeadingSegment(projectRelPath)) return false;
-    return okignoreIg.ignores(projectRelPath);
+  function isIgnored(relativePath: string): boolean {
+    if (contentOutsideBrain) return false;
+    const brainRelPath = contentRelPrefix ? `${contentRelPrefix}/${relativePath}` : relativePath;
+    if (isRelativePathOutsideRoot(brainRelPath, 'posix')) return true;
+    if (hasDotsOnlyLeadingSegment(brainRelPath) || opts.includeIgnoreRules === false) return false;
+    return liveIgnore === null ? ig.ignores(brainRelPath) : liveIgnore.read(brainRelPath);
   }
 
   const refreshDirCount = (): void => {
-    if (singleDocRelPath !== undefined) return;
+    if (singleDocRelPath !== undefined || liveIgnore !== null) return;
     populateDirCount(contentDir, '', isIgnored, dirCount);
   };
 
@@ -842,103 +1472,229 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
     return isReservedForUserTree(docName);
   }
 
+  function isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
+    const floor = decideAlwaysWithheld(
+      relativePath,
+      (p) => isInPlaceSkillFile(p, inPlaceSkillDirs) && !isIgnored(p),
+      opts?.readHead ?? secretFileHeadAt(contentDir, relativePath),
+    );
+    if (floor.decided) return floor.withheld;
+    if (opts?.bypassFilters) return false;
+    return isRejectedByConfigurableRules(relativePath);
+  }
+
   function isRejectedByConfigurableRules(relativePath: string): boolean {
     for (const segment of relativePath.split('/')) {
       if (isBuiltinSkipDirName(segment)) return true;
     }
 
-    if (contentOutsideProject) return false;
+    if (contentOutsideBrain) return false;
     return isIgnored(relativePath);
+  }
+
+  const companionManifests = new Map<string, boolean>();
+  const companionHasManifest = (document: string): boolean => {
+    const known = companionManifests.get(document);
+    if (known !== undefined) return known;
+    const found = !isIgnored(document) && hasExactSkillManifest(contentDir, document);
+    if (snapshot) companionManifests.set(document, found);
+    return found;
+  };
+  const companionHasManifestAsync = async (document: string): Promise<boolean> => {
+    const known = companionManifests.get(document);
+    if (known !== undefined) return known;
+    const found = !isIgnored(document) && (await probeSkillManifest(contentDir, document));
+    if (snapshot) companionManifests.set(document, found);
+    return found;
+  };
+  const skillManifestCandidates = (relativePath: string): string[] =>
+    skillCompanionDocumentPaths(relativePath).filter(
+      (document) => !skillDescendantIsSkipped(relativePath, document.slice(0, -'/SKILL.md'.length)),
+    );
+  const mayBeSkillFolderFile = (relativePath: string): boolean =>
+    snapshot !== undefined || !isPathIgnored(relativePath);
+  const admitsSkillFolderFile = (relativePath: string): boolean =>
+    (snapshot === undefined || !isPathIgnored(relativePath)) &&
+    !isSecretPath(relativePath, secretFileHeadAt(contentDir, relativePath)) &&
+    !isReservedForUserTree(stripDocExtension(relativePath)) &&
+    !isIgnored(relativePath) &&
+    !descendantBrains.isInside(relativePath, false);
+
+  const verdicts: RegularFileVerdicts | undefined =
+    snapshot === undefined && liveIgnore !== null && opts.isContentScopeExcluded === undefined
+      ? { folders: new Map(), size: 0 }
+      : undefined;
+  const checkedFolders = new Map<string, FolderVerdicts | null>();
+  let skillDirsInput: string | undefined;
+  const folderInputs = (reader: LiveIgnoreReader, folder: string): readonly FolderInput[] => {
+    skillDirsInput ??= [...inPlaceSkillDirs].sort().join('\n');
+    const brainFolder = contentRelPrefix
+      ? folder === ''
+        ? contentRelPrefix
+        : `${contentRelPrefix}/${folder}`
+      : folder;
+    return [
+      skillDirsInput,
+      descendantBrains.isInside(folder, false),
+      ...(contentOutsideBrain ? [] : reader.folderInputs(brainFolder)),
+    ];
+  };
+  const folderVerdicts = (relativePath: string): FolderVerdicts | null => {
+    const store = snapshot?.verdicts;
+    if (store === undefined || liveIgnore === null) return null;
+    const slash = relativePath.lastIndexOf('/');
+    const folder = slash < 0 ? '' : relativePath.slice(0, slash);
+    const checked = checkedFolders.get(folder);
+    if (checked !== undefined) return checked;
+    let inputs: readonly FolderInput[];
+    try {
+      inputs = folderInputs(liveIgnore, folder);
+    } catch {
+      checkedFolders.set(folder, null);
+      return null;
+    }
+    const known = store.folders.get(folder);
+    const current =
+      known !== undefined && sameInputs(known.token, inputs)
+        ? known
+        : { folder, token: inputs, excluded: new Map<string, boolean>() };
+    if (current !== known) {
+      if (known !== undefined) store.size -= known.excluded.size;
+      store.folders.set(folder, current);
+    }
+    checkedFolders.set(folder, current);
+    return current;
+  };
+  const rememberVerdict = (entry: FolderVerdicts, relativePath: string, verdict: boolean) => {
+    const store = snapshot?.verdicts;
+    if (store === undefined) return;
+    if (store.size >= MAX_REMEMBERED_VERDICTS) {
+      store.folders.clear();
+      store.size = 0;
+    }
+    if (store.folders.get(entry.folder) !== entry) return;
+    entry.excluded.set(relativePath, verdict);
+    store.size++;
+  };
+
+  function decideExcluded(
+    relativePath: string,
+    opts: ContentFilterFileReadOpts | undefined,
+    readHead: ReadFileHead,
+  ): boolean {
+    if (isReservedDocName(relativePath)) return true;
+
+    if (isSecretPath(relativePath, readHead)) return true;
+
+    if (descendantBrains.isInside(relativePath, opts?.regularFile === true)) return true;
+
+    if (
+      !opts?.bypassFilters &&
+      isUnderAnySkillRoot(relativePath, skillRootPaths) &&
+      !isInPlaceSkillFile(relativePath, inPlaceSkillDirs)
+    ) {
+      return true;
+    }
+
+    if (
+      !opts?.bypassFilters &&
+      (isSkillContentFile(relativePath) ||
+        (isInPlaceSkillFile(relativePath, inPlaceSkillDirs) && !isIgnored(relativePath)))
+    ) {
+      if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
+      if (isSupportedDocFile(relativePath)) return false;
+      if (textOnlyDocuments && isTextDocumentName(relativePath)) return false;
+      if (!includeAssets) return true;
+      const ext = extname(relativePath).slice(1).toLowerCase();
+      return !LINKABLE_ASSET_EXTENSIONS.has(ext);
+    }
+
+    if (pathHasAlwaysSkipSegment(relativePath, opts?.showOk)) return true;
+
+    if (isAlwaysSkipFile(relativePath)) return true;
+
+    if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
+
+    if (opts?.bypassFilters) return false;
+
+    if (isRejectedByConfigurableRules(relativePath)) return true;
+
+    if (isSupportedDocFile(relativePath)) return false;
+
+    if (textOnlyDocuments && isTextDocumentName(relativePath)) return false;
+
+    if (!includeAssets) return true;
+
+    if (isDefaultAttachmentFolderAsset(relativePath, (dir) => (dirCount.get(dir) ?? 0) > 0))
+      return false;
+
+    const ext = extname(relativePath).slice(1).toLowerCase();
+    if (LINKABLE_ASSET_EXTENSIONS.has(ext)) {
+      const dir = dirname(relativePath);
+      const normalizedDir = dir === '.' ? '' : dir;
+      if ((dirCount.get(normalizedDir) ?? 0) > 0) return false;
+    }
+
+    return true;
   }
 
   let rebuildInFlight: Promise<RebuildResult> | null = null;
   let rebuildTrailing: Promise<RebuildResult> | null = null;
 
-  return {
-    isExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean {
-      if (isReservedDocName(relativePath)) return true;
-
-      if (isSecretBearingFile(relativePath)) return true;
-      if (pathHasSecretBearingDirSegment(relativePath)) return true;
-
-      if (descendantProjects.isInside(relativePath, opts?.syncScope)) return true;
-
-      if (
-        !opts?.bypassFilters &&
-        isUnderSkillRoot(relativePath, skillRootPaths) &&
-        !isInPlaceSkillFile(relativePath, inPlaceSkillDirs)
-      ) {
-        return true;
-      }
-
-      if (
-        !opts?.bypassFilters &&
-        (isSkillContentFile(relativePath) ||
-          (isInPlaceSkillFile(relativePath, inPlaceSkillDirs) && !isIgnored(relativePath)))
-      ) {
-        if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-        if (isSupportedDocFile(relativePath)) return false;
-        const ext = extname(relativePath).slice(1).toLowerCase();
-        return !LINKABLE_ASSET_EXTENSIONS.has(ext);
-      }
-
-      if (!opts?.bypassFilters && isTemplateContentFile(relativePath)) {
-        if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-        return false;
-      }
-
-      if (
-        !opts?.bypassFilters &&
-        opts?.syncScope !== undefined &&
-        isShareableOkArtifact(syncProjectRelPath(relativePath, opts.syncScope)) &&
-        !isIgnored(relativePath, opts.syncScope)
-      ) {
-        if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-        return false;
-      }
-
-      if (pathHasAlwaysSkipSegment(relativePath, opts?.showOk)) return true;
-
-      if (isAlwaysSkipFile(relativePath)) return true;
-
-      if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-
-      if (opts?.bypassFilters) {
-        return opts.respectOkignore === true && isOkIgnored(relativePath);
-      }
-
-      if (isRejectedByConfigurableRules(relativePath)) return true;
-
-      if (isSupportedDocFile(relativePath)) return false;
-
-      if (
-        isConfiguredAttachmentAsset(
-          relativePath,
-          configuredAttachmentFolder,
-          (dir) => (dirCount.get(dir) ?? 0) > 0,
-        )
-      )
-        return false;
-
-      const ext = extname(relativePath).slice(1).toLowerCase();
-      if (LINKABLE_ASSET_EXTENSIONS.has(ext)) {
-        const dir = dirname(relativePath);
-        const normalizedDir = dir === '.' ? '' : dir;
-        if ((dirCount.get(normalizedDir) ?? 0) > 0) return false;
-      }
-
-      return true;
+  const filter: LiveContentFilter = {
+    isPhysicalReadExcluded(relativePath: string, directory: boolean): boolean {
+      const view =
+        liveIgnore === null
+          ? filter
+          : createContentFilterWithReader(
+              { ...opts, inPlaceSkillDirs },
+              liveIgnore.forkSnapshot(),
+              { verdicts },
+            );
+      return isPhysicalReadExcluded(view, relativePath, directory);
+    },
+    createDiscoverySnapshot() {
+      const view =
+        liveIgnore === null
+          ? filter
+          : createContentFilterWithReader(
+              { ...opts, inPlaceSkillDirs },
+              liveIgnore.forkSnapshot(),
+              { verdicts },
+            );
+      return {
+        isExcluded: view.isExcluded,
+        isDirExcluded: view.isDirExcluded,
+        isPathIgnored: view.isPathIgnored,
+        isSkillFolderFile: view.isSkillFolderFile,
+        isSkillFolderFileAsync: view.isSkillFolderFileAsync,
+        isExcludedByIgnoreFiles: view.isExcludedByIgnoreFiles,
+      };
+    },
+    isExcluded(relativePath: string, opts?: ContentFilterFileReadOpts): boolean {
+      const head = secretFileHeadAt(contentDir, relativePath);
+      const folder =
+        opts?.regularFile === true && opts.bypassFilters !== true && opts.showOk !== true
+          ? folderVerdicts(relativePath)
+          : null;
+      if (folder === null) return decideExcluded(relativePath, opts, head);
+      const known = folder.excluded.get(relativePath);
+      if (known !== undefined) return known;
+      let headRead = false;
+      const verdict = decideExcluded(relativePath, opts, () => {
+        headRead = true;
+        return head();
+      });
+      if (!headRead) rememberVerdict(folder, relativePath, verdict);
+      return verdict;
     },
 
     isDirExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean {
       if (pathHasSecretBearingDirSegment(relativePath)) return true;
-      if (descendantProjects.isInside(relativePath, opts?.syncScope)) return true;
+      if (descendantBrains.isInside(relativePath, false)) return true;
       if (
         !opts?.bypassFilters &&
         (isSkillContentAncestorDir(relativePath) ||
-          isTemplateContentAncestorDir(relativePath) ||
-          (opts?.syncScope !== undefined &&
-            isShareableOkArtifactAncestorDir(syncProjectRelPath(relativePath, opts.syncScope))) ||
           isInPlaceSkillAncestorDir(relativePath, inPlaceSkillDirs))
       )
         return false;
@@ -946,40 +1702,39 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
       if (singleDocRelPath !== undefined) {
         return !isSingleDocAncestorDir(relativePath, singleDocRelPath);
       }
-      if (opts?.bypassFilters) {
-        return (
-          opts.respectOkignore === true &&
-          (isOkIgnored(relativePath) || isOkIgnored(`${relativePath}/`))
-        );
-      }
+      if (opts?.bypassFilters) return false;
       for (const segment of relativePath.split('/')) {
         if (isBuiltinSkipDirName(segment)) return true;
       }
-      if (contentOutsideProject) return false;
+      if (contentOutsideBrain) return false;
+      return isIgnored(relativePath) || isIgnored(`${relativePath}/`);
+    },
+
+    isPathIgnored,
+
+    isUnderSkillRoot(relativePath: string): boolean {
+      return isUnderAnySkillRoot(relativePath, skillRootPaths);
+    },
+
+    isSkillFolderFile(relativePath: string): boolean {
       return (
-        isIgnored(relativePath, opts?.syncScope) || isIgnored(`${relativePath}/`, opts?.syncScope)
+        mayBeSkillFolderFile(relativePath) &&
+        skillManifestCandidates(relativePath).some(companionHasManifest) &&
+        admitsSkillFolderFile(relativePath)
       );
     },
 
-    isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
-      if (isReservedDocName(relativePath)) return true;
-      if (isSecretBearingFile(relativePath)) return true;
-      if (pathHasSecretBearingDirSegment(relativePath)) return true;
-      if (
-        isSkillContentFile(relativePath) ||
-        (isInPlaceSkillFile(relativePath, inPlaceSkillDirs) && !isIgnored(relativePath))
-      )
-        return false;
-      if (isTemplateContentFile(relativePath)) return false;
-      if (pathHasAlwaysSkipSegment(relativePath)) return true;
-      if (isAlwaysSkipFile(relativePath)) return true;
-      if (opts?.bypassFilters) return false;
-      return isRejectedByConfigurableRules(relativePath);
+    async isSkillFolderFileAsync(relativePath: string): Promise<boolean> {
+      if (!mayBeSkillFolderFile(relativePath)) return false;
+      for (const document of skillManifestCandidates(relativePath))
+        if (await companionHasManifestAsync(document)) return admitsSkillFolderFile(relativePath);
+      return false;
     },
 
-    isExcludedByIgnoreFiles(relativePath: string): boolean {
-      if (relativePath.split('/').some(isBuiltinSkipDirName)) return false;
-      if (contentOutsideProject) return false;
+    isExcludedByIgnoreFiles(relativePath: string, opts?: IgnoreFileReadOpts): boolean {
+      if (!opts?.includeBuiltinPaths && relativePath.split('/').some(isBuiltinSkipDirName))
+        return false;
+      if (contentOutsideBrain) return false;
       return isIgnored(relativePath);
     },
 
@@ -1016,10 +1771,6 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
       }
     },
 
-    setAttachmentFolderPath(value: string): void {
-      configuredAttachmentFolder = attachmentFolderShape(value);
-    },
-
     refreshInPlaceSkillDirs(): void {
       if (!opts.rescanInPlaceSkillDirs) return;
       try {
@@ -1051,7 +1802,7 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
         return rebuildInFlight;
       };
       const runRebuild = async (): Promise<RebuildResult> => {
-        descendantProjects.reset();
+        descendantBrains.reset();
         if (opts.rescanInPlaceSkillDirs) {
           try {
             inPlaceSkillDirs = opts.rescanInPlaceSkillDirs(inPlaceSkillDirs);
@@ -1062,7 +1813,6 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
         }
 
         const prevIg = ig;
-        const prevOkignoreIg = okignoreIg;
         const prevRootPatterns = rootIgnorePatterns;
         const prevWatcherGlobs = watcherIgnoreGlobs;
         const prevPatternCount = lastPatternCount;
@@ -1075,7 +1825,7 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
           try {
             const counts = buildPatternState();
             dirCount.clear();
-            if (singleDocRelPath === undefined) {
+            if (singleDocRelPath === undefined && liveIgnore === null) {
               await populateDirCountYielding(contentDir, isIgnored, dirCount);
             }
 
@@ -1115,7 +1865,6 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
             };
           } catch (err) {
             ig = prevIg;
-            okignoreIg = prevOkignoreIg;
             rootIgnorePatterns = prevRootPatterns;
             watcherIgnoreGlobs = prevWatcherGlobs;
             lastPatternCount = prevPatternCount;
@@ -1156,6 +1905,7 @@ export function createContentFilter(opts: ContentFilterOptions): ContentFilter {
       return startRun(runRebuild);
     },
   };
+  return filter;
 }
 
 const YIELD_EVERY_DIRS = 50;
@@ -1228,7 +1978,7 @@ function parseIgnorePatterns(content: string): string[] {
 /**
  * Re-anchors one nested ignore-file pattern into project-root-relative form while preserving
  * gitignore depth semantics: a naive prefix join injects an embedded slash, collapsing an
- * any-depth rule to one level and breaking the predicate symmetry precedent #55 guards.
+ * any-depth rule to one level and breaking the predicate symmetry precedent #content-filter-decides-scope guards.
  */
 function prefixPattern(pattern: string, relPrefix: string): string {
   const negated = pattern.startsWith('!');
@@ -1242,9 +1992,8 @@ function prefixPattern(pattern: string, relPrefix: string): string {
 
 function loadNestedIgnoreFiles(
   dir: string,
-  projectDir: string,
-  ig: Ignore,
-  okignoreIg: Ignore,
+  brainDir: string,
+  ig: IgnoreMatcher,
   bytesAcc: { value: number },
 ): number {
   let entries: import('node:fs').Dirent[];
@@ -1263,29 +2012,26 @@ function loadNestedIgnoreFiles(
     if (isBuiltinSkipDirName(entry.name)) continue;
 
     const dirPath = join(dir, entry.name);
-    const relToProject = toPosix(relative(projectDir, dirPath));
+    const relToBrain = toPosix(relative(brainDir, dirPath));
 
-    if (isOutsideIgnoreScope(relToProject)) continue;
+    if (isOutsideIgnoreScope(relToBrain)) continue;
 
-    if (ig.ignores(relToProject) || ig.ignores(`${relToProject}/`)) continue;
+    if (ig.ignores(relToBrain) || ig.ignores(`${relToBrain}/`)) continue;
 
-    for (const name of IGNORE_FILE_NAMES) {
-      const filePath = join(dirPath, name);
-      if (!existsSync(filePath)) continue;
+    const filePath = join(dirPath, IGNORE_FILE);
+    if (existsSync(filePath)) {
       try {
         const content = readFileSync(filePath, 'utf-8');
         bytesAcc.value += content.length;
         const patterns = parseIgnorePatterns(content);
-        const prefixed = patterns.map((p) => prefixPattern(p, relToProject));
-        ig.add(prefixed);
-        if (name === '.okignore') okignoreIg.add(prefixed);
+        ig.add(patterns.map((p) => prefixPattern(p, relToBrain)));
         count++;
       } catch (err) {
-        log.warn({ path: filePath, err }, `Failed to read nested ${name} at ${filePath}`);
+        log.warn({ path: filePath, err }, `Failed to read nested ${IGNORE_FILE} at ${filePath}`);
       }
     }
 
-    count += loadNestedIgnoreFiles(dirPath, projectDir, ig, okignoreIg, bytesAcc);
+    count += loadNestedIgnoreFiles(dirPath, brainDir, ig, bytesAcc);
   }
 
   return count;
@@ -1294,11 +2040,10 @@ function loadNestedIgnoreFiles(
 async function initContentDirStateAsync(
   dir: string,
   relPath: string,
-  projectDir: string,
-  ig: Ignore,
-  okignoreIg: Ignore,
+  brainDir: string,
+  ig: IgnoreMatcher,
   contentRelPrefix: string,
-  contentOutsideProject: boolean,
+  contentOutsideBrain: boolean,
   dirCount: Map<string, number>,
 ): Promise<void> {
   let entries: import('node:fs').Dirent[];
@@ -1317,21 +2062,21 @@ async function initContentDirStateAsync(
 
       const dirPath = join(dir, entry.name);
 
-      if (!contentOutsideProject) {
-        const relToProject = toPosix(relative(projectDir, dirPath));
-        if (isOutsideIgnoreScope(relToProject)) continue;
-        if (ig.ignores(relToProject) || ig.ignores(`${relToProject}/`)) continue;
+      if (!contentOutsideBrain) {
+        const relToBrain = toPosix(relative(brainDir, dirPath));
+        if (isOutsideIgnoreScope(relToBrain)) continue;
+        if (ig.ignores(relToBrain) || ig.ignores(`${relToBrain}/`)) continue;
 
-        for (const name of IGNORE_FILE_NAMES) {
-          const filePath = join(dirPath, name);
-          if (!existsSync(filePath)) continue;
+        const filePath = join(dirPath, IGNORE_FILE);
+        if (existsSync(filePath)) {
           try {
             const patterns = parseIgnorePatterns(await readFileAsync(filePath, 'utf-8'));
-            const prefixed = patterns.map((p) => prefixPattern(p, relToProject));
-            ig.add(prefixed);
-            if (name === '.okignore') okignoreIg.add(prefixed);
+            ig.add(patterns.map((p) => prefixPattern(p, relToBrain)));
           } catch (err) {
-            log.warn({ path: filePath, err }, `Failed to read nested ${name} at ${filePath}`);
+            log.warn(
+              { path: filePath, err },
+              `Failed to read nested ${IGNORE_FILE} at ${filePath}`,
+            );
           }
         }
       }
@@ -1339,17 +2084,16 @@ async function initContentDirStateAsync(
       await initContentDirStateAsync(
         dirPath,
         childRel,
-        projectDir,
+        brainDir,
         ig,
-        okignoreIg,
         contentRelPrefix,
-        contentOutsideProject,
+        contentOutsideBrain,
         dirCount,
       );
     } else if (entry.isFile() && isSupportedDocFile(entry.name)) {
-      if (!contentOutsideProject) {
-        const projectRelPath = contentRelPrefix ? `${contentRelPrefix}/${childRel}` : childRel;
-        if (ig.ignores(projectRelPath)) continue;
+      if (!contentOutsideBrain) {
+        const brainRelPath = contentRelPrefix ? `${contentRelPrefix}/${childRel}` : childRel;
+        if (ig.ignores(brainRelPath)) continue;
       }
       dirCount.set(relPath, (dirCount.get(relPath) ?? 0) + 1);
     }
@@ -1357,25 +2101,23 @@ async function initContentDirStateAsync(
 }
 
 export async function createContentFilterAsync(opts: ContentFilterOptions): Promise<ContentFilter> {
-  const { projectDir, contentDir, onAfterRebuild, singleDocRelPath } = opts;
+  if (opts.liveIgnoreFiles || opts.includeIgnoreRules === false) return createContentFilter(opts);
+  const { projectDir: brainDir, contentDir, onAfterRebuild, singleDocRelPath } = opts;
+  const includeAssets = opts.includeAssets ?? true;
+  const textOnlyDocuments = opts.textOnlyDocuments === true;
   let inPlaceSkillDirs: ReadonlySet<string> = opts.inPlaceSkillDirs ?? new Set();
   const skillRescan = createSkillRescanReporter();
-  let configuredAttachmentFolder = attachmentFolderShape(
-    opts.attachmentFolderPath ?? DEFAULT_ATTACHMENT_FOLDER_PATH,
-  );
   const skillRootPaths: ReadonlySet<string> = opts.skillRootPaths ?? new Set();
-  const descendantProjects = createDescendantProjectGate(
-    projectDir,
+  const descendantBrains = createDescendantBrainGate(
     contentDir,
     singleDocRelPath,
     opts.isContentScopeExcluded,
   );
 
-  const contentRelPrefix = toPosix(relative(projectDir, contentDir));
-  const contentOutsideProject = isOutsideIgnoreScope(contentRelPrefix);
+  const contentRelPrefix = toPosix(relative(brainDir, contentDir));
+  const contentOutsideBrain = isOutsideIgnoreScope(contentRelPrefix);
 
-  let ig = ignore();
-  let okignoreIg = ignore();
+  let ig = createIgnoreMatcher(opts.normalizeIgnorePaths);
   let watcherIgnoreGlobs: string[] = [];
   let lastPatternCount = 0;
 
@@ -1386,83 +2128,68 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
     populateDirCount(contentDir, '', isIgnored, dirCount);
   };
 
-  function isIgnored(
-    relativePath: string,
-    syncScope?: ContentFilterReadOpts['syncScope'],
-  ): boolean {
-    if (contentOutsideProject && syncScope?.pathBase !== 'project') return false;
-    const projectRelPath =
-      syncScope?.pathBase === 'project' || !contentRelPrefix
-        ? relativePath
-        : `${contentRelPrefix}/${relativePath}`;
-    if (hasDotsOnlyLeadingSegment(projectRelPath)) return false;
-    return ig.ignores(projectRelPath);
-  }
-
-  function syncProjectRelPath(
-    relativePath: string,
-    syncScope: NonNullable<ContentFilterReadOpts['syncScope']>,
-  ): string {
-    return syncScope.pathBase === 'project' || !contentRelPrefix
-      ? relativePath
-      : `${contentRelPrefix}/${relativePath}`;
-  }
-
-  function isOkIgnored(relativePath: string): boolean {
-    if (contentOutsideProject) return false;
-    const projectRelPath = contentRelPrefix ? `${contentRelPrefix}/${relativePath}` : relativePath;
-    if (hasDotsOnlyLeadingSegment(projectRelPath)) return false;
-    return okignoreIg.ignores(projectRelPath);
+  function isIgnored(relativePath: string): boolean {
+    if (contentOutsideBrain) return false;
+    const brainRelPath = contentRelPrefix ? `${contentRelPrefix}/${relativePath}` : relativePath;
+    if (isRelativePathOutsideRoot(brainRelPath, 'posix')) return true;
+    if (hasDotsOnlyLeadingSegment(brainRelPath)) return false;
+    return ig.ignores(brainRelPath);
   }
 
   function isReservedDocName(relativePath: string): boolean {
     const docName = stripDocExtension(relativePath);
     return isReservedForUserTree(docName);
   }
+  function isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
+    const floor = decideAlwaysWithheld(
+      relativePath,
+      (p) => isInPlaceSkillFile(p, inPlaceSkillDirs) && !isIgnored(p),
+      opts?.readHead ?? secretFileHeadAt(contentDir, relativePath),
+    );
+    if (floor.decided) return floor.withheld;
+    if (opts?.bypassFilters) return false;
+    return isRejectedByConfigurableRules(relativePath);
+  }
+
   function isRejectedByConfigurableRules(relativePath: string): boolean {
     for (const segment of relativePath.split('/')) {
       if (isBuiltinSkipDirName(segment)) return true;
     }
-    if (contentOutsideProject) return false;
+    if (contentOutsideBrain) return false;
     return isIgnored(relativePath);
   }
 
   async function buildAndSwapPatternState(): Promise<void> {
-    const newIg = ignore();
-    const newOkignoreIg = ignore();
-    newIg.add('.git');
+    const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths);
+    newIg.add(['.git']);
     const newRootPatterns: string[] = [];
 
-    for (const name of IGNORE_FILE_NAMES) {
-      const path = join(projectDir, name);
-      if (!existsSync(path)) continue;
+    const rootPath = join(brainDir, IGNORE_FILE);
+    if (existsSync(rootPath)) {
       try {
-        const patterns = parseIgnorePatterns(await readFileAsync(path, 'utf-8'));
+        const patterns = parseIgnorePatterns(await readFileAsync(rootPath, 'utf-8'));
         newRootPatterns.push(...patterns);
         newIg.add(patterns);
-        if (name === '.okignore') newOkignoreIg.add(patterns);
       } catch (err) {
-        log.warn({ path, err }, `Failed to read ${name} at ${path}`);
+        log.warn({ path: rootPath, err }, `Failed to read ${IGNORE_FILE} at ${rootPath}`);
       }
     }
 
-    if (contentRelPrefix && !contentOutsideProject) {
-      for (const name of IGNORE_FILE_NAMES) {
-        const path = join(contentDir, name);
-        if (!existsSync(path)) continue;
+    if (contentRelPrefix && !contentOutsideBrain) {
+      const contentPath = join(contentDir, IGNORE_FILE);
+      if (existsSync(contentPath)) {
         try {
-          const patterns = parseIgnorePatterns(await readFileAsync(path, 'utf-8'));
-          const prefixed = patterns.map((p) => prefixPattern(p, contentRelPrefix));
-          newIg.add(prefixed);
-          if (name === '.okignore') newOkignoreIg.add(prefixed);
+          const patterns = parseIgnorePatterns(await readFileAsync(contentPath, 'utf-8'));
+          newIg.add(patterns.map((p) => prefixPattern(p, contentRelPrefix)));
         } catch (err) {
-          log.warn({ path, err }, `Failed to read ${name} at ${path}`);
+          log.warn({ path: contentPath, err }, `Failed to read ${IGNORE_FILE} at ${contentPath}`);
         }
       }
     }
 
     const bytesAcc = { value: 0 };
-    const gitExcludePatterns = await loadGitExcludeSourcesAsync(projectDir, bytesAcc);
+    const gitExcludePatterns =
+      opts.includeGitExcludes === false ? [] : await loadGitExcludeSourcesAsync(brainDir, bytesAcc);
     if (gitExcludePatterns.length > 0) {
       newRootPatterns.push(...gitExcludePatterns);
       newIg.add(gitExcludePatterns);
@@ -1473,17 +2200,15 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
       await initContentDirStateAsync(
         contentDir,
         '',
-        projectDir,
+        brainDir,
         newIg,
-        newOkignoreIg,
         contentRelPrefix,
-        contentOutsideProject,
+        contentOutsideBrain,
         newDirCount,
       );
     }
 
     ig = newIg;
-    okignoreIg = newOkignoreIg;
     watcherIgnoreGlobs = buildWatcherIgnoreGlobs(newRootPatterns);
     lastPatternCount = newRootPatterns.length;
     dirCount.clear();
@@ -1496,15 +2221,14 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
   let rebuildTrailing: Promise<RebuildResult> | null = null;
 
   return {
-    isExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean {
+    isExcluded(relativePath: string, opts?: ContentFilterFileReadOpts): boolean {
       if (isReservedDocName(relativePath)) return true;
-      if (isSecretBearingFile(relativePath)) return true;
-      if (pathHasSecretBearingDirSegment(relativePath)) return true;
-      if (descendantProjects.isInside(relativePath, opts?.syncScope)) return true;
+      if (isSecretPath(relativePath, secretFileHeadAt(contentDir, relativePath))) return true;
+      if (descendantBrains.isInside(relativePath, opts?.regularFile === true)) return true;
 
       if (
         !opts?.bypassFilters &&
-        isUnderSkillRoot(relativePath, skillRootPaths) &&
+        isUnderAnySkillRoot(relativePath, skillRootPaths) &&
         !isInPlaceSkillFile(relativePath, inPlaceSkillDirs)
       ) {
         return true;
@@ -1517,37 +2241,22 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
       ) {
         if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
         if (isSupportedDocFile(relativePath)) return false;
+        if (textOnlyDocuments && isTextDocumentName(relativePath)) return false;
+        if (!includeAssets) return true;
         const skillExt = extname(relativePath).slice(1).toLowerCase();
         return !LINKABLE_ASSET_EXTENSIONS.has(skillExt);
-      }
-      if (!opts?.bypassFilters && isTemplateContentFile(relativePath)) {
-        if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-        return false;
-      }
-      if (
-        !opts?.bypassFilters &&
-        opts?.syncScope !== undefined &&
-        isShareableOkArtifact(syncProjectRelPath(relativePath, opts.syncScope)) &&
-        !isIgnored(relativePath, opts.syncScope)
-      ) {
-        if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-        return false;
       }
       if (pathHasAlwaysSkipSegment(relativePath, opts?.showOk)) return true;
       if (isAlwaysSkipFile(relativePath)) return true;
       if (singleDocRelPath !== undefined) return relativePath !== singleDocRelPath;
-      if (opts?.bypassFilters) {
-        return opts.respectOkignore === true && isOkIgnored(relativePath);
-      }
+      if (opts?.bypassFilters) return false;
       if (isRejectedByConfigurableRules(relativePath)) return true;
       if (isSupportedDocFile(relativePath)) return false;
-      if (
-        isConfiguredAttachmentAsset(
-          relativePath,
-          configuredAttachmentFolder,
-          (dir) => (dirCount.get(dir) ?? 0) > 0,
-        )
-      )
+
+      if (textOnlyDocuments && isTextDocumentName(relativePath)) return false;
+
+      if (!includeAssets) return true;
+      if (isDefaultAttachmentFolderAsset(relativePath, (dir) => (dirCount.get(dir) ?? 0) > 0))
         return false;
       const ext = extname(relativePath).slice(1).toLowerCase();
       if (LINKABLE_ASSET_EXTENSIONS.has(ext)) {
@@ -1560,13 +2269,10 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
 
     isDirExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean {
       if (pathHasSecretBearingDirSegment(relativePath)) return true;
-      if (descendantProjects.isInside(relativePath, opts?.syncScope)) return true;
+      if (descendantBrains.isInside(relativePath, false)) return true;
       if (
         !opts?.bypassFilters &&
         (isSkillContentAncestorDir(relativePath) ||
-          isTemplateContentAncestorDir(relativePath) ||
-          (opts?.syncScope !== undefined &&
-            isShareableOkArtifactAncestorDir(syncProjectRelPath(relativePath, opts.syncScope))) ||
           isInPlaceSkillAncestorDir(relativePath, inPlaceSkillDirs))
       )
         return false;
@@ -1574,40 +2280,40 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
       if (singleDocRelPath !== undefined) {
         return !isSingleDocAncestorDir(relativePath, singleDocRelPath);
       }
-      if (opts?.bypassFilters) {
-        return (
-          opts.respectOkignore === true &&
-          (isOkIgnored(relativePath) || isOkIgnored(`${relativePath}/`))
-        );
-      }
+      if (opts?.bypassFilters) return false;
       for (const segment of relativePath.split('/')) {
         if (isBuiltinSkipDirName(segment)) return true;
       }
-      if (contentOutsideProject) return false;
+      if (contentOutsideBrain) return false;
+      return isIgnored(relativePath) || isIgnored(`${relativePath}/`);
+    },
+
+    isPathIgnored,
+
+    isUnderSkillRoot(relativePath: string): boolean {
+      return isUnderAnySkillRoot(relativePath, skillRootPaths);
+    },
+
+    isSkillFolderFile(relativePath: string): boolean {
+      if (isPathIgnored(relativePath)) return false;
       return (
-        isIgnored(relativePath, opts?.syncScope) || isIgnored(`${relativePath}/`, opts?.syncScope)
+        skillCompanionDocumentPaths(relativePath).some(
+          (document) =>
+            !isIgnored(document) &&
+            !skillDescendantIsSkipped(relativePath, document.slice(0, -'/SKILL.md'.length)) &&
+            hasExactSkillManifest(contentDir, document),
+        ) &&
+        !isSecretPath(relativePath, secretFileHeadAt(contentDir, relativePath)) &&
+        !isReservedForUserTree(stripDocExtension(relativePath)) &&
+        !isIgnored(relativePath) &&
+        !descendantBrains.isInside(relativePath, false)
       );
     },
 
-    isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean {
-      if (isReservedDocName(relativePath)) return true;
-      if (isSecretBearingFile(relativePath)) return true;
-      if (pathHasSecretBearingDirSegment(relativePath)) return true;
-      if (
-        isSkillContentFile(relativePath) ||
-        (isInPlaceSkillFile(relativePath, inPlaceSkillDirs) && !isIgnored(relativePath))
-      )
+    isExcludedByIgnoreFiles(relativePath: string, opts?: IgnoreFileReadOpts): boolean {
+      if (!opts?.includeBuiltinPaths && relativePath.split('/').some(isBuiltinSkipDirName))
         return false;
-      if (isTemplateContentFile(relativePath)) return false;
-      if (pathHasAlwaysSkipSegment(relativePath)) return true;
-      if (isAlwaysSkipFile(relativePath)) return true;
-      if (opts?.bypassFilters) return false;
-      return isRejectedByConfigurableRules(relativePath);
-    },
-
-    isExcludedByIgnoreFiles(relativePath: string): boolean {
-      if (relativePath.split('/').some(isBuiltinSkipDirName)) return false;
-      if (contentOutsideProject) return false;
+      if (contentOutsideBrain) return false;
       return isIgnored(relativePath);
     },
 
@@ -1644,10 +2350,6 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
       }
     },
 
-    setAttachmentFolderPath(value: string): void {
-      configuredAttachmentFolder = attachmentFolderShape(value);
-    },
-
     refreshInPlaceSkillDirs(): void {
       if (!opts.rescanInPlaceSkillDirs) return;
       try {
@@ -1679,7 +2381,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
         return rebuildInFlight;
       };
       const runRebuild = async (): Promise<RebuildResult> => {
-        descendantProjects.reset();
+        descendantBrains.reset();
         if (opts.rescanInPlaceSkillDirs) {
           try {
             inPlaceSkillDirs = opts.rescanInPlaceSkillDirs(inPlaceSkillDirs);
@@ -1689,7 +2391,6 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
           }
         }
         const prevIg = ig;
-        const prevOkignoreIg = okignoreIg;
         const prevWatcherGlobs = watcherIgnoreGlobs;
         const prevDirCount = new Map(dirCount);
         const startedAt = Date.now();
@@ -1725,7 +2426,6 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
             };
           } catch (err) {
             ig = prevIg;
-            okignoreIg = prevOkignoreIg;
             watcherIgnoreGlobs = prevWatcherGlobs;
             dirCount.clear();
             for (const [k, v] of prevDirCount) dirCount.set(k, v);

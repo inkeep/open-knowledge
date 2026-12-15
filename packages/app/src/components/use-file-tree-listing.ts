@@ -1,3 +1,4 @@
+import type { DirectorySortSpec } from '@inkeep/openknowledge-core/namespace/order';
 import {
   type Dispatch,
   type SetStateAction,
@@ -5,310 +6,232 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
-import { subscribeToDocumentsChanged } from '@/lib/documents-events';
-import { createRefreshScheduler } from '@/lib/refresh-scheduler';
-import { getRelaunchInFlightSnapshot, useRelaunchInFlight } from '@/lib/relaunch-store';
-import { fileEntryToTreePath, treeDirectoryPathToFolderPath } from './file-tree-adapter';
 import {
-  type FileTreeListingSource,
-  httpFileTreeListingSource,
-} from './file-tree-listing-transport';
-import { mergeRootEntriesAdditive, spliceLazyFolderChildren } from './file-tree-merge';
-import { type FileEntry, filterVisibleEntries, isFolderEntry } from './file-tree-utils';
+  awaitCloudAnswer,
+  cloudConnection,
+  OFFLINE_GRACE_MS,
+  subscribeCloudConnection,
+} from '@/lib/cloud-connection';
+import { isCloudBrain } from '@/lib/cloud-connection-copy';
+import { announceSearchOpen } from '@/lib/cloud-search-open';
+import { subscribeToDocumentsChanged } from '@/lib/documents-events';
+import { showListedEntries } from '@/lib/listed-assets';
+import { readOfflineListing, writeOfflineListing } from '@/lib/offline-listing-store';
+import { getRelaunchInFlightSnapshot, useRelaunchInFlight } from '@/lib/relaunch-store';
+import { subscribeToReturn } from '@/lib/return-refresh';
+import {
+  FileTreeListingController,
+  type FileTreeListingMessages,
+  type FileTreeListingStats,
+  type FileTreeSearchCoverage,
+} from './file-tree-listing-controller';
+import {
+  createFilesListingSource,
+  DIRECTORY_PAGE_SIZE,
+  type DirectoryListingSource,
+} from './file-tree-listing-source';
+import { withLocalOnlyEntries } from './file-tree-local-only-source';
+import { type FileEntry, filterVisibleEntries } from './file-tree-utils';
 
-const CONNECTIVITY_RECONNECT_RETRY_MS = 2_000;
+const DEFAULT_RETAINED_ENTRY_BUDGET = 25_000;
 
-interface ListingMessages {
-  fallbackErrorTitle: string;
-  schemaMismatchTitle: string;
-  couldNotReachServerTitle: string;
+const listingConnection = {
+  offline: () => !isCloudBrain() || cloudConnection() === 'offline',
+  subscribe: subscribeCloudConnection,
+  noticeAfterMs: OFFLINE_GRACE_MS,
+};
+const FILE_TREE_SNAPSHOT_KEY = 'file-tree';
+const FILE_TREE_SNAPSHOT_VERSION = 1;
+
+export function savedFileTreeFromRecord(saved: unknown): readonly FileEntry[] | null {
+  if (typeof saved !== 'object' || saved === null || Array.isArray(saved)) return null;
+  const record = saved as { v?: unknown; entries?: unknown };
+  if (record.v !== FILE_TREE_SNAPSHOT_VERSION || !Array.isArray(record.entries)) return null;
+  return record.entries as FileEntry[];
+}
+
+const savedFileTreeEntries = {
+  read: async (): Promise<readonly FileEntry[] | null> =>
+    savedFileTreeFromRecord(await readOfflineListing<unknown>(FILE_TREE_SNAPSHOT_KEY)),
+  write: (entries: readonly FileEntry[]): void => {
+    void writeOfflineListing(FILE_TREE_SNAPSHOT_KEY, { v: FILE_TREE_SNAPSHOT_VERSION, entries });
+  },
+};
+
+const CLOUD_FOLDER_LOOKAHEAD = 16;
+
+function localOnlyBridge() {
+  if (typeof window === 'undefined' || !isCloudBrain()) return undefined;
+  const cloud = window.okDesktop?.cloud;
+  return typeof cloud?.listLocalOnly === 'function' ? cloud : undefined;
+}
+
+function createHiddenFilesSwitch(initial: boolean) {
+  let shown = initial;
+  return {
+    shown: () => shown,
+    set: (next: boolean) => {
+      shown = next;
+    },
+  };
+}
+
+function defaultListingSource(showsHiddenFiles: () => boolean): DirectoryListingSource {
+  const cloud = createFilesListingSource();
+  const local = localOnlyBridge();
+  return local === undefined ? cloud : withLocalOnlyEntries(cloud, local, showsHiddenFiles);
 }
 
 interface FileTreeListingOptions {
   showHiddenFiles: boolean;
-  showOnlyMarkdownFiles: boolean;
-  showOkFolders: boolean;
-  messages: ListingMessages;
-  source?: FileTreeListingSource;
+  sort: DirectorySortSpec;
+  messages: FileTreeListingMessages;
+  source?: DirectoryListingSource;
+  retainedEntryBudget?: number;
+  pageSize?: number;
+  folderLookahead?: number;
 }
 
 export interface FileTreeListingHandle {
   documents: FileEntry[];
   setDocuments: Dispatch<SetStateAction<FileEntry[]>>;
+  transformDocuments(transform: (current: FileEntry[]) => FileEntry[]): FileEntry[];
   recordOptimisticAdd(entry: FileEntry): void;
+  reread(folderPath: string): Promise<void>;
   loading: boolean;
   error: string | null;
   setError: Dispatch<SetStateAction<string | null>>;
   reconnecting: boolean;
   relaunchInFlight: boolean;
   truncatedShownCount: number | null;
-  unfilteredRootEntryCount: number;
   observeExpandedFolderPaths(paths: readonly string[]): void;
+  ensureDirectoriesLoaded(folderPaths: readonly string[]): void;
+  loadMore(folderTreePath: string): void;
+  prefetchFolder(folderTreePath: string): void;
+  directoriesWithMore: ReadonlySet<string>;
+  loadingDirectories: ReadonlySet<string>;
+  setSearchActive(active: boolean): void;
+  searchCoverage: FileTreeSearchCoverage;
+  stats(): FileTreeListingStats;
 }
 
 export function useFileTreeListing({
   showHiddenFiles,
-  showOnlyMarkdownFiles,
-  showOkFolders,
+  sort,
   messages,
-  source = httpFileTreeListingSource,
+  source,
+  retainedEntryBudget = DEFAULT_RETAINED_ENTRY_BUDGET,
+  pageSize = DIRECTORY_PAGE_SIZE,
+  folderLookahead = isCloudBrain() ? CLOUD_FOLDER_LOOKAHEAD : 0,
 }: FileTreeListingOptions): FileTreeListingHandle {
-  const [documents, setDocuments] = useState<FileEntry[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reconnecting, setReconnecting] = useState(false);
-  const [truncatedShownCount, setTruncatedShownCount] = useState<number | null>(null);
-  const [unfilteredRootEntryCount, setUnfilteredRootEntryCount] = useState(0);
   const relaunchInFlight = useRelaunchInFlight();
-
-  const documentsRef = useRef(documents);
-  const visibilityRef = useRef({ showHiddenFiles, showOnlyMarkdownFiles, showOkFolders });
-  const messagesRef = useRef(messages);
-  const expandedFolderPathsRef = useRef<ReadonlySet<string>>(new Set());
-  const optimisticAddsRef = useRef<Map<string, number>>(new Map());
-  const loadedFolderPathsRef = useRef<Set<string>>(new Set());
-  const childControllersRef = useRef<Map<string, AbortController>>(new Map());
-  const childGenerationRef = useRef(0);
-  const requestRefreshRef = useRef<(() => void) | null>(null);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useLayoutEffect(() => {
-    documentsRef.current = documents;
-  }, [documents]);
-
-  function visibility() {
-    return visibilityRef.current;
-  }
-
-  function clearRetry() {
-    if (retryTimerRef.current !== null) {
-      clearTimeout(retryTimerRef.current);
-      retryTimerRef.current = null;
-    }
-  }
-
-  function noteConnectivityRecovered() {
-    clearRetry();
-    setReconnecting(false);
-  }
-
-  function reportServerReachableError(title: string) {
-    noteConnectivityRecovered();
-    setError(title);
-  }
-
-  function reportConnectivityFailure() {
-    clearRetry();
-    if (getRelaunchInFlightSnapshot()) {
-      setError(null);
-      setReconnecting(true);
-      retryTimerRef.current = setTimeout(() => {
-        retryTimerRef.current = null;
-        requestRefreshRef.current?.();
-      }, CONNECTIVITY_RECONNECT_RETRY_MS);
-      return;
-    }
-    setReconnecting(false);
-    setError(messagesRef.current.couldNotReachServerTitle);
-  }
-
-  function recordOptimisticAdd(entry: FileEntry) {
-    optimisticAddsRef.current.set(fileEntryToTreePath(entry), Date.now());
-  }
-
-  function startLazyFolderListing(folderTreePath: string, includeKnownEmpty: boolean) {
-    if (loadedFolderPathsRef.current.has(folderTreePath)) return;
-    if (childControllersRef.current.has(folderTreePath)) return;
-    const folderPath = treeDirectoryPathToFolderPath(folderTreePath);
-    const entry = documentsRef.current.find(
-      (candidate): candidate is Extract<FileEntry, { kind: 'folder' }> =>
-        isFolderEntry(candidate) && candidate.path === folderPath,
-    );
-    if (!includeKnownEmpty && entry?.hasChildren === false) return;
-
-    const generation = childGenerationRef.current;
-    const controller = new AbortController();
-    childControllersRef.current.set(folderTreePath, controller);
-    void source
-      .listDepthOne({
-        dir: folderPath,
-        showOk: visibility().showOkFolders,
-        signal: controller.signal,
-        messages: messagesRef.current,
-      })
-      .catch((cause: unknown) => ({ kind: 'network-error' as const, cause }))
-      .then((result) => {
-        if (childControllersRef.current.get(folderTreePath) === controller) {
-          childControllersRef.current.delete(folderTreePath);
-        }
-        if (controller.signal.aborted || generation !== childGenerationRef.current) return;
-        if (result.kind === 'network-error') {
-          reportConnectivityFailure();
-          console.warn(
-            '[FileTree] lazy folder children fetch failed:',
-            folderTreePath,
-            result.cause,
-          );
-          return;
-        }
-        if (result.kind === 'http-error') {
-          console.warn('[FileTree] lazy folder children http error:', folderTreePath, result.title);
-          reportServerReachableError(result.title);
-          return;
-        }
-        const children = filterVisibleEntries(result.entries, visibility());
-        loadedFolderPathsRef.current.add(folderTreePath);
-        setDocuments((previous) =>
-          spliceLazyFolderChildren(previous, folderTreePath, children, optimisticAddsRef.current),
-        );
-        setError(null);
-        noteConnectivityRecovered();
-        if (result.truncated) setTruncatedShownCount(result.entries.length);
-      });
-  }
-
-  function revalidateExpandedFolders() {
-    for (const path of expandedFolderPathsRef.current) {
-      startLazyFolderListing(path, true);
-    }
-  }
-
-  function observeExpandedFolderPaths(paths: readonly string[]) {
-    const expanded = new Set(paths);
-    const previous = expandedFolderPathsRef.current;
-    expandedFolderPathsRef.current = expanded;
-    for (const path of expanded) {
-      if (!previous.has(path)) startLazyFolderListing(path, false);
-    }
-  }
+  const [hiddenFiles] = useState(() => createHiddenFilesSwitch(showHiddenFiles));
+  const [controller] = useState(
+    () =>
+      new FileTreeListingController({
+        source: source ?? defaultListingSource(hiddenFiles.shown),
+        pageSize,
+        retainedEntryBudget,
+        isRelaunchInFlight: getRelaunchInFlightSnapshot,
+        ...(source === undefined ? { savedEntries: savedFileTreeEntries } : {}),
+        folderLookahead,
+        connection: listingConnection,
+      }),
+  );
+  const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
 
   useLayoutEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+    hiddenFiles.set(showHiddenFiles);
+    controller.configure({
+      visibility: { showHiddenFiles },
+      sort,
+      messages,
+    });
+  });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: this lifecycle owns one scheduler per source and locale message set; helpers deliberately read live refs so visibility and reconnect state do not recreate it.
   useEffect(() => {
-    let active = true;
-    let rootController: AbortController | null = null;
-
-    async function refresh() {
-      rootController?.abort();
-      const controller = new AbortController();
-      rootController = controller;
-      childGenerationRef.current += 1;
-      for (const childController of childControllersRef.current.values()) childController.abort();
-      childControllersRef.current.clear();
-      loadedFolderPathsRef.current.clear();
-
-      let paintedFirstVisibleBatch = false;
-      const result = await source
-        .listDepthOne({
-          dir: '',
-          showOk: visibility().showOkFolders,
-          signal: controller.signal,
-          messages: messagesRef.current,
-          onBatch: (batch) => {
-            if (!active || controller.signal.aborted || rootController !== controller) return;
-            const visibleBatch = filterVisibleEntries(batch, visibility());
-            if (visibleBatch.length === 0) return;
-            setDocuments((previous) => mergeRootEntriesAdditive(previous, visibleBatch));
-            if (!paintedFirstVisibleBatch) {
-              paintedFirstVisibleBatch = true;
-              setError(null);
-              noteConnectivityRecovered();
-              setLoading(false);
-            }
-          },
-        })
-        .catch((cause: unknown) => ({ kind: 'network-error' as const, cause }));
-      if (!active || controller.signal.aborted || rootController !== controller) return;
-      if (result.kind === 'network-error') {
-        reportConnectivityFailure();
-        console.warn('[FileTree] fetch failed:', result.cause);
-      } else if (result.kind === 'http-error') {
-        reportServerReachableError(result.title);
-        if (result.cause === undefined) {
-          setTruncatedShownCount(null);
-        } else {
-          console.warn('[FileTree] fetch failed:', result.cause);
-        }
-      } else {
-        const currentVisibility = visibility();
-        const serverEntries = filterVisibleEntries(result.entries, currentVisibility);
-        setDocuments((previous) =>
-          spliceLazyFolderChildren(previous, '', serverEntries, optimisticAddsRef.current),
-        );
-        setError(null);
-        noteConnectivityRecovered();
-        setTruncatedShownCount(result.truncated ? result.entries.length : null);
-        setUnfilteredRootEntryCount(result.entries.length);
-        revalidateExpandedFolders();
-      }
-      if (active) setLoading(false);
-    }
-
-    const scheduler = createRefreshScheduler(refresh, () => rootController?.abort());
-    requestRefreshRef.current = () => scheduler.request();
-    scheduler.request();
-    const handleResume = () => {
-      if (document.visibilityState === 'visible') scheduler.request();
-    };
-    window.addEventListener('focus', handleResume);
-    window.addEventListener('visibilitychange', handleResume);
-    const unsubscribe = subscribeToDocumentsChanged((channels) => {
-      if (channels.includes('files')) scheduler.request();
+    controller.start();
+    const unshowEntries = showListedEntries(() => controller.getSnapshot().entries);
+    const unsubscribeReturn = subscribeToReturn(() => {
+      if (hiddenFiles.shown() && source === undefined && localOnlyBridge() !== undefined)
+        void controller.recover();
+      else controller.handleResume();
+    });
+    const unsubscribe = subscribeToDocumentsChanged((channels, scope) => {
+      if (channels.includes('files')) controller.handleFilesChanged(scope?.dirs);
     });
     return () => {
-      active = false;
-      requestRefreshRef.current = null;
-      scheduler.dispose();
-      for (const controller of childControllersRef.current.values()) controller.abort();
-      childControllersRef.current.clear();
-      window.removeEventListener('focus', handleResume);
-      window.removeEventListener('visibilitychange', handleResume);
+      unshowEntries();
+      unsubscribeReturn();
       unsubscribe();
+      controller.dispose();
     };
-  }, [messages.fallbackErrorTitle, messages.schemaMismatchTitle, source]);
+  }, [controller, source, hiddenFiles]);
 
-  useLayoutEffect(() => {
-    visibilityRef.current = { showHiddenFiles, showOnlyMarkdownFiles, showOkFolders };
-  }, [showHiddenFiles, showOnlyMarkdownFiles, showOkFolders]);
-
-  const firstVisibilityEffectRunRef = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: visibility values are transition triggers; the layout effect owns ref synchronization and this effect schedules through a stable ref.
   useEffect(() => {
-    if (firstVisibilityEffectRunRef.current) {
-      firstVisibilityEffectRunRef.current = false;
-      return;
-    }
-    requestRefreshRef.current?.();
-  }, [showHiddenFiles, showOnlyMarkdownFiles, showOkFolders]);
+    controller.observeRelaunch(relaunchInFlight);
+  }, [controller, relaunchInFlight]);
 
-  const firstRelaunchEffectRunRef = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: relaunchInFlight is a transition trigger; the body schedules through a stable ref.
+  const listedHiddenFiles = useRef(showHiddenFiles);
   useEffect(() => {
-    if (firstRelaunchEffectRunRef.current) {
-      firstRelaunchEffectRunRef.current = false;
-      return;
-    }
-    requestRefreshRef.current?.();
-  }, [relaunchInFlight]);
+    if (listedHiddenFiles.current === showHiddenFiles) return;
+    listedHiddenFiles.current = showHiddenFiles;
+    if (source === undefined && localOnlyBridge() !== undefined) void controller.recover();
+  }, [controller, source, showHiddenFiles]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: mount/unmount cleanup reads the retry ref and must not cancel a live retry after each render.
-  useEffect(() => clearRetry, []);
+  const awaitingListing = isCloudBrain() && (snapshot.loading || snapshot.reconnecting);
+  useEffect(() => {
+    if (!awaitingListing) return;
+    return awaitCloudAnswer('listing');
+  }, [awaitingListing]);
 
+  const entries = snapshot.entries as FileEntry[];
   return {
-    documents,
-    setDocuments,
-    recordOptimisticAdd,
-    loading,
-    error,
-    setError,
-    reconnecting,
+    documents: filterVisibleEntries(entries, {
+      showHiddenFiles,
+    }),
+    setDocuments: (action) =>
+      controller.setEntries((current) => {
+        const visible = filterVisibleEntries(current, {
+          showHiddenFiles,
+        });
+        const shown = new Set(visible);
+        const next = typeof action === 'function' ? action(visible) : action;
+        return [...current.filter((entry) => !shown.has(entry)), ...next];
+      }),
+    transformDocuments: (transform) => {
+      let transformed: FileEntry[] = [];
+      controller.setEntries((current) => {
+        const visible = filterVisibleEntries(current, {
+          showHiddenFiles,
+        });
+        const shown = new Set(visible);
+        transformed = transform(visible);
+        return [...current.filter((entry) => !shown.has(entry)), ...transformed];
+      });
+      return transformed;
+    },
+    recordOptimisticAdd: (entry) => controller.recordOptimisticAdd(entry),
+    reread: (folderPath) => controller.reread(folderPath),
+    loading: snapshot.loading,
+    error: snapshot.error,
+    setError: (action) => controller.setError(action),
+    reconnecting: snapshot.reconnecting,
     relaunchInFlight,
-    truncatedShownCount,
-    unfilteredRootEntryCount,
-    observeExpandedFolderPaths,
+    truncatedShownCount: snapshot.truncatedShownCount,
+    observeExpandedFolderPaths: (paths) => controller.observeExpandedFolderPaths(paths),
+    ensureDirectoriesLoaded: (folderPaths) => controller.ensureDirectoriesLoaded(folderPaths),
+    loadMore: (folderTreePath) => controller.loadMore(folderTreePath),
+    prefetchFolder: (folderTreePath) => controller.prefetchFolder(folderTreePath),
+    directoriesWithMore: snapshot.directoriesWithMore,
+    loadingDirectories: snapshot.loadingDirectories,
+    setSearchActive: (active) => {
+      if (active && !controller.searchActive) announceSearchOpen('files');
+      controller.setSearchActive(active);
+    },
+    searchCoverage: snapshot.searchCoverage,
+    stats: () => controller.stats(),
   };
 }

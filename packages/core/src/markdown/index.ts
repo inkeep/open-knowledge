@@ -49,14 +49,22 @@ import type {
   MdxTextExpression,
 } from 'mdast-util-mdx';
 import type { Processor } from 'unified';
+import { VFileMessage } from 'vfile-message';
+import type { RespelledMarkup } from '../bridge/parse-equivalence.ts';
 import {
   createStructuralFreshnessChecker,
   type StructuralFreshnessChecker,
 } from '../bridge/structural-freshness.ts';
 import type { LinkStyle } from '../extensions/link-fidelity.ts';
 import { isValidSourceLiteralRaw } from '../extensions/source-literal-mark.ts';
-import { componentPropsBudgetError, createRegistry, jsxAttributeValue } from '../registry/index.ts';
+import {
+  createRegistry,
+  jsxAttributeValue,
+  unregisteredComponentReason,
+} from '../registry/index.ts';
 import type { PropDef, SerializeContext } from '../registry/types.ts';
+import { resolveHeadingMentions } from '../utils/heading-scan.ts';
+import { codeFenceInfo } from './code-fence.ts';
 import {
   type AuthoredJsxSourceReader,
   createAuthoredJsxSourceReader,
@@ -66,6 +74,7 @@ import type {
   CommentBlockMdast,
   CommentMdast,
   UnderlineMdast,
+  UserMentionMdast,
   WikiLinkEmbedMdast,
   WikiLinkMdast,
 } from './mdast-augmentation.ts';
@@ -73,12 +82,17 @@ import { parseWithFallback } from './parse-with-fallback.ts';
 import {
   createParseProcessor,
   createSerializeProcessor,
+  type ParserContextLayers,
   parseMd,
   parseMdToEditorMdast,
   parseMdToMdast,
+  parserContextLayers,
+  readRespelledMarkup,
   serializeMd,
 } from './pipeline.ts';
+
 import { authoredImageUrl, normalizeDocRelativeAssetUrl } from './resolve-image-url.ts';
+import type { SerializeBlockMemo } from './serialize-block-memo.ts';
 import { emitMdxJsxTextFromNode } from './serialize-helpers.ts';
 import { flattenCellBlocks } from './table-cell-flatten.ts';
 import { toMarkdownHandlers } from './to-markdown-handlers.ts';
@@ -97,10 +111,22 @@ import './mdast-augmentation.ts';
 interface MarkdownManagerOptions {
   extensions: Extensions;
   deriveStructuralFreshness?: boolean;
+  unknownComponents?: 'structure' | 'source';
 }
+
+interface UnknownComponentParse {
+  asSource: boolean;
+}
+
+export { markdownSourcePositions } from './block-positions.ts';
+export { splitDocumentHeadBom } from './doc-edge-blank-runs.ts';
+export { parseMarkdownReferences } from './parse-markdown-references.ts';
+export type { ParserContextLayers };
+export { parseWithFallback };
 
 export interface SerializeCallOptions {
   skipFreshnessDerive?: boolean;
+  blockMemo?: SerializeBlockMemo;
 }
 
 interface FreshnessCheckerHolder {
@@ -124,16 +150,22 @@ export class MarkdownManager {
   private serializeProcessor: Processor;
   private parseCtx: ParseContextHolder = { current: {} };
   private freshnessHolder: FreshnessCheckerHolder = { checker: undefined };
-  private authoredJsxSource: AuthoredJsxSourceReader = createAuthoredJsxSourceReader((sourceRaw) =>
-    this.schema.nodeFromJSON(this.parseWithFallback(sourceRaw)),
-  );
+  private unknownComponentParse: UnknownComponentParse = { asSource: false };
+  private authoredJsxSource: AuthoredJsxSourceReader = createAuthoredJsxSourceReader([
+    (sourceRaw) => this.schema.nodeFromJSON(this.parseWithFallback(sourceRaw)),
+    (sourceRaw) =>
+      this.schema.nodeFromJSON(
+        this.parseUnknownComponentsAs(!this.unknownComponentParse.asSource, sourceRaw),
+      ),
+  ]);
 
   constructor(options: MarkdownManagerOptions) {
     this.schema = getSchema(options.extensions);
-    this.handlers = buildMdastToPmHandlers(this.schema, this.parseCtx);
+    this.unknownComponentParse.asSource = options.unknownComponents === 'source';
+    this.handlers = buildMdastToPmHandlers(this.schema, this.parseCtx, this.unknownComponentParse);
     this.freshnessHolder.checker = options.deriveStructuralFreshness
       ? createStructuralFreshnessChecker({
-          parse: (sourceRaw) => this.parseWithFallback(sourceRaw),
+          parse: (sourceRaw) => this.parseStructure(sourceRaw),
         })
       : undefined;
     const { nodeHandlers, markHandlers } = buildPmToMdastHandlers(
@@ -169,6 +201,24 @@ export class MarkdownManager {
     }
   }
 
+  get parsesUnknownComponentsAsSource(): boolean {
+    return this.unknownComponentParse.asSource;
+  }
+
+  private parseStructure(markdown: string): JSONContent {
+    return this.parseUnknownComponentsAs(false, markdown);
+  }
+
+  private parseUnknownComponentsAs(asSource: boolean, markdown: string): JSONContent {
+    const configured = this.unknownComponentParse.asSource;
+    this.unknownComponentParse.asSource = asSource;
+    try {
+      return this.parseWithFallback(markdown);
+    } finally {
+      this.unknownComponentParse.asSource = configured;
+    }
+  }
+
   parseToMdast(markdown: string): MdastRoot {
     if (!markdown.trim()) {
       return { type: 'root', children: [] };
@@ -176,11 +226,73 @@ export class MarkdownManager {
     return parseMdToMdast(markdown, this.parseProcessor);
   }
 
+  readHeadingLabel(
+    level: number,
+    text: string,
+    mentionName: (userId: string) => string,
+  ): string | undefined {
+    const source = `${'#'.repeat(level)} ${text}`;
+    let root: MdastRoot;
+    try {
+      root = this.parseToMdast(source);
+    } catch (error) {
+      if (error instanceof VFileMessage) return undefined;
+      throw error;
+    }
+    const [heading] = root.children;
+    if (heading?.type !== 'heading' || root.children.length !== 1) return undefined;
+    const parts: string[] = [];
+    function append(node: MdastNodes): boolean {
+      switch (node.type) {
+        case 'text': {
+          let start = 0;
+          for (const span of node.data?.entityRefSpans ?? []) {
+            parts.push(node.value.slice(start, span.offset));
+            parts.push(decodeInlineWhitespaceNumericCharRefRun(span.raw) ?? span.raw);
+            start = span.offset + span.length;
+          }
+          parts.push(node.value.slice(start));
+          return true;
+        }
+        case 'inlineCode':
+        case 'wikiLink':
+          parts.push(node.value);
+          return true;
+        case 'userMention':
+          parts.push(mentionName(node.userId));
+          return true;
+        case 'link':
+          if (!node.children.length) break;
+          return node.children.every(append);
+        case 'strong':
+        case 'emphasis':
+        case 'delete':
+        case 'underline':
+        case 'mark':
+          return node.children.every(append);
+      }
+      const start = node.position?.start.offset;
+      const end = node.position?.end.offset;
+      if (start === undefined || end === undefined) return false;
+      parts.push(resolveHeadingMentions(source.slice(start, end), mentionName));
+      return true;
+    }
+    return heading.children.every(append) ? parts.join('').trim() || undefined : undefined;
+  }
+
+  readRespelledMarkup(markdown: string): RespelledMarkup | undefined {
+    return readRespelledMarkup(markdown, this.parseProcessor);
+  }
+
   parseToEditorMdast(markdown: string): MdastRoot {
     if (!markdown.trim()) {
       return { type: 'root', children: [] };
     }
     return parseMdToEditorMdast(markdown, this.parseProcessor);
+  }
+
+  parserContextLayers(markdown: string): ParserContextLayers {
+    return parserContextLayers(markdown);
   }
 
   parseWithFallback(markdown: string, opts?: ParseContext): JSONContent {
@@ -205,6 +317,14 @@ export class MarkdownManager {
         schema: this.schema,
         pmNodeHandlers: this.pmNodeHandlers,
         pmMarkHandlers: this.pmMarkHandlers,
+        ...(opts?.blockMemo
+          ? {
+              blockMemo: {
+                memo: opts.blockMemo,
+                freshnessDerive: this.freshnessHolder.checker !== undefined,
+              },
+            }
+          : {}),
       });
     } finally {
       this.freshnessHolder.checker = heldChecker;
@@ -338,6 +458,7 @@ import { formatFileSize } from '../utils/file-size.ts';
 function buildMdastToPmHandlers(
   schema: Schema,
   parseCtx: ParseContextHolder,
+  unknownComponentParse: UnknownComponentParse,
 ): RemarkProseMirrorOptions['handlers'] {
   const n = schema.nodes;
   const m = schema.marks;
@@ -603,10 +724,11 @@ function buildMdastToPmHandlers(
   if (n.codeBlock) {
     handlers.code = (node: Code) => {
       const textContent = node.value ? [schema.text(node.value)] : [];
+      const info = codeFenceInfo(node.lang, node.meta);
       return n.codeBlock.createAndFill(
         {
-          language: node.lang ?? null,
-          meta: node.meta ?? null,
+          language: info.language,
+          meta: info.meta,
           fenceDelimiter: node.data?.sourceFenceChar ?? '`',
           fenceLength: node.data?.sourceFenceLength ?? 3,
           sourceStyle: node.data?.sourceStyle ?? 'fenced',
@@ -750,15 +872,18 @@ function buildMdastToPmHandlers(
     ) => {
       const name = node.name ?? '';
       const descriptor = registry.getOrWildcard(name);
-      const structuredAttrs = destructureAttrs(node.attributes, descriptor.props);
-      const propsError = componentPropsBudgetError(structuredAttrs);
-      if (propsError && n.rawMdxFallback) {
-        const raw = rawFromData(node.data) ?? '';
-        return n.rawMdxFallback.createAndFill(
-          { reason: propsError },
-          raw ? schema.text(raw) : null,
-        );
+      const authoredSource = rawFromData(node.data);
+      if (
+        unknownComponentParse.asSource &&
+        descriptor.name === '*' &&
+        authoredSource &&
+        n.rawMdxFallback
+      ) {
+        return n.rawMdxFallback.createAndFill({ reason: unregisteredComponentReason(name) }, [
+          schema.text(authoredSource),
+        ]);
       }
+      const structuredAttrs = destructureAttrs(node.attributes, descriptor.props);
       if (name === 'CommonMarkImage' && typeof structuredAttrs.src === 'string') {
         const origUrl = structuredAttrs.src;
         const normalized = normalizeDocRelativeAssetUrl(origUrl, parseCtx.current.sourcePath);
@@ -774,7 +899,7 @@ function buildMdastToPmHandlers(
           componentName: name,
           kind: 'element',
           attributes: node.attributes,
-          sourceRaw: rawFromData(node.data) ?? '',
+          sourceRaw: authoredSource ?? '',
           sourceDirty: false,
           props: structuredAttrs,
         },
@@ -811,9 +936,6 @@ function buildMdastToPmHandlers(
         if (bodyText) {
           structuredAttrs.children = bodyText;
         }
-        if (componentPropsBudgetError(structuredAttrs)) {
-          return n.jsxInline.createAndFill({}, raw ? [schema.text(raw)] : null);
-        }
         return n.jsxInline.createAndFill({
           componentName: inlineName,
           attributes: node.attributes,
@@ -833,6 +955,11 @@ function buildMdastToPmHandlers(
 
     handlers.mdxFlowExpression = (node: MdxFlowExpression) => {
       const raw = rawFromData(node.data) ?? `{${node.value ?? ''}}`;
+      if (unknownComponentParse.asSource && n.rawMdxFallback) {
+        return n.rawMdxFallback.createAndFill({ reason: unregisteredComponentReason('') }, [
+          schema.text(raw),
+        ]);
+      }
       return n.jsxComponent.createAndFill({
         kind: 'expression',
         sourceRaw: raw,
@@ -843,6 +970,11 @@ function buildMdastToPmHandlers(
       const source = rawFromData(node.data) ?? `{${node.value ?? ''}}`;
       return schema.text(source);
     };
+  }
+
+  if (n.userMention) {
+    handlers.userMention = (node: UserMentionMdast) =>
+      n.userMention.createAndFill({ userId: node.userId });
   }
 
   if (n.wikiLink) {
@@ -1494,6 +1626,13 @@ function buildPmToMdastHandlers(
           : {}),
       } as unknown as MdastNodes;
     };
+  }
+
+  if (n.userMention) {
+    nodeHandlers.userMention = (node: PmNode) => ({
+      type: 'userMention',
+      userId: String(node.attrs.userId ?? ''),
+    });
   }
 
   if (n.wikiLink) {

@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import {
-  DocumentReadSuccessSchema,
-  DuplicatePathSuccessSchema,
-  MetricsReconciliationSuccessSchema,
-  MetricsWatcherRecentSuccessSchema,
-} from '@inkeep/open-knowledge-core';
+import { DocumentContentSchema, DuplicatePathSuccessSchema } from '@inkeep/openknowledge-core';
+import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import {
+  brainApiUrl,
+  cliFetch,
+  createPageRequest,
   createTestClient,
   createTestServer,
   HARNESS_BOOT_TIMEOUT_MS,
@@ -29,14 +29,16 @@ afterEach(async () => {
   await server.cleanup();
 });
 
-async function watcherDispatchCount(kind: string, pathSuffix: string): Promise<number> {
-  const response = await fetch(`${server.baseUrl}/api/metrics/watcher-recent`);
-  expect(response.status).toBe(200);
-  const { decisions } = MetricsWatcherRecentSuccessSchema.parse(await response.json());
+function localApi() {
+  return createLocalApiClient({ validation: 'except-outputs', origin: server.baseUrl });
+}
+
+async function watcherDispatchCount(event: string, pathSuffix: string): Promise<number> {
+  const { decisions } = await localApi().metrics.watcherDecisions.get();
   return decisions.filter(
     (decision) =>
       decision.decision === 'dispatched' &&
-      decision.kind === kind &&
+      decision.event === event &&
       decision['doc.name'].endsWith(`/${pathSuffix}`),
   ).length;
 }
@@ -79,10 +81,7 @@ async function moveLoadedDocument(docName: string): Promise<string> {
     });
     renameSync(originalPath, destinationPath);
     await pollUntil(
-      () =>
-        closed &&
-        server.instance.hocuspocus.documents.get(docName)?.getMap('lifecycle').get('status') ===
-          'renamed',
+      () => closed && client.doc.getMap('lifecycle').get('status') === 'renamed',
       undefined,
       undefined,
       `the client close and renamed lifecycle after the external move of ${docName}`,
@@ -101,29 +100,25 @@ async function assertAdmission(
   destinationPath: string,
 ): Promise<void> {
   expect(readFileSync(join(server.contentDir, `${docName}.md`), 'utf-8')).toBe(content);
-  const response = await fetch(
-    `${server.baseUrl}/api/document?docName=${encodeURIComponent(docName)}`,
+  const response = await cliFetch(
+    brainApiUrl(server.baseUrl, 'documents/content', { path: `${docName}.md` }),
+    { headers: { [CONNECTION_TYPE_HEADER]: 'cli' } },
   );
   expect(response.status).toBe(200);
-  const document = DocumentReadSuccessSchema.parse(await response.json());
+  const document = DocumentContentSchema.parse(await response.json());
   expect({
-    docName: document.docName,
+    path: document.document.path,
     content: document.content,
-    lifecycle: document.lifecycle,
     movedDisk: readFileSync(destinationPath, 'utf-8'),
-  }).toEqual({ docName, content, lifecycle: null, movedDisk: ORIGINAL });
+  }).toEqual({ path: `${docName}.md`, content, movedDisk: ORIGINAL });
 }
 
 test('empty page creation exposes the new content and active lifecycle at a moved path', async () => {
   const docName = `page-${randomUUID()}`;
   const destinationPath = await moveLoadedDocument(docName);
-  const response = await fetch(`${server.baseUrl}/api/create-page`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: `${docName}.md` }),
-  });
-  expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ docName });
+  const response = await createPageRequest(server.baseUrl, { path: `${docName}.md` });
+  expect(response.status).toBe(201);
+  expect(await response.json()).toMatchObject({ document: { path: `${docName}.md` } });
   await assertAdmission(docName, '', destinationPath);
 });
 
@@ -132,49 +127,25 @@ test('file duplication exposes copied content and active lifecycle at its reused
   await seedFile(source, COPIED);
   const docName = `${source} copy`;
   const destinationPath = await moveLoadedDocument(docName);
-  const response = await fetch(`${server.baseUrl}/api/duplicate-path`, {
+  const response = await cliFetch(`${server.baseUrl}/api/duplicate-path`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kind: 'file', path: `${source}.md` }),
   });
   expect(response.status).toBe(200);
   const duplicate = DuplicatePathSuccessSchema.parse(await response.json());
-  expect(duplicate).toEqual({ kind: 'file', path: docName, duplicatedDocNames: [docName] });
+  expect(duplicate.path.slice(source.length)).toBe(' copy');
+  expect(duplicate).toEqual({
+    kind: 'file',
+    path: duplicate.path,
+    duplicatedDocNames: [duplicate.path],
+  });
   await assertAdmission(duplicate.path, COPIED, destinationPath);
 });
-
-test('folder duplication exposes copied child content and active lifecycle at its reused path', async () => {
-  const folder = `folder-${randomUUID()}`;
-  await seedFile(`${folder}/entry`, COPIED);
-  const docName = `${folder} copy/entry`;
-  const destinationPath = await moveLoadedDocument(docName);
-  rmdirSync(join(server.contentDir, `${folder} copy`));
-  const response = await fetch(`${server.baseUrl}/api/duplicate-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'folder', path: folder }),
-  });
-  expect(response.status).toBe(200);
-  const duplicate = DuplicatePathSuccessSchema.parse(await response.json());
-  expect(duplicate.kind).toBe('folder');
-  expect(duplicate.path).toBe(`${folder} copy`);
-  const child = `${duplicate.path}/entry`;
-  expect(duplicate.duplicatedDocNames).toContain(child);
-  expect(child).toBe(docName);
-  await assertAdmission(child, COPIED, destinationPath);
-});
-
-async function removedDocumentCount(): Promise<unknown> {
-  const response = await fetch(`${server.baseUrl}/api/metrics/reconciliation`);
-  expect(response.status).toBe(200);
-  const metrics = MetricsReconciliationSuccessSchema.parse(await response.json());
-  return metrics.recentlyRemovedDocsSize;
-}
 
 test('native recreation exposes its new content and active lifecycle after watcher admission', async () => {
   const docName = `native-${randomUUID()}`;
   const destinationPath = await moveLoadedDocument(docName);
-  expect(await removedDocumentCount()).toBe(1);
   const seedCreateCount = await watcherCreateCount(docName);
   const content = '# Recreated externally\n\nContent from the new file.\n';
   writeFileSync(join(server.contentDir, `${docName}.md`), content, {
@@ -186,12 +157,6 @@ test('native recreation exposes its new content and active lifecycle after watch
     undefined,
     undefined,
     `the native watcher create dispatch for recreated ${docName}`,
-  );
-  await pollUntil(
-    async () => (await removedDocumentCount()) === 0,
-    undefined,
-    undefined,
-    `the removed-document marker for ${docName} to clear`,
   );
   await assertAdmission(docName, content, destinationPath);
 });

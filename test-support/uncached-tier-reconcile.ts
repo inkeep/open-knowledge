@@ -7,7 +7,7 @@ import { gitCleanEnv } from '../scripts/git-clean-env.mjs';
 import { EXTENSIONS, isUncachedTestFile, UNCACHED_TIER_CONFIG } from './uncached-tier';
 
 const OK_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const RECONCILED = Symbol.for('open-knowledge.uncached-tier.reconciled');
+const RECONCILED = Symbol.for('openknowledge.uncached-tier.reconciled');
 const TEST_NAME = new RegExp(`\\.(?:test|e2e)\\.(?:${EXTENSIONS.join('|')})$`);
 
 export type UncachedTierProject = { name: string; dir: string; collected: string[] };

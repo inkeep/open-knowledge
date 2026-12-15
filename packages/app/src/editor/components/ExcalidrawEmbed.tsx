@@ -1,66 +1,31 @@
-import { isExcalidrawDocFile } from '@inkeep/open-knowledge-core/constants/upload';
+import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { PanzoomObject } from '@panzoom/panzoom';
-import { AlertTriangle, ExternalLink } from 'lucide-react';
+import { AlertTriangle, ExternalLink, FolderOpen, PenTool } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import type { Awareness } from 'y-protocols/awareness';
+import { Button, buttonVariants } from '@/components/ui/base-button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/base-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
-import { hashFromDocName } from '@/lib/doc-hash';
+import { hashFromDocPath } from '@/lib/doc-hash';
 import '@/lib/excalidraw-env';
+import { routeHref } from '@/lib/app-route';
 import { type ExcalidrawScene, restoreScene } from '@/lib/excalidraw-scene.ts';
+import { parseExcalidrawSource } from '@/lib/excalidraw-source.ts';
 import { createRetryingLoader } from '@/lib/retrying-loader.ts';
 import { cn } from '@/lib/utils.ts';
-import { useLiveDocText } from './live-doc-pool.ts';
+import { BoardCursorOverlay, type SnapshotFrame } from './BoardCursorOverlay.tsx';
+import { boardDocNameFromSrc } from './board-src.ts';
+import { useEmbeddingDocumentTakesEdits, useJsxComponentHost } from './jsx-host-context.tsx';
+import { LIVE_DOC_POOL_MAX, useLiveDoc } from './live-doc-pool.ts';
 import { loadPanzoom, PanzoomControls } from './Mermaid.tsx';
+import { NewBoardButton } from './NewBoardButton.tsx';
 import { releaseSnapshotUrl, retainSnapshotUrl } from './snapshot-url-pool.ts';
 import { useAppColorMode } from './use-app-color-mode.ts';
 
 type ExcalidrawModule = typeof import('@excalidraw/excalidraw');
 
 const loadExcalidraw = createRetryingLoader(() => import('@excalidraw/excalidraw'));
-
-const BOARD_SRC_PROTOCOLS = new Set(['http:', 'https:', 'file:']);
-
-export function boardDocNameFromSrc(
-  src: string,
-  base: string = typeof window !== 'undefined' && window.location?.href
-    ? window.location.href
-    : 'http://localhost/',
-): string | null {
-  try {
-    const baseUrl = new URL(base);
-    const url = new URL(src, baseUrl);
-    if (!BOARD_SRC_PROTOCOLS.has(url.protocol)) return null;
-    const sameOrigin =
-      url.protocol === 'file:' ? baseUrl.protocol === 'file:' : url.origin === baseUrl.origin;
-    if (!sameOrigin) return null;
-    const segments = url.pathname
-      .split('/')
-      .filter((segment) => segment.length > 0)
-      .map((segment) => decodeURIComponent(segment));
-    if (segments.length === 0) return null;
-    const smuggled = segments.some(
-      (segment) =>
-        segment === '..' ||
-        segment === '.' ||
-        segment.includes('/') ||
-        segment.includes('\\') ||
-        // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control chars is the point
-        /[\u0000-\u001f]/.test(segment),
-    );
-    if (smuggled) return null;
-    const docName = segments.join('/');
-    if (!isExcalidrawDocFile(docName)) return null;
-    return docName;
-  } catch {
-    return null;
-  }
-}
-
-export function isLiveBoardSrc(src: unknown): boolean {
-  return typeof src === 'string' && boardDocNameFromSrc(src) !== null;
-}
 
 interface ExcalidrawEmbedProps {
   src?: string;
@@ -72,6 +37,42 @@ interface ExcalidrawEmbedProps {
 
 type EmbedErrorKind = 'parse' | 'export' | 'module-load';
 
+const EXPORT_PADDING = 10;
+
+function isFrameLike(element: { readonly type: string }): boolean {
+  return element.type === 'frame' || element.type === 'magicframe';
+}
+
+// UPSTREAM(@excalidraw/excalidraw@0.18.0-abeeaeb): getRootElements is not exported; the roots filter mirrors it, and the frame relies on exportToSvg sizing the viewBox from those roots plus exportPadding, with frame labels only extending the top edge
+function snapshotFrame(
+  mod: ExcalidrawModule,
+  elements: ExcalidrawScene['elements'],
+  svg: SVGSVGElement,
+): SnapshotFrame | null {
+  const viewBox = svg.getAttribute('viewBox')?.trim().split(/\s+/).map(Number) ?? [];
+  const [, , width, height] = viewBox;
+  if (viewBox.length !== 4 || width === undefined || height === undefined) return null;
+  const drawn = mod.getNonDeletedElements(
+    mod.restoreElements(elements, null, { deleteInvisibleElements: true }),
+  );
+  const frameIds = new Set(drawn.filter(isFrameLike).map((element) => element.id));
+  const roots = drawn.filter(
+    (element) => frameIds.has(element.id) || !element.frameId || !frameIds.has(element.frameId),
+  );
+  if (roots.length === 0) return null;
+  const [minX, minY, maxX, maxY] = mod.getCommonBounds(roots);
+  if (![minX, minY, maxX, maxY, width, height].every(Number.isFinite)) return null;
+  const widthMismatch = Math.abs(width - 2 * EXPORT_PADDING - (maxX - minX));
+  const roomAbove = height - 2 * EXPORT_PADDING - (maxY - minY);
+  if (widthMismatch > 0.5 || roomAbove < -0.5) return null;
+  return {
+    originX: minX - EXPORT_PADDING,
+    originY: maxY + EXPORT_PADDING - height,
+    width,
+    height,
+  };
+}
+
 export function ExcalidrawEmbed({
   src,
   title,
@@ -81,10 +82,14 @@ export function ExcalidrawEmbed({
 }: ExcalidrawEmbedProps) {
   const { t } = useLingui();
   const colorMode = useAppColorMode();
+  const takesEdits = useEmbeddingDocumentTakesEdits();
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   const boardDocName = src ? boardDocNameFromSrc(src) : null;
-  const live = useLiveDocText(boardDocName, loadAttempt);
+  const boardHash =
+    boardDocName === null ? null : hashFromDocPath(DocumentPathSchema.parse(boardDocName));
+  const { status: live, awareness } = useLiveDoc(boardDocName, loadAttempt);
+  const [inlineImage, setInlineImage] = useState<HTMLImageElement | null>(null);
 
   const [scene, setScene] = useState<{
     docName: string;
@@ -96,6 +101,7 @@ export function ExcalidrawEmbed({
     url: string;
     sceneValue: ExcalidrawScene;
     colorMode: 'light' | 'dark';
+    frame: SnapshotFrame | null;
   } | null>(null);
   const [error, setError] = useState<{ docName: string; kind: EmbedErrorKind } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -112,7 +118,9 @@ export function ExcalidrawEmbed({
     if (scene && scene.docName === boardDocName && scene.text === live.text) return;
     let cancelled = false;
     (async () => {
-      const parsed: unknown = JSON.parse(live.text);
+      const reading = parseExcalidrawSource(live.text);
+      if (reading === undefined) throw new Error('the board text is not valid JSON');
+      const parsed = reading.value;
       const looksLikeScene =
         typeof parsed === 'object' &&
         parsed !== null &&
@@ -187,6 +195,7 @@ export function ExcalidrawEmbed({
           exportBackground: false,
         },
         files: scene.value.files,
+        exportPadding: EXPORT_PADDING,
       });
       if (cancelled) return;
       const markup = new XMLSerializer().serializeToString(svg);
@@ -195,7 +204,13 @@ export function ExcalidrawEmbed({
       lastUrlRef.current = url;
       retainSnapshotUrl(url);
       if (prev) releaseSnapshotUrl(prev);
-      setSnapshot({ docName: scene.docName, url, sceneValue: scene.value, colorMode });
+      setSnapshot({
+        docName: scene.docName,
+        url,
+        sceneValue: scene.value,
+        colorMode,
+        frame: snapshotFrame(mod, scene.value.elements, svg),
+      });
       setError(null);
     })()
       .catch((err: unknown) => {
@@ -236,19 +251,7 @@ export function ExcalidrawEmbed({
   }, [expandOpen, dropExpand, onExpandOpenChange]);
 
   if (!src) {
-    return (
-      <div
-        className={cn(
-          'excalidraw-embed flex min-h-16 w-full items-center justify-center rounded-md border border-dashed border-border/60 bg-muted/10 px-3 py-6 text-sm text-muted-foreground',
-          className,
-        )}
-        data-component-type="excalidraw"
-      >
-        <Trans>
-          No board selected. Enter the path to a .excalidraw doc in this block's properties.
-        </Trans>
-      </div>
-    );
+    return <BoardNotChosen className={className} />;
   }
 
   if (live.kind === 'empty') {
@@ -259,16 +262,30 @@ export function ExcalidrawEmbed({
           className,
         )}
         data-component-type="excalidraw"
+        contentEditable={false}
       >
-        <Trans>Empty board</Trans>
+        <span>
+          <Trans>Empty board</Trans>
+        </span>
+        {boardHash !== null ? (
+          <a
+            href={routeHref(boardHash)}
+            data-testid="excalidraw-embed-open"
+            className={cn(buttonVariants({ size: 'sm', variant: 'outline' }), 'ml-3')}
+          >
+            <PenTool className="size-3.5" aria-hidden="true" />
+            <Trans>Open board</Trans>
+          </a>
+        ) : null}
       </div>
     );
   }
 
   const isLoading = !showError && !currentSnapshot;
+  const limit = LIVE_DOC_POOL_MAX;
   const errorDetail =
     live.kind === 'at-capacity'
-      ? t`Too many live references on this page. This board was not loaded.`
+      ? t`Too many boards and mirrors are showing at once. Across your open documents, boards and mirrors can load from up to ${limit} different files.`
       : live.kind === 'unreachable'
         ? t`The board could not be reached. It may not exist, or the server may be offline.`
         : currentError?.kind === 'module-load'
@@ -276,7 +293,7 @@ export function ExcalidrawEmbed({
           : currentError?.kind === 'parse'
             ? t`The board's content is not a valid Excalidraw scene.`
             : t`The board snapshot could not be rendered.`;
-  const retryable = showError && live.kind !== 'at-capacity' && boardDocName !== null;
+  const retryable = showError && boardDocName !== null;
 
   return (
     <div
@@ -287,6 +304,7 @@ export function ExcalidrawEmbed({
         className,
       )}
       data-component-type="excalidraw"
+      contentEditable={false}
       aria-busy={isLoading ? true : undefined}
     >
       {showError ? (
@@ -300,6 +318,18 @@ export function ExcalidrawEmbed({
               <Trans>Excalidraw board failed to load.</Trans>
             </div>
             <div className="mt-1">{errorDetail}</div>
+            {live.kind === 'at-capacity' ? (
+              <div className="mt-1">
+                {takesEdits ? (
+                  <Trans>
+                    Close other documents that show them, or remove some from this document, then
+                    try again.
+                  </Trans>
+                ) : (
+                  <Trans>Close other documents that show them, then try again.</Trans>
+                )}
+              </div>
+            ) : null}
             <div className="mt-1 break-words font-mono text-[11px] opacity-90">
               {boardDocName ?? src}
             </div>
@@ -330,6 +360,7 @@ export function ExcalidrawEmbed({
           data-testid="excalidraw-embed-snapshot"
         >
           <img
+            ref={setInlineImage}
             src={currentSnapshot.url}
             alt={title || t`Excalidraw board`}
             draggable={false}
@@ -348,27 +379,70 @@ export function ExcalidrawEmbed({
           />
         </div>
       ) : null}
+      {currentSnapshot?.frame && !showError ? (
+        <BoardCursorOverlay
+          image={inlineImage}
+          awareness={awareness}
+          frame={currentSnapshot.frame}
+        />
+      ) : null}
       {isLoading ? <Skeleton className="m-3 min-h-16" aria-hidden="true" /> : null}
-      {boardDocName && !showError ? (
-        <Button
-          asChild
-          size="icon-sm"
-          variant="secondary"
-          className="absolute top-2 right-2 border-border"
+      {boardHash !== null && !showError ? (
+        <a
+          href={routeHref(boardHash)}
+          aria-label={t`Open board`}
           title={t`Open board`}
           data-testid="excalidraw-embed-open"
+          className={cn(
+            buttonVariants({ size: 'icon-sm', variant: 'secondary' }),
+            'absolute top-2 right-2 border-border',
+          )}
         >
-          <a href={hashFromDocName(boardDocName)} aria-label={t`Open board`}>
-            <ExternalLink className="size-4" aria-hidden="true" />
-          </a>
-        </Button>
+          <ExternalLink className="size-4" aria-hidden="true" />
+        </a>
       ) : null}
       <ExcalidrawLightbox
         open={expandOpen && expandable}
         onOpenChange={(next) => onExpandOpenChange?.(next)}
         snapshotUrl={currentSnapshot?.url ?? null}
+        frame={currentSnapshot?.frame ?? null}
+        awareness={awareness}
         title={title}
       />
+    </div>
+  );
+}
+
+function BoardNotChosen({ className }: { className?: string }) {
+  const openProperties = useJsxComponentHost()?.openProperties ?? null;
+
+  return (
+    <div
+      className={cn(
+        'excalidraw-embed flex min-h-16 w-full flex-col items-center justify-center gap-3 rounded-md border border-dashed border-border/60 bg-muted/10 px-3 py-6 text-sm text-muted-foreground',
+        className,
+      )}
+      data-component-type="excalidraw"
+      contentEditable={false}
+    >
+      <span>
+        <Trans>No board selected</Trans>
+      </span>
+      <div className="flex flex-wrap items-center justify-center gap-2 empty:hidden">
+        <NewBoardButton currentSrc="" />
+        {openProperties !== null ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            data-testid="excalidraw-embed-choose-board"
+            onClick={() => openProperties()}
+          >
+            <FolderOpen className="size-3.5" aria-hidden="true" />
+            <Trans>Choose a board</Trans>
+          </Button>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -381,19 +455,25 @@ function ExcalidrawLightbox({
   open,
   onOpenChange,
   snapshotUrl,
+  frame,
+  awareness,
   title,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   snapshotUrl: string | null;
+  frame: SnapshotFrame | null;
+  awareness: Awareness | null;
   title?: string;
 }) {
   const { t } = useLingui();
   const panzoomRef = useRef<PanzoomObject | null>(null);
   const [panzoomFailed, setPanzoomFailed] = useState(false);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
 
   const attachImage = (img: HTMLImageElement | null) => {
     if (!img) return undefined;
+    setImage(img);
     let disposed = false;
     loadPanzoom()
       .then((Panzoom) => {
@@ -429,6 +509,7 @@ function ExcalidrawLightbox({
     host?.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       disposed = true;
+      setImage(null);
       host?.removeEventListener('wheel', onWheel);
       panzoomRef.current?.destroy();
       panzoomRef.current = null;
@@ -460,6 +541,7 @@ function ExcalidrawLightbox({
               />
             ) : null}
           </div>
+          {frame ? <BoardCursorOverlay image={image} awareness={awareness} frame={frame} /> : null}
           <PanzoomControls
             panzoomRef={panzoomRef}
             label={t`Board controls`}

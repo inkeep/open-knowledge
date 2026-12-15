@@ -6,9 +6,11 @@ import {
 } from '../lib/cdp-tracer.ts';
 import { correlateLongtasksWithMarks } from '../lib/correlate-longtasks.ts';
 import { installLongtaskObserver, readLongtasks } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const BIG_DOC = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc';
+const BIG_DOC_PATH = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc.md';
+const BIG_DOC = pageNameOf(BIG_DOC_PATH);
 const PM_READY_CHARS = 500;
 const PM_READY_TIMEOUT_MS = 90_000;
 
@@ -153,7 +155,7 @@ export default defineScenario({
     const minimalCdp: MinimalCdpClient = cdp as unknown as MinimalCdpClient;
     await enablePerformanceMetrics(minimalCdp);
 
-    const url = `${opts.target}/#/${encodeURIComponent(BIG_DOC)}`;
+    const url = `${opts.target}/${pageHash(BIG_DOC_PATH)}`;
     ctx.recordMetric('docName', BIG_DOC);
     ctx.note(`g4 cold-mount probe target=${url}`);
 

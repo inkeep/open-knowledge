@@ -54,7 +54,7 @@ describe('every script that reads the compiled catalogs compiles them first', ()
   );
 
   test.each([
-    ['dev', 'turbo run'],
+    ['size', 'turbo run'],
     ['check', 'pnpm -w run'],
   ])('the %s script reaches a `%s` call this test cannot follow', (entry, form) => {
     const reported = scriptsRunBy(entry).unfollowed.filter((call) => call.includes(form));

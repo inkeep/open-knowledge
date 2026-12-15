@@ -14,6 +14,11 @@ export const DOCUMENT_SCROLL_HOST_SELECTOR = `.${DOCUMENT_SCROLL_HOST_CLASS}`;
 
 export const CONFLICT_SCROLLPORT_SELECTOR = '.conflict-view';
 
+export const SLIDE_DECK_EDITOR_SELECTOR = '[data-slide-deck-editor]';
+
+export const EXCALIDRAW_BOARD_FOOTER_SELECTOR =
+  '[data-excalidraw-doc-editor] .layer-ui__wrapper__footer';
+
 export const DOCUMENT_SCROLLPORT_SELECTORS = [
   DOCUMENT_SCROLL_HOST_SELECTOR,
   CONFLICT_SCROLLPORT_SELECTOR,

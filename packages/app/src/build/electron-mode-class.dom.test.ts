@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 
-const html = readFileSync(resolve(import.meta.dirname, '../../index.html'), 'utf8');
+const script = readFileSync(resolve(import.meta.dirname, '../../prepaint/app-prepaint.js'), 'utf8');
 const originalMatchMedia = window.matchMedia;
 
 const PLATFORMS = ['darwin', 'win32', 'linux', undefined] as const;
@@ -45,13 +45,8 @@ describe('desktop pre-paint classes', () => {
       if (platform)
         Object.defineProperty(window, 'okDesktop', { value: { platform }, configurable: true });
       stubOsDarkPreference(osDark);
-      const page = new DOMParser().parseFromString(html, 'text/html');
-      const script = [...page.head.querySelectorAll('script:not([src]):not([type])')].find(
-        (element) => element.textContent?.includes('ok-color-theme-pair-v1'),
-      );
-      expect(script).toBeDefined();
       localStorage.setItem('ok-theme-v1', theme);
-      new Function(script?.textContent ?? '')();
+      new Function(script)();
       const expected = [
         ...(dark ? ['dark'] : []),
         ...(platform ? ['electron-mode', `electron-platform-${platform}`] : []),

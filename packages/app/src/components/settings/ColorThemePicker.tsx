@@ -1,19 +1,11 @@
 import { useLingui } from '@lingui/react/macro';
 import { CircleAlert, Moon, Pencil, Plus, Sun, Trash2 } from 'lucide-react';
 import type { Ref } from 'react';
-import { Button } from '@/components/ui/button';
-import { Toggle } from '@/components/ui/toggle';
-import {
-  base16ToTokens,
-  COLOR_THEMES,
-  type ColorTheme,
-  type ColorThemeSelection,
-  defaultThemeTokens,
-  resolveCustomScheme,
-} from '@/lib/color-themes';
+import { Button } from '@/components/ui/base-button';
+import { Toggle } from '@/components/ui/base-toggle';
+import { COLOR_THEMES, type ColorTheme, type ColorThemeSelection } from '@/lib/color-themes';
+import { paintForTheme } from '@/lib/theme-paint';
 import { cn } from '@/lib/utils';
-
-type SeedInput = Record<string, unknown> | undefined;
 
 interface UnavailableColorTheme {
   key: string;
@@ -47,55 +39,14 @@ export interface ColorThemePickerProps {
   createControl?: ColorThemeCreateControl;
   createTileRef?: Ref<HTMLButtonElement>;
   slotMode?: 'light' | 'dark';
-  customSeed?: SeedInput;
   firstItemId?: string;
   'aria-label'?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: boolean | 'true' | 'false';
 }
 
-interface SwatchColors {
-  chrome: string;
-  surface: string;
-  bar: string;
-  line: string;
-  dots: [string, string, string];
-}
-
-function swatchFromTokens(t: Record<string, string>): SwatchColors {
-  return {
-    chrome: t.sidebar,
-    surface: t.background,
-    bar: t.primary,
-    line: t.border,
-    dots: [t['syntax-string'], t['syntax-keyword'], t['syntax-atom']],
-  };
-}
-
-function swatchColors(
-  theme: ColorTheme,
-  customSeed: SeedInput,
-  slotMode: 'light' | 'dark',
-): SwatchColors {
-  if (theme.id === 'custom') {
-    return swatchFromTokens(base16ToTokens(resolveCustomScheme(customSeed)));
-  }
-  if (!theme.scheme) {
-    return swatchFromTokens(defaultThemeTokens(slotMode));
-  }
-  return swatchFromTokens(base16ToTokens(theme.scheme));
-}
-
-function ThemeSwatch({
-  theme,
-  customSeed,
-  slotMode,
-}: {
-  theme: ColorTheme;
-  customSeed: SeedInput;
-  slotMode: 'light' | 'dark';
-}) {
-  const c = swatchColors(theme, customSeed, slotMode);
+function ThemeSwatch({ theme, slotMode }: { theme: ColorTheme; slotMode: 'light' | 'dark' }) {
+  const c = paintForTheme(theme, slotMode);
   return (
     <div
       aria-hidden
@@ -144,8 +95,16 @@ function slotToggleClass(pressed: boolean): string {
   return cn(
     'size-6 min-w-6 rounded-md border p-0 transition-colors',
     pressed
-      ? 'border-primary bg-primary/15 text-primary hover:bg-primary/20 data-[state=on]:bg-primary/15'
+      ? 'border-primary bg-primary/15 text-primary hover:bg-primary/20 data-pressed:bg-primary/15'
       : 'border-border/70 text-muted-foreground/70 hover:text-foreground',
+  );
+}
+
+function slotAssignClass(pressed: boolean): string {
+  return cn(
+    slotToggleClass(pressed),
+    !pressed &&
+      'opacity-0 transition-[color,background-color,border-color,opacity] group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none',
   );
 }
 
@@ -163,7 +122,6 @@ export function ColorThemePicker({
   createControl,
   createTileRef,
   slotMode = 'light',
-  customSeed,
   firstItemId,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedby,
@@ -192,7 +150,7 @@ export function ColorThemePicker({
             key={theme.id}
             aria-label={theme.label}
             className={cn(
-              'relative flex min-w-0 flex-col gap-1.5 rounded-lg border-2 p-1 text-left',
+              'group/tile relative flex min-w-0 flex-col gap-1.5 rounded-lg border-2 p-1 text-left',
               selection[slotMode] === theme.id ? 'border-primary' : 'border-transparent',
             )}
           >
@@ -204,7 +162,7 @@ export function ColorThemePicker({
               onClick={() => onAssign(slotMode, theme.id)}
               className="h-auto w-full cursor-pointer p-0 transition-opacity hover:bg-transparent hover:opacity-90"
             >
-              <ThemeSwatch theme={theme} customSeed={customSeed} slotMode={slotMode} />
+              <ThemeSwatch theme={theme} slotMode={slotMode} />
             </Button>
             {isDeletable ? (
               <Button
@@ -235,6 +193,7 @@ export function ColorThemePicker({
               <div className="flex shrink-0 items-center gap-1">
                 {isEditable ? (
                   <Toggle
+                    data-theme-edit-toggle={theme.id}
                     className={slotToggleClass(isEditing)}
                     pressed={isEditing}
                     onPressedChange={(pressed) => {
@@ -247,7 +206,7 @@ export function ColorThemePicker({
                 ) : null}
                 <Toggle
                   id={index === 0 ? firstItemId : undefined}
-                  className={slotToggleClass(isLight)}
+                  className={slotAssignClass(isLight)}
                   pressed={isLight}
                   onPressedChange={(pressed) => {
                     if (pressed) onAssign('light', theme.id);
@@ -257,7 +216,7 @@ export function ColorThemePicker({
                   <Sun className={slotIconClass(isLight)} />
                 </Toggle>
                 <Toggle
-                  className={slotToggleClass(isDark)}
+                  className={slotAssignClass(isDark)}
                   pressed={isDark}
                   onPressedChange={(pressed) => {
                     if (pressed) onAssign('dark', theme.id);

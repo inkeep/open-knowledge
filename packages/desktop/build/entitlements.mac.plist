@@ -43,8 +43,7 @@
     <true/>
     <key>com.apple.developer.associated-domains</key>
     <array>
-        <string>applinks:openknowledge.ai</string>
-        <string>applinks:www.openknowledge.ai</string>
+        <string>applinks:app.openknowledge.com</string>
     </array>
 </dict>
 </plist>

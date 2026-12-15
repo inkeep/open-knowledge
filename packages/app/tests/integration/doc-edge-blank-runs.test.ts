@@ -1,5 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { CONCURRENT_REPLACE_WINDOW_MS } from '@inkeep/open-knowledge-server';
+import { CONCURRENT_REPLACE_WINDOW_MS } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
@@ -112,6 +112,40 @@ describe('doc-edge blank runs on the CRDT path', () => {
       for (const c of clients) await c.cleanup();
     }
   });
+
+  test.each([
+    ['two blank lines', '---\ntitle: Edge\n---\n\n\nAbove.\n\nBelow.\n', 'Above.\n\nBelow.\n', 0],
+    [
+      'three blank lines',
+      '---\ntitle: Edge\n---\n\n\n\nAbove.\n\nBelow.\n',
+      '\n\nAbove.\n\nBelow.\n',
+      2,
+    ],
+  ])(
+    '%s after the frontmatter survive a WYSIWYG text edit',
+    async (_name, raw, fragmentBody, blankNodes) => {
+      const clients = await seedDocument(raw, fragmentBody);
+      try {
+        const a = clients[0];
+        a.doc.transact(() => {
+          const below = a.fragment.get(a.fragment.length - 1) as Y.XmlElement;
+          (below.get(0) as Y.XmlText).insert(0, 'Z');
+        });
+
+        const expected = raw.replace('Below.', 'ZBelow.');
+        await settle(() => clients.every((c) => c.ytext.toString() === expected), 6000);
+        await expectEverywhereExactly(
+          clients,
+          expected,
+          blankNodes,
+          10_000,
+          fragmentBody.replace('Below.', 'ZBelow.'),
+        );
+      } finally {
+        for (const c of clients) await c.cleanup();
+      }
+    },
+  );
 
   test('a leading blank run authored in the WYSIWYG reaches the source bytes', async () => {
     const clients = await seedDocument('Above.\n\nBelow.\n');

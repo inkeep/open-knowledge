@@ -1,5 +1,5 @@
 import type { Definition, LinkReference, Root } from 'mdast';
-import { visit } from 'unist-util-visit';
+import { visitMdastNodes } from './mdast-visit.ts';
 import { normalizeReferenceLabel } from './reference-label.ts';
 
 function labelKey(node: Definition | LinkReference): string | null {
@@ -11,7 +11,7 @@ function labelKey(node: Definition | LinkReference): string | null {
 
 function collectDefinitions(tree: Root): Map<string, Definition> {
   const byLabel = new Map<string, Definition>();
-  visit(tree, 'definition', (node: Definition) => {
+  visitMdastNodes(tree, 'definition', (node: Definition) => {
     const key = labelKey(node);
     if (key && !byLabel.has(key)) byLabel.set(key, node);
   });
@@ -22,7 +22,7 @@ export function linkReferenceDestinationPlugin() {
   return (tree: Root) => {
     const definitions = collectDefinitions(tree);
     if (definitions.size === 0) return;
-    visit(tree, 'linkReference', (node: LinkReference) => {
+    visitMdastNodes(tree, 'linkReference', (node: LinkReference) => {
       const key = labelKey(node);
       if (!key) return;
       const definition = definitions.get(key);

@@ -104,6 +104,7 @@ export function createNodePeerSimulator(params: NodePeerSimulatorParams): NodePe
       name: params.docName,
       document: ydoc,
       forceSyncInterval: 60_000,
+      token: JSON.stringify({ clientConnectionType: 'browser' }),
     });
     peers.push({
       index: i,

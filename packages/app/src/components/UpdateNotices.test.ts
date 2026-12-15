@@ -1,39 +1,33 @@
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import type { OkUpdateRelaunchFailedInfo } from '@inkeep/openknowledge-core/desktop-bridge';
+import type { MessageDescriptor } from '@lingui/core';
+import { msg, t } from '@lingui/core/macro';
+import { describe, expect, test, vi } from 'vitest';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import {
   addSchemaIncompatibilityNotice,
   appendErrorDetail,
   attachUpdateSubscribers,
-  INSTALL_FAILED_DOWNLOAD_ACTION,
-  INSTALL_FAILED_RETRY_ACTION,
   installFailedBody,
   pickActiveNotice,
-  TOAST_A_ACTION,
-  TOAST_A_ERROR_BODY,
-  TOAST_A_FETCHING_LATEST_BODY,
-  TOAST_A_PROGRESS_BODY,
-  TOAST_B_ACTION,
-  TOAST_C_ACTION,
-  TOAST_C_BODY,
-  TOAST_E_ACTION_RESET,
-  TOAST_E_ERROR_BODY,
   toastABody,
   toastBBody,
   toastEBody,
   type UpdateNotice,
-  WHATS_NEW_AUTO_DISMISS_MS,
-} from './UpdateNotices';
+  updateNoticeText,
+} from './UpdateNotices.shared';
+
+function bodyText(notice: UpdateNotice | undefined | null) {
+  return notice && updateNoticeText(notice, (message) => t(message));
+}
+
+function labelText(label: MessageDescriptor | undefined) {
+  return label && t(label);
+}
 
 type UpdateDownloadedCb = (info: { version: string | null }) => void;
 type RelaunchingCb = (info: { version: string }) => void;
 type FetchingLatestCb = (info: { version: string }) => void;
-type RelaunchFailedCb = (info: {
-  version: string;
-  message?: string;
-  downloadUrl?: string;
-  dismissPending?: boolean;
-  reason?: 'no-longer-pending';
-}) => void;
+type RelaunchFailedCb = (info: OkUpdateRelaunchFailedInfo) => void;
 type WhatsNewCb = (info: { version: string; releaseUrl: string }) => void;
 type WhatsNewDismissedCb = (info: { version: string }) => void;
 type StuckHintCb = (info: { downloadUrl: string }) => void;
@@ -53,13 +47,11 @@ interface FakeBridge {
     checkNow: ReturnType<typeof vi.fn>;
     dismissWhatsNew: ReturnType<typeof vi.fn>;
     dismissDownloaded: ReturnType<typeof vi.fn>;
-    setMode: ReturnType<typeof vi.fn>;
   };
   state: {
     query: ReturnType<typeof vi.fn>;
     resetIncompatible: ReturnType<typeof vi.fn>;
   };
-  shell: { openExternal: ReturnType<typeof vi.fn> };
   _downloaded?: UpdateDownloadedCb;
   _relaunching?: RelaunchingCb;
   _fetchingLatest?: FetchingLatestCb;
@@ -97,17 +89,15 @@ function makeFakeBridge(): FakeBridge {
     onUpdateStuckHint: vi.fn(() => {}),
     onUpdateManualCheck: vi.fn(() => {}),
     update: {
-      relaunchNow: vi.fn(() => Promise.resolve(undefined)),
+      relaunchNow: vi.fn(() => Promise.resolve({ ok: true, status: 'installing' })),
       checkNow: vi.fn(() => Promise.resolve(undefined)),
       dismissWhatsNew: vi.fn(() => Promise.resolve(undefined)),
       dismissDownloaded: vi.fn(() => Promise.resolve(undefined)),
-      setMode: vi.fn(() => Promise.resolve(undefined)),
     },
     state: {
-      query: vi.fn(() => Promise.resolve({ channel: 'latest', schemaIncompatibility: null })),
+      query: vi.fn(() => Promise.resolve({ schemaIncompatibility: null })),
       resetIncompatible: vi.fn(() => Promise.resolve(undefined)),
     },
-    shell: { openExternal: vi.fn(() => Promise.resolve(undefined)) },
   };
   b.onUpdateDownloaded = vi.fn((cb: UpdateDownloadedCb) => {
     b._downloaded = cb;
@@ -148,65 +138,143 @@ function castBridge(fake: FakeBridge): OkDesktopBridge {
   return fake as unknown as OkDesktopBridge;
 }
 
+describe('Cloud update recovery notices', () => {
+  test('a refused relaunch remains retryable without recommending a manual restart', async () => {
+    const bridge = makeFakeBridge();
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
+    );
+    try {
+      bridge._downloaded?.({ version: '0.3.2' });
+      bridge.update.relaunchNow.mockResolvedValueOnce({
+        ok: false,
+        reason: 'cloud-recovery-held',
+      });
+      notices.get('update-downloaded')?.action?.onClick?.();
+      await vi.waitFor(() =>
+        expect(bodyText(notices.get('relaunch-error-0.3.2'))).toContain('unsaved edits'),
+      );
+      const held = notices.get('relaunch-error-0.3.2');
+      expect(bodyText(held)).not.toContain('restart manually');
+      expect(bodyText(held)).toContain('Keep the background process running');
+      expect(labelText(held?.action?.label)).toBe('Try again');
+      expect(notices.get('update-downloaded')?.dismissible).not.toBe(false);
+      held?.action?.onClick?.();
+      await vi.waitFor(() => expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.2')).toBe(false));
+    } finally {
+      detach();
+    }
+  });
+
+  test.each(['result', 'event'] as const)(
+    'a relaunch held by an unreadable settings file says why by its %s and keeps the card',
+    async (route) => {
+      const bridge = makeFakeBridge();
+      const notices = new Map<string, UpdateNotice>();
+      const detach = attachUpdateSubscribers(
+        castBridge(bridge),
+        (notice) => notices.set(notice.id, notice),
+        (id) => notices.delete(id),
+      );
+      const refusal = { ok: false, reason: 'settings-unreadable' };
+      const held = Promise.withResolvers<unknown>();
+      try {
+        bridge._downloaded?.({ version: '0.3.2' });
+        bridge.update.relaunchNow.mockReturnValueOnce(
+          route === 'event' ? held.promise : Promise.resolve(refusal),
+        );
+        notices.get('update-downloaded')?.action?.onClick?.();
+        if (route === 'event') {
+          expect(bridge.update.relaunchNow).toHaveBeenCalledOnce();
+          expect(notices.get('update-downloaded')).toMatchObject({
+            body: msg`Relaunching to install the update…`,
+          });
+          bridge._relaunchFailed?.({ version: '0.3.2', reason: 'settings-unreadable' });
+        }
+        await vi.waitFor(() =>
+          expect(bodyText(notices.get('relaunch-error-0.3.2'))).toBe(
+            "Automatic updates are paused until this device's settings file can be read.",
+          ),
+        );
+        expect(labelText(notices.get('relaunch-error-0.3.2')?.action?.label)).toBe('Try again');
+        expect(notices.get('update-downloaded')).toMatchObject({
+          body: toastABody('0.3.2'),
+          action: { label: msg`Relaunch` },
+        });
+      } finally {
+        held.resolve(refusal);
+        detach();
+      }
+    },
+  );
+
+  test('an incomplete drain event uses a stable explanation and omits raw error detail', () => {
+    const bridge = makeFakeBridge();
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(castBridge(bridge), (notice) =>
+      notices.set(notice.id, notice),
+    );
+    try {
+      bridge._relaunchFailed?.({
+        version: '0.3.2',
+        reason: 'cloud-drain-incomplete',
+        message: 'SYNTHETIC-PRIVATE /private/update',
+      });
+      const notice = notices.get('relaunch-error-0.3.2');
+      expect(bodyText(notice)).toContain("The update hasn't started");
+      expect(bodyText(notice)).not.toContain('SYNTHETIC-PRIVATE');
+      expect(bodyText(notice)).not.toContain('restart manually');
+      expect(labelText(notice?.action?.label)).toBe('Try again');
+    } finally {
+      detach();
+    }
+  });
+});
+
 describe('copy helpers (minimal-wording revision)', () => {
   test('toastABody formats the version-specific pending-install string', () => {
-    expect(toastABody('0.1.1')).toBe('Version 0.1.1 ready to install');
-    expect(toastABody('2.0.0-beta.1')).toBe('Version 2.0.0-beta.1 ready to install');
+    expect(t(toastABody('0.1.1'))).toBe('Version 0.1.1 ready to install');
+    expect(t(toastABody('2.0.0-beta.1'))).toBe('Version 2.0.0-beta.1 ready to install');
   });
 
   test('toastBBody formats the "Updated to Version <X>" string', () => {
-    expect(toastBBody('0.1.1')).toBe('Updated to Version 0.1.1');
-    expect(toastBBody('2.0.0-beta.1')).toBe('Updated to Version 2.0.0-beta.1');
-  });
-
-  test('canonical copy strings match the single-card minimal revision', () => {
-    expect(TOAST_A_ACTION).toBe('Relaunch');
-    expect(TOAST_B_ACTION).toBe('Release notes');
-    expect(TOAST_C_BODY).toBe('Updates paused');
-    expect(TOAST_C_ACTION).toBe('Download');
-  });
-
-  test('TOAST_A_PROGRESS_BODY is the immediate in-progress feedback for a Relaunch click', () => {
-    expect(TOAST_A_PROGRESS_BODY).toBe('Relaunching to install the update…');
+    expect(t(toastBBody('0.1.1'))).toBe('Updated to Version 0.1.1');
+    expect(t(toastBBody('2.0.0-beta.1'))).toBe('Updated to Version 2.0.0-beta.1');
   });
 
   test('toastEBody interpolates the running build version into the refuse-downgrade body', () => {
-    expect(toastEBody('0.3.0')).toBe(
-      'Your settings and recent projects were saved by a newer build than this one (v0.3.0). Reset to defaults to continue.',
+    expect(t(toastEBody('0.3.0'))).toBe(
+      'Your settings and recent brains were saved by a newer build than this one (v0.3.0). Reset to defaults to continue.',
     );
-    expect(toastEBody('0.4.0-beta.3')).toBe(
-      'Your settings and recent projects were saved by a newer build than this one (v0.4.0-beta.3). Reset to defaults to continue.',
+    expect(t(toastEBody('0.4.0-beta.3'))).toBe(
+      'Your settings and recent brains were saved by a newer build than this one (v0.4.0-beta.3). Reset to defaults to continue.',
     );
-  });
-
-  test('Notice E action copy names the consequence honestly', () => {
-    expect(TOAST_E_ACTION_RESET).toBe('Reset to defaults');
-  });
-
-  test('TOAST_E_ERROR_BODY is the retry message for a Reset failure', () => {
-    expect(TOAST_E_ERROR_BODY).toBe('Recovery action failed — please try again');
   });
 });
 
 describe('appendErrorDetail', () => {
   test('Error with non-empty message → "{base}: {message}"', () => {
-    const result = appendErrorDetail('Reset failed', new Error('disk full'));
-    expect(result).toBe('Reset failed: disk full');
+    const result = appendErrorDetail(msg`Reset failed`, new Error('disk full'));
+    expect(updateNoticeText(result, (message) => t(message))).toBe('Reset failed: disk full');
   });
 
   test('Error with empty message → base only (no trailing colon)', () => {
-    const result = appendErrorDetail('Reset failed', new Error(''));
-    expect(result).toBe('Reset failed');
+    const result = appendErrorDetail(msg`Reset failed`, new Error(''));
+    expect(updateNoticeText(result, (message) => t(message))).toBe('Reset failed');
   });
 
   test('non-Error rejection (string) → base only', () => {
-    const result = appendErrorDetail('Reset failed', 'string-throw');
-    expect(result).toBe('Reset failed');
+    const result = appendErrorDetail(msg`Reset failed`, 'string-throw');
+    expect(updateNoticeText(result, (message) => t(message))).toBe('Reset failed');
   });
 
   test('undefined rejection → base only', () => {
-    const result = appendErrorDetail('Reset failed', undefined);
-    expect(result).toBe('Reset failed');
+    const result = appendErrorDetail(msg`Reset failed`, undefined);
+    expect(updateNoticeText(result, (message) => t(message))).toBe('Reset failed');
   });
 });
 
@@ -247,14 +315,7 @@ describe('Notice F — ok:update:manual-check', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const unsubscribe = attachUpdateSubscribers(
-      castBridge(bridge),
-      addNotice,
-      dismissNotice,
-      undefined,
-      undefined,
-      15,
-    );
+    const unsubscribe = attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
     try {
       bridge._manualCheck?.({ phase: 'started' });
       bridge._manualCheck?.({ phase: 'started' });
@@ -280,14 +341,7 @@ describe('Notice F — ok:update:manual-check', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bridge = makeFakeBridge();
     const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const unsubscribe = attachUpdateSubscribers(
-      castBridge(bridge),
-      () => {},
-      dismissNotice,
-      undefined,
-      undefined,
-      15,
-    );
+    const unsubscribe = attachUpdateSubscribers(castBridge(bridge), () => {}, dismissNotice, 15);
     try {
       bridge._manualCheck?.({ phase: 'started' });
       unsubscribe();
@@ -310,9 +364,9 @@ describe('Notice F — ok:update:manual-check', () => {
     expect(addNotice).toHaveBeenCalledTimes(1);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
     expect(notice.id).toBe('update-checking');
-    expect(notice.body).toBe('Checking for updates…');
+    expect(bodyText(notice)).toBe('Checking for updates…');
     expect(notice.action).toBeUndefined();
-    expect(notice.priority).toBe(3);
+    expect(notice.priority).toBe(4);
     unsubscribe();
   });
 
@@ -334,14 +388,7 @@ describe('Notice F — ok:update:manual-check', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const unsubscribe = attachUpdateSubscribers(
-      castBridge(bridge),
-      addNotice,
-      dismissNotice,
-      undefined,
-      undefined,
-      15,
-    );
+    const unsubscribe = attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
     try {
       bridge._manualCheck?.({ phase: 'started' });
       expect(dismissNotice).not.toHaveBeenCalled();
@@ -362,14 +409,7 @@ describe('Notice F — ok:update:manual-check', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const unsubscribe = attachUpdateSubscribers(
-      castBridge(bridge),
-      addNotice,
-      dismissNotice,
-      undefined,
-      undefined,
-      15,
-    );
+    const unsubscribe = attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
     try {
       bridge._manualCheck?.({ phase: 'started' });
       bridge._manualCheck?.({ phase: 'settled' });
@@ -395,9 +435,9 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     expect(addNotice).toHaveBeenCalledTimes(1);
     const inProgress = addNotice.mock.calls[0]?.[0] as UpdateNotice;
     expect(inProgress.id).toBe('update-downloaded');
-    expect(inProgress.body).toBe(TOAST_A_PROGRESS_BODY);
+    expect(bodyText(inProgress)).toBe('Relaunching to install the update…');
     expect(inProgress.action).toBeUndefined();
-    expect(inProgress.priority).toBe(2);
+    expect(inProgress.priority).toBe(3);
     expect(inProgress.dismissible).toBe(false);
   });
 
@@ -410,15 +450,19 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     expect(addNotice).toHaveBeenCalledTimes(1);
     const fetching = addNotice.mock.calls[0]?.[0] as UpdateNotice;
     expect(fetching.id).toBe('update-downloaded');
-    expect(fetching.body).toBe(TOAST_A_FETCHING_LATEST_BODY);
+    expect(bodyText(fetching)).toBe('Getting the latest version…');
     expect(fetching.action).toBeUndefined();
-    expect(fetching.priority).toBe(2);
+    expect(fetching.priority).toBe(3);
     expect(fetching.dismissible).toBe(false);
   });
 
   test('the fetching card is worded apart from the relaunching one', () => {
-    expect(TOAST_A_FETCHING_LATEST_BODY).toBe('Getting the latest version…');
-    expect(TOAST_A_FETCHING_LATEST_BODY).not.toBe(TOAST_A_PROGRESS_BODY);
+    const bridge = makeFakeBridge();
+    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
+    attachUpdateSubscribers(castBridge(bridge), addNotice);
+    bridge._fetchingLatest?.({ version: '0.1.1' });
+    bridge._relaunching?.({ version: '0.1.1' });
+    expect(bodyText(addNotice.mock.calls[0]?.[0])).not.toBe(bodyText(addNotice.mock.calls[1]?.[0]));
   });
 
   test('the fetching card gives way to the relaunching card in place', () => {
@@ -431,8 +475,8 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
 
     const [first, second] = addNotice.mock.calls.map((c) => c[0] as UpdateNotice);
     expect(first?.id).toBe(second?.id);
-    expect(first?.body).toBe(TOAST_A_FETCHING_LATEST_BODY);
-    expect(second?.body).toBe(TOAST_A_PROGRESS_BODY);
+    expect(bodyText(first)).toBe('Getting the latest version…');
+    expect(bodyText(second)).toBe('Relaunching to install the update…');
   });
 
   test('does NOT invoke relaunchNow — it is the echo, not the trigger (no loop)', () => {
@@ -462,7 +506,7 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     const error = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
     expect(error.id).toBe('relaunch-error-0.1.1');
     expect(error.variant).toBe('error');
-    expect(error.body).toBe(`${TOAST_A_ERROR_BODY}: the update timed out`);
+    expect(bodyText(error)).toBe(`Relaunch failed — please restart manually: the update timed out`);
   });
 
   test('no-longer-pending says the update is not ready and offers a check, not a manual restart', () => {
@@ -483,11 +527,11 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     expect(dismissed).toContain('update-downloaded');
     const notice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
     expect(notice.id).toBe('update-no-longer-pending');
-    expect(notice.body).toBe('This update is no longer ready to install.');
-    expect(notice.body).not.toContain(TOAST_A_ERROR_BODY);
+    expect(bodyText(notice)).toBe('This update is no longer ready to install.');
+    expect(bodyText(notice)).not.toContain('Relaunch failed — please restart manually');
     expect(notice.variant).toBeUndefined();
     expect(notice.priority).toBe(1);
-    expect(notice.action?.label).toBe('Check for updates');
+    expect(labelText(notice.action?.label)).toBe('Check for updates');
     expect(notice.secondaryAction).toBeUndefined();
   });
 
@@ -518,7 +562,7 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     dismissNotice.mockClear();
 
     const notice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     await Promise.resolve();
 
     expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('update-no-longer-pending');
@@ -536,7 +580,7 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     bridge._relaunchFailed?.({ version: '', reason: 'no-longer-pending', dismissPending: true });
 
     const notice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
 
@@ -562,17 +606,22 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     expect(card.id).toBe('update-downloaded');
   });
 
-  test('an ordinary relaunch-failed leaves the banner alone (main re-arms it)', () => {
+  test('an ordinary relaunch-failed preserves the announced ready banner', () => {
     const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissed: string[] = [];
-    attachUpdateSubscribers(castBridge(bridge), addNotice, (id: string) => {
-      dismissed.push(id);
-    });
+    const notices = new Map<string, UpdateNotice>();
+    attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
+    );
 
+    bridge._downloaded?.({ version: '0.1.1' });
     bridge._relaunchFailed?.({ version: '0.1.1', message: 'App Still Running Error' });
-
-    expect(dismissed).not.toContain('update-downloaded');
+    notices.delete('relaunch-error-0.1.1');
+    expect(pickActiveNotice([...notices.values()])).toMatchObject({
+      body: toastABody('0.1.1'),
+      action: { label: msg`Relaunch` },
+    });
   });
 
   test('onUpdateRelaunchFailed → error notice with detail, same id as the rejection path', () => {
@@ -582,7 +631,9 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     bridge._relaunchFailed?.({ version: '0.1.1', message: 'App Still Running Error' });
     const errorNotice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
     expect(errorNotice.id).toBe('relaunch-error-0.1.1');
-    expect(errorNotice.body).toBe(`${TOAST_A_ERROR_BODY}: App Still Running Error`);
+    expect(bodyText(errorNotice)).toBe(
+      `Relaunch failed — please restart manually: App Still Running Error`,
+    );
     expect(errorNotice.variant).toBe('error');
     expect(errorNotice.priority).toBe(1);
     expect(errorNotice.action).toBeUndefined();
@@ -594,7 +645,7 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._relaunchFailed?.({ version: '0.1.1' });
     const errorNotice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    expect(errorNotice.body).toBe(TOAST_A_ERROR_BODY);
+    expect(bodyText(errorNotice)).toBe('Relaunch failed — please restart manually');
   });
 
   test('boot-detected failed install (downloadUrl present) → richer two-action card', () => {
@@ -603,27 +654,26 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._relaunchFailed?.({
       version: '0.16.0-beta.3',
-      downloadUrl: 'https://github.com/inkeep/open-knowledge/releases',
+      downloadUrl: 'https://github.com/inkeep/openknowledge/releases',
     });
     const notice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
     expect(notice.id).toBe('install-failed-0.16.0-beta.3');
-    expect(notice.body).toBe(installFailedBody('0.16.0-beta.3'));
+    expect(bodyText(notice)).toBe(t(installFailedBody('0.16.0-beta.3')));
     expect(notice.variant).toBe('error');
-    expect(notice.action?.label).toBe(INSTALL_FAILED_RETRY_ACTION);
-    expect(notice.secondaryAction?.label).toBe(INSTALL_FAILED_DOWNLOAD_ACTION);
+    expect(labelText(notice.action?.label)).toBe('Retry');
+    expect(labelText(notice.secondaryAction?.label)).toBe('Download manually');
   });
 
-  test('failed-install Retry invokes relaunchNow; Download manually opens the URL', () => {
+  test('failed-install Retry invokes relaunchNow; Download manually offers the installer URL', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     attachUpdateSubscribers(castBridge(bridge), addNotice);
-    const url = 'https://github.com/inkeep/open-knowledge/releases';
+    const url = 'https://github.com/inkeep/openknowledge/releases';
     bridge._relaunchFailed?.({ version: '0.16.0-beta.3', downloadUrl: url });
     const notice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(1);
-    notice.secondaryAction?.onClick();
-    expect(bridge.shell.openExternal).toHaveBeenCalledWith(url);
+    expect(notice.secondaryAction).toMatchObject({ kind: 'external', href: url });
   });
 
   test('relaunch-failed WITHOUT downloadUrl keeps the plain error notice (no actions)', () => {
@@ -645,8 +695,8 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     bridge._downloaded?.({ version: '0.1.1' });
     const reArmed = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
     expect(reArmed.id).toBe('update-downloaded');
-    expect(reArmed.body).toBe(toastABody('0.1.1'));
-    expect(reArmed.action?.label).toBe(TOAST_A_ACTION);
+    expect(bodyText(reArmed)).toBe(t(toastABody('0.1.1')));
+    expect(labelText(reArmed.action?.label)).toBe('Relaunch');
     expect(reArmed.dismissible).toBeUndefined();
   });
 });
@@ -660,11 +710,11 @@ describe('Notice A — ok:update:downloaded', () => {
     bridge._downloaded?.({ version: '0.1.1' });
     expect(addNotice).toHaveBeenCalledTimes(1);
     const [notice] = addNotice.mock.calls[0] as [UpdateNotice];
-    expect(notice.body).toBe(toastABody('0.1.1'));
+    expect(bodyText(notice)).toBe(t(toastABody('0.1.1')));
     expect(notice.id).toBe('update-downloaded');
-    expect(notice.action?.label).toBe(TOAST_A_ACTION);
+    expect(labelText(notice.action?.label)).toBe('Relaunch');
     expect(notice.variant).toBeUndefined();
-    expect(notice.priority).toBe(4);
+    expect(notice.priority).toBe(5);
     expect(notice.dismissible).toBeUndefined();
   });
 
@@ -674,7 +724,7 @@ describe('Notice A — ok:update:downloaded', () => {
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._downloaded?.({ version: '0.1.1' });
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(1);
   });
 
@@ -684,35 +734,36 @@ describe('Notice A — ok:update:downloaded', () => {
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._downloaded?.({ version: '0.1.1' });
     const armed = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    armed.action?.onClick();
+    armed.action?.onClick?.();
     const inProgress = addNotice.mock.calls[1]?.[0] as UpdateNotice;
     expect(inProgress.id).toBe('update-downloaded');
-    expect(inProgress.body).toBe(TOAST_A_PROGRESS_BODY);
+    expect(bodyText(inProgress)).toBe('Relaunching to install the update…');
     expect(inProgress.action).toBeUndefined();
-    expect(inProgress.priority).toBe(2);
+    expect(inProgress.priority).toBe(3);
     expect(inProgress.dismissible).toBe(false);
   });
 
-  test('relaunchNow rejection → error notice with appended detail + armed card restored for retry', async () => {
+  test('relaunchNow rejection → stable retryable error + armed card restored for retry', async () => {
     const bridge = makeFakeBridge();
     bridge.update.relaunchNow = vi.fn(() => Promise.reject(new Error('quitAndInstall failed')));
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._downloaded?.({ version: '0.1.1' });
     const noticeA = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    noticeA.action?.onClick();
+    noticeA.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
     expect(addNotice).toHaveBeenCalledTimes(4);
     const reArmed = addNotice.mock.calls[2]?.[0] as UpdateNotice;
     expect(reArmed.id).toBe('update-downloaded');
-    expect(reArmed.body).toBe(toastABody('0.1.1'));
-    expect(reArmed.action?.label).toBe(TOAST_A_ACTION);
+    expect(bodyText(reArmed)).toBe(t(toastABody('0.1.1')));
+    expect(labelText(reArmed.action?.label)).toBe('Relaunch');
     const errorNotice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    expect(errorNotice.body).toBe(`${TOAST_A_ERROR_BODY}: quitAndInstall failed`);
+    expect(bodyText(errorNotice)).toBe("Couldn't start the update. Try again.");
+    expect(bodyText(errorNotice)).not.toContain('quitAndInstall failed');
     expect(errorNotice.id).toBe('relaunch-error-0.1.1');
     expect(errorNotice.variant).toBe('error');
-    expect(errorNotice.action).toBeUndefined();
+    expect(labelText(errorNotice.action?.label)).toBe('Try again');
     expect(errorNotice.priority).toBe(1);
   });
 
@@ -723,11 +774,11 @@ describe('Notice A — ok:update:downloaded', () => {
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._downloaded?.({ version: '0.1.1' });
     const noticeA = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    noticeA.action?.onClick();
+    noticeA.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
     const errorNotice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    expect(errorNotice.body).toBe(TOAST_A_ERROR_BODY);
+    expect(bodyText(errorNotice)).toBe("Couldn't start the update. Try again.");
   });
 
   test('relaunchNow success → no error notice (armed card + in-progress swap only)', async () => {
@@ -736,7 +787,7 @@ describe('Notice A — ok:update:downloaded', () => {
     attachUpdateSubscribers(castBridge(bridge), addNotice);
     bridge._downloaded?.({ version: '0.1.1' });
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
     expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(1);
@@ -753,14 +804,14 @@ describe('Notice A — ok:update:downloaded', () => {
     bridge._downloaded?.({ version: '0.1.1' });
     dismissNotice.mockClear();
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
-    expect(dismissNotice).toHaveBeenCalledTimes(1);
+    expect(dismissNotice.mock.calls.filter(([id]) => id === 'update-downloaded')).toHaveLength(1);
     expect(dismissNotice).toHaveBeenCalledWith('update-downloaded');
   });
 
-  test('relaunchNow rejection → dismissNotice does NOT fire (error notice takes over)', async () => {
+  test('relaunchNow rejection clears progress before restoring the ready card', async () => {
     const bridge = makeFakeBridge();
     bridge.update.relaunchNow = vi.fn(() => Promise.reject(new Error('quitAndInstall failed')));
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
@@ -769,10 +820,15 @@ describe('Notice A — ok:update:downloaded', () => {
     bridge._downloaded?.({ version: '0.1.1' });
     dismissNotice.mockClear();
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
-    expect(dismissNotice).not.toHaveBeenCalled();
+    expect(dismissNotice).toHaveBeenCalledWith('update-downloaded');
+    expect(addNotice.mock.calls[2]?.[0]).toMatchObject({
+      id: 'update-downloaded',
+      body: toastABody('0.1.1'),
+      action: expect.any(Object),
+    });
     expect(addNotice).toHaveBeenCalledTimes(4);
   });
 
@@ -784,7 +840,7 @@ describe('Notice A — ok:update:downloaded', () => {
     bridge._downloaded?.({ version: '0.1.2' });
     const calls = addNotice.mock.calls.map((c) => c[0] as UpdateNotice);
     expect(calls.map((n) => n.id)).toEqual(['update-downloaded', 'update-downloaded']);
-    expect(calls[1]?.body).toBe(toastABody('0.1.2'));
+    expect(bodyText(calls[1])).toBe(t(toastABody('0.1.2')));
   });
 
   test('error notice after supersession carries latest version (closure freshness)', async () => {
@@ -795,7 +851,7 @@ describe('Notice A — ok:update:downloaded', () => {
     bridge._downloaded?.({ version: '0.1.1' });
     bridge._downloaded?.({ version: '0.1.2' });
     const latest = addNotice.mock.calls[1]?.[0] as UpdateNotice;
-    latest.action?.onClick();
+    latest.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
     const errorNotice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
@@ -818,56 +874,16 @@ describe('Notice B — ok:update:whats-new', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     attachUpdateSubscribers(castBridge(bridge), addNotice);
-    const releaseUrl = 'https://github.com/inkeep/open-knowledge/releases/tag/v0.3.1';
+    const releaseUrl = 'https://github.com/inkeep/openknowledge/releases/tag/v0.3.1';
     bridge._whatsNew?.({ version: '0.3.1', releaseUrl });
     expect(addNotice).toHaveBeenCalledTimes(1);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    expect(notice.body).toBe('Updated to Version 0.3.1');
+    expect(bodyText(notice)).toBe('Updated to Version 0.3.1');
     expect(notice.id).toBe('whats-new-0.3.1');
-    expect(notice.action?.label).toBe(TOAST_B_ACTION);
+    expect(labelText(notice.action?.label)).toBe('Release notes');
     expect(notice.variant).toBe('success');
-    expect(notice.priority).toBe(5);
-    notice.action?.onClick();
-    expect(bridge.shell.openExternal).toHaveBeenCalledWith(releaseUrl);
-  });
-
-  test('canonical auto-dismiss window is one minute', () => {
-    expect(WHATS_NEW_AUTO_DISMISS_MS).toBe(60_000);
-  });
-
-  test('notice self-dismisses after the auto-dismiss window', async () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
-    bridge._whatsNew?.({ version: '0.3.1', releaseUrl: 'https://example.com/r' });
-    expect(dismissNotice).not.toHaveBeenCalled();
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    expect(dismissNotice).toHaveBeenCalledWith('whats-new-0.3.1');
-  });
-
-  test('unsubscribe clears the pending auto-dismiss timer', async () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const unsubscribe = attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
-    bridge._whatsNew?.({ version: '0.3.1', releaseUrl: 'https://example.com/r' });
-    unsubscribe();
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    expect(dismissNotice).not.toHaveBeenCalled();
-  });
-
-  test('two whats-new events each schedule an independent auto-dismiss timer', async () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
-    bridge._whatsNew?.({ version: '0.3.0', releaseUrl: 'https://example.com/r0' });
-    bridge._whatsNew?.({ version: '0.3.1', releaseUrl: 'https://example.com/r1' });
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    expect(dismissNotice).toHaveBeenCalledWith('whats-new-0.3.0');
-    expect(dismissNotice).toHaveBeenCalledWith('whats-new-0.3.1');
-    expect(dismissNotice).toHaveBeenCalledTimes(2);
+    expect(notice.priority).toBe(6);
+    expect(notice.action).toMatchObject({ kind: 'external', href: releaseUrl });
   });
 
   test('dismissing the notice (X) notifies main so every window can clear', () => {
@@ -878,22 +894,6 @@ describe('Notice B — ok:update:whats-new', () => {
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
     notice.onDismiss?.();
     expect(bridge.update.dismissWhatsNew).toHaveBeenCalledWith('0.3.1');
-  });
-
-  test('auto-dismiss also notifies main so the other windows clear in lockstep', async () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15);
-    bridge._whatsNew?.({ version: '0.3.1', releaseUrl: 'https://example.com/r' });
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('whats-new-0.3.1');
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledWith('0.3.1');
-    bridge.update.dismissWhatsNew.mockClear();
-    const notice = addNotice.mock.calls[0]?.[0];
-    expect(notice?.onDismiss).toBeTypeOf('function');
-    notice?.onDismiss?.();
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.3.1');
   });
 
   test('onWhatsNewDismissed echo clears the card by id without re-notifying main (no loop)', () => {
@@ -907,77 +907,20 @@ describe('Notice B — ok:update:whats-new', () => {
   });
 });
 
-describe('Notice B — combined subscribe path', () => {
-  test('eligible → combined notice: distinct id, whatsNew data, onShown + dismissWhatsNew at creation, no auto-dismiss', async () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const onShown = vi.fn<(version: string) => void>(() => {});
-    attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15, {
-      isEligible: () => true,
-      onShown,
-    });
-    bridge._whatsNew?.({ version: '1.4.0', releaseUrl: 'https://example.com/r' });
-
-    const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    expect(notice.id).toBe('whats-new-combined-1.4.0');
-    expect(notice.combinedSubscribe).toBe(true);
-    expect(notice.whatsNew).toEqual({ version: '1.4.0', releaseUrl: 'https://example.com/r' });
-    expect(onShown).toHaveBeenCalledWith('1.4.0');
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledWith('1.4.0');
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    expect(dismissNotice).not.toHaveBeenCalled();
-  });
-
-  test('ineligible → plain notice with auto-dismiss (combined branch skipped, onShown not called)', async () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const onShown = vi.fn<(version: string) => void>(() => {});
-    attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 15, {
-      isEligible: () => false,
-      onShown,
-    });
-    bridge._whatsNew?.({ version: '1.4.0', releaseUrl: 'https://example.com/r' });
-
-    const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    expect(notice.id).toBe('whats-new-1.4.0');
-    expect(notice.combinedSubscribe).toBeUndefined();
-    expect(onShown).not.toHaveBeenCalled();
-    await new Promise((resolve) => setTimeout(resolve, 45));
-    expect(dismissNotice).toHaveBeenCalledWith('whats-new-1.4.0');
-  });
-
-  test('onWhatsNewDismissed echo does not remove the combined card (distinct id is load-bearing)', () => {
-    const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    attachUpdateSubscribers(castBridge(bridge), addNotice, dismissNotice, 60_000, {
-      isEligible: () => true,
-      onShown: () => {},
-    });
-    bridge._whatsNew?.({ version: '1.4.0', releaseUrl: 'https://example.com/r' });
-    bridge._whatsNewDismissed?.({ version: '1.4.0' });
-    expect(dismissNotice).toHaveBeenCalledWith('whats-new-1.4.0');
-    expect(dismissNotice).not.toHaveBeenCalledWith('whats-new-combined-1.4.0');
-  });
-});
-
 describe('Notice C — ok:update:stuck-hint', () => {
   test('emits notice with D12 copy + download URL action', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     attachUpdateSubscribers(castBridge(bridge), addNotice);
-    const downloadUrl = 'https://github.com/inkeep/open-knowledge/releases';
+    const downloadUrl = 'https://github.com/inkeep/openknowledge/releases';
     bridge._stuckHint?.({ downloadUrl });
     expect(addNotice).toHaveBeenCalledTimes(1);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    expect(notice.body).toBe(TOAST_C_BODY);
+    expect(bodyText(notice)).toBe('Updates paused');
     expect(notice.id).toBe('update-stuck-hint');
-    expect(notice.action?.label).toBe(TOAST_C_ACTION);
+    expect(labelText(notice.action?.label)).toBe('Download');
     expect(notice.priority).toBe(0);
-    notice.action?.onClick();
-    expect(bridge.shell.openExternal).toHaveBeenCalledWith(downloadUrl);
+    expect(notice.action).toMatchObject({ kind: 'external', href: downloadUrl });
   });
 
   test('stuck-hint uses a fixed id — second dispatch from main hits the list-level dedup', () => {
@@ -1005,9 +948,9 @@ describe('Notice E — schema-incompatibility refuse-downgrade', () => {
     expect(addNotice).toHaveBeenCalledTimes(1);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
     expect(notice.id).toBe('schema-incompatibility-2');
-    expect(notice.body).toBe(toastEBody('0.3.0'));
+    expect(bodyText(notice)).toBe(t(toastEBody('0.3.0')));
     expect(notice.priority).toBe(0);
-    expect(notice.action?.label).toBe(TOAST_E_ACTION_RESET);
+    expect(labelText(notice.action?.label)).toBe('Reset to defaults');
     expect(notice.secondaryAction).toBeUndefined();
   });
 
@@ -1016,7 +959,7 @@ describe('Notice E — schema-incompatibility refuse-downgrade', () => {
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     addSchemaIncompatibilityNotice(castBridge(bridge), diagnostic, addNotice);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     expect(bridge.state.resetIncompatible).toHaveBeenCalledTimes(1);
   });
 
@@ -1026,30 +969,32 @@ describe('Notice E — schema-incompatibility refuse-downgrade', () => {
     const dismissNotice = vi.fn<(id: string) => void>(() => {});
     addSchemaIncompatibilityNotice(castBridge(bridge), diagnostic, addNotice, dismissNotice);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    notice.action?.onClick();
+    notice.action?.onClick?.();
     await Promise.resolve();
     expect(dismissNotice).toHaveBeenCalledTimes(1);
     expect(dismissNotice).toHaveBeenCalledWith('schema-incompatibility-2');
   });
 
-  test('Reset rejection → parent dismissed + error notice with spec shape and appended detail', async () => {
+  test('Reset rejection → the same notice stays as an error that keeps its detail and offers Reset again', async () => {
     const bridge = makeFakeBridge();
     bridge.state.resetIncompatible = vi.fn(() => Promise.reject(new Error('disk fail')));
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     const dismissNotice = vi.fn<(id: string) => void>(() => {});
     addSchemaIncompatibilityNotice(castBridge(bridge), diagnostic, addNotice, dismissNotice);
     const initial = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    initial.action?.onClick();
+    initial.action?.onClick?.();
     await Promise.resolve();
     await Promise.resolve();
-    expect(dismissNotice).toHaveBeenCalledTimes(1);
-    expect(dismissNotice).toHaveBeenCalledWith(initial.id);
+    expect(dismissNotice).not.toHaveBeenCalled();
     const errorNotice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
-    expect(errorNotice.id).toBe('schema-incompatibility-error-2');
-    expect(errorNotice.body).toBe(`${TOAST_E_ERROR_BODY}: disk fail`);
+    expect(errorNotice.id).toBe(initial.id);
+    expect(bodyText(errorNotice)).toBe(`Recovery action failed — please try again: disk fail`);
     expect(errorNotice.variant).toBe('error');
+    expect(errorNotice.persistent).toBe(true);
     expect(errorNotice.priority).toBe(0);
-    expect(errorNotice.action).toBeUndefined();
+    expect(labelText(errorNotice.action?.label)).toBe('Reset to defaults');
+    errorNotice.action?.onClick?.();
+    expect(bridge.state.resetIncompatible).toHaveBeenCalledTimes(2);
   });
 
   test('different persistedSchemaVersion produces distinct notice ids', () => {
@@ -1076,11 +1021,11 @@ describe('Notice E — schema-incompatibility refuse-downgrade', () => {
 });
 
 describe('pickActiveNotice', () => {
-  const a: UpdateNotice = { id: 'a', body: 'A', priority: 4 };
-  const checking: UpdateNotice = { id: 'update-checking', body: 'Checking', priority: 3 };
-  const b: UpdateNotice = { id: 'b', body: 'B', priority: 5 };
-  const c: UpdateNotice = { id: 'c', body: 'C', priority: 0 };
-  const err: UpdateNotice = { id: 'err', body: 'Err', priority: 1, variant: 'error' };
+  const a: UpdateNotice = { id: 'a', body: { id: 'A' }, priority: 4 };
+  const checking: UpdateNotice = { id: 'update-checking', body: { id: 'Checking' }, priority: 3 };
+  const b: UpdateNotice = { id: 'b', body: { id: 'B' }, priority: 5 };
+  const c: UpdateNotice = { id: 'c', body: { id: 'C' }, priority: 0 };
+  const err: UpdateNotice = { id: 'err', body: { id: 'Err' }, priority: 1, variant: 'error' };
 
   test('empty list → null', () => {
     expect(pickActiveNotice([])).toBeNull();
@@ -1145,8 +1090,10 @@ describe('pickActiveNotice', () => {
       if (stage === 'relaunching') bridge._relaunching?.({ version: '0.1.1' });
       else bridge._fetchingLatest?.({ version: '0.1.1' });
       bridge._manualCheck?.({ phase: 'started' });
-      expect(pickActiveNotice(notices)?.body).toBe(
-        stage === 'relaunching' ? TOAST_A_PROGRESS_BODY : TOAST_A_FETCHING_LATEST_BODY,
+      expect(bodyText(pickActiveNotice(notices))).toBe(
+        stage === 'relaunching'
+          ? 'Relaunching to install the update…'
+          : 'Getting the latest version…',
       );
     },
   );
@@ -1198,173 +1145,489 @@ describe('Notice A dismissal and stand-down', () => {
   });
 });
 
-describe('Notice B yields to the 1.0 corner card', () => {
-  function makeV1CornerCard(initiallyUp: boolean) {
-    let up = initiallyUp;
-    const listeners = new Set<() => void>();
-    return {
-      signal: {
-        isUp: () => up,
-        subscribe: (listener: () => void) => {
-          listeners.add(listener);
-          return () => {
-            listeners.delete(listener);
-          };
-        },
-      },
-      comesUp: () => {
-        up = true;
-        for (const listener of listeners) listener();
-      },
-      goesAway: () => {
-        up = false;
-        for (const listener of listeners) listener();
-      },
-    };
+test('a postponed update retry shows active progress and ignores retained duplicate activation', async () => {
+  const bridge = makeFakeBridge();
+  const notices = new Map<string, UpdateNotice>();
+  const pending = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValue(pending.promise);
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
+  );
+  try {
+    bridge._relaunchFailed?.({ version: '0.3.2', reason: 'cloud-recovery-held' });
+    const retry = notices.get('relaunch-error-0.3.2')?.action?.onClick;
+    expect(retry).toBeTypeOf('function');
+    retry?.();
+    retry?.();
+    expect(bridge.update.relaunchNow).toHaveBeenCalledOnce();
+    bridge._downloaded?.({ version: '0.3.3' });
+    const active = pickActiveNotice([...notices.values()]);
+    expect(bodyText(active)).toBe('Relaunching to install the update…');
+    expect(active?.dismissible).toBe(false);
+    expect(active?.action).toBeUndefined();
+    pending.resolve({ ok: false, reason: 'already-installing' });
+    await pending.promise;
+    await vi.waitFor(() =>
+      expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(
+        'Relaunching to install the update…',
+      ),
+    );
+    bridge._relaunchFailed?.({ version: '0.3.3', reason: 'cloud-drain-incomplete' });
+    notices.delete('relaunch-error-0.3.3');
+    expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(t(toastABody('0.3.3')));
+  } finally {
+    pending.resolve({ ok: true, status: 'installing' });
+    detach();
   }
+});
 
-  function attachWithCard(card: ReturnType<typeof makeV1CornerCard>, eligible: boolean) {
+test.each(['refusal', 'rejection'] as const)(
+  'a postponed update retry %s clears progress and stays retryable without private detail',
+  async (outcome) => {
     const bridge = makeFakeBridge();
-    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
-    const dismissNotice = vi.fn<(id: string) => void>(() => {});
-    const onShown = vi.fn<(version: string) => void>(() => {});
+    if (outcome === 'refusal')
+      bridge.update.relaunchNow.mockResolvedValue({ ok: false, reason: 'cloud-drain-incomplete' });
+    else
+      bridge.update.relaunchNow.mockRejectedValue(new Error('SYNTHETIC-PRIVATE /private/update'));
+    const notices = new Map<string, UpdateNotice>();
     const detach = attachUpdateSubscribers(
       castBridge(bridge),
-      addNotice,
-      dismissNotice,
-      WHATS_NEW_AUTO_DISMISS_MS,
-      { isEligible: () => eligible, onShown },
-      undefined,
-      card.signal,
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
     );
-    onTestFinished(detach);
-    return { bridge, addNotice, dismissNotice, onShown };
-  }
+    try {
+      bridge._relaunchFailed?.({ version: '0.3.2', reason: 'cloud-recovery-held' });
+      notices.get('relaunch-error-0.3.2')?.action?.onClick?.();
+      await vi.waitFor(() =>
+        expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(
+          outcome === 'refusal'
+            ? "Couldn't confirm that Cloud sync stopped. The update hasn't started. Try again."
+            : "Couldn't start the update. Try again.",
+        ),
+      );
+      expect(labelText(pickActiveNotice([...notices.values()])?.action?.label)).toBe('Try again');
+      expect(JSON.stringify([...notices.values()])).not.toContain('SYNTHETIC-PRIVATE');
+      notices.delete('relaunch-error-0.3.2');
+      expect(pickActiveNotice([...notices.values()])).toBeNull();
+    } finally {
+      detach();
+    }
+  },
+);
 
-  function useFakeTimeouts() {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-  }
-
-  test('an "Updated to Version" notice showing when the 1.0 card comes up is withdrawn, reported dismissed, and stays gone', () => {
-    useFakeTimeouts();
-    const card = makeV1CornerCard(false);
-    const { bridge, addNotice, dismissNotice } = attachWithCard(card, false);
-
-    bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
-    expect(addNotice).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ id: 'whats-new-0.31.0', body: 'Updated to Version 0.31.0' }),
+test.each(['refusal', 'rejection'] as const)(
+  'a blocked retry restores the latest announced update after %s',
+  async (outcome) => {
+    const bridge = makeFakeBridge();
+    const pending = Promise.withResolvers<unknown>();
+    bridge.update.relaunchNow
+      .mockResolvedValueOnce({ ok: false, reason: 'cloud-recovery-held' })
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue({ ok: true, status: 'installing' });
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
     );
-    expect(bridge.update.dismissWhatsNew).not.toHaveBeenCalled();
+    try {
+      bridge._downloaded?.({ version: '0.3.2' });
+      notices.get('update-downloaded')?.action?.onClick?.();
+      await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.2')).toBe(true));
+      notices.get('relaunch-error-0.3.2')?.action?.onClick?.();
+      bridge._downloaded?.({ version: '0.3.3' });
+      expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(
+        'Relaunching to install the update…',
+      );
+      if (outcome === 'refusal') pending.resolve({ ok: false, reason: 'cloud-drain-incomplete' });
+      else pending.reject(new Error('SYNTHETIC-PRIVATE /private/update'));
+      await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.3')).toBe(true));
+      notices.delete('relaunch-error-0.3.3');
+      const ready = pickActiveNotice([...notices.values()]);
+      expect(bodyText(ready)).toBe(t(toastABody('0.3.3')));
+      expect(labelText(ready?.action?.label)).toBe('Relaunch');
+      expect(JSON.stringify([...notices.values()])).not.toContain('SYNTHETIC-PRIVATE');
+      ready?.action?.onClick?.();
+      expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(3);
+      await vi.waitFor(() => expect(notices.has('update-downloaded')).toBe(false));
+    } finally {
+      pending.resolve({ ok: true, status: 'installing' });
+      detach();
+    }
+  },
+);
 
-    card.comesUp();
-
-    expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('whats-new-0.31.0');
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.31.0');
-
-    card.goesAway();
-    vi.advanceTimersByTime(WHATS_NEW_AUTO_DISMISS_MS);
-
-    expect(addNotice).toHaveBeenCalledTimes(1);
-    expect(dismissNotice).toHaveBeenCalledTimes(1);
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(1);
-  });
-
-  test.for([
-    { newsletter: 'offered', eligible: true },
-    { newsletter: 'not offered', eligible: false },
-  ])(
-    'a post-update event that arrives while the 1.0 card is up, newsletter $newsletter, shows nothing, records no newsletter showing, and is reported dismissed',
-    ({ eligible }) => {
-      useFakeTimeouts();
-      const card = makeV1CornerCard(true);
-      const { bridge, addNotice, dismissNotice, onShown } = attachWithCard(card, eligible);
-
-      bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
-
-      expect(addNotice).not.toHaveBeenCalled();
-      expect(onShown).not.toHaveBeenCalled();
-      expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.31.0');
-
-      card.goesAway();
-      vi.advanceTimersByTime(WHATS_NEW_AUTO_DISMISS_MS);
-
-      expect(addNotice).not.toHaveBeenCalled();
-      expect(dismissNotice).not.toHaveBeenCalled();
-      expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(1);
-    },
+test('a withdrawn downloaded update is not restored after relaunch refusal', async () => {
+  const bridge = makeFakeBridge();
+  const pending = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValue(pending.promise);
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
   );
+  try {
+    bridge._downloaded?.({ version: '0.3.2' });
+    notices.get('update-downloaded')?.action?.onClick?.();
+    bridge._downloaded?.({ version: null });
+    pending.resolve({ ok: false, reason: 'cloud-drain-incomplete' });
+    await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.2')).toBe(true));
+    notices.delete('relaunch-error-0.3.2');
+    expect(pickActiveNotice([...notices.values()])).toBeNull();
+  } finally {
+    pending.resolve({ ok: true, status: 'installing' });
+    detach();
+  }
+});
 
-  test('the combined "Stay in the loop" card showing when the 1.0 card comes up is withdrawn and stays gone, keeping its newsletter record', () => {
-    const card = makeV1CornerCard(false);
-    const { bridge, addNotice, dismissNotice, onShown } = attachWithCard(card, true);
-
-    bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
-    expect(addNotice).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ id: 'whats-new-combined-0.31.0', combinedSubscribe: true }),
-    );
-    expect(onShown).toHaveBeenCalledExactlyOnceWith('0.31.0');
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledExactlyOnceWith('0.31.0');
-
-    card.comesUp();
-
-    expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('whats-new-combined-0.31.0');
-
-    card.goesAway();
-
-    expect(addNotice).toHaveBeenCalledTimes(1);
-    expect(onShown).toHaveBeenCalledTimes(1);
-    expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(1);
-  });
-
-  test.for([
-    {
-      closedBy: 'its × button',
-      close: (notice: UpdateNotice, _bridge: FakeBridge) => notice.onDismiss?.(),
-    },
-    {
-      closedBy: 'its timer',
-      close: (_notice: UpdateNotice, _bridge: FakeBridge) =>
-        vi.advanceTimersByTime(WHATS_NEW_AUTO_DISMISS_MS),
-    },
-    {
-      closedBy: 'another window',
-      close: (_notice: UpdateNotice, bridge: FakeBridge) =>
-        bridge._whatsNewDismissed?.({ version: '0.31.0' }),
-    },
-  ])(
-    'an "Updated to Version" notice already closed by $closedBy is not reported again when the 1.0 card comes up',
-    ({ close }) => {
-      useFakeTimeouts();
-      const card = makeV1CornerCard(false);
-      const { bridge, addNotice } = attachWithCard(card, false);
-      bridge._whatsNew?.({ version: '0.31.0', releaseUrl: 'https://example.com/r' });
-      const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-      close(notice, bridge);
-      const reportsBeforeCard = bridge.update.dismissWhatsNew.mock.calls.length;
-
-      card.comesUp();
-
-      expect(bridge.update.dismissWhatsNew).toHaveBeenCalledTimes(reportsBeforeCard);
-    },
+test('a terminal update broadcast supersedes its older request result and leaves one latest-version warning', async () => {
+  const bridge = makeFakeBridge();
+  const pending = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValue(pending.promise);
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
   );
-
-  test('other corner notices still show while the 1.0 card is up', () => {
-    const card = makeV1CornerCard(true);
-    const { bridge, addNotice } = attachWithCard(card, false);
-
-    bridge._downloaded?.({ version: '0.31.0' });
-    bridge._manualCheck?.({ phase: 'started' });
-    bridge._stuckHint?.({ downloadUrl: 'https://example.com/download' });
-    bridge._relaunchFailed?.({ version: '0.31.0', message: 'denied' });
-
-    expect(addNotice.mock.calls.map(([notice]) => notice.id)).toEqual([
-      'update-downloaded',
-      'update-checking',
-      'update-stuck-hint',
-      'relaunch-error-0.31.0',
+  try {
+    bridge._downloaded?.({ version: '0.3.2' });
+    notices.get('update-downloaded')?.action?.onClick?.();
+    bridge._downloaded?.({ version: '0.3.3' });
+    bridge._relaunchFailed?.({ version: '0.3.3', reason: 'cloud-drain-incomplete' });
+    pending.resolve({ ok: false, reason: 'cloud-drain-incomplete' });
+    await pending.promise;
+    expect([...notices.keys()].filter((id) => id.startsWith('relaunch-error-'))).toEqual([
+      'relaunch-error-0.3.3',
     ]);
-  });
+    notices.delete('relaunch-error-0.3.3');
+    expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(t(toastABody('0.3.3')));
+  } finally {
+    pending.resolve({ ok: true, status: 'installing' });
+    detach();
+  }
+});
+
+test.each(['event-first', 'reply-first'] as const)(
+  'a terminal Cloud refusal preserves manual download after failed-install Retry with %s settlement',
+  async (order) => {
+    const bridge = makeFakeBridge();
+    const pending = Promise.withResolvers<unknown>();
+    const retry = Promise.withResolvers<unknown>();
+    bridge.update.relaunchNow
+      .mockReturnValueOnce(pending.promise)
+      .mockReturnValueOnce(retry.promise);
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
+    );
+    const version = '0.3.2';
+    const downloadUrl = 'https://github.com/inkeep/openknowledge/releases';
+    const refuse = async (
+      attempt: typeof pending,
+      reason: 'cloud-recovery-held' | 'cloud-drain-incomplete',
+    ) => {
+      const broadcast = () => {
+        bridge._downloaded?.({ version });
+        bridge._relaunchFailed?.({ version, reason });
+      };
+      if (order === 'event-first') broadcast();
+      attempt.resolve({ ok: false, reason });
+      await attempt.promise;
+      if (order === 'reply-first') broadcast();
+    };
+    try {
+      bridge._relaunchFailed?.({ version, downloadUrl });
+      notices.get(`install-failed-${version}`)?.action?.onClick?.();
+      await refuse(pending, 'cloud-recovery-held');
+      expect(pickActiveNotice([...notices.values()])?.id).toBe(`relaunch-error-${version}`);
+      notices.get(`relaunch-error-${version}`)?.action?.onClick?.();
+      await refuse(retry, 'cloud-drain-incomplete');
+      expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(2);
+      expect(pickActiveNotice([...notices.values()])?.id).toBe(`relaunch-error-${version}`);
+      notices.delete(`relaunch-error-${version}`);
+      const manual = notices.get(`install-failed-${version}`);
+      expect(labelText(manual?.secondaryAction?.label)).toBe('Download manually');
+      expect(manual?.secondaryAction).toMatchObject({ kind: 'external', href: downloadUrl });
+      expect(labelText(manual?.action?.label)).toBe('Retry');
+      expect(bodyText(notices.get('update-downloaded'))).toBe(t(toastABody(version)));
+    } finally {
+      pending.resolve({ ok: true, status: 'installing' });
+      retry.resolve({ ok: true, status: 'installing' });
+      detach();
+    }
+  },
+);
+
+test('a reply-first not-pending outcome withdraws ready and manual recovery before its broadcast', async () => {
+  const bridge = makeFakeBridge();
+  const pending = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValue(pending.promise);
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
+  );
+  try {
+    bridge._relaunchFailed?.({
+      version: '0.3.2',
+      downloadUrl: 'https://github.com/inkeep/openknowledge/releases',
+    });
+    bridge._downloaded?.({ version: '0.3.2' });
+    const staleRetry = notices.get('install-failed-0.3.2')?.action?.onClick;
+    staleRetry?.();
+    pending.resolve({ ok: true, status: 'not-pending' });
+    await pending.promise;
+    expect(notices.has('update-downloaded')).toBe(false);
+    expect(notices.has('install-failed-0.3.2')).toBe(false);
+    bridge._relaunchFailed?.({
+      version: '0.3.2',
+      dismissPending: true,
+      reason: 'no-longer-pending',
+    });
+    expect(notices.has('update-downloaded')).toBe(false);
+    expect(notices.has('install-failed-0.3.2')).toBe(false);
+    bridge._downloaded?.({ version: '0.3.3' });
+    bridge.update.relaunchNow.mockResolvedValue({ ok: false, reason: 'cloud-drain-incomplete' });
+    staleRetry?.();
+    await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.3')).toBe(true));
+    expect(notices.has('install-failed-0.3.2')).toBe(false);
+    expect(bodyText(notices.get('update-downloaded'))).toBe(t(toastABody('0.3.3')));
+  } finally {
+    pending.resolve({ ok: true, status: 'not-pending' });
+    detach();
+  }
+});
+
+test('a newer-version retry clears the older manual card during progress and restores it after refusal', async () => {
+  const bridge = makeFakeBridge();
+  const first = Promise.withResolvers<unknown>();
+  const second = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
+  );
+  const downloadUrl = 'https://github.com/inkeep/openknowledge/releases';
+  try {
+    bridge._relaunchFailed?.({ version: '0.3.2', downloadUrl });
+    notices.get('install-failed-0.3.2')?.action?.onClick?.();
+    bridge._downloaded?.({ version: '0.3.3' });
+    bridge._relaunchFailed?.({ version: '0.3.3', reason: 'cloud-recovery-held' });
+    first.resolve({ ok: false, reason: 'cloud-recovery-held' });
+    await first.promise;
+    notices.get('relaunch-error-0.3.3')?.action?.onClick?.();
+    expect(notices.has('install-failed-0.3.2')).toBe(false);
+    const active = pickActiveNotice([...notices.values()]);
+    expect(bodyText(active)).toBe('Relaunching to install the update…');
+    expect(active?.dismissible).toBe(false);
+    bridge._downloaded?.({ version: '0.3.3' });
+    bridge._relaunchFailed?.({ version: '0.3.3', reason: 'cloud-drain-incomplete' });
+    second.resolve({ ok: false, reason: 'cloud-drain-incomplete' });
+    await second.promise;
+    notices.delete('relaunch-error-0.3.3');
+    expect(notices.get('install-failed-0.3.2')?.secondaryAction).toMatchObject({
+      kind: 'external',
+      href: downloadUrl,
+    });
+    expect(bodyText(notices.get('update-downloaded'))).toBe(t(toastABody('0.3.3')));
+  } finally {
+    first.resolve({ ok: true, status: 'installing' });
+    second.resolve({ ok: true, status: 'installing' });
+    detach();
+  }
+});
+
+test.each(['event-first', 'rejection-first'] as const)(
+  'generic relaunch failure preserves manual recovery with %s settlement',
+  async (order) => {
+    const bridge = makeFakeBridge();
+    const pending = Promise.withResolvers<unknown>();
+    bridge.update.relaunchNow.mockReturnValue(pending.promise);
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
+    );
+    const downloadUrl = 'https://github.com/inkeep/openknowledge/releases';
+    const failed = () => {
+      bridge._downloaded?.({ version: '0.3.2' });
+      bridge._relaunchFailed?.({ version: '0.3.2', message: 'could not save the update state' });
+    };
+    try {
+      bridge._relaunchFailed?.({ version: '0.3.2', downloadUrl });
+      notices.get('install-failed-0.3.2')?.action?.onClick?.();
+      if (order === 'event-first') failed();
+      pending.reject(new Error('SYNTHETIC-PRIVATE /private/update'));
+      await pending.promise.catch(() => undefined);
+      if (order === 'rejection-first') failed();
+      expect(pickActiveNotice([...notices.values()])?.id).toBe('relaunch-error-0.3.2');
+      const recovery = notices.get('install-failed-0.3.2');
+      expect(labelText(recovery?.secondaryAction?.label)).toBe('Download manually');
+      expect(recovery?.secondaryAction).toMatchObject({ kind: 'external', href: downloadUrl });
+      expect(labelText(recovery?.action?.label)).toBe('Retry');
+      expect(JSON.stringify([...notices.values()])).not.toContain('SYNTHETIC-PRIVATE');
+    } finally {
+      detach();
+    }
+  },
+);
+
+test.each([
+  ['relaunching', 'card-first'],
+  ['relaunching', 'progress-first'],
+  ['fetching-latest', 'card-first'],
+  ['fetching-latest', 'progress-first'],
+] as const)(
+  'the didn’t-install card stays ahead of %s progress started elsewhere, %s',
+  (progress, order) => {
+    const bridge = makeFakeBridge();
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
+    );
+    const armCard = () =>
+      bridge._relaunchFailed?.({
+        version: '0.3.2',
+        downloadUrl: 'https://github.com/inkeep/openknowledge/releases',
+      });
+    try {
+      if (order === 'card-first') armCard();
+      bridge._downloaded?.({ version: '0.3.2' });
+      if (order === 'progress-first') armCard();
+      if (progress === 'relaunching') bridge._relaunching?.({ version: '0.3.2' });
+      else bridge._fetchingLatest?.({ version: '0.3.2' });
+      expect(notices.get('update-downloaded')?.dismissible).toBe(false);
+      expect(pickActiveNotice([...notices.values()])?.id).toBe('install-failed-0.3.2');
+    } finally {
+      detach();
+    }
+  },
+);
+
+test.each(['refusal', 'rejection'] as const)(
+  'late %s from an older attempt cannot replace newer retry progress',
+  async (outcome) => {
+    const bridge = makeFakeBridge();
+    const first = Promise.withResolvers<unknown>();
+    const second = Promise.withResolvers<unknown>();
+    bridge.update.relaunchNow
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const notices = new Map<string, UpdateNotice>();
+    const detach = attachUpdateSubscribers(
+      castBridge(bridge),
+      (notice) => notices.set(notice.id, notice),
+      (id) => notices.delete(id),
+    );
+    try {
+      bridge._downloaded?.({ version: '0.3.2' });
+      notices.get('update-downloaded')?.action?.onClick?.();
+      bridge._relaunchFailed?.({ version: '0.3.2', reason: 'cloud-recovery-held' });
+      const retry = notices.get('relaunch-error-0.3.2')?.action?.onClick;
+      retry?.();
+      if (outcome === 'refusal') first.resolve({ ok: false, reason: 'cloud-drain-incomplete' });
+      else first.reject(new Error('SYNTHETIC-PRIVATE /private/update'));
+      await first.promise.catch(() => undefined);
+      const active = pickActiveNotice([...notices.values()]);
+      expect(bodyText(active)).toBe('Relaunching to install the update…');
+      expect(active?.dismissible).toBe(false);
+      retry?.();
+      expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(2);
+    } finally {
+      first.resolve({ ok: true, status: 'installing' });
+      second.resolve({ ok: true, status: 'installing' });
+      detach();
+    }
+  },
+);
+
+test('an installing acknowledgment retains manual recovery for a later generic watchdog failure', async () => {
+  const bridge = makeFakeBridge();
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
+  );
+  const downloadUrl = 'https://github.com/inkeep/openknowledge/releases';
+  try {
+    bridge._relaunchFailed?.({ version: '0.3.2', downloadUrl });
+    notices.get('install-failed-0.3.2')?.action?.onClick?.();
+    await vi.waitFor(() => expect(notices.has('update-downloaded')).toBe(false));
+    bridge._downloaded?.({ version: '0.3.2' });
+    bridge._relaunchFailed?.({ version: '0.3.2', message: 'the update timed out' });
+    expect(notices.get('install-failed-0.3.2')?.secondaryAction).toMatchObject({
+      kind: 'external',
+      href: downloadUrl,
+    });
+  } finally {
+    detach();
+  }
+});
+
+test('explicit withdrawal prevents a late rejection from restoring manual recovery', async () => {
+  const bridge = makeFakeBridge();
+  const pending = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValue(pending.promise);
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
+  );
+  try {
+    bridge._relaunchFailed?.({
+      version: '0.3.2',
+      downloadUrl: 'https://github.com/inkeep/openknowledge/releases',
+    });
+    notices.get('install-failed-0.3.2')?.action?.onClick?.();
+    bridge._downloaded?.({ version: null });
+    pending.reject(new Error('SYNTHETIC-PRIVATE /private/update'));
+    await pending.promise.catch(() => undefined);
+    expect(notices.has('install-failed-0.3.2')).toBe(false);
+    expect(notices.has('update-downloaded')).toBe(false);
+  } finally {
+    detach();
+  }
+});
+
+test('a manual install outcome restores recovery and the latest announced offer', async () => {
+  const bridge = makeFakeBridge();
+  const pending = Promise.withResolvers<unknown>();
+  bridge.update.relaunchNow.mockReturnValue(pending.promise);
+  const notices = new Map<string, UpdateNotice>();
+  const detach = attachUpdateSubscribers(
+    castBridge(bridge),
+    (notice) => notices.set(notice.id, notice),
+    (id) => notices.delete(id),
+  );
+  try {
+    bridge._relaunchFailed?.({
+      version: '0.3.2',
+      downloadUrl: 'https://github.com/inkeep/openknowledge/releases',
+    });
+    notices.get('install-failed-0.3.2')?.action?.onClick?.();
+    bridge._downloaded?.({ version: '0.3.3' });
+    pending.resolve({ ok: true, status: 'manual' });
+    await pending.promise;
+    expect(labelText(notices.get('install-failed-0.3.2')?.secondaryAction?.label)).toBe(
+      'Download manually',
+    );
+    expect(bodyText(notices.get('update-downloaded'))).toBe(t(toastABody('0.3.3')));
+  } finally {
+    pending.resolve({ ok: true, status: 'manual' });
+    detach();
+  }
 });

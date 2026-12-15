@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -9,7 +10,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+import { fileURLToPath } from 'node:url';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { context, trace } from '@opentelemetry/api';
 import { BasicTracerProvider, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import pino from 'pino';
@@ -17,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   DEFAULT_MAX_VALUE_BYTES,
   FileSpanExporter,
+  logAppenderOptions,
   logsCurrentPath,
   logsPreviousPath,
   PinoFileSink,
@@ -274,9 +277,9 @@ describe('FileSpanExporter', () => {
   });
 });
 
-describe('project diagnostics location', () => {
-  test('real Pino and span writes stay outside the project in the same user namespace', async () => {
-    const sink = new PinoFileSink({ projectDir: tmp, maxBytes: 1_000_000 });
+describe('brain diagnostics location', () => {
+  test('real Pino and span writes stay outside the brain in the same user namespace', async () => {
+    const sink = new PinoFileSink(logAppenderOptions({ projectDir: tmp, maxBytes: 1_000_000 }));
     const provider = makeProvider(new FileSpanExporter({ projectDir: tmp, maxBytes: 1_000_000 }));
     try {
       pino({}, sink).info('project log canary');
@@ -290,29 +293,31 @@ describe('project diagnostics location', () => {
         'project span canary',
       );
       const namespace = dirname(logsPath);
-      expect(dirname(namespace)).toBe(join(okUserHomeDir(), 'logs', 'projects'));
+      expect(dirname(namespace)).toBe(join(openKnowledgeUserHomeDir(), 'logs', 'brains'));
       expect(basename(namespace)).toMatch(/^[a-f0-9]{64}$/);
       expect(dirname(spansPath)).toBe(namespace);
-      expect(existsSync(join(tmp, '.ok', 'local', 'logs'))).toBe(false);
-      expect(existsSync(join(tmp, '.ok', 'local', 'telemetry'))).toBe(false);
+      expect(existsSync(join(tmp, '.openknowledge', 'local', 'logs'))).toBe(false);
+      expect(existsSync(join(tmp, '.openknowledge', 'local', 'telemetry'))).toBe(false);
     } finally {
       await provider.shutdown();
       sink.destroy();
     }
   });
 
-  test('two projects with the same name do not mix log records', async () => {
-    const otherProject = join(fixtureRoot, 'other', 'project');
-    mkdirSync(otherProject, { recursive: true });
-    const first = new PinoFileSink({ projectDir: tmp, maxBytes: 1_000_000 });
-    const second = new PinoFileSink({ projectDir: otherProject, maxBytes: 1_000_000 });
+  test('two brains with the same name do not mix log records', async () => {
+    const otherBrain = join(fixtureRoot, 'other', 'project');
+    mkdirSync(otherBrain, { recursive: true });
+    const first = new PinoFileSink(logAppenderOptions({ projectDir: tmp, maxBytes: 1_000_000 }));
+    const second = new PinoFileSink(
+      logAppenderOptions({ projectDir: otherBrain, maxBytes: 1_000_000 }),
+    );
     try {
       pino({}, first).info('first project canary');
       pino({}, second).info('second project canary');
       await Promise.all([first.drain(), second.drain()]);
 
       const firstLog = readFileSync(logsCurrentPath(tmp), 'utf8');
-      const secondLog = readFileSync(logsCurrentPath(otherProject), 'utf8');
+      const secondLog = readFileSync(logsCurrentPath(otherBrain), 'utf8');
       expect(firstLog).toContain('first project canary');
       expect(firstLog).not.toContain('second project canary');
       expect(secondLog).toContain('second project canary');
@@ -420,15 +425,15 @@ describe('RotatingAppender (shared rotation primitive)', () => {
   });
 
   test('contains sink write failures instead of crashing the process (no unhandled error)', async () => {
-    const projectDir = join(tmp, 'sink-fail');
-    const currentPath = logsCurrentPath(projectDir);
-    const previousPath = logsPreviousPath(projectDir);
+    const brainDir = join(tmp, 'sink-fail');
+    const currentPath = logsCurrentPath(brainDir);
+    const previousPath = logsPreviousPath(brainDir);
 
     mkdirSync(dirname(previousPath), { recursive: true });
     mkdirSync(previousPath);
     writeFileSync(join(previousPath, 'occupied'), 'x');
 
-    const sink = new PinoFileSink({ projectDir, maxBytes: 64 });
+    const sink = new PinoFileSink(logAppenderOptions({ projectDir: brainDir, maxBytes: 64 }));
 
     let emittedError: unknown;
     sink.on('error', (err) => {
@@ -448,12 +453,30 @@ describe('RotatingAppender (shared rotation primitive)', () => {
     expect(existsSync(currentPath)).toBe(true);
   });
 
-  test('drain flushes the suppressed-failure count at shutdown', async () => {
-    const projectDir = join(tmp, 'sink-drain-flush');
+  test('drain yields so a scheduled Writable uncork can finish queued log bytes', () => {
+    const brainDir = join(tmp, 'sink-writable-drain');
+    execFileSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--conditions=@inkeep/source',
+        fileURLToPath(
+          new URL('../tests/fixtures/pino-file-sink-drain.test-helper.mjs', import.meta.url),
+        ),
+        brainDir,
+      ],
+      { timeout: 20_000, cwd: fileURLToPath(new URL('..', import.meta.url)) },
+    );
+    expect(readLines(logsCurrentPath(brainDir))).toEqual(['{"message":"queued before drain"}']);
+  });
 
-    mkdirSync(dirname(logsPreviousPath(projectDir)), { recursive: true });
-    mkdirSync(logsPreviousPath(projectDir));
-    writeFileSync(join(logsPreviousPath(projectDir), 'occupied'), 'x');
+  test('drain flushes the suppressed-failure count at shutdown', async () => {
+    const brainDir = join(tmp, 'sink-drain-flush');
+
+    mkdirSync(dirname(logsPreviousPath(brainDir)), { recursive: true });
+    mkdirSync(logsPreviousPath(brainDir));
+    writeFileSync(join(logsPreviousPath(brainDir), 'occupied'), 'x');
 
     const emissions: Array<{ event: string; suppressed: number }> = [];
     const originalError = console.error;
@@ -463,7 +486,7 @@ describe('RotatingAppender (shared rotation primitive)', () => {
       } catch {}
     };
     try {
-      const sink = new PinoFileSink({ projectDir, maxBytes: 64 });
+      const sink = new PinoFileSink(logAppenderOptions({ projectDir: brainDir, maxBytes: 64 }));
       const line = `${JSON.stringify({ level: 30, msg: 'z'.repeat(200) })}\n`;
       await new Promise<void>((resolve) => sink.write(line, () => resolve()));
       await new Promise<void>((resolve) => sink.write(line, () => resolve()));

@@ -2,7 +2,7 @@ import type {
   HandoffFailureReason,
   HandoffScope,
   HandoffTarget,
-} from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/handoff';
 
 export type HandoffHost = 'electron' | 'web';
 

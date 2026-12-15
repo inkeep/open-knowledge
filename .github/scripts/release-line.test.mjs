@@ -23,13 +23,15 @@ const lineFile = (content) => {
 const TAGS = { stable: 'latest', beta: 'beta' };
 
 describe('the release line file', () => {
-  test('the committed file declares the v0 line, with dist-tags npm accepts', () => {
-    expect(lineMajor()).toBe(0);
+  test('the committed file declares the v1 line, with dist-tags npm accepts', () => {
+    expect(lineMajor()).toBe(1);
   });
 
   test('a later line is one field away', () => {
     expect(lineMajor(lineFile({ major: 1, npmDistTags: TAGS }))).toBe(1);
-    expect(lineMajor(lineFile({ major: 0, npmDistTags: { stable: 'v0-latest', beta: 'v0-beta' } }))).toBe(0);
+    expect(
+      lineMajor(lineFile({ major: 0, npmDistTags: { stable: 'v0-latest', beta: 'v0-beta' } })),
+    ).toBe(0);
   });
 
   test.each([
@@ -38,15 +40,51 @@ describe('the release line file', () => {
     ['a fractional major', { major: 0.5, npmDistTags: TAGS }, /major is 0.5/],
     ['a string major', { major: '0', npmDistTags: TAGS }, /major is "0"/],
     ['no dist-tags', { major: 0 }, /npmDistTags must map/],
-    ['a dist-tag npm reads as a semver range', { major: 0, npmDistTags: { stable: 'v0', beta: 'beta' } }, /stable is "v0"/],
-    ['a wildcard dist-tag', { major: 0, npmDistTags: { stable: 'latest', beta: 'x' } }, /beta is "x"/],
-    ['a bare version dist-tag', { major: 0, npmDistTags: { stable: '12', beta: 'beta' } }, /stable is "12"/],
-    ['a dist-tag with repeated v before a version', { major: 0, npmDistTags: { stable: 'vv1', beta: 'beta' } }, /stable is "vv1"/],
-    ['a v-prefixed wildcard dist-tag', { major: 0, npmDistTags: { stable: 'latest', beta: 'vx' } }, /beta is "vx"/],
-    ['an upper-case dist-tag', { major: 0, npmDistTags: { stable: 'Latest', beta: 'beta' } }, /stable is "Latest"/],
-    ['one dist-tag for both channels', { major: 0, npmDistTags: { stable: 'beta', beta: 'beta' } }, /both the stable and the beta/],
-    ['a channel it does not know', { major: 0, npmDistTags: { ...TAGS, next: 'next' } }, /channels this reader does not know: next/],
-    ['a key it does not know', { major: 0, npmDistTags: TAGS, minor: 3 }, /keys this reader does not know: minor/],
+    [
+      'a dist-tag npm reads as a semver range',
+      { major: 0, npmDistTags: { stable: 'v0', beta: 'beta' } },
+      /stable is "v0"/,
+    ],
+    [
+      'a wildcard dist-tag',
+      { major: 0, npmDistTags: { stable: 'latest', beta: 'x' } },
+      /beta is "x"/,
+    ],
+    [
+      'a bare version dist-tag',
+      { major: 0, npmDistTags: { stable: '12', beta: 'beta' } },
+      /stable is "12"/,
+    ],
+    [
+      'a dist-tag with repeated v before a version',
+      { major: 0, npmDistTags: { stable: 'vv1', beta: 'beta' } },
+      /stable is "vv1"/,
+    ],
+    [
+      'a v-prefixed wildcard dist-tag',
+      { major: 0, npmDistTags: { stable: 'latest', beta: 'vx' } },
+      /beta is "vx"/,
+    ],
+    [
+      'an upper-case dist-tag',
+      { major: 0, npmDistTags: { stable: 'Latest', beta: 'beta' } },
+      /stable is "Latest"/,
+    ],
+    [
+      'one dist-tag for both channels',
+      { major: 0, npmDistTags: { stable: 'beta', beta: 'beta' } },
+      /both the stable and the beta/,
+    ],
+    [
+      'a channel it does not know',
+      { major: 0, npmDistTags: { ...TAGS, next: 'next' } },
+      /channels this reader does not know: next/,
+    ],
+    [
+      'a key it does not know',
+      { major: 0, npmDistTags: TAGS, minor: 3 },
+      /keys this reader does not know: minor/,
+    ],
     ['not an object', [0], /must hold a JSON object/],
   ])('refuses %s', (_, content, message) => {
     expect(() => lineMajor(lineFile(content))).toThrow(message);

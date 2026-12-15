@@ -1,8 +1,7 @@
 import type { Dirent } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import { OK_DIR } from '@inkeep/open-knowledge-core';
-import { argsOf } from './extract-paths.ts';
+import { isReservedConfigSegment } from '@inkeep/openknowledge-core';
 import {
   attachedValueMayNamePath,
   classifyArgs,
@@ -16,7 +15,6 @@ export const SCAN_WHOLE_TREE = '';
 
 const SKIP_DIRS: ReadonlySet<string> = new Set([
   '.git',
-  OK_DIR,
   'node_modules',
   '.changeset',
   '.claude',
@@ -54,15 +52,9 @@ function isScanBase(value: string): boolean {
   return trimmed === '' || trimmed === '.';
 }
 
-function carriesPathValue(arg: string): boolean {
-  const name = arg.includes('=') ? arg.slice(0, arg.indexOf('=')) : arg;
-  return !NON_PATH_VALUE_FLAGS.has(name);
-}
-
 export function deriveScanRoots(stages: Stage[]): string[] {
   const roots = new Set<string>();
   for (const stage of stages) {
-    const args = argsOf(stage);
     const classified = classifyArgs(stage);
     const paths = classified.filter((a) => a.role === 'path');
     const operands = paths.filter((a) => a.flag === undefined).map((a) => a.value);
@@ -72,7 +64,7 @@ export function deriveScanRoots(stages: Stage[]): string[] {
         (a) =>
           a.role === 'attached-value' &&
           a.flag !== undefined &&
-          carriesPathValue(a.flag) &&
+          !NON_PATH_VALUE_FLAGS.has(a.flag) &&
           attachedValueMayNamePath(stage.command, a.flag),
       )
       .map((a) => a.value)
@@ -80,7 +72,7 @@ export function deriveScanRoots(stages: Stage[]): string[] {
 
     if (operands.length === 0) {
       const bare = stage.command === 'ls' || stage.command === 'find';
-      if (bare || (stage.command === 'grep' && args.some(isRecursiveGrepFlag))) {
+      if (bare || (stage.command === 'grep' && stage.args.slice(1).some(isRecursiveGrepFlag))) {
         roots.add(SCAN_WHOLE_TREE);
       }
     }
@@ -92,8 +84,12 @@ export function deriveScanRoots(stages: Stage[]): string[] {
   return roots.has(SCAN_WHOLE_TREE) ? [SCAN_WHOLE_TREE] : [...roots];
 }
 
+function isSkippedDirName(name: string): boolean {
+  return SKIP_DIRS.has(name) || isReservedConfigSegment(name);
+}
+
 function hasSkippedSegment(rel: string): boolean {
-  return rel.split('/').some((seg) => SKIP_DIRS.has(seg));
+  return rel.split('/').some(isSkippedDirName);
 }
 
 export async function snapshotMtimesForRoots(
@@ -118,13 +114,13 @@ export async function snapshotMtimesForRoots(
     if (state.truncated) return;
     let entries: Dirent[];
     try {
-      entries = (await readdir(dir, { withFileTypes: true })) as Dirent[];
+      entries = await readdir(dir, { withFileTypes: true });
     } catch {
       return;
     }
     for (const entry of entries) {
       if (state.truncated) return;
-      if (entry.isDirectory() && SKIP_DIRS.has(entry.name)) continue;
+      if (entry.isDirectory() && isSkippedDirName(entry.name)) continue;
       const full = resolve(dir, entry.name);
       if (entry.isDirectory()) {
         await walk(full);
@@ -159,10 +155,10 @@ export async function snapshotMtimesForRoots(
 }
 
 export async function snapshotMtimes(
-  projectDir: string,
+  brainDir: string,
   cap: number = SCAN_CAP,
 ): Promise<SnapshotResult> {
-  return snapshotMtimesForRoots(projectDir, [SCAN_WHOLE_TREE], cap);
+  return snapshotMtimesForRoots(brainDir, [SCAN_WHOLE_TREE], cap);
 }
 
 interface MtimeDiff {
@@ -172,10 +168,7 @@ interface MtimeDiff {
 export function diffMtimes(before: MtimeSnapshot, after: MtimeSnapshot): MtimeDiff {
   const changed: string[] = [];
   for (const [path, mtime] of after) {
-    const prev = before.get(path);
-    if (prev === undefined || prev !== mtime) {
-      changed.push(path);
-    }
+    if (before.get(path) !== mtime) changed.push(path);
   }
   for (const [path] of before) {
     if (!after.has(path)) changed.push(path);

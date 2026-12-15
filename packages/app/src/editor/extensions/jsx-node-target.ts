@@ -5,6 +5,13 @@ type JsxNodeTarget =
   | { kind: 'current' | 'changed'; pos: number; node: PmNode }
   | { kind: 'removed' };
 
+export type JsxTargetLoss = 'removed' | 'changed';
+
+export interface JsxElementTarget {
+  readonly pos: number;
+  readonly node: PmNode;
+}
+
 export function resolveJsxNodeTarget(
   doc: PmNode,
   getPos: NodeViewProps['getPos'],
@@ -23,4 +30,15 @@ export function isSameJsxElement(current: PmNode, expected: PmNode): boolean {
     current.attrs.kind === 'element' &&
     current.attrs.componentName === expected.attrs.componentName
   );
+}
+
+export function resolveJsxElement(
+  doc: PmNode,
+  getPos: NodeViewProps['getPos'],
+  expected: PmNode,
+): JsxElementTarget | JsxTargetLoss {
+  const pos = getPos();
+  const node = pos === undefined ? null : doc.nodeAt(pos);
+  if (pos === undefined || !node) return 'removed';
+  return isSameJsxElement(node, expected) ? { pos, node } : 'changed';
 }

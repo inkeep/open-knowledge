@@ -1,4 +1,4 @@
-import type { SkillScope } from '@inkeep/open-knowledge-core';
+import type { SkillScope } from '@inkeep/openknowledge-core';
 import type { FileTreeSortEntry } from '@pierre/trees';
 import { describe, expect, test } from 'vitest';
 import { createSkillSortComparator, SKILL_MD_PATH } from '@/lib/skill-sort';
@@ -25,19 +25,18 @@ function sortPaths(
   detected: ReadonlySet<string> = new Set(),
   skills: ReadonlySet<string> = new Set(),
   groups: ReadonlySet<string> = new Set(),
-  pinned: ReadonlySet<string> = new Set(),
 ): string[] {
-  const cmp = createSkillSortComparator(labelToScope, detected, groups, skills, pinned);
+  const cmp = createSkillSortComparator(labelToScope, detected, groups, skills);
   return [...paths].sort((a, b) => cmp(entry(a), entry(b)));
 }
 
 describe('createSkillSortComparator', () => {
-  test('scope headers order project above global (not alphabetically)', () => {
+  test('scope headers order brain above global (not alphabetically)', () => {
     expect(sortPaths(['Global/', 'Project/'])).toEqual(['Project/', 'Global/']);
     expect(sortPaths(['Project/', 'Global/'])).toEqual(['Project/', 'Global/']);
   });
 
-  test('every project entry sorts before every global entry across MIXED depths (the live bug)', () => {
+  test('every brain entry sorts before every global entry across MIXED depths (the live bug)', () => {
     const paths = [
       'Global/',
       'Global/build/',
@@ -47,10 +46,10 @@ describe('createSkillSortComparator', () => {
       `Project/open-knowledge/${SKILL_MD_PATH}`,
     ];
     const sorted = sortPaths(paths);
-    const lastProject = sorted.reduce((acc, p, i) => (p.startsWith('Project/') ? i : acc), -1);
+    const lastBrain = sorted.reduce((acc, p, i) => (p.startsWith('Project/') ? i : acc), -1);
     const firstGlobal = sorted.findIndex((p) => p.startsWith('Global/'));
-    expect(lastProject).toBeGreaterThanOrEqual(0);
-    expect(firstGlobal).toBeGreaterThan(lastProject);
+    expect(lastBrain).toBeGreaterThanOrEqual(0);
+    expect(firstGlobal).toBeGreaterThan(lastBrain);
   });
 
   test('within a scope, managed skills sort above detected ones', () => {
@@ -103,29 +102,6 @@ describe('createSkillSortComparator', () => {
     expect(sortPaths(paths, new Set(), new Set(['Project/foo']))).toEqual([
       'Project/foo/sub/aaa.md',
       `Project/foo/sub/${SKILL_MD_PATH}`,
-    ]);
-  });
-
-  test('the PINNED section leads its scope, ahead of authored skills', () => {
-    const pinned = new Set(['Global/PINNED']);
-    const skills = new Set(['Global/PINNED/ponytail', 'Global/mine', 'Global/eng/browser']);
-    const groups = new Set(['Global/eng']);
-    expect(
-      sortPaths(
-        [
-          `Global/mine/${SKILL_MD_PATH}`,
-          `Global/eng/browser/${SKILL_MD_PATH}`,
-          `Global/PINNED/ponytail/${SKILL_MD_PATH}`,
-        ],
-        new Set(),
-        skills,
-        groups,
-        pinned,
-      ),
-    ).toEqual([
-      `Global/PINNED/ponytail/${SKILL_MD_PATH}`,
-      `Global/mine/${SKILL_MD_PATH}`,
-      `Global/eng/browser/${SKILL_MD_PATH}`,
     ]);
   });
 

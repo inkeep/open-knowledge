@@ -1,74 +1,64 @@
-import type { StandardSchemaV1 } from '@standard-schema/spec';
-import { z } from 'zod';
-import { BASE16_SLOTS, type Base16Slot, containsNonWhitespace } from '../../theme/base16.ts';
+import * as z from 'zod';
+import { responseEnum } from '../../public-api/response-enum.ts';
+import {
+  BASE16_VARIANTS,
+  Base16PaletteSchema,
+  Base16VariantSchema,
+  Base16MetadataStringSchema as NonBlankMetadataStringSchema,
+} from '../../theme/base16-schemas.ts';
 
-const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-
-const paletteShape = Object.fromEntries(
-  BASE16_SLOTS.map((slot) => [slot, z.string().regex(HEX_COLOR_RE, 'must be a #rrggbb hex color')]),
-) as Record<Base16Slot, z.ZodString>;
-
-const Base16PaletteSchema = z.object(paletteShape);
-
-const NonBlankMetadataStringSchema = z.string().min(1).refine(containsNonWhitespace, {
-  message: 'must contain a non-whitespace character',
-});
+const VARIANT_DESCRIPTION = 'Theme appearance. Use `dark` or `light`.';
 
 export const SavedThemeSchemeSchema = z
   .object({
-    name: NonBlankMetadataStringSchema,
-    author: NonBlankMetadataStringSchema.optional(),
-    variant: z.enum(['dark', 'light']),
-    palette: Base16PaletteSchema,
+    name: NonBlankMetadataStringSchema.meta({ description: 'Display name of the theme.' }),
+    author: NonBlankMetadataStringSchema.optional().meta({
+      description: 'Theme author, if provided.',
+    }),
+    variant: Base16VariantSchema.meta({ description: VARIANT_DESCRIPTION }),
+    palette: Base16PaletteSchema.meta({
+      id: 'SavedThemePalette',
+      description: 'The 16 Base16 colors, `base00` to `base0F`, each as `#RRGGBB`.',
+    }),
   })
-  .loose() satisfies StandardSchemaV1;
+  .loose();
 export type SavedThemeScheme = z.infer<typeof SavedThemeSchemeSchema>;
 
-export const SavedThemeSaveRequestSchema = z
-  .object({
-    name: z.string().min(1),
-    scheme: SavedThemeSchemeSchema,
-    stem: z.string().min(1).optional(),
-    extension: z.enum(['.yaml', '.yml']).optional(),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SavedThemeSaveRequest = z.infer<typeof SavedThemeSaveRequestSchema>;
+export const SavedThemeSchemeWriteSchema = SavedThemeSchemeSchema.extend({
+  author: NonBlankMetadataStringSchema.nullable()
+    .optional()
+    .meta({ description: 'Theme author. `null` or left out means the theme names none.' }),
+}).transform((scheme): SavedThemeScheme => savedThemeSchemeToSave(scheme));
 
-export const SavedThemeSaveSuccessSchema = z
-  .object({
-    id: z.string().min(1),
-    filename: z.string().min(1),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SavedThemeSaveSuccess = z.infer<typeof SavedThemeSaveSuccessSchema>;
+export function savedThemeSchemeAnswer(scheme: SavedThemeScheme) {
+  return { ...scheme, author: scheme.author ?? null };
+}
 
-export const SavedThemeUpdateRequestSchema = z
-  .object({
-    id: z.string().min(1),
-    scheme: SavedThemeSchemeSchema,
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SavedThemeUpdateRequest = z.infer<typeof SavedThemeUpdateRequestSchema>;
+type WithAuthor<S, Author> = { [K in keyof S]: K extends 'author' ? Author : S[K] };
 
-export const SavedThemeUpdateSuccessSchema = z
-  .object({
-    id: z.string().min(1),
-    filename: z.string().min(1),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SavedThemeUpdateSuccess = z.infer<typeof SavedThemeUpdateSuccessSchema>;
+export function savedThemeSchemeToSave<S extends { readonly author?: string | null | undefined }>(
+  scheme: S,
+): WithAuthor<S, string | undefined> {
+  const { author, ...rest } = scheme;
+  return (author == null ? rest : { ...rest, author }) as WithAuthor<S, string | undefined>;
+}
 
-export const SavedThemeDeleteSuccessSchema = z.discriminatedUnion('existed', [
-  z.object({ existed: z.literal(false) }).loose(),
-  z
-    .object({
-      existed: z.literal(true),
-      filename: z.string().min(1),
-      scheme: SavedThemeSchemeSchema,
-    })
-    .loose(),
-]) satisfies StandardSchemaV1;
-export type SavedThemeDeleteSuccess = z.infer<typeof SavedThemeDeleteSuccessSchema>;
+export const SavedThemeSchemeRecordSchema =
+  SavedThemeSchemeSchema.transform(savedThemeSchemeAnswer);
+
+export const SavedThemeSchemeAnswerSchema = SavedThemeSchemeSchema.extend({
+  author: NonBlankMetadataStringSchema.nullable().meta({
+    description: 'Theme author, or `null` when the theme names none.',
+  }),
+  variant: responseEnum(BASE16_VARIANTS, {
+    description:
+      'Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.',
+  }),
+});
+
+export const SavedThemeSchemeAnswerReader = SavedThemeSchemeAnswerSchema.extend({
+  author: SavedThemeSchemeAnswerSchema.shape.author.default(null),
+});
 
 export const SavedThemeListEntrySchema = z.discriminatedUnion('ok', [
   z.object({
@@ -84,13 +74,5 @@ export const SavedThemeListEntrySchema = z.discriminatedUnion('ok', [
     code: z.string().min(1),
     conflictingFilenames: z.array(z.string().min(1)).min(2).optional(),
   }),
-]) satisfies StandardSchemaV1;
+]);
 export type SavedThemeListEntry = z.infer<typeof SavedThemeListEntrySchema>;
-
-export const SavedThemesListSuccessSchema = z
-  .object({
-    themes: z.array(SavedThemeListEntrySchema),
-    truncated: z.boolean(),
-  })
-  .loose() satisfies StandardSchemaV1;
-export type SavedThemesListSuccess = z.infer<typeof SavedThemesListSuccessSchema>;

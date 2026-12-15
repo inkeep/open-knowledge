@@ -1,12 +1,24 @@
 import { execSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
-import { ensureProjectGit } from '@inkeep/open-knowledge-server';
 import { afterEach, describe, expect, test } from 'vitest';
-import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
-import { createInspectableServer, createTestClient, pollUntil } from './test-harness';
+import { initTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
+import {
+  branchLockPaused,
+  createInspectableServer,
+  createTestClient,
+  pollUntil,
+} from './test-harness';
 
 const cleanups: Array<() => Promise<void> | void> = [];
 
@@ -32,21 +44,23 @@ function git(cwd: string, args: string): string {
   }).trim();
 }
 
-describe('branch switch with a document that became a link into private state', () => {
+const LEAK_ON_MAIN = '# Leak\n\nOn main.\n';
+const OTHER_ON_MAIN = '# Other\n\nOn main.\n';
+
+describe('checkout of a branch where a document is a link into private state', () => {
   test.runIf(process.platform !== 'win32')(
-    'does not reseed the open document from the private file it now points at',
+    'pauses folder sync, keeps the open document from the locked branch and makes no link into private state',
     async () => {
       const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-branch-switch-private-')));
       cleanups.push(() => rmSync(contentDir, { recursive: true, force: true }));
       git(contentDir, 'init --initial-branch=main');
-      await ensureProjectGit(contentDir);
-      configureTestGitRepository(contentDir);
+      initTestGitRepository(contentDir);
       git(contentDir, 'config user.name test');
       git(contentDir, 'config user.email test@test.local');
       mkdirSync(join(contentDir, '.ok', 'local'), { recursive: true });
       writeFileSync(join(contentDir, '.ok', 'local', 'secret.md'), '# Secret\n\nPRIVATE-BYTES\n');
-      writeFileSync(join(contentDir, 'leak.md'), '# Leak\n\nOn main.\n', 'utf-8');
-      writeFileSync(join(contentDir, 'other.md'), '# Other\n\nOn main.\n', 'utf-8');
+      writeFileSync(join(contentDir, 'leak.md'), LEAK_ON_MAIN, 'utf-8');
+      writeFileSync(join(contentDir, 'other.md'), OTHER_ON_MAIN, 'utf-8');
       git(contentDir, 'add leak.md other.md');
       git(contentDir, 'commit -m main');
       git(contentDir, 'checkout -b feature');
@@ -60,8 +74,6 @@ describe('branch switch with a document that became a link into private state', 
       const server = await createInspectableServer({
         contentDir,
         keepContentDir: true,
-        gitEnabled: true,
-        commitDebounceMs: 500,
       });
       cleanups.push(() => server.shutdown());
 
@@ -73,17 +85,39 @@ describe('branch switch with a document that became a link into private state', 
       await pollUntil(() => other.ytext.toString().includes('On main.'), 10_000, 50);
 
       git(contentDir, 'checkout feature');
+      await pollUntil(
+        () => branchLockPaused(server),
+        20_000,
+        50,
+        'folder sync to pause for the other branch',
+      );
 
       const serverText = (docName: string): string =>
-        server.instance.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
-      await pollUntil(() => serverText('other').includes('On feature.'), 15_000, 50);
-      await wait(1000);
+        server.hocuspocus.documents.get(docName)?.getText('source').toString() ?? '';
+      const pass = await server.localBrain.files.reconcile();
+      expect(pass.heldNames).toBeUndefined();
+      expect(server.localBrain.storage.docRegistry.listSymlinks()).toEqual([]);
+      expect(serverText('leak')).toBe(LEAK_ON_MAIN);
+      expect(serverText('other')).toBe(OTHER_ON_MAIN);
+      expect(leak.ytext.toString()).toBe(LEAK_ON_MAIN);
+      expect(lstatSync(join(contentDir, 'leak.md')).isSymbolicLink()).toBe(true);
+      expect(readFileSync(join(contentDir, 'other.md'), 'utf-8')).toBe('# Other\n\nOn feature.\n');
 
-      expect(serverText('leak')).not.toContain('PRIVATE-BYTES');
+      git(contentDir, 'checkout main');
+      await pollUntil(
+        async () => !(await branchLockPaused(server)),
+        20_000,
+        50,
+        'folder sync to resume on the locked branch',
+      );
+      const resumed = await server.localBrain.files.reconcileSettled();
+      expect(resumed.fenced).toBeUndefined();
+
+      expect(server.localBrain.storage.docRegistry.listSymlinks()).toEqual([]);
+      expect(serverText('leak')).toBe(LEAK_ON_MAIN);
+      expect(serverText('other')).toBe(OTHER_ON_MAIN);
+      expect(readFileSync(join(contentDir, 'leak.md'), 'utf-8')).toBe(LEAK_ON_MAIN);
       expect(leak.ytext.toString()).not.toContain('PRIVATE-BYTES');
-      expect(
-        server.instance.hocuspocus.documents.get('leak')?.getMap('lifecycle').get('status'),
-      ).toBe('deleted-upstream');
     },
     45_000,
   );

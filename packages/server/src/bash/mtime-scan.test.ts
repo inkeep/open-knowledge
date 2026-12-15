@@ -48,6 +48,23 @@ describe('snapshotMtimes', () => {
     expect(snapshot.has('keep.md')).toBe(true);
   });
 
+  test('skips the config dir and the retired .ok dir at any depth', async () => {
+    writeFileSync(resolve(tmp, 'keep.md'), 'k');
+    for (const path of [
+      '.openknowledge/local/server.lock',
+      '.ok/local/server.lock',
+      '.ok/worktrees/wt/notes.md',
+      '.ok/config.yml',
+      'docs/.ok/frontmatter.yml',
+    ]) {
+      mkdirSync(resolve(tmp, path, '..'), { recursive: true });
+      writeFileSync(resolve(tmp, path), 'x');
+    }
+
+    const { snapshot } = await snapshotMtimes(tmp);
+    expect([...snapshot.keys()]).toEqual(['keep.md']);
+  });
+
   test('returns empty snapshot for an empty dir', async () => {
     const { snapshot, truncated } = await snapshotMtimes(tmp);
     expect(truncated).toBe(false);
@@ -264,6 +281,14 @@ describe('snapshotMtimesForRoots', () => {
     writeFileSync(resolve(tmp, 'content/node_modules/pkg/x.md'), 'x');
 
     const { snapshot } = await snapshotMtimesForRoots(tmp, ['content/node_modules/pkg']);
+    expect(snapshot.size).toBe(0);
+  });
+
+  test('roots inside the retired .ok dir stay outside the coverage domain', async () => {
+    mkdirSync(resolve(tmp, '.ok/local'), { recursive: true });
+    writeFileSync(resolve(tmp, '.ok/local/server.lock'), '{}');
+
+    const { snapshot } = await snapshotMtimesForRoots(tmp, ['.ok/local', '.ok/local/server.lock']);
     expect(snapshot.size).toBe(0);
   });
 

@@ -3,30 +3,52 @@
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import { Input } from '@/components/ui/input';
+import { DIAGNOSTIC_PAGE } from '@/lib/local-diagnostics/page-lifecycle';
+import { mark } from '@/lib/perf/mark';
 
 const HIGHLIGHT_ALL = 'ok-find';
 const HIGHLIGHT_ACTIVE = 'ok-find-active';
 
-function collectMatchRanges(root: HTMLElement, query: string): Range[] {
+function lowerCaseEnds(text: string): { starts: number[]; ends: number[] } {
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let index = 0;
+  for (const char of text) {
+    for (let unit = 0; unit < char.toLowerCase().length; unit += 1) {
+      starts.push(index);
+      ends.push(index + char.length);
+    }
+    index += char.length;
+  }
+  return { starts, ends };
+}
+
+function collectMatchRanges(
+  root: HTMLElement,
+  query: string,
+): { ranges: Range[]; textLength: number } {
   const needle = query.toLowerCase();
-  if (needle === '') return [];
   const ranges: Range[] = [];
+  let textLength = 0;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const text = node.textContent ?? '';
+    textLength += text.length;
     const lower = text.toLowerCase();
     let idx = lower.indexOf(needle);
+    if (idx < 0) continue;
+    const { starts, ends } = lowerCaseEnds(text);
     while (idx >= 0) {
       const range = document.createRange();
-      range.setStart(node, idx);
-      range.setEnd(node, idx + needle.length);
+      range.setStart(node, starts[idx]);
+      range.setEnd(node, ends[idx + needle.length - 1]);
       ranges.push(range);
       idx = lower.indexOf(needle, idx + needle.length);
     }
   }
-  return ranges;
+  return { ranges, textLength };
 }
 
 export function ProseFindBar({
@@ -51,7 +73,22 @@ export function ProseFindBar({
     const root = containerRef.current;
     const highlights = CSS.highlights;
     if (!root || highlights === undefined) return;
-    const ranges = collectMatchRanges(root, query.trim());
+    const needle = query.trim();
+    const startTime = performance.now();
+    const { ranges, textLength } =
+      needle === '' ? { ranges: [], textLength: 0 } : collectMatchRanges(root, needle);
+    if (needle !== '')
+      mark(
+        'ok/find/query',
+        {
+          source: 'viewer',
+          page: DIAGNOSTIC_PAGE,
+          queryLength: needle.length,
+          matches: ranges.length,
+          textLength,
+        },
+        { startTime },
+      );
     setMatches(ranges);
     setActive(0);
     highlights.set(HIGHLIGHT_ALL, new Highlight(...ranges));
@@ -95,7 +132,9 @@ export function ProseFindBar({
       />
       <span className="min-w-10 text-center text-muted-foreground text-xs tabular-nums">
         {query.trim() === '' ? null : matches.length === 0 ? (
-          <Trans>0/0</Trans>
+          <span>
+            <Trans>0/0</Trans>
+          </span>
         ) : (
           `${active + 1}/${matches.length}`
         )}

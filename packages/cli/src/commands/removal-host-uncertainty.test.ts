@@ -19,7 +19,7 @@ import {
 import { hostname, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { isProcessAlive } from '@inkeep/open-knowledge-server';
+import { isProcessAlive } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { hasLsof } from '../../../../test-support/capabilities.test-helper.ts';
 import { startDefunctProcess } from './defunct-process.test-helper.ts';
@@ -65,18 +65,18 @@ describe.skipIf(process.platform === 'win32')(
   'removal under machine-global process-inspection uncertainty',
   () => {
     let root: string;
-    let project: string;
+    let brain: string;
     let home: string;
     let escapedSpawns: string[];
     const children: ChildProcess[] = [];
 
     beforeEach(() => {
       root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-removal-host-')));
-      project = join(root, 'project');
+      brain = join(root, 'project');
       home = join(root, 'home');
       escapedSpawns = [];
-      write(join(project, '.ok', 'local', 'server.lock'), 'not json');
-      write(join(project, 'notes.md'), '# Keep');
+      write(join(brain, '.openknowledge', 'local', 'server.lock'), 'not json');
+      write(join(brain, 'notes.md'), '# Keep');
       spawnMock.mockReset().mockImplementation(realSpawn);
       spawnSyncMock.mockReset();
     });
@@ -170,7 +170,7 @@ describe.skipIf(process.platform === 'win32')(
     }
 
     test('routes a caller-supplied probe reporter through the fallback process scan', async () => {
-      const live = await startLiveProcess(project);
+      const live = await startLiveProcess(brain);
       const scanOnly = await startLiveProcess(join(root, 'other'));
       installHost({
         processes: [
@@ -180,7 +180,7 @@ describe.skipIf(process.platform === 'win32')(
         cwdQueries: [
           {
             pids: `${live},${scanOnly}`,
-            result: spawnResult({ stdout: `p${live}\nn${project}\n` }),
+            result: spawnResult({ stdout: `p${live}\nn${brain}\n` }),
           },
         ],
       });
@@ -196,7 +196,7 @@ describe.skipIf(process.platform === 'win32')(
 
       try {
         await expect(
-          stopServerForRemoval(join(project, '.ok', 'local'), {
+          stopServerForRemoval(join(brain, '.openknowledge', 'local'), {
             probe: () => ({
               onProbeFailure: (failure) => {
                 reportedToCaller.push(failure.pid);
@@ -218,13 +218,13 @@ describe.skipIf(process.platform === 'win32')(
       expect(stderrChunks.filter((chunk) => chunk.includes('[process-scan]'))).toEqual([]);
     });
 
-    test('removes project state when the only host uncertainty is a defunct process', async () => {
+    test('removes brain state when the only host uncertainty is a defunct process', async () => {
       const defunct = await startDefunctProcess(root, children);
       expect(defunct.state).toMatch(/^Z/);
       expect(isProcessAlive(defunct.pid)).toBe(true);
       installHost({ processes: [{ pid: defunct.pid, command: 'open-knowledge-server notes' }] });
 
-      const outcome = await runRemoval(buildDeinitPlan(project, home));
+      const outcome = await runRemoval(buildDeinitPlan(brain, home));
 
       expect(detailOf(outcome.failed)).toBe('');
       expect(outcome.failed).toEqual([]);
@@ -232,71 +232,73 @@ describe.skipIf(process.platform === 'win32')(
         status: 'skipped',
         detail: expect.stringContaining('No server was stopped'),
       });
-      expect(existsSync(join(project, '.ok'))).toBe(false);
-      expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+      expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
+      expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
     });
 
-    test('removes project state when a lock-dir-marked process is defunct', async () => {
+    test('removes brain state when a lock-dir-marked process is defunct', async () => {
       const defunct = await startDefunctProcess(root, children);
       expect(defunct.state).toMatch(/^Z/);
       expect(isProcessAlive(defunct.pid)).toBe(true);
-      const marker = Buffer.from(join(project, '.ok', 'local')).toString('base64url');
+      const marker = Buffer.from(join(brain, '.openknowledge', 'local')).toString('base64url');
       installHost({
         processes: [
           { pid: defunct.pid, command: `open-knowledge-server --ok-lock-dir-b64=${marker}` },
         ],
       });
 
-      const outcome = await runRemoval(buildDeinitPlan(project, home));
+      const outcome = await runRemoval(buildDeinitPlan(brain, home));
 
       expect(detailOf(outcome.failed)).toBe('');
       expect(outcome.failed).toEqual([]);
-      expect(existsSync(join(project, '.ok'))).toBe(false);
-      expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+      expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
+      expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
     });
 
-    test('removes project state when a well-formed lock records a defunct process', async () => {
+    test('removes brain state when a well-formed lock records a defunct process', async () => {
       const defunct = await startDefunctProcess(root, children);
       expect(defunct.state).toMatch(/^Z/);
       expect(isProcessAlive(defunct.pid)).toBe(true);
       write(
-        join(project, '.ok', 'local', 'server.lock'),
+        join(brain, '.openknowledge', 'local', 'server.lock'),
         JSON.stringify({
           pid: defunct.pid,
           hostname: hostname(),
           port: 7391,
           startedAt: new Date().toISOString(),
-          worktreeRoot: project,
+          worktreeRoot: brain,
         }),
       );
       installHost({ processes: [] });
 
-      const outcome = await runRemoval(buildDeinitPlan(project, home));
+      const outcome = await runRemoval(buildDeinitPlan(brain, home));
 
       expect(detailOf(outcome.failed)).toBe('');
       expect(outcome.failed).toEqual([]);
-      expect(existsSync(join(project, '.ok'))).toBe(false);
-      expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+      expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
+      expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
     });
 
-    test('refuses removal while a live server is attributable to this project', async (ctx) => {
+    test('refuses removal while a live server is attributable to this brain', async (ctx) => {
       ctx.skip(!hasLsof, 'the product inspects processes with lsof');
-      const server = await startLiveProcess(project);
+      const server = await startLiveProcess(brain);
       expect(isProcessAlive(server)).toBe(true);
       installHost({ processes: [{ pid: server, command: 'open-knowledge-server notes' }] });
 
-      const outcome = await runRemoval(buildDeinitPlan(project, home));
+      const outcome = await runRemoval(buildDeinitPlan(brain, home));
 
       expect(detailOf(outcome.failed)).toContain('live process candidates');
       expect(detailOf(outcome.failed)).toContain(String(server));
-      expect(existsSync(join(project, '.ok', 'local', 'server.lock'))).toBe(true);
-      expect(readFileSync(join(project, '.ok', 'local', 'server.lock'), 'utf8')).toBe('not json');
-      expect(readFileSync(join(project, 'notes.md'), 'utf8')).toBe('# Keep');
+      expect(existsSync(join(brain, '.openknowledge', 'local', 'server.lock'))).toBe(true);
+      expect(readFileSync(join(brain, '.openknowledge', 'local', 'server.lock'), 'utf8')).toBe(
+        'not json',
+      );
+      expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep');
     });
 
     test('reports an unreadable process state once per run, not once per probing caller', async (ctx) => {
       ctx.skip(!hasLsof, 'the product inspects processes with lsof');
-      const server = await startLiveProcess(project);
+      const server = await startLiveProcess(brain);
       installHost({ processes: [{ pid: server, command: 'open-knowledge-server notes' }] });
       const binDir = installFailingPsProbe();
       const diagnostics: string[] = [];
@@ -309,7 +311,7 @@ describe.skipIf(process.platform === 'win32')(
       process.env.PATH = `${binDir}:${originalPath ?? ''}`;
       let outcome: Awaited<ReturnType<typeof runRemoval>>;
       try {
-        outcome = await runRemoval(buildDeinitPlan(project, home));
+        outcome = await runRemoval(buildDeinitPlan(brain, home));
       } finally {
         process.env.PATH = originalPath;
         vi.restoreAllMocks();
@@ -332,11 +334,13 @@ describe.skipIf(process.platform === 'win32')(
         cwdQueries: [{ pids: String(opaque), result: spawnResult({ stdout: '' }) }],
       });
 
-      const outcome = await runRemoval(buildDeinitPlan(project, home));
+      const outcome = await runRemoval(buildDeinitPlan(brain, home));
 
       expect(detailOf(outcome.failed)).toContain(String(opaque));
-      expect(existsSync(join(project, '.ok', 'local', 'server.lock'))).toBe(true);
-      expect(readFileSync(join(project, '.ok', 'local', 'server.lock'), 'utf8')).toBe('not json');
+      expect(existsSync(join(brain, '.openknowledge', 'local', 'server.lock'))).toBe(true);
+      expect(readFileSync(join(brain, '.openknowledge', 'local', 'server.lock'), 'utf8')).toBe(
+        'not json',
+      );
     });
   },
 );

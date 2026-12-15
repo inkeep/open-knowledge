@@ -401,8 +401,7 @@ describe('closeAppBounded — bounded-time process-group reap', () => {
   });
 
   test('null proc → no-op (safe to call when capture failed before assignment)', async () => {
-    await closeAppBounded(null, { gracefulMs: 5_000 });
-    expect(true).toBe(true);
+    await expect(closeAppBounded(null, { gracefulMs: 5_000 })).resolves.toBeUndefined();
   });
 
   test('REGRESSION (PR #677): cleanup never touches the wrapper, so disposed channels cannot crash it', async () => {

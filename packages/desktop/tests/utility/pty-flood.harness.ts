@@ -202,7 +202,6 @@ async function runFloodScenario(opts: FloodOptions): Promise<FloodMetrics> {
   };
 
   manager = createTerminalManager({
-    canSpawnAt: () => true,
     forkPtyHost: () => bridge,
     sendData: (_wc, payload) => {
       chunks.push(payload.data);
@@ -259,6 +258,7 @@ async function runFloodScenario(opts: FloodOptions): Promise<FloodMetrics> {
       windowId: 1,
       webContents,
       projectRoot: tmp,
+      scope: null,
       cols: 80,
       rows: 24,
     });
@@ -406,7 +406,6 @@ function createMultiSessionRig(opts: {
   };
 
   manager = createTerminalManager({
-    canSpawnAt: () => true,
     forkPtyHost: () => bridge,
     sendData: (_wc, payload) => {
       const session = sessions.get(payload.ptyId);
@@ -473,6 +472,7 @@ function createMultiSessionRig(opts: {
         windowId: 1,
         webContents,
         projectRoot: tmp,
+        scope: null,
         cols: 80,
         rows: 24,
       });

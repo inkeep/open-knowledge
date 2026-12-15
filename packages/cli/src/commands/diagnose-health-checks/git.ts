@@ -1,73 +1,38 @@
-import {
-  assertGitAvailable,
-  compareSemver,
-  type GitDetected,
-  GitNotAvailableError,
-  GitProbeTimeoutError,
-  GitTooOldError,
-  MIN_GIT_VERSION,
-  SYMLINK_MERGE_MIN_GIT_LABEL,
-  SYMLINK_MERGE_MIN_GIT_VERSION,
-} from '@inkeep/open-knowledge-server';
+import { detectGit, type GitDetection } from '@inkeep/openknowledge-server';
 import type { CheckDefinition, CheckResult } from './types.ts';
 
 interface GitCheckDeps {
-  assert?: () => GitDetected;
+  detect?: () => GitDetection;
+}
+
+type GitProbe = Extract<GitDetection, { ok: false }>['probe'];
+
+function summarizeUndetectedGit({ path, fallback }: GitProbe): string {
+  if (path === 'timeout' || fallback === 'timeout') return 'git probe timed out';
+  if (path === 'enoent' && fallback === null) return 'git not found';
+  return 'git found but not usable';
 }
 
 export function makeGitCheck(deps: GitCheckDeps = {}): CheckDefinition {
-  const assertFn = deps.assert ?? assertGitAvailable;
+  const detect = deps.detect ?? detectGit;
   return {
     name: 'git',
     run: async (): Promise<CheckResult> => {
-      try {
-        const detected = assertFn();
-        const summary = `git ${detected.version} (${detected.source} — ${detected.resolvedPath})`;
-        if (compareSemver(detected.version, SYMLINK_MERGE_MIN_GIT_VERSION) < 0) {
-          return {
-            name: 'git',
-            status: 'warn',
-            summary: `${summary}; sync refuses merges that change symlinks on Git older than ${SYMLINK_MERGE_MIN_GIT_LABEL}`,
-            remediation: `Update Git to ${SYMLINK_MERGE_MIN_GIT_LABEL} or newer`,
-          };
-        }
-        return { name: 'git', status: 'pass', summary };
-      } catch (err) {
-        if (err instanceof GitProbeTimeoutError) {
-          return {
-            name: 'git',
-            status: 'fail',
-            summary: 'git probe timed out',
-            remediation: 'Check that Git is installed and retry',
-            detail: err.message,
-          };
-        }
-        if (err instanceof GitNotAvailableError) {
-          return {
-            name: 'git',
-            status: 'fail',
-            summary: 'git not found',
-            remediation: err.guidance.options
-              .map((opt) => `${opt.label}: ${opt.command}`)
-              .join(' / '),
-            detail: err.message,
-          };
-        }
-        if (err instanceof GitTooOldError) {
-          return {
-            name: 'git',
-            status: 'fail',
-            summary: `git ${err.detected} is older than required ${err.required}`,
-            remediation: err.guidance.options
-              .map((opt) => `${opt.label}: ${opt.command}`)
-              .join(' / '),
-            detail: err.message,
-          };
-        }
-        throw err;
+      const detected = detect();
+      if (detected.ok) {
+        return {
+          name: 'git',
+          status: 'pass',
+          summary: `git ${detected.version} (${detected.source} — ${detected.resolvedPath})`,
+        };
       }
+      const { path, fallback } = detected.probe;
+      return {
+        name: 'git',
+        status: 'pass',
+        summary: summarizeUndetectedGit(detected.probe),
+        detail: `PATH: ${path}; fallback: ${fallback ?? 'none'}`,
+      };
     },
   };
 }
-
-export { MIN_GIT_VERSION };

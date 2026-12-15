@@ -10,6 +10,7 @@ export interface HeartbeatTicker {
 export interface AwarenessHeartbeatOptions {
   renewIntervalMs?: number;
   now?: () => number;
+  shouldRenew?: (awareness: Awareness) => boolean;
 }
 
 export class AwarenessHeartbeat {
@@ -17,12 +18,14 @@ export class AwarenessHeartbeat {
   private started = false;
   private readonly renewIntervalMs: number;
   private readonly now: () => number;
+  private readonly shouldRenew: (awareness: Awareness) => boolean;
   private readonly ticker: HeartbeatTicker;
 
   constructor(ticker: HeartbeatTicker, options: AwarenessHeartbeatOptions = {}) {
     this.ticker = ticker;
     this.renewIntervalMs = options.renewIntervalMs ?? AWARENESS_RENEW_INTERVAL_MS;
     this.now = options.now ?? (() => Date.now());
+    this.shouldRenew = options.shouldRenew ?? (() => true);
   }
 
   start(): void {
@@ -50,7 +53,7 @@ export class AwarenessHeartbeat {
     const awareness = this.awareness;
     if (awareness === null) return;
     const local = awareness.getLocalState();
-    if (local === null) return;
+    if (local === null || !this.shouldRenew(awareness)) return;
     const lastUpdated = awareness.meta.get(awareness.clientID)?.lastUpdated ?? 0;
     if (this.now() - lastUpdated >= this.renewIntervalMs) {
       awareness.setLocalState(local);

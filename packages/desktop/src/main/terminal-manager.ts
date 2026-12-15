@@ -1,21 +1,24 @@
 import {
   BRACKETED_PASTE_ENABLE_MARKER,
-  isWindowsShellFamily,
+  isTerminalShellFamily,
   isWindowsShellLaunchFailureReason,
+  isWindowsTerminalShell,
   type TerminalLaunchCommand,
-  type WindowsShellFamily,
-} from '@inkeep/open-knowledge-core';
+  type TerminalShellFamily,
+  type WindowsTerminalShell,
+} from '@inkeep/openknowledge-core';
 import {
-  isTerminalShellNoticeReason,
   isTerminalSupportFileNoticeReason,
-} from '@inkeep/open-knowledge-core/desktop-bridge';
+  type OkTerminalRestartLaunch,
+} from '@inkeep/openknowledge-core/desktop-bridge';
+import type { AgentCliSession } from '../shared/agent-host.ts';
+import type { BrainPin } from '../shared/brain-pin.ts';
 import type {
   OkPtyAdoptResult,
   OkPtyCreateResult,
   OkPtyExit,
   OkPtyListEntry,
   OkPtyNotice,
-  TerminalShellNoticeReason,
 } from '../shared/bridge-contract.ts';
 import type { SendableWebContents } from '../shared/ipc-send.ts';
 import type { PtyPhaseTrace } from '../shared/pty-phase-trace.ts';
@@ -24,6 +27,7 @@ import type {
   PtyHostIncomingMessage,
   PtyHostOutgoingMessage,
 } from '../utility/pty-host.ts';
+import type { TerminalScope } from './terminal-dock-memory.ts';
 
 export interface PtyUtilityLike {
   postMessage(message: PtyHostIncomingMessage): void;
@@ -40,7 +44,6 @@ export interface TerminalManagerDeps {
   sendExit: (webContents: SendableWebContents, payload: OkPtyExit) => void;
   sendNotice?: (webContents: SendableWebContents, payload: OkPtyNotice) => void;
   newPtyId: () => string;
-  canSpawnAt: (projectRoot: string) => boolean;
   setTimer: (cb: () => void, ms: number) => TimerToken;
   clearTimer: (token: TimerToken) => void;
   coalesceMs?: number;
@@ -55,19 +58,50 @@ export interface TerminalManagerDeps {
   recordShellExit?: (info: { crashed: boolean }) => void;
   recordTerminalSession?: () => void;
   recordConcurrentSessions?: (info: { count: number }) => void;
+  onShutdownSessions?: (sessions: readonly TerminalShutdownSession[]) => void;
+  onSessionEnded?: (ended: TerminalSessionEnd) => void;
   phaseTrace?: PtyPhaseTrace;
 }
 
-interface TerminalCreateRequest {
+export type TerminalShellEnd = 'observed' | 'assumed';
+
+export interface TerminalSessionEnd {
+  readonly windowId: number;
+  readonly ptyId: string;
+  readonly shellEnd: TerminalShellEnd;
+  readonly agentSession?: AgentCliSession;
+}
+
+export interface TerminalShutdownSession {
+  readonly windowId: number;
+  readonly scope: TerminalScope | null;
+  readonly ordinal: number;
+  readonly cwd: string | null;
+  readonly programRunning: boolean | null;
+}
+
+export type TerminalCreateFolders =
+  | { readonly projectRoot: string; readonly cwd?: string }
+  | { readonly projectRoot: null; readonly cwd: string };
+
+function spawnCwdOf(folders: TerminalCreateFolders): string {
+  return folders.projectRoot === null ? folders.cwd : (folders.cwd ?? folders.projectRoot);
+}
+
+type TerminalCreateRequest = {
   windowId: number;
   webContents: SendableWebContents;
-  projectRoot: string | null;
+  scope: TerminalScope | null;
   cols: number;
   rows: number;
-  shell?: string;
-  shellInvalidReason?: TerminalShellNoticeReason;
+  windowsShell?: WindowsTerminalShell;
   launchCommand?: string | TerminalLaunchCommand;
-}
+  brainPin?: BrainPin;
+  binDirs?: readonly string[];
+  codexCommand?: string;
+  agentSession?: AgentCliSession;
+  signInFile?: string;
+} & TerminalCreateFolders;
 
 interface TerminalAddressedRequest {
   windowId: number;
@@ -83,6 +117,8 @@ interface TerminalAdoptRequest {
 
 interface SessionState {
   pendingCreate: PtyCreateMessage | null;
+  cols: number;
+  rows: number;
   outbound: string;
   replay: string;
   bracketedPaste: boolean;
@@ -99,8 +135,15 @@ interface SessionState {
   customLabel: string | null;
   ordinal: number | null;
   order: number;
-  shellFamily: WindowsShellFamily | null;
-  shellNoticeReason: Extract<TerminalShellNoticeReason, 'unsupported-family'> | null;
+  shellFamily: TerminalShellFamily | null;
+  scope: TerminalScope | null;
+  folder: string | null;
+  cwd: string | null;
+  launch: OkTerminalRestartLaunch | null;
+  rerunOffered: boolean;
+  finalCwd: string | null;
+  finalProgramRunning: boolean | null;
+  agentSession: AgentCliSession | null;
 }
 
 export type AppShutdownCause = 'quit' | 'update-install' | 'relaunch';
@@ -117,6 +160,7 @@ function assertNeverSessionEndOutcome(value: never): never {
 }
 
 interface PtyWindowHandle {
+  windowId: number;
   webContents: SendableWebContents;
   utility: PtyUtilityLike;
   sessions: Map<string, SessionState>;
@@ -182,13 +226,19 @@ export interface TerminalManager {
   resize(req: TerminalAddressedRequest & { cols: number; rows: number }): void;
   kill(req: TerminalAddressedRequest): void;
   drain(req: TerminalAddressedRequest & { bytes: number }): void;
-  listSessions(windowId: number): OkPtyListEntry[];
+  listSessions(windowId: number, scope: TerminalScope | null): OkPtyListEntry[];
   setSessionMeta(
-    req: TerminalAddressedRequest & { customLabel?: string | null; ordinal?: number },
+    req: TerminalAddressedRequest & {
+      customLabel?: string | null;
+      ordinal?: number;
+      launch?: OkTerminalRestartLaunch | null;
+      rerunOffered?: boolean;
+    },
   ): void;
   setSessionOrder(req: { windowId: number; orderedPtyIds: readonly string[] }): void;
   adoptSession(req: TerminalAdoptRequest): OkPtyAdoptResult;
   noteAppShutdown(cause: AppShutdownCause): void;
+  withdrawAppShutdown(): void;
   killForWindow(windowId: number): void;
   killAll(cause: AppShutdownCause): Promise<void>;
 }
@@ -215,6 +265,20 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
     }
   }
 
+  function reportSessionEnded(
+    windowId: number,
+    ptyId: string,
+    session: SessionState,
+    shellEnd: TerminalShellEnd,
+  ): void {
+    deps.onSessionEnded?.({
+      windowId,
+      ptyId,
+      shellEnd,
+      ...(session.agentSession === null ? {} : { agentSession: session.agentSession }),
+    });
+  }
+
   function warnPostFailed(event: string, err: unknown, extra?: Record<string, unknown>): void {
     deps.logger?.warn({
       event,
@@ -229,10 +293,35 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
     handle.shutdownToken = null;
   }
 
-  function finishHostShutdown(handle: PtyWindowHandle): void {
+  function finishHostShutdown(handle: PtyWindowHandle, hostEnd: TerminalShellEnd): void {
     clearShutdownDeadline(handle);
-    handle.shutdownResolve?.();
+    const resolve = handle.shutdownResolve;
     handle.shutdownResolve = null;
+    if (resolve === null) return;
+    resolve();
+    const ended = [...handle.sessions.values()].flatMap((session) =>
+      session.ordinal === null ||
+      (session.finalCwd === null && session.finalProgramRunning === null)
+        ? []
+        : [
+            {
+              windowId: handle.windowId,
+              scope: session.scope,
+              ordinal: session.ordinal,
+              cwd: session.finalCwd,
+              programRunning: session.finalProgramRunning,
+            },
+          ],
+    );
+    if (ended.length > 0) deps.onShutdownSessions?.(ended);
+    for (const [ptyId, session] of handle.sessions) {
+      reportSessionEnded(
+        handle.windowId,
+        ptyId,
+        session,
+        session.pendingCreate === null ? hostEnd : 'observed',
+      );
+    }
   }
 
   function beginHostShutdown(handle: PtyWindowHandle): Promise<void> {
@@ -247,7 +336,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       handle.shutdownToken = null;
       deps.logger?.warn({ event: 'terminal-manager-shutdown-deadline' });
       safeKillUtility(handle);
-      finishHostShutdown(handle);
+      finishHostShutdown(handle, 'assumed');
     }, shutdownMs);
     try {
       handle.utility.postMessage({ type: 'shutdown' });
@@ -255,7 +344,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       clearShutdownDeadline(handle);
       warnPostFailed('terminal-manager-shutdown-send-failed', err);
       safeKillUtility(handle);
-      finishHostShutdown(handle);
+      finishHostShutdown(handle, 'assumed');
     }
     return shutdownPromise;
   }
@@ -357,10 +446,15 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
             (m.exitCode === undefined || typeof m.exitCode === 'number'))
           ? (raw as PtyHostOutgoingMessage)
           : null;
+      case 'shutdown-state':
+        return (m.cwd === undefined || (typeof m.cwd === 'string' && m.cwd.length > 0)) &&
+          (m.programRunning === undefined || typeof m.programRunning === 'boolean')
+          ? (raw as PtyHostOutgoingMessage)
+          : null;
       case 'shell-notice':
-        return (m.notice === 'invalid-shell-override' && isTerminalShellNoticeReason(m.reason)) ||
-          (m.notice === 'shell-resolved' && isWindowsShellFamily(m.shellFamily)) ||
-          (m.notice === 'support-file-degraded' && isTerminalSupportFileNoticeReason(m.reason))
+        return (m.notice === 'shell-resolved' && isTerminalShellFamily(m.shellFamily)) ||
+          (m.notice === 'support-file-degraded' && isTerminalSupportFileNoticeReason(m.reason)) ||
+          (m.notice === 'chosen-shell-unavailable' && isWindowsTerminalShell(m.chosenShell))
           ? (raw as PtyHostOutgoingMessage)
           : null;
       default:
@@ -368,10 +462,18 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
     }
   }
 
-  function onUtilityMessage(windowId: number, raw: unknown): void {
+  function onUtilityMessage(windowId: number, owner: PtyWindowHandle, raw: unknown): void {
+    const message = asHostMessage(raw);
+    if (message?.type === 'shutdown-state') {
+      const session = owner.sessions.get(message.ptyId);
+      if (session !== undefined) {
+        session.finalCwd = message.cwd ?? null;
+        session.finalProgramRunning = message.programRunning ?? null;
+      }
+      return;
+    }
     const handle = handles.get(windowId);
     if (!handle) return;
-    const message = asHostMessage(raw);
     if (!message) {
       const m = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null;
       const rejectedPtyId =
@@ -391,6 +493,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       if (rejectedPtyId !== undefined && stranded !== undefined) {
         clearSessionTimers(stranded);
         handle.sessions.delete(rejectedPtyId);
+        reportSessionEnded(windowId, rejectedPtyId, stranded, 'observed');
         pushExit(handle, { ptyId: rejectedPtyId, neverStarted: true });
         handle.utility.postMessage({ type: 'kill', ptyId: rejectedPtyId });
       }
@@ -435,6 +538,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
           exitCode: message.exitCode ?? null,
           signal: message.signal,
         });
+        reportSessionEnded(windowId, ptyId, session, 'observed');
         pushExit(handle, { ptyId, exitCode, signal: message.signal });
         break;
       }
@@ -442,6 +546,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         const { ptyId } = message;
         clearSessionTimers(session);
         handle.sessions.delete(ptyId);
+        reportSessionEnded(windowId, ptyId, session, 'observed');
         const elapsedMs =
           session.spawnedAt === null ? null : Math.max(0, Date.now() - session.spawnedAt);
         const killRequested = session.killRequested;
@@ -484,10 +589,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
             notice: message.notice,
             shellFamily: message.shellFamily,
           });
-        } else if (message.notice === 'invalid-shell-override') {
-          if (message.reason === 'unsupported-family') {
-            session.shellNoticeReason = message.reason;
-          }
+        } else if (message.notice === 'support-file-degraded') {
           pushNotice(handle, {
             ptyId: message.ptyId,
             notice: message.notice,
@@ -497,7 +599,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
           pushNotice(handle, {
             ptyId: message.ptyId,
             notice: message.notice,
-            reason: message.reason,
+            chosenShell: message.chosenShell,
           });
         }
         break;
@@ -505,7 +607,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
   }
 
   function onUtilityExit(windowId: number, handle: PtyWindowHandle, code: number | null): void {
-    finishHostShutdown(handle);
+    finishHostShutdown(handle, 'observed');
     if (handles.get(windowId) !== handle) return;
     handles.delete(windowId);
     deps.logger?.warn({
@@ -529,6 +631,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         logSessionEnd(windowId, ptyId, session, { reason: 'host-exited', exitCode: code });
         pushExit(handle, { ptyId, exitCode: code ?? 1, signal: null, hostExited: true });
       }
+      reportSessionEnded(windowId, ptyId, session, 'observed');
     }
     handle.sessions.clear();
   }
@@ -581,6 +684,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
     }
     const utility = deps.forkPtyHost(req.windowId);
     const handle: PtyWindowHandle = {
+      windowId: req.windowId,
       webContents: req.webContents,
       utility,
       sessions: new Map(),
@@ -589,14 +693,13 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       shutdownResolve: null,
     };
     handles.set(req.windowId, handle);
-    utility.on('message', (raw) => onUtilityMessage(req.windowId, raw));
+    utility.on('message', (raw) => onUtilityMessage(req.windowId, handle, raw));
     utility.on('exit', (code) => onUtilityExit(req.windowId, handle, code));
     return handle;
   }
 
   return {
     create(req): OkPtyCreateResult {
-      if (req.projectRoot === null) return { ok: false, reason: 'no-project' };
       const handle = ensureHandle(req);
       const ptyId = deps.newPtyId();
       const nextOrder =
@@ -607,15 +710,18 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         pendingCreate: {
           type: 'create',
           ptyId,
-          cwd: req.projectRoot,
+          cwd: spawnCwdOf(req),
           cols: req.cols,
           rows: req.rows,
-          ...(req.shell === undefined ? {} : { shell: req.shell }),
-          ...(req.shellInvalidReason === undefined
-            ? {}
-            : { shellInvalidReason: req.shellInvalidReason }),
           ...(req.launchCommand === undefined ? {} : { launchCommand: req.launchCommand }),
+          ...(req.brainPin === undefined ? {} : { brainPin: req.brainPin }),
+          ...(req.binDirs === undefined ? {} : { binDirs: req.binDirs }),
+          ...(req.codexCommand === undefined ? {} : { codexCommand: req.codexCommand }),
+          ...(req.signInFile === undefined ? {} : { signInFile: req.signInFile }),
+          ...(req.windowsShell === undefined ? {} : { windowsShell: req.windowsShell }),
         },
+        cols: req.cols,
+        rows: req.rows,
         outbound: '',
         replay: '',
         bracketedPaste: false,
@@ -632,8 +738,15 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         ordinal: null,
         order: nextOrder,
         shellFamily: null,
-        shellNoticeReason: null,
+        scope: req.scope,
+        folder: req.projectRoot,
+        cwd: req.cwd ?? null,
+        launch: null,
+        rerunOffered: false,
+        finalCwd: null,
+        finalProgramRunning: null,
         staleToken: null,
+        agentSession: req.agentSession ?? null,
       };
       session.staleToken = deps.setTimer(() => {
         const live = handles.get(req.windowId)?.sessions.get(ptyId);
@@ -647,7 +760,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         });
       }, STALE_RESERVATION_WARN_MS);
       handle.sessions.set(ptyId, session);
-      return { ok: true, ptyId };
+      return { ok: true, ptyId, folder: req.projectRoot };
     },
 
     input(req): void {
@@ -662,6 +775,8 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       const handle = handles.get(req.windowId);
       const session = handle?.sessions.get(req.ptyId);
       if (!handle || !session) return;
+      session.cols = req.cols;
+      session.rows = req.rows;
       if (session.pendingCreate !== null) {
         session.pendingCreate.cols = req.cols;
         session.pendingCreate.rows = req.rows;
@@ -684,6 +799,7 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         clearSessionTimers(session);
         handle.sessions.delete(req.ptyId);
         logSessionEnd(req.windowId, req.ptyId, session, { reason: 'cancelled-before-spawn' });
+        reportSessionEnded(req.windowId, req.ptyId, session, 'observed');
         return;
       }
       if (session.paused) {
@@ -705,16 +821,20 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       }
     },
 
-    listSessions(windowId): OkPtyListEntry[] {
+    listSessions(windowId, scope): OkPtyListEntry[] {
       const handle = handles.get(windowId);
       if (!handle) return [];
       return [...handle.sessions.entries()]
-        .filter(([, session]) => isLiveSession(session))
+        .filter(([, session]) => isLiveSession(session) && session.scope === scope)
         .sort((a, b) => a[1].order - b[1].order)
         .map(([ptyId, session]) => ({
           ptyId,
           customLabel: session.customLabel,
           ordinal: session.ordinal,
+          folder: session.folder,
+          ...(session.cwd === null ? {} : { cwd: session.cwd }),
+          ...(session.launch === null ? {} : { launch: session.launch }),
+          ...(session.rerunOffered ? { rerunOffered: true as const } : {}),
         }));
     },
 
@@ -723,6 +843,9 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
       if (!session) return;
       if (req.customLabel !== undefined) session.customLabel = req.customLabel;
       if (req.ordinal !== undefined) session.ordinal = req.ordinal;
+      if (req.launch !== undefined) session.launch = req.launch;
+      if (req.rerunOffered !== undefined) session.rerunOffered = req.rerunOffered;
+      if (session.launch === null) session.rerunOffered = false;
     },
 
     setSessionOrder(req): void {
@@ -762,16 +885,6 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
           return { ok: false, reason: 'not-started' };
         }
         const message = session.pendingCreate;
-        if (!deps.canSpawnAt(message.cwd)) {
-          clearSessionTimers(session);
-          handle.sessions.delete(req.ptyId);
-          deps.logger?.warn({
-            event: 'terminal-manager-start-refused',
-            windowId: req.windowId,
-            ptyId: req.ptyId,
-          });
-          return { ok: false, reason: 'not-consented' };
-        }
         handle.webContents = req.webContents;
         session.pendingCreate = null;
         clearSessionTimers(session);
@@ -785,11 +898,12 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
             windowId: req.windowId,
             ptyId: req.ptyId,
           });
+          reportSessionEnded(req.windowId, req.ptyId, session, 'observed');
           return { ok: false, reason: 'host-unavailable' };
         }
         session.spawnedAt = Date.now();
         deps.recordConcurrentSessions?.({ count: liveCount });
-        return { ok: true, replay: '' };
+        return { ok: true, replay: '', cols: session.cols, rows: session.rows };
       }
       clearSessionTimers(session);
       session.outbound = '';
@@ -810,15 +924,18 @@ export function createTerminalManager(deps: TerminalManagerDeps): TerminalManage
         replay: session.bracketedPaste
           ? `${BRACKETED_PASTE_ENABLE_MARKER}${session.replay}`
           : session.replay,
+        cols: session.cols,
+        rows: session.rows,
         ...(session.shellFamily === null ? {} : { shellFamily: session.shellFamily }),
-        ...(session.shellNoticeReason === null
-          ? {}
-          : { shellNoticeReason: session.shellNoticeReason }),
       };
     },
 
     noteAppShutdown(cause): void {
       announcedShutdown = cause;
+    },
+
+    withdrawAppShutdown(): void {
+      announcedShutdown = null;
     },
 
     killForWindow(windowId): void {

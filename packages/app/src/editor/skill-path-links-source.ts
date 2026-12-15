@@ -8,7 +8,9 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { requestSkillsDockExpanded } from '@/components/skills-dock-expanded-store';
+import { pushRoute } from '@/lib/app-route';
 import { getSkillNameSnapshot, skillRefNavHashForHit } from '@/lib/skill-name-set';
+import { isStudioDoc } from '@/lib/studio-doc-views';
 import {
   BUNDLE_PATH_RE,
   isSkillRefCandidate,
@@ -19,13 +21,14 @@ import {
 
 function namesAsSet(): ReadonlySet<string> | null {
   const snapshot = getSkillNameSnapshot();
-  return snapshot === null ? null : new Set(snapshot.keys());
+  if (snapshot === null) return null;
+  return new Set(snapshot.keys());
 }
 
 export function buildSkillPathDecorations(
   state: EditorState,
   ranges: readonly { from: number; to: number }[],
-  knownSkillNames?: ReadonlySet<string> | null,
+  knownSkillNames: ReadonlySet<string> | null,
 ): DecorationSet {
   const decorations: Range<Decoration>[] = [];
   const tree = syntaxTree(state);
@@ -136,7 +139,8 @@ export function createSkillPathLinksSourceExtension(docName: string): Extension 
         event.preventDefault();
         const hit = getSkillNameSnapshot()?.get(slug);
         if (hit !== undefined) {
-          window.location.hash = skillRefNavHashForHit(slug, hit);
+          const hash = skillRefNavHashForHit(slug, hit, isStudioDoc(docName) ? 'studio' : 'plain');
+          if (hash !== null) pushRoute(hash);
         } else {
           requestSkillsDockExpanded();
         }
@@ -146,7 +150,7 @@ export function createSkillPathLinksSourceExtension(docName: string): Extension 
       const path = el instanceof HTMLElement ? el.dataset.skillPath : undefined;
       if (path === undefined) return false;
       event.preventDefault();
-      window.location.hash = skillBundlePathNavHash(target, docName, path);
+      pushRoute(skillBundlePathNavHash(target, docName, path));
       return true;
     },
   });

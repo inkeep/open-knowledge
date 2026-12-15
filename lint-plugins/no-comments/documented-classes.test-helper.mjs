@@ -25,22 +25,6 @@ export function documentedViolationClasses() {
   return classes;
 }
 
-export function documentedRegistryRows(heading) {
-  const lines = readmeLines();
-  const start = lines.indexOf(`### ${heading}`);
-  if (start === -1) throw new Error(`README.md has no "### ${heading}" section`);
-
-  const rows = [];
-  for (const line of lines.slice(start + 1)) {
-    if (line.startsWith('#')) break;
-    if (!line.startsWith('|')) continue;
-    const cells = [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
-    if (cells.length > 0) rows.push(cells);
-  }
-  if (rows.length === 0) throw new Error(`README.md's "### ${heading}" section tabulates none`);
-  return rows;
-}
-
 function classLiterals(pattern) {
   const source = readFileSync(join(MODULE_DIR, 'allowlist.mjs'), 'utf8');
   return [...new Set([...source.matchAll(pattern)].map((match) => match[1]))];

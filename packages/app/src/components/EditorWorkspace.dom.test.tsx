@@ -1,9 +1,16 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { EditorPaneState } from '@/editor/editor-panes';
-import { OK_SIDEBAR_DRAG_MIME, serializeSidebarDragPayload } from '@/lib/sidebar-drag';
+import {
+  forgetSidebarDragPayload,
+  OK_SIDEBAR_DRAG_MIME,
+  type SidebarDragPayload,
+  serializeSidebarDragPayload,
+  writeSidebarDragPayload,
+} from '@/lib/sidebar-drag';
 import { swapEditorSidebars } from '@/lib/sidebar-side-store';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import {
@@ -203,7 +210,11 @@ vi.doMock('./FileListToggle', () => ({
 const { EditorWorkspace } = await import('./EditorWorkspace');
 
 function renderWorkspace(portaledPaneBody?: ReactNode) {
-  return render(
+  return render(workspaceElement(portaledPaneBody));
+}
+
+function workspaceElement(portaledPaneBody?: ReactNode) {
+  return (
     <EditorWorkspace
       renderHeader={(tabs) => <header data-testid="main-editor-header">{tabs}</header>}
       renderPane={({ activityMount, pane }) => (
@@ -225,7 +236,7 @@ function renderWorkspace(portaledPaneBody?: ReactNode) {
           </>
         );
       }}
-    />,
+    />
   );
 }
 
@@ -259,6 +270,39 @@ function latestDndProps() {
   };
 }
 
+function asNewTabPane(pane: EditorPaneState): EditorPaneState {
+  return {
+    ...pane,
+    activeTabId: null,
+    newTabIds: ['new-tab:1'],
+    activeNewTabId: 'new-tab:1',
+    activeTarget: null,
+  };
+}
+
+function sidebarDataTransfer(payload: SidebarDragPayload) {
+  const data = new Map<string, string>();
+  writeSidebarDragPayload(
+    {
+      setData: (type, value) => {
+        data.set(type, value);
+      },
+    },
+    payload,
+  );
+  return {
+    types: [...data.keys()],
+    getData: (type: string) => data.get(type) ?? '',
+    dropEffect: 'move',
+  };
+}
+
+function dragLeaveToward(relatedTarget: Element | null, dataTransfer: object): MouseEvent {
+  const event = new MouseEvent('dragleave', { bubbles: true, cancelable: true, relatedTarget });
+  Object.defineProperty(event, 'dataTransfer', { value: dataTransfer });
+  return event;
+}
+
 function tabDrag(paneId: string, tabId: string) {
   return {
     kind: 'editor-tab' as const,
@@ -280,6 +324,7 @@ describe('EditorWorkspace', () => {
     overDroppableId = null;
     droppableData.clear();
     document.body.removeAttribute('data-editor-tab-dragging');
+    forgetSidebarDragPayload();
     for (const mock of [
       focusPane,
       moveTabToPane,
@@ -340,38 +385,6 @@ describe('EditorWorkspace', () => {
     expect(firstPane?.getAttribute('aria-current')).toBe('true');
     expect(secondPane?.getAttribute('aria-label')).toBe('pane 2');
     expect(secondPane?.getAttribute('aria-current')).toBeNull();
-  });
-
-  test('does not paint a temporary desktop pane layout before session restore settles', () => {
-    const previousDesktopBridge = window.okDesktop;
-    Object.defineProperty(window, 'okDesktop', {
-      configurable: true,
-      writable: true,
-      value: { config: { mode: 'editor' } },
-    });
-    tabSessionLoaded = false;
-
-    const view = renderWorkspace();
-
-    expect(screen.getByTestId('main-editor-header').children).toHaveLength(0);
-    expect(view.container.querySelector('[data-editor-workspace-pending]')).toBeTruthy();
-    expect(view.container.querySelector('[data-editor-pane-id]')).toBeNull();
-
-    tabSessionLoaded = true;
-    view.rerender(
-      <EditorWorkspace
-        renderHeader={(tabs) => <header data-testid="main-editor-header">{tabs}</header>}
-        renderPane={({ pane }) => <div data-testid={`pane-body-${pane.id}`} />}
-      />,
-    );
-
-    expect(view.container.querySelector('[data-editor-workspace-pending]')).toBeNull();
-    expect(view.container.querySelector('[data-editor-pane-id="pane-a"]')).toBeTruthy();
-    Object.defineProperty(window, 'okDesktop', {
-      configurable: true,
-      writable: true,
-      value: previousDesktopBridge,
-    });
   });
 
   test('keeps header tab groups on the pane canvas geometry and scroll position', () => {
@@ -708,9 +721,10 @@ describe('EditorWorkspace', () => {
       getData: (type: string) =>
         type === OK_SIDEBAR_DRAG_MIME && payloadReadable
           ? serializeSidebarDragPayload({
-              v: 1,
+              v: 2,
               kind: 'doc',
               docName: 'notes/Dragged',
+              path: storedDocumentPath('notes/Dragged.md'),
               size: null,
             })
           : '',
@@ -742,47 +756,42 @@ describe('EditorWorkspace', () => {
     expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
   });
 
-  test('captures a sidebar drop from portaled editor DOM before the editor consumes it', () => {
-    const consumeDrop = vi.fn((event: Event) => {
-      event.preventDefault();
-      event.stopPropagation();
-    });
-    const { container } = renderWorkspace(<div data-testid="portaled-pane-body" />);
+  test('leaves a sidebar drop over portaled editor DOM to the editor instead of opening a tab', () => {
+    const editorDragOver = vi.fn();
+    const editorDrop = vi.fn();
+    const { container } = renderWorkspace(
+      <div data-sidebar-drop-insert="">
+        <p data-testid="portaled-pane-body">Bravo</p>
+      </div>,
+    );
+    const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
     const portaledPaneBody = screen.getByTestId('portaled-pane-body');
-    portaledPaneBody.addEventListener('drop', consumeDrop);
-    const dataTransfer = {
-      types: [OK_SIDEBAR_DRAG_MIME],
-      getData: (type: string) =>
-        type === OK_SIDEBAR_DRAG_MIME
-          ? serializeSidebarDragPayload({
-              v: 1,
-              kind: 'doc',
-              docName: 'notes/Nested',
-              size: null,
-            })
-          : '',
-      dropEffect: 'none',
-    };
+    portaledPaneBody.addEventListener('dragover', editorDragOver);
+    portaledPaneBody.addEventListener('drop', editorDrop);
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Nested',
+      path: storedDocumentPath('notes/Nested.md'),
+      size: null,
+    });
 
     expect(portaledPaneBody.closest('[data-editor-activity-mount="pane-b"]')).not.toBeNull();
+    const dragOverNotCanceled = fireEvent.dragOver(portaledPaneBody, { dataTransfer });
+    expect(dragOverNotCanceled).toBe(true);
+    expect(editorDragOver).toHaveBeenCalledTimes(1);
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
     fireEvent.drop(portaledPaneBody, { dataTransfer });
 
-    expect(openTargetInPane).toHaveBeenCalledTimes(1);
-    expect(openTargetInPane).toHaveBeenCalledWith(
-      'pane-b',
-      { kind: 'doc', target: 'notes/Nested', docName: 'notes/Nested' },
-      { disposition: 'permanent', consumeActiveNewTab: false },
-    );
-    expect(consumeDrop).not.toHaveBeenCalled();
-    expect(
-      container
-        .querySelector('[data-editor-pane-id="pane-b"]')
-        ?.getAttribute('data-sidebar-drop-active'),
-    ).toBeNull();
-    portaledPaneBody.removeEventListener('drop', consumeDrop);
+    expect(editorDrop).toHaveBeenCalledTimes(1);
+    expect(openTargetInPane).not.toHaveBeenCalled();
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+    portaledPaneBody.removeEventListener('dragover', editorDragOver);
+    portaledPaneBody.removeEventListener('drop', editorDrop);
   });
 
   test('clears the sidebar preview without consuming a malformed custom drop', () => {
+    panes = [multiPaneFixture[0], asNewTabPane(multiPaneFixture[1])];
     const { container } = renderWorkspace();
     const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
     const nestedPaneBody = screen.getByTestId('pane-body-pane-b');
@@ -807,6 +816,7 @@ describe('EditorWorkspace', () => {
   });
 
   test('clears the sidebar preview when the source drag ends outside the pane', () => {
+    panes = [multiPaneFixture[0], asNewTabPane(multiPaneFixture[1])];
     const { container } = renderWorkspace();
     const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
     const dataTransfer = {
@@ -827,6 +837,430 @@ describe('EditorWorkspace', () => {
       'after:ring-primary/70',
       'after:ring-inset',
     ]);
+  });
+
+  test.each([
+    {
+      kind: 'page',
+      payload: {
+        v: 2,
+        kind: 'doc',
+        docName: 'notes/Linked',
+        path: storedDocumentPath('notes/Linked.md'),
+        size: null,
+      },
+    },
+    {
+      kind: 'file',
+      payload: { v: 2, kind: 'asset', assetPath: 'assets/chart.png', mediaKind: 'image' },
+    },
+  ] satisfies Array<{ kind: string; payload: SidebarDragPayload }>)(
+    'lets a sidebar $kind dragged over the page editor reach it without the pane highlight',
+    ({ payload }) => {
+      const editorDragOver = vi.fn();
+      const { container } = renderWorkspace(
+        <div data-sidebar-drop-insert="">
+          <p data-testid="page-editor-text">Bravo</p>
+        </div>,
+      );
+      const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+      const editorText = screen.getByTestId('page-editor-text');
+      editorText.addEventListener('dragover', editorDragOver);
+      const dataTransfer = sidebarDataTransfer(payload);
+
+      const notCanceled = fireEvent.dragOver(editorText, { dataTransfer });
+
+      expect(notCanceled).toBe(true);
+      expect(editorDragOver).toHaveBeenCalledTimes(1);
+      expect(dataTransfer.dropEffect).toBe('move');
+      expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+      editorText.removeEventListener('dragover', editorDragOver);
+    },
+  );
+
+  test.each([
+    {
+      name: 'a folder over the page editor',
+      target: 'page-editor-text',
+      dataTransfer: () =>
+        sidebarDataTransfer({ v: 2, kind: 'folder', folderPath: 'notes/Archive' }),
+    },
+    {
+      name: "a page another window's sidebar started over the page editor",
+      target: 'page-editor-text',
+      dataTransfer: () => ({
+        types: [OK_SIDEBAR_DRAG_MIME],
+        getData: (type: string) =>
+          type === OK_SIDEBAR_DRAG_MIME
+            ? serializeSidebarDragPayload({
+                v: 2,
+                kind: 'doc',
+                docName: 'notes/Old',
+                path: storedDocumentPath('notes/Old.md'),
+                size: null,
+              })
+            : '',
+        dropEffect: 'move',
+      }),
+    },
+    {
+      name: 'a page whose name has a line break over the page editor',
+      target: 'page-editor-text',
+      dataTransfer: () =>
+        sidebarDataTransfer({
+          v: 2,
+          kind: 'doc',
+          docName: 'notes/Two\nLines',
+          path: storedDocumentPath('notes/Two\nLines.md'),
+          size: null,
+        }),
+    },
+    {
+      name: 'a page over the pane chrome',
+      target: 'page-chrome',
+      dataTransfer: () =>
+        sidebarDataTransfer({
+          v: 2,
+          kind: 'doc',
+          docName: 'notes/Linked',
+          path: storedDocumentPath('notes/Linked.md'),
+          size: null,
+        }),
+    },
+  ])('refuses $name without the pane highlight', ({ target, dataTransfer: makeDataTransfer }) => {
+    const targetDragOver = vi.fn();
+    const { container } = renderWorkspace(
+      <>
+        <div data-testid="page-chrome">Properties</div>
+        <div data-sidebar-drop-insert="">
+          <p data-testid="page-editor-text">Bravo</p>
+        </div>
+      </>,
+    );
+    const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+    const targetElement = screen.getByTestId(target);
+    targetElement.addEventListener('dragover', targetDragOver);
+    const dataTransfer = makeDataTransfer();
+
+    const notCanceled = fireEvent.dragOver(targetElement, { dataTransfer });
+
+    expect(notCanceled).toBe(false);
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(targetDragOver).not.toHaveBeenCalled();
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+    targetElement.removeEventListener('dragover', targetDragOver);
+  });
+
+  test('keeps a Mermaid document pane opening sidebar drops with the pane highlight before its editor sees them', () => {
+    panes = [
+      multiPaneFixture[0],
+      {
+        ...multiPaneFixture[1],
+        openTabs: ['diagram.mmd'],
+        activeTabId: 'diagram.mmd',
+        activeTarget: { kind: 'doc', target: 'diagram.mmd', docName: 'diagram.mmd' },
+      },
+    ];
+    const { container } = renderWorkspace();
+    const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+    const paneBody = screen.getByTestId('pane-body-pane-b');
+    const editorDrop = vi.fn((event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    paneBody.addEventListener('drop', editorDrop);
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Dragged',
+      path: storedDocumentPath('notes/Dragged.md'),
+      size: null,
+    });
+
+    fireEvent.dragOver(paneBody, { dataTransfer });
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBe('true');
+    expect(dataTransfer.dropEffect).toBe('copy');
+
+    fireEvent.drop(paneBody, { dataTransfer });
+
+    expect(openTargetInPane).toHaveBeenCalledWith(
+      'pane-b',
+      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { disposition: 'permanent', consumeActiveNewTab: false },
+    );
+    expect(editorDrop).not.toHaveBeenCalled();
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+    paneBody.removeEventListener('drop', editorDrop);
+  });
+
+  test('opens a sidebar page dropped on a page pane that shows no editor, such as its recovery view, with the pane highlight', () => {
+    const { container } = renderWorkspace(
+      <div data-testid="page-without-editor">Reconnecting to the server</div>,
+    );
+    const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+    const paneBody = screen.getByTestId('page-without-editor');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Dragged',
+      path: storedDocumentPath('notes/Dragged.md'),
+      size: null,
+    });
+    expect(paneBody.closest('[data-editor-activity-mount="pane-b"]')).not.toBeNull();
+
+    fireEvent.dragOver(paneBody, { dataTransfer });
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBe('true');
+    expect(dataTransfer.dropEffect).toBe('copy');
+
+    fireEvent.drop(paneBody, { dataTransfer });
+
+    expect(openTargetInPane).toHaveBeenCalledWith(
+      'pane-b',
+      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { disposition: 'permanent', consumeActiveNewTab: false },
+    );
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+  });
+
+  test('drops the pane highlight once an editor mounts in the pane during the drag', () => {
+    const { container, rerender } = renderWorkspace(
+      <div data-testid="page-without-editor">Loading</div>,
+    );
+    const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Linked',
+      path: storedDocumentPath('notes/Linked.md'),
+      size: null,
+    });
+    fireEvent.dragOver(screen.getByTestId('page-without-editor'), { dataTransfer });
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBe('true');
+
+    rerender(
+      workspaceElement(
+        <div data-sidebar-drop-insert="">
+          <p data-testid="page-editor-text">Bravo</p>
+        </div>,
+      ),
+    );
+    const editorText = screen.getByTestId('page-editor-text');
+    const editorDragOver = vi.fn();
+    editorText.addEventListener('dragover', editorDragOver);
+
+    fireEvent.dragOver(editorText, { dataTransfer });
+
+    expect(editorDragOver).toHaveBeenCalledTimes(1);
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+    editorText.removeEventListener('dragover', editorDragOver);
+  });
+
+  test('drops the pane highlight when the pane refuses a drag over its chrome after its editor mounts during the drag', () => {
+    const { container, rerender } = renderWorkspace(
+      <div data-testid="page-without-editor">Loading</div>,
+    );
+    const pane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Linked',
+      path: storedDocumentPath('notes/Linked.md'),
+      size: null,
+    });
+    fireEvent.dragOver(screen.getByTestId('page-without-editor'), { dataTransfer });
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBe('true');
+
+    rerender(
+      workspaceElement(
+        <>
+          <div data-testid="page-chrome">Properties</div>
+          <div data-sidebar-drop-insert="">
+            <p>Bravo</p>
+          </div>
+        </>,
+      ),
+    );
+    const chrome = screen.getByTestId('page-chrome');
+    const chromeDragOver = vi.fn();
+    chrome.addEventListener('dragover', chromeDragOver);
+
+    const notCanceled = fireEvent.dragOver(chrome, { dataTransfer });
+
+    expect(notCanceled).toBe(false);
+    expect(dataTransfer.dropEffect).toBe('none');
+    expect(chromeDragOver).not.toHaveBeenCalled();
+    expect(pane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+    chrome.removeEventListener('dragover', chromeDragOver);
+  });
+
+  test("opens a sidebar page dropped on a pane with no editor while the other pane's editor is mounted", () => {
+    panes = [asNewTabPane(multiPaneFixture[0]), multiPaneFixture[1]];
+    const { container } = renderWorkspace(
+      <div data-sidebar-drop-insert="">
+        <p data-testid="page-editor-text">Bravo</p>
+      </div>,
+    );
+    const emptyPane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-a"]');
+    const editorPane = container.querySelector<HTMLElement>('[data-editor-pane-id="pane-b"]');
+    const emptyPaneBody = screen.getByTestId('pane-body-pane-a');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Dragged',
+      path: storedDocumentPath('notes/Dragged.md'),
+      size: null,
+    });
+    expect(
+      screen.getByTestId('page-editor-text').closest('[data-editor-activity-mount="pane-b"]'),
+    ).not.toBeNull();
+
+    fireEvent.dragOver(emptyPaneBody, { dataTransfer });
+    expect(emptyPane?.getAttribute('data-sidebar-drop-active')).toBe('true');
+    expect(dataTransfer.dropEffect).toBe('copy');
+
+    fireEvent.drop(emptyPaneBody, { dataTransfer });
+
+    expect(openTargetInPane).toHaveBeenCalledWith(
+      'pane-a',
+      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { disposition: 'permanent', consumeActiveNewTab: true },
+    );
+    expect(editorPane?.getAttribute('data-sidebar-drop-active')).toBeNull();
+  });
+
+  test('highlights a tab strip under a sidebar page and opens the page in that strip pane on drop', () => {
+    const { container } = renderWorkspace();
+    const strip = container.querySelector<HTMLElement>('[data-editor-pane-tab-group="pane-b"]');
+    const otherStrip = container.querySelector<HTMLElement>(
+      '[data-editor-pane-tab-group="pane-a"]',
+    );
+    const stripTabs = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-b"]');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Dragged',
+      path: storedDocumentPath('notes/Dragged.md'),
+      size: null,
+    });
+    expect(strip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
+
+    const notCanceled = fireEvent.dragOver(stripTabs as HTMLElement, { dataTransfer });
+
+    expect(notCanceled).toBe(false);
+    expect(dataTransfer.dropEffect).toBe('copy');
+    expect(strip?.getAttribute('data-sidebar-strip-drop-active')).toBe('true');
+    expect(otherStrip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
+    expectVisualClassTokens(strip?.className ?? '', [
+      'after:bg-primary/5',
+      'after:ring-2',
+      'after:ring-primary/70',
+      'after:ring-inset',
+    ]);
+
+    const dropNotCanceled = fireEvent.drop(stripTabs as HTMLElement, { dataTransfer });
+
+    expect(dropNotCanceled).toBe(false);
+    expect(openTargetInPane).toHaveBeenCalledTimes(1);
+    expect(openTargetInPane).toHaveBeenCalledWith(
+      'pane-b',
+      { kind: 'doc', target: 'notes/Dragged', docName: 'notes/Dragged' },
+      { disposition: 'permanent', consumeActiveNewTab: false },
+    );
+    expect(openTarget).not.toHaveBeenCalled();
+    expect(strip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
+    expectVisualClassTokensAbsent(strip?.className ?? '', ['after:ring-2', 'after:bg-primary/5']);
+  });
+
+  test('opens a sidebar folder dropped on a New tab strip in that pane, replacing the New tab', () => {
+    panes = [multiPaneFixture[0], asNewTabPane(multiPaneFixture[1])];
+    const { container } = renderWorkspace();
+    const stripTabs = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-b"]');
+    const dataTransfer = sidebarDataTransfer({ v: 2, kind: 'folder', folderPath: 'notes/Archive' });
+
+    fireEvent.dragOver(stripTabs as HTMLElement, { dataTransfer });
+    fireEvent.drop(stripTabs as HTMLElement, { dataTransfer });
+
+    expect(openTargetInPane).toHaveBeenCalledWith(
+      'pane-b',
+      { kind: 'folder', target: 'notes/Archive', folderPath: 'notes/Archive' },
+      { disposition: 'permanent', consumeActiveNewTab: true },
+    );
+  });
+
+  test('keeps the strip highlight while a sidebar drag moves inside the strip and clears it once the drag leaves', () => {
+    const { container } = renderWorkspace();
+    const strip = container.querySelector<HTMLElement>('[data-editor-pane-tab-group="pane-b"]');
+    const stripTabs = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-b"]');
+    const outside = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-a"]');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Dragged',
+      path: storedDocumentPath('notes/Dragged.md'),
+      size: null,
+    });
+
+    fireEvent.dragOver(stripTabs as HTMLElement, { dataTransfer });
+    fireEvent(strip as HTMLElement, dragLeaveToward(stripTabs, dataTransfer));
+    expect(strip?.getAttribute('data-sidebar-strip-drop-active')).toBe('true');
+
+    fireEvent(stripTabs as HTMLElement, dragLeaveToward(outside, dataTransfer));
+    expect(strip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
+    expect(openTargetInPane).not.toHaveBeenCalled();
+  });
+
+  test('clears the strip highlight when the sidebar drag ends elsewhere', () => {
+    const { container } = renderWorkspace();
+    const strip = container.querySelector<HTMLElement>('[data-editor-pane-tab-group="pane-b"]');
+    const stripTabs = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-b"]');
+    const dataTransfer = sidebarDataTransfer({
+      v: 2,
+      kind: 'doc',
+      docName: 'notes/Dragged',
+      path: storedDocumentPath('notes/Dragged.md'),
+      size: null,
+    });
+
+    fireEvent.dragOver(stripTabs as HTMLElement, { dataTransfer });
+    expect(strip?.getAttribute('data-sidebar-strip-drop-active')).toBe('true');
+
+    fireEvent.dragEnd(window);
+
+    expect(strip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
+  });
+
+  test('clears the strip highlight without opening anything for an unreadable sidebar drop', () => {
+    const { container } = renderWorkspace();
+    const strip = container.querySelector<HTMLElement>('[data-editor-pane-tab-group="pane-b"]');
+    const stripTabs = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-b"]');
+    const dataTransfer = {
+      types: [OK_SIDEBAR_DRAG_MIME],
+      getData: () => '{',
+      dropEffect: 'move',
+    };
+
+    fireEvent.dragOver(stripTabs as HTMLElement, { dataTransfer });
+    expect(strip?.getAttribute('data-sidebar-strip-drop-active')).toBe('true');
+
+    const dropNotCanceled = fireEvent.drop(stripTabs as HTMLElement, { dataTransfer });
+
+    expect(dropNotCanceled).toBe(true);
+    expect(openTargetInPane).not.toHaveBeenCalled();
+    expect(openTarget).not.toHaveBeenCalled();
+    expect(strip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
+  });
+
+  test('leaves an OS file drag over the tab strip alone', () => {
+    const { container } = renderWorkspace();
+    const strip = container.querySelector<HTMLElement>('[data-editor-pane-tab-group="pane-b"]');
+    const stripTabs = container.querySelector<HTMLElement>('[data-editor-pane-tabs="pane-b"]');
+    const dataTransfer = { types: ['Files'], getData: () => '', dropEffect: 'move' };
+
+    const notCanceled = fireEvent.dragOver(stripTabs as HTMLElement, { dataTransfer });
+
+    expect(notCanceled).toBe(true);
+    expect(dataTransfer.dropEffect).toBe('move');
+    expect(strip?.hasAttribute('data-sidebar-strip-drop-active')).toBe(false);
   });
 
   test('prioritizes edge splits and clears the preview after drop', () => {

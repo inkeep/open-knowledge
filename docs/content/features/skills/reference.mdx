@@ -16,83 +16,54 @@ meeting-notes/
 └── scripts/
 ```
 
-A new skill goes into a skills folder the project already has. OpenKnowledge never creates one for you: if no agent folder exists yet, the import is refused and names the folders it would accept. When `.agents/` already exists it wins; otherwise the first editor folder present, by precedence.
+A new skill, an imported one, an uploaded one and a duplicate land in `.agents/skills/<name>/`, which OpenKnowledge creates if it is missing. It creates no other tool's folder.
 
 | Scope | Source folder | Other locations |
 | --- | --- | --- |
-| Project | The project's existing skills folder (`.agents/skills/<name>/` when `.agents/` is there, else `.claude/skills/<name>/` and so on) | Other project-local editor skills directories |
-| Global | The same, under your home directory | Other home editor skills directories |
+| Brain | `.agents/skills/<name>/` | Skills already in other brain-local editor skills directories, edited where they are |
+| Global | `~/.agents/skills/<name>/` | Skills already in other home editor skills directories, edited where they are |
 
-OpenKnowledge keeps one source folder per skill. Other locations use symlinks by default, so they read the same bytes. Where the system does not allow symlinks (on Windows, creating them needs administrator rights or Developer Mode), a location gets a copy instead (the API response and the `install` tool report it with `links-not-permitted`), and converting a location to a link is refused and keeps the copy. The install menu can convert a location to a copy. OpenKnowledge refreshes a recorded, unedited copy from the source when the skill watcher runs or the server starts; a source edit may reach the copy after a delay. Editing the copy directly forks it, so later refreshes preserve those edits.
+OpenKnowledge keeps one source folder per skill. **Move to .agents** moves a skill's source folder from another tool's folder into `.agents/skills` and leaves a link at the old path; when identical real copies sit in `.agents/skills` and another folder, it turns the other copy into a link. It answers a conflict and changes nothing when `.agents/skills/<name>` holds a different skill, and refuses while `.agents` or `.agents/skills` is a link. No other control in the app adds a link or a copy in another tool's folder; agents can, with `ln -s` in a brain. Recorded copies of a Global skill in other tools' home folders, which earlier versions' MCP `install` tool made, keep syncing: OpenKnowledge refreshes a recorded, unedited copy from the source when the skill watcher runs or the server starts; a source edit may reach the copy after a delay. Editing the copy directly forks it, so later refreshes preserve those edits.
 
-Skill creation, import, refresh and rename require the source folder to resolve inside the project or home directory, never into private repository state, and refuse a linked `SKILL.md`. Supporting-file mutations refuse links on the affected path; refresh checks every file it would write or remove. Read-only access still supports linked files; see [writable linked layouts](./symlink-skills.mdx#writable-linked-layouts) for the supported arrangements and repair steps.
-
-**Make source** relocates the real folder. Moving between Project and Global re-creates the skill in the destination scope: history does not transfer, and the editor locations the destination scope can host are re-projected there. Its `.agents/skills` hub entry, any **Add custom path** locations, and any AI tool with no skills folder at that scope are removed at the source and not re-created at the destination; add the ones the destination scope can hold again from the destination skill. That applies to a move that succeeded: if the move fails, the same list names locations it had already removed at the source, so adding them from the destination would spread the copy the failure left behind. Project skills are versioned with project content. Global skills outside a base carry no version history.
+Moving between Brain and Global re-creates the skill in the destination scope's `.agents/skills`: history does not transfer. Every other location it had at the source, such as another AI tool's skills folder, any **Add custom path** location, and any AI tool with no skills folder at that scope, is removed at the source and not re-created at the destination; when the destination is a brain, an agent can add them again with `ln -s`; OpenKnowledge has nothing that adds them again at Global. That applies to a move that succeeded: if the move fails, the same list names locations it had already removed at the source, so adding them from the destination would spread the copy the failure left behind. In a local folder brain, a move is refused when the skill's copies in different AI tools differ from each other; make the copies match, or remove the ones that differ, then move it again. Brain skills are versioned with brain content. Global skills outside a base carry no version history.
 
 ## Existing skills
 
 OpenKnowledge discovers skills in `.claude/skills`, `.cursor/skills`, `.codex/skills`, `.opencode/skills`, `.github/skills`, `.pi/skills`, `.agents/skills`, and supported plugin locations.
 
-Detected skills are read and versioned in place. Plugin skills are read-only: **Edit a copy** creates an editable version in your base. Choosing an install destination for a plugin skill does the same thing, because install locations always link to a skill in the base. The copy no longer follows the plugin's updates.
+Detected skills are read and versioned in place. Plugin skills are read-only: **Edit a copy** creates an editable version in your base. The copy no longer follows the plugin's updates.
 
 ## CLI
 
 ```bash
-ok skills installed
-ok skills import <source>
-ok seed --pack <id>
-ok init --skills discovery,write-skill
-ok init --no-skills
+openknowledge skills installed
+openknowledge skills import <source>
 ```
 
 | Command | Purpose |
 | --- | --- |
-| `ok skills installed` | List installed skills across agents without changing them. |
-| `ok skills import <source>` | Import from skills.sh, a repository, a git URL, or a local path. |
-| `ok seed --pack <id>` | Install a starter pack's skills. |
-| `ok init --skills discovery,write-skill` | Select built-ins during setup; the default is discovery. |
-| `ok init --no-skills` | Skip the user-global skills for this setup run; the project-local `open-knowledge` skill is still written. |
+| `openknowledge skills installed` | List installed skills across agents without changing them. |
+| `openknowledge skills import <source>` | Import from skills.sh, a repository, a git URL, or a local path. |
 
 See the [CLI reference](../../reference/cli.mdx) for all flags.
 
 ## MCP
 
-| Task | Tool |
-| --- | --- |
-| Search skills.sh | `skills({ query })` |
-| Import a skill | `import({ source, add })` |
-| Choose install locations, copies, or symlinks | `install` |
-| Author or change a skill | `write`, `edit`, `move`, `delete` with a `skill` target |
-| Inspect or restore versions | `history`, `restore_version` with a `skill` target |
-| Read a bundled file | `skills({ name, file })` |
+The `skills` tool takes `op.kind`: list with `skills({ op: { kind: "list" } })`, a page at a time: pass each page's `nextCursor` back as `cursor` until it is `null`, as the [MCP reference](../../reference/mcp.mdx) describes. Only the local MCP connection the desktop app sets up imports into a cloud brain; the cloud `/mcp` address does not, so import there in Skills Studio. Through the local connection, import with `skills({ op: { kind: "import", source } })`; the skill lands in `.agents/skills/<name>`. `skills({ op: { kind: "update", name, listChanges } })` changes a skill's properties: `listChanges` adds or removes single values in a list property such as `tags` without resending the list, and `frontmatter` sets whole properties and keeps the keys it leaves out. Every `frontmatter` must include `description`, for an existing skill as well as a new one. To create a skill that does not exist yet, send `frontmatter`: `update` creates it with an empty body, to write next with `exec`. `listChanges` alone on a missing skill answers not found. The cloud `/mcp` address and the local federated MCP connection do not offer the `skill_registry` tool; a local folder brain's own `/brain-mcp` endpoint registers `skill_registry`. Read, copy, rename and delete skills, and edit a skill's body, as files with `exec`. A cloud brain's skills are also in the Cloud API: list, read, change and import them, and search skills.sh, with the operations under the Skills and Skill registry tags in the [API reference](https://app.openknowledge.com/v1/docs). See [Skills in cloud brains](./cloud-brains.mdx).
 
 See the [MCP reference](../../reference/mcp.mdx) for parameter shapes.
 
-## Sidebar configuration
-
-| Key | Controls |
-| --- | --- |
-| `appearance.sidebar.showSkillsSection` | Whether the dock is visible. |
-| `appearance.sidebar.showSkillGroups` | Grouping by source. |
-| `appearance.sidebar.pinnedProjectSkills` | Pinned project skills. |
-| `appearance.sidebar.pinnedGlobalSkills` | Pinned global skills. |
-
-See [Configuration](../../reference/configuration.mdx) for where these settings live.
-
 ## Plugin marketplace
 
-OpenKnowledge's skills and starter packs are published at [inkeep/open-knowledge-skills](https://github.com/inkeep/open-knowledge-skills). For Claude Code's plugin workflow:
+OpenKnowledge's skills are published at [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins). For Claude Code's plugin workflow:
 
 ```bash
-/plugin marketplace add inkeep/open-knowledge-skills
-/plugin install open-knowledge@open-knowledge-skills
+/plugin marketplace add inkeep/openknowledge-plugins
+/plugin install openknowledge@openknowledge-plugins
 ```
 
-The repo is grouped by role: `skills/core/` holds the built-ins, and `skills/starter-packs/<pack>/` holds each pack's skills. Each pack is also its own plugin, so you can install just the one you want:
+The `write-skill` plugin is optional. It adds `openknowledge-write-skill`, which helps you write new skills:
 
 ```bash
-/plugin install knowledge-base@open-knowledge-skills
-/plugin install personal-crm@open-knowledge-skills
+/plugin install write-skill@openknowledge-plugins
 ```
-
-`ok seed --pack <id>` installs a pack's skills directly, without the plugin workflow.

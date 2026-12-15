@@ -1,9 +1,12 @@
-import { useLingui } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
+import { useOptionalPageList } from '@/components/PageListContext';
+import { buttonVariants } from '@/components/ui/base-button';
+import { routeHref } from '@/lib/app-route';
+import { hashFromListedDoc } from '@/lib/doc-hash';
+import { cn } from '@/lib/utils';
 import { useMirrorSourceNames } from './mirror-source-names.ts';
 import { type Suggestion, type SuggestionFieldProps, SuggestionInput } from './SuggestionInput.tsx';
-
-const MAX_SUGGESTIONS = 8;
 
 interface MirrorSourceAutocompleteProps extends SuggestionFieldProps {
   docName: string;
@@ -11,39 +14,66 @@ interface MirrorSourceAutocompleteProps extends SuggestionFieldProps {
 
 export function MirrorSourceAutocomplete({
   docName,
-  value,
+  onChange,
   ...fieldProps
 }: MirrorSourceAutocompleteProps): ReactNode {
   const { t } = useLingui();
   const sourceNames = useMirrorSourceNames(docName);
   const entries = sourceNames.kind === 'ready' ? sourceNames.entries : [];
-  const query = value.trim().toLowerCase();
-  const suggestions: readonly Suggestion[] = entries
-    .filter(
-      (entry) =>
-        entry.name.toLowerCase().includes(query) || entry.preview.toLowerCase().includes(query),
-    )
-    .slice(0, MAX_SUGGESTIONS)
-    .map((entry) => ({
-      value: entry.name,
-      label: entry.name,
-      detail: entry.preview === '' ? undefined : entry.preview,
-    }));
+  const pageHasNoSources = sourceNames.kind === 'ready' && entries.length === 0;
+  const documentIndex = useOptionalPageList()?.documentIndex;
+  const pageHash = documentIndex === undefined ? null : hashFromListedDoc(documentIndex, docName);
 
-  let emptyMessage: string | undefined;
-  if (sourceNames.kind === 'ready' && entries.length === 0) {
-    emptyMessage = t`No Mirror Source blocks in ${docName}`;
-  } else if (sourceNames.kind === 'ready' && suggestions.length === 0) {
-    emptyMessage = t`No Mirror Source block in ${docName} matches the text in this field. Clear it to see them all.`;
-  }
+  const listedName = (text: string): string | undefined =>
+    [text, text.trim()].find((name) => entries.some((entry) => entry.name === name));
+
+  const suggestionsFor = (typed: string): readonly Suggestion[] => {
+    const query = typed.trim().toLowerCase();
+    return entries
+      .filter(
+        (entry) =>
+          entry.name.toLowerCase().includes(query) || entry.preview.toLowerCase().includes(query),
+      )
+      .map((entry) => ({
+        value: entry.name,
+        label: entry.name,
+        detail: entry.preview === '' ? undefined : entry.preview,
+      }));
+  };
+
+  const emptyMessage = (): string | undefined => {
+    if (sourceNames.kind === 'loading') return t`Loading Mirror Source names…`;
+    if (entries.length === 0) return undefined;
+    return t`No Mirror Source block in ${docName} matches the text in this field. Clear it to see them all.`;
+  };
 
   return (
-    <SuggestionInput
-      {...fieldProps}
-      value={value}
-      suggestions={suggestions}
-      listLabel={t`Mirror source names`}
-      emptyMessage={emptyMessage}
-    />
+    <div className="flex flex-col gap-1.5">
+      <SuggestionInput
+        {...fieldProps}
+        onChange={(next) => onChange(listedName(next) ?? next)}
+        suggestionsFor={suggestionsFor}
+        acceptsText={(text) =>
+          text.trim() === '' || sourceNames.kind === 'unavailable' || listedName(text) !== undefined
+        }
+        listLabel={t`Mirror source names`}
+        hasChoices={sourceNames.kind === 'loading' || entries.length > 0}
+        emptyMessageFor={emptyMessage}
+      />
+      <p role="status" className="text-xs text-muted-foreground wrap-anywhere empty:hidden">
+        {pageHasNoSources ? t`No Mirror Source blocks in ${docName}` : null}
+      </p>
+      {pageHasNoSources && pageHash !== null ? (
+        <a
+          href={routeHref(pageHash)}
+          className={cn(
+            buttonVariants({ variant: 'outline', size: 'sm' }),
+            'h-7 w-full justify-center px-2 text-xs',
+          )}
+        >
+          <Trans>Open page</Trans>
+        </a>
+      ) : null}
+    </div>
   );
 }

@@ -19,7 +19,11 @@ function offsetsFor(host: HTMLElement): Map<Element, ScrollOffset> {
 
 function hasLayout(element: Element): boolean {
   if (element.getClientRects().length > 0) return true;
-  return Array.from(element.children).some((child) => child.getClientRects().length > 0);
+  return Array.from(element.children).some(
+    (child) =>
+      child.getClientRects().length > 0 ||
+      (getComputedStyle(child).display === 'contents' && hasLayout(child)),
+  );
 }
 
 function scrollRoots(host: HTMLElement): Array<HTMLElement | ShadowRoot> {
@@ -32,7 +36,7 @@ function scrollRoots(host: HTMLElement): Array<HTMLElement | ShadowRoot> {
   return roots;
 }
 
-function composedContains(host: HTMLElement, element: Element): boolean {
+export function composedContains(host: HTMLElement, element: Element): boolean {
   let node: Node | null = element;
   while (node) {
     if (node === host) return true;
@@ -78,9 +82,18 @@ function reapplyHostScroll(host: HTMLElement, framesLeft = RESTORE_RETRY_FRAMES)
   });
 }
 
-export function moveHostPreservingScroll(host: HTMLElement, target: Node): void {
+export function moveHostPreservingScroll(
+  host: HTMLElement,
+  target: Node,
+  preserveConnection = false,
+): void {
   recordVisibleOffsets(host);
-  target.appendChild(host);
+  const moveBefore =
+    preserveConnection && target instanceof Element && host.isConnected && target.isConnected
+      ? (target as Element & { moveBefore?: (node: Node, child: Node | null) => void }).moveBefore
+      : undefined;
+  if (typeof moveBefore === 'function') moveBefore.call(target, host, null);
+  else target.appendChild(host);
   reapplyHostScroll(host);
 }
 

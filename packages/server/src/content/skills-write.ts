@@ -1,19 +1,14 @@
-import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path';
 import {
-  applyPatchToFm,
-  containsXmlTag,
-  detectFmRegion,
   type FmEditError,
-  SKILL_NAME_REGEX,
+  OPENKNOWLEDGE_DIR,
   type SkillAuthoringWarningCode,
   type SkillFrontmatter,
   skillFilePathSegments,
-} from '@inkeep/open-knowledge-core';
-import { ATOMIC_TEMP_INFIX, atomicTempPath } from '@inkeep/open-knowledge-core/server';
-import { stringify as stringifyYaml } from 'yaml';
+} from '@inkeep/openknowledge-core';
+import { ATOMIC_TEMP_INFIX, atomicTempPath } from '@inkeep/openknowledge-core/server';
 import { isSkillBundlePathWithheld } from '../content-filter.ts';
-import { resolveExistingNativeAncestor, resolveNativePath } from '../directory-root.ts';
 /*
  * STOP: every disk write in this module goes through `fs-traced.ts` so it
  * carries an `fs.*` span. A bare `node:fs` call here drops the span.
@@ -26,14 +21,16 @@ import {
   tracedUnlinkSync,
   tracedWriteFileSync,
 } from '../fs-traced.ts';
-import { errnoCode } from '../http/handler-utils.ts';
-import { symlinkReachesPrivateState } from '../incoming-symlink-guard.ts';
-import { isWithinDir } from '../path-utils.ts';
+import { resolveSkillPlacementPath } from '../skill-placements-store.ts';
+import {
+  composeSkillContent,
+  patchSkillMd,
+  validateName,
+  validateSkillMdFrontmatter,
+} from './skill-content.ts';
 
-const NAME_MAX = 64;
-const DESCRIPTION_MAX = 1024;
-const DISCOURAGED_NAME_WORDS = ['anthropic', 'claude'];
-const BODY_SOFT_MAX_LINES = 500;
+export { composeSkillContent } from './skill-content.ts';
+
 const SKILL_FILE = 'SKILL.md';
 
 type SkillWriteResult =
@@ -46,18 +43,9 @@ type SkillWriteResult =
     }
   | { ok: false; error: { code: string; message: string; cause?: unknown } };
 
-export type SkillContentResult =
-  | {
-      ok: true;
-      content: string;
-      warnings: string[];
-      warningCodes: SkillAuthoringWarningCode[];
-    }
-  | { ok: false; error: { code: string; message: string } };
-
 type SkillDeleteResult =
   | { ok: true; path: string; existed: boolean }
-  | { ok: false; error: { code: string; message: string } };
+  | { ok: false; error: { code: string; message: string; cause?: unknown } };
 
 type SkillMoveResult =
   | { ok: true; fromPath: string; toPath: string; committed: boolean }
@@ -69,6 +57,7 @@ interface WriteSkillInput {
   name: string;
   body: string;
   frontmatter: SkillFrontmatter;
+  settledContent?: string;
 }
 
 interface DeleteSkillInput {
@@ -83,39 +72,6 @@ interface MoveSkillInput {
   relocate: (fromAbs: string, toAbs: string) => Promise<boolean>;
 }
 
-export function composeSkillContent(input: {
-  name: string;
-  body: string;
-  frontmatter: SkillFrontmatter;
-}): SkillContentResult {
-  const nameCheck = validateName(input.name);
-  if (!nameCheck.ok) return { ok: false, error: nameCheck.error };
-
-  const fmCheck = validateFrontmatter(input.frontmatter, input.name);
-  if (!fmCheck.ok) return { ok: false, error: fmCheck.error };
-
-  const fmYaml = serializeFrontmatter(input.frontmatter);
-  const content = `---\n${fmYaml}---\n${input.body}`;
-
-  const warnings: string[] = [];
-  const warningCodes: SkillAuthoringWarningCode[] = [];
-  const discouraged = DISCOURAGED_NAME_WORDS.filter((w) => input.name.includes(w));
-  if (discouraged.length > 0) {
-    warnings.push(
-      `Skill name contains ${discouraged.map((w) => `"${w}"`).join(', ')} — Anthropic's authoring guidance discourages vendor words in skill names.`,
-    );
-    warningCodes.push('skill-name-vendor-word');
-  }
-  const lineCount = input.body.split('\n').length;
-  if (lineCount > BODY_SOFT_MAX_LINES) {
-    warnings.push(
-      `SKILL.md body is ${lineCount} lines — keep it under ${BODY_SOFT_MAX_LINES} for performance (every line is a recurring token cost). Move detail into one-level-deep references/.`,
-    );
-    warningCodes.push('skill-body-too-long');
-  }
-  return { ok: true, content, warnings, warningCodes };
-}
-
 function sweepStaleTmpSiblings(targetPath: string): void {
   const dir = dirname(targetPath);
   const prefix = `${basename(targetPath)}${ATOMIC_TEMP_INFIX}`;
@@ -124,6 +80,45 @@ function sweepStaleTmpSiblings(targetPath: string): void {
       if (entry.startsWith(prefix)) tracedUnlinkSync(join(dir, entry));
     }
   } catch {}
+}
+
+export const SKILL_PATH_OUTSIDE_HOME = 'SKILL_PATH_OUTSIDE_HOME';
+
+function placedInsideBoundary(boundary: string, target: string): boolean {
+  return [target, dirname(target)].every(
+    (path) => resolveSkillPlacementPath(boundary, relative(boundary, path)) !== null,
+  );
+}
+
+export function skillOutsideBoundary(
+  boundary: string,
+  skillsRoot: string,
+  name: string,
+): { code: string; message: string } | null {
+  const { filePath } = skillPaths(skillsRoot, name);
+  if (placedInsideBoundary(boundary, filePath)) return null;
+  return {
+    code: SKILL_PATH_OUTSIDE_HOME,
+    message: `Skill "${name}" resolves through a symbolic link to a folder outside the brain or home folder, where skills cannot be written.`,
+  };
+}
+
+export function skillFilesOutsideBoundary(
+  boundary: string,
+  skillDir: string,
+  name: string,
+  relPaths: readonly string[],
+): { code: string; message: string } | null {
+  for (const relPath of relPaths) {
+    const target = join(skillDir, ...skillFilePathSegments(relPath));
+    if (!placedInsideBoundary(boundary, target)) {
+      return {
+        code: SKILL_PATH_OUTSIDE_HOME,
+        message: `"${relPath}" in skill "${name}" resolves through a symbolic link to a folder outside the brain or home folder, where skills cannot be written.`,
+      };
+    }
+  }
+  return null;
 }
 
 export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
@@ -137,10 +132,14 @@ export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
   });
   if (!composed.ok) return { ok: false, error: composed.error };
   const { content, warnings, warningCodes } = composed;
+  if (input.settledContent !== undefined) {
+    const settled = validateSkillMdFrontmatter(input.settledContent, input.name);
+    if (!settled.ok) return { ok: false, error: settled.error };
+  }
 
   const { skillDir, filePath } = skillPaths(input.skillsRoot, input.name);
-  const pathCheck = validateSkillMutationPath(input.boundary, skillDir, filePath);
-  if (!pathCheck.ok) return pathCheck;
+  const outside = skillOutsideBoundary(input.boundary, input.skillsRoot, input.name);
+  if (outside !== null) return { ok: false, error: outside };
 
   try {
     tracedMkdirSync(skillDir, { recursive: true });
@@ -149,6 +148,7 @@ export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
       ok: false,
       error: {
         code: 'WRITE_ERROR',
+        cause: err,
         message: `Failed to create skill directory at ${relPathOf(input.skillsRoot, skillDir)}: ${(err as Error).message}`,
       },
     };
@@ -159,7 +159,7 @@ export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
   sweepStaleTmpSiblings(filePath);
   const tmpPath = atomicTempPath(filePath);
   try {
-    tracedWriteFileSync(tmpPath, content, { encoding: 'utf-8', flag: 'wx' });
+    tracedWriteFileSync(tmpPath, input.settledContent ?? content, 'utf-8');
     tracedRenameSync(tmpPath, filePath);
   } catch (err) {
     try {
@@ -169,6 +169,7 @@ export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
       ok: false,
       error: {
         code: 'WRITE_ERROR',
+        cause: err,
         message: `Failed to write skill at ${relPathOf(input.skillsRoot, filePath)}: ${(err as Error).message}`,
       },
     };
@@ -205,14 +206,12 @@ export function applySkillDirNameSync(input: {
       return { ok: false, stage: 'read', cause };
     }
   }
-  const { fenced, body } = detectFmRegion(raw);
-  // presence-exempt: no CRDT write, no agent identity
-  const renamed = applyPatchToFm(fenced, { name: input.toName });
+  const renamed = patchSkillMd(raw, { name: input.toName });
   if (!renamed.ok) return { ok: false, stage: 'patch', error: renamed.error };
   sweepStaleTmpSiblings(filePath);
   const tmpPath = atomicTempPath(filePath);
   try {
-    tracedWriteFileSync(tmpPath, `${renamed.nextFenced}${body}`, 'utf-8');
+    tracedWriteFileSync(tmpPath, renamed.text, 'utf-8');
     tracedRenameSync(tmpPath, filePath);
   } catch (cause) {
     try {
@@ -223,8 +222,8 @@ export function applySkillDirNameSync(input: {
   return { ok: true };
 }
 
-export const BUNDLE_FILE_MAX_BYTES = 256 * 1024;
-export const BUNDLE_MAX_FILES = 50;
+const BUNDLE_FILE_MAX_BYTES = 256 * 1024;
+const BUNDLE_MAX_FILES = 50;
 
 export interface BundleFileWriteLimits {
   readonly maxFileBytes: number;
@@ -240,77 +239,11 @@ interface BundleFileInput {
 
 type BundleFileWriteResult =
   | { ok: true; path: string; created: boolean }
-  | { ok: false; error: { code: string; message: string } };
+  | { ok: false; error: { code: string; message: string; cause?: unknown } };
 
 type BundleFileDeleteResult =
   | { ok: true; path: string; existed: boolean }
-  | { ok: false; error: { code: string; message: string } };
-
-export function skillMutationErrorStatus(code: string): 400 | 500 {
-  return code === 'SKILL_PATH_CHECK_FAILED' ? 500 : 400;
-}
-
-export function validateSkillMutationPath(
-  boundary: string,
-  skillDir: string,
-  abs: string,
-): { ok: true } | { ok: false; error: { code: string; message: string; cause?: unknown } } {
-  if (!isAbsolute(boundary) || !isWithinDir(skillDir, boundary) || !isWithinDir(abs, skillDir)) {
-    return {
-      ok: false,
-      error: {
-        code: 'SKILL_PATH_OUTSIDE_HOME',
-        message: `Skill ${relative(boundary, skillDir)} must stay inside its project or home directory.`,
-      },
-    };
-  }
-  let component = skillDir;
-  let operation = 'resolve the project or home directory';
-  try {
-    const realBoundary = resolveNativePath(boundary);
-    operation = `resolve skill directory ${relative(boundary, skillDir)}`;
-    const { ancestor, missingSegments } = resolveExistingNativeAncestor(skillDir);
-    const realSkillDir = join(ancestor, ...missingSegments);
-    const privateState = symlinkReachesPrivateState(
-      relative(boundary, skillDir).split(sep).join('/'),
-      relative(realBoundary, realSkillDir).split(sep).join('/'),
-    );
-    if (!isWithinDir(realSkillDir, realBoundary) || privateState) {
-      return {
-        ok: false,
-        error: {
-          code: privateState ? 'SKILL_PATH_PRIVATE_STATE' : 'SKILL_PATH_OUTSIDE_HOME',
-          message: `Skill ${relative(boundary, skillDir)} resolves ${privateState ? 'into private repository state' : 'outside its project or home directory'}; replace the link with an authorized skill directory.`,
-        },
-      };
-    }
-    for (const segment of relative(skillDir, abs).split(sep)) {
-      component = join(component, segment);
-      operation = `inspect skill path ${relative(skillDir, component)}`;
-      const stat = lstatSync(component, { throwIfNoEntry: false });
-      if (stat === undefined) break;
-      if (stat.isSymbolicLink()) {
-        return {
-          ok: false,
-          error: {
-            code: 'SKILL_SYMLINK_REFUSED',
-            message: `Skill path ${relative(skillDir, component)} is a symlink; replace it with a real file or directory before changing it.`,
-          },
-        };
-      }
-    }
-  } catch (cause) {
-    return {
-      ok: false,
-      error: {
-        code: 'SKILL_PATH_CHECK_FAILED',
-        message: `Could not ${operation} (${errnoCode(cause) ?? 'unknown error'}).`,
-        cause,
-      },
-    };
-  }
-  return { ok: true };
-}
+  | { ok: false; error: { code: string; message: string; cause?: unknown } };
 
 function resolveBundleFileAbs(
   skillDir: string,
@@ -345,7 +278,7 @@ function resolveBundleFileAbs(
   return { ok: true, abs };
 }
 
-export function countBundleFiles(skillDir: string): number {
+function countBundleFiles(skillDir: string): number {
   let count = 0;
   const walk = (dir: string, prefix: string): void => {
     let entries: Dirent[];
@@ -391,8 +324,8 @@ export function applySkillBundleFileWrite(
   const resolved = resolveBundleFileAbs(skillDir, input.relPath);
   if (!resolved.ok) return { ok: false, error: resolved.error };
   const { abs } = resolved;
-  const pathCheck = validateSkillMutationPath(input.boundary, skillDir, abs);
-  if (!pathCheck.ok) return pathCheck;
+  const outside = skillFilesOutsideBoundary(input.boundary, skillDir, input.name, [input.relPath]);
+  if (outside !== null) return { ok: false, error: outside };
 
   const byteLength =
     typeof payload === 'string' ? Buffer.byteLength(payload, 'utf-8') : payload.length;
@@ -426,6 +359,7 @@ export function applySkillBundleFileWrite(
       ok: false,
       error: {
         code: 'WRITE_ERROR',
+        cause: err,
         message: `Failed to create directory for ${input.relPath}: ${(err as Error).message}`,
       },
     };
@@ -433,7 +367,8 @@ export function applySkillBundleFileWrite(
   sweepStaleTmpSiblings(abs);
   const tmpPath = atomicTempPath(abs);
   try {
-    tracedWriteFileSync(tmpPath, payload, { encoding: 'utf-8', flag: 'wx' });
+    if (typeof payload === 'string') tracedWriteFileSync(tmpPath, payload, 'utf-8');
+    else tracedWriteFileSync(tmpPath, payload);
     tracedRenameSync(tmpPath, abs);
   } catch (err) {
     try {
@@ -443,6 +378,7 @@ export function applySkillBundleFileWrite(
       ok: false,
       error: {
         code: 'WRITE_ERROR',
+        cause: err,
         message: `Failed to write skill file ${input.relPath}: ${(err as Error).message}`,
       },
     };
@@ -471,10 +407,11 @@ export function applySkillBundleFileRename(
   if (!from.ok) return { ok: false, error: from.error };
   const to = resolveBundleFileAbs(skillDir, input.toRelPath);
   if (!to.ok) return { ok: false, error: to.error };
-  for (const abs of [from.abs, to.abs]) {
-    const pathCheck = validateSkillMutationPath(input.boundary, skillDir, abs);
-    if (!pathCheck.ok) return pathCheck;
-  }
+  const outside = skillFilesOutsideBoundary(input.boundary, skillDir, input.name, [
+    input.relPath,
+    input.toRelPath,
+  ]);
+  if (outside !== null) return { ok: false, error: outside };
 
   if (!existsSync(from.abs)) {
     return {
@@ -522,9 +459,8 @@ export function applySkillBundleFileDelete(input: BundleFileInput): BundleFileDe
   const resolved = resolveBundleFileAbs(skillDir, input.relPath);
   if (!resolved.ok) return { ok: false, error: resolved.error };
   const { abs } = resolved;
-
-  const pathCheck = validateSkillMutationPath(input.boundary, skillDir, abs);
-  if (!pathCheck.ok) return pathCheck;
+  const outside = skillFilesOutsideBoundary(input.boundary, skillDir, input.name, [input.relPath]);
+  if (outside !== null) return { ok: false, error: outside };
 
   const existed = existsSync(abs);
   if (existed) {
@@ -536,6 +472,7 @@ export function applySkillBundleFileDelete(input: BundleFileInput): BundleFileDe
         ok: false,
         error: {
           code: 'UNLINK_FAILED',
+          cause: err,
           message: `Failed to delete skill file ${input.relPath}: ${(err as Error).message}`,
         },
       };
@@ -568,6 +505,7 @@ export function applySkillDelete(input: DeleteSkillInput): SkillDeleteResult {
         ok: false,
         error: {
           code: 'UNLINK_FAILED',
+          cause: err,
           message: `Failed to delete skill at ${relPathOf(input.skillsRoot, skillDir)}: ${(err as Error).message}`,
         },
       };
@@ -644,99 +582,6 @@ function validateBase(
   return { ok: true, skillsRoot };
 }
 
-function validateName(
-  name: string,
-): { ok: true } | { ok: false; error: { code: string; message: string } } {
-  if (typeof name !== 'string' || name.length === 0) {
-    return { ok: false, error: { code: 'BAD_NAME', message: 'Skill name is required.' } };
-  }
-  if (name.length > NAME_MAX) {
-    return {
-      ok: false,
-      error: { code: 'BAD_NAME', message: `Skill name must be ≤${NAME_MAX} characters.` },
-    };
-  }
-  if (!SKILL_NAME_REGEX.test(name)) {
-    return {
-      ok: false,
-      error: {
-        code: 'BAD_NAME',
-        message: `Skill name must match /^[a-z0-9-]+$/ (got: ${JSON.stringify(name)}). Lowercase letters, digits, hyphens — no slashes, dots, spaces, or uppercase.`,
-      },
-    };
-  }
-  return { ok: true };
-}
-
-function validateFrontmatter(
-  fm: SkillFrontmatter,
-  dirName: string,
-): { ok: true } | { ok: false; error: { code: string; message: string } } {
-  if (!fm || typeof fm !== 'object') {
-    return {
-      ok: false,
-      error: {
-        code: 'BAD_FRONTMATTER',
-        message: 'Skill frontmatter (name, description) is required.',
-      },
-    };
-  }
-  if (typeof fm.name !== 'string' || fm.name.length === 0) {
-    return {
-      ok: false,
-      error: { code: 'SKILL_NAME_REQUIRED', message: 'Skill frontmatter.name is required.' },
-    };
-  }
-  if (fm.name !== dirName) {
-    return {
-      ok: false,
-      error: {
-        code: 'NAME_DIR_MISMATCH',
-        message: `Skill frontmatter.name (${JSON.stringify(fm.name)}) must equal the skill directory name (${JSON.stringify(dirName)}).`,
-      },
-    };
-  }
-  if (containsXmlTag(fm.name)) {
-    return {
-      ok: false,
-      error: {
-        code: 'XML_TAG_IN_NAME',
-        message: 'Skill frontmatter.name may not contain XML tags (`<...>`).',
-      },
-    };
-  }
-  if (typeof fm.description !== 'string') {
-    return {
-      ok: false,
-      error: {
-        code: 'SKILL_DESCRIPTION_REQUIRED',
-        message:
-          'Skill frontmatter.description must be a string — it is the primary triggering surface (when to use the skill).',
-      },
-    };
-  }
-  if (fm.description.length > DESCRIPTION_MAX) {
-    return {
-      ok: false,
-      error: {
-        code: 'DESCRIPTION_TOO_LONG',
-        message: `Skill frontmatter.description must be ≤${DESCRIPTION_MAX} characters (got ${fm.description.length}).`,
-      },
-    };
-  }
-  if (containsXmlTag(fm.description)) {
-    return {
-      ok: false,
-      error: {
-        code: 'XML_TAG_IN_DESCRIPTION',
-        message:
-          'Skill frontmatter.description may not contain XML tags (`<...>`) — they break the Cowork parser and skill loader.',
-      },
-    };
-  }
-  return { ok: true };
-}
-
 function skillPaths(skillsRoot: string, name: string): { skillDir: string; filePath: string } {
   const skillDir = join(skillsRoot, name);
   const filePath = join(skillDir, SKILL_FILE);
@@ -750,7 +595,7 @@ function cleanEmptyDirs(skillsRoot: string): void {
     } catch {}
   }
   const okDir = normalize(join(skillsRoot, '..'));
-  if (okDir.endsWith(`${sep}.ok`) && existsSync(okDir) && isEmpty(okDir)) {
+  if (okDir.endsWith(`${sep}${OPENKNOWLEDGE_DIR}`) && existsSync(okDir) && isEmpty(okDir)) {
     try {
       tracedRmdirSync(okDir);
     } catch {}
@@ -760,14 +605,6 @@ function cleanEmptyDirs(skillsRoot: string): void {
 function relPathOf(base: string, abs: string): string {
   const rel = abs.startsWith(base + sep) ? abs.slice(base.length + 1) : abs;
   return normalize(rel).split(sep).join('/');
-}
-
-function serializeFrontmatter(fm: SkillFrontmatter): string {
-  return stringifyYaml({
-    name: fm.name,
-    description: fm.description,
-    ...(fm.metadata !== undefined ? { metadata: fm.metadata } : {}),
-  });
 }
 
 function isEmpty(absDir: string): boolean {

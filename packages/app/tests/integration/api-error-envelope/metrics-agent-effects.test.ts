@@ -1,11 +1,13 @@
-import {
-  MetricsAgentEffectsSuccessSchema,
-  ProblemDetailsSchema,
-} from '@inkeep/open-knowledge-core';
+import { MetricsAgentEffectsSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { fetchWithHostHeader } from '../host-header-request.test-helper';
-import { createTestServer, type TestServer } from '../test-harness';
+import {
+  agentWriteMdRequest,
+  createTestServer,
+  type PublicApiErrorBody,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 
@@ -17,9 +19,13 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('metrics-agent-effects envelope (RFC 9457)', () => {
+function route(): string {
+  return `http://127.0.0.1:${server.port}/v1/local/metrics/agent-effects`;
+}
+
+describe('metrics-agent-effects /v1 envelope', () => {
   test('happy path emits flat success body with application/json', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/metrics/agent-effects`);
+    const res = await fetch(route());
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -31,14 +37,14 @@ describe('metrics-agent-effects envelope (RFC 9457)', () => {
   test('an agent write surfaces as a summarized per-doc block (no raw delta text)', async () => {
     const docName = `agent-effects-populated-${crypto.randomUUID().slice(0, 8)}`;
     const written = '# Agent effects probe\n';
-    const writeRes = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ markdown: written, position: 'replace', docName }),
+    const writeRes = await agentWriteMdRequest(server.port, {
+      markdown: written,
+      position: 'replace',
+      docName,
     });
     expect(writeRes.status).toBe(200);
 
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/metrics/agent-effects`);
+    const res = await fetch(route());
     expect(res.status).toBe(200);
     const parsed = MetricsAgentEffectsSuccessSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
@@ -52,33 +58,26 @@ describe('metrics-agent-effects envelope (RFC 9457)', () => {
     expect(JSON.stringify(parsed.data)).not.toContain('Agent effects probe');
   });
 
-  test('DNS-rebinding Host emits 403 urn:ok:error:host-not-allowed BEFORE method check', async () => {
-    const res = await fetchWithHostHeader(
-      `http://127.0.0.1:${server.port}/api/metrics/agent-effects`,
-      'evil.example.com',
-      { method: 'POST' },
-    );
+  test('DNS-rebinding Host emits the 403 FORBIDDEN envelope BEFORE route matching', async () => {
+    const res = await fetchWithHostHeader(route(), 'evil.example.com', { method: 'POST' });
     expect(res.status).toBe(403);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
+    expect(res.headers.get('content-type')).toBe('application/json');
 
-    const parsed = ProblemDetailsSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:host-not-allowed');
-    }
+    const body = (await res.json()) as PublicApiErrorBody;
+    expect(body).toMatchObject({ defined: true, code: 'HOST_NOT_ALLOWED' });
+    expect(body.message.startsWith('Host header not allowed.')).toBe(true);
   });
 
-  test('method-not-allowed on POST (with valid Host) emits problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/metrics/agent-effects`, {
-      method: 'POST',
+  test('POST (with valid Host) has no procedure and emits the 404 route-not-found envelope', async () => {
+    const res = await fetch(route(), { method: 'POST' });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(res.headers.get('allow')).toBeNull();
+    expect(await res.json()).toEqual({
+      defined: false,
+      code: 'NOT_FOUND',
+      message: 'Route not found',
+      data: { type: 'urn:openknowledge:error:not-found' },
     });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
-
-    const parsed = ProblemDetailsSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
   });
 });

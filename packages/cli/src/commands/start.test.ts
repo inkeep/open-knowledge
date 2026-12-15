@@ -1,84 +1,69 @@
 import type { spawn as NativeSpawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { idleShutdownToMs } from '@inkeep/open-knowledge-core';
-import { type Config, ConfigSchema } from '@inkeep/open-knowledge-server';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { idleShutdownToMs } from '@inkeep/openknowledge-core';
+import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
+import { LocalBrainImport, LocalFileSync } from '@inkeep/openknowledge-local-brain';
+import {
+  getLogger,
+  lockServesV1BrainFamilies,
+  readServerLock,
+  recordSingleFileSessionSettled,
+  stopProcessCommand,
+} from '@inkeep/openknowledge-server';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { UnsafeBrainFolderError } from './brain-folder-location.ts';
 import {
   type BootedStartServer,
   bootStartServer,
   deriveServerProcessTitle,
-  EphemeralProjectDirNotThrowawayError,
+  EphemeralBrainDirNotThrowawayError,
   formatServerReuseNotice,
   formatShutdownNotice,
-  isLoopbackHost,
-  isReapableEphemeralProjectDir,
+  isReapableEphemeralBrainDir,
   isServerLockCollision,
-  OkDirMissingError,
-  parseExternalUrlFlag,
+  OpenKnowledgeDirMissingError,
+  openingOwnerPid,
   parseIdleShutdownFlag,
   parseOnlyModule,
+  reapSingleFileSessionDir,
+  removeUnusedSessionDir,
   resolveBundledReactShellDir,
-  resolveHost,
   resolveServerReuse,
-  resolveStartConfig,
   resolveStartConsoleLevel,
   resolveStartShellDir,
   shouldOpenBrowser,
-  shouldWarnHostOverridesMultiBind,
   startCommand,
   tryDescribeLockCollision,
-  withEphemeralTempDirReap,
   withIdleShutdownProcessExit,
 } from './start.ts';
 
 beforeEach(() => {
-  vi.stubEnv('OK_CHANNEL', 'stable');
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
 });
 
 afterEach(() => {
   vi.unstubAllEnvs();
-});
-
-describe('resolveHost', () => {
-  test('falls back to HOST env when --bind is absent', () => {
-    expect(resolveHost({}, { HOST: '0.0.0.0' })).toBe('0.0.0.0');
-  });
-
-  test('falls back to DEFAULT_SERVER_HOST (numeric IPv4 loopback) when both flag and env are absent', () => {
-    expect(resolveHost({}, {})).toBe('127.0.0.1');
-  });
-});
-
-describe('parseExternalUrlFlag', () => {
-  test('accepts http and https origins (http covers tailnet/LAN deployments)', () => {
-    expect(parseExternalUrlFlag('https://kb.example.com')).toBe('https://kb.example.com');
-    expect(parseExternalUrlFlag('http://laptop.tail:55222')).toBe('http://laptop.tail:55222');
-  });
-
-  test('rejects garbage and non-http(s) schemes', () => {
-    expect(() => parseExternalUrlFlag('not a url')).toThrow(/not a valid URL/);
-    expect(() => parseExternalUrlFlag('ftp://kb.example.com')).toThrow(/http\(s\) origin/);
-  });
-
-  test('flag errors name the flag the user typed', () => {
-    expect(() => parseExternalUrlFlag('not a url')).toThrow(/--external-url/);
-  });
 });
 
 describe('formatShutdownNotice', () => {
@@ -113,70 +98,70 @@ describe('resolveStartConsoleLevel', () => {
 });
 
 describe('deriveServerProcessTitle', () => {
-  test('returns "open-knowledge-server <basename>" for a typical project path', () => {
+  test('returns "openknowledge-server <basename>" for a typical brain path', () => {
     expect(deriveServerProcessTitle('/Users/alice/projects/my-notes')).toBe(
-      'open-knowledge-server my-notes',
+      'openknowledge-server my-notes',
     );
   });
 
-  test('strips non-printable bytes from the project name', () => {
+  test('strips non-printable bytes from the brain name', () => {
     expect(deriveServerProcessTitle('/path/to/bad\x07name\x7F')).toBe(
-      'open-knowledge-server badname',
+      'openknowledge-server badname',
     );
   });
 
   test('falls back to "unknown" when basename is empty or all non-printable', () => {
-    expect(deriveServerProcessTitle('/')).toBe('open-knowledge-server unknown');
-    expect(deriveServerProcessTitle('/path/to/\x00\x01\x02')).toBe('open-knowledge-server unknown');
+    expect(deriveServerProcessTitle('/')).toBe('openknowledge-server unknown');
+    expect(deriveServerProcessTitle('/path/to/\x00\x01\x02')).toBe('openknowledge-server unknown');
   });
 
-  test('truncates long project names to keep ps lines readable', () => {
+  test('truncates long brain names to keep ps lines readable', () => {
     const longName = 'a'.repeat(200);
     const result = deriveServerProcessTitle(`/parent/${longName}`);
-    expect(result.length).toBeLessThanOrEqual(86);
-    expect(result.startsWith('open-knowledge-server ')).toBe(true);
-    expect(result.length).toBe(22 + 64);
+    expect(result.length).toBeLessThanOrEqual(85);
+    expect(result.startsWith('openknowledge-server ')).toBe(true);
+    expect(result.length).toBe(21 + 64);
   });
 
-  test('trims leading/trailing whitespace from the project name', () => {
+  test('trims leading/trailing whitespace from the brain name', () => {
     expect(deriveServerProcessTitle('/parent/   leading-trailing   ')).toBe(
-      'open-knowledge-server leading-trailing',
+      'openknowledge-server leading-trailing',
     );
   });
 
   test('preserves typical kebab-case, snake_case, and dotted names', () => {
-    expect(deriveServerProcessTitle('/x/my-project')).toBe('open-knowledge-server my-project');
-    expect(deriveServerProcessTitle('/x/my_project')).toBe('open-knowledge-server my_project');
-    expect(deriveServerProcessTitle('/x/v1.2.3')).toBe('open-knowledge-server v1.2.3');
+    expect(deriveServerProcessTitle('/x/my-project')).toBe('openknowledge-server my-project');
+    expect(deriveServerProcessTitle('/x/my_project')).toBe('openknowledge-server my_project');
+    expect(deriveServerProcessTitle('/x/v1.2.3')).toBe('openknowledge-server v1.2.3');
   });
 });
-
-function makeTestConfig(): Config {
-  return ConfigSchema.parse({});
-}
 
 const TEST_HOST = '127.0.0.1';
 
 function fetchText(
   port: number,
   path: string,
+  headers: Record<string, string> = {},
 ): Promise<{
   status: number;
   body: string;
   headers: Record<string, string | string[] | undefined>;
 }> {
   return new Promise((resolveFetch, reject) => {
-    const req = httpRequest({ hostname: '127.0.0.1', port, path, method: 'GET' }, (res) => {
-      let body = '';
-      res.setEncoding('utf-8');
-      res.on('data', (chunk) => {
-        body += chunk;
-      });
-      res.on('end', () => {
-        resolveFetch({ status: res.statusCode ?? 0, body, headers: res.headers });
-      });
-      res.on('error', reject);
-    });
+    const req = httpRequest(
+      { hostname: '127.0.0.1', port, path, method: 'GET', headers },
+      (res) => {
+        let body = '';
+        res.setEncoding('utf-8');
+        res.on('data', (chunk) => {
+          body += chunk;
+        });
+        res.on('end', () => {
+          resolveFetch({ status: res.statusCode ?? 0, body, headers: res.headers });
+        });
+        res.on('error', reject);
+      },
+    );
     req.on('error', reject);
     req.end();
   });
@@ -290,8 +275,8 @@ describe('withIdleShutdownProcessExit (idle-path zombie prevention)', () => {
 });
 
 describe('isServerLockCollision (D1/C3 gate)', () => {
-  test('same-project authority refusal is reusable before its discovery record appears', async () => {
-    const mod = await import('@inkeep/open-knowledge-server');
+  test('same-brain authority refusal is reusable before its discovery record appears', async () => {
+    const mod = await import('@inkeep/openknowledge-server');
     const fixture = mkdtempSync(join(tmpdir(), 'ok-reuse-authority-'));
     const cwd = join(fixture, 'project');
     const other = join(fixture, 'other-project');
@@ -318,10 +303,48 @@ describe('isServerLockCollision (D1/C3 gate)', () => {
       rmSync(fixture, { recursive: true, force: true });
     }
   });
+  test('an unverified collision is never waited on; a verified holder only at this folder', async () => {
+    const mod = await import('@inkeep/openknowledge-server');
+    const fixture = mkdtempSync(join(tmpdir(), 'ok-opening-owner-'));
+    const cwd = join(fixture, 'project');
+    const other = join(fixture, 'other-project');
+    mkdirSync(cwd);
+    mkdirSync(other);
+    const holder = {
+      projectDir: realpathSync.native(cwd),
+      scope: { kind: 'tree' as const, path: cwd, excluded: [] },
+      pid: process.pid,
+      serverInstanceId: 'starting-holder',
+    };
+    const leaseError = Object.assign(new Error('lease unreadable'), {
+      leasePath: join(fixture, 'lease.sqlite'),
+      kind: 'unavailable' as const,
+      cause: new Error('EACCES'),
+    });
+    try {
+      const mismatch = new mod.ServerAuthorityCollisionError(holder, undefined, {
+        kind: 'protocol-mismatch',
+        protocol: 'future-protocol',
+      });
+      expect(mismatch.verifiedLease).toBe(false);
+      expect(openingOwnerPid(mismatch, mod, cwd)).toBeUndefined();
+      const unreadable = new mod.ServerAuthorityCollisionError(holder, undefined, {
+        kind: 'failed',
+        error: leaseError,
+      } as never);
+      expect(unreadable.verifiedLease).toBe(false);
+      expect(openingOwnerPid(unreadable, mod, cwd)).toBeUndefined();
+      const verified = new mod.ServerAuthorityCollisionError(holder);
+      expect(openingOwnerPid(verified, mod, cwd)).toBe(process.pid);
+      expect(openingOwnerPid(verified, mod, other)).toBeUndefined();
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
   class FakeServerLockErr extends Error {}
   const fakeModule = {
     ServerLockCollisionError: FakeServerLockErr,
-  } as unknown as typeof import('@inkeep/open-knowledge-server');
+  } as unknown as typeof import('@inkeep/openknowledge-server');
 
   test('true for a ServerLockCollisionError instance', () => {
     expect(isServerLockCollision(new FakeServerLockErr('held'), fakeModule, tmpdir())).toBe(true);
@@ -331,7 +354,7 @@ describe('isServerLockCollision (D1/C3 gate)', () => {
     expect(isServerLockCollision('not-an-error', fakeModule, tmpdir())).toBe(false);
   });
   test('false (never throws) when the module lacks the class export', () => {
-    const empty = {} as unknown as typeof import('@inkeep/open-knowledge-server');
+    const empty = {} as unknown as typeof import('@inkeep/openknowledge-server');
     expect(isServerLockCollision(new Error('boom'), empty, tmpdir())).toBe(false);
   });
 });
@@ -343,7 +366,7 @@ describe('bootStartServer (integration)', () => {
 
   beforeEach(async () => {
     tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-start-boot-'));
-    const okDir = resolve(tmpDir, '.ok');
+    const okDir = resolve(tmpDir, '.openknowledge');
     mkdirSync(okDir, { recursive: true });
     writeFileSync(resolve(okDir, 'config.yml'), '', 'utf-8');
     writeFileSync(resolve(okDir, '.gitignore'), '', 'utf-8');
@@ -367,27 +390,21 @@ describe('bootStartServer (integration)', () => {
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  test('GET / returns 404 with React-UI-served-by-ok-ui pointer', async () => {
+  test('GET / without a web UI is a 404 that serves no shell', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
     });
     const res = await fetchText(booted.port, '/');
     expect(res.status).toBe(404);
-    expect(res.headers['content-type']).toContain('application/problem+json');
-    const body = JSON.parse(res.body);
-    expect(body.type).toBe('urn:ok:error:not-found');
-    expect(body.title).toBe('Not found.');
-    expect(body.status).toBe(404);
-    expect(body.detail).toContain('This server is running without the web UI');
-    expect(body.detail).toContain('/');
+    expect(res.body).not.toContain('<html');
   });
 
   test('idleThresholdMs: null (--idle-shutdown off) threads through and boots (not the 30-min default)', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -397,51 +414,213 @@ describe('bootStartServer (integration)', () => {
     await booted.ready;
   });
 
-  test('GET /assets/anything also returns the same pointer (no static fallthrough)', async () => {
+  test('GET /assets/anything without a web UI is also a 404 (no static fallthrough)', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
     });
     const res = await fetchText(booted.port, '/assets/main-abcdef.js');
     expect(res.status).toBe(404);
-    const body = JSON.parse(res.body);
-    expect(body.type).toBe('urn:ok:error:not-found');
-    expect(body.title).toBe('Not found.');
-    expect(body.detail).toContain('This server is running without the web UI');
-    expect(body.detail).toContain('/assets/main-abcdef.js');
+    expect(res.body).not.toContain('<html');
   });
 
-  test('GET /api/document is routed through Hocuspocus onRequest (not the SPA pointer)', async () => {
+  test('a server whose folder is moved away closes and then exits with the folder-gone status', async () => {
+    const folder = resolve(tmpDir, 'notes');
+    mkdirSync(resolve(folder, '.openknowledge'), { recursive: true });
+    writeFileSync(resolve(folder, '.openknowledge', 'config.yml'), '', 'utf-8');
+    writeFileSync(resolve(folder, 'note.md'), '# Note\n', 'utf-8');
+    const exited = Promise.withResolvers<{ code: number; listening: boolean }>();
+    const started = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: folder,
+      host: TEST_HOST,
+      skipAutoInit: true,
+      exit: (code) => exited.resolve({ code, listening: started.httpServer.listening }),
+    });
+    booted = started;
+    await started.opening;
+
+    renameSync(folder, `${folder}-moved`);
+    await started.settleProjection(10_000);
+
+    expect(await exited.promise).toEqual({ code: 66, listening: false });
+  });
+
+  test('a start that fails for another reason after its folder went logs that failure before it exits with the folder-gone status', async () => {
+    const folder = resolve(tmpDir, 'notes');
+    mkdirSync(resolve(folder, '.openknowledge'), { recursive: true });
+    writeFileSync(resolve(folder, '.openknowledge', 'config.yml'), '', 'utf-8');
+    writeFileSync(resolve(folder, 'note.md'), '# Note\n', 'utf-8');
+    const first = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: folder,
+      host: TEST_HOST,
+      skipAutoInit: true,
+    });
+    await first.opening;
+    await first.destroy();
+
+    const cleanupFailure = new Error('the file sync did not close');
+    const start = LocalFileSync.prototype.start;
+    const close = LocalFileSync.prototype.close;
+    const spies = [
+      vi.spyOn(LocalFileSync.prototype, 'start').mockImplementationOnce(async function (
+        this: LocalFileSync,
+        ...args: Parameters<LocalFileSync['start']>
+      ) {
+        renameSync(folder, `${folder}-moved`);
+        return start.apply(this, args);
+      }),
+      vi.spyOn(LocalFileSync.prototype, 'close').mockImplementationOnce(async function (
+        this: LocalFileSync,
+        ...args: Parameters<LocalFileSync['close']>
+      ) {
+        await close.apply(this, args);
+        throw cleanupFailure;
+      }),
+    ];
+    onTestFinished(() => {
+      for (const spy of spies) spy.mockRestore();
+    });
+    const errors: unknown[] = [];
+    const log = {
+      warn: () => {},
+      debug: () => {},
+      info: () => {},
+      error: (ctx: unknown) => errors.push(ctx),
+      child: () => log,
+    };
+    const exits: { code: number; failureLogged: boolean }[] = [];
+
+    await expect(
+      bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: folder,
+        host: TEST_HOST,
+        skipAutoInit: true,
+        log: log as unknown as NonNullable<Parameters<typeof bootStartServer>[0]['log']>,
+        exit: (code) =>
+          exits.push({
+            code,
+            failureLogged: errors.some(
+              (ctx) => (ctx as { err?: unknown } | undefined)?.err === cleanupFailure,
+            ),
+          }),
+      }),
+    ).rejects.toBe(cleanupFailure);
+
+    expect(exits).toEqual([{ code: 66, failureLogged: true }]);
+  });
+
+  test('a server whose folder is moved away while it reopens exits with the folder-gone status only after its startup cleanup', async () => {
+    const folder = resolve(tmpDir, 'notes');
+    mkdirSync(resolve(folder, '.openknowledge'), { recursive: true });
+    writeFileSync(resolve(folder, '.openknowledge', 'config.yml'), '', 'utf-8');
+    writeFileSync(resolve(folder, 'note.md'), '# Note\n', 'utf-8');
+    const first = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: folder,
+      host: TEST_HOST,
+      skipAutoInit: true,
+    });
+    await first.opening;
+    await first.destroy();
+
+    const start = LocalFileSync.prototype.start;
+    const close = LocalFileSync.prototype.close;
+    let fileSyncClosed = false;
+    const spies = [
+      vi.spyOn(LocalFileSync.prototype, 'start').mockImplementationOnce(async function (
+        this: LocalFileSync,
+        ...args: Parameters<LocalFileSync['start']>
+      ) {
+        renameSync(folder, `${folder}-moved`);
+        return start.apply(this, args);
+      }),
+      vi.spyOn(LocalFileSync.prototype, 'close').mockImplementation(async function (
+        this: LocalFileSync,
+        ...args: Parameters<LocalFileSync['close']>
+      ) {
+        await close.apply(this, args);
+        fileSyncClosed = true;
+      }),
+    ];
+    onTestFinished(() => {
+      for (const spy of spies) spy.mockRestore();
+    });
+    const exits: { code: number; fileSyncClosed: boolean }[] = [];
+
+    await expect(
+      bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: folder,
+        host: TEST_HOST,
+        skipAutoInit: true,
+        exit: (code) => exits.push({ code, fileSyncClosed }),
+      }),
+    ).rejects.toMatchObject({ reason: 'missing' });
+
+    expect(exits).toEqual([{ code: 66, fileSyncClosed: true }]);
+  });
+
+  test('a server whose folder is moved away while its first import copies the pages exits with the folder-gone status', async () => {
+    const folder = resolve(tmpDir, 'notes');
+    mkdirSync(resolve(folder, '.openknowledge'), { recursive: true });
+    writeFileSync(resolve(folder, '.openknowledge', 'config.yml'), '', 'utf-8');
+    writeFileSync(resolve(folder, 'note.md'), '# Note\n', 'utf-8');
+    const stage = LocalBrainImport.prototype.stage;
+    const copyAfterTheFolderGoes = vi
+      .spyOn(LocalBrainImport.prototype, 'stage')
+      .mockImplementationOnce(async function (
+        this: LocalBrainImport,
+        ...args: Parameters<LocalBrainImport['stage']>
+      ) {
+        renameSync(folder, `${folder}-moved`);
+        return stage.apply(this, args);
+      });
+    onTestFinished(() => copyAfterTheFolderGoes.mockRestore());
+    const exits: number[] = [];
+
+    await expect(
+      bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: folder,
+        host: TEST_HOST,
+        skipAutoInit: true,
+        exit: (code) => exits.push(code),
+      }),
+    ).rejects.toMatchObject({ name: 'BrainFolderGoneError', reason: 'missing' });
+
+    expect(copyAfterTheFolderGoes).toHaveBeenCalledTimes(1);
+    expect(exits).toEqual([66]);
+  });
+
+  test('GET a /v1 document read is answered by the brain API (not the SPA pointer)', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
     });
     await booted.ready;
 
-    const res = await fetchText(booted.port, '/api/document?docName=integration-test-doc');
-    if (res.body.length > 0 && res.headers['content-type']?.toString().includes('json')) {
-      const parsed = (() => {
-        try {
-          return JSON.parse(res.body);
-        } catch {
-          return null;
-        }
-      })();
-      if (parsed && typeof parsed.error === 'string') {
-        expect(parsed.error).not.toContain('This server is running without the web UI');
-      }
-    }
-    expect(res.status).toBeGreaterThanOrEqual(200);
-    expect(res.status).toBeLessThan(600);
+    const res = await fetchText(
+      booted.port,
+      '/v1/brains/local/documents/content?path=integration-test-doc.md',
+      { 'openknowledge-connection-type': 'cli' },
+    );
+    expect(res.status).toBe(404);
+    expect(JSON.parse(res.body)).toMatchObject({
+      code: 'NOT_FOUND',
+      data: { resource: 'document' },
+    });
   });
 
   test('GET /api/nonexistent-route returns the API-route-not-found 404 (not the SPA pointer)', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -451,16 +630,15 @@ describe('bootStartServer (integration)', () => {
     const res = await fetchText(booted.port, '/api/totally-nonexistent-xyz');
     expect(res.status).toBe(404);
     const body = JSON.parse(res.body);
-    expect(body.type).toBe('urn:ok:error:not-found');
+    expect(body.type).toBe('urn:openknowledge:error:not-found');
     expect(body.title).toBe('API endpoint not found.');
     expect(body.status).toBe(404);
     expect(typeof body.instance).toBe('string');
-    expect(body.detail).toContain('/api/totally-nonexistent-xyz');
   });
 
   test('destroy() is idempotent — second call is a no-op', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -470,9 +648,141 @@ describe('bootStartServer (integration)', () => {
     booted = null;
   });
 
+  test('a folder start without a port reuses the port the folder last listened on, or a new one when it is taken', async () => {
+    const start = () =>
+      bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: tmpDir,
+        host: TEST_HOST,
+        skipAutoInit: true,
+      });
+    const first = await start();
+    const firstPort = first.port;
+    await first.destroy();
+
+    booted = await start();
+    expect(booted.port).toBe(firstPort);
+    await booted.destroy();
+    booted = null;
+
+    const blocker = createNetServer();
+    blocker.listen(firstPort, '127.0.0.1');
+    await once(blocker, 'listening');
+    try {
+      booted = await start();
+      expect(booted.port).not.toBe(firstPort);
+      expect((await fetchText(booted.port, '/api/config')).status).toBe(200);
+    } finally {
+      blocker.close();
+      await once(blocker, 'close');
+    }
+    const moved = booted.port;
+    await booted.destroy();
+
+    booted = await start();
+    expect(booted.port).toBe(moved);
+  }, 120_000);
+
+  test('a folder start whose last port is taken while the folder opens listens on a new port without opening again', async () => {
+    const blocker = createNetServer();
+    blocker.listen(0, '127.0.0.1');
+    await once(blocker, 'listening');
+    const address = blocker.address();
+    if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
+    const recordedPort = address.port;
+    blocker.close();
+    await once(blocker, 'close');
+    mkdirSync(resolve(tmpDir, '.openknowledge', 'local'), { recursive: true });
+    writeFileSync(resolve(tmpDir, '.openknowledge', 'local', 'last-port'), `${recordedPort}\n`);
+    writeFileSync(resolve(tmpDir, 'note.md'), '# Note\n', 'utf-8');
+    const stage = LocalBrainImport.prototype.stage;
+    const takePortDuringImport = vi
+      .spyOn(LocalBrainImport.prototype, 'stage')
+      .mockImplementationOnce(async function (
+        this: LocalBrainImport,
+        ...args: Parameters<LocalBrainImport['stage']>
+      ) {
+        blocker.listen(recordedPort, '127.0.0.1');
+        await once(blocker, 'listening');
+        return stage.apply(this, args);
+      });
+    onTestFinished(() => takePortDuringImport.mockRestore());
+    const consoleError = vi.spyOn(console, 'error');
+    onTestFinished(() => consoleError.mockRestore());
+    const shellInfo = vi.spyOn(getLogger('node-brain-shell'), 'info');
+    onTestFinished(() => shellInfo.mockRestore());
+    const start = () =>
+      bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: tmpDir,
+        host: TEST_HOST,
+        skipAutoInit: true,
+      });
+    try {
+      booted = await start();
+      expect(takePortDuringImport).toHaveBeenCalledTimes(1);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(shellInfo).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'server-port-unavailable',
+          port: recordedPort,
+          err: expect.objectContaining({ code: 'EADDRINUSE' }),
+        }),
+        expect.any(String),
+      );
+      expect(booted.port).not.toBe(recordedPort);
+      expect((await fetchText(booted.port, '/api/config')).status).toBe(200);
+    } finally {
+      if (blocker.listening) {
+        blocker.close();
+        await once(blocker, 'close');
+      }
+    }
+    const moved = booted.port;
+    await booted.destroy();
+
+    booted = await start();
+    expect(booted.port).toBe(moved);
+  }, 120_000);
+
+  test.skipIf(process.platform === 'win32')(
+    'a folder start replaces a symbolic link planted at its last-port record instead of following it',
+    async () => {
+      const outside = await mkdtemp(resolve(tmpdir(), 'ok-start-link-target-'));
+      onTestFinished(() => rm(outside, { recursive: true, force: true }));
+      const probe = createNetServer();
+      probe.listen(0, '127.0.0.1');
+      await once(probe, 'listening');
+      const address = probe.address();
+      if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
+      probe.close();
+      await once(probe, 'close');
+      const linkedPort = `${address.port}\n`;
+      const target = join(outside, 'profile');
+      writeFileSync(target, linkedPort);
+      const record = resolve(tmpDir, '.openknowledge', 'local', 'last-port');
+      mkdirSync(dirname(record), { recursive: true });
+      symlinkSync(target, record);
+
+      booted = await bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: tmpDir,
+        host: TEST_HOST,
+        skipAutoInit: true,
+      });
+
+      expect((await fetchText(booted.port, '/api/config')).status).toBe(200);
+      expect(booted.port).not.toBe(address.port);
+      expect(readFileSync(target, 'utf-8')).toBe(linkedPort);
+      expect(lstatSync(record).isFile()).toBe(true);
+      expect(readFileSync(record, 'utf-8')).toBe(`${booted.port}\n`);
+    },
+    120_000,
+  );
+
   test('booted.port reflects the kernel-assigned port (server.port=0)', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -483,7 +793,7 @@ describe('bootStartServer (integration)', () => {
 
   test('D-034: /collab/keepalive accepts a bare WS upgrade without routing to Hocuspocus', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -512,20 +822,20 @@ describe('bootStartServer (integration)', () => {
     }
   });
 
-  test('invokes repairMcpConfigsFn with the project cwd before bootServer', async () => {
-    const captured: { projectDir: string }[] = [];
+  test('invokes repairMcpConfigsFn with the brain cwd before bootServer', async () => {
+    const captured: { brainDir: string }[] = [];
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
       repairMcpConfigsFn: (opts) => {
-        captured.push(opts as { projectDir: string });
+        captured.push(opts as { brainDir: string });
         return { outcomes: [], repairedCount: 0 };
       },
     });
     expect(captured).toHaveLength(1);
-    expect(captured[0].projectDir).toBe(tmpDir);
+    expect(captured[0].brainDir).toBe(tmpDir);
   });
 
   test('warns about a sweep that detected a tamper it could not heal', async () => {
@@ -539,7 +849,7 @@ describe('bootStartServer (integration)', () => {
       child: () => log,
     };
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -569,6 +879,12 @@ describe('bootStartServer (integration)', () => {
               editorId: 'cursor',
               configPath: '/home/x/.cursor/mcp.json',
               outcome: 'canonical',
+            },
+            {
+              scope: 'user',
+              editorId: 'opencode',
+              configPath: '/home/x/.config/opencode/opencode.json',
+              outcome: 'deferred',
             },
           ],
           repairedCount: 0,
@@ -611,7 +927,7 @@ describe('bootStartServer (integration)', () => {
 
   test('continues booting even when repairMcpConfigsFn throws', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -624,14 +940,14 @@ describe('bootStartServer (integration)', () => {
 
   test('the AI-tool connections batch reaches the CLI writers and probes injected at boot', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
     });
 
     const satisfierId = 'claude/mcp/project/config-entry';
-    const res = await postJson(booted.port, '/api/agent-integrations/apply', {
+    const res = await postJson(booted.port, '/v1/local/agents/apply-integrations', {
       intents: [{ satisfierId, desired: 'present' }],
     });
 
@@ -647,19 +963,19 @@ describe('bootStartServer (integration)', () => {
     expect(body.snapshot.probes.satisfiers[satisfierId]?.state).toBe('satisfied');
   });
 
-  test('invokes repairLaunchJsonFn with the project cwd before bootServer', async () => {
-    const captured: { projectDir: string }[] = [];
+  test('invokes repairLaunchJsonFn with the brain cwd before bootServer', async () => {
+    const captured: { brainDir: string }[] = [];
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
       repairLaunchJsonFn: (opts) => {
-        captured.push(opts as { projectDir: string });
+        captured.push(opts as { brainDir: string });
       },
     });
     expect(captured).toHaveLength(1);
-    expect(captured[0].projectDir).toBe(tmpDir);
+    expect(captured[0].brainDir).toBe(tmpDir);
   });
 
   test('the real launch.json sweep logs a removal as routine, not as a problem', async () => {
@@ -690,7 +1006,7 @@ describe('bootStartServer (integration)', () => {
       ),
     );
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -710,7 +1026,7 @@ describe('bootStartServer (integration)', () => {
 
   test('continues booting even when repairLaunchJsonFn throws', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -727,7 +1043,7 @@ describe('bootStartServer (integration)', () => {
     process.env.HOME = home;
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
@@ -744,7 +1060,7 @@ describe('bootStartServer (integration)', () => {
       };
       walk(home);
       expect(wrote).toEqual([]);
-      expect(existsSync(join(tmpDir, '.claude', 'skills', 'open-knowledge', 'SKILL.md'))).toBe(
+      expect(existsSync(join(tmpDir, '.claude', 'skills', 'openknowledge', 'SKILL.md'))).toBe(
         false,
       );
     } finally {
@@ -754,14 +1070,14 @@ describe('bootStartServer (integration)', () => {
     }
   });
 
-  test('AC-C4: OK_RECLAIM_DISABLE=1 forwards reclaimDisableEnv to both sweep fns', async () => {
-    const prevEnv = process.env.OK_RECLAIM_DISABLE;
-    process.env.OK_RECLAIM_DISABLE = '1';
+  test('AC-C4: OPENKNOWLEDGE_RECLAIM_DISABLE=1 forwards reclaimDisableEnv to both sweep fns', async () => {
+    const prevEnv = process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
+    process.env.OPENKNOWLEDGE_RECLAIM_DISABLE = '1';
     const mcpCaptures: Array<{ reclaimDisableEnv: string | null }> = [];
     const launchCaptures: Array<{ reclaimDisableEnv: string | null }> = [];
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
@@ -773,21 +1089,21 @@ describe('bootStartServer (integration)', () => {
         },
       });
     } finally {
-      if (prevEnv === undefined) delete process.env.OK_RECLAIM_DISABLE;
-      else process.env.OK_RECLAIM_DISABLE = prevEnv;
+      if (prevEnv === undefined) delete process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
+      else process.env.OPENKNOWLEDGE_RECLAIM_DISABLE = prevEnv;
     }
 
     expect(mcpCaptures[0]?.reclaimDisableEnv).toBe('1');
     expect(launchCaptures[0]?.reclaimDisableEnv).toBe('1');
   });
 
-  test('default (no OK_RECLAIM_DISABLE) forwards reclaimDisableEnv=null to both sweeps', async () => {
-    const prevEnv = process.env.OK_RECLAIM_DISABLE;
-    delete process.env.OK_RECLAIM_DISABLE;
+  test('default (no OPENKNOWLEDGE_RECLAIM_DISABLE) forwards reclaimDisableEnv=null to both sweeps', async () => {
+    const prevEnv = process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
+    delete process.env.OPENKNOWLEDGE_RECLAIM_DISABLE;
     const captured: Array<{ reclaimDisableEnv: string | null }> = [];
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
@@ -799,7 +1115,7 @@ describe('bootStartServer (integration)', () => {
         },
       });
     } finally {
-      if (prevEnv !== undefined) process.env.OK_RECLAIM_DISABLE = prevEnv;
+      if (prevEnv !== undefined) process.env.OPENKNOWLEDGE_RECLAIM_DISABLE = prevEnv;
     }
     expect(captured).toHaveLength(2);
     for (const c of captured) expect(c.reclaimDisableEnv).toBeNull();
@@ -811,7 +1127,7 @@ describe('bootStartServer (integration)', () => {
     writeFileSync(join(tmpDir, 'specs', 'nested', 'mockup.png'), assetBytes, 'utf-8');
 
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
@@ -824,21 +1140,37 @@ describe('bootStartServer (integration)', () => {
     expect(typeof disposition === 'string' ? disposition : '').toContain('inline');
   });
 
-  test('serveContentAssets: false — content paths return the SPA-pointer 404', async () => {
-    writeFileSync(join(tmpDir, 'fixture-asset.png'), 'fake-png-bytes', 'utf-8');
-
+  test('a development page origin is admitted only by the server started with it', async () => {
+    const devPageOrigin = 'http://localhost:5173';
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: true,
-      serveContentAssets: false,
+      devPageOrigin,
     });
+    const admitted = await fetchText(booted.port, '/v1/local/metrics/reconciliation', {
+      Origin: devPageOrigin,
+    });
+    expect(admitted.status).toBe(200);
+    expect(admitted.headers['access-control-allow-origin']).toBe(devPageOrigin);
+    const otherPort = await fetchText(booted.port, '/v1/local/metrics/reconciliation', {
+      Origin: 'http://localhost:5174',
+    });
+    expect(otherPort.status).toBe(403);
+  });
 
-    const res = await fetchText(booted.port, '/fixture-asset.png');
-    expect(res.status).toBe(404);
-    const body = JSON.parse(res.body);
-    expect(body.detail).toContain('This server is running without the web UI');
+  test('without a development page origin the server refuses a page on another port', async () => {
+    booted = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: tmpDir,
+      host: TEST_HOST,
+      skipAutoInit: true,
+    });
+    const res = await fetchText(booted.port, '/v1/local/metrics/reconciliation', {
+      Origin: 'http://localhost:5173',
+    });
+    expect(res.status).toBe(403);
   });
 
   test('reactShellDistDir — server serves the shell on /', async () => {
@@ -858,7 +1190,7 @@ describe('bootStartServer (integration)', () => {
 
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
@@ -885,7 +1217,7 @@ describe('bootStartServer (integration)', () => {
     }
   });
 
-  test('--serve-content-assets and --react-shell-dist-dir compose additively', async () => {
+  test('content assets and --react-shell-dist-dir compose additively', async () => {
     writeFileSync(join(tmpDir, 'fixture-image.png'), 'fake-png-bytes', 'utf-8');
     const shellDir = await mkdtemp(resolve(tmpdir(), 'ok-start-shell-both-'));
     writeFileSync(
@@ -896,11 +1228,10 @@ describe('bootStartServer (integration)', () => {
 
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
-        serveContentAssets: true,
         reactShellDistDir: shellDir,
       });
 
@@ -923,7 +1254,7 @@ describe('bootStartServer (integration)', () => {
     try {
       writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
@@ -935,72 +1266,96 @@ describe('bootStartServer (integration)', () => {
       expect(ephemeralRoot).not.toBe(tmpDir);
       expect(booted.lockDir.startsWith(tmpDir)).toBe(false);
       expect(basename(ephemeralRoot).startsWith('ok-ephemeral-')).toBe(true);
-      expect(existsSync(join(ephemeralRoot, '.ok', 'config.yml'))).toBe(true);
+      expect(existsSync(join(ephemeralRoot, '.openknowledge', 'config.yml'))).toBe(true);
 
       await booted.destroy();
       booted = null;
       expect(existsSync(ephemeralRoot)).toBe(false);
       expect(existsSync(sentinel)).toBe(true);
-      expect(existsSync(join(tmpDir, '.ok', 'config.yml'))).toBe(true);
+      expect(existsSync(join(tmpDir, '.openknowledge', 'config.yml'))).toBe(true);
     } finally {
       await rm(looseDir, { recursive: true, force: true });
     }
   });
 
+  test('--single-file leaves the last-port record of the folder it starts in alone', async () => {
+    const looseDir = await mkdtemp(resolve(tmpdir(), 'ok-start-loose-'));
+    onTestFinished(() => rm(looseDir, { recursive: true, force: true }));
+    writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
+    const blocker = createNetServer();
+    blocker.listen(0, '127.0.0.1');
+    await once(blocker, 'listening');
+    onTestFinished(async () => {
+      blocker.close();
+      await once(blocker, 'close');
+    });
+    const address = blocker.address();
+    if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
+    const record = resolve(tmpDir, '.openknowledge', 'local', 'last-port');
+    mkdirSync(dirname(record), { recursive: true });
+    writeFileSync(record, `${address.port}\n`);
+
+    booted = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: tmpDir,
+      host: TEST_HOST,
+      skipAutoInit: true,
+      singleFile: join(looseDir, 'note.md'),
+    });
+    await booted.ready;
+    await booted.destroy();
+    booted = null;
+
+    expect(readFileSync(record, 'utf-8')).toBe(`${address.port}\n`);
+  });
+
   test('--single-file ephemeral teardown records the signal that stopped it', async () => {
     const looseDir = await mkdtemp(resolve(tmpdir(), 'ok-start-loose-'));
-    const shutdownRecords: Array<Record<string, unknown>> = [];
-    const record = (data: unknown, message?: string): void => {
-      if (message?.includes('shutdown initiated') === true) {
-        shutdownRecords.push(data as Record<string, unknown>);
-      }
-    };
-    const log = {
-      info: record,
-      warn: record,
-      error: record,
-      debug: record,
-      trace: record,
-      fatal: record,
-    } as unknown as NonNullable<Parameters<typeof bootStartServer>[0]['log']>;
     try {
       writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
         singleFile: join(looseDir, 'note.md'),
-        log,
       });
       await booted.ready;
+      const info = vi.spyOn(getLogger('node-brain-shell'), 'info');
 
       await booted.destroy('external-signal', { signal: 'SIGINT' });
       booted = null;
+      const shutdownRecords = info.mock.calls.filter(([, message]) =>
+        String(message).includes('shutdown initiated'),
+      );
+      info.mockRestore();
       expect(shutdownRecords).toEqual([
-        expect.objectContaining({ reason: 'external-signal', signal: 'SIGINT' }),
+        [
+          expect.objectContaining({ reason: 'external-signal', signal: 'SIGINT' }),
+          '[server] shutdown initiated (external-signal)',
+        ],
       ]);
     } finally {
       await rm(looseDir, { recursive: true, force: true });
     }
   });
 
-  test('--single-file with a provided empty --project-dir seeds the synthesized config and boots', async () => {
+  test('--single-file with a provided empty --brain-dir seeds the synthesized config and boots', async () => {
     const looseDir = await mkdtemp(resolve(tmpdir(), 'ok-start-loose-'));
     const providedDir = await mkdtemp(resolve(tmpdir(), 'ok-ephemeral-'));
     try {
       writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
         singleFile: join(looseDir, 'note.md'),
-        projectDir: providedDir,
+        brainDir: providedDir,
       });
       await booted.ready;
-      expect(existsSync(join(providedDir, '.ok', 'config.yml'))).toBe(true);
-      expect(existsSync(join(providedDir, '.ok', '.gitignore'))).toBe(true);
+      expect(existsSync(join(providedDir, '.openknowledge', 'config.yml'))).toBe(true);
+      expect(existsSync(join(providedDir, '.openknowledge', '.gitignore'))).toBe(true);
 
       await booted.destroy();
       booted = null;
@@ -1011,51 +1366,109 @@ describe('bootStartServer (integration)', () => {
     }
   });
 
-  test('--single-file with an ordinary bare --project-dir is refused, not seeded', async () => {
+  test('--single-file removes a provided --brain-dir it was handed ownership of', async () => {
+    const looseDir = await mkdtemp(resolve(tmpdir(), 'ok-start-loose-'));
+    const providedDir = await mkdtemp(resolve(tmpdir(), 'ok-ephemeral-'));
+    try {
+      writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
+      booted = await bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: tmpDir,
+        host: TEST_HOST,
+        skipAutoInit: true,
+        singleFile: join(looseDir, 'note.md'),
+        brainDir: providedDir,
+        ownsBrainDir: true,
+      });
+      await booted.ready;
+
+      await booted.destroy();
+      booted = null;
+      expect(existsSync(providedDir)).toBe(false);
+      expect(existsSync(join(looseDir, 'note.md'))).toBe(true);
+    } finally {
+      await rm(looseDir, { recursive: true, force: true });
+      await rm(providedDir, { recursive: true, force: true });
+    }
+  });
+
+  test('--single-file leaves the folder of the file it opens as it found it', async () => {
+    const looseDir = realpathSync(await mkdtemp(resolve(tmpdir(), 'ok-start-loose-')));
+    const providedDir = await mkdtemp(resolve(tmpdir(), 'ok-ephemeral-'));
+    try {
+      writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
+      writeFileSync(join(looseDir, 'other.md'), '# sibling\n', 'utf-8');
+      booted = await bootStartServer({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        cwd: providedDir,
+        host: TEST_HOST,
+        port: 0,
+        brainDir: providedDir,
+        ownsBrainDir: true,
+        singleFile: join(looseDir, 'note.md'),
+      });
+      await booted.ready;
+      const read = await fetchText(booted.port, '/v1/brains/local/documents/content?path=note.md', {
+        'openknowledge-connection-type': 'cli',
+      });
+      expect(read.status).toBe(200);
+      expect(read.body).toContain('loose note');
+      expect(readdirSync(looseDir).sort()).toEqual(['note.md', 'other.md']);
+
+      await booted.destroy();
+      booted = null;
+      expect(readdirSync(looseDir).sort()).toEqual(['note.md', 'other.md']);
+    } finally {
+      await rm(looseDir, { recursive: true, force: true });
+      await rm(providedDir, { recursive: true, force: true });
+    }
+  });
+
+  test('--single-file with an ordinary bare --brain-dir is refused, not seeded', async () => {
     const looseDir = await mkdtemp(resolve(tmpdir(), 'ok-start-loose-'));
     const ordinaryDir = await mkdtemp(resolve(tmpdir(), 'ok-start-ordinary-'));
     try {
       writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
       await expect(
         bootStartServer({
-          config: makeTestConfig(),
+          diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
           cwd: tmpDir,
           host: TEST_HOST,
           skipAutoInit: true,
           singleFile: join(looseDir, 'note.md'),
-          projectDir: ordinaryDir,
+          brainDir: ordinaryDir,
         }),
-      ).rejects.toThrow(EphemeralProjectDirNotThrowawayError);
-      expect(existsSync(join(ordinaryDir, '.ok'))).toBe(false);
+      ).rejects.toThrow(EphemeralBrainDirNotThrowawayError);
+      expect(existsSync(join(ordinaryDir, '.openknowledge'))).toBe(false);
     } finally {
       await rm(looseDir, { recursive: true, force: true });
       await rm(ordinaryDir, { recursive: true, force: true });
     }
   });
 
-  test('--single-file with an initialized real project as --project-dir is refused untouched', async () => {
+  test('--single-file with an initialized real brain as --brain-dir is refused untouched', async () => {
     const looseDir = await mkdtemp(resolve(tmpdir(), 'ok-start-loose-'));
-    const realProject = await mkdtemp(resolve(tmpdir(), 'ok-start-realproj-'));
+    const realBrain = await mkdtemp(resolve(tmpdir(), 'ok-start-realproj-'));
     try {
       writeFileSync(join(looseDir, 'note.md'), '# loose note\n', 'utf-8');
-      mkdirSync(join(realProject, '.ok'), { recursive: true });
-      writeFileSync(join(realProject, '.ok', 'config.yml'), 'content:\n  dir: .\n', 'utf-8');
-      writeFileSync(join(realProject, 'KEEP.md'), 'keep me', 'utf-8');
+      mkdirSync(join(realBrain, '.openknowledge'), { recursive: true });
+      writeFileSync(join(realBrain, '.openknowledge', 'config.yml'), '', 'utf-8');
+      writeFileSync(join(realBrain, 'KEEP.md'), 'keep me', 'utf-8');
       await expect(
         bootStartServer({
-          config: makeTestConfig(),
+          diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
           cwd: tmpDir,
           host: TEST_HOST,
           skipAutoInit: true,
           singleFile: join(looseDir, 'note.md'),
-          projectDir: realProject,
+          brainDir: realBrain,
         }),
-      ).rejects.toThrow(EphemeralProjectDirNotThrowawayError);
-      expect(existsSync(join(realProject, 'KEEP.md'))).toBe(true);
-      expect(existsSync(join(realProject, '.ok', 'local'))).toBe(false);
+      ).rejects.toThrow(EphemeralBrainDirNotThrowawayError);
+      expect(existsSync(join(realBrain, 'KEEP.md'))).toBe(true);
+      expect(existsSync(join(realBrain, '.openknowledge', 'local'))).toBe(false);
     } finally {
       await rm(looseDir, { recursive: true, force: true });
-      await rm(realProject, { recursive: true, force: true });
+      await rm(realBrain, { recursive: true, force: true });
     }
   });
 
@@ -1073,7 +1486,7 @@ describe('bootStartServer (integration)', () => {
       process.env.TMPDIR = privateTmp;
       await expect(
         bootStartServer({
-          config: makeTestConfig(),
+          diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
           cwd: tmpDir,
           host: TEST_HOST,
           skipAutoInit: true,
@@ -1092,19 +1505,21 @@ describe('bootStartServer (integration)', () => {
   });
 });
 
-describe('bootStartServer — no auto git-init from ok start (US-004)', () => {
+describe('bootStartServer — no auto git-init from openknowledge start (US-004)', () => {
   let tmpDir: string;
   let booted: BootedStartServer | null = null;
   let originalHome: string | undefined;
+  let homeDir: string;
 
   beforeEach(async () => {
     tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-start-git-'));
-    const okDir = resolve(tmpDir, '.ok');
+    homeDir = await mkdtemp(resolve(tmpdir(), 'ok-start-git-home-'));
+    const okDir = resolve(tmpDir, '.openknowledge');
     mkdirSync(okDir, { recursive: true });
     writeFileSync(resolve(okDir, 'config.yml'), '', 'utf-8');
     writeFileSync(resolve(okDir, '.gitignore'), '', 'utf-8');
     originalHome = process.env.HOME;
-    process.env.HOME = tmpDir;
+    process.env.HOME = homeDir;
     booted = null;
   });
 
@@ -1121,11 +1536,12 @@ describe('bootStartServer — no auto git-init from ok start (US-004)', () => {
       process.env.HOME = originalHome;
     }
     await rm(tmpDir, { recursive: true, force: true });
+    await rm(homeDir, { recursive: true, force: true });
   });
 
-  test('fresh tmpdir (no .git/) → ok start does NOT create .git/HEAD', async () => {
+  test('fresh tmpdir (no .git/) → openknowledge start does NOT create .git/HEAD', async () => {
     booted = await bootStartServer({
-      config: makeTestConfig(),
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       cwd: tmpDir,
       host: TEST_HOST,
       skipAutoInit: false,
@@ -1134,25 +1550,25 @@ describe('bootStartServer — no auto git-init from ok start (US-004)', () => {
     expect(existsSync(join(tmpDir, '.git/HEAD'))).toBe(false);
   });
 
-  test('missing git binary does not prevent ok start from booting', async () => {
+  test('missing git binary does not prevent openknowledge start from booting', async () => {
     const originalPath = process.env.PATH;
     process.env.PATH = '/nonexistent-path';
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: false,
       });
       await booted.ready;
-      expect(booted.degraded).toContain('shadow-repo');
+      expect(booted.port).toBeGreaterThan(0);
     } finally {
       process.env.PATH = originalPath;
     }
   });
 });
 
-describe('bootStartServer — rejects with init-required when .ok/config.yml is absent', () => {
+describe('bootStartServer — rejects with init-required when .openknowledge/config.yml is absent', () => {
   let tmpDir: string;
   let originalHome: string | undefined;
 
@@ -1171,57 +1587,93 @@ describe('bootStartServer — rejects with init-required when .ok/config.yml is 
     await rm(tmpDir, { recursive: true, force: true });
   });
 
-  test('fresh dir (no .ok/) → bootStartServer throws OkDirMissingError', async () => {
+  test('fresh dir (no .openknowledge/) → bootStartServer throws OpenKnowledgeDirMissingError', async () => {
     await expect(
       bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: false,
       }),
-    ).rejects.toBeInstanceOf(OkDirMissingError);
+    ).rejects.toBeInstanceOf(OpenKnowledgeDirMissingError);
   });
 
-  test('fresh dir (no .ok/) → OkDirMissingError message contains "ok init"', async () => {
+  test('fresh dir (no .openknowledge/) → OpenKnowledgeDirMissingError message names brains create_local', async () => {
     await expect(
       bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: false,
       }),
-    ).rejects.toThrow('ok init');
+    ).rejects.toThrow('openknowledge brains create_local --op.source existing --op.folder .');
 
-    expect(existsSync(join(tmpDir, '.ok'))).toBe(false);
+    expect(existsSync(join(tmpDir, '.openknowledge'))).toBe(false);
   });
 
-  test('fresh dir (no .ok/) → bootStartServer does not create config.yml', async () => {
+  test('fresh dir (no .openknowledge/) → bootStartServer does not create config.yml', async () => {
     await expect(
       bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: false,
       }),
-    ).rejects.toBeInstanceOf(OkDirMissingError);
-    expect(existsSync(join(tmpDir, '.ok', 'config.yml'))).toBe(false);
+    ).rejects.toBeInstanceOf(OpenKnowledgeDirMissingError);
+    expect(existsSync(join(tmpDir, '.openknowledge', 'config.yml'))).toBe(false);
   });
 
-  test('bare .ok/ without config.yml is NOT a project root — bootStartServer still throws', async () => {
-    mkdirSync(join(tmpDir, '.ok'), { recursive: true });
+  test('bare .openknowledge/ without config.yml is NOT a brain root — bootStartServer still throws', async () => {
+    mkdirSync(join(tmpDir, '.openknowledge'), { recursive: true });
     await expect(
       bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: false,
       }),
-    ).rejects.toBeInstanceOf(OkDirMissingError);
-    expect(existsSync(join(tmpDir, '.ok', 'config.yml'))).toBe(false);
+    ).rejects.toBeInstanceOf(OpenKnowledgeDirMissingError);
+    expect(existsSync(join(tmpDir, '.openknowledge', 'config.yml'))).toBe(false);
   });
+
+  test.each(['stable', 'beta'] as const)(
+    'fresh dir started by the %s background host auto-initializes while standalone start still throws',
+    async (channel) => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const brainDir = join(tmpDir, `fresh-${channel}`);
+      mkdirSync(brainDir, { recursive: true });
+      try {
+        await expect(
+          bootStartServer({
+            diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+            cwd: brainDir,
+            host: TEST_HOST,
+            skipAutoInit: false,
+          }),
+        ).rejects.toBeInstanceOf(OpenKnowledgeDirMissingError);
+        expect(existsSync(join(brainDir, '.openknowledge', 'config.yml'))).toBe(false);
+
+        let booted: BootedStartServer | null = null;
+        try {
+          booted = await bootStartServer({
+            diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+            cwd: brainDir,
+            host: TEST_HOST,
+            skipAutoInit: false,
+            startedByBackgroundProcess: true,
+          });
+          expect(existsSync(join(brainDir, '.openknowledge', 'config.yml'))).toBe(true);
+        } finally {
+          await booted?.destroy();
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
 
   test('skipAutoInit: true bypasses the CLI guard — server requires config.yml to be pre-seeded', async () => {
-    const okDir = join(tmpDir, '.ok');
+    const okDir = join(tmpDir, '.openknowledge');
     mkdirSync(okDir, { recursive: true });
     writeFileSync(join(okDir, 'config.yml'), '', 'utf-8');
     writeFileSync(join(okDir, '.gitignore'), '', 'utf-8');
@@ -1229,7 +1681,7 @@ describe('bootStartServer — rejects with init-required when .ok/config.yml is 
     let booted: BootedStartServer | null = null;
     try {
       booted = await bootStartServer({
-        config: makeTestConfig(),
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         cwd: tmpDir,
         host: TEST_HOST,
         skipAutoInit: true,
@@ -1242,50 +1694,47 @@ describe('bootStartServer — rejects with init-required when .ok/config.yml is 
 });
 
 describe('startCommand — --mode flag wiring', () => {
-  function fakeConfig() {
-    return makeTestConfig();
-  }
-
   function quietCommand() {
-    const cmd = startCommand(fakeConfig);
+    const cmd = startCommand();
     cmd.exitOverride();
     cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} });
     return cmd;
   }
 
-  test('reports a preserved corrupt recovery snapshot without an unhandled startup stack', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ok-start-corrupt-snapshot-'));
-    const snapshot = join(dir, '.ok', 'local', 'stale-external-writes.json');
-    mkdirSync(join(dir, '.ok', 'local'), { recursive: true });
-    writeFileSync(join(dir, '.ok', 'config.yml'), '');
-    writeFileSync(snapshot, '{protected edits, truncated');
-    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(dir);
-    const stderrSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const exit = new Error('test process exit');
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
-      throw exit;
-    });
-    const originalTitle = process.title;
-    try {
-      await expect(
-        quietCommand().parseAsync(['--mode', 'browser', '--only', 'server', '--no-open-browser'], {
-          from: 'user',
-        }),
-      ).rejects.toBe(exit);
-      expect(exitSpy).toHaveBeenCalledWith(1);
-      const output = stderrSpy.mock.calls.flat().join('\n');
-      expect(output).toContain(snapshot);
-      expect(output).toContain('ok bug-report');
-      expect(output).not.toContain('    at ');
-      expect(readFileSync(snapshot, 'utf-8')).toBe('{protected edits, truncated');
-    } finally {
-      cwdSpy.mockRestore();
-      stderrSpy.mockRestore();
-      exitSpy.mockRestore();
-      process.title = originalTitle;
-      rmSync(dir, { recursive: true, force: true });
-    }
+  test('--dev-page-origin is hidden from help', () => {
+    expect(quietCommand().helpInformation()).not.toContain('--dev-page-origin');
   });
+
+  test.each([
+    'https://localhost:5173',
+    'http://localhost',
+    'http://[::1]:5173',
+    'http://localhost:5173/',
+    'http://localhost:5173/app',
+    'http://user@localhost:5173',
+    'http://example.com:5173',
+    'http://127.0.0.2:5173',
+    'ok-app://localhost',
+    'file://',
+    'not a url',
+  ])('--dev-page-origin refuses %s', (value) => {
+    expect(() => quietCommand().parse(['--dev-page-origin', value], { from: 'user' })).toThrow(
+      /--dev-page-origin must be a loopback http origin with a port/,
+    );
+  });
+
+  test.each(['http://localhost:5173', 'http://127.0.0.1:4100'])(
+    '--dev-page-origin accepts %s and passes it on unchanged',
+    async (value) => {
+      const cmd = quietCommand();
+      let captured: Record<string, unknown> = {};
+      cmd.action((opts: Record<string, unknown>) => {
+        captured = opts;
+      });
+      await cmd.parseAsync(['--dev-page-origin', value], { from: 'user' });
+      expect(captured.devPageOrigin).toBe(value);
+    },
+  );
 
   test('--mode <value> rejects values outside the browser|app enum (FR13)', () => {
     const cmd = quietCommand();
@@ -1346,7 +1795,7 @@ describe('startCommand — --mode flag wiring', () => {
 
 describe('tryDescribeLockCollision', () => {
   test('overlapping content ownership has an actionable message without a stack', async () => {
-    const serverModule = await import('@inkeep/open-knowledge-server');
+    const serverModule = await import('@inkeep/openknowledge-server');
     const err = new serverModule.ServerAuthorityCollisionError({
       projectDir: '/holder',
       scope: { kind: 'tree', path: '/content', excluded: [] },
@@ -1360,9 +1809,9 @@ describe('tryDescribeLockCollision', () => {
   test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
     'a lock acquisition cannot read has its remedy as the message, without a stack',
     async () => {
-      const serverModule = await import('@inkeep/open-knowledge-server');
-      const projectDir = await mkdtemp(join(tmpdir(), 'ok-start-unreadable-lock-'));
-      const lockDir = join(projectDir, '.ok', 'local');
+      const serverModule = await import('@inkeep/openknowledge-server');
+      const brainDir = await mkdtemp(join(tmpdir(), 'ok-start-unreadable-lock-'));
+      const lockDir = join(brainDir, '.openknowledge', 'local');
       const lockPath = join(lockDir, 'server.lock');
       try {
         mkdirSync(lockDir, { recursive: true });
@@ -1373,7 +1822,7 @@ describe('tryDescribeLockCollision', () => {
             serverModule.acquireProcessLock({
               lockName: 'server',
               lockDir,
-              metadata: { port: 0, worktreeRoot: projectDir },
+              metadata: { port: 0, worktreeRoot: brainDir },
             });
           } catch (thrown) {
             return thrown;
@@ -1381,15 +1830,20 @@ describe('tryDescribeLockCollision', () => {
           return undefined;
         })();
 
-        expect(tryDescribeLockCollision(err, projectDir, serverModule)).toBe(
+        expect(tryDescribeLockCollision(err, brainDir, serverModule)).toBe(
           `[server-lock] Could not read the lock at ${lockPath}: EACCES: permission denied, open '${lockPath}'. Restore file and parent-directory access, then retry.`,
         );
       } finally {
         chmodSync(lockPath, 0o600);
-        await rm(projectDir, { recursive: true, force: true });
+        await rm(brainDir, { recursive: true, force: true });
       }
     },
   );
+  const noLockFile = () => ({
+    status: 'missing' as const,
+    lockPath: '/tmp/proj/.openknowledge/local/server.lock',
+  });
+
   function fakeServerModule(opts: {
     meta?: { kind?: string; pid?: number; port?: number; hostname?: string } | null;
     throwOnRead?: boolean;
@@ -1397,12 +1851,12 @@ describe('tryDescribeLockCollision', () => {
     class ServerLockCollisionError extends Error {}
     return {
       ServerLockCollisionError,
-      resolveLockDir: (projectDir: string) => join(projectDir, '.ok', 'local'),
+      resolveLockDir: (brainDir: string) => join(brainDir, '.openknowledge', 'local'),
       readServerLock: () => {
         if (opts.throwOnRead) throw new Error('synthetic read failure');
         return opts.meta;
       },
-    } as unknown as typeof import('@inkeep/open-knowledge-server');
+    } as unknown as typeof import('@inkeep/openknowledge-server');
   }
 
   test('non-lock-collision error → null (caller falls back to generic)', () => {
@@ -1414,94 +1868,136 @@ describe('tryDescribeLockCollision', () => {
   test("kind='interactive' → generic message (covers terminal AND desktop holders)", () => {
     const fm = fakeServerModule({ meta: { kind: 'interactive', pid: 42, port: 3000 } });
     const err = new fm.ServerLockCollisionError();
-    const result = tryDescribeLockCollision(err, '/tmp/proj', fm);
+    const result = tryDescribeLockCollision(err, '/tmp/proj', fm, noLockFile);
     expect(result).toContain('already running');
     expect(result).not.toContain('desktop');
   });
 
-  test("kind='mcp-spawned' → MCP idle-shutdown message", () => {
+  test("kind='mcp-spawned' → idle shutdown, then confirm before ending the pid", () => {
     const fm = fakeServerModule({ meta: { kind: 'mcp-spawned', pid: 99, port: 3001 } });
     const err = new fm.ServerLockCollisionError();
-    const result = tryDescribeLockCollision(err, '/tmp/proj', fm);
-    expect(result).toContain('MCP-spawned');
-    expect(result).toContain('idle-shutdown');
+    expect(tryDescribeLockCollision(err, '/tmp/proj', fm, noLockFile)).toBe(
+      `An MCP-spawned server (pid 99) holds this lock; it stops on its own 30 minutes after its last client disconnects. To free it now, end it. Before ending process 99 yourself, confirm that it is an OpenKnowledge server. Then run: \`${stopProcessCommand(99)}\`.`,
+    );
   });
 
-  test('meta returned but kind absent → generic already-running message', () => {
-    const fm = fakeServerModule({ meta: { pid: 1, port: 3000 } });
+  test('meta returned but kind absent → already running, confirm before ending the pid', () => {
+    const fm = fakeServerModule({ meta: { pid: 4242, port: 3000 } });
     const err = new fm.ServerLockCollisionError();
-    const result = tryDescribeLockCollision(err, '/tmp/proj', fm);
-    expect(result).toContain('already running');
-    expect(result).toContain('ok status');
+    expect(tryDescribeLockCollision(err, '/tmp/proj', fm, noLockFile)).toBe(
+      `OpenKnowledge server is already running on this brain (pid 4242). To replace it, end it and start again. Before ending process 4242 yourself, confirm that it is an OpenKnowledge server. Then run: \`${stopProcessCommand(4242)}\`.`,
+    );
   });
 
-  test('meta=null → generic already-running message', () => {
+  test('meta=null → already running', () => {
     const fm = fakeServerModule({ meta: null });
     const err = new fm.ServerLockCollisionError();
-    const result = tryDescribeLockCollision(err, '/tmp/proj', fm);
-    expect(result).toContain('already running');
+    expect(tryDescribeLockCollision(err, '/tmp/proj', fm, noLockFile)).toBe(
+      'OpenKnowledge server is already running on this brain.',
+    );
+  });
+
+  test('a holder whose identity is unconfirmed gets the confirm-first explanation, not a kill command', () => {
+    const fm = fakeServerModule({ meta: { pid: 42, port: 3000 } });
+    const err = new fm.ServerLockCollisionError();
+    const lockPath = '/tmp/proj/.openknowledge/local/server.lock';
+    const result = tryDescribeLockCollision(err, '/tmp/proj', fm, () => ({
+      status: 'alive',
+      lockPath,
+      lock: {
+        pid: 42,
+        port: 3000,
+        hostname: 'host',
+        startedAt: '2026-04-16T00:00:00Z',
+        worktreeRoot: '/tmp/proj',
+      },
+      identityCause: 'process-start-mismatch',
+    }));
+    expect(result).toContain('held by running process 42, whose identity is unconfirmed.');
+    expect(result).toContain(
+      `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
+    );
+    expect(result).not.toContain(stopProcessCommand(42));
+  });
+
+  test('a confirmed holder is described from the lock it inspected, not a second read', () => {
+    const fm = fakeServerModule({ meta: { pid: 4242, port: 3000 } });
+    const err = new fm.ServerLockCollisionError();
+    const result = tryDescribeLockCollision(err, '/tmp/proj', fm, () => ({
+      status: 'alive',
+      lockPath: '/tmp/proj/.openknowledge/local/server.lock',
+      lock: {
+        pid: 5151,
+        port: 3000,
+        hostname: 'host',
+        startedAt: '2026-04-16T00:00:00Z',
+        worktreeRoot: '/tmp/proj',
+      },
+    }));
+    expect(result).toContain('(pid 5151)');
+    expect(result).toContain(stopProcessCommand(5151));
+    expect(result).not.toContain('4242');
+  });
+
+  test('a lock from another machine is explained without a kill command', () => {
+    const fm = fakeServerModule({ meta: { pid: 42, port: 3000 } });
+    const err = new fm.ServerLockCollisionError();
+    const result = tryDescribeLockCollision(err, '/tmp/proj', fm, () => ({
+      status: 'foreign-host',
+      lockPath: '/tmp/proj/.openknowledge/local/server.lock',
+      lock: {
+        pid: 42,
+        port: 3000,
+        hostname: 'other-host',
+        startedAt: '2026-04-16T00:00:00Z',
+        worktreeRoot: '/tmp/proj',
+      },
+    }));
+    expect(result).toMatch(/^Cannot start: /);
+    expect(result).toMatch(/ and start again\.$/);
+    expect(result).not.toContain('cleanup');
+    expect(result).not.toContain(stopProcessCommand(42));
   });
 
   test('readServerLock throws → null (defense in depth)', () => {
     const fm = fakeServerModule({ throwOnRead: true });
     const err = new fm.ServerLockCollisionError();
-    const result = tryDescribeLockCollision(err, '/tmp/proj', fm);
+    const result = tryDescribeLockCollision(err, '/tmp/proj', fm, noLockFile);
     expect(result).toBeNull();
   });
 
   test('serverModule.ServerLockCollisionError missing → null (back-compat)', () => {
     const fm = {
       readServerLock: () => null,
-    } as unknown as typeof import('@inkeep/open-knowledge-server');
+    } as unknown as typeof import('@inkeep/openknowledge-server');
     const err = new Error('any');
-    const result = tryDescribeLockCollision(err, '/tmp/proj', fm);
+    const result = tryDescribeLockCollision(err, '/tmp/proj', fm, noLockFile);
     expect(result).toBeNull();
   });
 });
 
-describe('resolveStartConfig (ephemeral config isolation)', () => {
-  test('single-file sessions drop the project config but keep the user-global layer', () => {
-    const projectConfig = ConfigSchema.parse({ server: { port: 4242 } });
-    const userConfig = ConfigSchema.parse({ server: { port: 5151 } });
-    const resolved = resolveStartConfig(projectConfig, '/tmp/note.md', () => userConfig);
-    expect(resolved.server?.port).toBe(5151);
-    expect(resolved).not.toBe(projectConfig);
-  });
-
-  test('plain ok start keeps the loaded project config untouched', () => {
-    const projectConfig = ConfigSchema.parse({ server: { port: 4242 } });
-    let userReads = 0;
-    const resolved = resolveStartConfig(projectConfig, undefined, () => {
-      userReads += 1;
-      return ConfigSchema.parse({});
-    });
-    expect(resolved).toBe(projectConfig);
-    expect(userReads).toBe(0);
-  });
-});
-
-describe('isReapableEphemeralProjectDir', () => {
+describe('isReapableEphemeralBrainDir', () => {
   test('accepts a direct ok-ephemeral-* child of os.tmpdir()', () => {
-    expect(isReapableEphemeralProjectDir(join(tmpdir(), 'ok-ephemeral-abc123'))).toBe(true);
+    expect(isReapableEphemeralBrainDir(join(tmpdir(), 'ok-ephemeral-abc123'))).toBe(true);
   });
 
   test('rejects a dir outside the temp root, whatever its name', () => {
-    expect(isReapableEphemeralProjectDir('/Users/someone/my-project')).toBe(false);
+    expect(isReapableEphemeralBrainDir('/Users/someone/my-project')).toBe(false);
   });
 
   test('rejects a temp-root child without the ok-ephemeral- prefix', () => {
-    expect(isReapableEphemeralProjectDir(join(tmpdir(), 'my-scratch-project'))).toBe(false);
+    expect(isReapableEphemeralBrainDir(join(tmpdir(), 'my-scratch-project'))).toBe(false);
   });
 
   test('rejects an ok-ephemeral-* dir nested deeper than the temp root', () => {
-    expect(isReapableEphemeralProjectDir(join(tmpdir(), 'nested', 'ok-ephemeral-x'))).toBe(false);
+    expect(isReapableEphemeralBrainDir(join(tmpdir(), 'nested', 'ok-ephemeral-x'))).toBe(false);
   });
 
   test('pierces temp-root symlinks via the injected realpath (macOS /tmp → /private/tmp)', () => {
     const realpathFn = (p: string): string =>
       p === '/tmp' || p.startsWith('/tmp/') ? p.replace(/^\/tmp/, '/private/tmp') : p;
     expect(
-      isReapableEphemeralProjectDir('/tmp/ok-ephemeral-x', {
+      isReapableEphemeralBrainDir('/tmp/ok-ephemeral-x', {
         tmpdirFn: () => '/private/tmp',
         realpathFn,
       }),
@@ -1513,7 +2009,7 @@ describe('isReapableEphemeralProjectDir', () => {
     const link = join(tmpdir(), `ok-ephemeral-link-${basename(targetDir)}`);
     symlinkSync(targetDir, link);
     try {
-      expect(isReapableEphemeralProjectDir(link)).toBe(false);
+      expect(isReapableEphemeralBrainDir(link)).toBe(false);
     } finally {
       rmSync(link, { force: true });
       rmSync(targetDir, { recursive: true, force: true });
@@ -1523,86 +2019,94 @@ describe('isReapableEphemeralProjectDir', () => {
   test('accepts a real mkdtemp ok-ephemeral-* dir on this OS (symlinked temp prefix and all)', () => {
     const real = mkdtempSync(join(tmpdir(), 'ok-ephemeral-'));
     try {
-      expect(isReapableEphemeralProjectDir(real)).toBe(true);
+      expect(isReapableEphemeralBrainDir(real)).toBe(true);
     } finally {
       rmSync(real, { recursive: true, force: true });
     }
   });
 });
 
-describe('withEphemeralTempDirReap', () => {
-  const reapable = join(tmpdir(), 'ok-ephemeral-x');
+describe('reapSingleFileSessionDir', () => {
+  let sessionDir: string;
+  let log: { warn: ReturnType<typeof vi.fn> };
 
-  test('runs the inner handler, then removes the temp projectDir', async () => {
-    const order: string[] = [];
-    const handler = async () => {
-      order.push('handler');
-    };
-    const removed: string[] = [];
-    const wrapped = withEphemeralTempDirReap(handler, reapable, async (dir) => {
-      order.push('rm');
-      removed.push(dir);
-    });
-    await wrapped();
-    expect(order).toEqual(['handler', 'rm']);
-    expect(removed).toEqual([reapable]);
+  beforeEach(() => {
+    sessionDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-ephemeral-reap-')));
+    log = { warn: vi.fn() };
   });
 
-  test('swallows a rm failure (best-effort) — the handler still completes', async () => {
-    let handled = false;
-    const wrapped = withEphemeralTempDirReap(
-      async () => {
-        handled = true;
-      },
-      reapable,
-      async () => {
-        throw new Error('EBUSY');
-      },
-    );
-    await expect(wrapped()).resolves.toBeUndefined();
-    expect(handled).toBe(true);
+  afterEach(() => {
+    if (existsSync(sessionDir)) chmodSync(sessionDir, 0o700);
+    rmSync(sessionDir, { recursive: true, force: true });
   });
 
-  test('reaps the temp dir even when the inner handler throws (finally)', async () => {
-    const removed: string[] = [];
-    const wrapped = withEphemeralTempDirReap(
-      async () => {
-        throw new Error('destroy failed');
-      },
-      reapable,
-      async (dir) => {
-        removed.push(dir);
-      },
-    );
-    await expect(wrapped()).rejects.toThrow('destroy failed');
-    expect(removed).toEqual([reapable]);
+  test('removes a session folder whose session settled', async () => {
+    await recordSingleFileSessionSettled(sessionDir, { warn: () => {} });
+    await reapSingleFileSessionDir(sessionDir, { file: '/docs/notes.md', log });
+    expect(existsSync(sessionDir)).toBe(false);
+    expect(log.warn).not.toHaveBeenCalled();
   });
 
-  test('REFUSES to rm a non-throwaway target — the containment backstop', async () => {
-    const removed: string[] = [];
-    let handled = false;
-    const wrapped = withEphemeralTempDirReap(
-      async () => {
-        handled = true;
-      },
-      '/Users/someone/my-project',
-      async (dir) => {
-        removed.push(dir);
-      },
+  test('keeps a session folder whose settle never finished, and names the file', async () => {
+    await reapSingleFileSessionDir(sessionDir, { file: '/docs/notes.md', log });
+    expect(existsSync(sessionDir)).toBe(true);
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionDir, outcome: 'kept-unsettled' }),
+      expect.stringContaining('/docs/notes.md'),
     );
-    await wrapped();
-    expect(handled).toBe(true);
-    expect(removed).toEqual([]);
+  });
+
+  test('says nothing about a folder that is already gone', async () => {
+    rmSync(sessionDir, { recursive: true, force: true });
+    await reapSingleFileSessionDir(sessionDir, { log });
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
+    'reports a reap failure with the folder and its cause rather than throwing it',
+    async () => {
+      writeFileSync(join(sessionDir, 'held.txt'), 'kept');
+      await recordSingleFileSessionSettled(sessionDir, { warn: () => {} });
+      chmodSync(sessionDir, 0o500);
+      await expect(reapSingleFileSessionDir(sessionDir, { log })).resolves.toBeUndefined();
+      expect(existsSync(join(sessionDir, 'held.txt'))).toBe(true);
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'reap-failed' }),
+        expect.stringContaining(
+          `[single-file] could not remove the session folder ${sessionDir}: EACCES`,
+        ),
+      );
+    },
+  );
+
+  test('never removes a folder outside the throwaway prefix, and names it', async () => {
+    const ordinary = realpathSync(mkdtempSync(join(tmpdir(), 'ok-start-ordinary-')));
+    try {
+      await recordSingleFileSessionSettled(ordinary, { warn: () => {} });
+      await reapSingleFileSessionDir(ordinary, { log });
+      expect(existsSync(ordinary)).toBe(true);
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'left-in-place' }),
+        expect.stringContaining(`[single-file] leaving ${ordinary} in place`),
+      );
+    } finally {
+      rmSync(ordinary, { recursive: true, force: true });
+    }
   });
 });
 
-describe('resolveHost — --bind precedence', () => {
-  test('--bind wins over env', () => {
-    expect(resolveHost({ bind: ['0.0.0.0'] }, { HOST: '127.0.0.3' })).toBe('0.0.0.0');
-  });
-
-  test('empty bind list falls through to env', () => {
-    expect(resolveHost({ bind: [] }, { HOST: '127.0.0.2' })).toBe('127.0.0.2');
+describe('removeUnusedSessionDir', () => {
+  test('removes a session folder that no session ever settled', async () => {
+    const sessionDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-ephemeral-unused-')));
+    const log = { warn: vi.fn() };
+    try {
+      writeFileSync(join(sessionDir, 'seed.txt'), 'seed');
+      await removeUnusedSessionDir(sessionDir, { log });
+      expect(existsSync(sessionDir)).toBe(false);
+      expect(log.warn).not.toHaveBeenCalled();
+    } finally {
+      rmSync(sessionDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -1691,43 +2195,17 @@ describe('resolveStartShellDir (the Wave 3 default-flip decision)', () => {
   });
 });
 
-describe('isLoopbackHost', () => {
-  test('loopback shapes', () => {
-    expect(isLoopbackHost('127.0.0.1')).toBe(true);
-    expect(isLoopbackHost('127.1.2.3')).toBe(true);
-    expect(isLoopbackHost('localhost')).toBe(true);
-    expect(isLoopbackHost('::1')).toBe(true);
-    expect(isLoopbackHost('[::1]')).toBe(true);
-  });
-
-  test('non-loopback shapes', () => {
-    expect(isLoopbackHost('0.0.0.0')).toBe(false);
-    expect(isLoopbackHost('::')).toBe(false);
-    expect(isLoopbackHost('192.168.1.5')).toBe(false);
-  });
-});
-
-describe('shouldOpenBrowser (interactive-loopback default open)', () => {
+describe('shouldOpenBrowser (interactive default open)', () => {
   const base = {
     openBrowser: true,
-    explicitOn: false,
-    host: '127.0.0.1',
     isTTY: true,
     ephemeral: false,
     only: undefined,
     servesUi: true,
   } as const;
 
-  test('interactive loopback start serving the UI opens by default', () => {
+  test('interactive start serving the UI opens by default', () => {
     expect(shouldOpenBrowser({ ...base })).toBe(true);
-  });
-
-  test('explicit openBrowser=true (config/env) lifts the loopback-bind condition', () => {
-    expect(shouldOpenBrowser({ ...base, host: '100.64.0.7', explicitOn: true })).toBe(true);
-  });
-
-  test('explicit openBrowser=true still never opens without a TTY (container safety)', () => {
-    expect(shouldOpenBrowser({ ...base, explicitOn: true, isTTY: false })).toBe(false);
   });
 
   test('--no-open-browser suppresses', () => {
@@ -1736,10 +2214,6 @@ describe('shouldOpenBrowser (interactive-loopback default open)', () => {
 
   test('no TTY (spawned/CI) stays quiet', () => {
     expect(shouldOpenBrowser({ ...base, isTTY: false })).toBe(false);
-  });
-
-  test('non-loopback bind stays quiet', () => {
-    expect(shouldOpenBrowser({ ...base, host: '0.0.0.0' })).toBe(false);
   });
 
   test('ephemeral single-file stays quiet (owns its own open flow)', () => {
@@ -1853,6 +2327,61 @@ describe('resolveServerReuse (spawn-or-reuse)', () => {
     });
     expect(info).toBeNull();
   });
+
+  test('missing lock while the owner is still opening waits for its lock', async () => {
+    let clock = 0;
+    let reads = 0;
+    const info = await resolveServerReuse({
+      readServerLock: () => {
+        reads += 1;
+        return reads < 5 ? null : { pid: 42, port: 24_550 };
+      },
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      timeoutMs: 1000,
+      pollIntervalMs: 10,
+      ownerOpening: () => true,
+    });
+    expect(info?.pid).toBe(42);
+  });
+
+  test('missing lock stops waiting once the opening owner is gone', async () => {
+    let clock = 0;
+    let checks = 0;
+    const info = await resolveServerReuse({
+      readServerLock: () => null,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      timeoutMs: 1000,
+      pollIntervalMs: 10,
+      ownerOpening: () => {
+        checks += 1;
+        return checks < 3;
+      },
+    });
+    expect(info).toBeNull();
+    expect(clock).toBe(20);
+  });
+
+  test('an owner that never publishes its lock times out to null', async () => {
+    let clock = 0;
+    const info = await resolveServerReuse({
+      readServerLock: () => null,
+      now: () => clock,
+      sleep: async (ms) => {
+        clock += ms;
+      },
+      timeoutMs: 100,
+      pollIntervalMs: 10,
+      ownerOpening: () => true,
+    });
+    expect(info).toBeNull();
+    expect(clock).toBe(100);
+  });
 });
 
 describe('formatServerReuseNotice', () => {
@@ -1876,23 +2405,16 @@ describe('formatServerReuseNotice', () => {
       'already running',
     );
   });
-});
 
-describe('shouldWarnHostOverridesMultiBind', () => {
-  const base = { flagBindSet: false, okBindSet: false, hostEnvSet: true, fileBindCount: 2 };
-  test('warns when HOST alone drives the bind over a multi-element file list', () => {
-    expect(shouldWarnHostOverridesMultiBind(base)).toBe(true);
-  });
-  test('boundary: a single-element (or empty) file bind does NOT warn (> 1, not >= 1)', () => {
-    expect(shouldWarnHostOverridesMultiBind({ ...base, fileBindCount: 1 })).toBe(false);
-    expect(shouldWarnHostOverridesMultiBind({ ...base, fileBindCount: 0 })).toBe(false);
-  });
-  test('does not warn when a flag or OK_BIND is the bind source (HOST is not)', () => {
-    expect(shouldWarnHostOverridesMultiBind({ ...base, flagBindSet: true })).toBe(false);
-    expect(shouldWarnHostOverridesMultiBind({ ...base, okBindSet: true })).toBe(false);
-  });
-  test('does not warn when HOST is unset', () => {
-    expect(shouldWarnHostOverridesMultiBind({ ...base, hostEnvSet: false })).toBe(false);
+  test('asks to confirm the holder before giving its kill command', () => {
+    expect(formatServerReuseNotice({ url: 'u', pid: 7, servesUi: true })[2]).toBe(
+      `Leaving it running — for a fresh server, end it first. Before ending process 7 yourself, confirm that it is an OpenKnowledge server. Then run: \`${stopProcessCommand(7)}\`.`,
+    );
+    expect(
+      formatServerReuseNotice({ url: 'u', kind: 'mcp-spawned', pid: 7, servesUi: true })[2],
+    ).toBe(
+      `Leaving it running — it stops on its own 30 minutes after its last client disconnects. For a fresh server, end it first. Before ending process 7 yourself, confirm that it is an OpenKnowledge server. Then run: \`${stopProcessCommand(7)}\`.`,
+    );
   });
 });
 
@@ -1919,7 +2441,7 @@ describe('parseIdleShutdownFlag (--idle-shutdown, Table 3 semantics)', () => {
 
 describe('--idle-shutdown threading through Commander (regression)', () => {
   async function captureParsedOpts(argv: string[]): Promise<Record<string, unknown>> {
-    const cmd = startCommand(() => makeTestConfig());
+    const cmd = startCommand();
     cmd.exitOverride();
     cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} });
     let captured: Record<string, unknown> = {};
@@ -1949,8 +2471,8 @@ describe('--idle-shutdown threading through Commander (regression)', () => {
 });
 
 describe('startCommand — flag-conflict guards (exit 2)', () => {
-  function quietCommand(config?: Config) {
-    const cmd = startCommand(() => config ?? makeTestConfig());
+  function quietCommand() {
+    const cmd = startCommand();
     cmd.exitOverride();
     cmd.configureOutput({ writeOut: () => {}, writeErr: () => {} });
     return cmd;
@@ -1958,9 +2480,8 @@ describe('startCommand — flag-conflict guards (exit 2)', () => {
 
   async function captureGuard(
     argv: string[],
-    config?: Config,
   ): Promise<{ code: number | undefined; stderr: string }> {
-    const cmd = quietCommand(config);
+    const cmd = quietCommand();
     let code: number | undefined;
     let stderr = '';
     const originalExit = process.exit;
@@ -2001,23 +2522,188 @@ describe('start messages name the running channel command', () => {
     vi.unstubAllEnvs();
   });
 
-  test('Stable keeps ok in the missing-setup error and the reuse notice', () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
-    expect(new OkDirMissingError('/p').message).toBe(
-      "This directory isn't set up yet. Run `ok init` first, then `ok start` again.",
-    );
-    expect(formatServerReuseNotice({ url: 'u', pid: 7, servesUi: true })[2]).toBe(
-      'Leaving it running — run `ok stop` first if you want a fresh server.',
+  test('Stable names its app and openknowledge in the missing-setup error', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    expect(new OpenKnowledgeDirMissingError('/p').message).toBe(
+      "This directory isn't set up yet. To make it a brain, open it in OpenKnowledge, or run `openknowledge brains create_local --op.source existing --op.folder .` in it.",
     );
   });
 
-  test('Beta names ok-beta in the missing-setup error and the reuse notice', () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    expect(new OkDirMissingError('/p').message).toBe(
-      "This directory isn't set up yet. Run `ok-beta init` first, then `ok-beta start` again.",
+  test('Beta names its app and openknowledge-beta in the missing-setup error', () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    expect(new OpenKnowledgeDirMissingError('/p').message).toBe(
+      "This directory isn't set up yet. To make it a brain, open it in OpenKnowledge Beta, or run `openknowledge-beta brains create_local --op.source existing --op.folder .` in it.",
     );
-    expect(formatServerReuseNotice({ url: 'u', pid: 7, servesUi: true })[2]).toBe(
-      'Leaving it running — run `ok-beta stop` first if you want a fresh server.',
+  });
+});
+
+describe('bootStartServer boots the store-backed host', () => {
+  let sandbox: string;
+  let booted: BootedStartServer | null = null;
+  let ownedElsewhere: string[] = [];
+
+  beforeEach(async () => {
+    sandbox = realpathSync(await mkdtemp(resolve(tmpdir(), 'ok-start-host-')));
+    writeFileSync(join(sandbox, LOCAL_HOST_SANDBOX_MARKER), '');
+    vi.stubEnv('HOME', join(sandbox, 'home'));
+    vi.stubEnv('OK_TEST_STATE_ROOT', join(sandbox, 'state'));
+  });
+
+  afterEach(async () => {
+    await booted?.destroy().catch(() => undefined);
+    booted = null;
+    await rm(sandbox, { recursive: true, force: true });
+    for (const dir of ownedElsewhere) await rm(dir, { recursive: true, force: true });
+    ownedElsewhere = [];
+  });
+
+  function sandboxedFolder(name: string): string {
+    const folder = join(sandbox, name);
+    mkdirSync(join(folder, '.openknowledge'), { recursive: true });
+    writeFileSync(join(folder, '.openknowledge', 'config.yml'), '');
+    writeFileSync(join(folder, 'note.md'), '# Note\n');
+    return folder;
+  }
+
+  async function runtimeProfile(port: number): Promise<unknown> {
+    return JSON.parse((await fetchText(port, '/api/config')).body).runtimeProfile;
+  }
+
+  test('a sandboxed folder boots on the store-backed host', async () => {
+    booted = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: sandboxedFolder('store'),
+      host: TEST_HOST,
+      skipAutoInit: true,
+      idleThresholdMs: null,
+    });
+    const lock = readServerLock(booted.lockDir);
+    expect(lock === null ? null : lockServesV1BrainFamilies(lock)).toBe(true);
+    expect(await runtimeProfile(booted.port)).toBe('store-backed');
+    expect(await booted.settleProjection(5_000)).toBe(true);
+  });
+
+  async function bootStoreBackedSingleFile(ownsBrainDir: boolean): Promise<string> {
+    const brainDir = realpathSync(await mkdtemp(resolve(tmpdir(), 'ok-ephemeral-')));
+    ownedElsewhere.push(brainDir);
+    const looseDir = join(brainDir, 'loose');
+    mkdirSync(looseDir);
+    writeFileSync(join(looseDir, 'note.md'), '# Note\n');
+    booted = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: brainDir,
+      host: TEST_HOST,
+      skipAutoInit: true,
+      idleThresholdMs: null,
+      singleFile: join(looseDir, 'note.md'),
+      brainDir,
+      ownsBrainDir,
+    });
+    expect(await runtimeProfile(booted.port)).toBe('store-backed');
+    return brainDir;
+  }
+
+  test('a store-backed single-file session removes the folder it owns once it closes', async () => {
+    const brainDir = await bootStoreBackedSingleFile(true);
+    await booted?.destroy();
+    booted = null;
+    expect(existsSync(brainDir)).toBe(false);
+  });
+
+  test('a store-backed single-file session leaves a folder it does not own', async () => {
+    const brainDir = await bootStoreBackedSingleFile(false);
+    await booted?.destroy();
+    booted = null;
+    expect(existsSync(join(brainDir, 'loose', 'note.md'))).toBe(true);
+  });
+
+  test('a folder outside any test sandbox boots on the store-backed host', async () => {
+    const outside = realpathSync(await mkdtemp(resolve(tmpdir(), 'ok-start-unsandboxed-')));
+    ownedElsewhere.push(outside);
+    mkdirSync(join(outside, '.openknowledge'), { recursive: true });
+    writeFileSync(join(outside, '.openknowledge', 'config.yml'), '');
+    writeFileSync(join(outside, 'note.md'), '# Note\n');
+    booted = await bootStartServer({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      cwd: outside,
+      host: TEST_HOST,
+      skipAutoInit: true,
+      idleThresholdMs: null,
+    });
+    const lock = readServerLock(booted.lockDir);
+    expect(lock === null ? null : lockServesV1BrainFamilies(lock)).toBe(true);
+    expect(await runtimeProfile(booted.port)).toBe('store-backed');
+  });
+});
+
+describe('bootStartServer — an existing brain in a place that cannot be one is not started', () => {
+  let tmpDir: string;
+  let home: string;
+  let originalHome: string | undefined;
+  let booted: BootedStartServer | null = null;
+
+  const brainAt = (folder: string): string => {
+    mkdirSync(resolve(folder, '.openknowledge'), { recursive: true });
+    writeFileSync(resolve(folder, '.openknowledge', 'config.yml'), '', 'utf-8');
+    return folder;
+  };
+
+  const bootIn = (cwd: string) => bootStartServer({ cwd, host: TEST_HOST, skipAutoInit: false });
+
+  beforeEach(async () => {
+    tmpDir = realpathSync(await mkdtemp(resolve(tmpdir(), 'ok-start-unsafe-brain-')));
+    home = resolve(tmpDir, 'people', 'someone');
+    mkdirSync(home, { recursive: true });
+    originalHome = process.env.HOME;
+    process.env.HOME = home;
+  });
+
+  afterEach(async () => {
+    await booted?.destroy();
+    booted = null;
+    if (originalHome === undefined) {
+      delete process.env.HOME;
+    } else {
+      process.env.HOME = originalHome;
+    }
+    await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  test('a home folder left with brain config from before home was refused does not start', async () => {
+    brainAt(home);
+
+    const outcome = await bootIn(home).then(
+      async (booted) => {
+        await booted.destroy();
+        return 'started';
+      },
+      (error: unknown) => error,
     );
+
+    expect(outcome).toBeInstanceOf(UnsafeBrainFolderError);
+    expect(outcome).toMatchObject({ location: 'home-directory' });
+    expect((outcome as Error).message).toContain(home);
+    expect((outcome as Error).message).toContain('Refusing to start');
+  });
+
+  test('a brain config in a system folder does not start', async () => {
+    const system = brainAt(resolve(tmpDir, 'people'));
+
+    const outcome = await bootIn(system).then(
+      async (booted) => {
+        await booted.destroy();
+        return 'started';
+      },
+      (error: unknown) => error,
+    );
+
+    expect(outcome).toBeInstanceOf(UnsafeBrainFolderError);
+    expect(outcome).toMatchObject({ location: 'system-directory' });
+  });
+
+  test('a brain inside the home folder still starts', async () => {
+    booted = await bootIn(brainAt(resolve(home, 'notes')));
+
+    expect(booted.port).toBeGreaterThan(0);
   });
 });

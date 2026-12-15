@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { describe, expect, test, vi } from 'vitest';
 import { type CopyImageToClipboardDeps, copyImageToClipboard } from './copy-image-clipboard.ts';
 
@@ -12,8 +13,8 @@ class FakeClipboardItem {
 
 function baseDeps(overrides: Partial<CopyImageToClipboardDeps> = {}): CopyImageToClipboardDeps {
   return {
-    projectPath: '/proj',
-    platform: 'darwin',
+    projectPath: resolve('/proj'),
+    platform: process.platform,
     assetOrigin: 'http://localhost:5173',
     clipboard: { write: vi.fn(async () => {}) },
     ClipboardItem: FakeClipboardItem as unknown as CopyImageToClipboardDeps['ClipboardItem'],
@@ -32,7 +33,7 @@ describe('copyImageToClipboard — same-origin path handling', () => {
     const result = await copyImageToClipboard(
       baseDeps({
         clipboard: { write },
-        resolveCanonical: () => '/etc/passwd',
+        resolveCanonical: () => resolve('/etc/passwd'),
       }),
       { src: 'http://localhost:5173/%2E%2E/%2E%2E/etc/passwd' },
     );
@@ -110,7 +111,7 @@ describe('copyImageToClipboard — same-origin path handling', () => {
         clipboard: { write },
         readFile,
       }),
-      { src: 'http://localhost:5173/.ok/config.yml' },
+      { src: 'http://localhost:5173/.openknowledge/config.yml' },
     );
     expect(result).toEqual({
       ok: false,
@@ -126,7 +127,7 @@ describe('copyImageToClipboard — same-origin path handling', () => {
     const result = await copyImageToClipboard(
       baseDeps({
         clipboard: { write },
-        resolveCanonical: () => '/etc/passwd',
+        resolveCanonical: () => resolve('/etc/passwd'),
       }),
       { src: 'http://localhost:5173/assets/logo.png' },
     );

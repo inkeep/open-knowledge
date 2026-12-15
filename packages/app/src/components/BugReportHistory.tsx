@@ -1,14 +1,20 @@
-import type { OkBugReportListRow } from '@inkeep/open-knowledge-core/logger-types';
+import type { OkBugReportListRow } from '@inkeep/openknowledge-core/logger-types';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDownIcon, FolderOpenIcon, MailIcon, RotateCwIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { useKnownSignedInEmail } from '@/cloud-web/shell-data';
+import { Badge } from '@/components/ui/base-badge';
+import { Button } from '@/components/ui/base-button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
 import { Spinner } from '@/components/ui/spinner';
 import { bugReportSendManager } from '@/lib/bug-report-send-manager';
 import { bugReportNoteTitle, formatBundleSize, supportMailtoUrl } from '@/lib/bug-report-support';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
+import { absoluteTime } from '@/lib/time-display';
 
 type PendingAction = 'retrying' | 'deleting';
 type HistoryStatus = 'loading' | 'ready' | 'error';
@@ -27,6 +33,7 @@ function useReportHistory() {
   const [reports, setReports] = useState<OkBugReportListRow[]>([]);
   const [pending, setPending] = useState<Record<string, PendingAction>>({});
   const loadToken = useRef(0);
+  const accountEmail = useKnownSignedInEmail({ load: true });
 
   async function load() {
     loadToken.current += 1;
@@ -81,7 +88,11 @@ function useReportHistory() {
 
   function retry(row: OkBugReportListRow) {
     if (!row.retryable) return;
-    bugReportSendManager.startBugReportSend({ kind: 'history-row', row });
+    bugReportSendManager.startBugReportSend({
+      kind: 'history-row',
+      row,
+      ...(accountEmail !== null ? { email: accountEmail } : {}),
+    });
     setPending((prev) => ({ ...prev, [row.id]: 'retrying' }));
   }
 
@@ -164,16 +175,8 @@ function ReportRow({
 }) {
   const { t, i18n } = useLingui();
   const busy = pending !== undefined;
-  const title =
-    bugReportNoteTitle(row.note) ??
-    (row.projectSlug !== null ? t`Report from ${row.projectSlug}` : t`Untitled report`);
-  const when =
-    row.createdAt === ''
-      ? t`Unknown date`
-      : new Intl.DateTimeFormat(i18n.locale || undefined, {
-          dateStyle: 'medium',
-          timeStyle: 'short',
-        }).format(new Date(row.createdAt));
+  const title = bugReportNoteTitle(row.note) ?? t`Untitled report`;
+  const when = absoluteTime(row.createdAt, i18n.locale, 'mediumDateTime') ?? t`Unknown date`;
   return (
     <li className="flex items-start gap-2.5 rounded-md border px-3 py-2.5">
       <div className="min-w-0 flex-1 space-y-1">
@@ -217,7 +220,9 @@ function ReportRow({
             ) : (
               <RotateCwIcon aria-hidden="true" />
             )}
-            <Trans>Try again</Trans>
+            <span>
+              <Trans>Try again</Trans>
+            </span>
           </Button>
         ) : null}
         {row.state === 'sent' && row.reference !== undefined ? (
@@ -238,6 +243,7 @@ function ReportRow({
             disabled={busy}
             aria-label={revealInFileManagerLabel(
               typeof window !== 'undefined' ? window.okDesktop?.platform : undefined,
+              t,
             )}
             onClick={() => onReveal(row)}
           >
@@ -330,21 +336,23 @@ export function BugReportPreviousReports() {
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="-mx-2 -my-0.5 h-auto w-[calc(100%+1rem)] justify-between px-2 py-1.5 data-[state=open]:bg-transparent data-[state=open]:hover:bg-muted"
-        >
-          <span className="text-sm font-medium">
-            <Trans>Previous reports</Trans>{' '}
-            <span className="font-normal text-muted-foreground">({history.reports.length})</span>
-          </span>
-          <ChevronDownIcon
-            className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
-            aria-hidden="true"
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-mx-2 -my-0.5 h-auto w-[calc(100%+1rem)] justify-between px-2 py-1.5 data-panel-open:text-foreground"
           />
-        </Button>
+        }
+      >
+        <span className="text-sm font-medium">
+          <Trans>Previous reports</Trans>{' '}
+          <span className="font-normal text-muted-foreground">({history.reports.length})</span>
+        </span>
+        <ChevronDownIcon
+          className={`transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
       </CollapsibleTrigger>
       <CollapsibleContent className="pt-2">
         <ReportRows {...history} />

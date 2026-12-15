@@ -1,5 +1,5 @@
-import { HtmlPayloadTooLargeError } from '@inkeep/open-knowledge-core/markdown/html-to-mdast';
-import { ChunkedInsertError } from '@inkeep/open-knowledge-core/utils/chunked-insert';
+import { HtmlPayloadTooLargeError } from '@inkeep/openknowledge-core/markdown/html-to-mdast';
+import { ChunkedInsertError } from '@inkeep/openknowledge-core/utils/chunked-insert';
 import type { UrlPortabilityReason } from './clipboard-sanitize.ts';
 import type { ClipboardSource } from './detect-source.ts';
 
@@ -28,10 +28,12 @@ export type ClipboardBranch =
   | 'C'
   | 'D'
   | 'E'
+  | 'file'
   | 'url'
   | 'internal'
   | 'shift'
   | 'codeblock'
+  | 'drag'
   | 'serialize';
 
 type ClipboardStage =

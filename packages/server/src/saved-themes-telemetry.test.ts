@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BASE16_SLOTS, type Base16Scheme } from '@inkeep/open-knowledge-core';
+import { BASE16_SLOTS, type Base16Scheme } from '@inkeep/openknowledge-core';
 import { metrics } from '@opentelemetry/api';
 import {
   AggregationTemporality,
@@ -10,7 +10,8 @@ import {
   PeriodicExportingMetricReader,
 } from '@opentelemetry/sdk-metrics';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { savedThemesDir, scanSavedThemes } from './saved-themes-store.ts';
+import { scannedThemes } from './saved-themes-store.test-helper.ts';
+import { savedThemesDir } from './saved-themes-store.ts';
 import { __resetSavedThemesTelemetryForTests } from './saved-themes-telemetry.ts';
 import { deleteSavedTheme, saveSavedTheme } from './saved-themes-write.ts';
 
@@ -75,7 +76,7 @@ describe('saved-theme telemetry', () => {
         join(store, 'private-parse-failure.yaml'),
         'name: "Private parse failure"\npalette:\n  base00: "#123456"\n',
       );
-      expect(scanSavedThemes({ homedirOverride: home }).entries).toMatchObject([
+      expect(scannedThemes({ homedirOverride: home }).entries).toMatchObject([
         { ok: false, code: 'missing-slots' },
       ]);
 

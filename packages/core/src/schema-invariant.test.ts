@@ -84,7 +84,7 @@ function loadSnapshot(): SchemaSnapshot | null {
   return JSON.parse(readFileSync(SNAPSHOT_PATH, 'utf-8')) as SchemaSnapshot;
 }
 
-/** Explicit narrowings that have been authorized against precedent #9 with linked spec evidence. */
+/** Explicit narrowings that have been authorized against precedent #schema-is-add-only with linked spec evidence. */
 interface AllowedNarrowing {
   nodeType: string;
   kind: 'content' | 'attr-removed';
@@ -175,7 +175,7 @@ describe('R10: schema add-only invariant', () => {
         if (isAllowedNarrowing(nodeType, 'attr-removed', attrName)) continue;
         violations.push(
           `Schema NARROWED — attr '${attrName}' removed from node type '${nodeType}'. ` +
-            'This violates precedent #9 unless registered in ALLOWED_NARROWINGS with spec evidence.',
+            'This violates precedent #schema-is-add-only unless registered in ALLOWED_NARROWINGS with spec evidence.',
         );
       }
     }
@@ -203,7 +203,7 @@ describe('R10: schema add-only invariant', () => {
         `Schema content expression changed on node type '${nodeType}': ` +
           `'${expected.content}' → '${actual.content}'. ` +
           'This requires an ALLOWED_NARROWINGS entry with kind:"content" + ' +
-          'spec evidence. Precedent #9 (schema add-only) / R13 y-prosemirror ' +
+          'spec evidence. Precedent #schema-is-add-only (schema add-only) / R13 y-prosemirror ' +
           'schema-throw safety net relies on this ratchet to prevent silent ' +
           'Y.Item data loss on downstream peers.',
       );

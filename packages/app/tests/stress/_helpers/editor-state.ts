@@ -1,104 +1,5 @@
 import { expect, type JSHandle, type Page } from '@playwright/test';
-
-export const SELECT_ALL_SETTLE_TIMEOUT_MS = 15_000;
-
-type ViewSelectionState = 'covers-document' | 'partial' | 'empty' | 'unreadable';
-
-export interface SelectAllProbe {
-  matches: number;
-  focusOwnedOnEntry: boolean;
-  focusOwnedByEditor: boolean;
-  activeElement: string;
-  viewSelection: ViewSelectionState;
-  docEnd: number | null;
-}
-
-export function repairFocusAndReadProbe(sel: string): SelectAllProbe {
-  const describe = (node: Element | null | undefined): string => {
-    if (!node) return 'none';
-    const first =
-      typeof node.className === 'string' && node.className.trim().length > 0
-        ? `.${node.className.trim().split(/\s+/)[0]}`
-        : '';
-    return `${node.tagName.toLowerCase()}${first}`;
-  };
-  const matches = document.querySelectorAll(sel).length;
-  const editor = document.querySelector(sel);
-  if (!editor) {
-    return {
-      matches,
-      focusOwnedOnEntry: false,
-      focusOwnedByEditor: false,
-      activeElement: describe(document.activeElement),
-      viewSelection: 'unreadable',
-      docEnd: null,
-    };
-  }
-  const ownsFocus = (): boolean => document.activeElement === editor;
-  const focusOwnedOnEntry = ownsFocus();
-  if (!focusOwnedOnEntry && editor instanceof HTMLElement) editor.focus({ preventScroll: true });
-
-  const classify = (from: unknown, to: unknown, end: unknown): ViewSelectionState => {
-    if (!Number.isInteger(from) || !Number.isInteger(to) || !Number.isInteger(end)) {
-      return 'unreadable';
-    }
-    if (from === to) return 'empty';
-    return from === 0 && to === end ? 'covers-document' : 'partial';
-  };
-  let viewSelection: ViewSelectionState = 'unreadable';
-  let docEnd: number | null = null;
-  const read = (from: unknown, to: unknown, end: unknown): void => {
-    viewSelection = classify(from, to, end);
-    docEnd = viewSelection === 'unreadable' ? null : (end as number);
-  };
-  const prosemirror = (
-    window.__activeEditor as unknown as {
-      editorView?: {
-        dom?: Element;
-        state?: {
-          selection?: { from?: number; to?: number };
-          doc?: { content?: { size?: number } };
-        };
-      };
-    } | null
-  )?.editorView;
-  if (prosemirror && prosemirror.dom === editor) {
-    read(
-      prosemirror.state?.selection?.from,
-      prosemirror.state?.selection?.to,
-      prosemirror.state?.doc?.content?.size,
-    );
-  } else {
-    const handle = editor as Element & {
-      cmTile?: { root?: { view?: unknown } };
-      cmView?: { rootView?: { view?: unknown } };
-    };
-    const codemirror = (handle.cmTile?.root?.view ?? handle.cmView?.rootView?.view) as
-      | {
-          state?: {
-            doc?: { length?: number };
-            selection?: { main?: { from?: number; to?: number } };
-          };
-        }
-      | undefined;
-    if (codemirror) {
-      read(
-        codemirror.state?.selection?.main?.from,
-        codemirror.state?.selection?.main?.to,
-        codemirror.state?.doc?.length,
-      );
-    }
-  }
-
-  return {
-    matches,
-    focusOwnedOnEntry,
-    focusOwnedByEditor: ownsFocus(),
-    activeElement: describe(document.activeElement),
-    viewSelection,
-    docEnd,
-  };
-}
+import { repairFocusAndReadProbe, type SelectAllProbe } from './select-all-probe';
 
 function repairFocusAndProbe(page: Page, selector: string): Promise<SelectAllProbe> {
   return page.evaluate(repairFocusAndReadProbe, selector);
@@ -109,7 +10,7 @@ const SETTLED_READING = {
   'select-all': { viewSelection: 'covers-document' },
 } as const satisfies { [S in 'focus' | 'select-all']: Partial<SelectAllProbe> };
 
-/* UPSTREAM(@playwright/test@1.63.0): lib/matchers/expect.js invokePollMatcher returns
+/* UPSTREAM(@playwright/test@1.65.0): lib/matchers/expect.js invokePollMatcher returns
    { continuePolling: false } without ever calling the poll generator once the test that armed the
    poll is no longer the running test, so the barrier resolves holding whatever reading the previous
    iteration left — undefined if there was none. Neither the public expect.poll reference nor the
@@ -137,7 +38,7 @@ function refusePollIfAbandoned(
   if (refusal !== null) throw new Error(refusal);
 }
 
-/* Category C (select-all / focus flush) per precedent #20(a): the double-rAF yield this replaces
+/* Category C (select-all / focus flush) per precedent #e2e-test-conventions(condition-based-waits): the double-rAF yield this replaces
    established neither that DOM focus was committed before the key dispatch nor that select-all
    applied, so the helper could return with the view's selection in any state. */
 export async function selectAllAndWaitForSelection(
@@ -145,8 +46,6 @@ export async function selectAllAndWaitForSelection(
   selector: string,
   budgets: { focusMs?: number; selectionMs?: number } = {},
 ): Promise<void> {
-  const focusMs = budgets.focusMs ?? SELECT_ALL_SETTLE_TIMEOUT_MS;
-  const selectionMs = budgets.selectionMs ?? SELECT_ALL_SETTLE_TIMEOUT_MS;
   await page.focus(selector);
   let settled: SelectAllProbe | undefined;
   await expect
@@ -157,7 +56,7 @@ export async function selectAllAndWaitForSelection(
       },
       {
         message: `selectAllAndWaitForSelection: "${selector}" never took DOM focus, so ControlOrMeta+A would land outside the editor`,
-        timeout: focusMs,
+        timeout: budgets.focusMs,
       },
     )
     .toMatchObject({
@@ -184,7 +83,7 @@ export async function selectAllAndWaitForSelection(
       },
       {
         message: `selectAllAndWaitForSelection: ControlOrMeta+A left no full-document selection in the view behind "${selector}"`,
-        timeout: selectionMs,
+        timeout: budgets.selectionMs,
       },
     )
     .toMatchObject({
@@ -197,7 +96,7 @@ export async function selectAllAndWaitForSelection(
   refusePollIfAbandoned(selector, 'select-all', selected);
 }
 
-/** Category C (cursor / focus flush) per precedent #20(a). */
+/** Category C (cursor / focus flush) per precedent #e2e-test-conventions(condition-based-waits). */
 export async function focusEditor(page: Page, timeoutMs = 5_000): Promise<void> {
   await page.evaluate(() => {
     const editor = window.__activeEditor;
@@ -317,7 +216,7 @@ export interface CaretPlacement {
   editorOwnsDomFocus: boolean;
 }
 
-/** Category C (caret placement / focus flush) per precedent #20(a). */
+/** Category C (caret placement / focus flush) per precedent #e2e-test-conventions(condition-based-waits). */
 export async function placeCaretAtEndOfText(
   page: Page,
   text: string,
@@ -432,7 +331,7 @@ export async function placeCaretAtEndOfText(
   return read.settled;
 }
 
-/** Category C per precedent #20(a). */
+/** Category C per precedent #e2e-test-conventions(condition-based-waits). */
 /* WARN: walks `$from` ancestors, so it can never match a NodeSelection; a caller arming a
    NodeSelection needs its own predicate. */
 export async function waitForPmSelectionInNode(
@@ -453,6 +352,45 @@ export async function waitForPmSelectionInNode(
     nodeType,
     { timeout: timeoutMs },
   );
+}
+
+type PmCaretEdge = 'start' | 'end';
+
+interface PmCaretReading {
+  text: string | null;
+  edge: PmCaretEdge | 'inside' | 'range' | null;
+}
+
+/** Category C (cursor / focus flush) per precedent #e2e-test-conventions(condition-based-waits). */
+export async function waitForPmCaretAt(
+  page: Page,
+  expected: { text: string; edge: PmCaretEdge },
+  timeoutMs = 5_000,
+): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate((): PmCaretReading | null => {
+          const editor = window.__activeEditor;
+          if (!editor) return null;
+          const { $from, empty } = editor.state.selection;
+          if (!$from.parent.isTextblock) return { text: null, edge: null };
+          const offset = $from.parentOffset;
+          const edge = !empty
+            ? 'range'
+            : offset === 0
+              ? 'start'
+              : offset === $from.parent.content.size
+                ? 'end'
+                : 'inside';
+          return { text: $from.parent.textContent, edge };
+        }),
+      {
+        timeout: timeoutMs,
+        message: `the editor's own caret never reached the ${expected.edge} of "${expected.text}", so the next key would act wherever the editor still held it`,
+      },
+    )
+    .toEqual(expected);
 }
 
 export async function primeFullLayout(page: Page): Promise<void> {

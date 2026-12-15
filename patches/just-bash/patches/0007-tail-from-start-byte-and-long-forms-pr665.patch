@@ -1,0 +1,300 @@
+diff --git a/packages/just-bash/src/commands/head/head-tail-shared.ts b/packages/just-bash/src/commands/head/head-tail-shared.ts
+index 0292a3ec..552f3465 100644
+--- a/packages/just-bash/src/commands/head/head-tail-shared.ts
++++ b/packages/just-bash/src/commands/head/head-tail-shared.ts
+@@ -21,6 +21,8 @@ export interface HeadTailOptions {
+   files: string[];
+   /** tail-specific: start from line N instead of last N lines */
+   fromLine?: boolean;
++  /** tail-specific: `-c +N` starts at byte N instead of the last N bytes */
++  bytesFromStart?: boolean;
+ }
+ 
+ export type HeadTailParseResult =
+@@ -40,6 +42,11 @@ export function parseHeadTailArgs(
+   let quiet = false;
+   let verbose = false;
+   let fromLine = false;
++  let bytesFromStart = false;
++  const parseBytes = (value: string): number => {
++    bytesFromStart = cmdName === "tail" && value.startsWith("+");
++    return parseInt(value, 10);
++  };
+   const files: string[] = [];
+ 
+   for (let i = 0; i < args.length; i++) {
+@@ -60,13 +67,15 @@ export function parseHeadTailArgs(
+     } else if (arg.startsWith("-n")) {
+       lines = parseInt(arg.slice(2), 10);
+     } else if (arg === "-c" && i + 1 < args.length) {
+-      bytes = parseInt(args[++i], 10);
++      bytes = parseBytes(args[++i]);
+     } else if (arg.startsWith("-c")) {
+-      bytes = parseInt(arg.slice(2), 10);
++      bytes = parseBytes(arg.slice(2));
+     } else if (arg.startsWith("--bytes=")) {
+-      bytes = parseInt(arg.slice(8), 10);
++      bytes = parseBytes(arg.slice(8));
+     } else if (arg.startsWith("--lines=")) {
+-      lines = parseInt(arg.slice(8), 10);
++      const value = arg.slice(8);
++      if (cmdName === "tail" && value.startsWith("+")) fromLine = true;
++      lines = parseInt(value, 10);
+     } else if (arg === "-q" || arg === "--quiet" || arg === "--silent") {
+       quiet = true;
+     } else if (arg === "-v" || arg === "--verbose") {
+@@ -108,7 +117,7 @@ export function parseHeadTailArgs(
+ 
+   return {
+     ok: true,
+-    options: { lines, bytes, quiet, verbose, files, fromLine },
++    options: { lines, bytes, quiet, verbose, files, fromLine, bytesFromStart },
+   };
+ }
+ 
+@@ -248,8 +257,11 @@ export function getTail(
+   lines: number,
+   bytes: number | null,
+   fromLine: boolean,
++  bytesFromStart = false,
+ ): string {
+   if (bytes !== null) {
++    // `-c +N` starts output at byte N (1-based); +0 and +1 print everything.
++    if (bytesFromStart) return content.slice(Math.max(bytes - 1, 0));
+     if (bytes === 0) return "";
+     return content.slice(-bytes);
+   }
+diff --git a/packages/just-bash/src/commands/tail/tail.bytes-from-start.test.ts b/packages/just-bash/src/commands/tail/tail.bytes-from-start.test.ts
+new file mode 100644
+index 00000000..bd684c46
+--- /dev/null
++++ b/packages/just-bash/src/commands/tail/tail.bytes-from-start.test.ts
+@@ -0,0 +1,76 @@
++import { describe, expect, it } from "vitest";
++import { Bash } from "../../Bash.js";
++
++describe("tail -c +N", () => {
++  const run = async (script: string) => {
++    const env = new Bash();
++    return env.exec(script);
++  };
++
++  it("starts at byte N of stdin", async () => {
++    const result = await run("printf 'one\\ntwo\\n' | tail -c +4");
++    expect(result.stdout).toBe("\ntwo\n");
++    expect(result.stderr).toBe("");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("starts at byte N of a file", async () => {
++    const env = new Bash({ files: { "/test.txt": "one\ntwo\n" } });
++    const result = await env.exec("tail -c +5 /test.txt");
++    expect(result.stdout).toBe("two\n");
++  });
++
++  it("prints everything for +1 and +0", async () => {
++    const result = await run(
++      "printf 'one\\ntwo\\n' | tail -c +1; printf 'one\\ntwo\\n' | tail -c +0",
++    );
++    expect(result.stdout).toBe("one\ntwo\none\ntwo\n");
++  });
++
++  it("prints the last byte for +SIZE and nothing beyond the end", async () => {
++    const result = await run(
++      "printf 'one\\ntwo\\n' | tail -c +8; " +
++        "printf 'one\\ntwo\\n' | tail -c +9; " +
++        "printf 'one\\ntwo\\n' | tail -c +100",
++    );
++    expect(result.stdout).toBe("\n");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("accepts the attached and long forms", async () => {
++    const result = await run(
++      "printf 'one\\ntwo\\n' | tail -c+5; printf 'one\\ntwo\\n' | tail --bytes=+5",
++    );
++    expect(result.stdout).toBe("two\ntwo\n");
++  });
++
++  it("starts at line N for --lines=+N", async () => {
++    const result = await run("printf 'a\\nb\\nc\\nd\\n' | tail --lines=+3");
++    expect(result.stdout).toBe("c\nd\n");
++  });
++
++  it("counts bytes rather than characters", async () => {
++    // 中 = E4 B8 AD, 文 = E6 96 87.
++    const env = new Bash();
++    await env.exec('printf "中文" > /utf8.txt');
++
++    const whole = await env.exec("tail -c +4 /utf8.txt");
++    expect(whole.stdout).toBe("文");
++
++    await env.exec("tail -c +2 /utf8.txt > /out.bin");
++    const out = await env.fs.readFileBuffer("/out.bin");
++    expect(Array.from(out)).toEqual([0xb8, 0xad, 0xe6, 0x96, 0x87]);
++  });
++
++  it("leaves -c N (last N bytes) unchanged", async () => {
++    const result = await run(
++      "printf 'one\\ntwo\\n' | tail -c 4; printf 'one\\ntwo\\n' | tail -c 0",
++    );
++    expect(result.stdout).toBe("two\n");
++  });
++
++  it("does not change head -c, where a leading + is ignored", async () => {
++    const result = await run("printf 'one\\ntwo\\n' | head -c +3");
++    expect(result.stdout).toBe("one");
++  });
++});
+diff --git a/packages/just-bash/src/commands/tail/tail.ts b/packages/just-bash/src/commands/tail/tail.ts
+index b95da727..686b847e 100644
+--- a/packages/just-bash/src/commands/tail/tail.ts
++++ b/packages/just-bash/src/commands/tail/tail.ts
+@@ -16,6 +16,7 @@ const tailHelp = {
+   usage: "tail [OPTION]... [FILE]...",
+   options: [
+     "-c, --bytes=NUM    print the last NUM bytes",
++    "-c +NUM            print starting from byte NUM",
+     "-n, --lines=NUM    print the last NUM lines (default 10)",
+     "-n +NUM            print starting from line NUM",
+     "-q, --quiet        never print headers giving file names",
+@@ -40,10 +41,16 @@ export const tailCommand: RuntimeCommand = {
+       return parsed.error;
+     }
+ 
+-    const { lines, bytes, fromLine } = parsed.options;
++    const { lines, bytes, fromLine, bytesFromStart } = parsed.options;
+ 
+     return processHeadTailFiles(ctx, parsed.options, "tail", (content) =>
+-      getTail(content, lines, bytes, fromLine ?? false),
++      getTail(
++        content,
++        lines,
++        bytes,
++        fromLine ?? false,
++        bytesFromStart ?? false,
++      ),
+     );
+   },
+ };
+diff --git a/packages/just-bash/src/comparison-tests/fixtures/tail-bytes-from-start.comparison.fixtures.json b/packages/just-bash/src/comparison-tests/fixtures/tail-bytes-from-start.comparison.fixtures.json
+new file mode 100644
+index 00000000..96f68d6b
+--- /dev/null
++++ b/packages/just-bash/src/comparison-tests/fixtures/tail-bytes-from-start.comparison.fixtures.json
+@@ -0,0 +1,51 @@
++{
++  "194f3e14890ed4a2": {
++    "command": "printf 'one\\ntwo\\n' | tail -c +8",
++    "files": {},
++    "stdout": "\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "4558286e2744fcd7": {
++    "command": "printf 'one\\ntwo\\n' | tail -c +100",
++    "files": {},
++    "stdout": "",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "63edd98db4febd7e": {
++    "command": "printf 'one\\ntwo\\n' | tail -c +0",
++    "files": {},
++    "stdout": "one\ntwo\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "7cdf4bb9b2834fb7": {
++    "command": "printf 'one\\ntwo\\n' | tail -c +1",
++    "files": {},
++    "stdout": "one\ntwo\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "b5a59b8885ecd678": {
++    "command": "printf 'one\\ntwo\\n' | tail --bytes=+5",
++    "files": {},
++    "stdout": "two\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "c6e72d149bc7738b": {
++    "command": "printf 'one\\ntwo\\n' | tail -c +4",
++    "files": {},
++    "stdout": "\ntwo\n",
++    "stderr": "",
++    "exitCode": 0
++  },
++  "f2d4eea6caf92984": {
++    "command": "printf 'one\\ntwo\\n' | tail -c 4",
++    "files": {},
++    "stdout": "two\n",
++    "stderr": "",
++    "exitCode": 0
++  }
++}
+diff --git a/packages/just-bash/src/comparison-tests/tail-bytes-from-start.comparison.test.ts b/packages/just-bash/src/comparison-tests/tail-bytes-from-start.comparison.test.ts
+new file mode 100644
+index 00000000..b3422139
+--- /dev/null
++++ b/packages/just-bash/src/comparison-tests/tail-bytes-from-start.comparison.test.ts
+@@ -0,0 +1,58 @@
++import { afterEach, beforeEach, describe, it } from "vitest";
++import {
++  cleanupTestDir,
++  compareOutputs,
++  createTestDir,
++  setupFiles,
++} from "./fixture-runner.js";
++
++describe("tail -c +N - Real Bash Comparison", () => {
++  let testDir: string;
++
++  beforeEach(async () => {
++    testDir = await createTestDir();
++  });
++
++  afterEach(async () => {
++    await cleanupTestDir(testDir);
++  });
++
++  it("starts at byte N", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(env, testDir, "printf 'one\\ntwo\\n' | tail -c +4");
++  });
++
++  it("prints everything for +1", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(env, testDir, "printf 'one\\ntwo\\n' | tail -c +1");
++  });
++
++  it("prints everything for +0", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(env, testDir, "printf 'one\\ntwo\\n' | tail -c +0");
++  });
++
++  it("prints the last byte for +SIZE", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(env, testDir, "printf 'one\\ntwo\\n' | tail -c +8");
++  });
++
++  it("prints nothing beyond the end", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(env, testDir, "printf 'one\\ntwo\\n' | tail -c +100");
++  });
++
++  it("accepts the long form", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(
++      env,
++      testDir,
++      "printf 'one\\ntwo\\n' | tail --bytes=+5",
++    );
++  });
++
++  it("still prints the last N bytes without +", async () => {
++    const env = await setupFiles(testDir, {});
++    await compareOutputs(env, testDir, "printf 'one\\ntwo\\n' | tail -c 4");
++  });
++});

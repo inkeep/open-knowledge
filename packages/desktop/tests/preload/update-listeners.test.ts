@@ -1,108 +1,117 @@
 import { describe, expect, test, vi } from 'vitest';
+import { DESKTOP_VARIANTS, usesLegacyBetaInstallers } from '../../src/shared/desktop-variant.ts';
+import { legacyBetaInstallersArg } from '../../src/shared/legacy-beta-installers-arg.ts';
+import { windowKindArg } from '../../src/shared/window-kind-arg.ts';
 
-type FakeListener = (_event: unknown, payload: unknown) => void;
+type Listener = (event: unknown, payload: unknown) => void;
 
-interface FakeIpcRenderer {
-  on: ReturnType<typeof vi.fn>;
-  removeListener: ReturnType<typeof vi.fn>;
+const exposed = new Map<string, Record<string, unknown>>();
+const listeners = new Map<string, Listener[]>();
+
+vi.mock('electron', () => ({
+  contextBridge: {
+    exposeInMainWorld: (key: string, value: Record<string, unknown>) => {
+      exposed.set(key, value);
+    },
+  },
+  ipcRenderer: {
+    invoke: () => Promise.resolve(undefined),
+    on: (channel: string, listener: Listener) => {
+      listeners.set(channel, [...(listeners.get(channel) ?? []), listener]);
+    },
+    removeListener: (channel: string, listener: Listener) => {
+      listeners.set(
+        channel,
+        (listeners.get(channel) ?? []).filter((candidate) => candidate !== listener),
+      );
+    },
+    send: () => {},
+  },
+}));
+
+type Subscribe = (cb: (payload: unknown) => void) => () => void;
+
+async function loadBridge(runtimeArgs: readonly string[] = []): Promise<Record<string, unknown>> {
+  exposed.clear();
+  listeners.clear();
+  vi.resetModules();
+  const argv = process.argv;
+  process.argv = [...argv, windowKindArg('main'), ...runtimeArgs];
+  try {
+    await import('../../src/preload/index.ts');
+  } finally {
+    process.argv = argv;
+  }
+  const bridge = exposed.get('okDesktop');
+  if (bridge === undefined) throw new Error('preload did not expose okDesktop');
+  return bridge;
 }
 
-function makeFakeIpc(): FakeIpcRenderer {
-  const listeners = new Map<string, Set<FakeListener>>();
-  return {
-    on: vi.fn((channel: string, listener: FakeListener) => {
-      if (!listeners.has(channel)) listeners.set(channel, new Set());
-      listeners.get(channel)?.add(listener);
-    }),
-    removeListener: vi.fn((channel: string, listener: FakeListener) => {
-      listeners.get(channel)?.delete(listener);
-    }),
-  };
+function emit(channel: string, payload: unknown): void {
+  for (const listener of listeners.get(channel) ?? []) listener({ sender: null }, payload);
 }
 
-function createUpdateSubscription<T>(
-  ipc: FakeIpcRenderer,
-  channel: string,
-  cb: (info: T) => void,
-): () => void {
-  const listener: FakeListener = (_event: unknown, payload: unknown) => cb(payload as T);
-  ipc.on(channel, listener);
-  return () => ipc.removeListener(channel, listener);
-}
+const UPDATE_SUBSCRIPTIONS = [
+  ['onUpdateDownloaded', 'ok:update:downloaded', { version: '0.1.1' }],
+  ['onUpdateRelaunching', 'ok:update:relaunching', { version: '0.1.1' }],
+  ['onUpdateFetchingLatest', 'ok:update:fetching-latest', { version: '0.1.1' }],
+  ['onUpdateRelaunchFailed', 'ok:update:relaunch-failed', { reason: 'boom' }],
+  ['onWhatsNew', 'ok:update:whats-new', { version: '0.1.1' }],
+  ['onWhatsNewDismissed', 'ok:update:whats-new-dismissed', { version: '0.1.1' }],
+  ['onUpdateStuckHint', 'ok:update:stuck-hint', { version: '0.1.1' }],
+  ['onUpdateManualCheck', 'ok:update:manual-check', { phase: 'started' }],
+] as const;
 
-describe('M3 update-listener subscribe/unsubscribe pattern', () => {
-  test('onUpdateDownloaded subscription registers on correct channel', () => {
-    const ipc = makeFakeIpc();
-    const cb = vi.fn(() => {});
-    createUpdateSubscription(ipc, 'ok:update:downloaded', cb);
-    expect(ipc.on).toHaveBeenCalledTimes(1);
-    expect(ipc.on.mock.calls[0]?.[0]).toBe('ok:update:downloaded');
-  });
+describe('preload update-listener subscriptions', () => {
+  test.each(UPDATE_SUBSCRIPTIONS)(
+    '%s delivers the %s payload without the IPC event and stops after unsubscribe',
+    async (method, channel, payload) => {
+      const bridge = await loadBridge();
+      const subscribe = bridge[method] as Subscribe;
+      const cb = vi.fn();
 
-  test('unsubscribe closure detaches the listener by reference identity', () => {
-    const ipc = makeFakeIpc();
-    const cb = vi.fn(() => {});
-    const unsubscribe = createUpdateSubscription(ipc, 'ok:update:downloaded', cb);
+      const unsubscribe = subscribe(cb);
+      emit(channel, payload);
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(cb).toHaveBeenCalledWith(payload);
 
-    const registeredWrapper = ipc.on.mock.calls[0]?.[1];
-    expect(registeredWrapper).toBeDefined();
-
-    unsubscribe();
-
-    expect(ipc.removeListener).toHaveBeenCalledTimes(1);
-    expect(ipc.removeListener.mock.calls[0]?.[0]).toBe('ok:update:downloaded');
-    expect(ipc.removeListener.mock.calls[0]?.[1]).toBe(registeredWrapper);
-  });
-
-  test('unsubscribe prevents callback from firing on subsequent events', () => {
-    const ipc = makeFakeIpc();
-    const cb = vi.fn(() => {});
-    const unsubscribe = createUpdateSubscription<{ version: string }>(
-      ipc,
-      'ok:update:downloaded',
-      cb,
-    );
-    const registeredWrapper = ipc.on.mock.calls[0]?.[1] as FakeListener | undefined;
-    expect(registeredWrapper).toBeDefined();
-    registeredWrapper?.(null, { version: '0.1.1' });
-    expect(cb).toHaveBeenCalledTimes(1);
-    expect(cb).toHaveBeenLastCalledWith({ version: '0.1.1' });
-
-    unsubscribe();
-
-    expect(ipc.removeListener).toHaveBeenCalledWith('ok:update:downloaded', registeredWrapper);
-  });
-
-  test('all update listeners follow the same pattern (channel-name parametric)', () => {
-    const channels = [
-      'ok:update:downloaded',
-      'ok:update:relaunching',
-      'ok:update:relaunch-failed',
-      'ok:update:whats-new',
-      'ok:update:whats-new-dismissed',
-      'ok:update:stuck-hint',
-      'ok:update:manual-check',
-    ] as const;
-    for (const channel of channels) {
-      const ipc = makeFakeIpc();
-      const cb = vi.fn(() => {});
-      const unsubscribe = createUpdateSubscription(ipc, channel, cb);
-      expect(ipc.on.mock.calls[0]?.[0]).toBe(channel);
       unsubscribe();
-      expect(ipc.removeListener.mock.calls[0]?.[0]).toBe(channel);
-    }
+      emit(channel, payload);
+      expect(cb).toHaveBeenCalledTimes(1);
+      expect(listeners.get(channel)).toEqual([]);
+    },
+  );
+
+  test('unsubscribing one subscriber leaves another on the same channel attached', async () => {
+    const bridge = await loadBridge();
+    const subscribe = bridge.onUpdateDownloaded as Subscribe;
+    const first = vi.fn();
+    const second = vi.fn();
+
+    const unsubscribeFirst = subscribe(first);
+    subscribe(second);
+    unsubscribeFirst();
+    emit('ok:update:downloaded', { version: '0.2.0' });
+
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith({ version: '0.2.0' });
   });
+});
 
-  test('manual-check payload is delivered and unsubscribed by wrapper identity', () => {
-    const ipc = makeFakeIpc();
-    const cb = vi.fn<(info: { phase: 'started' | 'settled' }) => void>(() => {});
-    const unsubscribe = createUpdateSubscription(ipc, 'ok:update:manual-check', cb);
-    const registeredWrapper = ipc.on.mock.calls[0]?.[1] as FakeListener | undefined;
+describe('preload installer identity', () => {
+  test.for([
+    { variant: 'legacy-beta', usesLegacyBetaInstallers: true },
+    { variant: 'stable', usesLegacyBetaInstallers: false },
+    { variant: 'beta', usesLegacyBetaInstallers: false },
+    { variant: 'cloud', usesLegacyBetaInstallers: false },
+  ] as const)(
+    'a $variant build reports usesLegacyBetaInstallers $usesLegacyBetaInstallers',
+    async ({ variant, usesLegacyBetaInstallers: expected }) => {
+      const bridge = await loadBridge([
+        legacyBetaInstallersArg(usesLegacyBetaInstallers(DESKTOP_VARIANTS[variant])),
+      ]);
 
-    registeredWrapper?.(null, { phase: 'started' });
-    expect(cb).toHaveBeenCalledWith({ phase: 'started' });
-
-    unsubscribe();
-    expect(ipc.removeListener).toHaveBeenCalledWith('ok:update:manual-check', registeredWrapper);
-  });
+      expect(bridge.usesLegacyBetaInstallers).toBe(expected);
+    },
+  );
 });

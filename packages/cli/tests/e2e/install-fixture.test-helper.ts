@@ -135,10 +135,10 @@ export async function createInstallFixture(optionalParent = false) {
       }),
     );
     const manifest = {
-      name: '@inkeep/open-knowledge',
+      name: '@inkeep/openknowledge',
       version: '1.0.0',
       type: 'module',
-      bin: { ok: 'dist/cli.mjs' },
+      bin: { openknowledge: 'dist/cli.mjs' },
       files: ['dist'],
       dependencies: { [PEER]: '^1.0.0', ...(!optionalParent ? { [PARENT]: '^1.0.0' } : {}) },
       ...(optionalParent ? { optionalDependencies: { [PARENT]: '^1.0.0' } } : {}),

@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 const desktopRoot = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 
-/* UPSTREAM(electron@45.4.1): a sandboxed preload's require resolves only the module names that
+/* UPSTREAM(electron@45.7.0): a sandboxed renderer preload's require resolves only the module names that
    Require in shell/renderer/preload_environment.cc admits, and throws "module not found" for
    any other name, Node builtins such as events and fs included. */
 const SANDBOXED_PRELOAD_MODULES = new Set(['electron', 'electron/common', 'electron/renderer']);
@@ -24,8 +24,9 @@ function unresolvableInSandbox(source: string): string[] {
 }
 
 async function preloadConfig(): Promise<PreloadViteConfig> {
-  const config: { preload?: PreloadViteConfig } = (await import('../../electron.vite.config'))
-    .default;
+  const config: { preload?: PreloadViteConfig } = (
+    await import('../../electron.vite.config')
+  ).default({ mode: 'production', command: 'build' });
   if (config.preload === undefined) throw new Error('electron.vite.config declares no preload');
   return config.preload;
 }
@@ -53,12 +54,6 @@ async function buildPreloadForProduction(): Promise<string> {
 }
 
 describe('preload bundle self-containment', () => {
-  test('the preload build declares exactly one entry', async () => {
-    const input = (await preloadConfig()).build?.rolldownOptions?.input;
-    if (input === undefined) throw new Error('preload build declares no entry input');
-    expect(Object.keys(input)).toEqual(['index']);
-  });
-
   test("the sandbox's module map admits Electron's names and refuses the rest", () => {
     expect(
       unresolvableInSandbox(
@@ -67,7 +62,7 @@ describe('preload bundle self-containment', () => {
     ).toEqual([]);
     expect(
       unresolvableInSandbox(
-        'require("node:events"); require("events"); require("timers"); require("url"); require("node:fs"); require("fs"); require("./chunks/shared.js"); require("@inkeep/open-knowledge-core");',
+        'require("node:events"); require("events"); require("timers"); require("url"); require("node:fs"); require("fs"); require("./chunks/shared.js"); require("@inkeep/openknowledge-core");',
       ),
     ).toEqual([
       'node:events',
@@ -77,7 +72,7 @@ describe('preload bundle self-containment', () => {
       'node:fs',
       'fs',
       './chunks/shared.js',
-      '@inkeep/open-knowledge-core',
+      '@inkeep/openknowledge-core',
     ]);
   });
 

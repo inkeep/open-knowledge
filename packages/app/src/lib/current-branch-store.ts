@@ -1,19 +1,18 @@
-import { ServerInfoSuccessSchema } from '@inkeep/open-knowledge-core/schemas/api';
-import { subscribeToBranchChanged } from '@/lib/documents-events';
+import { hasBrainServer, isDesktopPage } from './brain-capabilities';
+import { getShownBrain, registerBrainScopeReset } from './brain-scope';
+import { presentedPendingBrain } from './pending-brain-presentation';
+import { readOpeningServerInfo } from './server-info-read';
 
 export interface BranchStore {
   getSnapshot(): string | null;
   subscribe(listener: () => void): () => void;
+  reset(): void;
 }
 
-interface BranchStoreDeps {
-  fetchBranch: () => Promise<string | null>;
-  subscribeToEvent: (cb: (branch: string | null) => void) => () => void;
-}
-
-export function createBranchStore(deps: BranchStoreDeps): BranchStore {
+export function createBranchStore(fetchBranch: () => Promise<string | null>): BranchStore {
   let currentBranch: string | null = null;
   let bootstrapStarted = false;
+  let bootstrapEpoch = 0;
   const listeners = new Set<() => void>();
 
   function setBranch(next: string | null): void {
@@ -22,14 +21,13 @@ export function createBranchStore(deps: BranchStoreDeps): BranchStore {
     for (const listener of listeners) listener();
   }
 
-  deps.subscribeToEvent(setBranch);
-
   async function bootstrap(): Promise<void> {
     if (bootstrapStarted) return;
     bootstrapStarted = true;
+    const epoch = bootstrapEpoch;
     try {
-      const next = await deps.fetchBranch();
-      setBranch(next);
+      const next = await fetchBranch();
+      if (epoch === bootstrapEpoch) setBranch(next);
     } catch {}
   }
 
@@ -42,25 +40,34 @@ export function createBranchStore(deps: BranchStoreDeps): BranchStore {
         listeners.delete(listener);
       };
     },
+    reset() {
+      bootstrapEpoch += 1;
+      bootstrapStarted = false;
+      setBranch(null);
+    },
   };
 }
 
+function shownBrainHasNoBranch(): boolean {
+  return isDesktopPage() && getShownBrain()?.kind === 'cloud';
+}
+
 async function fetchCurrentBranch(): Promise<string | null> {
-  const res = await fetch('/api/server-info', { signal: AbortSignal.timeout(5000) });
-  if (!res.ok) return null;
-  const json = await res.json();
-  const parsed = ServerInfoSuccessSchema.safeParse(json);
-  if (!parsed.success) return null;
-  return parsed.data.currentBranch ?? null;
+  if (!hasBrainServer() || presentedPendingBrain() !== null || shownBrainHasNoBranch()) return null;
+  const read = await readOpeningServerInfo();
+  return read.outcome === 'answered' ? (read.info.currentBranch ?? null) : null;
 }
 
 const productionStore: BranchStore =
   typeof window === 'undefined'
-    ? { getSnapshot: () => null, subscribe: () => () => {} }
-    : createBranchStore({
-        fetchBranch: fetchCurrentBranch,
-        subscribeToEvent: subscribeToBranchChanged,
-      });
+    ? {
+        getSnapshot: () => null,
+        subscribe: () => () => {},
+        reset: () => {},
+      }
+    : createBranchStore(fetchCurrentBranch);
+
+registerBrainScopeReset(productionStore.reset);
 
 export const subscribeToBranch = productionStore.subscribe;
 export const getBranchSnapshot = productionStore.getSnapshot;

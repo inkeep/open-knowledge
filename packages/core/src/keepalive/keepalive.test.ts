@@ -68,6 +68,89 @@ class FakeWebSocket implements MinimalWebSocket {
 }
 
 describe('startKeepalive', () => {
+  test('constructor diagnostics redact URL-bearing causes and cap their length without a caller override', async () => {
+    const scheduler = createScheduler();
+    const warnings: Array<{ event: string; context?: Record<string, unknown> }> = [];
+    const handle = startKeepalive({
+      resolveWsUrl: async () => 'ws://127.0.0.1:4567',
+      scheduler,
+      createWebSocket: () => {
+        throw new TypeError(
+          `failed ws://127.0.0.1:4567/collab/keepalive?token=secret-value ${'x'.repeat(400)}`,
+        );
+      },
+      logger: {
+        info: () => undefined,
+        debug: () => undefined,
+        error: () => undefined,
+        warn: (event, context) => warnings.push({ event, context }),
+      },
+    });
+    try {
+      await runMicrotasks();
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatchObject({
+        event: 'WebSocket constructor failed',
+        context: { errorName: 'TypeError' },
+      });
+      const message = warnings[0]?.context?.errorMessage;
+      expect(message).toContain('[endpoint]');
+      expect(message).not.toContain('secret-value');
+      expect(String(message).length).toBeLessThanOrEqual(200);
+    } finally {
+      handle.close();
+    }
+  });
+
+  test('closing during URL resolution prevents a late socket and reconnect', async () => {
+    const scheduler = createScheduler();
+    const opened: FakeWebSocket[] = [];
+    const { promise: pending, resolve: ready } = Promise.withResolvers<string>();
+    const handle = startKeepalive({
+      resolveWsUrl: () => pending,
+      scheduler,
+      createWebSocket: (url) => {
+        const socket = new FakeWebSocket(url);
+        opened.push(socket);
+        return socket;
+      },
+    });
+    await runMicrotasks();
+    handle.close();
+    ready('ws://localhost:12345');
+    await runMicrotasks();
+    expect(opened).toEqual([]);
+    expect(scheduler.pending()).toBe(0);
+  });
+
+  test('closing aborts an in-flight resolver without a reconnect warning', async () => {
+    const scheduler = createScheduler();
+    const warnings: string[] = [];
+    const { promise: wasAborted, resolve: aborted } = Promise.withResolvers<void>();
+    const handle = startKeepalive({
+      resolveWsUrl: (signal) =>
+        new Promise<string>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted();
+            reject(new Error('Intentional close'));
+          });
+        }),
+      scheduler,
+      logger: {
+        info: () => undefined,
+        warn: (message) => warnings.push(message),
+        error: () => undefined,
+        debug: () => undefined,
+      },
+      createWebSocket: () => new FakeWebSocket('unused'),
+    });
+    await runMicrotasks();
+    handle.close();
+    await wasAborted;
+    await runMicrotasks();
+    expect(warnings).toEqual([]);
+    expect(scheduler.pending()).toBe(0);
+  });
   test('connects immediately when resolveWsUrl returns a URL', async () => {
     const scheduler = createScheduler();
     const opened: FakeWebSocket[] = [];
@@ -118,6 +201,7 @@ describe('startKeepalive', () => {
 
   test('schedules a reconnect when resolveWsUrl rejects', async () => {
     const scheduler = createScheduler();
+    const warnings: Array<{ message: string; context?: Record<string, unknown> }> = [];
     const handle = startKeepalive({
       resolveWsUrl: async () => {
         throw new Error('lock file unreadable');
@@ -125,10 +209,23 @@ describe('startKeepalive', () => {
       scheduler,
       initialBackoffMs: 100,
       createWebSocket: () => new FakeWebSocket('unused'),
+      logger: {
+        info: () => undefined,
+        warn: (message, context) => warnings.push({ message, context }),
+        error: () => undefined,
+        debug: () => undefined,
+      },
     });
 
     await runMicrotasks();
     expect(scheduler.pending()).toBe(1);
+    expect(warnings).toContainEqual({
+      message: 'resolveWsUrl threw',
+      context: {
+        errorName: 'Error',
+        errorMessage: 'lock file unreadable',
+      },
+    });
     handle.close();
   });
 

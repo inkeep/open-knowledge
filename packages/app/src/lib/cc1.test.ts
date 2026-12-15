@@ -1,14 +1,8 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
-  CC1_CHANNEL_BRANCH_SWITCHED,
-  CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-  CC1_CHANNEL_CONFIG_VALIDATION_REJECTED,
   CC1_CHANNEL_DISK_ACK,
   CC1_CONTRACT_VERSION,
   dispatchCC1Stateless,
-  parseCC1BranchSwitched,
-  parseCC1ConfigIgnoreNestedError,
-  parseCC1ConfigValidationRejected,
   parseCC1DerivedView,
   parseCC1DiskAck,
 } from './cc1';
@@ -39,98 +33,6 @@ describe('parseCC1DerivedView', () => {
     expect(
       parseCC1DerivedView(JSON.stringify({ v: CC1_CONTRACT_VERSION, ch: 'files', seq: '1' })),
     ).toBeNull();
-  });
-});
-
-describe('parseCC1BranchSwitched', () => {
-  test('exports the CC1_CHANNEL_BRANCH_SWITCHED constant', () => {
-    expect(CC1_CHANNEL_BRANCH_SWITCHED).toBe('branch-switched');
-  });
-
-  test('parses a valid branch-switched payload', () => {
-    expect(
-      parseCC1BranchSwitched(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_BRANCH_SWITCHED,
-          seq: 1,
-          branch: 'main',
-        }),
-      ),
-    ).toEqual({
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_BRANCH_SWITCHED,
-      seq: 1,
-      branch: 'main',
-    });
-  });
-
-  test('preserves unknown wire fields (forward-compat via .loose())', () => {
-    const payload = JSON.stringify({
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_BRANCH_SWITCHED,
-      seq: 7,
-      branch: 'feature/auth',
-      extra: 'whatever',
-      nested: { lol: true },
-    });
-    expect(parseCC1BranchSwitched(payload)).toEqual({
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_BRANCH_SWITCHED,
-      seq: 7,
-      branch: 'feature/auth',
-      extra: 'whatever',
-      nested: { lol: true },
-    });
-  });
-
-  test('returns null for malformed JSON', () => {
-    expect(parseCC1BranchSwitched('{')).toBeNull();
-  });
-
-  test('returns null for unknown contract versions', () => {
-    expect(
-      parseCC1BranchSwitched(
-        JSON.stringify({ v: 2, ch: CC1_CHANNEL_BRANCH_SWITCHED, seq: 1, branch: 'main' }),
-      ),
-    ).toBeNull();
-  });
-
-  test('returns null for a different channel', () => {
-    expect(
-      parseCC1BranchSwitched(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: 'files',
-          seq: 1,
-          branch: 'main',
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  test('returns null when branch field is missing or not a string', () => {
-    expect(
-      parseCC1BranchSwitched(
-        JSON.stringify({ v: CC1_CONTRACT_VERSION, ch: CC1_CHANNEL_BRANCH_SWITCHED, seq: 1 }),
-      ),
-    ).toBeNull();
-    expect(
-      parseCC1BranchSwitched(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_BRANCH_SWITCHED,
-          seq: 1,
-          branch: 42,
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  test('returns null for non-object payloads', () => {
-    expect(parseCC1BranchSwitched('null')).toBeNull();
-    expect(parseCC1BranchSwitched('"string"')).toBeNull();
-    expect(parseCC1BranchSwitched('123')).toBeNull();
   });
 });
 
@@ -263,18 +165,27 @@ describe('dispatchCC1Stateless', () => {
     expect(received).toBe('abc-123');
   });
 
-  test('routes branch-switched to onBranchSwitched', () => {
-    let received: string | null = null;
-    dispatchCC1Stateless(
-      JSON.stringify({
-        v: CC1_CONTRACT_VERSION,
-        ch: CC1_CHANNEL_BRANCH_SWITCHED,
-        seq: 1,
-        branch: 'feature/auth',
-      }),
-      { onBranchSwitched: (p) => (received = p.branch) },
-    );
-    expect(received).toBe('feature/auth');
+  test('a branch-switched message from an older host reaches only onUnknown', () => {
+    const raw = JSON.stringify({
+      v: CC1_CONTRACT_VERSION,
+      ch: 'branch-switched',
+      seq: 1,
+      branch: 'feature/auth',
+    });
+    const handlers = {
+      onServerInfo: vi.fn(),
+      onDiskAck: vi.fn(),
+      onDerivedView: vi.fn(),
+      onAgentReply: vi.fn(),
+      onContent: vi.fn(),
+      onBrainOpen: vi.fn(),
+      onUnreadableBrainOpen: vi.fn(),
+      onUnknown: vi.fn(),
+    };
+    dispatchCC1Stateless(raw, handlers);
+    const { onUnknown, ...others } = handlers;
+    expect(onUnknown.mock.calls).toEqual([[raw]]);
+    for (const handler of Object.values(others)) expect(handler).not.toHaveBeenCalled();
   });
 
   test('routes disk-ack to onDiskAck with decoded sv', () => {
@@ -307,6 +218,128 @@ describe('dispatchCC1Stateless', () => {
     expect(received).toBe('files');
   });
 
+  test('routes the content signal to onContent, never to onUnknown', () => {
+    const onContent = vi.fn();
+    const onUnknown = vi.fn();
+    dispatchCC1Stateless(JSON.stringify({ v: 1, ch: 'content', seq: 1, docs: ['notes/a'] }), {
+      onContent,
+      onUnknown,
+    });
+    dispatchCC1Stateless(JSON.stringify({ v: 1, ch: 'content', seq: 2 }), { onUnknown });
+    expect(onContent).toHaveBeenCalledWith(expect.objectContaining({ docs: ['notes/a'] }));
+    expect(onUnknown).not.toHaveBeenCalled();
+  });
+
+  test('routes an agent reply to onAgentReply and a malformed one to onUnknown', () => {
+    const onAgentReply = vi.fn();
+    const onUnknown = vi.fn();
+    const reply = {
+      v: 1,
+      ch: 'agent-reply',
+      seq: 4,
+      threadId: 't-1',
+      title: 'q3',
+      agentName: null,
+    };
+    dispatchCC1Stateless(JSON.stringify(reply), { onAgentReply, onUnknown });
+    dispatchCC1Stateless(JSON.stringify({ ...reply, threadId: '' }), { onAgentReply, onUnknown });
+    expect(onAgentReply.mock.calls).toEqual([[reply]]);
+    expect(onUnknown).toHaveBeenCalledTimes(1);
+  });
+
+  test('server-info carries the brain open phase, and a phase it cannot read is left out and reported', () => {
+    const onServerInfo = vi.fn();
+    const onUnreadableBrainOpen = vi.fn();
+    const onUnknown = vi.fn();
+    const handlers = { onServerInfo, onUnreadableBrainOpen, onUnknown };
+    const info = { v: 1, ch: 'server-info', seq: 0, serverInstanceId: 'abc-123' };
+    const checking = { phase: 'checking', done: 3, total: 10 };
+    const unreadable = JSON.stringify({ ...info, projectOpen: { phase: 'later' } });
+    dispatchCC1Stateless(JSON.stringify(info), handlers);
+    dispatchCC1Stateless(JSON.stringify({ ...info, projectOpen: checking }), handlers);
+    dispatchCC1Stateless(unreadable, handlers);
+    expect(onServerInfo.mock.calls).toEqual([
+      [info],
+      [{ ...info, projectOpen: checking }],
+      [{ ...info, projectOpen: undefined }],
+    ]);
+    expect(onUnreadableBrainOpen.mock.calls).toEqual([[unreadable]]);
+    expect(onUnknown).not.toHaveBeenCalled();
+  });
+
+  test('server-info keeps a folder sync pause it does not know, and leaves out and reports one it cannot read', () => {
+    const onServerInfo = vi.fn();
+    const onUnreadableFolderSync = vi.fn();
+    const handlers = { onServerInfo, onUnreadableFolderSync };
+    const info = { v: 1, ch: 'server-info', seq: 0, serverInstanceId: 'abc-123' };
+    const paused = {
+      kind: 'paused',
+      repositories: [{ path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
+      pauses: [{ kind: 'mismatch', path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
+      action: 'switch',
+    };
+    const unknownKind = { ...paused, pauses: [{ ...paused.pauses[0], kind: 'future-kind' }] };
+    const unreadable = JSON.stringify({
+      ...info,
+      folderSync: { ...paused, pauses: [{ ...paused.pauses[0], kind: 7 }] },
+    });
+    dispatchCC1Stateless(JSON.stringify({ ...info, folderSync: paused }), handlers);
+    dispatchCC1Stateless(JSON.stringify({ ...info, folderSync: unknownKind }), handlers);
+    dispatchCC1Stateless(unreadable, handlers);
+    expect(onServerInfo.mock.calls).toEqual([
+      [{ ...info, folderSync: paused }],
+      [{ ...info, folderSync: unknownKind }],
+      [{ ...info, folderSync: undefined }],
+    ]);
+    expect(onUnreadableFolderSync.mock.calls).toEqual([[unreadable]]);
+  });
+
+  test('routes each brain open phase to onBrainOpen, and one it cannot read as no phase', () => {
+    const onBrainOpen = vi.fn();
+    const onUnreadableBrainOpen = vi.fn();
+    const onUnknown = vi.fn();
+    const handlers = {
+      onBrainOpen,
+      onUnreadableBrainOpen,
+      onUnknown,
+    };
+    const envelope = { v: 1, ch: 'project-open', seq: 2 };
+    const failure = { file: 'notes/a.md', mismatch: 'stored-copy' };
+    const phases = [
+      { ...envelope, phase: 'checking', done: 0, total: 10_000 },
+      {
+        ...envelope,
+        phase: 'failed',
+        reason: 'copy-mismatch',
+        failures: [failure],
+        failureCount: 3,
+      },
+      { ...envelope, phase: 'open' },
+    ];
+    for (const phase of phases) {
+      dispatchCC1Stateless(JSON.stringify(phase), handlers);
+    }
+    const malformed = [
+      { ...envelope, phase: 'checking', done: -1, total: 10 },
+      { ...envelope, phase: 'failed', reason: 'copy-mismatch', failures: [], failureCount: 1 },
+      {
+        ...envelope,
+        phase: 'failed',
+        reason: 'copy-mismatch',
+        failures: Array.from({ length: 101 }, () => failure),
+        failureCount: 101,
+      },
+      { ...envelope, phase: 'later' },
+    ].map((payload) => JSON.stringify(payload));
+    for (const payload of malformed) dispatchCC1Stateless(payload, handlers);
+    expect(onBrainOpen.mock.calls).toEqual([
+      ...phases.map((phase) => [phase]),
+      ...malformed.map(() => [undefined]),
+    ]);
+    expect(onUnreadableBrainOpen.mock.calls).toEqual(malformed.map((payload) => [payload]));
+    expect(onUnknown).not.toHaveBeenCalled();
+  });
+
   test('routes unparseable payload to onUnknown', () => {
     let received: string | null = null;
     dispatchCC1Stateless('{not-json', { onUnknown: (raw) => (received = raw) });
@@ -319,9 +352,9 @@ describe('dispatchCC1Stateless', () => {
       dispatchCC1Stateless(
         JSON.stringify({
           v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_BRANCH_SWITCHED,
+          ch: 'server-info',
           seq: 1,
-          branch: 'main',
+          serverInstanceId: 'abc-123',
         }),
         { onDiskAck: () => (diskAckFired = true) },
       );
@@ -347,210 +380,5 @@ describe('dispatchCC1Stateless', () => {
     );
     expect(diskAckFired).toBe(true);
     expect(derivedFired).toBe(false);
-  });
-});
-
-describe('parseCC1ConfigValidationRejected', () => {
-  test('exports the channel literal', () => {
-    expect(CC1_CHANNEL_CONFIG_VALIDATION_REJECTED).toBe('config-validation-rejected');
-  });
-
-  test('parses a YAML_PARSE rejection payload', () => {
-    const payload = {
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_CONFIG_VALIDATION_REJECTED,
-      seq: 5,
-      docName: '__config__/project',
-      error: { code: 'YAML_PARSE', detail: 'unexpected token at line 12' },
-    };
-    expect(parseCC1ConfigValidationRejected(JSON.stringify(payload))).toMatchObject({
-      ch: 'config-validation-rejected',
-      docName: '__config__/project',
-      error: { code: 'YAML_PARSE' },
-    });
-  });
-
-  test('parses a SCHEMA_INVALID rejection with structured issues', () => {
-    const payload = {
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_CONFIG_VALIDATION_REJECTED,
-      seq: 6,
-      docName: '__user__/config.yml',
-      error: {
-        code: 'SCHEMA_INVALID',
-        issues: [
-          {
-            path: ['mcp', 'tools', 'grep', 'maxResults'],
-            message: 'Expected number',
-            issueCode: 'invalid_type',
-          },
-        ],
-      },
-    };
-    const result = parseCC1ConfigValidationRejected(JSON.stringify(payload));
-    expect(result?.error.code).toBe('SCHEMA_INVALID');
-  });
-
-  test('returns null for malformed JSON', () => {
-    expect(parseCC1ConfigValidationRejected('{')).toBeNull();
-  });
-
-  test('dispatchCC1Stateless routes config-validation-rejected to its handler', () => {
-    const handler = vi.fn(() => {});
-    dispatchCC1Stateless(
-      JSON.stringify({
-        v: CC1_CONTRACT_VERSION,
-        ch: CC1_CHANNEL_CONFIG_VALIDATION_REJECTED,
-        seq: 1,
-        docName: '__config__/project',
-        error: { code: 'YAML_PARSE', detail: 'broken' },
-      }),
-      { onConfigValidationRejected: handler },
-    );
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('parseCC1ConfigIgnoreNestedError', () => {
-  test('exports the channel literal', () => {
-    expect(CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR).toBe('config-ignore-nested-error');
-  });
-
-  test('parses a well-formed nested-error payload', () => {
-    const payload = {
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-      seq: 4,
-      path: 'subdir/.okignore',
-      error: 'unparseable line',
-    };
-    expect(parseCC1ConfigIgnoreNestedError(JSON.stringify(payload))).toEqual(payload);
-  });
-
-  test('preserves unknown wire fields (forward-compat via .loose())', () => {
-    const payload = {
-      v: CC1_CONTRACT_VERSION,
-      ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-      seq: 7,
-      path: 'subdir/.okignore',
-      error: 'broken',
-      extra: 'whatever',
-    };
-    expect(parseCC1ConfigIgnoreNestedError(JSON.stringify(payload))).toEqual(payload);
-  });
-
-  test('returns null for malformed JSON', () => {
-    expect(parseCC1ConfigIgnoreNestedError('{')).toBeNull();
-  });
-
-  test('returns null for unknown contract version', () => {
-    expect(
-      parseCC1ConfigIgnoreNestedError(
-        JSON.stringify({
-          v: 2,
-          ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-          seq: 1,
-          path: 'subdir/.okignore',
-          error: 'broken',
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  test('returns null for a different channel', () => {
-    expect(
-      parseCC1ConfigIgnoreNestedError(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: 'files',
-          seq: 1,
-          path: 'subdir/.okignore',
-          error: 'broken',
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  test('returns null when path is missing or empty', () => {
-    expect(
-      parseCC1ConfigIgnoreNestedError(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-          seq: 1,
-          error: 'broken',
-        }),
-      ),
-    ).toBeNull();
-    expect(
-      parseCC1ConfigIgnoreNestedError(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-          seq: 1,
-          path: '',
-          error: 'broken',
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  test('returns null when error is missing or empty', () => {
-    expect(
-      parseCC1ConfigIgnoreNestedError(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-          seq: 1,
-          path: 'subdir/.okignore',
-        }),
-      ),
-    ).toBeNull();
-    expect(
-      parseCC1ConfigIgnoreNestedError(
-        JSON.stringify({
-          v: CC1_CONTRACT_VERSION,
-          ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-          seq: 1,
-          path: 'subdir/.okignore',
-          error: '',
-        }),
-      ),
-    ).toBeNull();
-  });
-
-  test('dispatchCC1Stateless routes config-ignore-nested-error to its handler', () => {
-    const handler = vi.fn(() => {});
-    dispatchCC1Stateless(
-      JSON.stringify({
-        v: CC1_CONTRACT_VERSION,
-        ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-        seq: 1,
-        path: 'subdir/.okignore',
-        error: 'malformed',
-      }),
-      { onConfigIgnoreNestedError: handler },
-    );
-    expect(handler).toHaveBeenCalledTimes(1);
-  });
-
-  test('config-ignore-nested-error is mutually exclusive with config-validation-rejected', () => {
-    const nested = vi.fn(() => {});
-    const rejected = vi.fn(() => {});
-    dispatchCC1Stateless(
-      JSON.stringify({
-        v: CC1_CONTRACT_VERSION,
-        ch: CC1_CHANNEL_CONFIG_IGNORE_NESTED_ERROR,
-        seq: 1,
-        path: 'subdir/.okignore',
-        error: 'malformed',
-      }),
-      {
-        onConfigIgnoreNestedError: nested,
-        onConfigValidationRejected: rejected,
-      },
-    );
-    expect(nested).toHaveBeenCalledTimes(1);
-    expect(rejected).not.toHaveBeenCalled();
   });
 });

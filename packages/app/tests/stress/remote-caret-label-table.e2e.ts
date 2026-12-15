@@ -36,7 +36,7 @@ async function hitTestRemoteLabel(page: Page): Promise<LabelHit> {
         label instanceof HTMLElement && label.getClientRects().length > 0,
     );
     const label = labels[0];
-    const caret = document.querySelector('.ProseMirror .collaboration-cursor__caret');
+    const caret = document.querySelector('.collaboration-cursor__caret');
     if (!label || !caret) {
       return {
         labels: labels.length,
@@ -98,14 +98,14 @@ async function expectRemoteLabelOnTop(page: Page, cellText: string): Promise<voi
   expect(hit.height).toBeGreaterThan(10);
 }
 
-async function labelCoveredByToolbar(page: Page): Promise<string> {
+async function labelCoveredByTabRow(page: Page): Promise<string> {
   return page.evaluate(() => {
     const label = Array.from(
       document.querySelectorAll<HTMLElement>('.collaboration-cursor__label'),
     ).find((element) => element.getClientRects().length > 0);
-    const bar = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-testid="editor-toolbar"] > .bg-background'),
-    ).find((element) => element.getClientRects().length > 0);
+    const bar = Array.from(document.querySelectorAll<HTMLElement>('[data-editor-pane-tabs]')).find(
+      (element) => element.getClientRects().length > 0,
+    );
     if (!label || !bar) return `missing label=${Boolean(label)} toolbar=${Boolean(bar)}`;
     const rect = label.getBoundingClientRect();
     const x = rect.left + rect.width / 2;
@@ -134,9 +134,7 @@ async function placeCaretAtStartOfText(page: Page, text: string): Promise<void> 
 
 async function remoteCaretLinePixels(page: Page): Promise<number> {
   const caret = await page.evaluate(() => {
-    const element = document.querySelector<HTMLElement>(
-      '.ProseMirror .collaboration-cursor__caret',
-    );
+    const element = document.querySelector<HTMLElement>('.collaboration-cursor__caret');
     if (!element) return null;
     const rect = element.getBoundingClientRect();
     return {
@@ -188,6 +186,38 @@ async function remoteCaretLinePixels(page: Page): Promise<number> {
   );
 }
 
+async function expectRemoteCaretInElement(
+  page: Page,
+  selector: string,
+  text: string,
+): Promise<void> {
+  await expect(page.locator('.collaboration-cursor__caret')).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ sel, targetText }) => {
+          const caret = document.querySelector<HTMLElement>('.collaboration-cursor__caret');
+          if (!caret || getComputedStyle(caret).visibility === 'hidden') return false;
+          const host = Array.from(document.querySelectorAll<HTMLElement>(sel)).find((el) =>
+            el.textContent?.includes(targetText),
+          );
+          if (!host) return false;
+          const c = caret.getBoundingClientRect();
+          const h = host.getBoundingClientRect();
+          return (
+            c.height > 0 &&
+            c.left >= h.left - 4 &&
+            c.left <= h.right + 4 &&
+            c.top >= h.top - 4 &&
+            c.bottom <= h.bottom + 4
+          );
+        },
+        { sel: selector, targetText: text },
+      ),
+    )
+    .toBe(true);
+}
+
 test('a remote caret and its label paint on top, unclipped, in table cells and on block edges', async ({
   page,
   api,
@@ -196,29 +226,29 @@ test('a remote caret and its label paint on top, unclipped, in table cells and o
   await api.seedDocs([{ name: docName, markdown: ROLES_TABLE_MARKDOWN }]);
 
   const remoteTab = await page.context().newPage();
-  await Promise.all([page.goto(`/#/${docName}`), remoteTab.goto(`/#/${docName}`)]);
+  await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
   await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
   await expect(page.locator('.ProseMirror table th').first()).toHaveText('Action');
   await expect.poll(() => remoteTab.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
 
   await placeCaretAtEndOfText(remoteTab, 'Action');
-  await expect(page.locator('.ProseMirror th .collaboration-cursor__caret')).toHaveCount(1);
+  await expectRemoteCaretInElement(page, '.ProseMirror th', 'Action');
   await expectRemoteLabelOnTop(page, 'Action');
 
   await placeCaretAtEndOfText(remoteTab, 'Invite people');
-  await expect(page.locator('.ProseMirror td .collaboration-cursor__caret')).toHaveCount(1);
+  await expectRemoteCaretInElement(page, '.ProseMirror td', 'Invite people');
   await expectRemoteLabelOnTop(page, 'Invite people');
 
   await placeCaretAtEndOfText(remoteTab, 'owner-only');
-  await expect(page.locator('.ProseMirror td .collaboration-cursor__caret')).toHaveCount(1);
+  await expectRemoteCaretInElement(page, '.ProseMirror td', 'owner-only');
   await expectRemoteLabelOnTop(page, 'owner-only');
 
   await placeCaretAtEndOfText(remoteTab, 'Who can do what');
-  await expect(page.locator('.ProseMirror p .collaboration-cursor__caret')).toHaveCount(1);
+  await expectRemoteCaretInElement(page, '.ProseMirror p', 'Who can do what');
   await expectRemoteLabelOnTop(page, 'Who can do what');
 
   await placeCaretAtStartOfText(remoteTab, 'Trailing paragraph');
-  await expect(page.locator('.ProseMirror p .collaboration-cursor__caret')).toHaveCount(1);
+  await expectRemoteCaretInElement(page, '.ProseMirror p', 'Trailing paragraph');
   await expect
     .poll(() => remoteCaretLinePixels(page), {
       message: 'a remote caret at the start of a paragraph paints its line along its height',
@@ -227,15 +257,15 @@ test('a remote caret and its label paint on top, unclipped, in table cells and o
   await expectRemoteLabelOnTop(page, 'the start of "Trailing paragraph"');
 
   await page.evaluate(() => {
-    const caret = document.querySelector('.ProseMirror .collaboration-cursor__caret');
+    const caret = document.querySelector('.collaboration-cursor__caret');
     const scroller = caret?.closest<HTMLElement>('[data-testid="editor-scroll-container"]');
     if (!caret || !scroller) throw new Error('caret or editor scroll container missing');
     scroller.scrollTop +=
-      caret.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 30;
+      caret.getBoundingClientRect().top - scroller.getBoundingClientRect().top + 4;
   });
   await expect
-    .poll(() => labelCoveredByToolbar(page), {
-      message: 'a label whose caret sits under the editor toolbar stays beneath the toolbar',
+    .poll(() => labelCoveredByTabRow(page), {
+      message: 'a label whose caret sits under the tab row stays beneath it',
     })
     .toBe('toolbar');
   await page.evaluate(() => {
@@ -246,7 +276,7 @@ test('a remote caret and its label paint on top, unclipped, in table cells and o
     document.documentElement.dir = 'rtl';
   });
   await placeCaretAtEndOfText(remoteTab, 'Invite people');
-  await expect(page.locator('.ProseMirror td .collaboration-cursor__caret')).toHaveCount(1);
+  await expectRemoteCaretInElement(page, '.ProseMirror td', 'Invite people');
   await expectRemoteLabelOnTop(page, 'Invite people, in a right-to-left interface');
 
   await remoteTab.close();
@@ -269,7 +299,7 @@ test('a label whose caret is scrolled out of a wide table does not widen the doc
   await api.seedDocs([{ name: docName, markdown: WIDE_TABLE_MARKDOWN }]);
 
   const remoteTab = await page.context().newPage();
-  await Promise.all([page.goto(`/#/${docName}`), remoteTab.goto(`/#/${docName}`)]);
+  await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
   await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
   await expect.poll(() => remoteTab.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
   await expect.poll(() => page.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
@@ -308,20 +338,83 @@ test('a label whose caret is scrolled out of a wide table does not widen the doc
   const baseline = (await overflow()).documentExtraWidth;
 
   await placeCaretAtEndOfText(remoteTab, 'rightmost-value');
-  await expect(page.locator('.ProseMirror td .collaboration-cursor__caret')).toHaveCount(1);
+  await expect(page.locator('.collaboration-cursor__caret')).toHaveCount(1);
   await expect
     .poll(
       () =>
-        page.evaluate(
-          () =>
-            document.querySelector<HTMLElement>('.collaboration-cursor__label')?.style.visibility,
-        ),
-      { message: 'the label of a caret scrolled out of the table is hidden' },
+        page.evaluate(() => ({
+          caret: document.querySelector<HTMLElement>('.collaboration-cursor__caret')?.style
+            .visibility,
+          label: document.querySelector<HTMLElement>('.collaboration-cursor__label')?.style
+            .visibility,
+        })),
+      { message: 'a caret and label scrolled out of the table are both hidden' },
     )
-    .toBe('hidden');
+    .toEqual({ caret: 'hidden', label: 'hidden' });
   expect((await overflow()).documentExtraWidth, 'the hidden label adds no horizontal scroll').toBe(
     baseline,
   );
 
   await remoteTab.close();
+});
+
+const TALL_TABLE_MARKDOWN = `# Tall table
+
+| Column A | Column B |
+|----------|----------|
+${Array.from({ length: 35 }, (_, i) => `| Row ${i + 1} | Value ${i + 1} |`).join('\n')}
+
+${Array.from({ length: 20 }, (_, i) => `Trailing filler ${i + 1}.`).join('\n\n')}
+`;
+
+test('a remote caret in a frozen table header stays aligned while the editor scrolls', async ({
+  page,
+  api,
+}) => {
+  const docName = `test-remote-caret-frozen-header-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([{ name: docName, markdown: TALL_TABLE_MARKDOWN }]);
+
+  const remoteTab = await page.context().newPage();
+  try {
+    await Promise.all([page.goto(`/#/${docName}.md`), remoteTab.goto(`/#/${docName}.md`)]);
+    await Promise.all([waitForActiveProviderSynced(page), waitForActiveProviderSynced(remoteTab)]);
+    await expect(page.locator('.ProseMirror table th').first()).toHaveText('Column A');
+    await expect.poll(() => remoteTab.evaluate(() => Boolean(window.__activeEditor))).toBe(true);
+
+    await placeCaretAtEndOfText(remoteTab, 'Column A');
+    await expectRemoteCaretInElement(page, '.ProseMirror th', 'Column A');
+
+    await page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>(
+        '[data-testid="editor-scroll-container"]',
+      );
+      if (!scroller) throw new Error('editor scroll container missing');
+      scroller.scrollTop = 320;
+    });
+
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const table = document.querySelector<HTMLElement>('.ProseMirror table');
+          const th = document.querySelector<HTMLElement>('.ProseMirror th');
+          const caret = document.querySelector<HTMLElement>('.collaboration-cursor__caret');
+          if (!table || !th || !caret) return { frozen: false, aligned: false };
+          const tableRect = table.getBoundingClientRect();
+          const thRect = th.getBoundingClientRect();
+          const c = caret.getBoundingClientRect();
+          return {
+            frozen: thRect.top > tableRect.top + 40,
+            aligned:
+              c.height > 0 &&
+              c.top >= thRect.top - 4 &&
+              c.bottom <= thRect.bottom + 4 &&
+              c.left >= thRect.left - 4 &&
+              c.left <= thRect.right + 4,
+          };
+        }),
+      )
+      .toEqual({ frozen: true, aligned: true });
+  } finally {
+    await remoteTab.close();
+  }
 });

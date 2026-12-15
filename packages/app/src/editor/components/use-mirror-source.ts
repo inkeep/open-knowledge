@@ -1,13 +1,13 @@
-import { mdastToHtml } from '@inkeep/open-knowledge-core/markdown/mdast-to-html';
+import { mdastToHtml } from '@inkeep/openknowledge-core/markdown/mdast-to-html';
 import {
   builtInComponents,
   type JsxAttributeValueSource,
   jsxAttributeValue,
   resolveLegacyProps,
-} from '@inkeep/open-knowledge-core/registry';
-import type { PropDef } from '@inkeep/open-knowledge-core/registry/types';
+} from '@inkeep/openknowledge-core/registry';
+import type { PropDef } from '@inkeep/openknowledge-core/registry/types';
 import { useEffect, useRef, useState } from 'react';
-import { useCollabUrl } from '@/lib/use-collab-url';
+import { useCollaborationSession } from '@/lib/collaboration-session-context';
 import { authoredText } from '../utils/authored-text.ts';
 import { getSharedMarkdownManager } from '../utils/md-singleton.ts';
 import {
@@ -106,24 +106,25 @@ function refusedMirrorStatus(
   }
 }
 
-export function useMirrorSource(src: string, name: string): MirrorSourceStatus {
-  const { collabUrl } = useCollabUrl();
+export function useMirrorSource(src: string, name: string, retryToken = 0): MirrorSourceStatus {
+  const collaborationSession = useCollaborationSession();
   const acquireLiveDoc = useLiveDocAcquirer();
   const [status, setStatus] = useState<MirrorSourceStatus>({ kind: 'loading' });
   const nameRef = useRef(name);
   const recomputeRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
+    void retryToken;
     if (!src) {
       setStatus({ kind: 'empty-props' });
       return;
     }
-    if (!collabUrl) {
+    if (!collaborationSession) {
       setStatus({ kind: 'loading' });
       return;
     }
 
-    const acquired = acquireLiveDoc(collabUrl, src);
+    const acquired = acquireLiveDoc(src, collaborationSession);
     if (!acquired.ok) {
       console.warn('[Mirror] live-doc pool refused subscription', {
         src,
@@ -181,6 +182,13 @@ export function useMirrorSource(src: string, name: string): MirrorSourceStatus {
       }, LIVE_DOC_OBSERVE_DEBOUNCE_MS);
     };
 
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const startWatchdog = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => {
+        if (!entry.synced && !entry.suspended) setStatus({ kind: 'source-removed' });
+      }, LIVE_DOC_SYNC_WATCHDOG_MS);
+    };
     const unsubscribe = entry.subscribe({
       onUpdate: recomputeDebounced,
       onSynced: () => {
@@ -190,14 +198,11 @@ export function useMirrorSource(src: string, name: string): MirrorSourceStatus {
         }
         recomputeNow();
       },
+      onResuming: startWatchdog,
     });
     recomputeRef.current = recomputeNow;
 
-    const watchdog = setTimeout(() => {
-      if (!entry.synced) {
-        setStatus({ kind: 'source-removed' });
-      }
-    }, LIVE_DOC_SYNC_WATCHDOG_MS);
+    startWatchdog();
 
     recomputeNow();
 
@@ -206,9 +211,9 @@ export function useMirrorSource(src: string, name: string): MirrorSourceStatus {
       if (debounceTimer) clearTimeout(debounceTimer);
       unsubscribe();
       recomputeRef.current = null;
-      releaseLiveDocProvider(collabUrl, src);
+      releaseLiveDocProvider(src, collaborationSession);
     };
-  }, [collabUrl, src, acquireLiveDoc]);
+  }, [src, collaborationSession, acquireLiveDoc, retryToken]);
 
   useEffect(() => {
     nameRef.current = name;

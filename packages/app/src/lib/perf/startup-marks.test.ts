@@ -4,12 +4,8 @@ import {
   firstContent,
   onFirstContent,
   pageListReady,
+  type StartupMarks,
 } from './startup-marks';
-
-interface ReportedMarks {
-  pageListReadyMs: number;
-  firstContentMs: number;
-}
 
 const globalRef = globalThis as unknown as { window?: { okDesktop?: unknown } };
 const HAD_WINDOW = 'window' in globalRef;
@@ -20,11 +16,11 @@ function win(): { okDesktop?: unknown } {
   return globalRef.window;
 }
 
-function installBridge(): ReportedMarks[] {
-  const calls: ReportedMarks[] = [];
+function installBridge(): StartupMarks[] {
+  const calls: StartupMarks[] = [];
   win().okDesktop = {
     startup: {
-      reportMarks: (marks: ReportedMarks) => {
+      reportMarks: (marks: StartupMarks) => {
         calls.push(marks);
       },
     },
@@ -93,26 +89,26 @@ describe('startup-marks', () => {
     }).not.toThrow();
   });
 
-  test('onFirstContent fires with the computed first-content epoch when both land', () => {
-    installBridge();
-    let received: number | undefined;
-    onFirstContent((ms) => {
-      received = ms;
+  test('onFirstContent receives the same marks the desktop bridge gets once both land', () => {
+    const calls = installBridge();
+    let received: StartupMarks | undefined;
+    onFirstContent((marks) => {
+      received = marks;
     });
     pageListReady();
     expect(received).toBeUndefined();
     firstContent();
-    expect(typeof received).toBe('number');
+    expect(received).toEqual(calls[0]);
   });
 
-  test('onFirstContent fires immediately if first-content already reached', () => {
-    installBridge();
+  test('onFirstContent fires immediately with both marks if first-content already reached', () => {
+    const calls = installBridge();
     pageListReady();
     firstContent();
-    let received: number | undefined;
-    onFirstContent((ms) => {
-      received = ms;
+    let received: StartupMarks | undefined;
+    onFirstContent((marks) => {
+      received = marks;
     });
-    expect(typeof received).toBe('number');
+    expect(received).toEqual(calls[0]);
   });
 });

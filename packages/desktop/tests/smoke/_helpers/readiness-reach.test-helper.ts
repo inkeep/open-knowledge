@@ -6,7 +6,7 @@ import type { WaterfallPhase } from '../../../src/main/startup-waterfall.ts';
 import {
   BOOT_HEARTBEAT_EVENTS,
   DESKTOP_BOOT_EVENT,
-  DESKTOP_OPEN_PROJECT_FAILED_EVENT,
+  DESKTOP_OPEN_BRAIN_FAILED_EVENT,
   SPAWN_WAIT_HEARTBEAT_MS,
   startupMarkLine,
   UTILITY_INIT_TIMEOUT_MS,
@@ -45,17 +45,17 @@ export const READINESS_CALLS: readonly ReadinessCall[] = [
   },
   {
     label: 'a call with an inline capMs',
-    source: "waitForWindowByMode(app, 'navigator', { capMs: 60_000 })",
+    source: "waitForWindowByMode(app, 'terminal', { capMs: 60_000 })",
     options: { capMs: 60_000 },
   },
   {
     label: 'a call whose capMs falls between two polls',
-    source: `waitForWindowByMode(app, 'editor', { capMs: ${BOOT_LOG_CAP_MS + 1} })`,
+    source: `waitForWindowByMode(app, 'main', { capMs: ${BOOT_LOG_CAP_MS + 1} })`,
     options: { capMs: BOOT_LOG_CAP_MS + 1 },
   },
   {
     label: 'a call with an inline stallMs',
-    source: `waitForWindowByMode(app, 'editor', { stallMs: ${2 * BOOT_LOG_STALL_MS} })`,
+    source: `waitForWindowByMode(app, 'main', { stallMs: ${2 * BOOT_LOG_STALL_MS} })`,
     options: { stallMs: 2 * BOOT_LOG_STALL_MS },
   },
 ];
@@ -187,7 +187,7 @@ export function utilityForkTheLastStageKeptAlive(
       stageAt('bootstrapDone', capMs - pollMs),
       stageAt('serverSpawned', forkAtMs),
       ...utilityBeatsOnTheAppsCadenceFrom(forkAtMs),
-      lineAt(appVerdictAtMs, { event: DESKTOP_OPEN_PROJECT_FAILED_EVENT }),
+      lineAt(appVerdictAtMs, { event: DESKTOP_OPEN_BRAIN_FAILED_EVENT }),
       ...mainNarratesUntil(untilMs),
     ],
   };
@@ -208,7 +208,7 @@ export function utilityForkWhoseFirstBeatLandsOnTheLastStagePoll(
       stageAt('bootstrapDone', capMs - pollMs),
       stageAt('serverSpawned', forkAtMs),
       ...utilityBeatsOnTheAppsCadenceFrom(forkAtMs),
-      lineAt(appVerdictAtMs, { event: DESKTOP_OPEN_PROJECT_FAILED_EVENT }),
+      lineAt(appVerdictAtMs, { event: DESKTOP_OPEN_BRAIN_FAILED_EVENT }),
       ...mainNarratesUntil(untilMs),
     ],
   };
@@ -325,7 +325,7 @@ export function utilityForkBootingAfterTheWaitsFirstRead(
       stageAt('bootstrapDone', forkAtMs - pollMs),
       stageAt('serverSpawned', forkAtMs),
       ...utilityBeatsOnTheAppsCadenceFrom(forkAtMs),
-      lineAt(appVerdictAtMs, { event: DESKTOP_OPEN_PROJECT_FAILED_EVENT }),
+      lineAt(appVerdictAtMs, { event: DESKTOP_OPEN_BRAIN_FAILED_EVENT }),
       ...mainNarratesUntil(untilMs),
     ],
   };
@@ -455,7 +455,7 @@ async function waitOutLaunch(launch: ScriptedLaunch, watchMs: number): Promise<R
     const app = { windows: () => [neverAnswers] };
     let reach: Reach | undefined;
     let failure: { error: unknown } | undefined;
-    void waitForWindowByMode(app, 'editor', {
+    void waitForWindowByMode(app, 'main', {
       home,
       ...launch.options,
     }).then(

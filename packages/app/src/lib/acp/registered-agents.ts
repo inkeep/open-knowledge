@@ -1,7 +1,9 @@
+import { acpRegistryAgentName } from '@inkeep/openknowledge-core/agent-registry';
 import { useSyncExternalStore } from 'react';
+import { type AgentSource, isAgentSource } from './agent-source';
 
 export interface RegisteredAgent {
-  readonly source: 'registry' | 'custom';
+  readonly source: AgentSource;
   readonly id: string;
   readonly name: string;
   readonly iconUrl?: string;
@@ -26,7 +28,7 @@ function isRegisteredAgent(value: unknown): value is RegisteredAgent {
   if (typeof value !== 'object' || value === null) return false;
   const a = value as Record<string, unknown>;
   return (
-    (a.source === 'registry' || a.source === 'custom') &&
+    isAgentSource(a.source) &&
     typeof a.id === 'string' &&
     a.id !== '' &&
     typeof a.name === 'string' &&
@@ -47,7 +49,15 @@ function readFromStorage(): RegisteredAgentsState {
   if (raw === null) return EMPTY_STATE;
   try {
     const parsed = JSON.parse(raw) as { agents?: unknown; defaultKey?: unknown };
-    const agents = Array.isArray(parsed.agents) ? parsed.agents.filter(isRegisteredAgent) : [];
+    const agents = Array.isArray(parsed.agents)
+      ? parsed.agents
+          .filter(isRegisteredAgent)
+          .map((agent) =>
+            agent.source === 'registry'
+              ? { ...agent, name: acpRegistryAgentName(agent.id, agent.name) }
+              : agent,
+          )
+      : [];
     const defaultKey =
       typeof parsed.defaultKey === 'string' && agents.some((a) => agentKey(a) === parsed.defaultKey)
         ? parsed.defaultKey
@@ -67,8 +77,11 @@ function writeToStorage(state: RegisteredAgentsState): void {
   }
 }
 
+// precedent #project-scope-as-one-unit app-wide: mirrors this device's registered agents kept in local storage.
 let state: RegisteredAgentsState | null = null;
+// precedent #project-scope-as-one-unit app-wide: agents detected on this device, whichever project is open.
 let detectedSuggestions: readonly RegisteredAgent[] = [];
+// precedent #project-scope-as-one-unit app-wide: derived from this device's registered and detected agents.
 let presentedAgents: readonly RegisteredAgent[] | null = null;
 const listeners = new Set<() => void>();
 
@@ -93,7 +106,7 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   });
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeToRegisteredAgents(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
@@ -205,6 +218,23 @@ export function pickEffectiveDefaultAgent(
   return enabled[0] ?? null;
 }
 
+export function forgetUnlistedCustomAgents(
+  listed: ReadonlyArray<Pick<RegisteredAgent, 'source' | 'id'>>,
+): void {
+  const listedKeys = new Set(listed.map(agentKey));
+  const current = currentState();
+  const agents = current.agents.filter(
+    (agent) => agent.source !== 'custom' || listedKeys.has(agentKey(agent)),
+  );
+  if (agents.length === current.agents.length) return;
+  const defaultKey = agents.some((agent) => agentKey(agent) === current.defaultKey)
+    ? current.defaultKey
+    : null;
+  const next: RegisteredAgentsState = { agents, defaultKey };
+  writeToStorage(next);
+  setState(next);
+}
+
 export function hydrateRegisteredAgentMeta(
   patches: ReadonlyArray<Pick<RegisteredAgent, 'source' | 'id'> & Partial<RegisteredAgent>>,
 ): void {
@@ -241,9 +271,9 @@ export function hydrateRegisteredAgentMeta(
 }
 
 export function useRegisteredAgents(): readonly RegisteredAgent[] {
-  return useSyncExternalStore(subscribe, getAgents, getAgents);
+  return useSyncExternalStore(subscribeToRegisteredAgents, getAgents, getAgents);
 }
 
 export function useDefaultRegisteredAgent(): RegisteredAgent | null {
-  return useSyncExternalStore(subscribe, getDefault, getDefault);
+  return useSyncExternalStore(subscribeToRegisteredAgents, getDefault, getDefault);
 }

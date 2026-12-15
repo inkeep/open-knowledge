@@ -1,4 +1,4 @@
-export type LinkAuditTestTier = 'unit' | 'dom' | 'integration' | 'browser-e2e';
+export type LinkAuditTestTier = 'unit' | 'dom' | 'browser' | 'integration' | 'browser-e2e';
 
 export interface LinkAuditSeamTest {
   path: string;
@@ -20,8 +20,9 @@ export const LINK_AUDIT_SEAMS: readonly LinkAuditSeam[] = [
     id: 'canonical-occurrence-classification',
     priority: 'P0',
     owner: 'core markdown + server indexes',
-    failureClass: 'authored forms disagree across graph and audit planes',
+    failureClass: 'authored forms disagree across the link graph and write advisories',
     modules: [
+      'packages/core/src/markdown/inline-link.ts',
       'packages/core/src/markdown/link-reference-destination.ts',
       'packages/core/src/markdown/non-rendering-contexts.ts',
       'packages/server/src/link-syntax.ts',
@@ -47,21 +48,21 @@ export const LINK_AUDIT_SEAMS: readonly LinkAuditSeam[] = [
   {
     id: 'watcher-backed-target-inventory',
     priority: 'P0',
-    owner: 'server factory + derived document index',
+    owner: 'catalog local targets + folder host write targets',
     failureClass: 'real files are absent from classification or fail to heal after disk events',
     modules: [
-      'packages/server/src/server-factory.ts',
+      'packages/server/src/catalog-local-targets.ts',
+      'packages/server/src/local-write-targets.ts',
       'packages/server/src/local-target-inventory.ts',
       'packages/server/src/local-target-index.ts',
-      'packages/server/src/derived-document-index.ts',
     ],
     tests: [
       {
-        path: 'packages/server/src/local-target-watcher-integration.test.ts',
+        path: 'packages/node-sqlite-host/src/link-graph.test.ts',
         tier: 'integration',
       },
       {
-        path: 'packages/app/tests/stress/local-target-audit.e2e.ts',
+        path: 'packages/app/tests/stress/local-target-links.e2e.ts',
         tier: 'browser-e2e',
       },
     ],
@@ -70,11 +71,12 @@ export const LINK_AUDIT_SEAMS: readonly LinkAuditSeam[] = [
   {
     id: 'write-time-agent-advisory',
     priority: 'P0',
-    owner: 'server write API + MCP transport',
+    owner: 'write advisor + MCP transport',
     failureClass: 'the write succeeds but the agent receives stale or misclassified link evidence',
     modules: [
       'packages/server/src/write-advisory-links.ts',
-      'packages/server/src/api-extension.ts',
+      'packages/server/src/write-advisor.ts',
+      'packages/server/src/mcp/brain/shared/advise.ts',
       'packages/core/src/schemas/api/agent-write.ts',
     ],
     tests: [
@@ -82,29 +84,27 @@ export const LINK_AUDIT_SEAMS: readonly LinkAuditSeam[] = [
         path: 'packages/app/tests/integration/link-authoring-contract.test.ts',
         tier: 'integration',
       },
+      {
+        path: 'packages/app/tests/integration/local-text-document-broken-links.test.ts',
+        tier: 'integration',
+      },
       { path: 'packages/server/src/write-advisory-links.test.ts', tier: 'unit' },
     ],
     requiredTiers: ['unit', 'integration'],
   },
   {
-    id: 'links-and-problems-projection',
+    id: 'links-panel-projection',
     priority: 'P0',
-    owner: 'forward-links route + document side panel',
+    owner: 'forward-links read + document side panel',
     failureClass: 'one target is reported as different kinds or offers an unsafe recovery action',
     modules: [
-      'packages/server/src/http/link-graph-routes.ts',
+      'packages/server/src/link-graph-reads.ts',
       'packages/app/src/components/LinksPanel.tsx',
-      'packages/app/src/components/ProblemsPanel.tsx',
     ],
     tests: [
       { path: 'packages/app/src/components/LinksPanel.dom.test.tsx', tier: 'dom' },
-      { path: 'packages/app/src/components/ProblemsPanel.dom.test.tsx', tier: 'dom' },
       {
-        path: 'packages/app/tests/stress/local-target-audit.e2e.ts',
-        tier: 'browser-e2e',
-      },
-      {
-        path: 'packages/app/tests/stress/unified-problems.e2e.ts',
+        path: 'packages/app/tests/stress/local-target-links.e2e.ts',
         tier: 'browser-e2e',
       },
     ],
@@ -113,69 +113,56 @@ export const LINK_AUDIT_SEAMS: readonly LinkAuditSeam[] = [
   {
     id: 'source-and-wysiwyg-parity',
     priority: 'P0',
-    owner: 'server audit client + CodeMirror + TipTap',
+    owner: 'page list + CodeMirror + TipTap',
     failureClass: 'editor modes disagree or a healed target remains visibly broken',
     modules: [
-      'packages/app/src/editor/SourceEditor.tsx',
-      'packages/app/src/editor/source-lint/local-target-diagnostics.ts',
+      'packages/app/src/editor/inline-link-input-rule.ts',
+      'packages/app/src/editor/plugins/md-link-source.ts',
+      'packages/app/src/editor/plugins/wiki-link-source.ts',
       'packages/app/src/editor/extensions/link-resolution.ts',
-      'packages/app/src/editor/validation-audit-client.ts',
-      'packages/app/src/components/settings/ContentRulesSection.tsx',
+      'packages/app/src/editor/link-validation-policy.ts',
+      'packages/app/src/components/LinkValidationVisibility.tsx',
+      'packages/app/src/settings/sections/BrainPreferencesSection.tsx',
     ],
     tests: [
+      { path: 'packages/app/src/editor/plugins/md-link-source.test.ts', tier: 'unit' },
+      { path: 'packages/app/src/editor/plugins/wiki-link-source.test.ts', tier: 'unit' },
+      { path: 'packages/app/src/editor/extensions/link-resolution.test.ts', tier: 'unit' },
       {
-        path: 'packages/app/src/editor/source-lint/local-target-parity.test.ts',
-        tier: 'integration',
+        path: 'packages/app/src/components/LinkValidationVisibility.browser.test.tsx',
+        tier: 'browser',
       },
       {
-        path: 'packages/app/src/editor/source-lint/local-target-diagnostics.test.tsx',
-        tier: 'dom',
+        path: 'packages/app/src/settings/sections/BrainPreferencesSection.browser.test.tsx',
+        tier: 'browser',
       },
       {
-        path: 'packages/app/tests/stress/local-target-audit.e2e.ts',
+        path: 'packages/app/tests/stress/local-target-links.e2e.ts',
+        tier: 'browser-e2e',
+      },
+      {
+        path: 'packages/app/tests/stress/parenthesized-link-destinations.e2e.ts',
         tier: 'browser-e2e',
       },
     ],
-    requiredTiers: ['dom', 'integration', 'browser-e2e'],
+    requiredTiers: ['unit', 'browser', 'browser-e2e'],
   },
   {
     id: 'reserved-log-advisory-policy',
     priority: 'P0',
     owner: 'core reserved identity + server link-advisory policy',
     failureClass:
-      'the reserved change-history log is suppressed inconsistently, case-folded onto ordinary documents, or left stale after a policy change',
+      'the reserved change-history log is suppressed inconsistently across the write-advisory channels or case-folded onto ordinary documents',
     modules: [
       'packages/core/src/constants/reserved-docs.ts',
       'packages/server/src/link-advisory-policy.ts',
-      'packages/server/src/lint/validation-audit.ts',
-      'packages/server/src/lint/audit-generation.ts',
-      'packages/server/src/api-extension.ts',
-      'packages/server/src/mcp/tools/advisory-warnings.ts',
-      'packages/app/src/editor/validation-audit-client.ts',
-      'packages/app/src/components/settings/ContentRulesSection.tsx',
+      'packages/server/src/write-advisor.ts',
     ],
     tests: [
       { path: 'packages/core/src/constants/reserved-docs.test.ts', tier: 'unit' },
-      { path: 'packages/server/src/lint/validation-audit.test.ts', tier: 'unit' },
-      { path: 'packages/server/src/lint/audit-generation.test.ts', tier: 'unit' },
-      { path: 'packages/server/src/mcp/tools/advisory-warnings.test.ts', tier: 'unit' },
-      { path: 'packages/app/tests/integration/audit-link-policy.test.ts', tier: 'integration' },
-      { path: 'packages/server/src/api-write-link-policy.test.ts', tier: 'integration' },
-      {
-        path: 'packages/server/src/mcp/tools/write-link-suppression.test.ts',
-        tier: 'integration',
-      },
-      { path: 'packages/app/src/editor/validation-audit-client.dom.test.tsx', tier: 'dom' },
-      {
-        path: 'packages/app/src/components/settings/ContentRulesSection.dom.test.tsx',
-        tier: 'dom',
-      },
-      {
-        path: 'packages/app/tests/stress/unified-problems.e2e.ts',
-        tier: 'browser-e2e',
-      },
+      { path: 'packages/app/tests/integration/advisory-warnings.test.ts', tier: 'integration' },
     ],
-    requiredTiers: ['unit', 'dom', 'integration', 'browser-e2e'],
+    requiredTiers: ['unit', 'integration'],
   },
   {
     id: 'image-error-state-rendering',
@@ -201,6 +188,32 @@ export const LINK_AUDIT_SEAMS: readonly LinkAuditSeam[] = [
     ],
     requiredTiers: ['dom', 'browser-e2e'],
   },
+  {
+    id: 'text-document-link-targets',
+    priority: 'P1',
+    owner: 'stored link graph + catalog',
+    failureClass:
+      'text documents are missing as link targets, or their contents become link sources, tags or rename rewrites',
+    modules: [
+      'packages/server/src/markdown-link-analysis.ts',
+      'packages/server/src/link-graph-index.ts',
+      'packages/server/src/stored-link-graph.ts',
+      'packages/server/src/local-target-inventory.ts',
+      'packages/server/src/services/store-rename-references.ts',
+    ],
+    tests: [
+      { path: 'packages/server/src/backlink-index.test.ts', tier: 'unit' },
+      {
+        path: 'packages/app/tests/integration/local-text-document-links.test.ts',
+        tier: 'integration',
+      },
+      {
+        path: 'packages/app/tests/integration/local-text-document-link-contract.test.ts',
+        tier: 'integration',
+      },
+    ],
+    requiredTiers: ['unit', 'integration'],
+  },
 ];
 
 export interface LinkAuditCompositionRoot {
@@ -211,34 +224,25 @@ export interface LinkAuditCompositionRoot {
 
 export const LINK_AUDIT_COMPOSITION_ROOTS: readonly LinkAuditCompositionRoot[] = [
   {
-    path: 'packages/server/src/server-factory.ts',
-    requiredText: 'localTargetInventoryFromWatcher(watcher, canonicalContentDir)',
+    path: 'packages/node-sqlite-host/src/local-folder.ts',
+    requiredText: 'writeTargets: createLocalWriteTargets(',
   },
   {
-    path: 'packages/server/src/http/link-graph-routes.ts',
-    requiredText: 'toForwardLinkLocalTargets(',
-    maskingText: 'toForwardLinkLocalTargets([])',
+    path: 'packages/server/src/brain-runtime.ts',
+    requiredText: 'createStoredLinkGraph(options.storedLinkSource, storedLocalTargets)',
   },
   {
-    path: 'packages/app/src/editor/SourceEditor.tsx',
-    requiredText: 'createLocalTargetDiagnosticsExtension(docName)',
+    path: 'packages/server/src/link-graph-reads.ts',
+    requiredText: 'toForwardLinkAssets(',
+    maskingText: 'toForwardLinkAssets([]',
   },
   {
-    path: 'packages/server/src/lint/validation-audit.ts',
-    requiredText: 'shouldSuppressLogLinkAdvisories(source, suppressLogAdvisories)',
+    path: 'packages/app/src/editor/extensions/nested-cm-extensions.ts',
+    requiredText: 'createMdLinkSourceExtension(',
   },
   {
-    path: 'packages/server/src/http/lint-routes.ts',
-    requiredText: 'const linkPolicy = getLinkAdvisoryPolicy()',
-    maskingText: 'suppressLogLinkAdvisories: true',
-  },
-  {
-    path: 'packages/server/src/api-extension.ts',
-    requiredText: 'const linkPolicy = getLinkAdvisoryPolicy()',
-  },
-  {
-    path: 'packages/server/src/api-extension.ts',
-    requiredText: 'linkPolicy.suppressLogLinkAdvisories,',
+    path: 'packages/app/src/App.tsx',
+    requiredText: '<LinkValidationVisibility />',
   },
   {
     path: 'packages/app/src/editor/TiptapEditor.tsx',

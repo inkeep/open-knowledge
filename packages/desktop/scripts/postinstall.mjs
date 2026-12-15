@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   ensureNodePtySpawnHelperExecutableInNodeModulesSafe,
   shouldEnsureNodePtySpawnHelper,
@@ -18,43 +20,73 @@ if (shouldEnsureNodePtySpawnHelper()) {
   }
 }
 
-if (process.env.ELECTRON_SKIP_REBUILD === '1') {
+const strict = process.argv.includes('--strict');
+
+if (!strict && process.env.ELECTRON_SKIP_REBUILD === '1') {
   console.log(
-    '[desktop postinstall] ELECTRON_SKIP_REBUILD=1 — skipping electron-builder install-app-deps',
+    '[desktop postinstall] ELECTRON_SKIP_REBUILD=1, skipping the Electron native-module rebuild',
   );
   process.exit(0);
 }
 
-if (process.env.CI && process.env.ELECTRON_SKIP_REBUILD !== '0') {
+if (!strict && process.env.CI && process.env.ELECTRON_SKIP_REBUILD !== '0') {
   console.log(
-    '[desktop postinstall] CI detected — skipping electron-builder install-app-deps ' +
+    '[desktop postinstall] CI detected, skipping the Electron native-module rebuild ' +
       '(set ELECTRON_SKIP_REBUILD=0 to force).',
   );
   process.exit(0);
 }
 
-const child = spawn('electron-builder', ['install-app-deps'], {
-  stdio: 'inherit',
-  shell: true,
-});
+const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const STAGED_FOR_ELECTRON_BY_PREPARE_SQLITE = ['better-sqlite3'];
+const UNUSED_ON_LINUX = ['node-liblzma', '@mongodb-js/zstd'];
+const skippedOnThisPlatform = process.platform === 'linux' ? UNUSED_ON_LINUX : [];
 
-child.on('exit', (code) => {
-  if (code !== 0) {
-    console.warn(
-      `[desktop postinstall] electron-builder install-app-deps exited with code ${code} — ` +
-        'continuing anyway. Native modules for the desktop app may need manual rebuild. ' +
-        'Set ELECTRON_SKIP_REBUILD=1 to silence this step.',
+function packageRoot(fromRoot, name) {
+  return dirname(createRequire(join(fromRoot, 'package.json')).resolve(`${name}/package.json`));
+}
+
+async function rebuildNativeModulesForElectron() {
+  const builderLib = packageRoot(packageRoot(desktopRoot, 'electron-builder'), 'app-builder-lib');
+  const entry = createRequire(join(builderLib, 'package.json')).resolve('@electron/rebuild');
+  const { rebuild } = await import(pathToFileURL(entry).href);
+  const electronVersion = createRequire(join(desktopRoot, 'package.json'))(
+    'electron/package.json',
+  ).version;
+  console.log(
+    `[desktop postinstall] rebuilding native modules for Electron ${electronVersion}, leaving ${STAGED_FOR_ELECTRON_BY_PREPARE_SQLITE.join(', ')} to scripts/prepare-sqlite.mjs`,
+  );
+  if (skippedOnThisPlatform.length > 0) {
+    console.log(
+      `[desktop postinstall] not rebuilding ${skippedOnThisPlatform.join(', ')}, which the app does not use on ${process.platform}`,
     );
   }
-  process.exit(0);
-});
+  const rebuilder = rebuild({
+    buildPath: desktopRoot,
+    projectRootPath: resolve(desktopRoot, '../..'),
+    electronVersion,
+    disablePreGypCopy: true,
+    ignoreModules: [...STAGED_FOR_ELECTRON_BY_PREPARE_SQLITE, ...skippedOnThisPlatform],
+  });
+  rebuilder.lifecycle.on('module-found', (name) => {
+    console.log(`[desktop postinstall] preparing ${name}`);
+  });
+  rebuilder.lifecycle.on('module-skip', (name) => {
+    console.log(`[desktop postinstall] skipped ${name}`);
+  });
+  await rebuilder;
+}
 
-child.on('error', (err) => {
-  console.warn(
-    `[desktop postinstall] electron-builder install-app-deps failed to spawn: ${
+try {
+  await rebuildNativeModulesForElectron();
+} catch (err) {
+  console.error(
+    `[desktop postinstall] rebuilding native modules for Electron failed: ${
       err instanceof Error ? err.message : String(err)
     }`,
   );
-  console.warn('[desktop postinstall] Skipping — run `pnpm run rebuild:native` manually if needed');
-  process.exit(0);
-});
+  console.error(
+    '[desktop postinstall] install the native build toolchain for your platform and rerun `pnpm install`; set ELECTRON_SKIP_REBUILD=1 only when the Electron rebuild is intentionally unnecessary',
+  );
+  process.exitCode = 1;
+}

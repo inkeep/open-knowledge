@@ -28,46 +28,76 @@ describe('turbo platform cache key', () => {
     );
   });
 
-  test('the key carries platform, arch and the running Node, and nothing else', () => {
-    expect(cacheKey(LINUX)).toEqual({ platform: 'linux', arch: 'x64', node: 'v24.18.0' });
+  test('the key carries platform, arch, the running Node and the package manager, and nothing else', () => {
+    expect(cacheKey(LINUX, 'pnpm@12.18.0')).toEqual({
+      platform: 'linux',
+      arch: 'x64',
+      node: 'v24.18.0',
+      packageManager: 'pnpm@12.18.0',
+    });
   });
 
-  test('by default the key describes the process that writes it', () => {
+  test('by default the key describes the process that writes it and the pinned package manager', () => {
     expect(cacheKey()).toEqual({
       platform: process.platform,
       arch: process.arch,
       node: process.version,
+      packageManager: readJson('package.json').packageManager,
     });
   });
 
   test('two platforms produce two different payloads', () => {
-    const linux = JSON.stringify(cacheKey(LINUX));
-    const mac = JSON.stringify(cacheKey({ ...LINUX, platform: 'darwin', arch: 'arm64' }));
+    const linux = JSON.stringify(cacheKey(LINUX, 'pnpm@12.18.0'));
+    const mac = JSON.stringify(
+      cacheKey({ ...LINUX, platform: 'darwin', arch: 'arm64' }, 'pnpm@12.18.0'),
+    );
     expect(linux).not.toBe(mac);
   });
 
   test('two Node runtimes produce two different payloads', () => {
-    const older = JSON.stringify(cacheKey(LINUX));
-    const newer = JSON.stringify(cacheKey({ ...LINUX, version: 'v24.99.0' }));
+    const older = JSON.stringify(cacheKey(LINUX, 'pnpm@12.18.0'));
+    const newer = JSON.stringify(cacheKey({ ...LINUX, version: 'v24.99.0' }, 'pnpm@12.18.0'));
     expect(older).not.toBe(newer);
   });
 
-  test('writeCacheKey emits the payload the hash reads', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ok-turbo-cache-key-'));
-    try {
-      const { path } = writeCacheKey(dir, {
-        platform: 'win32',
-        arch: 'arm64',
-        version: 'v24.18.0',
-      });
+  test('two package-manager versions produce two different payloads', () => {
+    const older = JSON.stringify(cacheKey(LINUX, 'pnpm@12.8.1'));
+    const newer = JSON.stringify(cacheKey(LINUX, 'pnpm@12.18.0'));
+    expect(older).not.toBe(newer);
+  });
+
+  describe('writeCacheKey', () => {
+    let dir;
+    beforeAll(() => {
+      dir = mkdtempSync(join(tmpdir(), 'ok-turbo-cache-key-'));
+    });
+    afterAll(() => {
+      rmSync(dir, { recursive: true, force: true });
+    });
+    const WIN = { platform: 'win32', arch: 'arm64', version: 'v24.18.0' };
+    const manifest = (fields) => writeFileSync(join(dir, 'package.json'), JSON.stringify(fields));
+
+    test('emits the payload the hash reads, with the packageManager its root pins', () => {
+      manifest({ packageManager: 'pnpm@12.8.1' });
+      const { path } = writeCacheKey(dir, WIN);
       expect(JSON.parse(readFileSync(path, 'utf-8'))).toEqual({
         platform: 'win32',
         arch: 'arm64',
         node: 'v24.18.0',
+        packageManager: 'pnpm@12.8.1',
       });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    });
+
+    test('writes the same bytes when the root manifest changes anywhere but packageManager', () => {
+      manifest({ packageManager: 'pnpm@12.18.0', scripts: { build: 'turbo run build' } });
+      const before = readFileSync(writeCacheKey(dir, WIN).path, 'utf-8');
+      manifest({
+        packageManager: 'pnpm@12.18.0',
+        scripts: { build: 'turbo run build --summarize', lint: 'biome check' },
+        devDependencies: { turbo: '2.11.10' },
+      });
+      expect(readFileSync(writeCacheKey(dir, WIN).path, 'utf-8')).toBe(before);
+    });
   });
 });
 
@@ -75,6 +105,12 @@ const PACKAGES = ['a', 'b'];
 const TASKS = PACKAGES.flatMap((name) => [`${name}#build`, `${name}#test`]).sort();
 const realGlobalDependencies = readJson('turbo.json').globalDependencies;
 const packageManager = readJson('package.json').packageManager;
+const OTHER_PNPM = anotherPatchOf(packageManager);
+
+function anotherPatchOf(pinned) {
+  const [, name, major, minor, patch] = /^([^@]+)@(\d+)\.(\d+)\.(\d+)/.exec(pinned);
+  return `${name}@${major}.${minor}.${Number(patch) + 1}`;
+}
 
 function write(root, path, body) {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -112,14 +148,31 @@ function git(root, args) {
   return result.stdout.trim();
 }
 
-function fixture(globalDependencies) {
-  const root = mkdtempSync(join(tmpdir(), 'ok-turbo-key-hash-'));
+function pin(root, pinned) {
   write(
     root,
     'package.json',
-    `${JSON.stringify({ name: 'key-hash-fixture', private: true, packageManager })}\n`,
+    `${JSON.stringify({ name: 'key-hash-fixture', private: true, packageManager: pinned })}\n`,
   );
+}
+
+function fixture(globalDependencies) {
+  const root = mkdtempSync(join(tmpdir(), 'ok-turbo-key-hash-'));
+  pin(root, packageManager);
   write(root, 'pnpm-workspace.yaml', "packages:\n  - 'packages/*'\n");
+  write(
+    root,
+    'pnpm-lock.yaml',
+    [
+      "lockfileVersion: '9.0'",
+      '',
+      'importers:',
+      '',
+      '  .: {}',
+      ...PACKAGES.flatMap((name) => ['', `  packages/${name}: {}`]),
+      '',
+    ].join('\n'),
+  );
   for (const name of PACKAGES) {
     write(
       root,
@@ -170,6 +223,8 @@ function plan(root) {
   return { hashes, keyInput: dry.globalCacheInputs?.files?.[CACHE_KEY_FILE] ?? null };
 }
 
+const keyHash = (root) => git(root, ['hash-object', CACHE_KEY_FILE]);
+
 const moved = (before, after) => TASKS.filter((task) => before.hashes[task] !== after.hashes[task]);
 
 describe('the key reaches every cached task hash', () => {
@@ -181,11 +236,16 @@ describe('the key reaches every cached task hash', () => {
     roots.push(declared);
     writeCacheKey(declared, LINUX);
     states.linux = plan(declared);
-    states.linuxKeyHash = git(declared, ['hash-object', CACHE_KEY_FILE]);
+    states.linuxKeyHash = keyHash(declared);
     writeCacheKey(declared, { ...LINUX, platform: 'darwin', arch: 'arm64' });
     states.mac = plan(declared);
     writeCacheKey(declared, { ...LINUX, version: 'v24.99.0' });
     states.newerNode = plan(declared);
+    pin(declared, OTHER_PNPM);
+    writeCacheKey(declared, LINUX);
+    states.otherPnpm = plan(declared);
+    states.otherPnpmKeyHash = keyHash(declared);
+    pin(declared, packageManager);
     writeCacheKey(declared, LINUX);
     write(declared, 'unrelated/notes.txt', 'two\n');
     states.unrelatedEdit = plan(declared);
@@ -194,8 +254,13 @@ describe('the key reaches every cached task hash', () => {
     roots.push(undeclared);
     writeCacheKey(undeclared, LINUX);
     states.undeclaredLinux = plan(undeclared);
+    states.undeclaredLinuxKeyHash = keyHash(undeclared);
     writeCacheKey(undeclared, { ...LINUX, platform: 'darwin', arch: 'arm64' });
     states.undeclaredMac = plan(undeclared);
+    pin(undeclared, OTHER_PNPM);
+    writeCacheKey(undeclared, LINUX);
+    states.undeclaredOtherPnpm = plan(undeclared);
+    states.undeclaredOtherPnpmKeyHash = keyHash(undeclared);
   }, TIMEOUT);
 
   afterAll(() => {
@@ -214,11 +279,21 @@ describe('the key reaches every cached task hash', () => {
     expect(moved(states.linux, states.newerNode)).toEqual(TASKS);
   });
 
+  test('another pinned package manager moves every task hash', () => {
+    expect(states.otherPnpmKeyHash).not.toBe(states.linuxKeyHash);
+    expect(moved(states.linux, states.otherPnpm)).toEqual(TASKS);
+  });
+
   test('a change to an unrelated tracked file moves none', () => {
     expect(moved(states.linux, states.unrelatedEdit)).toEqual([]);
   });
 
   test('once the key leaves globalDependencies, another platform moves none', () => {
     expect(moved(states.undeclaredLinux, states.undeclaredMac)).toEqual([]);
+  });
+
+  test('once the key leaves globalDependencies, another pinned package manager moves none', () => {
+    expect(states.undeclaredOtherPnpmKeyHash).not.toBe(states.undeclaredLinuxKeyHash);
+    expect(moved(states.undeclaredLinux, states.undeclaredOtherPnpm)).toEqual([]);
   });
 });

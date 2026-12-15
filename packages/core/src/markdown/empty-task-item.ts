@@ -1,5 +1,5 @@
 import type { ListItem, Nodes, Paragraph, Root, Text } from 'mdast';
-import { visit } from 'unist-util-visit';
+import { visitMdastNodes } from './mdast-visit.ts';
 
 const SPACE_CHAR_REF = '&#x20;';
 
@@ -28,7 +28,7 @@ function isMintedEmptyTaskItem(item: ListItem): boolean {
 }
 
 export function mintEmptyTaskItemContent(tree: Nodes): void {
-  visit(tree, 'listItem', (node: ListItem) => {
+  visitMdastNodes(tree, 'listItem', (node: ListItem) => {
     if (!isTaskItem(node) || !isEmptyTaskItem(node)) return;
     const paragraph = node.children[0] as Paragraph;
     const minted: Text = { type: 'text', value: ' ', data: { sourceRaw: SPACE_CHAR_REF } };
@@ -37,7 +37,7 @@ export function mintEmptyTaskItemContent(tree: Nodes): void {
 }
 
 function unmintEmptyTaskItemContent(tree: Nodes): void {
-  visit(tree, 'listItem', (node: ListItem) => {
+  visitMdastNodes(tree, 'listItem', (node: ListItem) => {
     if (!isTaskItem(node) || !isMintedEmptyTaskItem(node)) return;
     (node.children[0] as Paragraph).children = [];
   });

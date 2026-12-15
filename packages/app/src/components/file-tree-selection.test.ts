@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'vitest';
-import { assetTabId, docTabId } from '@/editor/editor-tabs';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { documentsToTreePaths } from '@/components/file-tree-adapter';
+import type { FileEntry } from '@/components/file-tree-utils';
+import { assetTabId, docTabId, reconcileTabWithKnownTargets } from '@/editor/editor-tabs';
+import { hashFromAssetPath } from '@/lib/doc-hash';
 import {
   previewTabIdForTreePath,
   resolveFileTreeSelection,
@@ -133,6 +136,28 @@ describe('resolveFileTreeSelection', () => {
 });
 
 describe('resolveFileTreeSelectionAction', () => {
+  test.each([true, false])(
+    'unsupported links cannot open as text or assets (catalog=%s)',
+    (catalogDocuments) => {
+      const entries: FileEntry[] = [
+        {
+          kind: 'asset',
+          path: 'notes.txt',
+          assetExt: '',
+          mediaKind: null,
+          size: 0,
+          modified: '',
+          link: { target: '../notes', broken: false, unsupported: true },
+        },
+      ];
+      expect(resolveFileTreeSelectionAction('notes.txt', entries, { catalogDocuments })).toEqual({
+        kind: 'none',
+        reason: 'unsupported-link',
+      });
+      expect(previewTabIdForTreePath('notes.txt', entries, new Set())).toBeNull();
+    },
+  );
+
   test('routes asset rows to the standalone asset hash', () => {
     expect(
       resolveFileTreeSelectionAction('docs/photo.png', [
@@ -292,6 +317,30 @@ describe('resolveFileTreeSelectionAction', () => {
   });
 });
 
+describe('documents whose name already carries the extension (docExt empty)', () => {
+  const entries: FileEntry[] = [
+    { kind: 'document', docName: 'notes.txt', docExt: '', size: 0, modified: '' },
+    { kind: 'document', docName: 'LICENSE', docExt: '', size: 0, modified: '' },
+    { kind: 'document', docName: 'notes', docExt: '.md', size: 0, modified: '' },
+  ];
+
+  test('list under their own name and open as that doc', () => {
+    expect(documentsToTreePaths(entries)).toEqual(['notes.txt', 'LICENSE', 'notes.md']);
+    expect(resolveFileTreeSelectionAction('notes.txt', entries)).toEqual({
+      kind: 'document',
+      path: 'notes.txt',
+    });
+    expect(resolveFileTreeSelectionAction('LICENSE', entries)).toEqual({
+      kind: 'document',
+      path: 'LICENSE',
+    });
+    expect(resolveFileTreeSelectionAction('notes.md', entries)).toEqual({
+      kind: 'document',
+      path: 'notes',
+    });
+  });
+});
+
 describe('resolveFileTreeSelectionAction — Mermaid assets', () => {
   test('routes a mermaid asset row to document navigation (not the asset hash)', () => {
     expect(
@@ -340,6 +389,24 @@ describe('resolveFileTreeSelectionAction — editable text assets', () => {
     ).toEqual({ kind: 'document', path: 'pnpm-lock.yaml' });
   });
 
+  test.each([
+    ['test.py', '.py'],
+    ['README', ''],
+  ])(
+    'a %s file beside its own page stays on the asset viewer instead of opening the page',
+    (path, assetExt) => {
+      const entries: FileEntry[] = [
+        { kind: 'document', docName: path, docExt: '.md', size: 0, modified: '' },
+        { kind: 'asset', path, assetExt, mediaKind: 'text', size: 10, modified: '' },
+      ];
+      expect(resolveFileTreeSelectionAction(path, entries)).toMatchObject({ kind: 'asset', path });
+      expect(resolveFileTreeSelectionAction(`${path}.md`, entries)).toEqual({
+        kind: 'document',
+        path,
+      });
+    },
+  );
+
   test('a pathologically large text asset stays on the read-only asset viewer', () => {
     expect(
       resolveFileTreeSelectionAction('big/data.json', [
@@ -356,6 +423,166 @@ describe('resolveFileTreeSelectionAction — editable text assets', () => {
   });
 });
 
+describe('resolveFileTreeSelectionAction — a host whose catalog decides documents', () => {
+  const stored = (
+    path: string,
+    size = 1024,
+    extra: Partial<Extract<FileEntry, { kind: 'asset' }>> = {},
+  ): FileEntry => ({
+    kind: 'asset',
+    path,
+    assetExt: path.includes('.') ? path.slice(path.lastIndexOf('.') + 1) : '',
+    mediaKind: 'text',
+    size,
+    modified: '',
+    ...extra,
+  });
+  const onCloud = { catalogDocuments: true } as const;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('a page beside stored files still opens as a document', () => {
+    expect(
+      resolveFileTreeSelectionAction(
+        'docs/guide.md',
+        [{ kind: 'document', docName: 'docs/guide', size: 0, modified: '' }],
+        onCloud,
+      ),
+    ).toEqual({ kind: 'document', path: 'docs/guide' });
+  });
+
+  test.each(['src/app.ts', 'config.json', 'flows/flow.mmd', 'boards/board.excalidraw', 'Makefile'])(
+    'the text document %s the catalog lists opens as a document',
+    (path) => {
+      expect(
+        resolveFileTreeSelectionAction(
+          path,
+          [{ kind: 'document', docName: path, docExt: '', size: 10, modified: '' }],
+          onCloud,
+        ),
+      ).toEqual({ kind: 'document', path });
+    },
+  );
+
+  test.each([
+    { path: 'src/a.ts', size: 1024 },
+    { path: 'fixtures.json', size: 700 * 1024 },
+    { path: 'notes.txt', size: 64 },
+    { path: 'diagram.mmd', size: 1024 },
+    { path: 'flow.mermaid', size: 1024 },
+    { path: 'board.excalidraw', size: 1024 },
+    { path: 'icons/arch.svg', size: 1024 },
+    { path: 'README', size: 1024 },
+    { path: '.gitignore', size: 10 },
+    { path: 'notes/demoted.md', size: 10 },
+  ])(
+    'the stored file $path opens the read-only viewer, never a session or a document',
+    ({ path, size }) => {
+      expect(resolveFileTreeSelectionAction(path, [stored(path, size)], onCloud)).toEqual({
+        kind: 'asset',
+        path,
+        hash: hashFromAssetPath(path),
+        mediaKind: 'text',
+      });
+    },
+  );
+
+  test('a stored README beside its page opens its own bytes, and the page opens the page', () => {
+    const entries: FileEntry[] = [
+      { kind: 'document', docName: 'README', docExt: '.md', size: 0, modified: '' },
+      stored('README', 10),
+    ];
+    expect(resolveFileTreeSelectionAction('README', entries, onCloud)).toMatchObject({
+      kind: 'asset',
+      path: 'README',
+    });
+    expect(resolveFileTreeSelectionAction('README.md', entries, onCloud)).toEqual({
+      kind: 'document',
+      path: 'README',
+    });
+  });
+
+  test('a file still uploading opens the stored file view, which shows its upload', () => {
+    expect(
+      resolveFileTreeSelectionAction(
+        'src/a.ts',
+        [stored('src/a.ts', 10, { uploadState: 'uploading' })],
+        onCloud,
+      ),
+    ).toMatchObject({ kind: 'asset', path: 'src/a.ts' });
+  });
+
+  test('a cloud host lets the catalog decide by default', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/proj-1/' } });
+    expect(resolveFileTreeSelectionAction('diagram.mmd', [stored('diagram.mmd')])).toMatchObject({
+      kind: 'asset',
+      path: 'diagram.mmd',
+    });
+    expect(resolveFileTreeSelectionAction('src/a.ts', [stored('src/a.ts')])).toMatchObject({
+      kind: 'asset',
+      path: 'src/a.ts',
+    });
+  });
+
+  test('a local host keeps opening text files as documents by name', () => {
+    expect(resolveFileTreeSelectionAction('src/a.ts', [stored('src/a.ts')])).toEqual({
+      kind: 'document',
+      path: 'src/a.ts',
+    });
+  });
+});
+
+describe('resolveFileTreeSelectionAction — a local host and allowlisted bare-name text files', () => {
+  const onLocal = { catalogDocuments: false } as const;
+  const listedFile = (path: string, assetExt: string, size = 64): FileEntry => ({
+    kind: 'asset',
+    entryKey: `path:${path}`,
+    path,
+    assetExt,
+    mediaKind: null,
+    size,
+    modified: '',
+    referencedBy: [],
+  });
+
+  test.each([
+    { path: 'README', assetExt: 'file' },
+    { path: 'Makefile', assetExt: 'file' },
+    { path: 'LICENSE', assetExt: 'file' },
+    { path: 'Dockerfile', assetExt: 'file' },
+    { path: 'bare/Makefile', assetExt: 'file' },
+    { path: 'docker/Dockerfile', assetExt: 'file' },
+    { path: '.gitignore', assetExt: 'gitignore' },
+    { path: 'bare/.gitignore', assetExt: 'gitignore' },
+  ])(
+    'the text file $path the tree lists as a file opens as that document',
+    ({ path, assetExt }) => {
+      expect(resolveFileTreeSelectionAction(path, [listedFile(path, assetExt)], onLocal)).toEqual({
+        kind: 'document',
+        path,
+      });
+    },
+  );
+
+  test('the hover preview of a bare-name text file the tree lists is its document tab', () => {
+    expect(
+      previewTabIdForTreePath('bare/Makefile', [listedFile('bare/Makefile', 'file')], new Set()),
+    ).toBe(docTabId('bare/Makefile'));
+  });
+
+  test('a bare-name text file over the open-size limit stays on the read-only viewer', () => {
+    expect(
+      resolveFileTreeSelectionAction(
+        'bare/Makefile',
+        [listedFile('bare/Makefile', 'file', 20 * 1024 * 1024)],
+        onLocal,
+      ),
+    ).toMatchObject({ kind: 'asset', path: 'bare/Makefile' });
+  });
+});
+
 describe('previewTabIdForTreePath', () => {
   test('a markdown row resolves to its extension-less document tab', () => {
     expect(
@@ -365,6 +592,28 @@ describe('previewTabIdForTreePath', () => {
         new Set<string>(),
       ),
     ).toBe(docTabId('docs/guide'));
+  });
+
+  test('on the cloud a stored code row and a stored diagram row both resolve to their asset tabs', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/proj-1/' } });
+    try {
+      const row = (path: string): FileEntry => ({
+        kind: 'asset',
+        path,
+        assetExt: path.slice(path.lastIndexOf('.') + 1),
+        mediaKind: 'text',
+        size: 10,
+        modified: '',
+      });
+      expect(previewTabIdForTreePath('src/a.ts', [row('src/a.ts')], new Set())).toBe(
+        assetTabId('src/a.ts'),
+      );
+      expect(previewTabIdForTreePath('diagram.mmd', [row('diagram.mmd')], new Set())).toBe(
+        assetTabId('diagram.mmd'),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test('an image row resolves to its asset tab', () => {
@@ -440,15 +689,15 @@ describe('previewTabIdForTreePath', () => {
   });
 });
 
-describe('previewTabIdForTreePath — revealed .ok rows', () => {
-  test('a template row resolves to its content doc tab', () => {
+describe('previewTabIdForTreePath — revealed .openknowledge rows', () => {
+  test('a non-page .openknowledge doc row resolves to the read-only asset tab', () => {
     expect(
       previewTabIdForTreePath(
-        '.ok/templates/meeting.md',
+        '.openknowledge/notes/scratch.md',
         [
           {
             kind: 'document',
-            docName: '.ok/templates/meeting',
+            docName: '.openknowledge/notes/scratch',
             docExt: '.md',
             size: 0,
             modified: '',
@@ -456,34 +705,55 @@ describe('previewTabIdForTreePath — revealed .ok rows', () => {
         ],
         new Set<string>(),
       ),
-    ).toBe(docTabId('.ok/templates/meeting'));
+    ).toBe(assetTabId('.openknowledge/notes/scratch.md'));
   });
 
-  test('a non-page .ok doc row resolves to the read-only asset tab', () => {
+  test('an indexed .openknowledge page keeps the ordinary doc tab', () => {
     expect(
       previewTabIdForTreePath(
-        '.ok/notes/scratch.md',
-        [{ kind: 'document', docName: '.ok/notes/scratch', docExt: '.md', size: 0, modified: '' }],
-        new Set<string>(),
-      ),
-    ).toBe(assetTabId('.ok/notes/scratch.md'));
-  });
-
-  test('an indexed .ok page keeps the ordinary doc tab', () => {
-    expect(
-      previewTabIdForTreePath(
-        '.ok/skills/thing/SKILL.md',
+        '.openknowledge/skills/thing/SKILL.md',
         [
           {
             kind: 'document',
-            docName: '.ok/skills/thing/SKILL',
+            docName: '.openknowledge/skills/thing/SKILL',
             docExt: '.md',
             size: 0,
             modified: '',
           },
         ],
-        new Set<string>(['.ok/skills/thing/SKILL']),
+        new Set<string>(['.openknowledge/skills/thing/SKILL']),
       ),
-    ).toBe(docTabId('.ok/skills/thing/SKILL'));
+    ).toBe(docTabId('.openknowledge/skills/thing/SKILL'));
+  });
+});
+
+describe('a stored text file the local tree opens as a document', () => {
+  const storedLatin1: FileEntry = {
+    kind: 'asset',
+    entryKey: 'path:latin1.txt',
+    path: 'latin1.txt',
+    assetExt: 'txt',
+    mediaKind: 'text',
+    size: 64,
+    modified: '',
+    referencedBy: [],
+  };
+
+  test('keeps that tab when the listing changes while it is in the background', () => {
+    const action = resolveFileTreeSelectionAction('latin1.txt', [storedLatin1], {
+      catalogDocuments: false,
+    });
+    expect(action).toEqual({ kind: 'document', path: 'latin1.txt' });
+    const tabId = docTabId('latin1.txt');
+
+    expect(
+      reconcileTabWithKnownTargets(tabId, {
+        pages: new Set(['alpha', 'gamma']),
+        folderPaths: new Set<string>(),
+        assetPaths: new Set(['latin1.txt']),
+        filePaths: new Set<string>(),
+        keepHashDocName: 'alpha',
+      }),
+    ).toBe(tabId);
   });
 });

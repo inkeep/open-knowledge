@@ -3,7 +3,6 @@ import {
   type AppState,
   emptyState,
   type SchemaIncompatibilityDiagnostic,
-  type UpdateChannel,
 } from '../../src/main/state-store.ts';
 import {
   applyResetIncompatible,
@@ -17,7 +16,6 @@ interface Rig {
   pending: SchemaIncompatibilityDiagnostic | null;
   saveCalls: AppState[];
   saveResult: boolean;
-  buildChannel: UpdateChannel;
   clearPendingCalls: number;
   updaterRunning: boolean;
   deps: UpdateStateHandlerDeps;
@@ -27,7 +25,6 @@ function makeRig(overrides?: {
   state?: AppState;
   pending?: SchemaIncompatibilityDiagnostic | null;
   saveResult?: boolean;
-  buildChannel?: UpdateChannel;
   updaterRunning?: boolean;
 }): Rig {
   const rig: Rig = {
@@ -35,7 +32,6 @@ function makeRig(overrides?: {
     pending: overrides?.pending ?? null,
     saveCalls: [],
     saveResult: overrides?.saveResult ?? true,
-    buildChannel: overrides?.buildChannel ?? 'latest',
     clearPendingCalls: 0,
     updaterRunning: overrides?.updaterRunning ?? true,
     deps: undefined as unknown as UpdateStateHandlerDeps,
@@ -49,7 +45,6 @@ function makeRig(overrides?: {
       rig.saveCalls.push(next);
       return rig.saveResult;
     }),
-    getBuildChannel: () => rig.buildChannel,
     getPendingSchemaIncompatibility: () => rig.pending,
     clearPendingSchemaIncompatibility: () => {
       rig.clearPendingCalls++;
@@ -92,16 +87,10 @@ describe('applyResetIncompatible — saveAppState rollback', () => {
 });
 
 describe('applyStateQuery', () => {
-  test('returns the build channel + null when no pending diagnostic', async () => {
-    const rig = makeRig({ buildChannel: 'beta' });
+  test('returns null when no pending diagnostic', async () => {
+    const rig = makeRig();
     const snapshot = await applyStateQuery(rig.deps);
-    expect(snapshot).toMatchObject({ channel: 'beta', schemaIncompatibility: null });
-  });
-
-  test('reports `latest` for a stable build', async () => {
-    const rig = makeRig({ buildChannel: 'latest' });
-    const snapshot = await applyStateQuery(rig.deps);
-    expect(snapshot.channel).toBe('latest');
+    expect(snapshot).toMatchObject({ schemaIncompatibility: null });
   });
 
   test('returns pending diagnostic when armed', async () => {
@@ -126,8 +115,8 @@ describe('applyStateQuery about info', () => {
     expect(snapshot.about).toEqual({
       productName: 'OpenKnowledge Beta',
       version: '0.83.0-beta.8',
-      releasesUrl: 'https://github.com/inkeep/open-knowledge/releases',
-      releaseNotesUrl: 'https://github.com/inkeep/open-knowledge/releases/tag/v0.83.0-beta.8',
+      releasesUrl: 'https://github.com/inkeep/openknowledge/releases',
+      releaseNotesUrl: 'https://github.com/inkeep/openknowledge/releases/tag/v0.83.0-beta.8',
       updateChecks: 'available',
     });
   });
@@ -141,43 +130,5 @@ describe('applyStateQuery about info', () => {
 
     expect(before.about.updateChecks).toBe('unavailable');
     expect(after.about.updateChecks).toBe('available');
-  });
-});
-
-describe('applyStateQuery update mode', () => {
-  test('reports auto when no preference was ever chosen', async () => {
-    const snapshot = await applyStateQuery(makeRig().deps);
-    expect(snapshot.updateMode).toBe('auto');
-  });
-
-  test('reports the persisted choice', async () => {
-    const snapshot = await applyStateQuery(
-      makeRig({ state: { ...emptyState(), updateMode: 'off' } }).deps,
-    );
-    expect(snapshot.updateMode).toBe('off');
-    expect(snapshot.v1Upgrade.proactiveAllowed).toBe(false);
-    expect(snapshot.v1Upgrade.availableVersion).toBeNull();
-  });
-
-  test('includes the live v1Upgrade snapshot when supplied by the updater', async () => {
-    const rig = makeRig();
-    const v1Upgrade = {
-      availableVersion: '1.0.0',
-      proactiveAllowed: true,
-      toastDismissed: false,
-      canInstallInApp: true,
-      autoInstallOnAppQuit: true,
-      phase: 'idle' as const,
-      progressPercent: null,
-      errorCode: null,
-      hasGitProjects: true,
-      manualDownloadUrl: 'https://openknowledge.com/download',
-      migrationGuideUrl: 'https://openknowledge.ai/updates/v1-guide',
-      releaseNotesUrl: 'https://openknowledge.ai/updates/v1-notes',
-    };
-    rig.deps.getV1UpgradeSnapshot = () => v1Upgrade;
-
-    const snapshot = await applyStateQuery(rig.deps);
-    expect(snapshot.v1Upgrade).toEqual(v1Upgrade);
   });
 });

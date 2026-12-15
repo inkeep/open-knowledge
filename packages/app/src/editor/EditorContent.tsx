@@ -61,7 +61,9 @@ class ActivityEditorContent extends PureEditorContent {
   }
 }
 
+// precedent #project-scope-as-one-unit app-wide: keyed by editor instance, so a project's entries go with its editors.
 const editorKeys = new WeakMap<Editor, number>();
+// precedent #project-scope-as-one-unit app-wide: numbers editors across projects, so it must only grow and never reuse a key.
 let nextEditorKey = 1;
 
 function keyForEditor(editor: Editor | null): number {

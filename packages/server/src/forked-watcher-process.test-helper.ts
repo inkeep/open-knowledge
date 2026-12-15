@@ -1,8 +1,9 @@
 import { fork } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { waitWithinTestBudget } from './wait-within-test-budget.test-helper.ts';
+import { captureWatcherTeardown } from './watcher-teardown-diagnostics.test-helper.ts';
 
-export type WatcherEntry = 'managed' | 'config' | 'multi-config';
+export type WatcherEntry = 'config' | 'multi-config';
 
 export type ReadinessScenario = 'create' | 'edit';
 
@@ -97,6 +98,7 @@ export type WatcherProcessReport =
   | { kind: 'closed' }
   | { kind: 'quiesced'; eventsAfterClose: WatcherEvent[] }
   | { kind: 'sample-held' }
+  | { kind: 'native-read-queued'; pid: number }
   | { kind: 'overlap-checked'; samplesBegunWhileHeld: number; timersWaitedOut: number }
   | { kind: 'error-reports'; onceEstablished: LoggedError[]; afterAnotherPoll: LoggedError[] }
   | { kind: 'removed' }
@@ -168,6 +170,7 @@ const REPORT_FIELDS: {
   closed: {},
   quiesced: { eventsAfterClose: 'events' },
   'sample-held': {},
+  'native-read-queued': { pid: 'number' },
   'overlap-checked': { samplesBegunWhileHeld: 'number', timersWaitedOut: 'number' },
   'error-reports': { onceEstablished: 'logged', afterAnotherPoll: 'logged' },
   removed: {},
@@ -272,10 +275,24 @@ const WATCHER_PROCESS = fileURLToPath(new URL('./watcher-process.test-helper.ts'
 
 const BOUNDED_BY_THE_TEST_BUDGET = { timeoutMs: Number.POSITIVE_INFINITY };
 
-export function forkWatcherProcess(spec: ContractSpec): ForkedContractProcess;
-export function forkWatcherProcess(spec: ReadinessSpec): ForkedWatcherProcess;
-export function forkWatcherProcess(spec: WatcherProcessSpec): ForkedContractProcess {
-  const child = fork(WATCHER_PROCESS, [JSON.stringify(spec)], {
+interface ForkWatcherProcessOptions {
+  modulePath?: string;
+  onCloseStall?: (diagnostic: unknown) => void;
+}
+
+export function forkWatcherProcess(
+  spec: ContractSpec,
+  options?: ForkWatcherProcessOptions,
+): ForkedContractProcess;
+export function forkWatcherProcess(
+  spec: ReadinessSpec,
+  options?: ForkWatcherProcessOptions,
+): ForkedWatcherProcess;
+export function forkWatcherProcess(
+  spec: WatcherProcessSpec,
+  { modulePath = WATCHER_PROCESS, onCloseStall }: ForkWatcherProcessOptions = {},
+): ForkedContractProcess {
+  const child = fork(modulePath, [JSON.stringify(spec)], {
     execArgv: ['--import', 'tsx', '--conditions=@inkeep/source'],
     silent: true,
     env: { ...process.env, UV_THREADPOOL_SIZE: '1' },
@@ -292,17 +309,62 @@ export function forkWatcherProcess(spec: WatcherProcessSpec): ForkedContractProc
     if (isWatcherProcessReport(message)) reports.push(message);
     else protocolError ??= `sent an unrecognized message ${JSON.stringify(message)}`;
   });
-  const exited = new Promise<void>((resolveExit) => {
+  const closed = new Promise<void>((resolveClose) => {
+    child.once('close', () => resolveClose());
     child.once('exit', (code, signal) => {
       exitStatus = { code, signal };
-      resolveExit();
     });
     child.once('error', (error) => {
       protocolError ??= `failed: ${error.message}`;
       exitStatus ??= { code: null, signal: null };
-      resolveExit();
     });
   });
+  let closing: Promise<void> | undefined;
+  const close = async (): Promise<void> => {
+    if (child.connected) {
+      child.send('shutdown', (error) => {
+        if (error) stderr += `shutdown delivery failed: ${error.message}\n`;
+      });
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const finished = await Promise.race([
+        closed.then(() => true),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), 1_000);
+        }),
+      ]);
+      if (
+        !finished &&
+        child.pid !== undefined &&
+        child.exitCode === null &&
+        child.signalCode === null
+      ) {
+        try {
+          const diagnostic = {
+            kind: 'watcher-teardown-stalled',
+            pid: child.pid,
+            platform: process.platform,
+            killed: child.killed,
+            mode: spec.mode,
+            entry: spec.entry,
+            watch: spec.watch,
+            lastReport: reports.at(-1),
+            stderr,
+            observations: captureWatcherTeardown(child.pid),
+          };
+          process.stderr.write(`${JSON.stringify(diagnostic)}\n`);
+          onCloseStall?.(diagnostic);
+        } finally {
+          if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+          await closed;
+        }
+      }
+      await closed;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   return {
     reports: () => reports,
     exitStatus: () => exitStatus,
@@ -326,9 +388,6 @@ export function forkWatcherProcess(spec: WatcherProcessSpec): ForkedContractProc
     send: (command) => {
       child.send(command);
     },
-    close: async () => {
-      if (child.connected) child.disconnect();
-      await exited;
-    },
+    close: () => (closing ??= close()),
   };
 }

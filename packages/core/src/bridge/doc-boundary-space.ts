@@ -1,7 +1,9 @@
 import { FRONTMATTER_RE, stripFrontmatter } from '../extensions/frontmatter.ts';
-import { carriedEdgeEmpties, type DocEdgeEmpties } from '../markdown/doc-edge-blank-runs.ts';
-
-const LEADING_BOUNDARY_RE = /^(?:\r?\n)+/;
+import {
+  carriedEdgeEmpties,
+  type DocEdgeEmpties,
+  LEADING_LINE_BREAKS_RE,
+} from '../markdown/doc-edge-blank-runs.ts';
 
 function fragmentCarriesDocStartRun(fragmentBody: string): boolean {
   return carriedEdgeEmpties(fragmentBody).leading > 0;
@@ -45,7 +47,7 @@ export function splitLeadingDocBoundary(
 ): DocBoundarySplit {
   if (carriesDocStartRun) return { boundary: '', text };
   const { frontmatter, body } = stripFrontmatter(text);
-  const match = body.match(LEADING_BOUNDARY_RE);
+  const match = body.match(LEADING_LINE_BREAKS_RE);
   if (!match) return { boundary: '', text };
   const strippedBody = body.slice(match[0].length);
   if (frontmatter === '' && FRONTMATTER_RE.test(strippedBody)) {
@@ -89,6 +91,11 @@ export function splitFmBoundarySlot(frontmatter: string, body: string): FmBounda
   const match = body.match(/^\r?\n/);
   if (!match) return { slot: '', body };
   return { slot: match[0], body: body.slice(match[0].length) };
+}
+
+export function parsedBodyOf(text: string): string {
+  const { frontmatter, body } = stripFrontmatter(text);
+  return splitFmBoundarySlot(frontmatter, body).body;
 }
 
 export function bodyEdgeEmpties(text: string): DocEdgeEmpties {

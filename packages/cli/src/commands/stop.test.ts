@@ -1,25 +1,16 @@
-import { type ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { okUserHomeDisplayPath } from '@inkeep/open-knowledge-core';
+import { openKnowledgeUserHomeDisplayPath } from '@inkeep/openknowledge-core';
 import {
-  type Config,
   getMachineId,
-  isProcessAlive,
   lockFilePath,
   machineIdFilePath,
-} from '@inkeep/open-knowledge-server';
+  type RetireOutcome,
+} from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { LockState } from './lock-state.ts';
-import {
-  buildStopPlan,
-  formatNoTargetMessage,
-  probeCollabClients,
-  runStop,
-  stopCommand,
-} from './stop.ts';
+import { buildStopPlan, probeCollabClients, runStop } from './stop.ts';
 
 function aliveLock(pid: number, port: number): LockState {
   return {
@@ -38,6 +29,11 @@ function aliveLock(pid: number, port: number): LockState {
 const startedBeforeFixtureLocks = () => ({
   startedAtMs: Date.parse('2026-01-01T00:00:00Z'),
   clock: 'creation' as const,
+});
+const refusedRetire = async (): Promise<RetireOutcome> => ({
+  kind: 'refused',
+  reason: 'not-asked',
+  message: 'The running brain server cannot be stopped safely.',
 });
 const verifiedWriter = { isAlive: () => true, readProcessStart: startedBeforeFixtureLocks };
 function missing(): LockState {
@@ -91,6 +87,7 @@ describe('runStop', () => {
     const logs: string[] = [];
     const killed: Array<[number, string]> = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/x',
       inspect: () => missing(),
       kill: (pid, sig) => killed.push([pid, sig]),
@@ -101,13 +98,14 @@ describe('runStop', () => {
     expect(outcome.stopped).toEqual([]);
     expect(outcome.failed).toEqual([]);
     expect(killed).toEqual([]);
-    expect(logs).toEqual(['No running open-knowledge processes.']);
+    expect(logs).toEqual(['No running openknowledge processes.']);
   });
 
   test('alive → SIGTERM sent, log stopped summary', async () => {
     const logs: string[] = [];
     const killed: Array<[number, string]> = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/x',
       inspect: () => aliveLock(100, 3001),
       ...verifiedWriter,
@@ -124,6 +122,7 @@ describe('runStop', () => {
   test('EPERM on kill → failure reported, outcome.failed populated', async () => {
     const errors: string[] = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/x',
       inspect: () => aliveLock(100, 3001),
       ...verifiedWriter,
@@ -140,9 +139,10 @@ describe('runStop', () => {
     expect(errors.at(0)).toContain('server (pid=100)');
   });
 
-  test('dead/corrupt locks are not killed (ok clean will prune them)', async () => {
+  test('dead/corrupt locks are not killed (the next server start replaces them)', async () => {
     const killed: number[] = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/x',
       inspect: () => dead(999),
       kill: (pid) => killed.push(pid),
@@ -170,6 +170,7 @@ describe('runStop with foreign-host states', () => {
   test('foreign-host + locally-live → refused without a signal', async () => {
     const killed: Array<[number, string]> = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/x',
       inspect: () => foreign(100, 3001),
       kill: (pid, sig) => killed.push([pid, sig]),
@@ -185,6 +186,7 @@ describe('runStop with foreign-host states', () => {
   test('foreign-host + dead PID → no targets, no SIGTERM', async () => {
     const killed: number[] = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/x',
       inspect: () => foreign(100, 3001),
       kill: (pid) => killed.push(pid),
@@ -194,6 +196,110 @@ describe('runStop with foreign-host states', () => {
     });
     expect(killed).toEqual([]);
     expect(outcome.hadTargets).toBe(false);
+  });
+});
+
+describe('runStop retires before it signals', () => {
+  const retiring = (
+    outcome: RetireOutcome,
+    overrides: Partial<Parameters<typeof runStop>[0]> = {},
+  ) => {
+    const killed: Array<[number, string]> = [];
+    const errors: string[] = [];
+    const run = runStop({
+      lockDir: '/tmp/retire',
+      inspect: () => aliveLock(100, 3001),
+      kill: (pid, sig) => killed.push([pid, sig]),
+      retire: async () => outcome,
+      ...verifiedWriter,
+      log: () => {},
+      error: (msg) => errors.push(msg),
+      probeClients: async () => 0,
+      ...overrides,
+    });
+    return { run, killed, errors };
+  };
+
+  test('a server that retires is stopped without a signal', async () => {
+    const { run, killed } = retiring({ kind: 'retired', clean: true, phaseErrors: [] });
+    const outcome = await run;
+    expect(killed).toEqual([]);
+    expect(outcome.stopped).toEqual([{ name: 'server', pid: 100, port: 3001 }]);
+  });
+
+  test('a server already gone by the time it is asked is not signalled or counted as stopped', async () => {
+    const { run, killed } = retiring({ kind: 'not-running' }, { isAlive: () => false });
+    expect((await run).stopped).toEqual([]);
+    expect(killed).toEqual([]);
+  });
+
+  test('a server that accepted the retire but did not finish is reported and not signalled', async () => {
+    const { run, killed, errors } = retiring({ kind: 'timeout' });
+    const outcome = await run;
+    expect(killed).toEqual([]);
+    expect(outcome.stopped).toEqual([]);
+    expect(outcome.failed[0]?.error).toContain('was not signalled');
+    expect(outcome.failed[0]?.error).toContain('--force');
+    expect(errors.at(0)).toContain('server (pid=100)');
+  });
+
+  test('a lock that vanished while a verified writer still runs falls through to one signal', async () => {
+    const { run, killed } = retiring({ kind: 'not-running' });
+    expect((await run).stopped).toHaveLength(1);
+    expect(killed).toEqual([[100, 'SIGTERM']]);
+  });
+
+  test('with --force a server still shutting down at the deadline is signalled once verified', async () => {
+    const { run, killed } = retiring({ kind: 'timeout' }, { force: true });
+    expect((await run).stopped).toHaveLength(1);
+    expect(killed).toEqual([[100, 'SIGTERM']]);
+  });
+
+  test('a retire call that throws is treated as a refusal', async () => {
+    const { run, killed } = retiring(
+      { kind: 'refused', reason: 'rejected', message: 'unused' },
+      {
+        retire: async () => {
+          throw new Error('EBUSY: receipt busy');
+        },
+      },
+    );
+    expect((await run).stopped).toHaveLength(1);
+    expect(killed).toEqual([[100, 'SIGTERM']]);
+  });
+
+  test('a server whose shutdown reported errors is stopped and the errors are shown', async () => {
+    const { run, killed, errors } = retiring({
+      kind: 'retired',
+      clean: false,
+      phaseErrors: ['acp-threads: stuck'],
+    });
+    expect((await run).stopped).toHaveLength(1);
+    expect(killed).toEqual([]);
+    expect(errors).toEqual([
+      'server (pid=100) stopped, but its shutdown reported errors: acp-threads: stuck',
+    ]);
+  });
+
+  test('a server that refuses the retire is signalled once its holder is verified', async () => {
+    const { run, killed } = retiring({ kind: 'refused', reason: 'rejected', message: 'HTTP 403' });
+    expect((await run).stopped).toHaveLength(1);
+    expect(killed).toEqual([[100, 'SIGTERM']]);
+  });
+
+  test('a lock from another machine is never asked to retire', async () => {
+    const retire = vi.fn(refusedRetire);
+    const outcome = await runStop({
+      lockDir: '/tmp/retire',
+      inspect: () => foreign(100, 3001),
+      kill: () => {},
+      retire,
+      ...verifiedWriter,
+      log: () => {},
+      error: () => {},
+    });
+    expect(retire).not.toHaveBeenCalled();
+    expect(outcome.failed.map((failure) => failure.unverified?.cause)).toEqual(['foreign-host']);
   });
 });
 
@@ -213,6 +319,7 @@ describe('runStop channel guard', () => {
     const killed: Array<[number, string]> = [];
     const errors: string[] = [];
     const outcome = runStop({
+      retire: refusedRetire,
       lockDir: '/tmp/channel',
       inspect: () => lockOf(channel),
       ...verifiedWriter,
@@ -252,22 +359,22 @@ describe('runStop channel guard', () => {
     expect(killed).toEqual([[100, 'SIGTERM']]);
   });
 
-  test("OK_CHANNEL=beta refuses Stable's server", async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
+  test("OPENKNOWLEDGE_CHANNEL=beta refuses Stable's server", async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
     const { outcome, killed } = run('stable', { selfChannel: undefined });
     expect((await outcome).declined).toEqual({ otherChannel: 'stable' });
     expect(killed).toEqual([]);
   });
 
-  test("OK_CHANNEL=stable stops Stable's server", async () => {
-    vi.stubEnv('OK_CHANNEL', 'stable');
+  test("OPENKNOWLEDGE_CHANNEL=stable stops Stable's server", async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     const { outcome, killed } = run('stable', { selfChannel: undefined });
     expect((await outcome).declined).toBeUndefined();
     expect(killed).toEqual([[100, 'SIGTERM']]);
   });
 
-  test('an unsupported OK_CHANNEL skips the check, warns, and stops as before', async () => {
-    vi.stubEnv('OK_CHANNEL', 'bogus');
+  test('an unsupported OPENKNOWLEDGE_CHANNEL skips the check, warns, and stops as before', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'bogus');
     const warnings: string[] = [];
     const logger = {
       info: () => {},
@@ -276,30 +383,30 @@ describe('runStop channel guard', () => {
     const { outcome, killed } = run('stable', { selfChannel: undefined, logger });
     expect((await outcome).declined).toBeUndefined();
     expect(killed).toEqual([[100, 'SIGTERM']]);
-    expect(warnings.some((msg) => msg.includes('Unsupported OK_CHANNEL'))).toBe(true);
+    expect(warnings.some((msg) => msg.includes('Unsupported OPENKNOWLEDGE_CHANNEL'))).toBe(true);
   });
 
   test("installed Stable refuses a dev build's server without --force", async () => {
-    vi.stubEnv('OK_CHANNEL', '');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', '');
     const { outcome, killed, errors } = run('dev', { selfChannel: undefined });
     expect((await outcome).declined).toEqual({ otherChannel: 'dev' });
     expect(killed).toEqual([]);
     expect(errors[0]).toContain('OpenKnowledge Dev');
     expect(errors[0]).toContain(
-      '`node <checkout>/packages/cli/dist/cli.mjs stop` with OK_CHANNEL=dev set',
+      '`node <checkout>/packages/cli/dist/cli.mjs stop` with OPENKNOWLEDGE_CHANNEL=dev set',
     );
     expect(errors[0]).toContain('--force');
   });
 
   test("a dev-channel CLI stops the dev build's server", async () => {
-    vi.stubEnv('OK_CHANNEL', 'dev');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'dev');
     const { outcome, killed } = run('dev', { selfChannel: undefined });
     expect((await outcome).declined).toBeUndefined();
     expect(killed).toEqual([[100, 'SIGTERM']]);
   });
 
   test("a dev-channel CLI refuses installed Stable's server", async () => {
-    vi.stubEnv('OK_CHANNEL', 'dev');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'dev');
     const { outcome, killed } = run('stable', { selfChannel: undefined });
     expect((await outcome).declined).toEqual({ otherChannel: 'stable' });
     expect(killed).toEqual([]);
@@ -326,6 +433,7 @@ describe('runStop in-use guard', () => {
     const killed: Array<[number, string]> = [];
     const errors: string[] = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       ...oneAlive(),
       kill: (pid, sig) => killed.push([pid, sig]),
       log: () => {},
@@ -344,6 +452,7 @@ describe('runStop in-use guard', () => {
   test('--force terminates despite live clients', async () => {
     const killed: Array<[number, string]> = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       ...oneAlive(),
       force: true,
       kill: (pid, sig) => killed.push([pid, sig]),
@@ -360,6 +469,7 @@ describe('runStop in-use guard', () => {
   test('an unreachable server (probe returns null) proceeds — it is already gone', async () => {
     const killed: Array<[number, string]> = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       ...oneAlive(),
       kill: (pid, sig) => killed.push([pid, sig]),
       log: () => {},
@@ -374,6 +484,7 @@ describe('runStop in-use guard', () => {
   test('zero reported clients proceeds', async () => {
     const killed: Array<[number, string]> = [];
     const outcome = await runStop({
+      retire: refusedRetire,
       ...oneAlive(),
       kill: (pid, sig) => killed.push([pid, sig]),
       log: () => {},
@@ -404,7 +515,8 @@ describe('runStop durable record', () => {
   test('records the resolved lock dir and every signalled pid', async () => {
     const { logger, records } = captureLogger();
     await runStop({
-      lockDir: '/tmp/target/.ok/local',
+      retire: refusedRetire,
+      lockDir: '/tmp/target/.openknowledge/local',
       inspect: () => aliveLock(100, 3001),
       ...verifiedWriter,
       kill: () => {},
@@ -414,9 +526,9 @@ describe('runStop durable record', () => {
       logger,
     });
 
-    const record = records.find((r) => r.msg === 'stop signalled processes');
+    const record = records.find((r) => r.msg === 'stop finished');
     expect(record).toBeDefined();
-    expect(record?.obj.lockDir).toBe('/tmp/target/.ok/local');
+    expect(record?.obj.lockDir).toBe('/tmp/target/.openknowledge/local');
     expect(record?.obj.signalled).toEqual([{ name: 'server', pid: 100, port: 3001 }]);
     expect(record?.obj.forced).toBe(false);
   });
@@ -424,7 +536,8 @@ describe('runStop durable record', () => {
   test('records a decline with the client count and the target', async () => {
     const { logger, records } = captureLogger();
     await runStop({
-      lockDir: '/tmp/other/.ok/local',
+      retire: refusedRetire,
+      lockDir: '/tmp/other/.openknowledge/local',
       inspect: () => aliveLock(7, 3001),
       kill: () => {},
       log: () => {},
@@ -435,12 +548,16 @@ describe('runStop durable record', () => {
 
     const record = records.find((r) => r.msg === 'stop declined: live collaboration clients');
     expect(record?.level).toBe('warn');
-    expect(record?.obj).toMatchObject({ lockDir: '/tmp/other/.ok/local', clients: 1, pids: [7] });
+    expect(record?.obj).toMatchObject({
+      lockDir: '/tmp/other/.openknowledge/local',
+      clients: 1,
+      pids: [7],
+    });
   });
 });
 
 describe('runStop identity check at the signal', () => {
-  const lockDir = '/tmp/gate/.ok/local';
+  const lockDir = '/tmp/gate/.openknowledge/local';
   const lockPath = `${lockDir}/server.lock`;
   const lockWrittenAt = '2026-04-16T00:00:00Z';
   const startedLongAfterTheLock = () => ({
@@ -474,6 +591,7 @@ describe('runStop identity check at the signal', () => {
       warn: (obj: Record<string, unknown>, msg: string) => warnings.push({ obj, msg }),
     } as unknown as Parameters<typeof runStop>[0]['logger'];
     const outcome = runStop({
+      retire: refusedRetire,
       lockDir,
       inspect: () => state,
       kill: (pid, sig) => killed.push([pid, sig]),
@@ -497,7 +615,7 @@ describe('runStop identity check at the signal', () => {
     expect(killed).toEqual([]);
     expect(logs).toEqual([]);
     expect(errors).toEqual([
-      `Process 100 is no longer the server that wrote ${lockPath}; it was not signalled. Run \`ok clean\` to remove the stale lock.`,
+      `Process 100 is no longer the server that wrote ${lockPath}; it was not signalled. The lock is stale, and the brain's server replaces it when it next starts.`,
     ]);
   });
 
@@ -516,20 +634,6 @@ describe('runStop identity check at the signal', () => {
     expect(text).not.toContain('\n');
     expect(text).not.toContain('\u001b');
     expect(text).not.toContain('\u0007');
-  });
-
-  test('a Beta CLI names its own clean command for a reused pid', async () => {
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    const { outcome, errors } = run(thisMachine(), {
-      isAlive: () => true,
-      readProcessStart: startedLongAfterTheLock,
-    });
-    try {
-      await outcome;
-      expect(errors.at(-1)).toContain('Run `ok-beta clean` to remove the stale lock.');
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   test('a server that exited before the signal is reported, not signalled and not a failure', async () => {
@@ -556,7 +660,7 @@ describe('runStop identity check at the signal', () => {
       'it was not signalled, and --force does not override this check. ' +
       'macOS reads the process start with ps, and that read failed, as it does inside some sandboxes; retry from a shell where ps can run. ' +
       'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-      `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`;
+      `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`;
 
     expect(await outcome).toEqual({
       stopped: [],
@@ -601,7 +705,7 @@ describe('runStop identity check at the signal', () => {
         'it was not signalled, and --force does not override this check. ' +
         'Linux reads the process start from /proc/100/stat and /proc/stat; restore read access to /proc and retry. ' +
         'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-        `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`,
+        `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
     ]);
   });
 
@@ -632,9 +736,9 @@ describe('runStop identity check at the signal', () => {
         `Could not read when process 100 started, so it cannot be confirmed as the server that wrote ${lockPath}; ` +
           'it was not signalled, and --force does not override this check. ' +
           recovery +
-          `The failure detail is recorded in the CLI log under ${okUserHomeDisplayPath('logs')}. ` +
+          `The failure detail is recorded in the CLI log under ${openKnowledgeUserHomeDisplayPath('logs')}. ` +
           'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-          `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`,
+          `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
       ]);
       expect(warnings).toContainEqual({
         obj: {
@@ -669,7 +773,7 @@ describe('runStop identity check at the signal', () => {
         'it was not signalled, and --force does not override this check. ' +
         'The Windows component loaded but the operating system refused the query, so reinstalling will not help; retry from an account that can inspect that process. ' +
         'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-        `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`,
+        `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
     ]);
   });
 
@@ -691,7 +795,7 @@ describe('runStop identity check at the signal', () => {
     expect(killed).toEqual([]);
     expect(logs).toEqual([]);
     expect(errors).toEqual([
-      `Process 100 is no longer the server that wrote ${lockPath}; it was not signalled. Run \`ok clean\` to remove the stale lock.`,
+      `Process 100 is no longer the server that wrote ${lockPath}; it was not signalled. The lock is stale, and the brain's server replaces it when it next starts.`,
     ]);
     expect(warnings).toEqual([]);
   });
@@ -709,7 +813,7 @@ describe('runStop identity check at the signal', () => {
       `The start of process 100 cannot be compared with the start recorded in ${lockPath}, so it cannot be confirmed as the server that wrote the lock; ` +
         'it was not signalled, and --force does not override this check. ' +
         'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-        `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`,
+        `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
     ]);
     expect(killed).toEqual([]);
     expect(warnings.map((w) => w.obj.cause)).toEqual(['process-start-incomparable']);
@@ -728,8 +832,8 @@ describe('runStop identity check at the signal', () => {
       `The server lock at ${lockPath} records neither a machine ID nor a process start, as locks written by version 0.25.0 and earlier do, so process 100 cannot be confirmed as the server that wrote it; ` +
         'it was not signalled, and --force does not override this check. ' +
         'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-        `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}. ` +
-        'A server you start again with this release records its machine ID, so `ok stop` can confirm it.',
+        `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}. ` +
+        'A server you start again with this release records its machine ID, so `openknowledge stop` can confirm it.',
     ]);
     expect(killed).toEqual([]);
     expect(warnings.map((w) => w.obj.cause)).toEqual(['writer-identity-unrecorded']);
@@ -752,7 +856,7 @@ describe('runStop identity check at the signal', () => {
       `The server lock at ${lockPath} records a start later than the current time on this machine, so process 100 cannot be confirmed as the server that wrote it; ` +
         'it was not signalled, and --force does not override this check. ' +
         'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-        `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`,
+        `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
     ]);
     expect(killed).toEqual([]);
     expect(warnings.map((w) => w.obj.cause)).toEqual(['recorded-start-in-future']);
@@ -773,7 +877,7 @@ describe('runStop identity check at the signal', () => {
       `Process 100 started before the start recorded in ${lockPath}, so it cannot be confirmed as the server that wrote the lock; ` +
       'it was not signalled, and --force does not override this check. ' +
       'Before ending process 100 yourself, confirm that it is an OpenKnowledge server. ' +
-      `Once you have confirmed no OpenKnowledge server is running for this project, remove ${lockPath}.`;
+      `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${lockPath}.`;
 
     expect(await outcome).toEqual({
       stopped: [],
@@ -799,10 +903,10 @@ describe('runStop identity check at the signal', () => {
     const refusal =
       `The server lock at ${lockPath} records a machine ID different from the one in ${machineIdFilePath()}, so process 100, which is running on this machine, cannot be confirmed as the server that wrote it; ` +
       'it was not signalled, and --force does not override this check. ' +
-      'If the server was started on this machine from another account, run `ok stop` as that account. ' +
-      'If it was started from this account with a different home folder, run `ok stop` with `HOME` set to that folder. ' +
+      'If the server was started on this machine from another account, stop it as that account: `openknowledge stop <brain>` for a brain the app runs, Ctrl+C where `openknowledge start` runs, or, for a server an AI tool started, ending its process (left alone, it stops 30 minutes after its last client disconnects). ' +
+      'If it was started from this account with a different home folder, do the same with `HOME` set to that folder. ' +
       'Otherwise stop it from the machine that owns the lock. ' +
-      'This lock records no process start; a server started by this release records one, which lets `ok stop` confirm it from any home folder.';
+      'This lock records no process start; a server started by this release records one, which lets `openknowledge stop` confirm it from any home folder.';
 
     expect(await outcome).toEqual({
       stopped: [],
@@ -830,10 +934,10 @@ describe('runStop identity check at the signal', () => {
     expect((await outcome).failed.map((failure) => failure.error)).toEqual([
       `The server lock at ${lockPath} records a machine ID different from the one in ${machineIdFilePath()}, so process 100, which is running on this machine, cannot be confirmed as the server that wrote it; ` +
         'it was not signalled, and --force does not override this check. ' +
-        'If the server was started on this machine from another account, run `ok stop` as that account. ' +
-        'If it was started from this account with a different home folder, run `ok stop` with `HOME` set to that folder. ' +
+        'If the server was started on this machine from another account, stop it as that account: `openknowledge stop <brain>` for a brain the app runs, Ctrl+C where `openknowledge start` runs, or, for a server an AI tool started, ending its process (left alone, it stops 30 minutes after its last client disconnects). ' +
+        'If it was started from this account with a different home folder, do the same with `HOME` set to that folder. ' +
         'Otherwise stop it from the machine that owns the lock. ' +
-        'This lock records no process start; a server started by this release records one, which lets `ok stop` confirm it from any home folder.',
+        'This lock records no process start; a server started by this release records one, which lets `openknowledge stop` confirm it from any home folder.',
     ]);
     expect(warnings.map((w) => w.obj.cause)).toEqual(['foreign-host']);
   });
@@ -856,8 +960,8 @@ describe('runStop identity check at the signal', () => {
       expect((await outcome).failed.map((failure) => failure.error)).toEqual([
         `The server lock at ${lockPath} records a machine ID different from the one in ${machineIdFilePath()}, so process 100, which is running on this machine, cannot be confirmed as the server that wrote it; ` +
           'it was not signalled, and --force does not override this check. ' +
-          'If the server was started on this machine from another account, run `ok stop` as that account. ' +
-          `If it was started from this account with a different home folder, run \`ok stop\` with \`${homeVariable}\` set to that folder. ` +
+          'If the server was started on this machine from another account, stop it as that account: `openknowledge stop <brain>` for a brain the app runs, Ctrl+C where `openknowledge start` runs, or, for a server an AI tool started, ending its process (left alone, it stops 30 minutes after its last client disconnects). ' +
+          `If it was started from this account with a different home folder, do the same with \`${homeVariable}\` set to that folder. ` +
           'Otherwise stop it from the machine that owns the lock.',
       ]);
       expect(killed).toEqual([]);
@@ -878,7 +982,7 @@ describe('runStop identity check at the signal', () => {
       `The server lock at ${lockPath} records only the host another-machine.example, not this machine's ${hostname()}, and the start of process 100, which is running on this machine, does not confirm it as the server that wrote the lock; ` +
         'it was not signalled, and --force does not override this check. ' +
         'If another-machine.example is another machine, stop the server there. ' +
-        `If it is an earlier name of this machine, confirm that process 100 is an OpenKnowledge server before ending it yourself, and once no OpenKnowledge server is running for this project, remove ${lockPath}.`,
+        `If it is an earlier name of this machine, confirm that process 100 is an OpenKnowledge server before ending it yourself, and once no OpenKnowledge server is running for this brain, remove ${lockPath}.`,
     ]);
     expect(killed).toEqual([]);
     expect(warnings.map((w) => w.obj.cause)).toEqual(['foreign-host']);
@@ -892,47 +996,6 @@ describe('runStop identity check at the signal', () => {
 
     expect((await outcome).stopped).toEqual([]);
     expect(killed).toEqual([]);
-  });
-});
-
-describe('formatNoTargetMessage', () => {
-  test('nothing here AND nothing anywhere says both', () => {
-    const msg = formatNoTargetMessage('/proj', 0);
-    expect(msg).toContain('/proj');
-    expect(msg).toContain('no other open-knowledge servers are running');
-  });
-
-  test('nothing here but servers elsewhere does not claim nothing is running', () => {
-    const msg = formatNoTargetMessage('/proj', 2);
-    expect(msg).toContain('Nothing was running for /proj');
-    expect(msg).toContain('2 other open-knowledge servers are running');
-    expect(msg).toContain('ok ps');
-    expect(msg).not.toContain('no other');
-  });
-
-  test('singular agreement for one other server', () => {
-    expect(formatNoTargetMessage('/proj', 1)).toContain('1 other open-knowledge server is running');
-  });
-
-  test.each([
-    ['stable', 'ok'],
-    ['beta', 'ok-beta'],
-  ])('%s: the pointer names %s ps', (channel, command) => {
-    vi.stubEnv('OK_CHANNEL', channel);
-    try {
-      expect(formatNoTargetMessage('/proj', 2)).toBe(
-        `Nothing was running for /proj. 2 other open-knowledge servers are running — run \`${command} ps\` to list them.`,
-      );
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
-
-  test('drops the `ok ps` pointer when the caller prints the listing itself', () => {
-    const msg = formatNoTargetMessage('/proj', 2, { listingFollows: true });
-    expect(msg).toContain('Nothing was running for /proj');
-    expect(msg).toContain('2 other open-knowledge servers are running');
-    expect(msg).not.toContain('ok ps');
   });
 });
 
@@ -1052,6 +1115,7 @@ describe('runStop on a live lock that records no owning machine', () => {
     } as unknown as Parameters<typeof runStop>[0]['logger'];
 
     const outcome = await runStop({
+      retire: refusedRetire,
       lockDir,
       force: true,
       kill: (pid, sig) => killed.push([pid, sig]),
@@ -1090,65 +1154,5 @@ describe('runStop on a live lock that records no owning machine', () => {
       },
       msg: 'stop declined: lock holder identity unverified',
     });
-  });
-});
-
-describe('ok stop on a project whose live lock records no owning machine', () => {
-  let project: string | undefined;
-  let holder: ChildProcess | undefined;
-  const savedExitCode = process.exitCode;
-
-  afterEach(async () => {
-    process.exitCode = savedExitCode;
-    vi.restoreAllMocks();
-    if (holder !== undefined && holder.exitCode === null && holder.signalCode === null) {
-      const exited = once(holder, 'exit');
-      holder.kill('SIGKILL');
-      await exited;
-    }
-    holder = undefined;
-    if (project !== undefined) rmSync(project, { recursive: true, force: true });
-    project = undefined;
-  });
-
-  test.each([
-    ['directory', []],
-    ['directory', ['--force']],
-    ['no-argument', []],
-    ['no-argument', ['--force']],
-  ] as const)('exits 1 and leaves the process running (%s form, flags %j)', async (form, flags) => {
-    project = mkdtempSync(join(tmpdir(), 'ok-stop-command-ownerless-'));
-    holder = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-      stdio: 'ignore',
-    });
-    await once(holder, 'spawn');
-    const pid = holder.pid;
-    if (pid === undefined) throw new Error('holder did not start');
-    const lockDir = join(project, '.ok', 'local');
-    mkdirSync(lockDir, { recursive: true });
-    writeFileSync(lockFilePath(lockDir, 'server'), JSON.stringify({ pid }), 'utf-8');
-    const errors: string[] = [];
-    vi.spyOn(console, 'error').mockImplementation((msg: unknown) => {
-      errors.push(String(msg));
-    });
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    process.exitCode = undefined;
-
-    if (form === 'directory') {
-      await stopCommand(() => {
-        throw new Error('the directory form reads no config');
-      }).parseAsync([project, ...flags], { from: 'user' });
-    } else {
-      vi.spyOn(process, 'cwd').mockReturnValue(project);
-      await stopCommand(() => ({}) as Config).parseAsync([...flags], { from: 'user' });
-    }
-
-    expect(process.exitCode).toBe(1);
-    expect(isProcessAlive(pid)).toBe(true);
-    expect(errors).toEqual([
-      expect.stringContaining(
-        `process ${pid} is still running on this machine, so it cannot be confirmed as the server that wrote the lock; it was not signalled`,
-      ),
-    ]);
   });
 });

@@ -1,20 +1,14 @@
 export { acpCatalogBody } from './acp-catalog.ts';
+export { settledHeaderFit, settleFrames } from './app-header-host.ts';
+export { assetPathOf, assetSrcPattern, uploadStored } from './asset-src.ts';
 export {
-  DESKTOP_HEADER_PLATFORM_NAMES,
-  DESKTOP_HEADER_PLATFORMS,
-  type DesktopHeaderHost,
-  MAC_WINDOW_BUTTONS_WIDTH_PX,
-  MAC_WINDOW_BUTTONS_X_PX,
-  openDesktopHeader,
-  settledHeaderFit,
-  settleFrames,
-  type WindowControls,
-  windowControlsOf,
-} from './app-header-host.ts';
-export {
-  AUDIT_CONSOLE_RECORD_CASES,
-  chromiumResourceFailureRecord,
-} from './audit-console-records.test-helper.ts';
+  type BrainMutation,
+  deleteBrainPath,
+  isBrainMutationRequest,
+  isBrainMutationResponse,
+  routeBrainMutation,
+} from './brain-mutation-requests.ts';
+export { createBrainSkill, deleteBrainSkill, writeBrainSkillFile } from './brain-skills.ts';
 export {
   BORDER_SIDES,
   type BorderSide,
@@ -22,8 +16,6 @@ export {
   type CardSurface,
   type ContrastPair,
   contrastRatioOf,
-  countDifferingPixels,
-  innerClipsOf,
   type RgbaBytes,
   readBorderColors,
   readCardSurface,
@@ -31,31 +23,24 @@ export {
   readRootColor,
   relativeLuminance,
   rgbaBytesOf,
-  type ScreenClip,
   screenshotBrightness,
 } from './card-surface.ts';
 export { simulateCopyAndRead, simulateCutAndRead } from './clipboard.ts';
 export { resetContentToFixtureBaseline } from './content-reset.ts';
+export { runsOnConvergedHost } from './converged-host.ts';
 export {
-  type CardPlacement,
-  CORNER_STACK_TEST_ID,
-  type ControlReach,
-  cornerStack,
-  cornerStackColumn,
-  expectDocumentOpen,
-  FLOATING_AND_HIT_TESTABLE,
-  feedbackCard,
-  identityOf,
-  newsletterCard,
-  noticeList,
-  noticeWithText,
-  placementOf,
-  REACHABLE,
-  reachOf,
-  SAME_NODE,
-  sidebarTrigger,
-} from './corner-stack.ts';
+  armDeferredHostingGate,
+  armRawMdxHandoffGate,
+  deferredHostingSnapshot,
+  installDeferredHostingGate,
+  releaseDeferredHostingGate,
+} from './deferred-hosting.ts';
+export { serveDeviceSkills } from './device-skills.ts';
+export { readFolderPaths, recordDirectoryReads } from './directory-reads.ts';
+export { expectDocumentOpen } from './document-open.ts';
+export { documentContentUrl, documentHeadingsUrl, documentLookupUrl } from './document-reads.ts';
 export { afterEditorFocusSync, PROSEMIRROR_FOCUS_SYNC_DELAY_MS } from './editor-focus-sync.ts';
+export { waitForActiveEditor } from './editor-ready.ts';
 export {
   type CaretPlacement,
   focusEditor,
@@ -63,25 +48,25 @@ export {
   primeFullLayout,
   selectAllAndWaitForSelection,
   selectText,
+  waitForPmCaretAt,
   waitForPmSelectionInNode,
 } from './editor-state.ts';
 export { filterCriticalErrors, type LogEntry } from './error-filters.ts';
+export { answerExampleSite } from './example-site.ts';
 export {
   type ExternalLinkCue,
   externalLinkCueSnapshot,
   hasExternalCue,
 } from './external-link-cue.ts';
 export {
-  FEEDBACK_NUDGE_KEY,
-  seedFeedbackEligibleDocs,
-  seedFeedbackNudgeStateBeforeLoad,
-} from './feedback-nudge.ts';
-export {
   type AgentIdentity,
   type ApiHelpers,
+  type CreatePageObservation,
+  type DiagnosticBody,
   expect,
   isConcurrentOverwriteRefusal,
   REQUIRED_FIXTURE_ENTRY_NAMES,
+  readDiagnosticBody,
   test,
   type WorkerServer,
 } from './fixtures.ts';
@@ -96,14 +81,11 @@ export {
   readSourceCaretHead,
   readWysiwygCaretHead,
   scrollWysiwygBlockToTop,
-  TOOLBAR_OVERLAP_PX,
   toggleMode,
   waitForLandingSettled,
 } from './landing.ts';
 export {
-  arrangeTerminalAlone,
   CHAT_PANE_CARD,
-  type DesktopLayoutOptions,
   DOCK_WORKSPACE,
   type DockSeamDrag,
   type DockUnitRect,
@@ -112,30 +94,29 @@ export {
   dockUnitRect,
   dragDockSeam,
   EDITOR_PANE_CARD,
-  expectDockUnitOff,
   expectEditorHidden,
   type HeaderPane,
   headerPaneButton,
   type LayoutViewport,
-  openDesktopLayout,
   openWebLayout,
-  presetTerminalPlacement,
   runPaletteCommand,
   setHeaderPane,
   stubAgentCatalog,
-  terminalPaneCard,
 } from './pane-layout.ts';
 export {
   appSourcesIn,
   servedEntryScriptRoute,
+  servedModuleCarrierRoute,
   servedModuleRoute,
   servedModuleUrl,
 } from './prebuilt/served-modules.ts';
 export { openPropPanel } from './prop-panel.ts';
 export {
   installClockAfterSync,
+  syncedSystemProvider,
   type WaitForProviderOptions,
   waitForActiveProviderSynced,
+  waitForSystemProviderSynced,
 } from './provider.ts';
 export { escapeRegExp } from './regexp.ts';
 export { matchIsWithinReadableScrollport } from './scrollport.ts';
@@ -149,22 +130,19 @@ export {
   killGracefully,
   openServerLog,
   prepareViteCacheDir,
+  readServerLogSlice,
   type ServerLog,
   tailServerLog,
   waitForBoundViteEndpoint,
   waitForHttpReady,
 } from './server-process.ts';
 export {
-  openColorThemes,
-  openProjectPluginsPanel,
-  openSettingsSection,
-  SETTINGS_PANEL_TIMEOUT_MS,
-  setPluginEnabled,
-  waitForSettingsPanel,
-} from './settings.ts';
-export {
+  clickEmptyTreeArea,
   createFileViaSidebar,
   createFolderViaSidebar,
+  dragTreeRowToEmptyRootArea,
+  dropExternalFilesOnTreeRow,
+  type ExternalDropFile,
   expectActiveEditorTab,
 } from './sidebar.ts';
 export {
@@ -177,28 +155,17 @@ export {
   waitForSlashMenuFirstOption,
   waitForSlashMenuOpen,
 } from './slash-menu.ts';
-export {
-  NEWSLETTER_KEY,
-  NEWSLETTER_USED_UP,
-  type NewsletterState,
-  seedNewsletterStateBeforeLoad,
-} from './subscribe-card.ts';
 export { blockMarker, generateTallDoc } from './tall-doc-fixture.ts';
 export { removeAllDuringTeardown } from './teardown-fs.ts';
-export {
-  type ArmedThemeFade,
-  FADE_DURATION_MS,
-  FADE_REPORT_WINDOW_MS,
-  installThemeFadeProbe,
-  runningRootAnimations,
-  switchColorThemeAndSettleFade,
-  type ThemeFadeProbeWindow,
-  type ThemeFadeReport,
-} from './theme-fade.ts';
+export { runningRootAnimations, switchColorThemeAndSettleFade } from './theme-fade.ts';
 export { threadRosterDelivered } from './thread-roster.ts';
+export { NAMED_THREAD_SOCKET_URL } from './thread-socket.ts';
 export {
   createMp3Buffer,
   createMp4Buffer,
+  createPdfBuffer,
   createPngBuffer,
+  createSizedPngBuffer,
+  createWavBuffer,
   uniqueAssetName,
 } from './upload-fixtures.ts';

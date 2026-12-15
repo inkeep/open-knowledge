@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { okProjectLogsDir } from '@inkeep/open-knowledge-core/server';
+import { okBrainLogsDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
+import { outsideTempDir } from '../../../test-support/temp-dir.test-helper.ts';
+import { prepareBrainLogsDir } from './brain-logs-retention.ts';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
-import { prepareProjectLogsDir } from './project-logs-retention.ts';
 import {
   acquireServerAuthority,
   type ContentScope,
@@ -23,7 +24,7 @@ import {
 import { ServerAuthorityLeaseVerificationError } from './server-authority-lease.ts';
 
 beforeEach(() => {
-  vi.stubEnv('OK_CHANNEL', 'stable');
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
 });
 
 afterEach(() => {
@@ -225,7 +226,7 @@ describe('acquireServerAuthority', () => {
       expect(error.cause).toBe(cause);
       expect(error.registryPath).toBe(registryPath);
       expect(error.message).toContain('SQLite failure');
-      expect(error.message).not.toContain('writable OS-account home');
+      expect(outsideTempDir(error.message)).not.toContain('writable OS-account home');
     },
   );
   test('same-process different instances cannot claim overlapping scopes', () => {
@@ -304,10 +305,12 @@ describe('acquireServerAuthority', () => {
     writeFileSync(join(directory, 'corrupt.sqlite'), 'not a SQLite database');
     registryPath = join(directory, 'corrupt.sqlite');
     try {
-      vi.stubEnv('OK_CHANNEL', 'stable');
-      expect(() => claim(tree())).toThrow(/Run ok stop all and confirm/);
-      vi.stubEnv('OK_CHANNEL', 'beta');
-      expect(() => claim(tree())).toThrow(/Run ok-beta stop all and confirm/);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+      expect(() => claim(tree())).toThrow(/: openknowledge stop all stops the brains the app runs/);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+      expect(() => claim(tree())).toThrow(
+        /: openknowledge-beta stop all stops the brains the app runs/,
+      );
     } finally {
       vi.unstubAllEnvs();
     }
@@ -395,8 +398,8 @@ describe('acquireServerAuthority', () => {
             'This runtime no longer reads the retired pre-release content ownership registry layout.',
           );
           expect((error as Error).message).toContain(`Registry: ${registryPath}.`);
-          expect((error as Error).message).not.toContain('Version 1.');
-          expect((error as Error).message).toContain('ok stop all');
+          expect(outsideTempDir((error as Error).message)).not.toContain('Version 1.');
+          expect((error as Error).message).toContain('openknowledge stop all');
           expect((error as Error).message).toContain('-journal');
         }
         expect(database.prepare('PRAGMA user_version').get()?.user_version).toBe(1);
@@ -546,7 +549,7 @@ describe('acquireServerAuthority', () => {
         } else expect((error as Error).message).not.toContain('retry');
         expect((error as Error).message).toContain('could not be verified');
         expect((error as Error).message).toContain(registryPath);
-        expect((error as Error).message).toContain('ok stop all');
+        expect((error as Error).message).toContain('openknowledge stop all');
       }
     },
   );
@@ -675,17 +678,17 @@ test('retention preserves an old quiet independent holder until the held child a
   const worker = await startWorker(tree());
   expect((await worker.send('acquire')).status).toBe('acquired');
   const registry = new DatabaseSync(registryPath, { readOnly: true });
-  let projectDir: string;
+  let brainDir: string;
   try {
     const value = registry.prepare('SELECT project_dir FROM server_authority').get()?.project_dir;
     if (typeof value !== 'string') throw new Error('Worker project directory absent');
-    projectDir = value;
+    brainDir = value;
   } finally {
     registry.close();
   }
   const home = join(directory, 'retention-home');
-  const active = okProjectLogsDir(projectDir, home);
-  const inactive = okProjectLogsDir(join(directory, 'inactive-project'), home);
+  const active = okBrainLogsDir(brainDir, home);
+  const inactive = okBrainLogsDir(join(directory, 'inactive-project'), home);
   const old = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
   for (const path of [active, inactive]) {
     mkdirSync(path, { recursive: true });
@@ -696,11 +699,11 @@ test('retention preserves an old quiet independent holder until the held child a
   }
   const current = join(directory, 'current-project');
   mkdirSync(current);
-  prepareProjectLogsDir(current, { home, authorityRegistryPath: registryPath });
+  prepareBrainLogsDir(current, { home, authorityRegistryPath: registryPath });
   expect(fs.existsSync(inactive)).toBe(false);
   expect(fs.readFileSync(join(active, 'server-current.jsonl'), 'utf8')).toBe('quiet diagnostic\n');
   worker.child.kill('SIGKILL');
   await worker.exited;
-  prepareProjectLogsDir(current, { home, authorityRegistryPath: registryPath });
+  prepareBrainLogsDir(current, { home, authorityRegistryPath: registryPath });
   expect(fs.existsSync(active)).toBe(false);
 });

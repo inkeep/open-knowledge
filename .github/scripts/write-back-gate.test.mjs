@@ -15,11 +15,11 @@ import {
 } from './write-back-gate.mjs';
 
 const GH_ISSUE = 'https://github.com/inkeep/open-knowledge/issues/769';
-const GH_PULL = 'https://github.com/inkeep/agents-private/pull/2844';
+const GH_PULL = 'https://github.com/example/project/pull/123';
 const GH_COMMIT =
-  'https://github.com/inkeep/agents-private/commit/da71f0c698ccaac11da915169ca6c7d585d5eb97';
-const DISCORD_THREAD = 'https://discord.com/channels/1234567890/9876543210/1122334455';
-const SLACK_ARCHIVE = 'https://inkeep.slack.com/archives/C016VCYCL74/p1727122965001469';
+  'https://github.com/example/project/commit/abcd1234abcd1234abcd1234abcd1234abcd1234';
+const DISCORD_THREAD = 'https://discord.com/channels/1111111111/2222222222/3333333333';
+const SLACK_ARCHIVE = 'https://example.slack.com/archives/C0000000001/p1000000000000001';
 const LINEAR_UPLOAD = 'https://uploads.linear.app/abc/def/diagnostics.zip';
 
 describe('attachment classification', () => {
@@ -34,13 +34,13 @@ describe('attachment classification', () => {
     const c = classifyAttachment(DISCORD_THREAD);
     expect(c.kind).toBe('repliable-origin');
     expect(c.channel).toBe('discord-thread');
-    expect(c.threadId).toBe('9876543210');
+    expect(c.threadId).toBe('2222222222');
   });
 
   test('a Discord permalink with no message segment still yields the thread', () => {
-    const c = classifyAttachment('https://discord.com/channels/1234567890/9876543210');
+    const c = classifyAttachment('https://discord.com/channels/1111111111/2222222222');
     expect(c.channel).toBe('discord-thread');
-    expect(c.threadId).toBe('9876543210');
+    expect(c.threadId).toBe('2222222222');
   });
 
   test('a Slack archive link is an origin with nowhere to reply, so the caller can skip and warn', () => {
@@ -67,14 +67,14 @@ describe('attachment classification', () => {
     const c = classifyAttachment(GH_PULL);
     expect(c.kind).toBe('fix-reference');
     expect(c.channel).toBe('pull-request');
-    expect(c.number).toBe(2844);
+    expect(c.number).toBe(123);
   });
 
   test('a GitHub commit is a fix reference and never an origin', () => {
     const c = classifyAttachment(GH_COMMIT);
     expect(c.kind).toBe('fix-reference');
     expect(c.channel).toBe('commit');
-    expect(c.sha).toBe('da71f0c698ccaac11da915169ca6c7d585d5eb97');
+    expect(c.sha).toBe('abcd1234abcd1234abcd1234abcd1234abcd1234');
   });
 
   test('an unrecognized link is unknown rather than guessed at', () => {
@@ -92,7 +92,7 @@ describe('attachment classification', () => {
   test('a ticket carrying only commit attachments still yields a usable fix reference', () => {
     const commits = Array.from(
       { length: 7 },
-      (_, i) => `https://github.com/inkeep/agents-private/commit/${String(i + 1).repeat(40)}`,
+      (_, i) => `https://github.com/example/project/commit/${String(i + 1).repeat(40)}`,
     );
     const { fixReferences } = partitionAttachments(commits);
     expect(fixReferences.length).toBe(7);
@@ -364,7 +364,7 @@ describe('reply composition', () => {
     expect(text).not.toContain('Messages you send now carry their own actions:');
     expect(text).not.toContain('Resend to a different agent.');
     expect(text).toContain(
-      '[the release page](https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0)',
+      '[the release page](https://github.com/inkeep/openknowledge/releases/tag/v0.36.0)',
     );
   });
 
@@ -395,9 +395,9 @@ describe('reply composition', () => {
     const gh = compose({ originChannel: 'github-issue' });
     const discord = compose({ originChannel: 'discord-thread' });
     expect(gh).toContain(
-      '[the release page](https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0)',
+      '[the release page](https://github.com/inkeep/openknowledge/releases/tag/v0.36.0)',
     );
-    expect(discord).toContain('<https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0>');
+    expect(discord).toContain('<https://github.com/inkeep/openknowledge/releases/tag/v0.36.0>');
   });
 
   test('the update instruction names the desktop app and nothing else', () => {
@@ -483,15 +483,27 @@ describe('origin remit', () => {
   const issue = (owner, repo) => ({ channel: 'github-issue', owner, repo });
 
   test('an issue in this repo is repliable and one anywhere else is not', () => {
+    expect(isOriginRepliableFrom(issue('inkeep', 'open-knowledge'), 'inkeep/openknowledge')).toBe(
+      true,
+    );
+    expect(isOriginRepliableFrom(issue('inkeep', 'agents'), 'inkeep/openknowledge')).toBe(false);
+    expect(isOriginRepliableFrom(issue('someone', 'fork'), 'inkeep/openknowledge')).toBe(false);
+  });
+
+  test('an issue filed under either name of the renamed public repository is in this repo', () => {
+    expect(isOriginRepliableFrom(issue('inkeep', 'openknowledge'), 'inkeep/openknowledge')).toBe(
+      true,
+    );
+    expect(isOriginRepliableFrom(issue('inkeep', 'openknowledge'), 'inkeep/open-knowledge')).toBe(
+      true,
+    );
     expect(isOriginRepliableFrom(issue('inkeep', 'open-knowledge'), 'inkeep/open-knowledge')).toBe(
       true,
     );
-    expect(isOriginRepliableFrom(issue('inkeep', 'agents'), 'inkeep/open-knowledge')).toBe(false);
-    expect(isOriginRepliableFrom(issue('someone', 'fork'), 'inkeep/open-knowledge')).toBe(false);
   });
 
   test('the comparison ignores case, because GitHub slugs are not case sensitive', () => {
-    expect(isOriginRepliableFrom(issue('Inkeep', 'Open-Knowledge'), 'inkeep/open-knowledge')).toBe(
+    expect(isOriginRepliableFrom(issue('Inkeep', 'Open-Knowledge'), 'inkeep/openknowledge')).toBe(
       true,
     );
   });
@@ -499,7 +511,7 @@ describe('origin remit', () => {
   test('a Discord thread is repliable regardless of repo, and an unknown repo makes nothing repliable', () => {
     expect(isOriginRepliableFrom({ channel: 'discord-thread', threadId: '1' }, '')).toBe(true);
     expect(isOriginRepliableFrom(issue('inkeep', 'open-knowledge'), '')).toBe(false);
-    expect(isOriginRepliableFrom(undefined, 'inkeep/open-knowledge')).toBe(false);
+    expect(isOriginRepliableFrom(undefined, 'inkeep/openknowledge')).toBe(false);
   });
 });
 
@@ -526,7 +538,7 @@ describe('the two channels say different things', () => {
 
   test('a stable reply claims the fix is out and points at the current app', () => {
     const text = composeReply({ changeset, version: '0.59.1', originChannel: 'github-issue' });
-    expect(text).toContain('This shipped in Open Knowledge v0.59.1.');
+    expect(text).toContain('This shipped in OpenKnowledge v0.59.1.');
     expect(text).toContain('update to the latest desktop app');
     expect(text).not.toMatch(/beta/i);
   });
@@ -539,7 +551,7 @@ describe('the two channels say different things', () => {
       channel: 'beta',
     });
     expect(text).toContain('v0.59.0-beta.2');
-    expect(text).toContain('available in Open Knowledge beta');
+    expect(text).toContain('available in OpenKnowledge beta');
     expect(text).toContain('follow up here');
     expect(text).not.toContain('update to the latest');
     expect(text).toContain('download the beta');
@@ -554,9 +566,7 @@ describe('the two channels say different things', () => {
       originChannel: 'discord-thread',
       channel: 'beta',
     });
-    expect(text).toContain(
-      '<https://github.com/inkeep/open-knowledge/releases/tag/v0.59.0-beta.2>',
-    );
+    expect(text).toContain('<https://github.com/inkeep/openknowledge/releases/tag/v0.59.0-beta.2>');
   });
 
   test('a channel that is neither refuses rather than composing a reply in the wrong voice', () => {
@@ -656,7 +666,7 @@ describe('an emailed reply', () => {
       originChannel: 'email',
       coverage: ['PRD-1'],
     });
-    expect(text).toContain('get the latest Open Knowledge');
+    expect(text).toContain('get the latest OpenKnowledge');
     expect(text).toContain('Thanks for telling us.');
     expect(text).not.toContain('Thanks for the report');
     expect(text).not.toContain('desktop app');
@@ -665,7 +675,7 @@ describe('an emailed reply', () => {
 
   test('names the release by a bare URL, since a mail client does not render markdown', () => {
     const text = composeReply({ changeset, version: '0.89.0', originChannel: 'email' });
-    expect(text).toContain('https://github.com/inkeep/open-knowledge/releases/tag/v0.89.0');
+    expect(text).toContain('https://github.com/inkeep/openknowledge/releases/tag/v0.89.0');
     expect(text).not.toContain('](');
     expect(text).not.toContain('<https://');
   });
@@ -684,17 +694,17 @@ describe('an emailed reply', () => {
   test('says why the reader is getting it', () => {
     const text = composeReply({ changeset, version: '0.89.0', originChannel: 'email' });
     expect(text).toContain(
-      'left this address when you sent the Open Knowledge team a report or feedback',
+      'left this address when you sent the OpenKnowledge team a report or feedback',
     );
   });
 
   test('the subject names the report and the release, and a correction says so', () => {
     expect(
       composeEmailSubject({ identifier: 'PRD-10089', version: '0.89.0', channel: 'stable' }),
-    ).toBe('Your Open Knowledge report PRD-10089 is fixed in v0.89.0');
+    ).toBe('Your OpenKnowledge report PRD-10089 is fixed in v0.89.0');
     expect(
       composeEmailSubject({ identifier: 'PRD-10089', version: '0.89.0-beta.1', channel: 'beta' }),
-    ).toBe('A fix for your Open Knowledge report PRD-10089 is in beta v0.89.0-beta.1');
+    ).toBe('A fix for your OpenKnowledge report PRD-10089 is in beta v0.89.0-beta.1');
     expect(
       composeEmailSubject({
         identifier: 'PRD-10089',
@@ -702,10 +712,10 @@ describe('an emailed reply', () => {
         channel: 'stable',
         correction: true,
       }),
-    ).toBe('Correction: your Open Knowledge report PRD-10089 is fixed in v0.89.0');
+    ).toBe('Correction: your OpenKnowledge report PRD-10089 is fixed in v0.89.0');
     expect(
       composeEmailSubject({ identifier: 'PRD-1', version: '0.89.0', reportKind: 'feedback' }),
-    ).toBe('What you told us about Open Knowledge is fixed in v0.89.0');
+    ).toBe('What you told us about OpenKnowledge is fixed in v0.89.0');
     expect(
       composeEmailSubject({
         identifier: 'PRD-1',
@@ -713,6 +723,6 @@ describe('an emailed reply', () => {
         channel: 'beta',
         reportKind: 'feedback',
       }),
-    ).toBe('A fix for what you told us about Open Knowledge is in beta v0.89.0-beta.1');
+    ).toBe('A fix for what you told us about OpenKnowledge is in beta v0.89.0-beta.1');
   });
 });

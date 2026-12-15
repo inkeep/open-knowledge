@@ -16,12 +16,13 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { outsideTempDir } from '../../../test-support/temp-dir.test-helper.ts';
 import { okVitestBase } from '../../../test-support/vitest.base.ts';
 import { BUNDLE_IDS, BUNDLE_SKILL_NAME } from '../src/skill-bundles.ts';
 import {
   __testing,
+  AGENT_PLUGIN_BUNDLE_IDS,
   buildAgentPluginArtifact,
-  buildPackSkills,
   buildSkillBundles,
   defaultPaths,
   type SkillBundlePaths,
@@ -93,24 +94,22 @@ function listFilesIfPresent(root: string): string[] {
   return existsSync(root) ? listFiles(root) : [];
 }
 
+function distributableFiles(source: string): string[] {
+  return listFiles(source).filter(
+    (file) => !file.split('/').includes('_changelog.md') && !file.includes('.private.'),
+  );
+}
+
 function composedSkillsTreeExpectedFiles(sourceSkills: string): string[] {
-  const packsDir = join(sourceSkills, 'packs');
-  return [
-    ...BUNDLE_IDS.flatMap((bundle) =>
-      listFiles(join(sourceSkills, bundle)).map((file) => `${bundle}/${file}`),
-    ),
-    ...readdirSync(packsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .flatMap((entry) =>
-        listFiles(join(packsDir, entry.name)).map((file) => `packs/${entry.name}/${file}`),
-      ),
-  ].sort();
+  return BUNDLE_IDS.flatMap((bundle) =>
+    distributableFiles(join(sourceSkills, bundle)).map((file) => `${bundle}/${file}`),
+  ).sort();
 }
 
 function agentPluginExpectedFiles(sourceSkills: string): string[] {
   return [
-    ...BUNDLE_IDS.flatMap((bundle) =>
-      listFiles(join(sourceSkills, bundle)).map(
+    ...AGENT_PLUGIN_BUNDLE_IDS.flatMap((bundle) =>
+      distributableFiles(join(sourceSkills, bundle)).map(
         (file) => `skills/${BUNDLE_SKILL_NAME[bundle]}/${file}`,
       ),
     ),
@@ -124,6 +123,7 @@ interface ObserverWitness {
   readonly observedFiles: number | null;
   readonly missingCount: number | null;
   readonly missingSample: string[];
+  readonly walkError?: string;
 }
 
 interface ObserverTarget {
@@ -153,7 +153,7 @@ function parseObserverResult(raw: string): ObserverResult {
 }
 
 const OBSERVER_SOURCE = `
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const spec = JSON.parse(readFileSync(process.argv[2], 'utf-8'));
@@ -177,31 +177,35 @@ const targets = spec.targets.map((t) => ({
 }));
 
 function classify(target) {
-  let before;
+  let rootFd;
   try {
-    before = statSync(target.path).ino;
-  } catch {
+    rootFd = openSync(target.path, 'r');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return { state: STATE.ROOT_ABSENT };
   }
-  const found = [];
-  let torn = false;
   try {
-    walk(target.path, '', found);
-  } catch {
-    torn = true;
+    const before = fstatSync(rootFd, { bigint: true });
+    const found = [];
+    let walkError;
+    try {
+      walk(target.path, '', found);
+    } catch (error) {
+      walkError = error;
+    }
+    const after = statSync(target.path, { bigint: true, throwIfNoEntry: false });
+    const generationChanged = !after || after.dev !== before.dev || after.ino !== before.ino;
+    if (generationChanged && (!walkError || walkError.code === 'ENOENT')) {
+      return { state: STATE.STRADDLE };
+    }
+    if (walkError) return { state: STATE.WALK_ERROR, walkError: String(walkError) };
+    const seen = new Set(found);
+    const missing = target.expect.filter((f) => !seen.has(f));
+    if (missing.length === 0) return { state: STATE.COMPLETE };
+    return { state: STATE.PARTIAL, missing, observedFiles: found.length };
+  } finally {
+    closeSync(rootFd);
   }
-  let after = -1;
-  try {
-    after = statSync(target.path).ino;
-  } catch {
-    after = -1;
-  }
-  if (after !== before) return { state: STATE.STRADDLE };
-  if (torn) return { state: STATE.WALK_ERROR };
-  const seen = new Set(found);
-  const missing = target.expect.filter((f) => !seen.has(f));
-  if (missing.length === 0) return { state: STATE.COMPLETE };
-  return { state: STATE.PARTIAL, missing, observedFiles: found.length };
 }
 
 function sweep() {
@@ -218,6 +222,7 @@ function sweep() {
         observedFiles: result.observedFiles ?? null,
         missingCount: result.missing ? result.missing.length : null,
         missingSample: result.missing ? result.missing.slice(0, 8) : [],
+        walkError: result.walkError,
       };
     }
   }
@@ -266,7 +271,6 @@ while (!existsSync(spec.startPath) && Date.now() < barrierBound) {
 
 for (let round = 0; round < spec.rounds; round += 1) {
   composer.buildSkillBundles(paths);
-  composer.buildPackSkills(paths);
   composer.buildAgentPluginArtifact(paths);
 }
 process.stdout.write('composed\\n');
@@ -411,27 +415,12 @@ describe('skill-bundle publish atomicity', () => {
         distDir: join(root, 'dist', 'assets', 'skills'),
       };
 
-      const packTargets = readdirSync(join(sourceSkills, 'packs'), { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => ({
-          name: entry.name,
-          files: listFiles(join(sourceSkills, 'packs', entry.name)),
-        }))
-        .sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name))
-        .slice(0, 1)
-        .map((pack) => ({
-          label: `dist/assets/skills/packs/${pack.name}`,
-          path: join(paths.distDir, 'packs', pack.name),
-          expect: pack.files,
-        }));
-
       const targets = [
         {
-          label: 'dist/assets/skills/project',
-          path: join(paths.distDir, 'project'),
-          expect: listFiles(join(sourceSkills, 'project')),
+          label: 'dist/assets/skills/write-skill',
+          path: join(paths.distDir, 'write-skill'),
+          expect: distributableFiles(join(sourceSkills, 'write-skill')),
         },
-        ...packTargets,
         {
           label: 'dist/assets/agent-plugin',
           path: join(paths.distDir, '..', 'agent-plugin'),
@@ -440,7 +429,6 @@ describe('skill-bundle publish atomicity', () => {
       ];
 
       buildSkillBundles(paths);
-      buildPackSkills(paths);
       buildAgentPluginArtifact(paths);
 
       const observerPath = join(root, 'observer.mjs');
@@ -490,7 +478,6 @@ describe('skill-bundle publish atomicity', () => {
         signal.throwIfAborted();
         for (let cycle = 0; cycle < PUBLISH_CYCLES; cycle += 1) {
           buildSkillBundles(paths);
-          buildPackSkills(paths);
           buildAgentPluginArtifact(paths);
         }
         writeFileSync(sentinelPath, '', 'utf-8');
@@ -657,7 +644,7 @@ describe('skill-bundle publish atomicity', () => {
     {
       window: 'a peer has left the composed bundle directory half-populated',
       perturb: (distDir: string): void =>
-        rmSync(join(distDir, 'project', 'references'), { recursive: true, force: true }),
+        rmSync(join(distDir, 'write-skill', 'references'), { recursive: true, force: true }),
     },
   ])('the agent-plugin artifact is complete when $window', ({ perturb }) => {
     const root = mkdtempSync(join(tmpdir(), 'ok-skill-peer-window-'));
@@ -728,13 +715,12 @@ describe('skill-bundle publish atomicity', () => {
     const sweepsBefore = sweepRuns();
     const warnings = captureConsole('warn', () => {
       buildSkillBundles(paths);
-      buildPackSkills(paths);
       buildAgentPluginArtifact(paths);
     });
 
     expect(
       sweepRuns() - sweepsBefore,
-      'all three composer functions open a staging root beside this dist, and the sweep is the expensive part, so it runs once for the build rather than once per function',
+      'both composer functions open a staging root beside this dist, and the sweep is the expensive part, so it runs once for the build rather than once per function',
     ).toBe(1);
     expect(
       warnings.filter((line) => line.includes(kept)),
@@ -786,7 +772,7 @@ describe('skill-bundle publish atomicity', () => {
           "and the candidate it declined is nameable from this build's own output",
         ).toHaveLength(1);
         expect(
-          named[0],
+          outsideTempDir(named[0]),
           'as a decline, not as a removal that was attempted and failed, which is what reading an inspection failure as an age produces',
         ).not.toContain('could not remove');
       } finally {
@@ -817,7 +803,6 @@ describe('skill-bundle publish atomicity', () => {
         const sweepsBefore = sweepRuns();
         warnings = captureConsole('warn', () => {
           buildSkillBundles(paths);
-          buildPackSkills(paths);
           buildAgentPluginArtifact(paths);
         });
         sweepsDuringBuild = sweepRuns() - sweepsBefore;
@@ -828,7 +813,7 @@ describe('skill-bundle publish atomicity', () => {
       expect(
         sweepsDuringBuild,
         "a sweep that could not list the parent has reclaimed nothing, so it does not spend the build's one attempt: each composer function tries again",
-      ).toBe(3);
+      ).toBe(2);
       expect(
         warnings.filter((line) => line.includes(root)),
         'a sweep that cannot run at all leaves nothing on the filesystem for an operator to find later, so the build output is the only place it can surface — once, not once per composer function',
@@ -865,9 +850,9 @@ describe('skill-bundle publish atomicity', () => {
     const skillsDir = join(root, 'skills');
     const distDir = join(root, 'dist', 'assets', 'skills');
     cpSync(defaultPaths().skillsDir, skillsDir, { recursive: true });
-    rmSync(join(skillsDir, 'project', 'SKILL.md'));
+    rmSync(join(skillsDir, 'write-skill', 'SKILL.md'));
 
     expect(() => buildSkillBundles({ skillsDir, distDir })).toThrow(/SKILL\.md/);
-    expect(existsSync(join(distDir, 'project'))).toBe(false);
+    expect(existsSync(join(distDir, 'write-skill'))).toBe(false);
   });
 });

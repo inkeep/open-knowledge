@@ -1,20 +1,24 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import {
   COMMAND_IDENTITIES,
   DOCK_MOVE_COMMANDS,
   type MenuPlatform,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { PALETTE_COMMANDS } from '@/components/command-palette-commands';
-import { APP_RESERVED_IDS, PALETTE_COMMAND_IDS } from '@/lib/command-menu-parity.test-helper';
+import {
+  APP_RESERVED_IDS,
+  HIDDEN_FILES_PALETTE_ROW,
+  ID_BACKED,
+  MAIN_ROUTED_PALETTE_IDS,
+  PALETTE_COMMAND_IDS,
+  PRE_EXISTING_PALETTE_IDS,
+} from '@/lib/command-menu-parity.test-helper';
 import {
   formatShortcut,
-  KEYBOARD_SHORTCUTS,
   type KeyboardShortcutId,
   type ShortcutPlatform,
 } from '@/lib/keyboard-shortcuts';
-import { OK_MENU_ACTIONS } from '@/lib/ok-menu-actions';
+import { OK_MENU_ACTIONS } from '@/lib/ok-menu-actions.test-helper';
 import {
   buildMenuTemplate,
   MENU_BINDING_IDS,
@@ -36,8 +40,6 @@ const OS_ROLE_EXEMPT = new Set<string>([
   'copy',
   'paste',
   'selectAll',
-  'reload',
-  'forceReload',
   'toggleDevTools',
   'resetZoom',
   'zoomIn',
@@ -54,18 +56,13 @@ const PALETTE_COMMAND_LABELS = new Set<string>([
   'Forward',
   'New file',
   'New folder',
-  'New from template',
-  'New project',
-  'Switch project',
+  'New brain',
   'Open folder',
   'Open file',
-  'New worktree',
-  'Switch worktree',
   'Duplicate',
   'Rename',
   'Move to Trash',
   'Reveal in Finder',
-  'Move to Recycle Bin',
   'Reveal in File Explorer',
   'Open containing folder',
   'Open with AI',
@@ -86,12 +83,7 @@ const PALETTE_COMMAND_LABELS = new Set<string>([
   'Move Terminal to bottom',
   'Show Agents',
   'Hide Agents',
-  'Show Editor',
-  'Hide Editor',
   'Show hidden files',
-  'Show .ok folders',
-  'Show only markdown files',
-  'Skills section',
   'Expand all',
   'Collapse all',
   'New Terminal',
@@ -101,12 +93,22 @@ const PALETTE_COMMAND_LABELS = new Set<string>([
   'Join us on Discord',
   'Report a bug',
   'Send feedback',
-  'Install for Claude Chat & Cowork (desktop app)',
 ]);
 
 const APP_RESERVED_LABELS = new Map<string, string>([
+  ['Undo', 'Edit menu history; a text field or the file tree takes it, not a palette row'],
+  ['Redo', 'Edit menu history; a text field or the file tree takes it, not a palette row'],
   ['Uninstall OpenKnowledge', 'rare + destructive; deliberately not a quick-launch row'],
   ['New Terminal Window', 'opens directly in main with no renderer handler; window management'],
+  ['New window', 'opens a window from main with no renderer handler; window management (W12)'],
+  [
+    'Reload',
+    'reloads the window from main so the Cloud close guard can repeat a held reload; window management',
+  ],
+  [
+    'Force Reload',
+    'reloads the window from main so the Cloud close guard can repeat a held reload; window management',
+  ],
 ]);
 
 function makeFullDeps(): MenuDeps {
@@ -116,44 +118,36 @@ function makeFullDeps(): MenuDeps {
     showDevToolsMenu: true,
     dialog: {} as MenuDeps['dialog'],
     errorDialogParent: () => null,
-    openNavigator: noop,
-    openProject: () => Promise.resolve(),
     openEphemeralFile: () => Promise.resolve(),
-    getRecentProjects: () => [],
-    clearRecentProjects: noop,
     openExternalUrl: noop,
     reconfigureMcpWiring: noop,
-    openInstallSkillDialog: noop,
     openSettings: noop,
     onReportBug: noop,
     onSendFeedback: noop,
     onCheckForUpdates: noop,
     onUninstall: noop,
+    onReload: noop,
     onNavigateBack: noop,
     onNavigateForward: noop,
     activeTarget: { kind: 'doc', target: 'doc.md' } as MenuDeps['activeTarget'],
     onNewFile: noop,
     onNewFolder: noop,
-    onNewFromTemplate: noop,
+    onNewWindow: noop,
+    onOpenFolder: noop,
     onNewProject: noop,
-    onNewWorktree: noop,
-    onSwitchWorktree: noop,
     onRename: noop,
     onDuplicate: noop,
     onMoveToTrash: noop,
+    onUndo: noop,
+    onRedo: noop,
     onCloseActiveTabOrWindow: noop,
     onRevealInFinder: noop,
     onSendToAi: noop,
     onCopyFullPath: noop,
     onCopyRelativePath: noop,
     showHiddenFilesChecked: false,
+    canChangeShowHiddenFiles: true,
     onToggleShowHiddenFiles: noop,
-    showOkFoldersChecked: false,
-    onToggleShowOkFolders: noop,
-    showOnlyMarkdownFilesChecked: false,
-    onToggleShowOnlyMarkdownFiles: noop,
-    showSkillsSectionChecked: false,
-    onToggleShowSkillsSection: noop,
     sidebarVisible: true,
     onToggleSidebar: noop,
     docPanelVisible: true,
@@ -169,8 +163,6 @@ function makeFullDeps(): MenuDeps {
     terminalLive: true,
     agentPanelVisible: true,
     onToggleAgentPanel: noop,
-    editorVisible: true,
-    onToggleEditor: noop,
     canExpandAll: true,
     canCollapseAll: true,
     onExpandAll: noop,
@@ -236,6 +228,24 @@ function collectLeavesForPlatform(
 }
 
 describe('command-menu parity ratchet', () => {
+  test('each classified palette command has a rendered row or a separately covered surface', () => {
+    const rendered = new Set([HIDDEN_FILES_PALETTE_ROW, ...ID_BACKED].map((row) => row.id));
+    const covered = new Set([
+      ...rendered,
+      ...PRE_EXISTING_PALETTE_IDS,
+      ...MAIN_ROUTED_PALETTE_IDS.keys(),
+    ]);
+    const missing = [...PALETTE_COMMAND_IDS].filter((id) => !covered.has(id));
+    expect(missing).toEqual([]);
+    const staleRows = [...rendered].filter((id) => !PALETTE_COMMAND_IDS.has(id));
+    expect(staleRows).toEqual([]);
+    const stalePreExisting = [
+      ...PRE_EXISTING_PALETTE_IDS,
+      ...MAIN_ROUTED_PALETTE_IDS.keys(),
+    ].filter((id) => !PALETTE_COMMAND_IDS.has(id));
+    expect(stalePreExisting).toEqual([]);
+  });
+
   test('Ratchet A: every OkMenuAction id is classified palette-command or app-reserved', () => {
     const untracked = OK_MENU_ACTIONS.filter(
       (id) => !PALETTE_COMMAND_IDS.has(id) && !APP_RESERVED_IDS.has(id),
@@ -319,8 +329,7 @@ describe('command-menu parity ratchet', () => {
     ...NAVIGATION_HISTORY_SHORTCUT_PAIRS,
     ...CROSS_PLATFORM_SHORTCUT_PAIRS,
     { menuLabel: 'New file', shortcutId: 'new-item' },
-    { menuLabel: 'New folder', shortcutId: 'new-folder' },
-    { menuLabel: 'Switch project', shortcutId: 'switch-project' },
+    { menuLabel: 'New window', shortcutId: 'new-window' },
     { menuLabel: 'Open folder', shortcutId: 'open-folder' },
     { menuLabel: 'Open file', shortcutId: 'open-file' },
     { menuLabel: 'Duplicate', shortcutId: 'file-tree-duplicate' },
@@ -330,6 +339,7 @@ describe('command-menu parity ratchet', () => {
     { menuLabel: 'Hide document panel', shortcutId: 'toggle-document-panel' },
     { menuLabel: 'Hide Terminal', shortcutId: 'toggle-terminal-panel' },
     { menuLabel: 'Hide Agents', shortcutId: 'toggle-agent-panel' },
+    { menuLabel: 'Show hidden files', shortcutId: 'toggle-show-hidden-files' },
   ];
 
   function chordTokens(s: string): string {
@@ -398,53 +408,6 @@ describe('command-menu parity ratchet', () => {
       });
     }
   });
-
-  test('FR3: the bus forwarder is the only bridge.onMenuAction listener', () => {
-    const appSrc = join(import.meta.dir, '..', '..', 'src');
-    const migrated = [
-      'components/FileSidebar.tsx',
-      'components/EditorArea.tsx',
-      'components/EditorPane.tsx',
-      'components/SessionsHost.tsx',
-      'components/ProjectSwitcher.tsx',
-      'components/CreateProjectMenuTrigger.tsx',
-      'components/ReportBugMenuTrigger.tsx',
-      'components/FeedbackMenuTrigger.tsx',
-      'components/NavigatorApp.tsx',
-      'editor/DocumentContext.tsx',
-    ];
-    for (const rel of migrated) {
-      const source = readFileSync(join(appSrc, rel), 'utf8');
-      expect({ file: rel, listensOnBridge: source.includes('.onMenuAction(') }).toEqual({
-        file: rel,
-        listensOnBridge: false,
-      });
-      expect(source.includes('subscribeLocalMenuAction')).toBe(true);
-    }
-    const busSource = readFileSync(join(appSrc, 'lib/local-menu-action-bus.ts'), 'utf8');
-    expect(busSource.split('.onMenuAction(').length - 1).toBe(1);
-  });
-
-  test('FR3: exactly one production bridge.onMenuAction call site (the bus forwarder)', () => {
-    const appSrc = join(import.meta.dir, '..', '..', 'src');
-    const isTestLike = (name: string) => /\.(test|test-helper)\.[cm]?tsx?$/.test(name);
-    const callSites: string[] = [];
-    const walk = (dir: string): void => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, entry.name);
-        if (entry.isDirectory()) {
-          walk(full);
-          continue;
-        }
-        if (!/\.[cm]?tsx?$/.test(entry.name) || isTestLike(entry.name)) continue;
-        if (readFileSync(full, 'utf8').includes('.onMenuAction(')) {
-          callSites.push(relative(appSrc, full));
-        }
-      }
-    };
-    walk(appSrc);
-    expect(callSites.sort()).toEqual(['lib/local-menu-action-bus.ts']);
-  });
 });
 
 describe('command identity registry (Phase 2b)', () => {
@@ -487,20 +450,14 @@ describe('command identity registry (Phase 2b)', () => {
     ]);
   });
 
-  test('a shortcut hidden from the web hotkeys list is chordless in the web palette too', () => {
-    const desktopOnlyShortcutIds = KEYBOARD_SHORTCUTS.filter(
-      (shortcut) => shortcut.desktopOnly === true,
-    ).map((shortcut) => shortcut.id);
-
-    expect(desktopOnlyShortcutIds.sort()).toEqual(['report-bug']);
-
-    const chordShownOnWeb = COMMAND_IDENTITIES.filter(
-      (command) =>
-        command.shortcutId !== undefined &&
-        desktopOnlyShortcutIds.includes(command.shortcutId) &&
-        command.shortcutDesktopOnly !== true,
-    ).map((command) => command.id);
-    expect(chordShownOnWeb).toEqual([]);
+  test('every command with the Report a bug shortcut marks its chord desktop-only', () => {
+    const commands = COMMAND_IDENTITIES.filter((command) => command.shortcutId === 'report-bug');
+    expect(commands.length).toBeGreaterThan(0);
+    expect(
+      commands
+        .filter((command) => command.shortcutDesktopOnly !== true)
+        .map((command) => command.id),
+    ).toEqual([]);
   });
 
   test('every registry menuActionId is a real OkMenuAction', () => {
@@ -517,15 +474,12 @@ describe('command identity registry (Phase 2b)', () => {
       'new-folder',
       'open-graph',
       'open-in-new-window',
-      'initialize-starter-pack',
       'new-project',
       'open-folder',
       'open-file',
-      'switch-project',
       'open-skills',
       'new-skill',
       'settings',
-      'install-claude-desktop',
       'report-bug',
       'bug-report-history',
       'send-feedback',

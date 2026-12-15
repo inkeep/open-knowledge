@@ -2,8 +2,10 @@ import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { SERVER_CRASH_LOG } from '@inkeep/open-knowledge-core';
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { SERVER_CRASH_LOG } from '@inkeep/openknowledge-core';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
+import { LossCaptureRing, lossCaptureCurrentPath } from '@inkeep/openknowledge-server';
+import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { OsTerminationEvidenceDeps } from './diagnose/os-termination-evidence.ts';
 import { collectReportBundle as collectReportBundleFromIndex } from './index.ts';
 import { collectReportBundle } from './report-bundle.ts';
@@ -65,28 +67,37 @@ function readZipEntryBuffer(zipPath: string, entry: string): Buffer {
   return readFileSync(join(extractDir, entry));
 }
 
-const SECRET = `ghp_${'a'.repeat(40)}`;
-
-function makeStandardProjectDir(slug = 'report-proj'): string {
-  const projectDir = makeTmpDir();
-  writeAt(projectDir, '.ok/config.yml', `name: ${slug}\n`);
-  writeAt(projectDir, '.ok/local/server.lock', '{"pid":1234}\n');
-  writeAt(projectDir, '.ok/local/last-spawn-error.log', 'spawn failed\n');
-  writeAt(projectDir, '.ok/local/logs/server-current.jsonl', '{"level":30}\n');
-  return projectDir;
+function privacyScopeList(readme: string): string {
+  const start = readme.indexOf('Scope: some collected logs are user-wide');
+  expect(start).toBeGreaterThan(-1);
+  return readme.slice(start, readme.indexOf('\n\n', start));
 }
 
-function makeFullProjectDir(slug = 'full-proj'): string {
-  const projectDir = makeTmpDir();
-  writeAt(projectDir, '.ok/config.yml', `name: ${slug}\n`);
+const SECRET = `ghp_${'a'.repeat(40)}`;
+const TEST_BRAIN_KEY = 'local/brn_00000000-0000-4000-8000-000000000001';
+
+function makeStandardBrainDir(): string {
+  const brainDir = makeTmpDir();
+  writeAt(brainDir, '.openknowledge/local/server.lock', '{"pid":1234}\n');
+  writeAt(brainDir, '.openknowledge/local/last-spawn-error.log', 'spawn failed\n');
+  writeAt(brainDir, '.openknowledge/local/logs/server-current.jsonl', '{"level":30}\n');
+  return brainDir;
+}
+
+function makeFullBrainDir(): string {
+  const brainDir = makeTmpDir();
   const span = JSON.stringify({
     name: 'doc.write',
     attributes: [{ key: 'doc.name', value: { stringValue: 'secret-notes/plan' } }],
   });
   const leak = JSON.stringify({ msg: `token ${SECRET}` });
-  writeAt(projectDir, '.ok/local/telemetry/spans-current.jsonl', `${span}\n${leak}\n`);
-  writeAt(projectDir, '.ok/local/logs/server-current.jsonl', '{"level":30,"msg":"boot"}\n');
-  return projectDir;
+  writeAt(brainDir, '.openknowledge/local/telemetry/spans-current.jsonl', `${span}\n${leak}\n`);
+  writeAt(
+    brainDir,
+    '.openknowledge/local/logs/server-current.jsonl',
+    '{"level":30,"msg":"boot"}\n',
+  );
+  return brainDir;
 }
 
 const STANDARD_PLANTS = {
@@ -100,46 +111,46 @@ const STANDARD_PLANTS = {
 
 const PLANTED_NOTE = `it died right after I pasted ${STANDARD_PLANTS['note.txt']}`;
 
-function makePlantedStandardProject(): { projectDir: string; userLogsDir: string } {
-  const projectDir = makeTmpDir();
+function makePlantedStandardBrain(): { projectDir: string; userLogsDir: string } {
+  const brainDir = makeTmpDir();
   const userLogsDir = makeTmpDir();
-  writeAt(projectDir, '.ok/config.yml', 'name: planted-proj\n');
   writeAt(
     userLogsDir,
     'desktop.log',
     `{"level":50,"msg":"assume-role ${STANDARD_PLANTS['logs/desktop.log']} denied"}\n`,
   );
   writeAt(
-    projectDir,
-    '.ok/local/logs/server-current.jsonl',
+    brainDir,
+    '.openknowledge/local/logs/server-current.jsonl',
     `{"level":50,"source":"renderer-console","msg":"push failed ${STANDARD_PLANTS['local-logs/server-current.jsonl']}"}\n`,
   );
   writeAt(
-    projectDir,
-    '.ok/local/last-spawn-error.log',
+    brainDir,
+    '.openknowledge/local/last-spawn-error.log',
     `spawn failed: Authorization: Bearer ${STANDARD_PLANTS['lockdir/last-spawn-error.log']}\n`,
   );
   writeAt(
-    projectDir,
-    '.ok/local/server.lock',
+    brainDir,
+    '.openknowledge/local/server.lock',
     `{"pid":1234,"remote":"https://ci:${STANDARD_PLANTS['lockdir/server.lock']}@github.com/o/r.git"}\n`,
   );
   writeAt(
-    projectDir,
-    `.ok/local/${SERVER_CRASH_LOG}`,
+    brainDir,
+    `.openknowledge/local/${SERVER_CRASH_LOG}`,
     `{"reason":"boot failed","env":"ANTHROPIC_API_KEY=${STANDARD_PLANTS[`lockdir/${SERVER_CRASH_LOG}`]}"}\n`,
   );
-  return { projectDir, userLogsDir };
+  return { projectDir: brainDir, userLogsDir };
 }
 
 describe('collectReportBundle — standard level', () => {
   test('packages the bug-report content set with level metadata in the summary', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
     });
@@ -154,17 +165,17 @@ describe('collectReportBundle — standard level', () => {
     expect(entries).toContain('MANIFEST.json');
     expect(summary.level).toBe('standard');
     expect(summary.systemWide).toBe(false);
-    expect(summary.projectSlug).toBe('report-proj');
+    expect(summary.projectSlug).toBe(TEST_BRAIN_KEY);
     expect(summary.files).toContain('lockdir/server.lock');
   });
 
   test('persists the note as note.txt, scrubbed and audited when redact is on', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
       note: `crashed right after I pasted ${SECRET}`,
       redact: true,
       outputPath,
@@ -182,7 +193,7 @@ describe('collectReportBundle — standard level', () => {
   });
 
   test('includes extra files byte-for-byte under extra/, never scrubbed', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const sourceDir = makeTmpDir();
     const minidump = Buffer.concat([
       Buffer.from([0x4d, 0x44, 0x4d, 0x50, 0x00, 0xff, 0xfe]),
@@ -194,7 +205,8 @@ describe('collectReportBundle — standard level', () => {
 
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       extraFiles: [{ sourcePath: join(sourceDir, 'crash.dmp') }],
@@ -206,12 +218,12 @@ describe('collectReportBundle — standard level', () => {
   });
 
   test('canary: no planted credential survives in any standard-tier bundle artifact', async () => {
-    const { projectDir, userLogsDir } = makePlantedStandardProject();
+    const { projectDir: brainDir, userLogsDir } = makePlantedStandardBrain();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
       note: PLANTED_NOTE,
       redact: true,
       outputPath,
@@ -232,12 +244,12 @@ describe('collectReportBundle — standard level', () => {
   });
 
   test('canary control: with the scrub off every planted credential lands verbatim', async () => {
-    const { projectDir, userLogsDir } = makePlantedStandardProject();
+    const { projectDir: brainDir, userLogsDir } = makePlantedStandardBrain();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
       note: PLANTED_NOTE,
       redact: false,
       outputPath,
@@ -269,6 +281,45 @@ describe('collectReportBundle — standard level', () => {
     expect(summary.projectSlug).toBeNull();
   });
 
+  test('scopes a report to a requested brain that has no folder', async () => {
+    const userLogsDir = makeTmpDir();
+    writeAt(userLogsDir, 'cli.2026-07-28.log', '{"brain":"<no-brain>"}\n');
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath, summary } = await collectReportBundle({
+      level: 'standard',
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath,
+      userLogsDir,
+    });
+
+    expect(summary.systemWide).toBe(false);
+    expect(summary.projectSlug).toBe(TEST_BRAIN_KEY);
+    expect(readZipEntry(zipPath, 'README.md')).toContain(`Project: ${TEST_BRAIN_KEY}`);
+  });
+
+  test('lists every collected user log as user-wide when a folder report asks for no brain', async () => {
+    const userLogsDir = makeTmpDir();
+    writeAt(userLogsDir, 'cli.2026-07-28.log', '{"brain":"<no-brain>"}\n');
+    writeAt(userLogsDir, 'desktop.2026-07-28.log', '{"runtime":"desktop"}\n');
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath, summary } = await collectReportBundle({
+      level: 'standard',
+      projectDir: makeStandardBrainDir(),
+      brainKey: null,
+      redact: true,
+      outputPath,
+      userLogsDir,
+    });
+
+    expect(summary.logSelection).toBe('unscoped');
+    const scope = privacyScopeList(readZipEntry(zipPath, 'README.md'));
+    expect(scope).toContain('- logs/cli.2026-07-28.log');
+    expect(scope).toContain('- logs/desktop.2026-07-28.log');
+  });
+
   test('resolves the ShipIt install log from the caches dir and stages it under logs/', async () => {
     const cachesDir = makeTmpDir();
     writeAt(
@@ -280,7 +331,8 @@ describe('collectReportBundle — standard level', () => {
 
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir: makeStandardProjectDir(),
+      projectDir: makeStandardBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir: makeTmpDir(),
@@ -294,13 +346,46 @@ describe('collectReportBundle — standard level', () => {
 });
 
 describe('collectReportBundle — full level', () => {
-  test('produces the diagnose superset and omits unavailable pieces without error', async () => {
-    const projectDir = makeFullProjectDir();
+  test('carries a requested brain with no matching CLI logs into the full README', async () => {
+    const brainDir = makeFullBrainDir();
+    const userLogsDir = makeTmpDir();
+    writeAt(userLogsDir, 'cli.2026-07-28.log', '{"brain":"<no-brain>"}\n');
+    writeAt(userLogsDir, 'desktop.2026-07-28.log', '{"runtime":"desktop"}\n');
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath,
+      userLogsDir,
+    });
+
+    const entries = listZipEntries(zipPath);
+    expect(summary.projectSlug).toBe(TEST_BRAIN_KEY);
+    expect(summary.logSelection).toBe('widened');
+    expect(entries).toContain('logs/cli.2026-07-28.log');
+    expect(entries).toContain('logs/desktop.2026-07-28.log');
+    const readme = readZipEntry(zipPath, 'README.md');
+    expect(readme).toContain(`Project: ${TEST_BRAIN_KEY}`);
+    expect(readme).toContain('No CLI log mentioned the requested brain');
+    expect(readme).toContain('every eligible log was collected');
+    const scope = privacyScopeList(readme);
+    expect(scope).toContain('- logs/cli.2026-07-28.log');
+    expect(scope).toContain('- logs/desktop.2026-07-28.log');
+  });
+
+  test('produces the diagnose superset and omits unavailable pieces without error', async () => {
+    const brainDir = makeFullBrainDir();
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      level: 'full',
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
     });
@@ -321,12 +406,12 @@ describe('collectReportBundle — full level', () => {
     expect(paths).not.toContain('state/shadow-head.txt');
     expect(summary.level).toBe('full');
     expect(summary.systemWide).toBe(false);
-    expect(summary.projectSlug).toBe('full-proj');
+    expect(summary.projectSlug).toBe(TEST_BRAIN_KEY);
     expect(summary.files).toEqual(paths);
   });
 
   test('carries the user-level logs the standard level collects, scrubbed', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const userLogsDir = makeTmpDir();
     writeAt(
       userLogsDir,
@@ -336,8 +421,10 @@ describe('collectReportBundle — full level', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir,
@@ -361,8 +448,10 @@ describe('collectReportBundle — full level', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir: makeTmpDir(),
@@ -419,8 +508,9 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -440,7 +530,7 @@ describe('collectReportBundle — full level', () => {
     test.each([
       ['with a project in scope', true],
       ['with no project in scope', false],
-    ])('scrubs secrets out of a collected report, %s', async (_label, withProject) => {
+    ])('scrubs secrets out of a collected report, %s', async (_label, withBrain) => {
       const diagnosticReportsDir = makeTmpDir();
       writeDiagnosticReport(diagnosticReportsDir, 'OpenKnowledge-2026-08-27-045958.ips', {
         name: 'OpenKnowledge',
@@ -449,8 +539,9 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
-        ...(withProject ? { projectDir: makeFullProjectDir() } : {}),
+        ...(withBrain ? { projectDir: makeFullBrainDir() } : {}),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -482,8 +573,9 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -502,6 +594,7 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
         redact: false,
         outputPath,
@@ -525,6 +618,7 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
         redact: false,
         outputPath,
@@ -543,8 +637,9 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -556,7 +651,7 @@ describe('collectReportBundle — full level', () => {
       );
     });
 
-    test('carries the reports and the record when full level has no project in scope', async () => {
+    test('carries the reports and the record when full level has no brain in scope', async () => {
       const diagnosticReportsDir = makeTmpDir();
       writeDiagnosticReport(diagnosticReportsDir, 'OpenKnowledge-2026-08-27-045958.ips', {
         name: 'OpenKnowledge',
@@ -565,6 +660,7 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath, summary } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
         redact: true,
         outputPath,
@@ -591,7 +687,7 @@ describe('collectReportBundle — full level', () => {
 
       const { zipPath } = await collectReportBundle({
         level: 'standard',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -609,8 +705,9 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -639,6 +736,7 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
         redact: true,
         outputPath,
@@ -665,6 +763,7 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
         redact: true,
         outputPath,
@@ -698,7 +797,7 @@ describe('collectReportBundle — full level', () => {
 
       const { zipPath } = await collectReportBundle({
         level: 'standard',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -714,8 +813,9 @@ describe('collectReportBundle — full level', () => {
       const outputPath = join(makeTmpDir(), 'report.zip');
 
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level: 'full',
-        projectDir: makeFullProjectDir(),
+        projectDir: makeFullBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -729,7 +829,7 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('scrubs ROTATED user logs too, whose counter suffix defeats an extension test', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const userLogsDir = makeTmpDir();
     writeAt(
       userLogsDir,
@@ -739,8 +839,10 @@ describe('collectReportBundle — full level', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir,
@@ -751,7 +853,7 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('scrubs credentials in user logs, which are pino JSONL behind a .log suffix', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const userLogsDir = makeTmpDir();
     writeAt(
       userLogsDir,
@@ -764,8 +866,10 @@ describe('collectReportBundle — full level', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir,
@@ -778,13 +882,14 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('omits telemetry entirely when the sink has never written', async () => {
-    const projectDir = makeTmpDir();
-    writeAt(projectDir, '.ok/config.yml', 'name: bare-proj\n');
+    const brainDir = makeTmpDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
     });
@@ -795,12 +900,14 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('scrubs seeded credentials while doc names ship raw, with no inverse-map sidecar', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
     });
@@ -824,15 +931,15 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('canary: planted credentials appear in no full-tier bundle artifact', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     writeAt(
-      projectDir,
-      '.ok/local/logs/server-current.jsonl',
+      brainDir,
+      '.openknowledge/local/logs/server-current.jsonl',
       `{"level":50,"msg":"auth failed for ${SECRET}"}\n`,
     );
     writeAt(
-      projectDir,
-      '.ok/local/loss-capture/loss-current.jsonl',
+      dirname(lossCaptureCurrentPath(brainDir)),
+      'loss-current.jsonl',
       `${JSON.stringify({
         ts: 1,
         schemaVersion: 1,
@@ -840,13 +947,14 @@ describe('collectReportBundle — full level', () => {
         event: 'detector-trip',
         docName: 'notes/plan',
         writerId: `agent ${SECRET}`,
-        checkpointSha: 'deadbeef',
       })}\n`,
     );
     const outputPath = join(makeTmpDir(), 'report.zip');
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
     });
@@ -861,16 +969,18 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('tier gating: the loss ring rides the full tier only, never the standard tier', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     writeAt(
-      projectDir,
-      '.ok/local/loss-capture/loss-current.jsonl',
+      dirname(lossCaptureCurrentPath(brainDir)),
+      'loss-current.jsonl',
       `${JSON.stringify({ ts: 1, schemaVersion: 1, seq: 1, event: 'checkpoint-write', docName: 'd' })}\n`,
     );
 
     const full = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: join(makeTmpDir(), 'full.zip'),
     });
@@ -878,7 +988,8 @@ describe('collectReportBundle — full level', () => {
 
     const standard = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: join(makeTmpDir(), 'standard.zip'),
     });
@@ -886,12 +997,14 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('redact: false leaves content unmodified with an empty audit', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: false,
       outputPath,
     });
@@ -907,7 +1020,7 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('persists the note and extra files, creating output parents as needed', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const sourceDir = makeTmpDir();
     const minidump = Buffer.concat([
       Buffer.from([0x4d, 0x44, 0x4d, 0x50, 0x00, 0xff]),
@@ -917,8 +1030,9 @@ describe('collectReportBundle — full level', () => {
     const outputPath = join(makeTmpDir(), 'nested', 'sub', 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
       note: 'Editor froze after paste',
       redact: true,
       outputPath,
@@ -937,12 +1051,13 @@ describe('collectReportBundle — full level', () => {
   });
 
   test('scrubs a secret pasted into the note', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
       note: `it broke after ${SECRET}`,
       redact: true,
       outputPath,
@@ -954,12 +1069,13 @@ describe('collectReportBundle — full level', () => {
     expect(summary.redactions.some((r) => r.file === 'note.txt')).toBe(true);
   });
 
-  test('falls back to the system-wide standard set when no project is in scope', async () => {
+  test('falls back to the system-wide standard set when no brain is in scope', async () => {
     const userLogsDir = makeTmpDir();
     writeAt(userLogsDir, 'cli.log', 'started\n');
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
       redact: true,
       outputPath,
@@ -975,34 +1091,19 @@ describe('collectReportBundle — full level', () => {
     expect(summary.systemWide).toBe(true);
     expect(summary.projectSlug).toBeNull();
   });
-
-  test('resolves content.dir from the project config for the full capture', async () => {
-    const projectDir = makeTmpDir();
-    writeAt(projectDir, '.ok/config.yml', 'name: split-proj\ncontent:\n  dir: docs\n');
-    const outputPath = join(makeTmpDir(), 'report.zip');
-
-    const { zipPath } = await collectReportBundle({
-      level: 'full',
-      projectDir,
-      redact: false,
-      outputPath,
-    });
-
-    const manifest = JSON.parse(readZipEntry(zipPath, 'manifest.json'));
-    expect(manifest.contentDir.absolutePath).toBe(resolve(projectDir, 'docs'));
-  });
 });
 
 describe('collectReportBundle — desktop metadata seam', () => {
   const DESKTOP = { electronVersion: '1.2.3', packaged: true, channel: 'latest' };
 
   test('injected desktop metadata lands in the standard sysinfo and manifest', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       readDesktopEnv: () => DESKTOP,
@@ -1013,12 +1114,14 @@ describe('collectReportBundle — desktop metadata seam', () => {
   });
 
   test('injected desktop metadata lands in the full runtime block', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: false,
       outputPath,
       readDesktopEnv: () => DESKTOP,
@@ -1028,18 +1131,108 @@ describe('collectReportBundle — desktop metadata seam', () => {
   });
 
   test('a null seam records desktop: null at the standard level (not an Electron host)', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       readDesktopEnv: () => null,
     });
 
     expect(JSON.parse(readZipEntry(zipPath, 'sysinfo.json')).desktop).toBeNull();
+  });
+});
+
+describe('collectReportBundle — host state files', () => {
+  const FOLLOW = `${JSON.stringify({ schemaVersion: 1, following: true }, null, 2)}\n`;
+
+  test.each([
+    ['standard', true],
+    ['full', true],
+    ['standard', false],
+  ] as const)(
+    'a %s bundle (brain in scope: %s) carries each one under state/',
+    async (level, inBrain) => {
+      const brainDir = level === 'full' ? makeFullBrainDir() : makeStandardBrainDir();
+      const outputPath = join(makeTmpDir(), 'report.zip');
+
+      const { zipPath, summary } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        level,
+        ...(inBrain ? { projectDir: brainDir } : {}),
+        redact: true,
+        outputPath,
+        stateFiles: [{ name: 'preferences-follow.json', content: FOLLOW }],
+      });
+
+      expect(listZipEntries(zipPath)).toContain('state/preferences-follow.json');
+      expect(readZipEntry(zipPath, 'state/preferences-follow.json')).toBe(FOLLOW);
+      expect(summary.files).toContain('state/preferences-follow.json');
+    },
+  );
+
+  test.each([
+    ['standard', true],
+    ['full', true],
+    ['standard', false],
+  ] as const)(
+    'a %s bundle (brain in scope: %s) skips a name that is not a plain file name or that the bundle already uses',
+    async (level, inBrain) => {
+      const brainDir = level === 'full' ? makeFullBrainDir() : makeStandardBrainDir();
+      const outputPath = join(makeTmpDir(), 'report.zip');
+      const warnings: Record<string, unknown>[] = [];
+
+      const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+        level,
+        ...(inBrain ? { projectDir: brainDir } : {}),
+        redact: true,
+        outputPath,
+        logger: { info: () => {}, warn: (payload) => warnings.push(payload) },
+        stateFiles: [
+          { name: '../escaped.json', content: 'escaped\n' },
+          { name: 'nested/inner.json', content: 'nested\n' },
+          { name: 'diagnostic-reports-status.txt', content: 'impostor\n' },
+          { name: 'preferences-follow.json', content: FOLLOW },
+          { name: 'preferences-follow.json', content: 'second\n' },
+        ],
+      });
+
+      const entries = listZipEntries(zipPath);
+      expect(entries.filter((entry) => entry.includes('escaped'))).toEqual([]);
+      expect(entries.filter((entry) => entry.includes('inner.json'))).toEqual([]);
+      expect(readZipEntry(zipPath, 'state/diagnostic-reports-status.txt')).not.toContain(
+        'impostor',
+      );
+      expect(entries.filter((entry) => entry === 'state/preferences-follow.json')).toHaveLength(1);
+      expect(readZipEntry(zipPath, 'state/preferences-follow.json')).toBe(FOLLOW);
+      expect(warnings.filter((payload) => 'reason' in payload)).toEqual([
+        { reason: 'not-a-file-name' },
+        { reason: 'not-a-file-name' },
+        { reason: 'name-taken' },
+        { reason: 'name-taken' },
+      ]);
+    },
+  );
+
+  test('a credential that reaches a state file is scrubbed like the rest of the bundle', async () => {
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      level: 'full',
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath,
+      stateFiles: [{ name: 'preferences-follow.json', content: `{"leak":"${SECRET}"}\n` }],
+    });
+
+    expect(readZipEntry(zipPath, 'state/preferences-follow.json')).not.toContain(SECRET);
   });
 });
 
@@ -1052,12 +1245,13 @@ describe('collectReportBundle — interface-language seam', () => {
   } as const satisfies LanguageMetadata;
 
   test('injected language lands in the standard sysinfo and manifest', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       readLanguage: () => LANGUAGE,
@@ -1068,12 +1262,14 @@ describe('collectReportBundle — interface-language seam', () => {
   });
 
   test('injected language lands in the full runtime block and manifest host', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: false,
       outputPath,
       readLanguage: () => LANGUAGE,
@@ -1084,12 +1280,13 @@ describe('collectReportBundle — interface-language seam', () => {
   });
 
   test('an explicit choice is recorded unresolved beside what it resolved to', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       readLanguage: () => ({
@@ -1111,13 +1308,15 @@ describe('collectReportBundle — interface-language seam', () => {
 
     const standard = await collectReportBundle({
       level: 'standard',
-      projectDir: makeStandardProjectDir(),
+      projectDir: makeStandardBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: standardOut,
     });
     const full = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
       redact: false,
       outputPath: fullOut,
     });
@@ -1146,7 +1345,8 @@ describe('collectReportBundle — extras scrubbed before bundling', () => {
   test("a standard bundle's README and MANIFEST count what the caller scrubbed", async () => {
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir: makeStandardProjectDir(),
+      projectDir: makeStandardBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: join(makeTmpDir(), 'report.zip'),
       extraFiles: [scrubbedExtra()],
@@ -1162,8 +1362,10 @@ describe('collectReportBundle — extras scrubbed before bundling', () => {
 
   test("a full bundle's manifest counts what the caller scrubbed", async () => {
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: join(makeTmpDir(), 'report.zip'),
       extraFiles: [scrubbedExtra()],
@@ -1179,7 +1381,8 @@ describe('collectReportBundle — extras scrubbed before bundling', () => {
     const extra = { ...scrubbedExtra(), scrubbed: { lineCount: 0, patterns: [] } };
     const { summary } = await collectReportBundle({
       level: 'standard',
-      projectDir: makeStandardProjectDir(),
+      projectDir: makeStandardBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: join(makeTmpDir(), 'report.zip'),
       extraFiles: [extra],
@@ -1191,8 +1394,10 @@ describe('collectReportBundle — extras scrubbed before bundling', () => {
   test('a full bundle adds no audit entry for an extra with nothing scrubbed', async () => {
     const extra = { ...scrubbedExtra(), scrubbed: { lineCount: 0, patterns: [] } };
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath: join(makeTmpDir(), 'report.zip'),
       extraFiles: [extra],
@@ -1207,8 +1412,9 @@ describe('collectReportBundle — extras scrubbed before bundling', () => {
     'a %s bundle counts what the caller scrubbed with its own redaction off',
     async (level) => {
       const { summary } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level,
-        projectDir: level === 'full' ? makeFullProjectDir() : makeStandardProjectDir(),
+        projectDir: level === 'full' ? makeFullBrainDir() : makeStandardBrainDir(),
         redact: false,
         outputPath: join(makeTmpDir(), 'report.zip'),
         extraFiles: [scrubbedExtra()],
@@ -1235,14 +1441,15 @@ describe('collectReportBundle — opted-in extras that cannot be staged', () => 
   }
 
   test('standard level warns when an extra is unreadable and still builds the bundle', async () => {
-    const projectDir = makeStandardProjectDir();
+    const brainDir = makeStandardBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
     const missingDump = join(makeTmpDir(), 'vanished.dmp');
     const { logger, warnings } = makeRecordingLogger();
 
     const { zipPath, summary } = await collectReportBundle({
       level: 'standard',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       extraFiles: [{ sourcePath: missingDump }],
@@ -1256,14 +1463,16 @@ describe('collectReportBundle — opted-in extras that cannot be staged', () => 
   });
 
   test('full level warns when an extra is missing on disk and still builds the bundle', async () => {
-    const projectDir = makeFullProjectDir();
+    const brainDir = makeFullBrainDir();
     const outputPath = join(makeTmpDir(), 'report.zip');
     const missingDump = join(makeTmpDir(), 'vanished.dmp');
     const { logger, warnings } = makeRecordingLogger();
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir,
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       extraFiles: [{ sourcePath: missingDump }],
@@ -1312,8 +1521,10 @@ describe('collectReportBundle — bug-report send ledger', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir: makeTmpDir(),
@@ -1331,7 +1542,8 @@ describe('collectReportBundle — bug-report send ledger', () => {
 
     const { zipPath } = await collectReportBundle({
       level: 'standard',
-      projectDir: makeStandardProjectDir(),
+      projectDir: makeStandardBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir: makeTmpDir(),
@@ -1347,8 +1559,9 @@ describe('collectReportBundle — bug-report send ledger', () => {
     for (const level of ['standard', 'full'] as const) {
       const outputPath = join(makeTmpDir(), `${level}.zip`);
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level,
-        projectDir: level === 'full' ? makeFullProjectDir() : makeStandardProjectDir(),
+        projectDir: level === 'full' ? makeFullBrainDir() : makeStandardBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -1370,8 +1583,9 @@ describe('collectReportBundle — bug-report send ledger', () => {
     for (const level of ['standard', 'full'] as const) {
       const outputPath = join(makeTmpDir(), `${level}.zip`);
       const { zipPath } = await collectReportBundle({
+        diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
         level,
-        projectDir: level === 'full' ? makeFullProjectDir() : makeStandardProjectDir(),
+        projectDir: level === 'full' ? makeFullBrainDir() : makeStandardBrainDir(),
         redact: true,
         outputPath,
         userLogsDir: makeTmpDir(),
@@ -1396,8 +1610,10 @@ describe('collectReportBundle — bug-report send ledger', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir: makeTmpDir(),
@@ -1414,8 +1630,10 @@ describe('collectReportBundle — bug-report send ledger', () => {
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
       level: 'full',
-      projectDir: makeFullProjectDir(),
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
       redact: true,
       outputPath,
       userLogsDir: makeTmpDir(),
@@ -1424,5 +1642,168 @@ describe('collectReportBundle — bug-report send ledger', () => {
 
     expect(existsSync(zipPath)).toBe(true);
     expect(listZipEntries(zipPath).filter((e) => e.startsWith('state/bug-reports/'))).toEqual([]);
+  });
+});
+
+describe('collectReportBundle — README privacy disclosure', () => {
+  const LEDGER_ENTRY = 'state/bug-reports/2026-08-19T16-42-03-547Z-bugreport.yaml';
+
+  function makeMachineWideSources(): {
+    userLogsDir: string;
+    cachesDir: string;
+    bugReportsDir: string;
+  } {
+    const userLogsDir = makeTmpDir();
+    writeAt(userLogsDir, 'desktop.log', '{"level":30,"msg":"boot"}\n');
+    const cachesDir = makeTmpDir();
+    writeAt(
+      cachesDir,
+      'com.inkeep.open-knowledge.ShipIt/ShipIt_stderr.log',
+      'ShipIt: installed update\n',
+    );
+    const bugReportsDir = makeTmpDir('ok-bug-reports-');
+    writeAt(bugReportsDir, '2026-08-19T16-42-03-547Z-bugreport.yaml', 'version: 1\nstate: sent\n');
+    return { userLogsDir, cachesDir, bugReportsDir };
+  }
+
+  function readmeSections(zipPath: string): { contents: string; privacy: string } {
+    const [contents = '', privacy = ''] =
+      readZipEntry(zipPath, 'README.md').split('\n## Contents\n')[1]?.split('\n## Privacy\n') ?? [];
+    return { contents, privacy };
+  }
+
+  function paragraph(section: string, label: string): string | undefined {
+    return section.split(label)[1]?.split('\n\n')[0];
+  }
+
+  test('a full-level bundle ships a README naming every entry, the machine-wide ones in its Privacy section', async () => {
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath, summary } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      level: 'full',
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath,
+      ...makeMachineWideSources(),
+    });
+
+    expect(listZipEntries(zipPath)).toContain('README.md');
+    const { contents, privacy } = readmeSections(zipPath);
+    for (const file of summary.files) expect(contents).toContain(`- ${file}\n`);
+    const userWide = paragraph(privacy, 'Scope:');
+    expect(userWide).toContain('- logs/desktop.log');
+    expect(userWide).not.toContain('- logs/server-current.jsonl');
+    expect(paragraph(privacy, 'Installer logs:')).toContain('- logs/ShipIt_stderr.log');
+    expect(paragraph(privacy, 'Send history:')).toContain(`- ${LEDGER_ENTRY}`);
+    expect(privacy).toContain('See manifest.json for the full redaction audit report.');
+  });
+
+  test('a full-level README says what the level adds and that document names are not redacted', async () => {
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      level: 'full',
+      projectDir: makeFullBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath,
+      ...makeMachineWideSources(),
+    });
+
+    const { privacy } = readmeSections(zipPath);
+    const added = paragraph(privacy, 'Full level:');
+    expect(added).toContain('telemetry');
+    expect(added).toContain('server');
+    expect(added).toContain('runtime');
+    expect(added).toContain('- telemetry/spans-current.jsonl');
+    expect(added).toContain('- state/runtime.json');
+    expect(added).toContain('Document names are not redacted');
+    expect(readZipEntry(zipPath, 'telemetry/spans-current.jsonl')).toContain('secret-notes/plan');
+    expect(privacy).not.toContain('safe to attach to a GitHub issue');
+  });
+
+  test('a full-level bundle with no brain in scope still says document names are not redacted', async () => {
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      level: 'full',
+      redact: true,
+      outputPath,
+      ...makeMachineWideSources(),
+    });
+
+    const { privacy } = readmeSections(zipPath);
+    expect(paragraph(privacy, 'Full level:')).toContain('Document names are not redacted');
+    expect(paragraph(privacy, 'Send history:')).toContain(`- ${LEDGER_ENTRY}`);
+    expect(privacy).not.toContain('safe to attach to a GitHub issue');
+  });
+
+  test('a standard-level README keeps its Privacy section and makes no full-level claims', async () => {
+    const outputPath = join(makeTmpDir(), 'report.zip');
+
+    const { zipPath } = await collectReportBundle({
+      level: 'standard',
+      projectDir: makeStandardBrainDir(),
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath,
+      ...makeMachineWideSources(),
+    });
+
+    const { privacy } = readmeSections(zipPath);
+    expect(paragraph(privacy, 'Installer logs:')).toContain('- logs/ShipIt_stderr.log');
+    expect(paragraph(privacy, 'Send history:')).toContain(`- ${LEDGER_ENTRY}`);
+    expect(privacy).not.toContain('Full level:');
+    expect(privacy).not.toContain('Document names are not redacted');
+    expect(privacy).toContain('See MANIFEST.json for the full redaction audit report.');
+    expect(privacy).toContain('This bundle is safe to attach to a GitHub issue.');
+  });
+});
+
+describe('collectReportBundle — loss events the writer just recorded', () => {
+  test.each([
+    ['the default product home', undefined, '.openknowledge'],
+    ["the Cloud product's home", 'cloud', '.openknowledge-cloud'],
+  ] as const)('a detailed report carries them under %s', async (_name, channel, productHomeDir) => {
+    onTestFinished(() => vi.unstubAllEnvs());
+    const home = makeTmpDir('ok-report-loss-home-');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+    const brainDir = makeTmpDir();
+    expect(lossCaptureCurrentPath(brainDir).startsWith(join(home, productHomeDir, 'logs'))).toBe(
+      true,
+    );
+
+    const recorded = {
+      event: 'guard-defer',
+      docName: 'notes/plan',
+      writerId: null,
+      site: 'site-2',
+      lostLen: 12,
+      digest: 'deadbeef',
+    } as const;
+    const ring = new LossCaptureRing({ projectDir: brainDir, now: () => 4242 });
+    await ring.record(recorded);
+    await ring.drain();
+
+    const { zipPath } = await collectReportBundle({
+      diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+      level: 'full',
+      projectDir: brainDir,
+      brainKey: TEST_BRAIN_KEY,
+      redact: true,
+      outputPath: join(makeTmpDir(), 'report.zip'),
+    });
+
+    const lines = readZipEntry(zipPath, 'state/loss-current.jsonl')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    expect(lines).toEqual([expect.objectContaining({ ...recorded, ts: 4242, seq: 1 })]);
   });
 });

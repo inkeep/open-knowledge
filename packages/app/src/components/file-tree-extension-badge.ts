@@ -1,8 +1,12 @@
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { getFileExtension } from '@/components/file-tree-rename-validation';
 
 export const OK_EXT_BADGE_ATTR = 'data-ok-ext-badge';
 export const OK_EXT_ROW_ATTR = 'data-ok-ext-row';
 export const OK_FULLNAME_ROW_ATTR = 'data-ok-fullname-row';
+
+// UPSTREAM(@pierre/trees@1.0.0-beta.4): a row name splits at its last dot only when at most this many characters follow it, else at its center; splitExtension is not exported, so keep this equal to it
+const PIERRE_MAX_EXTENSION_LENGTH = 10;
 
 export const FILE_TREE_EXT_BADGE_CSS = `
   [data-item-selected='true'] [data-icon-token='markdown'] {
@@ -19,16 +23,25 @@ export const FILE_TREE_EXT_BADGE_CSS = `
     margin-left: 0.375rem;
     margin-right: 0.25rem;
     align-self: center;
-    color: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
     font-size: 0.75rem;
     text-transform: uppercase;
     flex-shrink: 0;
     pointer-events: none;
     user-select: none;
+    color: var(--muted-foreground);
+  }
+  [data-type='item']:is(:hover, [data-item-context-hover='true']) [${OK_EXT_BADGE_ATTR}] {
+    color: var(--sidebar-hover-muted-foreground);
+  }
+  [data-type='item'][data-item-selected='true'] [${OK_EXT_BADGE_ATTR}] {
+    color: var(--sidebar-selected-muted-foreground);
   }
 `;
 
-export function applyExtensionBadges(root: ParentNode): void {
+export function applyExtensionBadges(
+  root: ParentNode,
+  fileMarker?: { paths: ReadonlySet<string>; label: string },
+): void {
   const rows = root.querySelectorAll<HTMLElement>('[data-type="item"][data-item-path]');
   for (const row of rows) {
     const treePath = row.dataset.itemPath;
@@ -36,18 +49,26 @@ export function applyExtensionBadges(root: ParentNode): void {
       clearExtensionRow(row);
       continue;
     }
+    const displayedName = escapeNameForDisplay(leafName(treePath));
     if (treePath.endsWith('/')) {
-      applyFullNameEndTruncation(row, treePath);
+      applyFullNameEndTruncation(row, displayedName);
       continue;
     }
-    const ext = getFileExtension(treePath);
+    const ext = getFileExtension(displayedName);
     if (!ext) {
-      clearExtensionRow(row);
+      clearExtensionRow(row, fileMarker?.paths.has(treePath) ? fileMarker.label : undefined);
+      continue;
+    }
+    if (ext.length - 1 > PIERRE_MAX_EXTENSION_LENGTH) {
+      applyFullNameEndTruncation(row, displayedName);
       continue;
     }
 
     const basenameSeg = resolveBasenameSegment(row);
-    if (!basenameSeg) continue;
+    if (!basenameSeg) {
+      clearExtensionRow(row);
+      continue;
+    }
 
     row.setAttribute(OK_EXT_ROW_ATTR, '');
     row.removeAttribute(OK_FULLNAME_ROW_ATTR);
@@ -67,10 +88,11 @@ function removeStaleBadge(row: HTMLElement): void {
   if (badge) badge.remove();
 }
 
-function clearExtensionRow(row: HTMLElement): void {
+function clearExtensionRow(row: HTMLElement, fileLabel?: string): void {
   row.removeAttribute(OK_EXT_ROW_ATTR);
   row.removeAttribute(OK_FULLNAME_ROW_ATTR);
-  removeStaleBadge(row);
+  if (fileLabel === undefined) removeStaleBadge(row);
+  else upsertBadge(row, fileLabel);
 }
 
 function resolveBasenameSegment(row: HTMLElement): HTMLElement | null {
@@ -81,12 +103,11 @@ function resolveBasenameSegment(row: HTMLElement): HTMLElement | null {
   return segments[0] ?? null;
 }
 
-function applyFullNameEndTruncation(row: HTMLElement, treePath: string): void {
+export function applyFullNameEndTruncation(row: HTMLElement, name: string): void {
   row.removeAttribute(OK_EXT_ROW_ATTR);
   removeStaleBadge(row);
 
   const basenameSeg = resolveBasenameSegment(row);
-  const name = leafName(treePath);
   if (!basenameSeg || !name) {
     row.removeAttribute(OK_FULLNAME_ROW_ATTR);
     return;

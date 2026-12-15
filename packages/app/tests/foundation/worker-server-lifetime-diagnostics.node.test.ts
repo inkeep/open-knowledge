@@ -1,36 +1,36 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import {
   closeSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   readFileSync,
   rmSync,
   writeSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import { expect, onTestFinished, test } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test } from 'vitest';
+import { initFolderInChild } from '../../../cli/src/commands/init-folder.test-helper.ts';
 import { holdServerLogTail, SERVER_LOG_TAIL_LINES } from '../stress/_helpers/fixtures.ts';
-import { productionShellLockPath } from '../stress/_helpers/production-shell-readiness.ts';
+import { waitForProductionShellEndpoint } from '../stress/_helpers/production-shell-readiness.ts';
 import {
   PRODUCTION_SHELL_ENV,
-  type ProductionShellLaunch,
+  productionShellLaunch,
 } from '../stress/_helpers/production-shell-server.ts';
 import { APP_PACKAGE_ROOT } from '../stress/_helpers/seed-key.ts';
 import {
   closeServerLog,
   createViteStartupRequest,
-  getFreePort,
   openServerLog,
 } from '../stress/_helpers/server-process.ts';
 import { runTeardownPhases } from '../stress/_helpers/teardown-fs.ts';
+import { createWorkerSandbox } from '../stress/_helpers/worker-sandbox.ts';
 import type { WorkerServerLaunch } from '../stress/_helpers/worker-server-command.ts';
+import { workerServerStopAllowance } from '../stress/_helpers/worker-server-lifetime.ts';
 
 const TEST_TIMEOUT_MS = 30_000;
-const REAP_MS = 5_000;
+const STOP_ALLOWANCE = workerServerStopAllowance(10_000);
 const POLL_MS = 25;
 const CLI_SOURCE_ENTRY = join(APP_PACKAGE_ROOT, '..', 'cli', 'src', 'cli.ts');
 const LIFETIME = join(
@@ -44,12 +44,11 @@ const OWNER_LOSS_RECORD =
   /\[worker-server-lifetime\] owner-loss trigger=(\S+) ownerPid=(\d+) ownerAlive=(true|false|null) serverPid=(\d+|null) elapsedMs=(\d+) readiness=(\S+)\n/;
 
 type Exit = { code: number | null; signal: NodeJS.Signals | null };
-type Lock = Record<string, unknown>;
 
 interface ProductionShellLifetime {
   readonly child: ChildProcess;
-  readonly boundLock: Lock;
-  readonly port: number;
+  readonly serverPid: number | undefined;
+  readonly baseURL: string;
   readonly messages: readonly unknown[];
   readonly serverLog: () => string;
   readonly serverLogPath: string;
@@ -70,54 +69,33 @@ function openLogReader(path: string): { read: () => string; close: () => void } 
   };
 }
 
-function readLock(lockPath: string): Lock | undefined {
-  let text: string;
-  try {
-    text = readFileSync(lockPath, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw error;
+function initializeProductionShellBrain() {
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + TEST_TIMEOUT_MS - STOP_ALLOWANCE.stopMs;
+  const sandbox = createWorkerSandbox('ok-lifetime-diagnostics-');
+  onTestFinished(() => rmSync(sandbox.root, { recursive: true, force: true }));
+  const remainingMs = deadlineAt - Date.now();
+  if (remainingMs <= 0) {
+    throw new Error('phase=ok-init: initialization did not start before its setup deadline');
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch (error) {
-    if (error instanceof SyntaxError) return undefined;
-    throw error;
+  const initialized = initFolderInChild(sandbox.contentDir, { timeout: remainingMs });
+  const initElapsedMs = Date.now() - startedAt;
+  if (initialized.error !== undefined || initialized.signal !== null || initialized.status !== 0) {
+    throw new Error(
+      `phase=ok-init: brain setup from source failed after ${initElapsedMs}ms (allowance=${remainingMs}ms, status=${initialized.status}, signal=${initialized.signal}, error=${initialized.error?.message ?? 'none'})\n${initialized.stderr}`,
+    );
   }
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Lock)
-    : undefined;
+  return { sandbox, initElapsedMs };
 }
 
-function sourceShellLaunch(host: string, port: number): ProductionShellLaunch {
-  return {
-    mode: 'production',
-    command: process.execPath,
-    args: [
-      CLI_SOURCE_ENTRY,
-      'start',
-      '--port',
-      String(port),
-      '--bind',
-      host,
-      '--no-open-browser',
-      '--mode',
-      'browser',
-      '--react-shell-dist-dir',
-      join(APP_PACKAGE_ROOT, 'dist'),
-      '--idle-shutdown',
-      'off',
-    ],
-  };
-}
-
-async function acquireProductionShellLifetime(): Promise<ProductionShellLifetime> {
-  const deadlineAt = Date.now() + TEST_TIMEOUT_MS - REAP_MS;
+async function acquireProductionShellLifetime({
+  sandbox,
+  initElapsedMs,
+}: ReturnType<typeof initializeProductionShellBrain>): Promise<ProductionShellLifetime> {
+  const startedAt = Date.now();
+  const deadlineAt = startedAt + TEST_TIMEOUT_MS - STOP_ALLOWANCE.stopMs;
   const teardown: Array<() => void | Promise<void>> = [];
   onTestFinished(() => runTeardownPhases(...teardown.reverse()));
-  const root = mkdtempSync(join(tmpdir(), 'ok-lifetime-diagnostics-'));
-  teardown.push(() => rmSync(root, { recursive: true, force: true }));
   const request = createViteStartupRequest('127.0.0.1');
   teardown.push(() => request.dispose());
   const serverLog = openServerLog('lifetime-diagnostics');
@@ -126,50 +104,46 @@ async function acquireProductionShellLifetime(): Promise<ProductionShellLifetime
   teardown.push(log.close);
   const reportTail = holdServerLogTail(serverLog);
   teardown.push(reportTail.close);
-  const contentDir = join(root, 'content');
-  const viteCacheDir = join(root, 'vite-cache');
-  mkdirSync(contentDir);
+  const { contentDir } = sandbox;
+  const viteCacheDir = join(sandbox.root, 'vite-cache');
   mkdirSync(viteCacheDir);
   const messages: unknown[] = [];
+  let commandPid: number | undefined;
   let stderr = '';
   let exit: Exit | undefined;
   const context = () =>
-    `--- worker server lifetime stderr ---\n${stderr}\n--- server log ---\n${log.read()}`;
+    `okInitElapsedMs=${initElapsedMs}, diagnosticElapsedMs=${Date.now() - startedAt}\n--- worker server lifetime stderr ---\n${stderr}\n--- server log ---\n${log.read()}`;
   const until = async <T>(what: string, attempt: () => T | undefined): Promise<T> => {
-    const startedAt = Date.now();
+    const waitStartedAt = Date.now();
+    const allowanceMs = Math.max(0, deadlineAt - waitStartedAt);
     while (true) {
       const value = attempt();
       if (value !== undefined) return value;
       const remainingMs = deadlineAt - Date.now();
       if (remainingMs <= 0) {
         throw new Error(
-          `${what} within the ${Date.now() - startedAt}ms left of this test's budget\n${context()}`,
+          `${what} after ${Date.now() - waitStartedAt}ms (allowance=${allowanceMs}ms, stopReserve=${STOP_ALLOWANCE.stopMs}ms)\n${context()}`,
         );
       }
       await wait(Math.min(POLL_MS, remainingMs));
     }
   };
 
-  const initialized = spawnSync(
-    process.execPath,
-    [CLI_SOURCE_ENTRY, 'init', '--no-mcp', '--no-skills', '--content-dir', '.', '--json'],
-    { cwd: contentDir, encoding: 'utf8', timeout: deadlineAt - Date.now() },
-  );
-  if (initialized.status !== 0) {
-    throw new Error(
-      `ok init from source failed (status=${initialized.status}, signal=${initialized.signal}, error=${initialized.error?.message ?? 'none'})\n${initialized.stderr}`,
-    );
-  }
-  const port = await getFreePort(request.host);
+  const requestedPort = 0;
+  const shell = productionShellLaunch(requestedPort);
   const launch: WorkerServerLaunch = {
-    request: { ...request, candidatePort: port },
+    request: { ...request, candidatePort: requestedPort },
     workerServerEnv: { [PRODUCTION_SHELL_ENV]: '1' },
-    contentDir,
+    sandbox,
     viteCacheDir,
     serverLog: { path: serverLog.path, fd: 1 },
-    serving: { kind: 'production-shell', launch: sourceShellLaunch(request.host, port) },
+    serving: {
+      kind: 'production-shell',
+      launch: { ...shell, args: [CLI_SOURCE_ENTRY, ...shell.args.slice(1)] },
+    },
     command: null,
-    reapMs: REAP_MS,
+    reapMs: STOP_ALLOWANCE.reapMs,
+    stopMs: STOP_ALLOWANCE.stopMs,
   };
   const child = spawn(process.execPath, [LIFETIME, JSON.stringify(launch)], {
     cwd: APP_PACKAGE_ROOT,
@@ -192,17 +166,38 @@ async function acquireProductionShellLifetime(): Promise<ProductionShellLifetime
   stderrStream.on('data', (chunk: Buffer) => {
     stderr += chunk.toString('utf8');
   });
-  child.on('message', (message: unknown) => messages.push(message));
+  child.on('message', (message: unknown) => {
+    messages.push(message);
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'started' &&
+      'pid' in message &&
+      typeof message.pid === 'number'
+    ) {
+      commandPid = message.pid;
+    }
+  });
 
-  const lockPath = productionShellLockPath(contentDir);
-  const boundLock = await until('the production-shell server did not bind its lock', () => {
-    const lock = readLock(lockPath);
-    return lock !== undefined && typeof lock.port === 'number' && lock.port > 0 ? lock : undefined;
+  const endpoint = await waitForProductionShellEndpoint(
+    {
+      host: request.host,
+      port: requestedPort,
+      contentDir,
+      proc: child,
+      commandPid: () => commandPid,
+      lifetimeHistory: () => [],
+      startedAt,
+    },
+    deadlineAt - startedAt,
+  ).catch((cause: unknown) => {
+    throw new Error(`phase=server-lock-bind: ${String(cause)}\n${context()}`, { cause });
   });
   return {
     child,
-    boundLock,
-    port,
+    serverPid: commandPid,
+    baseURL: endpoint.baseURL,
     messages,
     serverLog: log.read,
     serverLogPath: serverLog.path,
@@ -212,64 +207,73 @@ async function acquireProductionShellLifetime(): Promise<ProductionShellLifetime
   };
 }
 
-test(
-  'records the owner-loss trigger before stopping a production-shell server',
-  async () => {
-    const lifetime = await acquireProductionShellLifetime();
-    expect(lifetime.boundLock.pid).toEqual(expect.any(Number));
-    lifetime.child.disconnect();
-    const record = await lifetime.until(
-      'the lifetime did not record the loss of its owner',
-      () => OWNER_LOSS_RECORD.exec(lifetime.serverLog()) ?? undefined,
-    );
-    expect(record.slice(1)).toEqual([
-      'ipc-disconnect',
-      String(process.pid),
-      'true',
-      String(lifetime.boundLock.pid),
-      expect.any(String),
-      'lock-bound',
-    ]);
-  },
-  TEST_TIMEOUT_MS,
-);
+describe('production-shell lifetime', () => {
+  let brain: ReturnType<typeof initializeProductionShellBrain>;
 
-test(
-  'leaves no owner-loss record when its owner requests the release of a production-shell server',
-  async () => {
-    const lifetime = await acquireProductionShellLifetime();
-    await lifetime.until('the production-shell server did not log its URL', () =>
-      lifetime.serverLog().includes(`http://127.0.0.1:${lifetime.port}`) ? true : undefined,
-    );
-    await new Promise<void>((resolve, reject) =>
-      lifetime.child.send({ type: 'release' }, (error) =>
-        error === null ? resolve() : reject(error),
-      ),
-    );
-    const exit = await lifetime.until(
-      'the lifetime did not close after its release',
-      lifetime.exit,
-    );
-    expect(lifetime.messages).toContainEqual({ type: 'released', error: null });
-    expect(exit).toEqual({ code: 0, signal: null });
-    const log = lifetime.serverLog();
-    expect(log).toContain(`http://127.0.0.1:${lifetime.port}`);
-    expect(log).not.toContain('[worker-server-lifetime] owner-loss ');
-  },
-  TEST_TIMEOUT_MS,
-);
+  beforeEach(() => {
+    brain = initializeProductionShellBrain();
+  }, TEST_TIMEOUT_MS);
 
-test(
-  'keeps the owner-loss record in the setup failure report after the lifetime removes the server log',
-  async () => {
-    const lifetime = await acquireProductionShellLifetime();
-    lifetime.child.disconnect();
-    await lifetime.until('the lifetime did not close after losing its owner', lifetime.exit);
-    expect(existsSync(lifetime.serverLogPath)).toBe(false);
-    expect(OWNER_LOSS_RECORD.exec(lifetime.setupFailureReport())?.[1]).toBe('ipc-disconnect');
-  },
-  TEST_TIMEOUT_MS,
-);
+  test(
+    'records the owner-loss trigger before stopping a production-shell server',
+    async () => {
+      const lifetime = await acquireProductionShellLifetime(brain);
+      expect(lifetime.serverPid).toEqual(expect.any(Number));
+      lifetime.child.disconnect();
+      const record = await lifetime.until(
+        'the lifetime did not record the loss of its owner',
+        () => OWNER_LOSS_RECORD.exec(lifetime.serverLog()) ?? undefined,
+      );
+      expect(record.slice(1)).toEqual([
+        'ipc-disconnect',
+        String(process.pid),
+        'true',
+        String(lifetime.serverPid),
+        expect.any(String),
+        'lock-bound',
+      ]);
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'leaves no owner-loss record when its owner requests the release of a production-shell server',
+    async () => {
+      const lifetime = await acquireProductionShellLifetime(brain);
+      const url = lifetime.baseURL;
+      await lifetime.until('the production-shell server did not print its URL', () =>
+        lifetime.serverLog().includes(url) ? true : undefined,
+      );
+      await new Promise<void>((resolve, reject) =>
+        lifetime.child.send({ type: 'release' }, (error) =>
+          error === null ? resolve() : reject(error),
+        ),
+      );
+      const exit = await lifetime.until(
+        'the lifetime did not close after its release',
+        lifetime.exit,
+      );
+      expect(lifetime.messages).toContainEqual({ type: 'released', error: null });
+      expect(exit).toEqual({ code: 0, signal: null });
+      const log = lifetime.serverLog();
+      expect(log).toContain(url);
+      expect(log).not.toContain('[worker-server-lifetime] owner-loss ');
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'keeps the owner-loss record in the setup failure report after the lifetime removes the server log',
+    async () => {
+      const lifetime = await acquireProductionShellLifetime(brain);
+      lifetime.child.disconnect();
+      await lifetime.until('the lifetime did not close after losing its owner', lifetime.exit);
+      expect(existsSync(lifetime.serverLogPath)).toBe(false);
+      expect(OWNER_LOSS_RECORD.exec(lifetime.setupFailureReport())?.[1]).toBe('ipc-disconnect');
+    },
+    TEST_TIMEOUT_MS,
+  );
+});
 
 test('keeps the owner-loss record in the setup failure report when later server output fills the tail', () => {
   const serverLog = openServerLog('lifetime-diagnostics-tail');

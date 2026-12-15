@@ -1,0 +1,10 @@
+export { createBrainStorageProviders, parseBrainId } from './brain-storage.ts';
+export { readPersistedCommentPassages } from './comments-anchor-status.ts';
+export { commentDocumentPermissions, createCloudCommentsAuthority } from './comments-authority.ts';
+export { createCommentsService } from './comments-service.ts';
+export { applyLocalBrainMigrations } from './db/migrate.ts';
+export { applyMigrationBundle } from './db/migration-bundle.ts';
+export { migrations } from './db/migrations.generated.ts';
+export { type NodeBrainDb, openNodeSqliteDb } from './db/open.ts';
+export { ensureLocalPrincipal } from './identity/ensure-local-principal.ts';
+export { SqlitePrincipalDirectory } from './identity/principal-directory.ts';

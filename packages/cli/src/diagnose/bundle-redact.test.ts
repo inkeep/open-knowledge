@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
+import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
+import { redactContent } from '../commands/bug-report-redact.ts';
 import { redactStagedBundle } from './bundle-redact.ts';
 
 const tmpDirs: string[] = [];
@@ -63,7 +65,12 @@ describe('redactStagedBundle — doc names ship raw', () => {
       stagingDir,
       'state/agent-presence.json',
       JSON.stringify({
-        presence: { 'agent-a1': { currentDoc: 'meetings/secret-standup', ts: 1 } },
+        presence: {
+          'agent-a1': {
+            currentDoc: 'meetings/secret-standup',
+            lastSeenAt: '2026-12-04T00:00:00.001Z',
+          },
+        },
       }),
     );
 
@@ -214,12 +221,12 @@ describe('redactStagedBundle — contentDir masking', () => {
     const contentDir = '/Users/test/notes';
     const lines = [
       JSON.stringify({
-        ts: 1,
+        decidedAt: '2026-12-04T00:00:00.001Z',
         decision: 'dispatched',
         absPath: `${contentDir}/meetings/standup.md`,
       }),
       JSON.stringify({
-        ts: 2,
+        decidedAt: '2026-12-04T00:00:00.002Z',
         decision: 'drop-filter-excluded',
         absPath: `${contentDir}/dist/o.md`,
       }),
@@ -313,6 +320,171 @@ describe('redactStagedBundle — contentDir masking', () => {
   test('empty staging dir is a no-op', () => {
     const stagingDir = makeStagingDir();
     expect(() => redactStagedBundle({ stagingDir, contentDir: '/x' })).not.toThrow();
+  });
+  test('masks contentDir in a file nested under state/, such as a bug-report sidecar field', () => {
+    const stagingDir = makeStagingDir();
+    mkdirSync(join(stagingDir, 'state', 'bug-reports'));
+    const contentDir = '/Users/test/notes';
+    writeStaged(
+      stagingDir,
+      'state/bug-reports/2026-08-19T16-42-03-547Z-bugreport.yaml',
+      `state: upload-failed\nprojectDir: ${contentDir}/sub\n`,
+    );
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(
+      readStaged(stagingDir, 'state/bug-reports/2026-08-19T16-42-03-547Z-bugreport.yaml'),
+    ).toBe('state: upload-failed\nprojectDir: <CONTENT_DIR>/sub\n');
+  });
+
+  test('masks a home-folder brain in a sidecar note the desktop already scrubbed to ~', () => {
+    const stagingDir = makeStagingDir();
+    mkdirSync(join(stagingDir, 'state', 'bug-reports'));
+    const contentDir = '/Users/ok-redact-test/brain';
+    const scrubbedNote = redactContent(`it broke while saving ${contentDir}/plans.md`).redacted;
+    expect(scrubbedNote).toBe('it broke while saving ~/brain/plans.md');
+    writeStaged(stagingDir, 'state/bug-reports/r.yaml', `note: ${scrubbedNote}\n`);
+    writeStaged(stagingDir, 'state/other.txt', 'see ~/elsewhere/plans.md\n');
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(readStaged(stagingDir, 'state/bug-reports/r.yaml')).toBe(
+      'note: it broke while saving <CONTENT_DIR>/plans.md\n',
+    );
+    expect(readStaged(stagingDir, 'state/other.txt')).toBe('see ~/elsewhere/plans.md\n');
+  });
+
+  test('masks a Windows brain in a note written with forward slashes', () => {
+    const stagingDir = makeStagingDir();
+    const contentDir = 'C:\\Users\\alice\\brain';
+    const scrubbedNote = redactContent('lost C:/Users/alice/brain/x.md').redacted;
+    expect(scrubbedNote).not.toContain('alice');
+    writeStaged(stagingDir, 'state/note.txt', `${scrubbedNote}\n`);
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(readStaged(stagingDir, 'state/note.txt')).toBe('lost <CONTENT_DIR>/x.md\n');
+  });
+
+  test('leaves a sibling folder that shares the brain name prefix untouched', () => {
+    const stagingDir = makeStagingDir();
+    const contentDir = '/Users/ok-redact-test/brain';
+    writeStaged(
+      stagingDir,
+      'state/note.txt',
+      `~/brain-backup/a.md ${contentDir}-old/b.md ${contentDir}.v2/c.md saved in ${contentDir}.\n`,
+    );
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(readStaged(stagingDir, 'state/note.txt')).toBe(
+      `~/brain-backup/a.md ${contentDir}-old/b.md ${contentDir}.v2/c.md saved in <CONTENT_DIR>.\n`,
+    );
+  });
+
+  test('masks the brain path when text follows it with no space', () => {
+    const stagingDir = makeStagingDir();
+    const contentDir = '/Users/ok-redact-test/brain';
+    writeStaged(
+      stagingDir,
+      'state/note.txt',
+      '我把文件放在~/brain里\n~/brainに保存した\nsaved in ~/brain.It then crashed\n',
+    );
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(readStaged(stagingDir, 'state/note.txt')).toBe(
+      '我把文件放在<CONTENT_DIR>里\n<CONTENT_DIR>に保存した\nsaved in <CONTENT_DIR>.It then crashed\n',
+    );
+  });
+
+  test('masks a Windows brain that a log spelled with forward slashes', () => {
+    const stagingDir = makeStagingDir();
+    writeStaged(stagingDir, 'state/note.txt', 'read C:/Users/alice/brain/x.md\n');
+
+    redactStagedBundle({ stagingDir, contentDir: 'C:\\Users\\alice\\brain' });
+
+    expect(readStaged(stagingDir, 'state/note.txt')).toBe('read <CONTENT_DIR>/x.md\n');
+  });
+
+  test.each([
+    [
+      '/Users/ok-redact-test',
+      'saved /Users/ok-redact-test/x.md, see ~/elsewhere/plans.md\n',
+      'saved <CONTENT_DIR>/x.md, see ~/elsewhere/plans.md\n',
+    ],
+    [
+      'C:\\Users\\alice',
+      'saved C:\\Users\\alice\\x.md, see ~\\elsewhere\\plans.md and C:~/elsewhere/plans.md\n',
+      'saved <CONTENT_DIR>\\x.md, see ~\\elsewhere\\plans.md and C:~/elsewhere/plans.md\n',
+    ],
+  ])(
+    'a brain that is the home folder %s masks only its own spellings',
+    (contentDir, before, after) => {
+      const stagingDir = makeStagingDir();
+      writeStaged(stagingDir, 'state/note.txt', before);
+
+      redactStagedBundle({ stagingDir, contentDir });
+
+      expect(readStaged(stagingDir, 'state/note.txt')).toBe(after);
+    },
+  );
+});
+
+describe('redactStagedBundle — bug-report sidecars', () => {
+  function stageSidecar(note: string): string {
+    const stagingDir = makeStagingDir();
+    mkdirSync(join(stagingDir, 'state', 'bug-reports'));
+    writeStaged(stagingDir, 'state/bug-reports/r.yaml', stringifyYaml({ state: 'sent', note }));
+    return stagingDir;
+  }
+
+  test('masks a spaced brain path that the sidecar writer folded across lines', () => {
+    const contentDir = '/Users/ok-redact-test/Obsidian Vault';
+    const before = 'a a a a a a a a a a a the app crashed when I saved ';
+    const after = '/plans.md and lost everything I had written today in it';
+    const stagingDir = stageSidecar(redactContent(`${before}${contentDir}${after}`).redacted);
+    expect(readStaged(stagingDir, 'state/bug-reports/r.yaml')).toContain('~/Obsidian\n');
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    const sidecar = readStaged(stagingDir, 'state/bug-reports/r.yaml');
+    expect(sidecar).not.toContain('Obsidian');
+    expect(parseYaml(sidecar)).toEqual({
+      state: 'sent',
+      note: `${before}<CONTENT_DIR>${after}`,
+    });
+  });
+
+  test('masks a Windows brain path in a note the sidecar writer quoted and escaped', () => {
+    const contentDir = 'C:\\Users\\alice\\brain';
+    const stagingDir = stageSidecar(
+      redactContent(`Error: could not save ${contentDir}\\plan.md`).redacted,
+    );
+    expect(readStaged(stagingDir, 'state/bug-reports/r.yaml')).toContain(
+      '"Error: could not save ~\\\\brain',
+    );
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(parseYaml(readStaged(stagingDir, 'state/bug-reports/r.yaml'))).toEqual({
+      state: 'sent',
+      note: 'Error: could not save <CONTENT_DIR>\\plan.md',
+    });
+  });
+
+  test('masks the brain path as plain text in a sidecar that is not valid YAML', () => {
+    const stagingDir = makeStagingDir();
+    mkdirSync(join(stagingDir, 'state', 'bug-reports'));
+    const contentDir = '/Users/test/notes';
+    writeStaged(stagingDir, 'state/bug-reports/r.yaml', `note: [unclosed ${contentDir}/x.md\n`);
+
+    redactStagedBundle({ stagingDir, contentDir });
+
+    expect(readStaged(stagingDir, 'state/bug-reports/r.yaml')).toBe(
+      'note: [unclosed <CONTENT_DIR>/x.md\n',
+    );
   });
 });
 

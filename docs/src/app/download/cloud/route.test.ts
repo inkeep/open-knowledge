@@ -11,7 +11,7 @@ import {
 const TEST_TAG = 'v0.89.16-cloud.19223';
 
 function assetUrl(assetName: string): string {
-  return `https://github.com/inkeep/open-knowledge/releases/download/${TEST_TAG}/${assetName}`;
+  return `https://github.com/inkeep/openknowledge/releases/download/${TEST_TAG}/${assetName}`;
 }
 
 const TEST_DMG_URL = assetUrl(CLOUD_DMG_ASSET_NAME);
@@ -105,6 +105,54 @@ describe('GET /download/cloud', () => {
     _resolveOverride = null;
   });
 
+  test.each([
+    ['x64', 'OpenKnowledge-Cloud-Setup-x64.exe'],
+    ['arm64', 'OpenKnowledge-Cloud-Setup-arm64.exe'],
+  ])(
+    'serves the Windows %s Cloud installer to an explicit Windows request from any browser and counts it',
+    async (arch, assetName) => {
+      _resolveOverride = (id) => {
+        const target = CLOUD_DOWNLOAD_TARGETS.find((entry) => entry.id === id);
+        if (!target) throw new Error(`unexpected target ${id}`);
+        return { kind: 'fresh', url: assetUrl(target.assetName) };
+      };
+      for (const userAgent of [WINDOWS_CHROME, MAC_SAFARI, LINUX_FIREFOX]) {
+        _lastCapture = null;
+        const res = await call(
+          { 'user-agent': userAgent },
+          `utm_content=cloud-beta-download-page&os=windows&arch=${arch}&format=exe`,
+        );
+        expect(res.status).toBe(302);
+        expect(res.headers.get('location')).toBe(assetUrl(assetName));
+        expect(_lastCapture?.event).toBe('dmg_downloaded');
+        expect(_lastCapture?.properties).toMatchObject({
+          channel: 'cloud',
+          os: 'windows',
+          arch,
+          format: 'exe',
+        });
+      }
+      _resolveOverride = null;
+    },
+  );
+
+  test('sends an explicit Windows request to the Cloud releases page when no release carries its installer and counts no download', async () => {
+    _resolveOverride = (id) => ({
+      kind: 'fallback',
+      url: CLOUD_RELEASES_PAGE_URL,
+      cause: `no published cloud release carries ${id}`,
+    });
+    _lastCapture = null;
+    const res = await call(
+      { 'user-agent': WINDOWS_CHROME },
+      'utm_content=cloud-beta-download-page&os=windows&arch=x64&format=exe',
+    );
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe(CLOUD_RELEASES_PAGE_URL);
+    expect(_lastCapture).toBeNull();
+    _resolveOverride = null;
+  });
+
   test('302 to the stale LKG URL and still counts', async () => {
     _resolveOverride = null;
     _defaultRedirect = { kind: 'stale-lkg', url: TEST_DMG_URL, refreshError: 'network down' };
@@ -174,7 +222,7 @@ describe('GET /download/cloud', () => {
     _lastCapture = null;
     const res = await call(
       { 'user-agent': MAC_SAFARI },
-      'os=windows&arch=x64&format=exe&utm_content=cloud-beta-welcome',
+      'os=macos&arch=x64&format=dmg&utm_content=cloud-beta-welcome',
     );
     expect(res.status).toBe(302);
     expect(res.headers.get('location')).toBe(

@@ -1,8 +1,16 @@
-import { findParentNode, InputRule, mergeAttributes, Node, wrappingInputRule } from '@tiptap/core';
+import {
+  findParentNode,
+  InputRule,
+  isNodeSelection,
+  mergeAttributes,
+  Node,
+  wrappingInputRule,
+} from '@tiptap/core';
 import type { NodeType, Node as PmNode } from '@tiptap/pm/model';
 import { liftListItem as pmLiftListItem, wrapInList as pmWrapInList } from '@tiptap/pm/schema-list';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { findWrapping } from '@tiptap/pm/transform';
+import type { EditorView } from '@tiptap/pm/view';
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -154,6 +162,22 @@ function applyTaskItemRule(
   return true;
 }
 
+function setTaskBranchChecked(
+  tr: Transaction,
+  itemPos: number,
+  item: PmNode,
+  checked: boolean,
+): Transaction {
+  tr.setNodeAttribute(itemPos, 'checked', checked);
+  item.descendants((node, offset) => {
+    const isTask = node.type.name === 'listItem' && node.attrs.checked !== null;
+    if (isTask && node.attrs.checked !== checked) {
+      tr.setNodeAttribute(itemPos + 1 + offset, 'checked', checked);
+    }
+  });
+  return tr;
+}
+
 export const BULLET_INPUT_RE = /^\s*([-+*])\s$/;
 export const ORDERED_INPUT_RE = /^\s*(\d+)([.)])\s$/;
 export const TASK_MARKER_INPUT_RE = /^\s*[-*+]\s\[([ xX]?)\]\s$/;
@@ -302,17 +326,25 @@ export const ListNode = Node.create({
   },
 });
 
-export const ListItemNode = Node.create({
+export interface ListItemOptions {
+  dispatchToggle: (view: EditorView, tr: Transaction) => void;
+}
+
+export const ListItemNode = Node.create<ListItemOptions>({
   name: 'listItem',
   content: 'paragraph block*',
   defining: true,
+
+  addOptions() {
+    return { dispatchToggle: (view, tr) => view.dispatch(tr) };
+  },
 
   addAttributes() {
     return {
       checked: { default: null },
       spread: { default: false },
       sourceMarkerSpacing: { default: null, rendered: false },
-      sourceOrdinal: { default: null, rendered: false },
+      sourceOrdinal: { default: null, rendered: false, keepOnSplit: false },
       sourceCheckboxChar: { default: null, rendered: false },
       sourceContinuationIndent: { default: null, rendered: false },
     };
@@ -358,6 +390,7 @@ export const ListItemNode = Node.create({
   },
 
   addNodeView() {
+    const { dispatchToggle } = this.options;
     return ({ node, getPos, editor, HTMLAttributes }) => {
       const li = document.createElement('li');
       Object.entries(
@@ -392,11 +425,9 @@ export const ListItemNode = Node.create({
         checkbox.addEventListener('change', () => {
           const pos = getPos();
           if (pos === undefined || typeof pos !== 'number') return;
-          editor.view.dispatch(
-            editor.view.state.tr.setNodeMarkup(pos, undefined, {
-              ...node.attrs,
-              checked: checkbox?.checked ?? false,
-            }),
+          dispatchToggle(
+            editor.view,
+            setTaskBranchChecked(editor.view.state.tr, pos, node, checkbox?.checked ?? false),
           );
         });
 
@@ -431,13 +462,26 @@ export const ListItemNode = Node.create({
 
   addKeyboardShortcuts() {
     return {
-      Enter: () => this.editor.commands.splitListItem(this.name),
+      Enter: () => {
+        const { $from, empty } = this.editor.state.selection;
+        const item = $from.depth >= 2 ? $from.node(-1) : null;
+        const startsNewTask =
+          empty &&
+          item?.type.name === this.name &&
+          item.attrs.checked !== null &&
+          $from.pos === $from.end();
+        return this.editor.commands.splitListItem(
+          this.name,
+          startsNewTask ? { checked: false } : {},
+        );
+      },
       Tab: () => {
-        const { $from } = this.editor.state.selection;
-        for (let d = $from.depth; d > 0; d--) {
-          if ($from.node(d).type.name === 'listItem') {
-            return this.editor.commands.sinkListItem(this.name);
-          }
+        const { selection } = this.editor.state;
+        if (
+          (isNodeSelection(selection) && selection.node.type === this.type) ||
+          findParentNode((node) => node.type === this.type)(selection)
+        ) {
+          return this.editor.commands.sinkListItem(this.name);
         }
         return false;
       },

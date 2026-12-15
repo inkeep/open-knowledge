@@ -8,7 +8,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, existsSync: () => false };
 });
 
-const { detectGit, GitNotAvailableError } = await import('./git-preflight.ts');
+const { detectGit } = await import('./git-preflight.ts');
 
 describe('detectGit probe failure detail', () => {
   let originalPath: string | undefined;
@@ -27,17 +27,7 @@ describe('detectGit probe failure detail', () => {
 
   test('records enoent when no git is on PATH and no fallback exists', () => {
     process.env.PATH = join(binDir, 'empty');
-    let thrown: unknown;
-    try {
-      detectGit();
-    } catch (err) {
-      thrown = err;
-    }
-    expect(thrown).toBeInstanceOf(GitNotAvailableError);
-    expect((thrown as InstanceType<typeof GitNotAvailableError>).probe).toEqual({
-      path: 'enoent',
-      fallback: null,
-    });
+    expect(detectGit()).toEqual({ ok: false, probe: { path: 'enoent', fallback: null } });
   });
 
   test('records unparseable when the git on PATH prints no version', (ctx) => {
@@ -46,16 +36,15 @@ describe('detectGit probe failure detail', () => {
     writeFileSync(stub, '#!/bin/sh\necho "not a version"\n');
     chmodSync(stub, 0o755);
     process.env.PATH = binDir;
-    let thrown: unknown;
-    try {
-      detectGit();
-    } catch (err) {
-      thrown = err;
-    }
-    expect(thrown).toBeInstanceOf(GitNotAvailableError);
-    expect((thrown as InstanceType<typeof GitNotAvailableError>).probe).toEqual({
-      path: 'unparseable',
-      fallback: null,
-    });
+    expect(detectGit()).toEqual({ ok: false, probe: { path: 'unparseable', fallback: null } });
+  });
+
+  test('records spawn-failed when the git on PATH exists but cannot be launched', (ctx) => {
+    ctx.skip(process.platform === 'win32', 'the stub git is a POSIX script');
+    const stub = join(binDir, 'git');
+    writeFileSync(stub, `#!${join(binDir, 'missing-interpreter')}\n`);
+    chmodSync(stub, 0o755);
+    process.env.PATH = binDir;
+    expect(detectGit()).toEqual({ ok: false, probe: { path: 'spawn-failed', fallback: null } });
   });
 });

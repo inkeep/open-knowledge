@@ -20,22 +20,6 @@ const FILE_ALLOWLIST: ReadonlyMap<string, string> = new Map([
     'local-sink-resolver.ts',
     'resolves the file-sink config the logger is built FROM; runs before any logger is wired',
   ],
-  [
-    'mcp/logger.ts',
-    'MCP stdio logger self-failure path — stdout is the JSON-RPC channel, so this surface writes to stderr/OK_LOG_FILE by design',
-  ],
-  [
-    'mcp/json-schema-dialect.ts',
-    'runs inside the MCP server surface where stdout is the JSON-RPC channel; console.warn targets stderr',
-  ],
-  [
-    'mcp/pretty-zod-errors.ts',
-    'runs inside the MCP server surface where stdout is the JSON-RPC channel; console.warn targets stderr',
-  ],
-  [
-    'embeddings/eval/semantic-eval.ts',
-    'CLI-run eval harness — stdout IS the user-facing report (same carve-out as CLI user-facing stdout)',
-  ],
 ]);
 
 interface FileLines {

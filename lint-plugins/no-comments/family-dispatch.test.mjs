@@ -71,8 +71,6 @@ describe('directive registries are keyed by grammar family and file class', () =
   });
 
   test('every declared file class resolves to a list, and an undeclared one is named', () => {
-    expect(directivesFor('hash-family', 'yaml')).toEqual([]);
-    expect(directivesFor('hash-family', 'python')).toEqual([]);
     expect(() => directivesFor('hash-family', 'toml')).toThrow(/toml/);
   });
 });

@@ -82,33 +82,6 @@ describe('EmojiInsertPopover', () => {
     });
   });
 
-  test('pointer-down outside dismisses WITHOUT stealing focus back to the editor', async () => {
-    const { editor, container } = mountEditor();
-    const outside = document.createElement('button');
-    outside.type = 'button';
-    document.body.appendChild(outside);
-    try {
-      render(<EmojiInsertPopover />);
-      openEmojiPickerForEditor({ editor });
-      await waitFor(() => {
-        expect(screen.getByTestId('emoji-picker-anchor')).toBeTruthy();
-      });
-
-      outside.focus();
-      outside.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
-
-      await waitFor(() => {
-        expect(screen.queryByTestId('emoji-picker-anchor')).toBeNull();
-      });
-      expect(document.activeElement).toBe(outside);
-      expect(editor.isFocused).toBe(false);
-    } finally {
-      outside.remove();
-      editor.destroy();
-      container.remove();
-    }
-  });
-
   test('dismissing the popover unmounts it and refocuses the editor', async () => {
     const { editor, container } = mountEditor();
     try {

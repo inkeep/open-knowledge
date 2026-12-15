@@ -6,8 +6,6 @@ export const IDEOGRAPHIC_SPACE = '\u3000';
 
 export const SUGGESTION_TRIGGER_PREFIXES: readonly string[] = [' ', IDEOGRAPHIC_SPACE];
 
-export const MENTION_TRIGGER_CHARS: readonly string[] = ['@', '\uff20'];
-
 export const SLASH_TRIGGER_CHARS: readonly string[] = ['/', '\uff0f'];
 
 export function createTriggerMatcher(

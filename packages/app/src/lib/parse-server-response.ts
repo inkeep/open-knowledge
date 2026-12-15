@@ -1,10 +1,11 @@
 import type { z } from 'zod';
 import { parseApiError } from './parse-api-error.ts';
+import { brainOpenRefusalTitle } from './public-api-failure.ts';
 
 export async function parseServerResponse(
   res: Response,
   fallbackErrorTitle: string,
-): Promise<{ ok: true; body: unknown } | { ok: false; title: string }> {
+): Promise<{ ok: true; body: unknown } | { ok: false; title: string; body: unknown }> {
   let body: unknown = null;
   let parseErr: unknown;
   try {
@@ -26,9 +27,13 @@ export async function parseServerResponse(
   }
   if (parseErr !== undefined) {
     const detail = parseErr instanceof Error ? parseErr.message : String(parseErr);
-    return { ok: false, title: `Server error (HTTP ${res.status}): ${detail}` };
+    return { ok: false, title: `Server error (HTTP ${res.status}): ${detail}`, body: null };
   }
-  return { ok: false, title: parseApiError(body) ?? fallbackErrorTitle };
+  return {
+    ok: false,
+    title: brainOpenRefusalTitle(body) ?? parseApiError(body) ?? fallbackErrorTitle,
+    body,
+  };
 }
 
 export function parseSuccessOrWarn<TIn, TOut>(

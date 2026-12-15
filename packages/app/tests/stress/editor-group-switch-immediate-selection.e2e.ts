@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import { afterEditorFocusSync, expect, test, waitForActiveProviderSynced } from './_helpers';
+import {
+  afterEditorFocusSync,
+  documentContentUrl,
+  expect,
+  test,
+  waitForActiveProviderSynced,
+} from './_helpers';
 
 const fixtureSuffix = '7bc247b7';
 const lineEndKey = process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End';
@@ -61,8 +67,10 @@ async function dragTabToRightEdge(page: Page, tab: Locator, paneId: string): Pro
   await page.mouse.up();
 }
 
-async function readDocument(page: Page, docName: string): Promise<string> {
-  const response = await page.request.get(`/api/document?docName=${encodeURIComponent(docName)}`);
+async function readDocument(page: Page, pageName: string): Promise<string> {
+  const response = await page.request.get(documentContentUrl(`${pageName}.md`), {
+    headers: { 'openknowledge-connection-type': 'browser' },
+  });
   expect(response.ok()).toBe(true);
   const result = (await response.json()) as { content: string };
   return result.content;
@@ -128,7 +136,7 @@ for (const projection of ['wide', 'narrow'] as const) {
       try {
         await api.seedDocs(docs);
         await page.setViewportSize({ width: 2400, height: 900 });
-        await page.goto(`/#/${docs[0].name}`);
+        await page.goto(`/#/${docs[0].name}.md`);
         await waitForActiveProviderSynced(page);
 
         for (const doc of docs.slice(1)) {
@@ -307,6 +315,7 @@ for (const projection of ['wide', 'narrow'] as const) {
         await selectPane(1);
         const afterSwitch = await selectionSnapshot(page);
         await editorForDoc(page, docs[1].name).focus();
+        await afterEditorFocusSync(page);
         const afterFocus = await selectionSnapshot(page);
         const eventTrace = await page.evaluate(
           () => (window as Window & { __qa002Events?: unknown[] }).__qa002Events ?? [],
@@ -374,7 +383,20 @@ for (const projection of ['wide', 'narrow'] as const) {
         expect(replacedBravo).not.toContain(`group-1-${fixtureSuffix}`);
         await expect.poll(() => readActiveYText(page)).toContain('group-1-7bcZ');
         await expect
-          .poll(() => readFileSync(join(workerServer.contentDir, `${docs[1].name}.md`), 'utf8'))
+          .poll(() => {
+            try {
+              return readFileSync(join(workerServer.contentDir, `${docs[1].name}.md`), 'utf8');
+            } catch (error) {
+              if (
+                typeof error === 'object' &&
+                error !== null &&
+                'code' in error &&
+                error.code === 'ENOENT'
+              )
+                return undefined;
+              throw error;
+            }
+          })
           .toContain('group-1-7bcZ');
         await page.keyboard.press('ControlOrMeta+z');
         await expect.poll(() => readDocument(page, docs[1].name)).toBe(originalBravo);

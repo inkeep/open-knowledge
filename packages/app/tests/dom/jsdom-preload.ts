@@ -1,3 +1,4 @@
+import '@/lib/i18n';
 import { cleanup } from '@testing-library/react';
 import { afterAll, afterEach, vi } from 'vitest';
 

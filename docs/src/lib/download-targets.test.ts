@@ -14,7 +14,7 @@ import {
 } from './download-targets.ts';
 
 const ALL_OS: readonly DetectedOs[] = ['macos', 'windows', 'linux', 'unknown'];
-const ASSET_PREFIX = 'https://github.com/inkeep/open-knowledge/releases/latest/download/';
+const ASSET_PREFIX = 'https://github.com/inkeep/openknowledge/releases/latest/download/';
 
 describe('DOWNLOAD_TARGETS', () => {
   test('ids are unique — they are the analytics discriminator', () => {

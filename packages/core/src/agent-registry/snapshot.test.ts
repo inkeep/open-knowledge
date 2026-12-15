@@ -25,11 +25,41 @@ describe('reading one satisfier out of a snapshot', () => {
       readSatisfierProbe(
         {
           env: 'desktop',
-          satisfiers: { [id]: { state: 'satisfied', strictness: ['pre-approval-exact'] } },
+          satisfiers: { [id]: { state: 'satisfied', strictness: ['pre_approval_exact'] } },
         },
         id,
       ),
-    ).toEqual({ state: 'satisfied', strictness: ['pre-approval-exact'] });
+    ).toEqual({ state: 'satisfied', strictness: ['pre_approval_exact'] });
+  });
+
+  it('reads predicates a host of an older version spelled with hyphens as they are spelled now', () => {
+    expect(
+      readSatisfierProbe(
+        loose({
+          env: 'local-web',
+          satisfiers: {
+            [id]: {
+              state: 'satisfied',
+              strictness: [
+                'reclaim-permissive',
+                'pre-approval-exact',
+                'injection-functional',
+                'command-functional',
+              ],
+            },
+          },
+        }),
+        id,
+      ),
+    ).toEqual({
+      state: 'satisfied',
+      strictness: [
+        'reclaim_permissive',
+        'pre_approval_exact',
+        'injection_functional',
+        'command_functional',
+      ],
+    });
   });
 
   it('reports no answer for a key the host left out', () => {
@@ -65,10 +95,14 @@ describe('reading one satisfier out of a snapshot', () => {
     ).toEqual({ state: 'satisfied' });
     expect(
       readSatisfierProbe(
-        loose({ satisfiers: { [id]: { state: 'satisfied', strictness: ['ok', 5, null] } } }),
+        loose({
+          satisfiers: {
+            [id]: { state: 'satisfied', strictness: ['command_functional', 'ok', 5, null] },
+          },
+        }),
         id,
       ),
-    ).toEqual({ state: 'satisfied', strictness: ['ok'] });
+    ).toEqual({ state: 'satisfied', strictness: ['command_functional'] });
   });
 });
 
@@ -96,6 +130,6 @@ describe('detection', () => {
 
 describe('environment tiers', () => {
   it('names only tiers an adapter can actually be in', () => {
-    expect([...ENV_TIERS]).toEqual(['desktop', 'local-web', 'remote-web']);
+    expect([...ENV_TIERS]).toEqual(['desktop', 'local_web', 'remote_web']);
   });
 });

@@ -41,10 +41,18 @@ export function assertNeverLinkTarget(value: never): never {
 
 const URI_SCHEME_RE = /^[a-zA-Z][a-zA-Z\d+\-.]*:/;
 
-export function extractAssetExtension(href: string): string | null {
-  const pathOnly = href.split(/[?#]/)[0] ?? href;
-  const match = pathOnly.match(/\.([a-z0-9]+)$/i);
+export function extractAssetPathExtension(path: string): string | null {
+  const match = path.trimEnd().match(/\.([a-z0-9]+)$/i);
   return match ? (match[1] ?? '').toLowerCase() : null;
+}
+
+export function extractAssetExtension(href: string): string | null {
+  return extractAssetPathExtension(href.split(/[?#]/)[0] ?? href);
+}
+
+export function wikiAssetTargetPath(target: string): string {
+  const withoutAnchor = (target.trim().split('#')[0] ?? '').trim();
+  return (withoutAnchor.split('?')[0] ?? '').trim();
 }
 
 function splitDocNameSegments(docName: string): string[] {
@@ -54,6 +62,24 @@ function splitDocNameSegments(docName: string): string[] {
 export function isExternalHref(value: string): boolean {
   const trimmed = value.trim();
   return URI_SCHEME_RE.test(trimmed) || trimmed.startsWith('//');
+}
+
+const IDE_LINKS: readonly { readonly protocol: string; readonly navigation: RegExp }[] = [
+  {
+    protocol: 'jetbrains',
+    navigation: /^jetbrains:\/\/[a-z0-9][a-z0-9.-]*\/navigate\/[a-z][a-z-]*(?:[?#]|$)/i,
+  },
+];
+
+export const IDE_LINK_PROTOCOLS: readonly string[] = IDE_LINKS.map(({ protocol }) => protocol);
+
+export function isIdeLink(address: string): boolean {
+  const protocol = URL.parse(address)?.protocol;
+  return IDE_LINKS.some((link) => `${link.protocol}:` === protocol);
+}
+
+export function isIdeNavigationLink(address: string): boolean {
+  return IDE_LINKS.some((link) => link.navigation.test(address));
 }
 
 export function classifyMarkdownHref(
@@ -101,9 +127,11 @@ export function classifyMarkdownHref(
     };
   }
 
-  const ext = extractAssetExtension(bundlePath);
+  const suffixAt = trimmed.search(/[?#]/);
+  const assetPath = decodeHrefPath(suffixAt < 0 ? trimmed : trimmed.slice(0, suffixAt));
+  const ext = extractAssetPathExtension(assetPath);
   if (ext && ext !== 'md' && ext !== 'mdx') {
-    return { kind: 'asset', url: trimmed, ext, literal: false };
+    return { kind: 'asset', url: href, ext, literal: false };
   }
 
   return null;
@@ -135,14 +163,22 @@ export function classifyWikiLinkTarget(
   };
 }
 
-export interface ResolveAssetProjectPathOptions {
+export interface ResolveAssetBrainPathOptions {
   literal: boolean;
 }
 
-export function resolveAssetProjectPath(
+export function htmlAttributeUrl(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 0x20) start++;
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) end--;
+  return value.slice(start, end);
+}
+
+export function resolveAssetBrainPath(
   href: string,
   sourceDocName: string,
-  options: ResolveAssetProjectPathOptions,
+  options: ResolveAssetBrainPathOptions,
 ): string | null {
   const trimmed = href.trim();
   if (!trimmed) return null;
@@ -151,10 +187,10 @@ export function resolveAssetProjectPath(
   if (trimmed.startsWith('//')) return null;
   if (trimmed.startsWith('#')) return null;
 
-  const hashIdx = trimmed.indexOf('#');
-  const pathPart = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
-  const cleanPath = (pathPart.split('?')[0] ?? '').trim();
-  if (!cleanPath) return null;
+  const hashIdx = href.indexOf('#');
+  const pathPart = hashIdx >= 0 ? href.slice(0, hashIdx) : href;
+  const cleanPath = pathPart.split('?')[0] ?? '';
+  if (!cleanPath.trim()) return null;
 
   const isServerAbsolute = cleanPath.startsWith('/');
   const effectivePath = isServerAbsolute ? cleanPath.slice(1) : cleanPath;

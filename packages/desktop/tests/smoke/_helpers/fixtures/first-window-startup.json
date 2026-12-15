@@ -1,0 +1,53 @@
+{
+  "trace": {
+    "launchElectronEnd": "2020-01-01T00:01:00.000Z",
+    "evaluateStart": "2020-01-01T00:01:12.382Z",
+    "evaluateEnd": "2020-01-01T00:01:25.745Z"
+  },
+  "lane": {
+    "bootGapLine": "[boot-gap] slot=0 source=wait-snapshot stallMs=15000 readyWaitCount=1 firstWaitMs=25372 firstWaitCapMs=25000 firstWaitRequestedCapMs=25000 firstWaitWhat=\"editor window\" firstWaitGaveUp=true firstWaitReason=cap totalBootMs=25615 maxGapMs=9860 openStageMs=132 beatsSeen=6 lineCount=36 bootComplete=false afterPhase=\"project window created\" lastBeatPhase=\"loadUrlResolved\"",
+    "giveUpDiagnostics": [
+      "Last main-process boot event: desktop-boot-progress",
+      "Probe errors: none on any poll.",
+      "The last probe had not answered when the cap fired."
+    ]
+  },
+  "bootLog": [
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"event\":\"desktop.boot\",\"msg\":\"desktop main process starting\",\"time\":\"2020-01-01T00:00:59.376Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"url-scheme\",\"msg\":\"[receive] action=argv-scan\",\"time\":\"2020-01-01T00:00:59.617Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop.startup.appReady\",\"phase\":\"appReady\",\"elapsedMs\":0,\"msg\":\"startup appReady\",\"time\":\"2020-01-01T00:00:59.995Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"desktop-process-observability\",\"event\":\"desktop-process-observability.sample\",\"msg\":\"desktop process and window sample\",\"time\":\"2020-01-01T00:01:00.195Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"event\":\"desktop.accessibility\",\"phase\":\"boot\",\"msg\":\"renderer accessibility posture\",\"time\":\"2020-01-01T00:01:00.196Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop.startup.bootstrapDone\",\"phase\":\"bootstrapDone\",\"elapsedMs\":220,\"msg\":\"startup bootstrapDone\",\"time\":\"2020-01-01T00:01:00.215Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"mcp-wiring\",\"msg\":\"registration disabled\",\"time\":\"2020-01-01T00:01:00.751Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"msg\":\"boot-restore decision\",\"time\":\"2020-01-01T00:01:00.753Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"opening project\",\"time\":\"2020-01-01T00:01:00.806Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"resolving project admission\",\"time\":\"2020-01-01T00:01:00.807Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"project admission resolved\",\"time\":\"2020-01-01T00:01:00.813Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"creating project window\",\"time\":\"2020-01-01T00:01:00.814Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop.startup.serverSpawned\",\"phase\":\"serverSpawned\",\"elapsedMs\":820,\"msg\":\"startup serverSpawned\",\"time\":\"2020-01-01T00:01:00.815Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"OpenKnowledge Project Server 1\",\"subsystem\":\"window-manager\",\"event\":\"desktop-project-server-forked\",\"msg\":\"[window-manager] project server utility forked\",\"time\":\"2020-01-01T00:01:01.489Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"updater\",\"msg\":\"updater configured\",\"time\":\"2020-01-01T00:01:01.624Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"updater\",\"msg\":\"update check skipped\",\"time\":\"2020-01-01T00:01:01.626Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop-boot-progress\",\"elapsedMs\":5001,\"lastPhase\":\"serverSpawned\",\"msg\":\"[startup] boot in progress\",\"time\":\"2020-01-01T00:01:03.937Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"opening project\",\"time\":\"2020-01-01T00:01:06.213Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"resolving project admission\",\"time\":\"2020-01-01T00:01:06.213Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"project admission resolved\",\"time\":\"2020-01-01T00:01:06.214Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"creating project window\",\"time\":\"2020-01-01T00:01:06.214Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"window-manager\",\"event\":\"desktop-utility-wait-progress\",\"elapsedMs\":5014,\"initTimeoutMs\":20000,\"msg\":\"[window-manager] still waiting for the utility process to report ready\",\"time\":\"2020-01-01T00:01:06.503Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop-boot-progress\",\"elapsedMs\":10007,\"lastPhase\":\"serverSpawned\",\"msg\":\"[startup] boot in progress\",\"time\":\"2020-01-01T00:01:08.943Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop.startup.serverLockReady\",\"phase\":\"serverLockReady\",\"elapsedMs\":11409,\"msg\":\"startup serverLockReady\",\"time\":\"2020-01-01T00:01:11.404Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"desktop-process-observability\",\"event\":\"desktop-process-observability.window-lifecycle\",\"msg\":\"desktop window lifecycle changed\",\"time\":\"2020-01-01T00:01:11.440Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop.startup.windowCreated\",\"phase\":\"windowCreated\",\"elapsedMs\":11447,\"msg\":\"startup windowCreated\",\"time\":\"2020-01-01T00:01:11.442Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop.startup.loadUrlResolved\",\"phase\":\"loadUrlResolved\",\"elapsedMs\":13759,\"msg\":\"startup loadUrlResolved\",\"time\":\"2020-01-01T00:01:13.754Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"desktop-process-observability\",\"event\":\"desktop-process-observability.sample\",\"msg\":\"desktop process and window sample\",\"time\":\"2020-01-01T00:01:13.754Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop-boot-progress\",\"elapsedMs\":15995,\"lastPhase\":\"loadUrlResolved\",\"msg\":\"[startup] boot in progress\",\"time\":\"2020-01-01T00:01:14.931Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"desktop-process-observability\",\"event\":\"desktop-process-observability.window-lifecycle\",\"msg\":\"desktop window lifecycle changed\",\"time\":\"2020-01-01T00:01:14.228Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"project window created\",\"time\":\"2020-01-01T00:01:14.228Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"project\",\"msg\":\"project window created\",\"time\":\"2020-01-01T00:01:14.920Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop-boot-progress\",\"elapsedMs\":20996,\"lastPhase\":\"loadUrlResolved\",\"msg\":\"[startup] boot in progress\",\"time\":\"2020-01-01T00:01:19.932Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"probe-spawn\",\"msg\":\"checking CLI\",\"time\":\"2020-01-01T00:01:24.780Z\",\"pid\":100}",
+    "{\"level\":40,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"renderer\",\"source\":\"renderer-console\",\"msg\":\"renderer starting\",\"time\":\"2020-01-01T00:01:24.859Z\",\"pid\":100}",
+    "{\"level\":30,\"runtime\":\"desktop\",\"name\":\"desktop\",\"subsystem\":\"startup\",\"event\":\"desktop-boot-progress\",\"elapsedMs\":26055,\"lastPhase\":\"loadUrlResolved\",\"msg\":\"[startup] boot in progress\",\"time\":\"2020-01-01T00:01:24.991Z\",\"pid\":100}"
+  ]
+}

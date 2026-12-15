@@ -2,7 +2,8 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { createInspectableServer, createMultiClientContext, pollUntil } from './test-harness';
+import { createMultiClientContext } from './renderer-harness.test-helper';
+import { cliFetch, createInspectableServer, pollUntil } from './test-harness';
 
 const SOURCE_CONTENT = `# Source Doc
 
@@ -60,7 +61,7 @@ describe('T8: Managed-rename with populated target', () => {
     const preText = preDoc.getText('source').toString();
     const preClientIdSize = preDoc.store.clients.size;
 
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
+    const res = await cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -72,7 +73,7 @@ describe('T8: Managed-rename with populated target', () => {
 
     expect(res.status).toBe(409);
     const body = (await res.json()) as Record<string, unknown>;
-    expect(body.type).toBe('urn:ok:error:doc-already-exists');
+    expect(body.type).toBe('urn:openknowledge:error:doc-already-exists');
     expect(String(body.title)).toContain('already exists');
 
     await wait(500);

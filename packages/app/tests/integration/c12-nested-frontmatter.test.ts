@@ -1,6 +1,6 @@
 /**
  * C12: two clients editing nested frontmatter converge under the server-authoritative observer
- * bridge, with precedent #38's invariant holding at arbitrary nesting depth. Panel edits write a
+ * bridge, with precedent #ytext-is-truth's invariant holding at arbitrary nesting depth. Panel edits write a
  * byte-range replace of the fenced FM region under FORM_WRITE_ORIGIN, leaving the body untouched.
  */
 
@@ -10,14 +10,13 @@ import {
   type FrontmatterBinding,
   type FrontmatterDocProvider,
   normalizeBridge,
-  prependFrontmatter,
   readFmMap,
-  stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
+  bridgeFragmentMarkdown,
   createTestClients,
   createTestServer,
   pollUntil,
@@ -72,9 +71,7 @@ function attachBinding(client: TestClient): { binding: FrontmatterBinding; dispo
 
 function assertNestedBridgeInvariant(client: TestClient): void {
   const ytextStr = client.ytext.toString();
-  const fm = stripFrontmatter(ytextStr).frontmatter;
-  const fragBody = serializeFragment(client.fragment);
-  const reconstituted = prependFrontmatter(fm, fragBody);
+  const reconstituted = bridgeFragmentMarkdown(ytextStr, client.fragment);
   const ytextNorm = normalizeBridge(ytextStr);
   const fragNorm = normalizeBridge(reconstituted);
   if (ytextNorm !== fragNorm) {

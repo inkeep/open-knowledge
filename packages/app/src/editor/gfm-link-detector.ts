@@ -1,4 +1,4 @@
-import { SAFE_URL_SCHEMES } from '@inkeep/open-knowledge-core/markdown/safe-url';
+import { SAFE_URL_SCHEMES } from '@inkeep/openknowledge-core/markdown/safe-url';
 
 export type GfmLinkToken = {
   href: string;
@@ -38,7 +38,7 @@ function isCorrectSchemelessDomain(domain: string): boolean {
   return domain.split('.').length >= 2 && hasCorrectDomainLabels(domain);
 }
 
-function splitUrl(url: string): [string, string] {
+export function splitUrl(url: string): [string, string] {
   const trailMatch = /[!"&'),.:;<>?\]}]+$/.exec(url);
   if (!trailMatch) return [url, ''];
 

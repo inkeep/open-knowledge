@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { uploadOverV1 } from '@inkeep/openknowledge-server/testing';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import {
@@ -61,13 +62,12 @@ describe('uploaded asset names, from the wire to the reader', () => {
     const id = 'ref-resolution';
     const dir = seedDir(id);
 
-    const form = new FormData();
-    form.append('parentDocName', `docs/${id}/guide.md`);
-    form.append('file', new Blob([pngFixture()]), SENT);
-    const res = await fetch(`${server.baseUrl}/api/upload`, { method: 'POST', body: form });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { src: string; deduped: boolean };
-    expect(body.deduped).toBe(false);
+    const uploaded = await uploadOverV1(server.baseUrl, pngFixture(), {
+      name: SENT,
+      parentDocumentPath: `docs/${id}/guide.md`,
+    });
+    expect(uploaded.kind).toBe('completed');
+    const src = uploaded.path?.split('/').pop() ?? '';
 
     const assetDir = join(dir, 'guide.assets');
     const entries = readdirSync(assetDir);
@@ -79,7 +79,7 @@ describe('uploaded asset names, from the wire to the reader', () => {
       `stored name still carries the latin1 mojibake: "${stored}"`,
     ).toBe(false);
 
-    await agentWriteMd(server.port, `\n![shot](guide.assets/${body.src})\n`, {
+    await agentWriteMd(server.port, `\n![shot](guide.assets/${src})\n`, {
       docName: `docs/${id}/guide`,
       position: 'append',
     });
@@ -95,36 +95,4 @@ describe('uploaded asset names, from the wire to the reader', () => {
     );
     expect(existsSync(join(dir, target)), `reference does not resolve: "${target}"`).toBe(true);
   });
-
-  test.each([
-    ['nnbsp', SENT, EXPECTED],
-    ['cjk', CJK, CJK],
-  ])(
-    'the in-process transport decodes identically to the socket: %s',
-    async (id, sent, expected) => {
-      const dir = seedDir(`localapi-${id}`);
-
-      const form = new FormData();
-      form.append('parentDocName', `docs/localapi-${id}/guide.md`);
-      form.append('file', new Blob([pngFixture()]), sent);
-      const encoded = new Request('http://localhost/api/upload', { method: 'POST', body: form });
-      const contentType = encoded.headers.get('content-type') ?? 'multipart/form-data';
-      const bytes = new Uint8Array(await encoded.arrayBuffer());
-
-      const out = await server.instance.localApi('POST', '/api/upload', {
-        body: bytes,
-        contentType,
-      });
-      expect(
-        out,
-        'localApi returned null - /api/upload left the dispatch allowlist',
-      ).not.toBeNull();
-      expect(out?.status, out?.bodyText).toBe(200);
-
-      const parsed = JSON.parse(out?.bodyText ?? '{}') as { src: string; deduped: boolean };
-      expect(parsed.deduped).toBe(false);
-      expect(hexOf(parsed.src), `sent ${hexOf(sent)} -> got "${parsed.src}"`).toBe(hexOf(expected));
-      expect(existsSync(join(dir, 'guide.assets', parsed.src))).toBe(true);
-    },
-  );
 });

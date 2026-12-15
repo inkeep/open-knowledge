@@ -23,12 +23,12 @@ describe(`${RULE} oxlint rule`, () => {
     const found = fires();
     expect(found.map((fire) => fire.position)).toEqual([
       '44:17',
-      '46:23',
-      '48:9',
-      '50:17',
-      '52:24',
-      '54:17',
-      '58:5',
+      '45:23',
+      '47:9',
+      '49:17',
+      '51:24',
+      '53:17',
+      '57:5',
     ]);
     for (const fire of found) {
       expect(fire.message).toContain("Hand-written `'--'` in a git argv");

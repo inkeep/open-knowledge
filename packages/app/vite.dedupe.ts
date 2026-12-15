@@ -1,12 +1,6 @@
 /**
  * Shared `resolve.dedupe` list for the renderer's Vite configs.
  *
- * **Single source of truth** — `packages/app/vite.config.ts` (web/dev path)
- * and `packages/desktop/electron.vite.config.ts` (Electron renderer path)
- * BOTH import from this module. A new y-* / prosemirror-* dependency that
- * needs deduping is added once here; drift between the two configs is
- * structurally impossible.
- *
  * **Why dedupe is load-bearing for this codebase** (full reasoning lives in
  * the consumer files; this is a brief recap so engineers reading just this
  * module understand the stakes):
@@ -59,7 +53,6 @@ export const RENDERER_DEDUPE: readonly string[] = [
   // publication; dedupe forces a single yjs evaluation in the renderer.
   '@hocuspocus/provider',
   '@tiptap/extension-collaboration',
-  '@tiptap/extension-collaboration-cursor',
   '@tiptap/y-tiptap',
   // ProseMirror core — every package below requires single-instance
   // resolution to avoid `instanceof` checks failing across chunks.

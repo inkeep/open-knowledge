@@ -1,6 +1,6 @@
 name: Select beta to promote
 
-# Scheduled gatekeeper on inkeep/open-knowledge that SELECTS the most-recently
+# Scheduled gatekeeper on inkeep/openknowledge that SELECTS the most-recently
 # soak-proven beta to promote to stable and dispatches promote-stable.yml with
 # it, but only inside the US business-hours window (9am ET .. 4pm PT, Mon-Fri).
 # It does SELECTION ONLY — it computes no version. promote-stable.yml owns
@@ -403,7 +403,7 @@ jobs:
 
       - name: Build the workspace packages the smoke harness imports
         run: |
-          pnpm exec turbo run build --filter=@inkeep/open-knowledge-server --cache=local:,remote:
+          pnpm exec turbo run build --filter=@inkeep/openknowledge-server --cache=local:,remote:
 
       - name: Download the candidate's DMG
         id: download

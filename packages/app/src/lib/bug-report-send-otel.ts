@@ -1,6 +1,6 @@
 import { type Context, propagation, ROOT_CONTEXT, type Span, trace } from '@opentelemetry/api';
 
-const TRACER_NAME = 'open-knowledge-app';
+const TRACER_NAME = 'openknowledge-app';
 
 const SPAN_NAME = 'ok.bug-report.send.attempt';
 

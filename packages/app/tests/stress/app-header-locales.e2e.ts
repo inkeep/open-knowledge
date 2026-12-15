@@ -3,18 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
-import {
-  DESKTOP_HEADER_PLATFORM_NAMES,
-  DESKTOP_HEADER_PLATFORMS,
-  type DesktopHeaderHost,
-  expect,
-  openDesktopHeader,
-  settledHeaderFit,
-  test,
-  type WindowControls,
-  waitForActiveProviderSynced,
-  windowControlsOf,
-} from './_helpers';
+import { expect, settledHeaderFit, test, waitForActiveProviderSynced } from './_helpers';
 
 const ISOLATED_HOME = mkdtempSync(join(tmpdir(), 'ok-header-locale-home-'));
 
@@ -112,12 +101,8 @@ async function measureHeaderFit(page: Page) {
   });
 }
 
-async function expectHeaderFitsIn(
-  page: Page,
-  messages: Record<string, string>,
-  windowControls: WindowControls | null,
-) {
-  const placement = await settledHeaderFit(page, windowControls);
+async function expectHeaderFitsIn(page: Page, messages: Record<string, string>) {
+  const placement = await settledHeaderFit(page, null);
   expect(placement).toMatchObject({ overlapping: [], underWindowControls: [] });
   const fit = await measureHeaderFit(page);
   expect(fit.controls).toBeGreaterThan(0);
@@ -144,35 +129,14 @@ for (const locale of LOCALES) {
     const name = `app-header-locale-web-${locale.search === '' ? 'pt' : 'pseudo'}`;
     await api.seedDocs([{ name, markdown: `# ${name}\n\nbody\n` }]);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/${locale.search}#/${name}`);
+    await page.goto(`/${locale.search}#/${name}.md`);
     await waitForActiveProviderSynced(page);
     await expect(
       page.getByRole('banner', { name: translate('Application', locale.messages), exact: true }),
     ).toBeVisible({ timeout: 15_000 });
 
-    await expectHeaderFitsIn(page, locale.messages, null);
+    await expectHeaderFitsIn(page, locale.messages);
     await page.setViewportSize({ width: 393, height: 852 });
-    await expectHeaderFitsIn(page, locale.messages, null);
+    await expectHeaderFitsIn(page, locale.messages);
   });
-
-  for (const platform of DESKTOP_HEADER_PLATFORMS) {
-    test(`on ${DESKTOP_HEADER_PLATFORM_NAMES[platform]} desktop in ${locale.label} the header stays one ${APP_HEADER_PX}px row with every control named in that language and none under the window controls`, async ({
-      page,
-      api,
-      workerServer,
-    }) => {
-      const name = `app-header-locale-${platform}-${locale.search === '' ? 'pt' : 'pseudo'}`;
-      await api.seedDocs([{ name, markdown: `# ${name}\n\nbody\n` }]);
-      await page.setViewportSize({ width: 1280, height: 800 });
-      const host: DesktopHeaderHost = { platform, channel: 'beta', instanceLabel: 'wt-locale' };
-      await openDesktopHeader(page, workerServer, name, host, locale.search);
-      await expect(
-        page.getByRole('banner', { name: translate('Application', locale.messages), exact: true }),
-      ).toBeVisible({ timeout: 15_000 });
-
-      await expectHeaderFitsIn(page, locale.messages, windowControlsOf(host));
-      await page.setViewportSize({ width: 720, height: 800 });
-      await expectHeaderFitsIn(page, locale.messages, windowControlsOf(host));
-    });
-  }
 }

@@ -5,7 +5,9 @@ import { setImmediate } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { SKILL_IMPORT_MAX_FILE_BYTES, SKILL_IMPORT_MAX_TOTAL_BYTES } from '../import-limits.ts';
+import { SkillNotFoundError } from './errors.ts';
 import { fetchWellKnownSkill, readWellKnownIndex } from './well-known.ts';
+import { fetchWellKnownSkillFiles } from './well-known-index.ts';
 
 const origin = 'https://skills.example.com';
 const mib = 1024 * 1024;
@@ -43,6 +45,20 @@ function indexFor(files: string[]) {
     skills: [{ name: 'alpha', description: '', files }],
   };
 }
+
+test('a website index without the named skill reports the skill as missing', async () => {
+  await expect(
+    fetchWellKnownSkillFiles(
+      { kind: 'well-known', origin, skill: 'beta' },
+      {
+        index: indexFor(['SKILL.md']),
+        fetchImpl: async () => {
+          throw new Error('No file is fetched for a skill the index does not list');
+        },
+      },
+    ),
+  ).rejects.toBeInstanceOf(SkillNotFoundError);
+});
 
 describe('website skill streaming budgets', () => {
   test('cancels oversized indexes before consuming the whole body, including fallback', async () => {

@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import * as z from 'zod';
 import { detectFmRegion, parseFencedFmRegion } from './bridge/frontmatter-region.ts';
 import {
   type FrontmatterMap,
@@ -7,36 +7,60 @@ import {
   frontmatterValuesEqual,
 } from './frontmatter/schema.ts';
 import { getDocumentKeys } from './frontmatter/yaml-codec.ts';
+import { closedResponseUnion } from './public-api/response-union.ts';
 
 export type PropertyChange =
   | { key: string; kind: 'added'; after: FrontmatterValue }
   | { key: string; kind: 'removed'; before: FrontmatterValue }
   | { key: string; kind: 'changed'; before: FrontmatterValue; after: FrontmatterValue };
 
-const PropertyChangeSchema = z.discriminatedUnion('kind', [
-  z.object({ key: z.string(), kind: z.literal('added'), after: FrontmatterValueSchema }).loose(),
-  z.object({ key: z.string(), kind: z.literal('removed'), before: FrontmatterValueSchema }).loose(),
-  z
-    .object({
-      key: z.string(),
-      kind: z.literal('changed'),
-      before: FrontmatterValueSchema,
-      after: FrontmatterValueSchema,
-    })
-    .loose(),
-]);
+const PropertyChangeSchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [
+    z
+      .object({ key: z.string(), kind: z.literal('added'), after: FrontmatterValueSchema })
+      .loose()
+      .meta({ id: 'AddedPropertyChange', description: 'A frontmatter property that was added.' }),
+    z
+      .object({ key: z.string(), kind: z.literal('removed'), before: FrontmatterValueSchema })
+      .loose()
+      .meta({
+        id: 'RemovedPropertyChange',
+        description: 'A frontmatter property that was removed.',
+      }),
+    z
+      .object({
+        key: z.string(),
+        kind: z.literal('changed'),
+        before: FrontmatterValueSchema,
+        after: FrontmatterValueSchema,
+      })
+      .loose()
+      .meta({
+        id: 'ChangedPropertyChange',
+        description: 'A frontmatter property whose value changed.',
+      }),
+  ]),
+);
 
 export const FrontmatterDeltaSchema = z
   .object({
     changes: z.array(PropertyChangeSchema),
-    unparseable: z.object({ before: z.string(), after: z.string() }).loose().nullable(),
+    unparseable: z
+      .object({ before: z.string(), after: z.string() })
+      .loose()
+      .meta({
+        id: 'UnparseableFrontmatter',
+        description:
+          'The raw frontmatter before and after, when either could not be read as properties.',
+      })
+      .nullable(),
   })
   .loose();
 
-export interface FrontmatterDelta {
+export type FrontmatterDelta = {
   changes: PropertyChange[];
   unparseable: { before: string; after: string } | null;
-}
+};
 
 interface Side {
   fenced: string;

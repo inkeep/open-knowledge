@@ -14,34 +14,38 @@ import {
 const EXPECTED_WORK_LIST: readonly string[] = [
   'claude/mcp/user/config-entry',
   'claude/mcp/project/config-entry',
-  'claude/skill/project/skill-bundle-copy',
   'claude/skill/user/skill-bundle-copy',
+  'claude/cli/user/cli-route',
   'claude-desktop/mcp/user/config-entry',
   'cursor/mcp/user/config-entry',
   'cursor/mcp/project/config-entry',
-  'cursor/skill/project/skill-bundle-copy',
   'cursor/skill/user/skill-bundle-copy',
+  'cursor/cli/user/cli-route',
   'codex/mcp/user/config-entry',
   'codex/mcp/project/config-entry',
-  'codex/skill/project/skill-bundle-copy',
   'codex/skill/user/skill-bundle-copy',
+  'codex/cli/user/cli-route',
   'copilot/mcp/user/config-entry',
   'copilot/mcp/project/config-entry',
-  'copilot/skill/project/skill-bundle-copy',
   'copilot/skill/user/skill-bundle-copy',
+  'copilot/cli/user/cli-route',
   'opencode/mcp/user/config-entry',
   'opencode/mcp/project/config-entry',
-  'opencode/skill/project/skill-bundle-copy',
   'opencode/skill/user/skill-bundle-copy',
+  'opencode/cli/user/cli-route',
   'openclaw/mcp/user/config-entry',
   'openclaw/skill/user/central-store-copy',
+  'openclaw/cli/user/cli-route',
   'pi/mcp/project/managed-file',
-  'pi/skill/project/skill-bundle-copy',
+  'pi/mcp/user/config-entry',
   'pi/skill/user/skill-bundle-copy',
+  'pi/cli/user/cli-route',
   'antigravity/mcp/user/config-entry',
   'antigravity/skill/user/skill-bundle-copy',
+  'antigravity/cli/user/cli-route',
   'lm-studio/mcp/user/config-entry',
   'hermes/mcp/user/config-entry',
+  'hermes/cli/user/cli-route',
 ];
 
 function itemFor(id: string): ProbeWorkItem {
@@ -80,14 +84,17 @@ describe('the work list', () => {
 
   it('narrows to the agents a caller asked about', () => {
     const planned = planProbes(['hermes']);
-    expect(planned.map((item) => item.satisfierId)).toEqual(['hermes/mcp/user/config-entry']);
+    expect(planned.map((item) => item.satisfierId)).toEqual([
+      'hermes/mcp/user/config-entry',
+      'hermes/cli/user/cli-route',
+    ]);
   });
 });
 
 describe('building a snapshot', () => {
   it('carries the environment tier through untouched', async () => {
-    const snapshot = await buildProbeSnapshot({ env: 'remote-web', resolve: answersNothing });
-    expect(snapshot.env).toBe('remote-web');
+    const snapshot = await buildProbeSnapshot({ env: 'remote_web', resolve: answersNothing });
+    expect(snapshot.env).toBe('remote_web');
   });
 
   it('keys every planned satisfier even when the host answers none of them', async () => {
@@ -144,36 +151,36 @@ describe('building a snapshot', () => {
       env: 'desktop',
       resolve: () => ({
         state: 'satisfied',
-        strictness: ['reclaim-permissive', 'pre-approval-exact'],
+        strictness: ['reclaim_permissive', 'pre_approval_exact'],
       }),
       agentIds: ['claude'],
     });
     expect(snapshot.satisfiers['claude/mcp/user/config-entry']).toEqual({
       state: 'satisfied',
-      strictness: ['reclaim-permissive', 'pre-approval-exact'],
+      strictness: ['reclaim_permissive', 'pre_approval_exact'],
     });
   });
 
   it('drops a predicate the satisfier never declared', async () => {
-    expect(itemFor('cursor/mcp/user/config-entry').strictness).toEqual(['reclaim-permissive']);
+    expect(itemFor('cursor/mcp/user/config-entry').strictness).toEqual(['reclaim_permissive']);
     const snapshot = await buildProbeSnapshot({
       env: 'desktop',
       resolve: () => ({
         state: 'satisfied',
-        strictness: ['pre-approval-exact', 'reclaim-permissive'],
+        strictness: ['pre_approval_exact', 'reclaim_permissive'],
       }),
       agentIds: ['cursor'],
     });
     expect(snapshot.satisfiers['cursor/mcp/user/config-entry']).toEqual({
       state: 'satisfied',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
     });
   });
 
   it('keeps the state when every claimed predicate is dropped', async () => {
     const snapshot = await buildProbeSnapshot({
       env: 'desktop',
-      resolve: () => ({ state: 'satisfied', strictness: ['pre-approval-exact'] }),
+      resolve: () => ({ state: 'satisfied', strictness: ['pre_approval_exact'] }),
       agentIds: ['cursor'],
     });
     expect(snapshot.satisfiers['cursor/mcp/user/config-entry']).toEqual({ state: 'satisfied' });
@@ -192,7 +199,7 @@ describe('coverage', () => {
 
   it('counts an honest cannot-say as covered', async () => {
     const covered = await collectProbeCoverage(() => ({ state: 'unprobed' }), ['hermes']);
-    expect(covered).toEqual(['hermes/mcp/user/config-entry']);
+    expect(covered).toEqual(['hermes/mcp/user/config-entry', 'hermes/cli/user/cli-route']);
   });
 
   it('reports nothing missing when every satisfier is answered', () => {
@@ -211,5 +218,69 @@ describe('coverage', () => {
     ]);
     expect(report.unclaimed).toEqual(['ghost/mcp/user/config-entry']);
     expect(report.missing).toEqual([]);
+  });
+});
+
+describe('CLI functional probes', () => {
+  it('plans one CLI functional probe per terminal-capable agent', () => {
+    expect(planProbes(['claude']).filter((item) => item.piece === 'cli')).toEqual([
+      {
+        satisfierId: 'claude/cli/user/cli-route',
+        agent: 'claude',
+        piece: 'cli',
+        scope: 'user',
+        kind: 'cli-route',
+        pathId: 'agent-cli-command:claude',
+        strictness: ['command_functional'],
+      },
+    ]);
+  });
+  it('carries the CLI route through snapshot collection and coverage checks', async () => {
+    const snapshot = await buildProbeSnapshot({
+      env: 'desktop',
+      agentIds: ['claude'],
+      resolve: () => ({ state: 'satisfied', strictness: ['pre_approval_exact'] }),
+    });
+    expect(snapshot.satisfiers['claude/cli/user/cli-route']).toEqual({ state: 'satisfied' });
+    const covered = await collectProbeCoverage(() => ({ state: 'absent' }));
+    expect(covered).toContain('claude/cli/user/cli-route');
+    expect(checkProbeCoverage(covered)).toEqual({ missing: [], unclaimed: [] });
+  });
+});
+
+describe('project skills', () => {
+  it('are never planned', () => {
+    expect(
+      planProbes().filter((item) => item.piece === 'skill' && item.scope === 'project'),
+    ).toEqual([]);
+  });
+});
+
+describe("Pi's native global MCP probe", () => {
+  it('is planned', () => {
+    expect(planProbes(['pi']).map((item) => item.satisfierId)).toContain(
+      'pi/mcp/user/config-entry',
+    );
+  });
+});
+
+describe('an older skill the agent also loads', () => {
+  it('carries the paths a resolver names, and drops an empty list', async () => {
+    const [first, second] = PROBEABLE_SATISFIER_IDS;
+    const snapshot = await buildProbeSnapshot({
+      env: 'desktop',
+      resolve: (item) =>
+        item.satisfierId === first
+          ? { state: 'satisfied', alsoLoads: ['~/.claude/skills/open-knowledge/'] }
+          : item.satisfierId === second
+            ? { state: 'absent', alsoLoads: [] }
+            : null,
+    });
+
+    expect(snapshot.satisfiers[first ?? '']).toEqual({
+      state: 'satisfied',
+      alsoLoads: ['~/.claude/skills/open-knowledge/'],
+    });
+    expect(snapshot.satisfiers[second ?? '']).toEqual({ state: 'absent' });
   });
 });

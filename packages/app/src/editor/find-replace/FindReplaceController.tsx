@@ -1,22 +1,52 @@
 import type { Editor } from '@tiptap/core';
 import {
   type Dispatch,
+  type Ref,
   type SetStateAction,
   useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import {
+  commentFindTexts,
+  requestCommentFindScroll,
+  showCommentFindMatches,
+} from '@/comments/comment-find';
+import { useCommentsAvailable } from '@/comments/provider';
+import { revealComments } from '@/comments/reveal-queue';
+import { useCommentThreads } from '@/comments/v1-store';
 import { getEditorForDoc, subscribeEditorRegistry } from '@/editor/active-editor';
+import { getEditorPageId, subscribeEditorPageId } from '@/editor/extensions/doc-context';
+import { getFullPageCmEntryForDoc } from '@/editor/full-page-cm-views';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
+import { DIAGNOSTIC_PAGE, noteFindForDiagnostics } from '@/lib/local-diagnostics/page-lifecycle';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
+import { mark } from '@/lib/perf/mark';
 import { getEditorView } from '../utils/get-editor-view';
 import { FindReplaceBar } from './FindReplaceBar';
+import { EMPTY_FIND_STATE, type FindCommentText } from './find-types';
 import { getFindReplaceState } from './tiptap-find-replace-extension';
 
+export interface FindReplaceHandle {
+  openFind(docName: string): void;
+}
+
+export interface FindReplaceCover {
+  readonly host: HTMLElement;
+  readonly onPageMatch: () => void;
+  readonly onFindClose: () => void;
+}
+
 interface FindReplaceControllerProps {
+  ref?: Ref<FindReplaceHandle>;
   activeDocName: string | null;
   isSourceMode: boolean;
+  cover?: FindReplaceCover | null;
 }
 
 interface FindReplaceUiState {
@@ -32,9 +62,17 @@ interface FindReplaceUiState {
 interface MatchSummary {
   current: number;
   total: number;
+  replaceable: boolean;
+  inComment: boolean;
 }
 
-const EMPTY_MATCH_SUMMARY: MatchSummary = { current: 0, total: 0 };
+const EMPTY_MATCH_SUMMARY: MatchSummary = {
+  current: 0,
+  total: 0,
+  replaceable: false,
+  inComment: false,
+};
+const NO_COMMENTS: readonly FindCommentText[] = [];
 const MAX_SELECTION_PREFILL_LENGTH = 120;
 const FIND_QUERY_DISPATCH_DELAY_MS = 100;
 
@@ -44,6 +82,22 @@ function useActiveEditor(activeDocName: string | null): Editor | null {
     () => (activeDocName ? getEditorForDoc(activeDocName) : null),
     () => null,
   );
+}
+
+function useEditorPageId(editor: Editor | null): string | null {
+  return useSyncExternalStore(
+    (listener) => (editor === null ? () => {} : subscribeEditorPageId(editor, listener)),
+    () => (editor === null ? null : getEditorPageId(editor)),
+    () => null,
+  );
+}
+
+function useFindCommentTexts(editor: Editor | null, open: boolean): readonly FindCommentText[] {
+  const available = useCommentsAvailable();
+  const pageId = useEditorPageId(editor);
+  const reads = open && available && pageId !== null;
+  const snapshot = useCommentThreads(pageId, { enabled: reads });
+  return reads ? commentFindTexts(snapshot.threads) : NO_COMMENTS;
 }
 
 function selectedTextForFind(editor: Editor | null): string | null {
@@ -61,24 +115,112 @@ function matchSummaryFromEditor(editor: Editor): MatchSummary {
   return {
     current: pluginState.matches.length === 0 ? 0 : pluginState.activeIndex + 1,
     total: pluginState.matches.length,
+    replaceable: pluginState.matches.some((match) => match.target === 'text'),
+    inComment: pluginState.matches[pluginState.activeIndex]?.target === 'comment',
   };
 }
 
+type FindQuery = Pick<FindReplaceUiState, 'query' | 'caseSensitive' | 'wholeWord'> & {
+  comments: readonly FindCommentText[];
+};
+
+function dispatchFindQuery(
+  editor: Editor,
+  { query, caseSensitive, wholeWord, comments }: FindQuery,
+  activeIndex: number,
+) {
+  const docSize = editor.state.doc.content.size;
+  const finished =
+    query === '' ? null : noteFindForDiagnostics({ queryLength: query.length, docSize });
+  const startTime = performance.now();
+  editor.commands.setFindQuery(query, {
+    options: { caseSensitive, wholeWord },
+    activeIndex,
+    comments,
+  });
+  const duration = performance.now() - startTime;
+  if (finished === null) return;
+  const matches = getFindReplaceState(editor.state).matches.length;
+  finished(matches);
+  mark(
+    'ok/find/query',
+    {
+      source: 'editor',
+      page: DIAGNOSTIC_PAGE,
+      queryLength: query.length,
+      matches,
+      docSize,
+      caseSensitive,
+      wholeWord,
+    },
+    { startTime, duration },
+  );
+}
+
 function isSameMatchSummary(a: MatchSummary, b: MatchSummary): boolean {
-  return a.current === b.current && a.total === b.total;
+  return (
+    a.current === b.current &&
+    a.total === b.total &&
+    a.replaceable === b.replaceable &&
+    a.inComment === b.inComment
+  );
+}
+
+function openFindForEditor(
+  editor: Editor | null,
+  replaceOpen: boolean,
+  setFindState: Dispatch<SetStateAction<FindReplaceUiState>>,
+): void {
+  const selectedText = selectedTextForFind(editor);
+  setFindState((prev) => ({
+    ...prev,
+    open: true,
+    replaceOpen,
+    query: selectedText ?? prev.query,
+    activeIndex: 0,
+  }));
 }
 
 function closeFindForEditor(
   editor: Editor | null,
   setFindState: Dispatch<SetStateAction<FindReplaceUiState>>,
   setMatchSummary: Dispatch<SetStateAction<MatchSummary>>,
+  cover: FindReplaceCover | null,
 ): void {
+  const findHadFocus = document.activeElement?.closest('[data-find-overlay]') != null;
   if (editor && !editor.isDestroyed) {
     editor.commands.clearFindMatches();
-    editor.commands.focus();
+    editor.commands.focus(null, { scrollIntoView: false });
   }
   setFindState((prev) => ({ ...prev, open: false, activeIndex: 0 }));
   setMatchSummary(EMPTY_MATCH_SUMMARY);
+  if (findHadFocus) cover?.onFindClose();
+}
+
+function focusAndSelect(input: HTMLInputElement | null): void {
+  input?.focus();
+  input?.select();
+}
+
+function activeMatchIsInComment(editor: Editor): boolean {
+  const { matches, activeIndex } = getFindReplaceState(editor.state);
+  return matches[activeIndex]?.target === 'comment';
+}
+
+function showActivePageMatch(editor: Editor | null, cover: FindReplaceCover | null): void {
+  if (!editor || editor.isDestroyed || activeMatchIsInComment(editor)) return;
+  cover?.onPageMatch();
+  scrollActiveFindMatchIntoView(editor);
+}
+
+function showActiveFindMatch(editor: Editor | null, cover: FindReplaceCover | null): void {
+  if (!editor || editor.isDestroyed) return;
+  if (!activeMatchIsInComment(editor)) {
+    showActivePageMatch(editor, cover);
+    return;
+  }
+  revealComments('doc');
+  requestCommentFindScroll();
 }
 
 function scrollActiveFindMatchIntoView(editor: Editor | null): void {
@@ -90,14 +232,22 @@ function scrollActiveFindMatchIntoView(editor: Editor | null): void {
     const view = getEditorView(editor);
     if (!view) return;
 
-    const activeMatch = view.dom.querySelector('.ok-find-match-active');
+    const activeMatch = view.dom.querySelector(
+      '.ok-find-match-active, .ok-find-atom-match-active, .ok-find-prop-match-active [data-find-prop]',
+    );
     if (activeMatch instanceof HTMLElement) {
       activeMatch.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'auto' });
     }
   });
 }
 
-export function FindReplaceController({ activeDocName, isSourceMode }: FindReplaceControllerProps) {
+export function FindReplaceController({
+  ref,
+  activeDocName,
+  isSourceMode,
+  cover = null,
+}: FindReplaceControllerProps) {
+  const coverHost = cover?.host ?? null;
   const editor = useActiveEditor(activeDocName);
   const findInputRef = useRef<HTMLInputElement | null>(null);
   const previousEditorRef = useRef<Editor | null>(null);
@@ -113,6 +263,7 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     activeIndex: 0,
   });
   const [matchSummary, setMatchSummary] = useState<MatchSummary>(EMPTY_MATCH_SUMMARY);
+  const findComments = useFindCommentTexts(editor, findState.open && !isSourceMode);
 
   useEffect(() => {
     if (previousDocNameRef.current === activeDocName) return;
@@ -132,12 +283,16 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     previousEditorRef.current = editor;
   }, [editor]);
 
+  useLayoutEffect(() => {
+    void coverHost;
+    if (!findState.open) return;
+    const focused = document.activeElement;
+    if (focused === null || focused === document.body) findInputRef.current?.focus();
+  }, [coverHost, findState.open]);
+
   useEffect(() => {
     if (!findState.open || !findInputRef.current) return;
-    const handle = requestAnimationFrame(() => {
-      findInputRef.current?.focus();
-      findInputRef.current?.select();
-    });
+    const handle = requestAnimationFrame(() => focusAndSelect(findInputRef.current));
     return () => cancelAnimationFrame(handle);
   }, [findState.open]);
 
@@ -160,13 +315,16 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
 
     const handle = window.setTimeout(() => {
       if (editor.isDestroyed) return;
-      editor.commands.setFindQuery(findState.query, {
-        options: {
+      dispatchFindQuery(
+        editor,
+        {
+          query: findState.query,
           caseSensitive: findState.caseSensitive,
           wholeWord: findState.wholeWord,
+          comments: findComments,
         },
-        activeIndex: activeIndexRef.current,
-      });
+        activeIndexRef.current,
+      );
 
       const nextSummary = matchSummaryFromEditor(editor);
       setMatchSummary((prev) => (isSameMatchSummary(prev, nextSummary) ? prev : nextSummary));
@@ -179,13 +337,16 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     findState.query,
     findState.caseSensitive,
     findState.wholeWord,
+    findComments,
     isSourceMode,
   ]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !findState.open || isSourceMode) return;
+    showCommentFindMatches(getFindReplaceState(editor.state));
     const onTransaction = () => {
       const pluginState = getFindReplaceState(editor.state);
+      showCommentFindMatches(pluginState);
       const nextSummary = matchSummaryFromEditor(editor);
       setMatchSummary((prev) => (isSameMatchSummary(prev, nextSummary) ? prev : nextSummary));
       setFindState((prev) =>
@@ -197,38 +358,38 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     editor.on('transaction', onTransaction);
     return () => {
       editor.off('transaction', onTransaction);
+      showCommentFindMatches(EMPTY_FIND_STATE);
     };
   }, [editor, findState.open, isSourceMode]);
 
-  useEffect(() => {
-    function openFind(replaceOpen: boolean) {
-      const selectedText = selectedTextForFind(editor);
-      setFindState((prev) => ({
-        ...prev,
-        open: true,
-        replaceOpen,
-        query: selectedText ?? prev.query,
-        activeIndex: 0,
-      }));
-    }
+  const showFoundMatch = useEffectEvent(() => showActiveFindMatch(editor, cover));
+  const closeFindFromKeyboard = useEffectEvent(() =>
+    closeFindForEditor(editor, setFindState, setMatchSummary, cover),
+  );
 
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!activeDocName || isSourceMode || event.defaultPrevented) return;
-      if (isOverlayLayerOpen()) return;
-
       if (matchesKeyboardShortcut(event, 'find')) {
+        if (isOverlayLayerOpen()) return;
         event.preventDefault();
         if (findState.open) {
-          closeFindForEditor(editor, setFindState, setMatchSummary);
+          focusAndSelect(findInputRef.current);
         } else {
-          openFind(false);
+          openFindForEditor(editor, false, setFindState);
         }
         return;
       }
 
       if (matchesKeyboardShortcut(event, 'replace')) {
+        if (isOverlayLayerOpen()) return;
         event.preventDefault();
-        openFind(true);
+        if (findState.open) {
+          setFindState((prev) => ({ ...prev, replaceOpen: true }));
+          focusAndSelect(findInputRef.current);
+        } else {
+          openFindForEditor(editor, true, setFindState);
+        }
         return;
       }
 
@@ -236,18 +397,20 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
         const isFindNext = matchesKeyboardShortcut(event, 'find-next');
         const isFindPrevious = matchesKeyboardShortcut(event, 'find-previous');
         if (isFindNext || isFindPrevious) {
+          if (isOverlayLayerOpen()) return;
           event.preventDefault();
           const didSelect = isFindPrevious
             ? editor?.commands.selectPreviousFindMatch()
             : editor?.commands.selectNextFindMatch();
-          if (didSelect) scrollActiveFindMatchIntoView(editor);
+          if (didSelect) showFoundMatch();
           return;
         }
       }
 
       if (event.key === 'Escape' && findState.open) {
+        if (isOverlayLayerOpen()) return;
         event.preventDefault();
-        closeFindForEditor(editor, setFindState, setMatchSummary);
+        closeFindFromKeyboard();
       }
     }
 
@@ -255,15 +418,26 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeDocName, editor, findState.open, isSourceMode]);
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      openFind(docName) {
+        if (docName !== activeDocName) return;
+        if (isSourceMode || editor === null) {
+          const source = getFullPageCmEntryForDoc(docName);
+          source?.commands?.openFind(source.view);
+          return;
+        }
+        if (!findState.open) flushSync(() => openFindForEditor(editor, false, setFindState));
+        focusAndSelect(findInputRef.current);
+      },
+    }),
+    [activeDocName, editor, findState.open, isSourceMode],
+  );
+
   function applyFindQueryToEditor(): boolean {
     if (!editor || editor.isDestroyed) return false;
-    editor.commands.setFindQuery(findState.query, {
-      options: {
-        caseSensitive: findState.caseSensitive,
-        wholeWord: findState.wholeWord,
-      },
-      activeIndex: activeIndexRef.current,
-    });
+    dispatchFindQuery(editor, { ...findState, comments: findComments }, activeIndexRef.current);
     return true;
   }
 
@@ -280,14 +454,14 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
   }
 
   function closeFind() {
-    closeFindForEditor(editor, setFindState, setMatchSummary);
+    closeFindForEditor(editor, setFindState, setMatchSummary, cover);
   }
 
   function selectNext() {
     if (!editor || editor.isDestroyed) return;
     applyFindQueryToEditor();
     const didSelect = editor.commands.selectNextFindMatch();
-    if (didSelect) scrollActiveFindMatchIntoView(editor);
+    if (didSelect) showActiveFindMatch(editor, cover);
     syncSummaryFromEditor();
   }
 
@@ -295,7 +469,7 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     if (!editor || editor.isDestroyed) return;
     applyFindQueryToEditor();
     const didSelect = editor.commands.selectPreviousFindMatch();
-    if (didSelect) scrollActiveFindMatchIntoView(editor);
+    if (didSelect) showActiveFindMatch(editor, cover);
     syncSummaryFromEditor();
   }
 
@@ -303,7 +477,7 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     if (!editor || editor.isDestroyed) return;
     applyFindQueryToEditor();
     const didReplace = editor.commands.replaceCurrentFindMatch(findState.replacement);
-    if (didReplace) scrollActiveFindMatchIntoView(editor);
+    if (didReplace) showActivePageMatch(editor, cover);
     syncSummaryFromEditor();
   }
 
@@ -311,14 +485,19 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
     if (!editor || editor.isDestroyed) return;
     applyFindQueryToEditor();
     const didReplace = editor.commands.replaceAllFindMatches(findState.replacement);
-    if (didReplace) scrollActiveFindMatchIntoView(editor);
+    if (didReplace) showActivePageMatch(editor, cover);
     syncSummaryFromEditor();
   }
 
   if (!findState.open || !activeDocName || isSourceMode) return null;
 
-  return (
-    <div className="editor-content-aligned pointer-events-none absolute inset-x-0 top-2 z-30 px-2">
+  const overlay = (
+    <div
+      data-find-overlay=""
+      className={
+        coverHost === null ? 'editor-content-aligned z-30 shrink-0 px-2 pt-2' : 'shrink-0 px-2 pb-2'
+      }
+    >
       <div className="flex justify-end">
         <FindReplaceBar
           findInputRef={findInputRef}
@@ -329,6 +508,8 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
           wholeWord={findState.wholeWord}
           current={matchSummary.current}
           total={matchSummary.total}
+          canReplace={matchSummary.replaceable}
+          inComment={matchSummary.inComment}
           onQueryChange={(query) => setFindState((prev) => ({ ...prev, query, activeIndex: 0 }))}
           onReplacementChange={(replacement) => setFindState((prev) => ({ ...prev, replacement }))}
           onReplaceOpenChange={(replaceOpen) => setFindState((prev) => ({ ...prev, replaceOpen }))}
@@ -345,4 +526,5 @@ export function FindReplaceController({ activeDocName, isSourceMode }: FindRepla
       </div>
     </div>
   );
+  return coverHost === null ? overlay : createPortal(overlay, coverHost);
 }

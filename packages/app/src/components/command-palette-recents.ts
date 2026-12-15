@@ -1,10 +1,13 @@
+import { localItem, type StoredItem } from '@/lib/browser-storage/web-storage';
+import { brainStorageScope } from '@/lib/storage-scope';
+
 export interface OmnibarRecentEntry {
   kind: 'file' | 'folder';
   path: string;
   lastOpenedAt: string;
 }
 
-const OMNIBAR_RECENTS_STORAGE_KEY = 'ok-omnibar-recents-v1';
+const OMNIBAR_RECENTS_BASE = 'omnibar-recents-v1';
 const OMNIBAR_RECENTS_LIMIT = 10;
 
 function isRecentEntry(value: unknown): value is OmnibarRecentEntry {
@@ -18,31 +21,19 @@ function isRecentEntry(value: unknown): value is OmnibarRecentEntry {
   );
 }
 
-function getStorage(
-  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,
-): Pick<Storage, 'getItem' | 'setItem'> | null {
-  if (storage) return storage;
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
+function shownRecents(): StoredItem | undefined {
+  const scope = brainStorageScope();
+  return scope === undefined ? undefined : localItem(OMNIBAR_RECENTS_BASE, scope);
 }
 
 export function makeOmnibarRecentKey(kind: 'file' | 'folder', path: string): string {
   return `${kind}:${path}`;
 }
 
-export function loadOmnibarRecents(
-  storage?: Pick<Storage, 'getItem' | 'setItem'>,
-): OmnibarRecentEntry[] {
-  const resolvedStorage = getStorage(storage);
-  if (!resolvedStorage) return [];
-
+export function loadOmnibarRecents(): OmnibarRecentEntry[] {
+  const raw = shownRecents()?.read();
+  if (!raw) return [];
   try {
-    const raw = resolvedStorage.getItem(OMNIBAR_RECENTS_STORAGE_KEY);
-    if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(isRecentEntry).slice(0, OMNIBAR_RECENTS_LIMIT);
@@ -51,20 +42,11 @@ export function loadOmnibarRecents(
   }
 }
 
-export function saveOmnibarRecents(
-  entries: readonly OmnibarRecentEntry[],
-  storage?: Pick<Storage, 'getItem' | 'setItem'>,
-): void {
-  const resolvedStorage = getStorage(storage);
-  if (!resolvedStorage) return;
-
-  try {
-    resolvedStorage.setItem(
-      OMNIBAR_RECENTS_STORAGE_KEY,
-      JSON.stringify(entries.slice(0, OMNIBAR_RECENTS_LIMIT)),
-    );
-  } catch (err) {
-    console.warn('[omnibar] Failed to save recent entries:', err);
+export function saveOmnibarRecents(entries: readonly OmnibarRecentEntry[]): void {
+  const recents = shownRecents();
+  if (recents === undefined) return;
+  if (!recents.write(JSON.stringify(entries.slice(0, OMNIBAR_RECENTS_LIMIT)))) {
+    console.warn('[omnibar] Failed to save recent entries');
   }
 }
 

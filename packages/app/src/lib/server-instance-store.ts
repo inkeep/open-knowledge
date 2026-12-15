@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { registerBrainScopeReset } from './brain-scope';
 
 let currentServerInstanceId: string | null = null;
 const listeners = new Set<() => void>();
@@ -35,3 +36,5 @@ export function __resetServerInstanceStoreForTests(): void {
   currentServerInstanceId = null;
   listeners.clear();
 }
+
+registerBrainScopeReset(() => setServerInstanceId(null));

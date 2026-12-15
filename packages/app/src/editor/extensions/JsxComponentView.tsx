@@ -1,11 +1,12 @@
 /**
- * Descriptor-dispatch NodeView with zero permanent chrome: unknown and render-failed descriptors
- * auto-convert to an editable `rawMdxFallback` through direct PM dispatch (precedent #28), and
- * NodeViewContent is always rendered rather than hidden (precedent #30).
+ * Descriptor-dispatch NodeView: a render-failed descriptor auto-converts to an editable
+ * `rawMdxFallback`, and NodeViewContent is always rendered rather than hidden (precedent #no-hidden-content).
  */
 
-import { commentLeafText } from '@inkeep/open-knowledge-core/comments/leaf-text';
+import type { Popover as BasePopover } from '@base-ui/react/popover';
+import { commentLeafText } from '@inkeep/openknowledge-core/comments/leaf-text';
 import {
+  incrementJsxActionAborted,
   incrementJsxAutoConvertFailed,
   incrementJsxAutoConvertSucceeded,
   incrementJsxChromeDeleteFailed,
@@ -15,51 +16,74 @@ import {
   incrementJsxStuckCopyFailed,
   incrementJsxStuckDeleteFailed,
   type JsxNodeAction,
-} from '@inkeep/open-knowledge-core/metrics/parse-health';
-import { componentPropsBudgetError } from '@inkeep/open-knowledge-core/registry';
+} from '@inkeep/openknowledge-core/metrics/parse-health';
+import { propToMdxJsxAttribute } from '@inkeep/openknowledge-core/registry';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { NodeViewProps } from '@tiptap/core';
+import type { Node as PmNode } from '@tiptap/pm/model';
 import { NodeViewContent, NodeViewWrapper } from '@tiptap/react';
 import {
   ArrowDown,
   ArrowUp,
   ExternalLink,
   Maximize2,
+  MessageSquare,
   Pencil,
   Settings2,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ErrorBoundary, type FallbackProps } from 'react-error-boundary';
-import { emitStartComment } from '@/comments/store';
-import { Button } from '@/components/ui/button';
+import type { XmlElement } from 'yjs';
+import { emitStartComment } from '@/comments/thread-bus';
+import { canStartCommentAgents } from '@/comments/use-mentionable-agents';
+import { CopyLabelButton } from '@/components/copy/CopyLabelButton';
+import { useCopyAction } from '@/components/copy/use-copy';
+import { useOptionalPageList } from '@/components/PageListContext';
+import { Button } from '@/components/ui/base-button';
 import { useIsEmbedded } from '@/hooks/use-is-embedded';
-import { hashFromDocName, hashFromMirrorSource } from '@/lib/doc-hash';
+import { hashFromDocPath, hashFromMirrorSource } from '@/lib/doc-hash';
+import { dispatchExternalLinkClick } from '@/lib/external-link';
+import { isShownBrainFileAddress } from '@/lib/own-link-hand-off';
+import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 import {
   Popover,
-  PopoverAnchor,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
-} from '../../components/ui/popover.tsx';
-import { ViewInSourceBubbleButton } from '../bubble-menu/ViewInSourceBubbleButton.tsx';
+} from '../../components/ui/base-popover.tsx';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
-import { CodePreviewEditModal } from '../components/CodePreviewEditModal';
+import { isLiveBoardSrc } from '../components/board-src.ts';
 import { DescriptorPlaceholder } from '../components/DescriptorPlaceholder.tsx';
-import { isLiveBoardSrc } from '../components/ExcalidrawEmbed.tsx';
-import { JsxComponentHostProvider } from '../components/jsx-host-context.tsx';
+import { type JsxChildHandle, JsxComponentHostProvider } from '../components/jsx-host-context.tsx';
+import {
+  LazyCodePreviewEditModal,
+  preloadCodePreviewEditModal,
+} from '../components/lazy-code-mirror-surfaces';
 import { MermaidLightbox } from '../components/Mermaid';
-import { PropPanel } from '../components/PropPanel.tsx';
+import { MermaidFilePicker } from '../components/MermaidFilePicker.tsx';
+import { emptyStringRemovesProp, PropPanel, settleFocusedProp } from '../components/PropPanel.tsx';
+import { useDocumentAccessRefusesEdits, useEditorTakesEdits } from '../document-access';
+import { useEditorDocumentIsActive } from '../document-activity-context';
 import { getWrapperBridgeId } from '../extensions/selection-state-plugin.ts';
 import { useBlockSelection } from '../hooks/use-block-selection.ts';
+import {
+  mdxFallbackFacts,
+  recordMdxFallback,
+  selectionInside,
+  sourceHash,
+} from '../mdx-fallback-diagnostics.ts';
 import { markUserTyping } from '../observers.ts';
-import { getDescriptor } from '../registry/index.ts';
+import { getDescriptor, hasEditableChildren } from '../registry/index.ts';
 import {
   resolveDescriptorPlaceholder,
   shouldRenderPlaceholder,
 } from '../registry/resolve-descriptor-placeholder.ts';
 import type { JsxComponentDescriptor } from '../registry/types.ts';
+import { noteRenderFailure } from '../render-failed-sources.ts';
 import { moveCaretAfterNode, placeGapCursorAfterNode } from '../selection/place-caret.ts';
 import {
   consumeAutoOpen,
@@ -70,21 +94,28 @@ import { authoredText } from '../utils/authored-text.ts';
 import { formatContainerAriaLabel } from '../utils/editor-strings.ts';
 import { getEditorView } from '../utils/get-editor-view.ts';
 import { reconstructSource } from '../utils/reconstruct-source.ts';
+import { WIKI_EMBED_COMPONENTS, wikiEmbedPropsFor } from '../wiki-embed-target.ts';
 import {
   autonomousFragmentEditAllowed,
   markAutonomousFragmentEdit,
 } from './autonomous-fragment-edit.ts';
-import { reportJsxActionAborted, resolveJsxActionTarget } from './jsx-node-action.ts';
-import { isSameJsxElement, resolveJsxNodeTarget } from './jsx-node-target.ts';
 import {
+  type JsxElementTarget,
+  type JsxTargetLoss,
+  resolveJsxElement,
+  resolveJsxNodeTarget,
+} from './jsx-node-target.ts';
+import { usePeerRemoval, usePropUploadTargets } from './jsx-panel-subject.ts';
+import {
+  extractPrimitiveProps,
   JSX_WRAPPER_CLASS,
   jsxChildrenClassName,
   jsxWrapperDataAttributes,
-  prepareJsxProps,
   reportJsxRenderFailure,
   resolveJsxRenderProps,
   resolveJsxSourceDocName,
 } from './jsx-render-contract.ts';
+import { posOfYElement, yElementAtPos } from './y-element-identity.ts';
 
 interface ComponentErrorBoundaryProps {
   children: ReactNode;
@@ -92,6 +123,32 @@ interface ComponentErrorBoundaryProps {
   onError: (error: Error) => void;
   descriptorName: string;
   rawComponentName: string;
+}
+
+function StuckComponentNotice({
+  label,
+  readSource,
+  onDelete,
+}: {
+  readonly label: string;
+  readonly readSource: () => string;
+  readonly onDelete: () => void;
+}) {
+  const { t } = useLingui();
+  const copySource = useCopyAction(readSource);
+  return (
+    <div
+      className="text-xs font-mono text-muted-foreground px-2 py-2 border border-destructive/40 rounded flex items-center gap-2"
+      contentEditable={false}
+      {...{ [OPT_OUT_ATTR]: 'true' }}
+    >
+      <span className="flex-1">{label}</span>
+      <CopyLabelButton action={copySource} label={t`Copy source`} face="inline-link" />
+      <button type="button" className="text-xs underline hover:no-underline" onClick={onDelete}>
+        {t`Delete`}
+      </button>
+    </div>
+  );
 }
 
 function ComponentErrorFallback({ children }: FallbackProps & { children?: ReactNode }) {
@@ -116,21 +173,15 @@ function ComponentErrorBoundary(props: ComponentErrorBoundaryProps) {
 }
 
 export function stableHash(value: unknown): string {
-  const budgetError = componentPropsBudgetError(value);
-  if (budgetError) throw new RangeError(budgetError);
-  return stableHashWithinBudget(value);
-}
-
-function stableHashWithinBudget(value: unknown): string {
   if (value === null || typeof value !== 'object') {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return `[${value.map(stableHashWithinBudget).join(',')}]`;
+    return `[${value.map(stableHash).join(',')}]`;
   }
   const entries = Object.entries(value as Record<string, unknown>);
   entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableHashWithinBudget(v)}`).join(',')}}`;
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableHash(v)}`).join(',')}}`;
 }
 
 interface ElementJsxAttrs extends Record<string, unknown> {
@@ -142,10 +193,55 @@ export function getElementJsxAttrs(attrs: Record<string, unknown>): ElementJsxAt
   return attrs.kind === 'element' ? (attrs as ElementJsxAttrs) : null;
 }
 
+export function jsxPropsKey(element: PmNode): string {
+  return stableHash(getElementJsxAttrs(element.attrs)?.props ?? null);
+}
+
+function jsxContentKey(element: PmNode): string {
+  const parts = [jsxPropsKey(element)];
+  element.descendants((inner) => {
+    parts.push(inner.isText ? (inner.text ?? '') : `${inner.type.name}:${jsxPropsKey(inner)}`);
+  });
+  return stableHash(parts);
+}
+
 function isMdxJsxAttributeNamed(attribute: unknown, names: ReadonlySet<string>): boolean {
   if (attribute == null || typeof attribute !== 'object') return false;
   const { type, name } = attribute as Record<string, unknown>;
   return type === 'mdxJsxAttribute' && typeof name === 'string' && names.has(name);
+}
+
+function attributesWithEditedProp(
+  attributes: readonly unknown[],
+  propName: string,
+  value: unknown,
+): unknown[] {
+  const edited = new Set([propName]);
+  return attributes.map((attribute) =>
+    isMdxJsxAttributeNamed(attribute, edited) ? propToMdxJsxAttribute(propName, value) : attribute,
+  );
+}
+
+export function sourceTextShown(props: Record<string, unknown>, propName: string): string {
+  const value = props[propName];
+  return typeof value === 'string' ? value : '';
+}
+
+export function attrsWithSavedSource(
+  attrs: Record<string, unknown>,
+  propName: string,
+  value: unknown,
+): ElementJsxAttrs | null {
+  const elementAttrs = getElementJsxAttrs(attrs);
+  if (!elementAttrs || sourceTextShown(elementAttrs.props, propName) === value) return null;
+  return {
+    ...elementAttrs,
+    ...(Array.isArray(elementAttrs.attributes)
+      ? { attributes: attributesWithEditedProp(elementAttrs.attributes, propName, value) }
+      : {}),
+    props: { ...elementAttrs.props, [propName]: value },
+    sourceDirty: true,
+  };
 }
 
 export function attrsWithChangedProp(
@@ -166,13 +262,22 @@ export function attrsWithChangedProp(
   ) {
     delete nextProps.sourceUrl;
   }
+  if (
+    propName === 'target' &&
+    WIKI_EMBED_COMPONENTS.has(elementAttrs.componentName) &&
+    typeof value === 'string' &&
+    value !== elementAttrs.props.target
+  ) {
+    Object.assign(nextProps, wikiEmbedPropsFor(value));
+  }
   const attributes = Array.isArray(elementAttrs.attributes) ? elementAttrs.attributes : [];
+  const kept =
+    removedNames.size === 0
+      ? attributes
+      : attributes.filter((attribute) => !isMdxJsxAttributeNamed(attribute, removedNames));
   return {
     ...elementAttrs,
-    attributes:
-      removedNames.size === 0
-        ? attributes
-        : attributes.filter((attribute) => !isMdxJsxAttributeNamed(attribute, removedNames)),
+    attributes: value === undefined ? kept : attributesWithEditedProp(kept, propName, value),
     props: nextProps,
     sourceDirty: true,
   };
@@ -180,16 +285,45 @@ export function attrsWithChangedProp(
 
 const MAX_AUTO_CONVERT_ATTEMPTS = 3;
 
+const CONTENT_THAT_HANDLES_ITS_OWN_CLICK =
+  'a[href], button, input, select, textarea, summary, label, video, audio, iframe, canvas, img:not([hidden])';
+
+const PANEL_LEFT_REASONS: ReadonlySet<string> = new Set([
+  'outside-press',
+  'focus-out',
+  'trigger-press',
+] as const satisfies readonly BasePopover.Root.ChangeEventReason[]);
+
 export function JsxComponentView({ node, editor, extension, getPos, selected }: NodeViewProps) {
   const { t } = useLingui();
+  const sourceDocName = resolveJsxSourceDocName(extension.options, editor);
+  const isActiveDocument = useEditorDocumentIsActive();
+  const editable = useEditorTakesEdits(editor);
+  const isActiveDocumentRef = useRef(isActiveDocument);
+  useLayoutEffect(() => {
+    isActiveDocumentRef.current = isActiveDocument;
+  }, [isActiveDocument]);
+  const commentReachesAgents = canStartCommentAgents();
+  const CommentIcon = commentReachesAgents ? Sparkles : MessageSquare;
   const descriptor = getDescriptor(node.attrs.componentName as string);
   const [renderError, setRenderError] = useState<Error | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [panelFocusProp, setPanelFocusProp] = useState<string | undefined>(undefined);
+  const [panelClosedByActivation, setPanelClosedByActivation] = useState(false);
+  if (popoverOpen && panelClosedByActivation) setPanelClosedByActivation(false);
   const panelInteractedOutside = useRef(false);
+  const placeholderRef = useRef<HTMLDivElement>(null);
   const wasSelected = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!isActiveDocument) return;
+    setPopoverOpen(false);
+    setPanelClosedByActivation(true);
+  }, [isActiveDocument]);
 
   const pos = typeof getPos === 'function' ? getPos() : undefined;
   const isEmbedded = useIsEmbedded();
+  const pageList = useOptionalPageList();
 
   let isChildOfComponent = false;
   let siblingIndex = 0;
@@ -230,7 +364,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
   );
 
   const currentProps = (node.attrs.props as Record<string, unknown>) ?? {};
-  const { props: primitiveProps, error: propsError } = prepareJsxProps(node.attrs, descriptor);
+  const primitiveProps = extractPrimitiveProps(node.attrs, descriptor);
   const needsConfig =
     hasEditableProps &&
     descriptor.props.some((p) => {
@@ -243,7 +377,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
   const showPlaceholder = shouldRenderPlaceholder(descriptor, currentProps);
   const resolvedPlaceholder = showPlaceholder ? resolveDescriptorPlaceholder(descriptor) : null;
 
-  const isSelfClosingLeaf = !descriptor.hasChildren || !!descriptor.isSelfClosing;
+  const isSelfClosingLeaf = !hasEditableChildren(descriptor);
 
   const editableSource: { propName: string; language: 'mermaid' | 'latex' } | null =
     descriptor.name === 'MermaidFence'
@@ -262,31 +396,30 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
   const showSourcePlaceholder =
     isSourceBearing &&
     !hasEditableProps &&
-    editor.isEditable &&
+    editable &&
     (typeof sourcePropValue !== 'string' || sourcePropValue.trim() === '');
   const sourcePlaceholder = showSourcePlaceholder ? resolveDescriptorPlaceholder(descriptor) : null;
 
   useEffect(() => {
     if (
+      editable &&
+      isActiveDocument &&
       selected &&
       !wasSelected.current &&
       (hasEditableProps || isSourceBearing) &&
       consumeAutoOpen(pos)
     ) {
       if (hasEditableProps) {
+        setPanelFocusProp(undefined);
         setPopoverOpen(true);
       } else {
         setEditModalOpen(true);
       }
     }
     wasSelected.current = selected;
-  }, [selected, hasEditableProps, isSourceBearing, pos]);
+  }, [selected, hasEditableProps, isSourceBearing, pos, editable, isActiveDocument]);
 
-  const renderProps = resolveJsxRenderProps(
-    descriptor,
-    primitiveProps,
-    resolveJsxSourceDocName(extension.options, editor),
-  );
+  const renderProps = resolveJsxRenderProps(descriptor, primitiveProps, sourceDocName, pageList);
   const lightboxRenderChart =
     descriptor.name === 'MermaidFence' && typeof renderProps.chart === 'string'
       ? renderProps.chart
@@ -303,20 +436,92 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
   }, [boardExpandable]);
   const resetKey = `${descriptor.name}::${stableHash(primitiveProps)}`;
 
-  const actionContext = { editor, getPos, node, descriptorName: descriptor.name };
-  const reportAbortedAction = (action: JsxNodeAction, reason: 'changed' | 'removed') =>
-    reportJsxActionAborted(actionContext, action, reason);
-  const resolveActionTarget = (action: JsxNodeAction) =>
-    resolveJsxActionTarget(actionContext, action);
+  const showChangeNotice = (reason: JsxTargetLoss) => {
+    toast.show({
+      title:
+        reason === 'removed'
+          ? t`This component was removed.`
+          : t`This component changed. Try again.`,
+      tone: 'info',
+    });
+  };
 
-  const resolveElementActionTarget = (action: JsxNodeAction) => {
+  const recordAbortedAction = (action: JsxNodeAction, reason: JsxTargetLoss) => {
+    incrementJsxActionAborted(action);
+    console.warn(
+      JSON.stringify({
+        event: 'jsx-component-action-aborted',
+        action,
+        reason,
+        component: descriptor.name === '*' ? 'wildcard' : descriptor.name,
+        rawComponentName: String(node.attrs.componentName ?? '').slice(0, 200),
+      }),
+    );
+  };
+
+  const reportAbortedAction = (action: JsxNodeAction, reason: JsxTargetLoss) => {
+    recordAbortedAction(action, reason);
+    showChangeNotice(reason);
+  };
+
+  const resolveActionTarget = (action: JsxNodeAction) => {
     const target = resolveJsxNodeTarget(editor.state.doc, getPos, node);
-    if (target.kind === 'removed' || !isSameJsxElement(target.node, node)) {
-      reportAbortedAction(action, target.kind === 'removed' ? 'removed' : 'changed');
+    if (target.kind !== 'current') {
+      reportAbortedAction(action, target.kind);
       return null;
     }
     return target;
   };
+
+  const resolveElementTarget = (): JsxElementTarget | JsxTargetLoss =>
+    resolveJsxElement(editor.state.doc, getPos, node);
+
+  const resolveElementActionTarget = (action: JsxNodeAction) => {
+    const target = resolveElementTarget();
+    if (typeof target === 'string') {
+      reportAbortedAction(action, target);
+      return null;
+    }
+    return target;
+  };
+
+  const panelSubjectNow = (): { element: XmlElement; propsKey: string } | null => {
+    const target = resolveElementTarget();
+    if (typeof target === 'string') return null;
+    const element = yElementAtPos(editor.state, target.pos);
+    return element ? { element, propsKey: jsxPropsKey(target.node) } : null;
+  };
+
+  const panelSubject = useRef<ReturnType<typeof panelSubjectNow>>(null);
+  const editedHere = useRef(false);
+  useLayoutEffect(() => {
+    const shown = popoverOpen ? panelSubjectNow() : null;
+    const opened = panelSubject.current;
+    if (!popoverOpen || !opened || editedHere.current) {
+      panelSubject.current = shown;
+    } else if (shown?.element !== opened.element || shown.propsKey !== opened.propsKey) {
+      setPopoverOpen(false);
+      showChangeNotice(shown ? 'changed' : 'removed');
+    }
+    editedHere.current = false;
+  });
+
+  usePeerRemoval({ editor, getPos }, isActiveDocument && popoverOpen, () =>
+    showChangeNotice('removed'),
+  );
+
+  const pickUploadTarget = usePropUploadTargets({
+    editor,
+    docName: () => resolveJsxSourceDocName(extension.options, editor),
+    locate: resolveElementTarget,
+    write: (propName, url) => {
+      const target = resolveElementTarget();
+      if (typeof target !== 'string') {
+        setElementProp(target.pos, target.node, descriptor, propName, url);
+      }
+    },
+    onTargetLost: (loss) => recordAbortedAction('edit-properties', loss),
+  });
 
   const insertChild = (childName: string) => {
     const target = resolveActionTarget('insert-child');
@@ -326,18 +531,112 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
     focusInsertedComponent(editor, insertPos, getDescriptor(childName));
   };
 
-  const needsConversion = descriptor.name === '*' || renderError !== null;
+  const setElementProp = (
+    elementPos: number,
+    element: typeof node,
+    elementDescriptor: JsxComponentDescriptor,
+    propName: string,
+    value: unknown,
+  ) => {
+    const elementAttrs = getElementJsxAttrs(element.attrs);
+    if (!elementAttrs) return;
+    editedHere.current = true;
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(
+        elementPos,
+        null,
+        attrsWithChangedProp(elementAttrs, elementDescriptor, propName, value),
+      ),
+    );
+    markUserTyping();
+  };
+
+  const changeProp = (propName: string, value: unknown) => {
+    const target = resolveElementActionTarget('edit-properties');
+    if (target) setElementProp(target.pos, target.node, descriptor, propName, value);
+  };
+
+  const setElementTextProp = (
+    elementPos: number,
+    element: typeof node,
+    elementDescriptor: JsxComponentDescriptor,
+    propName: string,
+    text: string,
+  ) => {
+    const propDef = elementDescriptor.props.find((prop) => prop.name === propName);
+    const value = text === '' && emptyStringRemovesProp(propDef) ? undefined : text;
+    if (getElementJsxAttrs(element.attrs)?.props[propName] === value) return;
+    setElementProp(elementPos, element, elementDescriptor, propName, value);
+  };
+
+  const changeTextProp = (propName: string, text: string) => {
+    const target = resolveElementActionTarget('edit-properties');
+    if (target) setElementTextProp(target.pos, target.node, descriptor, propName, text);
+  };
+
+  const changeTextPropFrom = (propName: string, from: string, text: string): boolean => {
+    const target = resolveElementActionTarget('edit-properties');
+    if (!target) return false;
+    if (authoredText(extractPrimitiveProps(target.node.attrs, descriptor)[propName]) !== from) {
+      return false;
+    }
+    setElementTextProp(target.pos, target.node, descriptor, propName, text);
+    return true;
+  };
+
+  const childrenNamed = (parentPos: number, parent: typeof node, childName: string) => {
+    const named: { pos: number; child: typeof node }[] = [];
+    parent.forEach((child, offset) => {
+      if (child.attrs.componentName === childName)
+        named.push({ pos: parentPos + 1 + offset, child });
+    });
+    return named;
+  };
+
+  const trackChild = (childName: string, nth: number): JsxChildHandle | null => {
+    const parent = resolveElementTarget();
+    if (typeof parent === 'string') return null;
+    const started = childrenNamed(parent.pos, parent.node, childName)[nth];
+    const element = started ? yElementAtPos(editor.state, started.pos) : null;
+    if (!element) return null;
+    const startedKey = jsxContentKey(started.child);
+    const locate = () => {
+      const childPos = posOfYElement(editor.state, element);
+      if (childPos === null) return 'removed';
+      const target = resolveElementTarget();
+      if (typeof target === 'string') return 'changed';
+      const named = childrenNamed(target.pos, target.node, childName);
+      const ordinal = named.findIndex(({ pos }) => pos === childPos);
+      if (ordinal < 0 || jsxContentKey(named[ordinal].child) !== startedKey) return 'changed';
+      return { ...named[ordinal], ordinal };
+    };
+    return {
+      ordinal: () => {
+        const at = locate();
+        return typeof at === 'string' ? null : at.ordinal;
+      },
+      setTextProp: (propName, text) => {
+        const at = locate();
+        if (typeof at === 'string') {
+          reportAbortedAction('edit-properties', at);
+          return;
+        }
+        setElementTextProp(at.pos, at.child, getDescriptor(childName), propName, text);
+      },
+    };
+  };
+
+  const unknownComponent = descriptor.name === '*';
+  const needsConversion = !unknownComponent && renderError !== null;
+  const documentRefusesEdits = useDocumentAccessRefusesEdits();
   const convertedRef = useRef(false);
   const attemptCountRef = useRef(0);
   const [stuck, setStuck] = useState(false);
   useEffect(() => {
-    if (!needsConversion || convertedRef.current || stuck) return;
+    if (documentRefusesEdits || !needsConversion || convertedRef.current || stuck) return;
 
     const source = reconstructSource(node);
-    const reason =
-      descriptor.name === '*'
-        ? `Unregistered component: ${node.attrs.componentName as string}`
-        : `Render error in <${descriptor.displayName ?? descriptor.name}>: ${renderError?.message ?? 'unknown'}`;
+    const reason = `Render error in <${descriptor.displayName ?? descriptor.name}>: ${renderError?.message ?? 'unknown'}`;
 
     const fallbackNode = node.type.schema.nodes.rawMdxFallback.create(
       { reason },
@@ -350,19 +649,20 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
     const dispatchOnce = () => {
       if (cancelled) return;
       if (!autonomousFragmentEditAllowed(editor)) return;
-      const failTransiently = (failureReason: string) => {
-        const clampedComponent = descriptor.name === '*' ? 'wildcard' : descriptor.name;
+      const noteFailure = (failureReason: string) => {
         console.warn(
           JSON.stringify({
             event: 'jsx-component-auto-convert-failed',
-            component: clampedComponent,
+            component: descriptor.name,
             rawComponentName: String(node.attrs.componentName ?? '').slice(0, 200),
             reason: failureReason.slice(0, 500),
             retry: attemptCountRef.current,
           }),
         );
-        incrementJsxAutoConvertFailed(clampedComponent);
-
+        incrementJsxAutoConvertFailed(descriptor.name);
+      };
+      const failTransiently = (failureReason: string) => {
+        noteFailure(failureReason);
         attemptCountRef.current += 1;
         if (attemptCountRef.current < MAX_AUTO_CONVERT_ATTEMPTS) {
           const delay = 50 * (2 ** attemptCountRef.current - 1);
@@ -384,12 +684,32 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
         const target = resolveJsxNodeTarget(view.state.doc, getPos, node);
         if (target.kind !== 'current') return;
         const p = target.pos;
+        const inside = selectionInside(view, p, node.nodeSize);
+        const focused = view.hasFocus();
         view.dispatch(
           markAutonomousFragmentEdit(view.state.tr.replaceWith(p, p + node.nodeSize, fallbackNode)),
         );
+        if (!view.state.doc.nodeAt(p)?.eq(fallbackNode)) {
+          noteFailure('the editor did not accept the replacement');
+          return;
+        }
         convertedRef.current = true;
-        const clampedComponent = descriptor.name === '*' ? 'wildcard' : descriptor.name;
-        incrementJsxAutoConvertSucceeded(clampedComponent);
+        noteRenderFailure(source);
+        incrementJsxAutoConvertSucceeded(descriptor.name);
+        recordMdxFallback(
+          editor,
+          mdxFallbackFacts(() => ({
+            event: 'auto-convert',
+            cause: 'render-error',
+            attempt: attemptCountRef.current,
+            pos: p,
+            size: node.nodeSize,
+            replacementSize: fallbackNode.nodeSize,
+            sourceHash: sourceHash(source),
+            selectionInside: inside,
+            editorFocused: focused,
+          })),
+        );
       } catch (err) {
         failTransiently(err instanceof Error ? err.message : String(err));
       }
@@ -402,21 +722,14 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
       cancelAnimationFrame(frameId);
       if (timeoutId !== undefined) clearTimeout(timeoutId);
     };
-  }, [needsConversion, node, editor, getPos, descriptor, renderError, stuck]);
+  }, [documentRefusesEdits, needsConversion, node, editor, getPos, descriptor, renderError, stuck]);
 
   if (stuck) {
-    const componentName = node.attrs.componentName as string;
     const descriptorLabel = descriptor.displayName ?? descriptor.name;
-    const label =
-      descriptor.name === '*'
-        ? t`<${componentName}> isn't a known component. Copy the source to use it elsewhere, or delete the block.`
-        : t`<${descriptorLabel}> failed to render (likely a bad prop). Copy the source to see what went wrong, or delete the block.`;
-    const copySource = () => {
+    const label = t`<${descriptorLabel}> failed to render (likely a bad prop). Copy the source to see what went wrong, or delete the block.`;
+    const readSource = () => {
       try {
-        const src = reconstructSource(node);
-        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-          void navigator.clipboard.writeText(src);
-        }
+        return reconstructSource(node);
       } catch (err) {
         incrementJsxStuckCopyFailed(descriptor.name);
         console.warn(
@@ -427,6 +740,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
             reason: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
           }),
         );
+        throw err;
       }
     };
     const deleteNode = () => {
@@ -449,60 +763,18 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
     };
     return (
       <NodeViewWrapper className="jsx-component-wrapper my-2">
-        <div
-          className="text-xs font-mono text-muted-foreground px-2 py-2 border border-destructive/40 rounded flex items-center gap-2"
-          contentEditable={false}
-          {...{ [OPT_OUT_ATTR]: 'true' }}
-        >
-          <span className="flex-1">{label}</span>
-          <button
-            type="button"
-            className="text-xs underline hover:no-underline"
-            onClick={copySource}
-          >
-            {t`Copy source`}
-          </button>
-          <button
-            type="button"
-            className="text-xs underline hover:no-underline"
-            onClick={deleteNode}
-          >
-            {t`Delete`}
-          </button>
-        </div>
+        <StuckComponentNotice label={label} readSource={readSource} onDelete={deleteNode} />
         <NodeViewContent className="component-children" />
       </NodeViewWrapper>
     );
   }
 
-  if (propsError) {
-    return (
-      <NodeViewWrapper className="jsx-component-wrapper my-2" data-jsx-props-error="">
-        <div
-          className="flex flex-wrap items-center gap-2 px-2 py-1 text-xs text-warning"
-          contentEditable={false}
-          {...{ [OPT_OUT_ATTR]: 'true' }}
-        >
-          <span role="status">
-            <Trans>This component is too large to render.</Trans>
-          </span>
-          <ViewInSourceBubbleButton
-            editor={editor}
-            getTargetPosition={() => resolveActionTarget('edit-source')?.pos}
-          />
-        </div>
-        <NodeViewContent className="component-children" />
-      </NodeViewWrapper>
-    );
-  }
-
-  if (needsConversion) {
+  if (needsConversion || unknownComponent) {
     const componentName = node.attrs.componentName as string;
     const descriptorLabel = descriptor.displayName ?? descriptor.name;
-    const label =
-      descriptor.name === '*'
-        ? t`Unknown component: ${componentName} — source editable below`
-        : t`${descriptorLabel} — render error, source editable below`;
+    const label = unknownComponent
+      ? t`Unknown component: ${componentName} — source editable below`
+      : t`${descriptorLabel} — render error, source editable below`;
     return (
       <NodeViewWrapper className="jsx-component-wrapper my-2">
         <div className="text-xs font-mono text-muted-foreground px-2 py-1" contentEditable={false}>
@@ -520,27 +792,28 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
 
   const handleBodyClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (showPlaceholder || showSourcePlaceholder) return;
-    if (!isSelfClosingLeaf) return;
+    if (!isSelfClosingLeaf || !editable || e.shiftKey) return;
     const target = e.target as HTMLElement;
     if (!e.currentTarget.contains(target)) return;
     if (target.closest('.jsx-component-chrome')) return;
     if (target.closest('.jsx-add-child-pill, .jsx-empty-child-placeholder')) return;
-    if (target.closest('a[href]')) return;
+    if (target.closest(CONTENT_THAT_HANDLES_ITS_OWN_CLICK)) return;
+    const readOnlyRegion = target.closest('[contenteditable="false"]');
+    if (readOnlyRegion && e.currentTarget.contains(readOnlyRegion)) return;
     const targetNode = resolveJsxNodeTarget(editor.state.doc, getPos, node);
     if (targetNode.kind !== 'current') return;
-    const p = targetNode.pos;
-    const nodeEnd = p + node.nodeSize;
-    const selFrom = editor.state.selection.from;
-    if (selFrom < p || selFrom >= nodeEnd) return;
-    editor.chain().focus().setNodeSelection(p).run();
+    editor.chain().focus().setNodeSelection(targetNode.pos).run();
   };
 
-  const openPanel = () => {
+  const openPanelOn = (focusProp: string | undefined) => {
+    if (!editable || !isActiveDocument) return;
     const target = resolveActionTarget('open-properties');
     if (!target) return;
-    editor.chain().focus().setNodeSelection(target.pos).run();
+    editor.chain().setNodeSelection(target.pos).run();
+    setPanelFocusProp(focusProp);
     setPopoverOpen(true);
   };
+  const openPanel = () => openPanelOn(undefined);
 
   const componentLabel = descriptor.displayName ?? descriptor.name;
   const isGroupContainer = Boolean(descriptor.emptyChildName);
@@ -593,16 +866,20 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
 
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (!selected) return;
-    if (!hasEditableProps) return;
+    if (!isActiveDocument) return;
+    if (!editable || !hasEditableProps) return;
     if (target.closest('.jsx-component-chrome')) return;
     if (target.closest('input, textarea, select, button')) return;
     e.preventDefault();
+    setPanelFocusProp(undefined);
     setPopoverOpen(true);
   };
 
   const handleOpenChange = (open: boolean) => {
+    if (!open) settleFocusedProp();
+    if (open) setPanelFocusProp(undefined);
     setPopoverOpen(open);
-    if (open) return;
+    if (open || !isActiveDocument) return;
     requestAnimationFrame(() => {
       try {
         const target = resolveJsxNodeTarget(editor.state.doc, getPos, node);
@@ -633,8 +910,36 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
     });
   };
 
+  const componentHost =
+    typeof getPos === 'function'
+      ? {
+          editor,
+          getPos: () => {
+            const target = resolveElementTarget();
+            return typeof target === 'string' ? undefined : target.pos;
+          },
+          addChild:
+            editable && descriptor.emptyChildName
+              ? () => {
+                  const childName = descriptor.emptyChildName as string;
+                  insertChild(childName);
+                }
+              : null,
+          updateTextProp: editable ? changeTextProp : null,
+          updateTextPropFrom: editable ? changeTextPropFrom : null,
+          openProperties: editable && hasEditableProps ? openPanelOn : null,
+          trackChild: editable ? trackChild : null,
+        }
+      : null;
+
   return (
-    <Popover open={popoverOpen} onOpenChange={handleOpenChange}>
+    <Popover
+      open={isActiveDocument && popoverOpen}
+      onOpenChange={(open, details) => {
+        if (!open && PANEL_LEFT_REASONS.has(details.reason)) panelInteractedOutside.current = true;
+        handleOpenChange(open);
+      }}
+    >
       <NodeViewWrapper
         className={JSX_WRAPPER_CLASS}
         {...jsxWrapperDataAttributes(descriptor, currentProps)}
@@ -646,7 +951,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
         data-needs-config={needsConfig ? 'true' : undefined}
         role={isGroupContainer ? 'group' : undefined}
         aria-label={groupAriaLabel}
-        tabIndex={isInnermostSelected ? 0 : -1}
+        tabIndex={isInnermostSelected ? 0 : isSelfClosingLeaf ? undefined : -1}
         {...(!isChildOfComponent
           ? { 'data-drag-handle': '', draggable: 'true' }
           : { draggable: 'false', onDragStart: (e: React.DragEvent) => e.preventDefault() })}
@@ -667,8 +972,16 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
                 target="_blank"
                 rel="noopener noreferrer"
                 className="jsx-chrome-btn"
-                aria-label={t`Open embedded URL in new tab`}
+                aria-label={
+                  isShownBrainFileAddress(primitiveProps.src as string)
+                    ? t`Open embedded file`
+                    : t`Open embedded URL in a new tab or window`
+                }
                 onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  const src = primitiveProps.src as string;
+                  if (!isShownBrainFileAddress(src)) dispatchExternalLinkClick(e, src, true);
+                }}
               >
                 <ExternalLink size={12} aria-hidden="true" />
               </a>
@@ -679,12 +992,14 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
             (() => {
               const mirrorSrc = authoredText(primitiveProps.src);
               const mirrorName = authoredText(primitiveProps.name);
+              const sourcePath = pageList?.documentIndex.pathOf(mirrorSrc);
+              if (sourcePath === undefined) return null;
               return (
                 <a
                   href={
                     mirrorName !== ''
-                      ? hashFromMirrorSource(mirrorSrc, mirrorName)
-                      : hashFromDocName(mirrorSrc)
+                      ? hashFromMirrorSource(sourcePath, mirrorName)
+                      : hashFromDocPath(sourcePath)
                   }
                   className="jsx-chrome-btn"
                   aria-label={t`Open source doc: ${mirrorSrc}`}
@@ -695,8 +1010,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
                 </a>
               );
             })()}
-
-          {canMoveUp && (
+          {editable && canMoveUp && (
             <button
               type="button"
               className="jsx-chrome-btn"
@@ -737,7 +1051,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
             </button>
           )}
 
-          {canMoveDown && (
+          {editable && canMoveDown && (
             <button
               type="button"
               className="jsx-chrome-btn"
@@ -777,13 +1091,14 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
               <ArrowDown size={12} aria-hidden="true" />
             </button>
           )}
-
-          {editableSource && typeof pos === 'number' ? (
+          {editable && editableSource && typeof pos === 'number' ? (
             <button
               type="button"
               className="jsx-chrome-btn"
               aria-label={t`Edit ${descriptor.displayName ?? descriptor.name} source`}
               data-testid="jsx-component-edit-btn"
+              onPointerEnter={preloadCodePreviewEditModal}
+              onFocus={preloadCodePreviewEditModal}
               onClick={() => setEditModalOpen(true)}
             >
               <Pencil size={12} aria-hidden="true" />
@@ -813,12 +1128,18 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
               <Maximize2 size={12} aria-hidden="true" />
             </button>
           ) : null}
-
-          {!isEmbedded && commentLeafText(node).length > 0 && typeof pos === 'number' ? (
+          {editable &&
+          !isEmbedded &&
+          commentLeafText(node).length > 0 &&
+          typeof pos === 'number' ? (
             <button
               type="button"
               className="jsx-chrome-btn"
-              aria-label={t`Comment or ask AI about this ${descriptor.displayName ?? descriptor.name}`}
+              aria-label={
+                commentReachesAgents
+                  ? t`Comment or ask AI about this ${descriptor.displayName ?? descriptor.name}`
+                  : t`Comment on this ${descriptor.displayName ?? descriptor.name}`
+              }
               data-testid="jsx-component-ask-ai-btn"
               onClick={() => {
                 try {
@@ -838,7 +1159,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
                 }
                 requestAnimationFrame(() => {
                   try {
-                    emitStartComment();
+                    emitStartComment(editor);
                   } catch (err) {
                     console.warn(
                       JSON.stringify({
@@ -852,75 +1173,76 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
                 });
               }}
             >
-              <Sparkles size={12} aria-hidden="true" />
+              <CommentIcon size={12} aria-hidden="true" />
             </button>
           ) : null}
-
-          <button
-            type="button"
-            className="jsx-chrome-btn jsx-chrome-btn--delete"
-            aria-label={t`Delete ${deleteDescriptorLabel}`}
-            onClick={() => {
-              try {
-                const target = resolveActionTarget('delete-chrome');
-                if (!target) return;
-                const dispatched = editor
-                  .chain()
-                  .focus()
-                  .setNodeSelection(target.pos)
-                  .deleteSelection()
-                  .run();
-                if (!dispatched) {
+          {editable && (
+            <button
+              type="button"
+              className="jsx-chrome-btn jsx-chrome-btn--delete"
+              aria-label={t`Delete ${deleteDescriptorLabel}`}
+              onClick={() => {
+                try {
+                  const target = resolveActionTarget('delete-chrome');
+                  if (!target) return;
+                  const dispatched = editor
+                    .chain()
+                    .focus()
+                    .setNodeSelection(target.pos)
+                    .deleteSelection()
+                    .run();
+                  if (!dispatched) {
+                    incrementJsxChromeDeleteFailed(descriptor.name);
+                    console.warn(
+                      JSON.stringify({
+                        event: 'jsx-component-chrome-delete-failed',
+                        component: descriptor.name,
+                        rawComponentName: String(node.attrs.componentName ?? '').slice(0, 200),
+                        reason: 'chain-dispatch-returned-false',
+                      }),
+                    );
+                  }
+                } catch (err) {
+                  if (!(err instanceof RangeError)) throw err;
                   incrementJsxChromeDeleteFailed(descriptor.name);
                   console.warn(
                     JSON.stringify({
                       event: 'jsx-component-chrome-delete-failed',
                       component: descriptor.name,
                       rawComponentName: String(node.attrs.componentName ?? '').slice(0, 200),
-                      reason: 'chain-dispatch-returned-false',
+                      reason: err.message.slice(0, 500),
                     }),
                   );
                 }
-              } catch (err) {
-                if (!(err instanceof RangeError)) throw err;
-                incrementJsxChromeDeleteFailed(descriptor.name);
-                console.warn(
-                  JSON.stringify({
-                    event: 'jsx-component-chrome-delete-failed',
-                    component: descriptor.name,
-                    rawComponentName: String(node.attrs.componentName ?? '').slice(0, 200),
-                    reason: err.message.slice(0, 500),
-                  }),
-                );
+              }}
+            >
+              <Trash2 size={12} aria-hidden="true" />
+            </button>
+          )}
+          {editable && hasEditableProps && (
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  className="jsx-chrome-btn"
+                  data-jsx-gear=""
+                  aria-label={t`${settingsDescriptorLabel} properties`}
+                />
               }
-            }}
-          >
-            <Trash2 size={12} aria-hidden="true" />
-          </button>
-
-          {hasEditableProps && (
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="jsx-chrome-btn"
-                data-jsx-gear=""
-                aria-label={t`${settingsDescriptorLabel} properties`}
-              >
-                <Settings2 size={12} aria-hidden="true" />
-              </button>
+            >
+              <Settings2 size={12} aria-hidden="true" />
             </PopoverTrigger>
           )}
         </div>
 
         {showPlaceholder && resolvedPlaceholder ? (
-          <PopoverAnchor asChild>
-            <DescriptorPlaceholder
-              label={resolvedPlaceholder.label}
-              Icon={resolvedPlaceholder.Icon}
-              onClick={openPanel}
-              selected={isInnermostSelected}
-            />
-          </PopoverAnchor>
+          <DescriptorPlaceholder
+            ref={placeholderRef}
+            label={editable ? resolvedPlaceholder.label : componentLabel}
+            Icon={resolvedPlaceholder.Icon}
+            onClick={editable ? openPanel : undefined}
+            selected={isInnermostSelected}
+          />
         ) : showSourcePlaceholder && sourcePlaceholder ? (
           <DescriptorPlaceholder
             label={sourcePlaceholder.label}
@@ -935,27 +1257,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
             descriptorName={descriptor.name === '*' ? 'wildcard' : descriptor.name}
             rawComponentName={(node.attrs.componentName as string) ?? ''}
           >
-            <JsxComponentHostProvider
-              value={
-                typeof getPos === 'function'
-                  ? {
-                      editor,
-                      getPos: () => {
-                        const target = resolveJsxNodeTarget(editor.state.doc, getPos, node);
-                        return target.kind !== 'removed' && isSameJsxElement(target.node, node)
-                          ? target.pos
-                          : undefined;
-                      },
-                      addChild: descriptor.emptyChildName
-                        ? () => {
-                            const childName = descriptor.emptyChildName as string;
-                            insertChild(childName);
-                          }
-                        : null,
-                    }
-                  : null
-              }
-            >
+            <JsxComponentHostProvider value={componentHost}>
               <Comp
                 {...renderProps}
                 {...(expandableChart !== null
@@ -967,16 +1269,14 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
               >
                 <NodeViewContent
                   className={jsxChildrenClassName(descriptor, node)}
-                  {...(!descriptor.hasChildren || descriptor.isSelfClosing
-                    ? { contentEditable: false }
-                    : {})}
+                  {...(isSelfClosingLeaf ? { contentEditable: false } : {})}
                 />
               </Comp>
             </JsxComponentHostProvider>
           </ComponentErrorBoundary>
         )}
-
-        {descriptor.emptyChildName &&
+        {editable &&
+          descriptor.emptyChildName &&
           !(descriptor.name === 'Tabs' && node.childCount > 0) &&
           (() => {
             const addChildName = descriptor.emptyChildName;
@@ -1002,21 +1302,24 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
           })()}
       </NodeViewWrapper>
       {expandableChart !== null ? (
-        <MermaidLightbox
-          chart={expandableChart}
-          open={diagramLightboxOpen}
-          onOpenChange={setDiagramLightboxOpen}
-        />
+        <JsxComponentHostProvider value={componentHost}>
+          <MermaidLightbox
+            chart={expandableChart}
+            open={diagramLightboxOpen}
+            onOpenChange={setDiagramLightboxOpen}
+          />
+        </JsxComponentHostProvider>
       ) : null}
-      {editableSource && typeof pos === 'number' ? (
-        <CodePreviewEditModal
+      {editable && editableSource && typeof pos === 'number' ? (
+        <LazyCodePreviewEditModal
           open={editModalOpen}
           onOpenChange={setEditModalOpen}
-          initialValue={
-            typeof currentProps[editableSource.propName] === 'string'
-              ? (currentProps[editableSource.propName] as string)
-              : ''
+          renderSourcePicker={
+            descriptor.name === 'MermaidFence'
+              ? (setValue) => <MermaidFilePicker onText={setValue} />
+              : undefined
           }
+          initialValue={sourceTextShown(currentProps, editableSource.propName)}
           language={editableSource.language}
           title={t`Edit ${descriptor.displayName ?? descriptor.name} source`}
           renderPreview={(value, setValue) => {
@@ -1026,7 +1329,7 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
               [editableSource.propName]: value,
               ...(descriptor.name === 'MermaidFence' && {
                 className: 'border-0 bg-transparent rounded-none',
-                editBinding: { canEdit: editor.isEditable, commitChart: setValue },
+                editBinding: { canEdit: editable, commitChart: setValue },
               }),
             };
 
@@ -1040,19 +1343,9 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
             const target = resolveElementActionTarget('edit-source');
             if (!target) return;
             const { pos: livePos, node: curNode } = target;
-            const elementAttrs = getElementJsxAttrs(curNode.attrs);
-            if (!elementAttrs) return;
+            const nextAttrs = attrsWithSavedSource(curNode.attrs, editableSource.propName, value);
+            if (!nextAttrs) return;
             try {
-              const currentNodeProps = elementAttrs.props;
-              const nextProps = {
-                ...currentNodeProps,
-                [editableSource.propName]: value,
-              };
-              const nextAttrs = {
-                ...elementAttrs,
-                props: nextProps,
-                sourceDirty: true,
-              };
               editor.view.dispatch(editor.state.tr.setNodeMarkup(livePos, null, nextAttrs));
               markUserTyping();
             } catch (err) {
@@ -1062,53 +1355,49 @@ export function JsxComponentView({ node, editor, extension, getPos, selected }: 
           }}
         />
       ) : null}
-      {hasEditableProps && (
+      {editable && hasEditableProps && isActiveDocument && (
         <PopoverContent
+          anchor={showPlaceholder ? placeholderRef : undefined}
           side={showPlaceholder ? 'bottom' : 'right'}
           align={showPlaceholder ? 'center' : 'start'}
           sideOffset={showPlaceholder ? -4 : 8}
-          className="w-64 p-3 z-60 overflow-y-auto subtle-scrollbar max-h-(--radix-popper-available-height) overscroll-contain"
-          onInteractOutside={() => {
-            panelInteractedOutside.current = true;
-          }}
-          onCloseAutoFocus={(e) => {
+          positionerClassName="z-60"
+          className={cn(
+            'block w-64 p-3 overflow-y-auto subtle-scrollbar max-h-(--available-height) overscroll-contain',
+            panelClosedByActivation && 'data-closed:invisible data-closed:animate-none!',
+          )}
+          finalFocus={() => {
             const interactedOutside = panelInteractedOutside.current;
             panelInteractedOutside.current = false;
-            if (!isSelfClosingLeaf && interactedOutside) return;
-            e.preventDefault();
+            if (!isActiveDocumentRef.current) return false;
+            if (!isSelfClosingLeaf && interactedOutside) return false;
             const view = getEditorView(editor);
             if (view && !view.isDestroyed) view.focus();
+            return false;
           }}
         >
-          <div className="text-xs font-medium text-muted-foreground mb-2">
+          <PopoverTitle render={<div />} className="text-xs text-muted-foreground mb-2">
             <Trans>{propPanelDescriptorLabel} Properties</Trans>
-          </div>
-          <PropPanel
-            descriptor={descriptor}
-            values={primitiveProps}
-            onDismiss={() => setPopoverOpen(false)}
-            onChange={(propName, value) => {
-              const target = resolveElementActionTarget('edit-properties');
-              if (!target) return;
-              const { pos: p, node: curNode } = target;
-              const elementAttrs = getElementJsxAttrs(curNode.attrs);
-              if (!elementAttrs) return;
-              editor.view.dispatch(
-                editor.state.tr.setNodeMarkup(
-                  p,
-                  null,
-                  attrsWithChangedProp(elementAttrs, descriptor, propName, value),
-                ),
-              );
-              markUserTyping();
-            }}
-          />
+          </PopoverTitle>
+          <JsxComponentHostProvider value={componentHost}>
+            <PropPanel
+              descriptor={descriptor}
+              values={primitiveProps}
+              onDismiss={() => setPopoverOpen(false)}
+              focusProp={panelFocusProp}
+              onChange={changeProp}
+              pickUploadTarget={pickUploadTarget}
+            />
+          </JsxComponentHostProvider>
           <div className="mt-3 flex justify-end border-t border-border pt-2">
             <Button
               type="button"
               size="sm"
               variant="ghost"
-              onClick={() => setPopoverOpen(false)}
+              onClick={() => {
+                settleFocusedProp();
+                setPopoverOpen(false);
+              }}
               className="h-7 px-3 text-xs"
             >
               <Trans>Done</Trans>

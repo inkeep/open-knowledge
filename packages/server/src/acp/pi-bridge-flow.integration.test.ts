@@ -4,11 +4,11 @@ import { dirname, join } from 'node:path';
 import type {
   ThreadEvent,
   ThreadServerFrame,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { AgentSessionManager } from '../agent-sessions.ts';
+import { localDocExtensions } from '../local-doc-extensions.ts';
 import { getLogger } from '../logger.ts';
-import { AcpPermissionStore } from './permissions.ts';
 import { AcpRegistry } from './registry.ts';
 import {
   AcpThreadManager,
@@ -46,13 +46,13 @@ afterEach(async () => {
 });
 
 function piRegistryFetch(binDir: string): typeof fetch {
-  writeFileSync(join(binDir, 'node'), `#!/bin/sh\nexec ${process.execPath} "$@"\n`, {
+  writeFileSync(join(binDir, 'node'), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`, {
     mode: 0o755,
   });
   const stub = join(binDir, 'npx');
   writeFileSync(
     stub,
-    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nexec ${process.execPath} ${EXAMPLE_AGENT}\n`,
+    `#!/bin/sh\nif [ "$1" = "--version" ]; then echo 1.0.0; exit 0; fi\nexec "${process.execPath}" "${EXAMPLE_AGENT}"\n`,
     { mode: 0o755 },
   );
   return (async () =>
@@ -77,11 +77,13 @@ function makeManager(seams: {
 }): AcpThreadManager {
   const localDir = tmp();
   const manager = new AcpThreadManager({
+    attachmentSources: 'project',
+    docExtensions: localDocExtensions,
     contentDir: tmp(),
     localDir,
+    projectSkillSourceDir: null,
     globalDir: null,
     registry: new AcpRegistry({ localDir, log, fetchImpl: piRegistryFetch(tmp()) }),
-    permissions: new AcpPermissionStore(localDir, log),
     sessionManager: fakeSessionManager,
     isExcludedPath: () => false,
     isIgnoredPath: () => false,
@@ -173,7 +175,7 @@ async function waitReady(manager: AcpThreadManager, threadId: string): Promise<v
 }
 
 describe('pi bridge consent flow', () => {
-  test('an already-provisioned project starts silently — no prompt, no provisioning', async () => {
+  test('an already-provisioned brain starts silently — no prompt, no provisioning', async () => {
     let ensureCalls = 0;
     const manager = makeManager({
       probePiAcpBridge: () => provisioned,
@@ -288,9 +290,9 @@ describe('pi bridge consent flow', () => {
     if (first === undefined) throw new Error('unreachable');
     manager.respondPiBridgeConsent(info.threadId, first.requestId, { kind: 'declined' });
     await waitFor(
-      () => events.some((e) => e.kind === 'user_message'),
+      () => events.some((e) => e.kind === 'turn_started'),
       15_000,
-      'the first prompt to reach the transcript',
+      'the first prompt to reach the agent',
     );
     await manager.closeThread(info.threadId);
 
@@ -339,7 +341,7 @@ describe('pi bridge consent flow', () => {
     expect(findStatus(events)?.requestId).toBeUndefined();
   }, 30_000);
 
-  test('an unavailable project is reported with its remedy before consent or provisioning', async () => {
+  test('an unavailable brain is reported with its remedy before consent or provisioning', async () => {
     let ensureCalls = 0;
     const detail = 'Project link could not be resolved; restore its target, then retry';
     const manager = makeManager({
@@ -474,4 +476,40 @@ describe('pi bridge consent flow', () => {
     await manager.closeThread(threadId);
     expect(manager.getInfo(threadId)?.status).not.toBe('ready');
   }, 30_000);
+
+  test('a request left unanswered when its chat closes is recorded as ended, so the chat offers no dead buttons', async () => {
+    let probe: PiAcpBridgeProbe = provisioned;
+    const manager = makeManager({
+      probePiAcpBridge: () => probe,
+      ensurePiAcpBridge: () => ensured,
+    });
+    const events: ThreadEvent[] = [];
+    const info = await manager.createThread({
+      agent: { source: 'registry', id: 'pi-acp' },
+      prompt: 'hello',
+    });
+    await collect(manager, info.threadId, events);
+    await waitFor(
+      () => events.some((e) => e.kind === 'turn_started'),
+      15_000,
+      'the first prompt to reach the agent',
+    );
+    await manager.closeThread(info.threadId);
+
+    probe = unprovisioned;
+    const resumed: ThreadEvent[] = [];
+    await collect(manager, info.threadId, resumed);
+    const resume = manager.resumeThread(info.threadId).catch((error: unknown) => error);
+    await waitFor(() => findRequest(resumed) !== undefined, 15_000, 'the consent request');
+    const asked = findRequest(resumed);
+    if (asked === undefined) throw new Error('unreachable');
+    await manager.closeThread(info.threadId);
+    expect(
+      resumed.filter(
+        (e) => e.kind === 'pi_bridge_consent_resolved' && e.requestId === asked.requestId,
+      ),
+    ).toEqual([expect.objectContaining({ decision: 'closed' })]);
+    expect(await resume).toMatchObject({ code: 'not-ready' });
+    expect(manager.getInfo(info.threadId)?.archived).toBe(true);
+  }, 45_000);
 });

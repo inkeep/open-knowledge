@@ -1,40 +1,28 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
+import { resolveNewChatSettings } from '@inkeep/openknowledge-core/acp/new-chat-settings';
 import {
   type TargetData,
   TERMINAL_CLIS,
   type TerminalCli,
-} from '@inkeep/open-knowledge-core/handoff';
+} from '@inkeep/openknowledge-core/handoff';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ArrowUpRight, ChevronDown, TextQuote, X } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
-import { toast } from 'sonner';
-import {
-  composeCommentBatchInstruction,
-  QueuedCommentsChip,
-  toCommentBatchItem,
-  useSelectedCommentCount,
-  useSelectedCommentDocs,
-} from '@/comments/comment-chips';
-import { type BatchPreparedItem, dispatchComments, subscribeCommentPosted } from '@/comments/store';
 import { PendingImageStrip } from '@/components/acp/PendingImageStrip';
 import { RegisteredAgentIcon } from '@/components/acp/RegisteredAgentIcon';
-import {
-  ComposerAddMenu,
-  ComposerCommentsMenuItem,
-  ComposerFilesMenuItem,
-  ComposerMentionMenuItem,
-  ComposerTooltipProvider,
-} from '@/components/ComposerAddMenu';
+import { Composer } from '@/components/Composer';
 import { ComposerContextChips } from '@/components/ComposerContextChips';
-import { isExternalFileDrag } from '@/components/file-tree-adapter';
 import { AgentSplitButton } from '@/components/handoff/AgentSplitButton';
 import { AskAgentNameLabel, OpenDesktopAppLabel } from '@/components/handoff/agent-launcher-labels';
+import { useClisWithoutTerminal } from '@/components/handoff/launcher/use-clis-without-terminal';
 import { TargetIcon } from '@/components/handoff/OpenInAgentMenuItem';
 import { useTerminalLaunch } from '@/components/handoff/TerminalLaunchContext';
 import { cliIconTargetId } from '@/components/handoff/terminal-cli-display';
 import {
   buildComposerHandoffInput,
+  buildCreateHandoffInput,
+  getDisplayNameDefault,
   openInstallUrl,
   startAgentThreadForInput,
   useHandoffDispatch,
@@ -42,15 +30,20 @@ import {
 import { useInstalledAgents } from '@/components/handoff/useInstalledAgents';
 import { RotatingComposerPlaceholder } from '@/components/RotatingComposerPlaceholder';
 import { AGENT_CONNECTIONS_SECTION_LABEL } from '@/components/settings/settings-section-labels';
-import { Button } from '@/components/ui/button';
+import { useAgentSettingsOpener } from '@/components/settings/use-cloud-settings-surface';
+import { Button } from '@/components/ui/base-button';
 import { Spinner } from '@/components/ui/spinner';
 import { publishAskComposerHeight } from '@/editor/ask-composer-inset';
-import {
-  type ComposerAttachmentDropPolicy,
-  ComposerMentionInput,
-  type ComposerMentionInputHandle,
+import type {
+  ComposerAttachmentDropPolicy,
+  ComposerMentionInputHandle,
 } from '@/editor/ComposerMentionInput';
 import { revealCaretAboveComposerCard } from '@/editor/caret-reveal';
+import { OPEN_BRAIN_PAGES } from '@/editor/composer-mention/composer-mention';
+import {
+  resolveSlashTokenHint,
+  SLASH_COMMANDS_OFF,
+} from '@/editor/composer-mention/composer-slash-command';
 import { documentScrollports, isPinnedToEnd } from '@/editor/document-scrollports';
 import type { SuggestionPopupLabel } from '@/editor/extensions/suggestion-floating-ui';
 import { isScrollRestoreSuppressed } from '@/editor/scroll-restore-coordination';
@@ -63,13 +56,17 @@ import {
 import type { EditorSurface } from '@/editor/selection-stats';
 import { useComposerAttachments } from '@/editor/use-composer-attachments';
 import { useConflictComposerPrefill } from '@/hooks/use-conflict-composer-prefill';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useSelectionContext } from '@/hooks/use-selection-context';
+import { useAgentCommands } from '@/lib/acp/agent-commands';
 import { isDesktopTargetEnabled, isInAppAgentEnabled } from '@/lib/acp/agent-visibility';
+import { prepareChatLaunch } from '@/lib/acp/chat-launch';
+import { clickStamp } from '@/lib/acp/chat-open-timing';
 import { useEnabledOverrides } from '@/lib/acp/enabled-agents';
-import { collectAllFiles, collectImageFiles } from '@/lib/acp/image-attachment';
 import {
   enabledDesktopTargets,
   enabledTerminalClis,
+  type LauncherSelection,
   resolveLauncherSelection,
   unresolvedDesktopTargets,
 } from '@/lib/acp/launcher-selection';
@@ -80,21 +77,25 @@ import {
   useDefaultRegisteredAgent,
   useRegisteredAgents,
 } from '@/lib/acp/registered-agents';
+import { useAgentThreadClient } from '@/lib/acp/thread-client';
+import { docNameToComposerRelativePath } from '@/lib/brain-paths';
 import { VISIBLE_TARGETS } from '@/lib/handoff/targets';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
+import type { AgentSendOutcome } from '@/lib/local-diagnostics/diagnostic-entry';
+import { recordAgentSend } from '@/lib/local-diagnostics/recorder';
 import { isNoteWindow } from '@/lib/note-window-mode';
-import { recordOnboardingAskedAi } from '@/lib/onboarding-signals';
+import { recordOnboardingUsedAgents } from '@/lib/onboarding-signals';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
+import { toast } from '@/lib/toast';
 import {
   IN_APP_THREAD_ID,
-  loadStickyAgent,
   saveStickyAgent,
   terminalCliId,
+  useStickyAgent,
 } from '@/lib/unified-agent-store';
-import { openAgentSettings } from '@/lib/use-settings-route';
-import { useWorkspace } from '@/lib/use-workspace';
+import { useBrain } from '@/lib/use-brain';
 import { cn } from '@/lib/utils';
-import { docNameToRelativePath } from '@/lib/workspace-paths';
+import { useSettingValue } from '@/settings/root/use-setting';
 import { emitOpenAskAiComposer, subscribeToOpenAskAiComposer } from './ask-ai-composer-events';
 import {
   clearComposerDraft,
@@ -103,15 +104,8 @@ import {
   subscribeComposerDraft,
 } from './composer-draft-store';
 import { nextTouchedFiles } from './composer-touched-files';
-import { focusComposerInputOnCardPointer } from './focus-composer-on-card-pointer';
 import { usePageList } from './PageListContext';
-
-const MARKDOWN_RELATIVE_PATH_EXTENSION = /\.(md|mdx)$/i;
-
-function docNameToComposerRelativePath(docName: string, docExt?: string): string {
-  if (MARKDOWN_RELATIVE_PATH_EXTENSION.test(docName)) return docName;
-  return docExt ? `${docName}${docExt}` : docNameToRelativePath(docName);
-}
+import { useDocumentEditorKind } from './use-document-editor-kind';
 
 function isNativeTextControl(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -150,20 +144,26 @@ export function BottomComposer({
   onReopen?: () => void;
 }) {
   const { t } = useLingui();
+  const configureAgents = useAgentSettingsOpener();
   const folderMode = folderPath !== undefined;
   const activeDocOrNull = folderMode ? null : (docName ?? null);
   const effectiveSurface: EditorSurface = surface ?? 'wysiwyg';
-  const workspace = useWorkspace();
+  const overCanvas = useDocumentEditorKind(activeDocOrNull) === 'excalidraw';
+  const workspace = useBrain();
   const { pageMeta } = usePageList();
-  const { states, refresh: refreshInstalledAgents } = useInstalledAgents();
+  const {
+    states,
+    detects: detectsInstalledAgents,
+    refresh: refreshInstalledAgents,
+  } = useInstalledAgents();
   const overrides = useEnabledOverrides();
   const { dispatch } = useHandoffDispatch();
   const terminalLaunch = useTerminalLaunch();
-  const [stickyId] = useState(() => loadStickyAgent());
+  const clisWithoutTerminal = useClisWithoutTerminal();
+  const stickyId = useStickyAgent();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isEmpty, setIsEmpty] = useState(true);
   const [pending, setPending] = useState(false);
-  const [dragActive, setDragActive] = useState(false);
   const inputRef = useRef<ComposerMentionInputHandle>(null);
   const { isSeedIntact, onContentChanged: onPrefillContentChanged } = useConflictComposerPrefill(
     activeDocOrNull,
@@ -174,12 +174,18 @@ export function BottomComposer({
 
   const { doc: savedDraftDoc } = useSyncExternalStore(subscribeComposerDraft, getComposerDraft);
 
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const threadClient = useAgentThreadClient();
   const {
     pendingAttachments,
     pendingUploads,
+    refusedAttachments,
+    removeRefused,
+    prepareSubmission,
+    getAttachments,
+    clearSent,
     ingestFiles,
     removeAt: removePendingAttachment,
-    clear: clearPendingAttachments,
   } = useComposerAttachments({
     absPathOf:
       typeof window !== 'undefined' && window.okDesktop
@@ -187,7 +193,11 @@ export function BottomComposer({
         : undefined,
     workspaceContentDir: workspace?.contentDir,
     pathSeparator: workspace?.pathSeparator,
-    onError: (message) => toast.error(message),
+    newChatFolder: threadClient.newChat,
+    onError: (message, phase) => {
+      if (phase === 'preparation') setLaunchError(message);
+      else toast.show({ title: message, tone: 'error' });
+    },
   });
 
   useEffect(() => {
@@ -330,10 +340,6 @@ export function BottomComposer({
 
   const [touchedFiles, setTouchedFiles] = useState<readonly string[]>([]);
   const [dismissedFiles, setDismissedFiles] = useState<ReadonlySet<string>>(() => new Set());
-  const selectedCommentCount = useSelectedCommentCount();
-  const selectedCommentDocs = useSelectedCommentDocs();
-  const [commentsAttached, setCommentsAttached] = useState(true);
-  const hasQueuedComments = selectedCommentCount > 0 && commentsAttached;
   const [inlineMentions, setInlineMentions] = useState<readonly string[]>([]);
 
   const activeFilePath =
@@ -361,15 +367,6 @@ export function BottomComposer({
   useEffect(() => {
     if (liveFrontmatterSelection) setPinnedSelection(liveFrontmatterSelection);
   }, [liveFrontmatterSelection]);
-  useEffect(
-    () =>
-      subscribeCommentPosted(() => {
-        setPinnedSelection(null);
-        setSelectionExpanded(false);
-        setCommentsAttached(true);
-      }),
-    [],
-  );
 
   const defaultRegisteredAgent = useDefaultRegisteredAgent();
   const registeredThreadAgents = useRegisteredAgents();
@@ -391,6 +388,23 @@ export function BottomComposer({
     desktopSelectable: true,
   });
   const isThreadSelected = selection.kind === 'thread';
+  const savedCommands = useAgentCommands(isThreadSelected ? selection.agent.id : null);
+  const agentCommands = pinnedSelection === null ? savedCommands : null;
+  const savedNewChats = useSettingValue('agents.newChats');
+  const intentSource = selection.kind === 'thread' ? selection.agent.source : null;
+  const intentAgentId = selection.kind === 'thread' ? selection.agent.id : null;
+  const intentSettingsKey =
+    intentAgentId === null
+      ? null
+      : JSON.stringify(resolveNewChatSettings([savedNewChats], intentAgentId));
+  useEffect(() => {
+    threadClient.newChat.follow(
+      intentSource === null || intentAgentId === null
+        ? null
+        : { source: intentSource, id: intentAgentId },
+      intentSettingsKey,
+    );
+  }, [threadClient, intentSource, intentAgentId, intentSettingsKey]);
   const selectedCli: TerminalCli | null = selection.kind === 'cli' ? selection.cli : null;
   const isTerminalSelected = selectedCli !== null;
   const resolvedTarget: TargetData | null =
@@ -401,7 +415,7 @@ export function BottomComposer({
   const canSend =
     !pending &&
     pendingUploads.length === 0 &&
-    (!isEmpty || pinnedSelection !== null || hasQueuedComments || pendingAttachments.length > 0) &&
+    (!isEmpty || pinnedSelection !== null || pendingAttachments.length > 0) &&
     (isTerminalSelected || resolvedTarget !== null || isThreadSelected);
 
   const inNoteWindow = isNoteWindow();
@@ -450,7 +464,9 @@ export function BottomComposer({
   const desktopAgents = VISIBLE_TARGETS.filter((target) =>
     isDesktopTargetEnabled(overrides, target.id, states[target.id]?.installed),
   );
-  const agentProbePending = VISIBLE_TARGETS.some((target) => states[target.id]?.installed == null);
+  const agentProbePending =
+    detectsInstalledAgents &&
+    VISIBLE_TARGETS.some((target) => states[target.id]?.installed == null);
 
   const cliRows =
     terminalLaunch !== null
@@ -466,14 +482,14 @@ export function BottomComposer({
         })
       : undefined;
 
-  const suggestions = hasQueuedComments
-    ? [t`Work through these comments`]
-    : [
-        t`Research the extinction of flightless birds`,
-        t`Condense my AGENTS.md file to less than 40k characters`,
-        t`Create a new spec file for my user story`,
-        t`Summarize everything I changed this week`,
-      ];
+  const reducedMotion = useReducedMotion();
+  const suggestions = [
+    t`Research the extinction of flightless birds`,
+    t`Condense my AGENTS.md file to less than 40k characters`,
+    t`Create a new spec file for my user story`,
+    t`Summarize everything I changed this week`,
+  ];
+  const placeholderPhrases = reducedMotion ? [t`Ask AI`] : suggestions;
 
   const handleSelectAgent = (target: TargetData) => {
     setSelectedId(target.id);
@@ -496,70 +512,108 @@ export function BottomComposer({
     handleSelectThread();
   };
 
+  const launchSequence = useRef(0);
+  const submissionPending = useRef(false);
+  const [pendingRecipient, setPendingRecipient] = useState<LauncherSelection | null>(null);
+  const primarySelection = pendingRecipient ?? selection;
+  const showSubmissionPending = window.okDesktop !== undefined && pendingRecipient !== null;
   const clearComposer = () => {
     inputRef.current?.clear();
     setPinnedSelection(null);
     setSelectionExpanded(false);
     setTouchedFiles([]);
     setDismissedFiles(new Set());
-    setCommentsAttached(true);
-    clearPendingAttachments();
+    clearSent();
     clearComposerDraft();
   };
 
   const dispatchComposed = async (
     input: ReturnType<typeof buildComposerHandoffInput>,
-    clearOnSuccess = true,
-  ): Promise<boolean> => {
-    const clearIfOwned = () => {
-      if (clearOnSuccess) clearComposer();
-    };
+    before: string,
+    attachedBefore: ReturnType<typeof getAttachments>,
+    clickedAt: number,
+  ): Promise<AgentSendOutcome> => {
     if (input === null) {
-      toast.error(t`Couldn't send your prompt — please try again.`);
-      return false;
+      toast.show({ title: t`Couldn't send your prompt — please try again.`, tone: 'error' });
+      return 'not-sent';
     }
     if (pendingAttachments.length > 0 && !isThreadSelected) {
-      toast.error(
-        t`This agent doesn't accept attachments — remove them or choose an in-app agent.`,
-      );
-      return false;
+      toast.show({
+        title: t`This agent doesn't accept attachments — remove them or choose an in-app agent.`,
+        tone: 'error',
+      });
+      return 'not-sent';
     }
     if (isThreadSelected) {
-      startAgentThreadForInput(
-        input,
-        defaultThreadAgent !== null
-          ? { agent: { source: defaultThreadAgent.source, id: defaultThreadAgent.id } }
-          : undefined,
-      );
-      recordOnboardingAskedAi();
-      clearIfOwned();
-      return true;
+      const sequence = ++launchSequence.current;
+      return new Promise<AgentSendOutcome>((resolve) => {
+        startAgentThreadForInput(input, {
+          ...(defaultThreadAgent === null
+            ? {}
+            : { agent: { source: defaultThreadAgent.source, id: defaultThreadAgent.id } }),
+          clickedAt,
+          entryPoint: 'composer',
+          onSettled: (started, message) => {
+            resolve(started === true ? 'sent' : started === 'forwarded' ? 'forwarded' : 'not-sent');
+            if (sequence === launchSequence.current) {
+              if (started === true) {
+                setLaunchError(null);
+                recordOnboardingUsedAgents();
+                if (before === JSON.stringify(inputRef.current?.getContent())) {
+                  if (attachedBefore === getAttachments()) clearComposer();
+                  else if (window.okDesktop !== undefined) clearSent(attachedBefore);
+                }
+              } else if (started === 'forwarded') setLaunchError(null);
+              else
+                setLaunchError(
+                  message ?? t`Message not sent. Your draft was kept. Reconnect and try again.`,
+                );
+            }
+          },
+        });
+      });
     }
     if (selectedCli !== null && terminalLaunch !== null) {
-      try {
-        terminalLaunch.launchInTerminal(input, selectedCli);
-      } catch {
-        toast.error(t`Couldn't open the terminal — please try again.`);
-        return false;
-      }
-      recordOnboardingAskedAi();
-      clearIfOwned();
-      return true;
+      const sequence = ++launchSequence.current;
+      return new Promise<AgentSendOutcome>((resolve) => {
+        try {
+          terminalLaunch.launchInTerminal(input, selectedCli, (started) => {
+            resolve(started ? 'sent' : 'not-sent');
+            if (sequence !== launchSequence.current) return;
+            if (!started) {
+              setLaunchError(t`Message not sent. Your draft was kept. Reconnect and try again.`);
+              return;
+            }
+            setLaunchError(null);
+            recordOnboardingUsedAgents();
+            if (before === JSON.stringify(inputRef.current?.getContent())) clearComposer();
+          });
+        } catch {
+          toast.show({ title: t`Couldn't open the terminal — please try again.`, tone: 'error' });
+          resolve('not-sent');
+        }
+      });
     }
     if (resolvedTarget === null) {
-      toast.error(t`No agent is set up yet — pick one from the send menu.`);
-      return false;
+      toast.show({
+        title: t`No agent is set up yet — pick one from the send menu.`,
+        tone: 'error',
+      });
+      return 'not-sent';
     }
     if (states[resolvedTarget.id]?.installed !== true) {
       void openInstallUrl(resolvedTarget);
-      toast.info(t`${resolvedTarget.displayName} isn't installed yet — opening its download page.`);
-      clearIfOwned();
-      return false;
+      toast.show({
+        title: t`${resolvedTarget.displayName} isn't installed yet — opening its download page.`,
+        tone: 'info',
+      });
+      clearComposer();
+      return 'not-sent';
     }
     setPending(true);
     const settle = (clear: boolean) => {
       setPending(false);
-      if (clear) clearIfOwned();
+      if (clear) clearComposer();
     };
     return dispatch(resolvedTarget.id, input, {
       installState: states[resolvedTarget.id],
@@ -568,8 +622,8 @@ export function BottomComposer({
         settle(
           outcome.ok || (outcome.reason !== 'setup-canceled' && outcome.reason !== 'superseded'),
         );
-        if (outcome.ok) recordOnboardingAskedAi();
-        return outcome.ok;
+        if (outcome.ok) recordOnboardingUsedAgents();
+        return outcome.ok ? 'sent' : 'not-sent';
       },
       (error: unknown) => {
         settle(true);
@@ -578,23 +632,34 @@ export function BottomComposer({
     );
   };
 
-  const composeCurrentInput = () => {
-    const { instruction, mentions } = inputRef.current?.getContent() ?? {
-      instruction: '',
-      mentions: [],
-    };
-
+  const composeCurrentInput = (
+    submission: NonNullable<Awaited<ReturnType<typeof prepareSubmission>>>,
+    {
+      instruction,
+      mentions,
+    }: Pick<ReturnType<ComposerMentionInputHandle['getContent']>, 'instruction' | 'mentions'>,
+  ) => {
+    const allMentions = [...new Set([...fileChips, ...mentions])];
+    if (isThreadSelected && resolveSlashTokenHint(instruction, agentCommands)?.kind === 'known') {
+      return buildCreateHandoffInput({
+        workspace,
+        description: instruction,
+        scenario: 'existing-repo',
+        mentions: allMentions,
+        attachments: submission.attachments,
+        attachmentDraftId: submission.attachmentDraftId,
+      });
+    }
     if (folderMode) {
-      const dispatchMentions = [...new Set([...fileChips, ...mentions])].filter(
-        (path) => path !== folderPath,
-      );
+      const dispatchMentions = allMentions.filter((path) => path !== folderPath);
       return buildComposerHandoffInput({
         docName: null,
         folderRelativePath: folderPath,
         workspace,
         instruction,
         mentions: dispatchMentions,
-        attachments: pendingAttachments,
+        attachments: submission.attachments,
+        attachmentDraftId: submission.attachmentDraftId,
       });
     }
 
@@ -609,9 +674,7 @@ export function BottomComposer({
       leadDocName !== null
         ? docNameToComposerRelativePath(leadDocName, pageMeta.get(leadDocName)?.docExt)
         : null;
-    const dispatchMentions = [...new Set([...fileChips, ...mentions])].filter(
-      (path) => path !== leadPath,
-    );
+    const dispatchMentions = allMentions.filter((path) => path !== leadPath);
     return buildComposerHandoffInput({
       docName: leadDocName,
       ...(leadPath !== null ? { docRelativePath: leadPath } : {}),
@@ -619,55 +682,46 @@ export function BottomComposer({
       instruction,
       mentions: dispatchMentions,
       selection,
-      attachments: pendingAttachments,
+      attachments: submission.attachments,
+      attachmentDraftId: submission.attachmentDraftId,
     });
   };
 
-  const submit = () => {
-    if (!canSend) return;
-    if (hasQueuedComments) {
-      submitQueuedComments().catch((err) => {
-        console.warn('[comments] queued-comment send rejected unexpectedly', err);
-      });
-      return;
-    }
-    void dispatchComposed(composeCurrentInput());
-  };
-
-  const submitQueuedComments = async () => {
-    const { instruction, mentions } = inputRef.current?.getContent() ?? {
-      instruction: '',
-      mentions: [],
+  const submit = async () => {
+    const clickedAt = clickStamp();
+    const record = (outcome: AgentSendOutcome): void =>
+      recordAgentSend({ composer: 'launcher', outcome });
+    if (!canSend) return record('unavailable');
+    if (submissionPending.current) return record('duplicate');
+    submissionPending.current = true;
+    setPendingRecipient(selection);
+    const operation = async (): Promise<AgentSendOutcome> => {
+      const content = inputRef.current?.getContent() ?? { instruction: '', mentions: [] };
+      const before = JSON.stringify(inputRef.current?.getContent());
+      const submission =
+        window.okDesktop?.chatAttachments !== undefined ||
+        window.okDesktop?.project?.checkTargetExists !== undefined
+          ? await prepareSubmission()
+          : { attachments: getAttachments(), attachmentDraftId: undefined };
+      if (submission === null) return 'attachments-failed';
+      if (isEmpty && pinnedSelection === null && submission.attachments.length === 0)
+        return 'empty';
+      return dispatchComposed(
+        composeCurrentInput(submission, content),
+        before,
+        submission.attachments,
+        clickedAt,
+      );
     };
-    const shipped = await dispatchComments({
-      compose: async (items: readonly BatchPreparedItem[]) => {
-        const input = buildComposerHandoffInput({
-          docName: null,
-          workspace,
-          instruction: composeCommentBatchInstruction(
-            items.map((item) => toCommentBatchItem(item.payload)),
-            instruction,
-            pinnedSelection
-              ? { docName: pinnedSelection.docName, markdown: pinnedSelection.markdown }
-              : undefined,
-          ),
-          mentions: [
-            ...new Set([
-              ...items.map((item) => docNameToRelativePath(item.payload.docName)),
-              ...fileChips,
-              ...mentions,
-            ]),
-          ],
-          attachments: pendingAttachments,
-        });
-        if (input === null) {
-          toast.error(t`Couldn't send your comments — please try again.`);
-          return false;
-        }
-        return dispatchComposed(input, false);
-      },
-    });
-    if (shipped.length > 0) clearComposer();
+    await operation()
+      .then(record, (error: unknown) => {
+        record('failed');
+        throw error;
+      })
+      .finally(() => {
+        submissionPending.current = false;
+        setPendingRecipient(null);
+      });
   };
 
   if (dismissed) return null;
@@ -686,71 +740,23 @@ export function BottomComposer({
     pinnedPreview = lightRenderMarkdownPreview(pinnedSelection.markdown);
   }
 
+  const takeFiles = (files: readonly File[]): void => {
+    if (!attachmentsAccepted) {
+      inputRef.current?.refuseDrop(
+        dropRefusalReason ?? t`This composer doesn't accept attachments.`,
+      );
+      return;
+    }
+    void ingestFiles(files);
+  };
+
   const cardContent = (
-    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- pointer clicks only delegate focus to the composer's editable; keyboard users focus it directly (Tab / ⇧⌘L).
-    <div
+    <Composer.Frame
       ref={cardRef}
-      onMouseDown={(event) => focusComposerInputOnCardPointer(event, inputRef)}
-      onPaste={(event) => {
-        const files = collectImageFiles(event.clipboardData);
-        if (files.length === 0) return;
-        event.preventDefault();
-        if (!attachmentsAccepted) {
-          inputRef.current?.refuseDrop(
-            dropRefusalReason ?? t`This composer doesn't accept attachments.`,
-          );
-          return;
-        }
-        void ingestFiles(files);
-      }}
-      onDragEnter={(event) => {
-        if (isExternalFileDrag(event)) {
-          event.preventDefault();
-          setDragActive(true);
-        }
-      }}
-      onDragOver={(event) => {
-        if (isExternalFileDrag(event)) {
-          event.preventDefault();
-          event.dataTransfer.dropEffect = 'copy';
-          setDragActive(true);
-        }
-      }}
-      onDragLeave={(event) => {
-        const next = event.relatedTarget;
-        if (next instanceof Node && event.currentTarget.contains(next)) return;
-        setDragActive(false);
-      }}
-      onDropCapture={() => setDragActive(false)}
-      onDrop={(event) => {
-        if (!isExternalFileDrag(event)) return;
-        event.preventDefault();
-        const files = collectAllFiles(event.dataTransfer);
-        if (files.length === 0) {
-          inputRef.current?.refuseDrop(
-            t`Folders and empty files can't be attached — drop the files themselves.`,
-          );
-          return;
-        }
-        if (!attachmentsAccepted) {
-          inputRef.current?.refuseDrop(
-            dropRefusalReason ?? t`This composer doesn't accept attachments.`,
-          );
-          return;
-        }
-        void ingestFiles(files);
-      }}
+      onPasteFiles={takeFiles}
+      onDropFiles={takeFiles}
       data-testid="ask-ai-composer-card"
-      data-drag-active={dragActive ? (attachmentsAccepted ? 'accept' : 'refuse') : undefined}
-      className={cn(
-        'pointer-events-auto group relative flex cursor-text flex-col gap-1.5 rounded-2xl border border-border/60 bg-card px-3 py-2 shadow-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50',
-        dragActive &&
-          attachmentsAccepted &&
-          'bg-primary/5 outline-2 outline-dashed outline-offset-2 outline-primary',
-        dragActive &&
-          !attachmentsAccepted &&
-          'bg-destructive/5 outline-2 outline-dashed outline-offset-2 outline-destructive/60',
-      )}
+      className="pointer-events-auto group relative flex flex-col gap-1.5 rounded-2xl border border-border/60 bg-card px-3 py-2 shadow-sm"
     >
       {!folderMode ? (
         <Button
@@ -825,18 +831,20 @@ export function BottomComposer({
             ) : null}
           </>
         ) : null}
-        {hasQueuedComments && (
-          <QueuedCommentsChip
-            count={selectedCommentCount}
-            docs={selectedCommentDocs}
-            onDismiss={() => setCommentsAttached(false)}
-          />
-        )}
       </ComposerContextChips>
-      {pendingAttachments.length > 0 || pendingUploads.length > 0 ? (
+      {launchError !== null ? (
+        <div role="alert" className="text-sm text-destructive">
+          {launchError}
+        </div>
+      ) : null}
+      {pendingAttachments.length > 0 ||
+      pendingUploads.length > 0 ||
+      refusedAttachments.length > 0 ? (
         <PendingImageStrip
           testIdPrefix="ask-ai"
           images={pendingAttachments}
+          refused={refusedAttachments}
+          onRemoveRefused={removeRefused}
           uploads={pendingUploads}
           onRemove={removePendingAttachment}
         />
@@ -846,6 +854,14 @@ export function BottomComposer({
           {dropRefusalReason}
         </p>
       ) : null}
+      <span
+        role="status"
+        aria-live="polite"
+        className="sr-only"
+        data-testid="composer-submission-status"
+      >
+        {showSubmissionPending ? t`Sending` : ''}
+      </span>
       <div
         role="status"
         aria-live="polite"
@@ -855,33 +871,37 @@ export function BottomComposer({
         {pendingAttachments.length > 0 && dropRefusalReason !== null ? (
           dropRefusalReason
         ) : pendingUploads.length > 0 ? (
-          <Plural
-            value={pendingUploads.length}
-            one="Uploading # attachment"
-            other="Uploading # attachments"
-          />
+          <span>
+            <Plural
+              value={pendingUploads.length}
+              one="Uploading # attachment"
+              other="Uploading # attachments"
+            />
+          </span>
         ) : pendingAttachments.length > 0 ? (
-          <Plural
-            value={pendingAttachments.length}
-            one="# attachment is ready to send"
-            other="# attachments are ready to send"
-          />
+          <span>
+            <Plural
+              value={pendingAttachments.length}
+              one="# attachment is ready to send"
+              other="# attachments are ready to send"
+            />
+          </span>
         ) : null}
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <ComposerAddMenu composerRef={inputRef} testId="ask-ai-add-to-prompt" size="icon">
-          {attachmentsAccepted ? <ComposerFilesMenuItem onFiles={ingestFiles} /> : null}
-          {selectedCommentCount > 0 && !hasQueuedComments ? (
-            <ComposerCommentsMenuItem
-              count={selectedCommentCount}
-              onSelect={() => setCommentsAttached(true)}
-            />
-          ) : null}
-          <ComposerMentionMenuItem onSelect={() => inputRef.current?.openMentionPicker()} />
-        </ComposerAddMenu>
-        <div className="relative flex min-h-8 min-w-24 flex-[1_1_6rem] flex-col justify-center">
-          <ComposerMentionInput
-            ref={inputRef}
+        <Composer.AddMenu testId="ask-ai-add-to-prompt">
+          <Composer.AttachFiles />
+          <Composer.Mention />
+          <Composer.Commands />
+        </Composer.AddMenu>
+        <div
+          className="relative flex min-h-7 min-w-24 flex-[1_1_6rem] flex-col justify-center pointer-coarse:min-h-10"
+          onFocusCapture={() => {
+            if (selection.kind !== 'thread') return;
+            prepareChatLaunch(selection.agent, threadClient);
+          }}
+        >
+          <Composer.Input
             ariaLabel={t`Ask AI`}
             mentionRecency={{ currentDocName: activeDocOrNull, recentPaths: [] }}
             attachmentDrop={attachmentDrop}
@@ -897,99 +917,130 @@ export function BottomComposer({
           />
           {isEmpty ? (
             <RotatingComposerPlaceholder
-              phrases={suggestions}
-              rotating={!hasQueuedComments}
-              className="flex -translate-y-px items-center px-0 py-0"
+              phrases={placeholderPhrases}
+              rotating={!reducedMotion}
+              className="flex items-center px-0 py-0"
               testId="ask-ai-composer-placeholder"
             />
           ) : null}
         </div>
-        <AgentSplitButton
-          className="ms-auto max-w-full min-w-0"
-          primaryClassName="h-auto min-h-8 min-w-0 shrink whitespace-normal"
-          primary={
-            <>
-              {isThreadSelected ? (
-                <RegisteredAgentIcon
-                  agentId={defaultThreadAgent?.id ?? ''}
-                  iconUrl={defaultThreadAgent?.iconUrl}
-                  className="size-4"
-                />
-              ) : selectedCli !== null ? (
-                <TargetIcon id={cliIconTargetId(selectedCli)} className="size-4" aria-hidden />
-              ) : resolvedTarget ? (
-                <TargetIcon id={resolvedTarget.id} className="size-4" aria-hidden />
-              ) : null}
-              <span className="min-w-0 break-words">
-                {isThreadSelected ? (
-                  defaultThreadAgent !== null ? (
-                    <AskAgentNameLabel agentName={defaultThreadAgent.name} />
+        <div className="ms-auto flex max-w-full min-w-0 items-center gap-1">
+          {selection.kind === 'thread' ? (
+            <Composer.NewChatSettings
+              agent={selection.agent}
+              menuAttributes={COMPOSER_PORTAL_ATTRIBUTES}
+            />
+          ) : null}
+          <AgentSplitButton
+            className="max-w-full min-w-0"
+            primaryClassName="h-auto min-h-7 min-w-0 shrink whitespace-normal"
+            primary={
+              <>
+                {primarySelection.kind === 'thread' ? (
+                  <RegisteredAgentIcon
+                    agentId={primarySelection.agent.id}
+                    iconUrl={primarySelection.agent.iconUrl}
+                    className="size-3.5"
+                  />
+                ) : primarySelection.kind === 'cli' ? (
+                  <TargetIcon
+                    id={cliIconTargetId(primarySelection.cli)}
+                    className="size-3.5"
+                    aria-hidden
+                  />
+                ) : primarySelection.kind === 'desktop' ? (
+                  <TargetIcon id={primarySelection.target} className="size-3.5" aria-hidden />
+                ) : null}
+                <span className="min-w-0 break-words">
+                  {primarySelection.kind === 'thread' ? (
+                    <AskAgentNameLabel agentName={primarySelection.agent.name} />
+                  ) : primarySelection.kind === 'cli' ? (
+                    <span>
+                      <Trans>Ask {TERMINAL_CLIS[primarySelection.cli].displayName} CLI</Trans>
+                    </span>
+                  ) : primarySelection.kind === 'desktop' ? (
+                    <OpenDesktopAppLabel
+                      displayName={getDisplayNameDefault(primarySelection.target)}
+                    />
                   ) : (
-                    <Trans>Ask an agent</Trans>
-                  )
-                ) : selectedCli !== null ? (
-                  <Trans>Ask {TERMINAL_CLIS[selectedCli].displayName} CLI</Trans>
-                ) : resolvedTarget ? (
-                  <OpenDesktopAppLabel displayName={resolvedTarget.displayName} />
+                    <span>
+                      <Trans>Ask</Trans>
+                    </span>
+                  )}
+                </span>
+                {primarySelection.kind === 'desktop' ? (
+                  <ArrowUpRight aria-hidden className="size-3" />
+                ) : null}
+                {pending || showSubmissionPending ? (
+                  <Spinner className="size-3.5" aria-hidden />
+                ) : null}
+              </>
+            }
+            onPrimary={submit}
+            primaryDisabled={!canSend}
+            enabledTargets={desktopAgents}
+            selectedTargetId={isTerminalSelected ? null : (resolvedTarget?.id ?? null)}
+            onSelectTarget={handleSelectAgent}
+            threadAgents={enabledThreadAgents.map((agent) => ({
+              key: `${agent.source}:${agent.id}`,
+              id: agent.id,
+              name: agent.name,
+              ...(agent.iconUrl !== undefined ? { iconUrl: agent.iconUrl } : {}),
+              selected:
+                isThreadSelected &&
+                defaultThreadAgent !== null &&
+                defaultThreadAgent.source === agent.source &&
+                defaultThreadAgent.id === agent.id,
+              onSelect: () => handleSelectThreadAgent(agent),
+            }))}
+            onOpenSettings={configureAgents}
+            onMenuOpenChange={(open) => {
+              if (open) void refreshInstalledAgents();
+            }}
+            terminals={cliRows}
+            unavailableTerminals={clisWithoutTerminal}
+            menuEmptyState={
+              <p className="px-2 py-1.5 text-sm text-muted-foreground" aria-live="polite">
+                {agentProbePending ? (
+                  <Trans>Checking for agents</Trans>
                 ) : (
-                  <Trans>Ask</Trans>
+                  <Trans>No agents enabled</Trans>
                 )}
-              </span>
-              {resolvedTarget ? <ArrowUpRight aria-hidden className="size-3.5" /> : null}
-              {pending ? <Spinner className="size-3.5" aria-hidden /> : null}
-            </>
-          }
-          onPrimary={submit}
-          primaryDisabled={!canSend}
-          enabledTargets={desktopAgents}
-          selectedTargetId={isTerminalSelected ? null : (resolvedTarget?.id ?? null)}
-          onSelectTarget={handleSelectAgent}
-          threadAgents={enabledThreadAgents.map((agent) => ({
-            key: `${agent.source}:${agent.id}`,
-            id: agent.id,
-            name: agent.name,
-            ...(agent.iconUrl !== undefined ? { iconUrl: agent.iconUrl } : {}),
-            selected:
-              isThreadSelected &&
-              defaultThreadAgent !== null &&
-              defaultThreadAgent.source === agent.source &&
-              defaultThreadAgent.id === agent.id,
-            onSelect: () => handleSelectThreadAgent(agent),
-          }))}
-          onOpenSettings={openAgentSettings}
-          onMenuOpenChange={(open) => {
-            if (open) void refreshInstalledAgents();
-          }}
-          terminals={cliRows}
-          menuEmptyState={
-            <p className="px-2 py-1.5 text-sm text-muted-foreground" aria-live="polite">
-              {agentProbePending ? (
-                <Trans>Checking for agents</Trans>
-              ) : (
-                <Trans>No agents enabled</Trans>
-              )}
-            </p>
-          }
-          menuAttributes={COMPOSER_PORTAL_ATTRIBUTES}
-          triggerAriaLabel={t`Choose agent`}
-          testIds={{
-            group: 'ask-ai-agent-group',
-            primary: 'ask-ai-send',
-            trigger: 'ask-ai-agent-trigger',
-            menu: 'ask-ai-agent-menu',
-            option: (id) => `ask-ai-agent-option-${id}`,
-            threadAgent: (key) => `ask-ai-agent-option-thread-${key}`,
-            settings: 'ask-ai-agent-option-settings',
-            terminal: (cli) =>
-              cli === 'claude'
-                ? 'ask-ai-agent-option-terminal'
-                : `ask-ai-agent-option-terminal-${cli}`,
-          }}
-        />
+              </p>
+            }
+            menuAttributes={COMPOSER_PORTAL_ATTRIBUTES}
+            triggerAriaLabel={t`Choose agent`}
+            testIds={{
+              group: 'ask-ai-agent-group',
+              primary: 'ask-ai-send',
+              trigger: 'ask-ai-agent-trigger',
+              menu: 'ask-ai-agent-menu',
+              option: (id) => `ask-ai-agent-option-${id}`,
+              threadAgent: (key) => `ask-ai-agent-option-thread-${key}`,
+              settings: 'ask-ai-agent-option-settings',
+              terminal: (cli) =>
+                cli === 'claude'
+                  ? 'ask-ai-agent-option-terminal'
+                  : `ask-ai-agent-option-terminal-${cli}`,
+            }}
+          />
+        </div>
       </div>
-    </div>
+    </Composer.Frame>
   );
-  const card = <ComposerTooltipProvider>{cardContent}</ComposerTooltipProvider>;
+  const card = (
+    <Composer.Provider
+      state={{
+        empty: isEmpty,
+        commands: agentCommands ?? SLASH_COMMANDS_OFF,
+        pages: OPEN_BRAIN_PAGES,
+      }}
+      actions={{ attachFiles: attachmentsAccepted ? ingestFiles : null }}
+      meta={{ inputRef }}
+    >
+      {cardContent}
+    </Composer.Provider>
+  );
 
   if (folderMode) {
     return (
@@ -1001,7 +1052,10 @@ export function BottomComposer({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 bottom-[var(--conflict-footer-height,0px)] z-20 editor-content-aligned bg-gradient-to-t from-background from-65% via-background to-transparent pt-10 pb-2"
+      className={cn(
+        'pointer-events-none absolute inset-x-0 bottom-[var(--conflict-footer-height,0px)] z-20 pt-10 pb-2 editor-content-aligned',
+        !overCanvas && 'bg-gradient-to-t from-background from-65% via-background to-transparent',
+      )}
       data-testid="bottom-composer"
     >
       {card}

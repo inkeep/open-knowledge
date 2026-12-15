@@ -1,10 +1,11 @@
-/** Runs under the jsdom substrate (precedent #43). */
+/** Runs under the jsdom substrate (precedent #no-new-jsdom-tests). */
 
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const dispatchAssetClickStub = vi.fn(async () => {});
-vi.doMock('@/editor/asset-dispatch', () => ({
+vi.doMock('@/editor/asset-dispatch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/editor/asset-dispatch')>()),
   dispatchAssetClick: dispatchAssetClickStub,
 }));
 
@@ -48,7 +49,7 @@ describe('AssetPreview — text-viewer dispatch', () => {
 
   test('fallback pane has no raw <a href="/api/asset"> same-frame nav (FR2)', () => {
     const { container } = render(<AssetPreview assetPath="docs/data.zip" mediaKind={null} />);
-    expect(container.querySelector('a[href*="/api/asset"]')).toBeNull();
+    expect(container.querySelector('a[href*="/assets/download"]')).toBeNull();
     expect(container.querySelector('[data-testid="asset-preview-open-as-text"]')).not.toBeNull();
     expect(container.querySelector('[data-text-viewer]')).toBeNull();
   });
@@ -62,8 +63,8 @@ describe('AssetPreview — text-viewer dispatch', () => {
     fireEvent.click(openFileBtn as HTMLButtonElement);
     expect(dispatchAssetClickStub).toHaveBeenCalledTimes(1);
     expect(dispatchAssetClickStub.mock.calls[0]?.[0]).toMatchObject({
-      url: expect.stringContaining('/api/asset?path='),
-      projectRelPath: 'docs/report.docx',
+      url: expect.stringContaining('/assets/download?path='),
+      brainRelPath: 'docs/report.docx',
       ext: 'docx',
     });
   });

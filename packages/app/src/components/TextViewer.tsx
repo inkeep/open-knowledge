@@ -1,16 +1,20 @@
 import { syntaxHighlighting } from '@codemirror/language';
-import { EditorState } from '@codemirror/state';
+import { EditorState, Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { codeLanguageForExtension } from '@inkeep/open-knowledge-core/constants/code-languages';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { basicSetup } from 'codemirror';
 import { useTheme } from 'next-themes';
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { codeMirrorContentAttributes } from '@/editor/code-mirror-content-attributes';
 import { okCmTheme, okSyntaxHighlight } from '@/editor/extensions/cm-theme';
-import { loadCodeMirrorLanguageForExtension } from './text-viewer-languages';
+import { type AssetTextRefusal, isUnreadableAsText } from '@/lib/asset-text-client';
+import { FileViewerRegion } from './file-viewer-region';
+import { indentUnitFromDocument } from './indent-unit-from-document';
+import { loadCodeHighlightForExtension, textViewerLanguage } from './text-viewer-languages';
 import { useViewerText, type ViewerTextSource } from './use-viewer-text';
 import { ViewerErrorPane, ViewerLoadingPane } from './ViewerStatusPane';
 import { resolveViewerOpenFile } from './viewer-open-file';
+import { viewerTextChanges } from './viewer-text-changes';
 
 const darkTheme = okCmTheme({
   dark: true,
@@ -23,28 +27,53 @@ const lightTheme = okCmTheme({
   gutterBackground: 'var(--muted)',
 });
 
-type TextViewerProps = ViewerTextSource & {
-  fileName: string;
-  extension: string;
-};
+type TextViewerEditing =
+  | { liveDocName?: never; onChange?: (text: string) => void; initialDraft?: string | null }
+  | { liveDocName: string; onChange?: never; initialDraft?: never };
 
-export function TextViewer({ fileName, extension, ...source }: TextViewerProps) {
+type TextViewerProps = ViewerTextSource &
+  TextViewerEditing & {
+    fileName: string;
+    extension: string;
+    unreadable?: (refusal: AssetTextRefusal) => ReactNode;
+  };
+
+export function TextViewer({
+  fileName,
+  extension,
+  onChange,
+  initialDraft,
+  unreadable,
+  ...source
+}: TextViewerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  const editable = onChange !== undefined;
+  const editedTextRef = useRef<string | null>(null);
   const { resolvedTheme } = useTheme();
   const fetchState = useViewerText(source);
-  const loadedContent = fetchState.status === 'loaded' ? fetchState.content : null;
+  const loadedContent = fetchState.status === 'loaded' ? fetchState.content : undefined;
+  const live = source.liveDocName !== undefined;
+  const ready = loadedContent !== undefined;
+  const snapshotContent = live ? undefined : loadedContent;
+  const incomingText = live ? loadedContent : initialDraft;
+  const incomingTextRef = useRef(incomingText);
+  const [editorMounted, setEditorMounted] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current) return;
-    if (loadedContent === null) return;
+    if (!ready) return;
 
     const normalized = extension.toLowerCase();
-    const canonical = codeLanguageForExtension(normalized);
+    const canonical = textViewerLanguage(normalized);
     const theme = resolvedTheme === 'dark' ? darkTheme : lightTheme;
     let aborted = false;
     let view: EditorView | null = null;
-    void loadCodeMirrorLanguageForExtension(normalized, canonical).then((language) => {
+    void loadCodeHighlightForExtension(normalized, canonical).then((language) => {
       if (aborted) return;
       if (!containerRef.current) return;
       const extensions = [
@@ -52,24 +81,49 @@ export function TextViewer({ fileName, extension, ...source }: TextViewerProps) 
         basicSetup,
         syntaxHighlighting(okSyntaxHighlight),
         ...(language ? [language] : []),
+        indentUnitFromDocument(fileName),
         EditorView.editable.of(true),
-        EditorState.readOnly.of(true),
+        EditorState.readOnly.of(!editable),
+        EditorView.updateListener.of((update) => {
+          if (live || !update.docChanged) return;
+          editedTextRef.current = update.state.doc.toString();
+          if (update.transactions.every((tr) => tr.annotation(Transaction.remote) === true)) return;
+          onChangeRef.current?.(editedTextRef.current);
+        }),
         EditorView.lineWrapping,
         theme,
       ];
       view = new EditorView({
-        state: EditorState.create({ doc: loadedContent, extensions }),
+        state: EditorState.create({
+          doc: editedTextRef.current ?? incomingTextRef.current ?? snapshotContent,
+          extensions,
+        }),
         parent: containerRef.current,
       });
       viewRef.current = view;
+      setEditorMounted(true);
     });
 
     return () => {
       aborted = true;
       view?.destroy();
       viewRef.current = null;
+      setEditorMounted(false);
     };
-  }, [loadedContent, extension, resolvedTheme, fileName]);
+  }, [ready, snapshotContent, extension, fileName, resolvedTheme, editable, live]);
+
+  useEffect(() => {
+    incomingTextRef.current = incomingText;
+    const view = viewRef.current;
+    if (incomingText === null || incomingText === undefined || !view) return;
+    const next = live ? view.state.toText(incomingText).toString() : incomingText;
+    const current = view.state.doc.toString();
+    if (current === next) return;
+    view.dispatch({
+      changes: viewerTextChanges(current, next),
+      annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)],
+    });
+  }, [incomingText, live]);
 
   const extraAttrs = { 'data-text-viewer-extension': extension };
   if (fetchState.status === 'loading') {
@@ -79,31 +133,39 @@ export function TextViewer({ fileName, extension, ...source }: TextViewerProps) 
   }
 
   if (fetchState.status === 'error') {
+    if (
+      unreadable !== undefined &&
+      fetchState.refusal !== undefined &&
+      isUnreadableAsText(fetchState.refusal)
+    )
+      return unreadable(fetchState.refusal);
     return (
       <ViewerErrorPane
         fileName={fileName}
         dataAttr="data-text-viewer"
         extraAttrs={extraAttrs}
         message={fetchState.message}
+        onRetry={fetchState.retry}
         openFile={resolveViewerOpenFile({
           assetPath: source.assetPath,
           fileName,
           extension,
           httpStatus: fetchState.httpStatus,
+          refusal: fetchState.refusal,
         })}
       />
     );
   }
 
   return (
-    <section
+    <FileViewerRegion
+      name={escapeNameForDisplay(fileName)}
       className="flex h-full min-h-0 flex-col bg-background"
-      aria-label={fileName}
       data-text-viewer=""
-      data-text-viewer-state="loaded"
+      data-text-viewer-state={editorMounted ? 'loaded' : 'loading'}
       data-text-viewer-extension={extension}
     >
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto" />
-    </section>
+    </FileViewerRegion>
   );
 }

@@ -3,36 +3,27 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import {
-  type DiscoverProjectOptions,
-  type DiscoverProjectResult,
-  discoverProject,
+  type DiscoverBrainOptions,
+  type DiscoverBrainResult,
+  discoverBrain,
   type FolderPickValidation,
-  type GitState,
-  isExactManagedProject,
+  isFilesystemRoot,
   isSystemDirectory,
   REJECTION_REASON_COPY,
   type RejectionReason,
   type SensitivePathWarning,
   type ValidateFolderPickOptions,
   validateFolderPick,
-} from './folder-admission.ts';
+} from '@inkeep/openknowledge-server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 
 const execFileAsync = promisify(execFile);
 
-const simulatedFilesystemRoots = vi.hoisted(() => new Set<string>());
-vi.mock('@inkeep/open-knowledge-server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@inkeep/open-knowledge-server')>();
-  return {
-    ...actual,
-    isFilesystemRoot: (dir: string, platform?: NodeJS.Platform) =>
-      simulatedFilesystemRoots.has(dir) || actual.isFilesystemRoot(dir, platform),
-  };
-});
+const simulatedFilesystemRoots = new Set<string>();
 
-const HOME = '/Users/test';
+const HOME = resolve('/Users/test');
 
 describe('validateFolderPick — happy path (no warnings)', () => {
   test('typical user folder under home produces zero warnings', () => {
@@ -82,37 +73,10 @@ describe('validateFolderPick — home warnings', () => {
   });
 });
 
-describe('validateFolderPick — /Volumes warnings', () => {
-  test('mount root /Volumes/External returns volumes-mount warning', () => {
-    const result = validateFolderPick('/Volumes/External', { homeDir: HOME });
-    expect(result.warnings).toEqual([{ kind: 'volumes-mount' }]);
-  });
-
-  test('descendant of mount /Volumes/External/notes returns volumes-mount warning', () => {
-    const result = validateFolderPick('/Volumes/External/notes', { homeDir: HOME });
-    expect(result.warnings).toEqual([{ kind: 'volumes-mount' }]);
-  });
-
-  test('exact /Volumes carries no warning, since admission refuses it as a system folder', () => {
-    const result = validateFolderPick('/Volumes', { homeDir: HOME });
-    expect(result.warnings).toEqual([]);
-  });
-
-  test('/Volumes-likeprefix does NOT trigger (must be /Volumes/ separator)', () => {
-    const result = validateFolderPick('/Volumes-typo', { homeDir: HOME });
-    expect(result.warnings).toEqual([]);
-  });
-});
-
 describe('validateFolderPick — purity + path normalization', () => {
   test('trailing slash normalized away (path.resolve canonicalizes)', () => {
     const result = validateFolderPick(`${HOME}/Documents/`, { homeDir: HOME });
     expect(result.warnings).toEqual([{ kind: 'home-documents' }]);
-  });
-
-  test('embedded ".." resolved before comparison', () => {
-    const result = validateFolderPick('/Volumes/External/sub/../', { homeDir: HOME });
-    expect(result.warnings).toEqual([{ kind: 'volumes-mount' }]);
   });
 
   test('default homeDir falls back to os.homedir() when option omitted', () => {
@@ -157,23 +121,15 @@ afterEach(() => {
   rmSync(tmpRoot, { recursive: true, force: true });
 });
 
-const stubGitTopLevel =
-  (resultByCwd: Record<string, string | null> | ((cwd: string) => string | null)) =>
-  async (cwd: string): Promise<string | null> => {
-    if (typeof resultByCwd === 'function') return resultByCwd(cwd);
-    return resultByCwd[cwd] ?? null;
-  };
-
 const writeOkConfig = (dir: string, contents = '$schema: x\n'): void => {
-  mkdirSync(resolve(dir, '.ok'), { recursive: true });
-  writeFileSync(resolve(dir, '.ok/config.yml'), contents);
+  mkdirSync(resolve(dir, '.openknowledge'), { recursive: true });
+  writeFileSync(resolve(dir, '.openknowledge/config.yml'), contents);
 };
 
-describe('discoverProject — the home directory is never a project', () => {
+describe('discoverBrain — the home directory is never a brain', () => {
   test('rejects a home pick instead of classifying it fresh', async () => {
-    const result = await discoverProject(fakeHome, {
+    const result = await discoverBrain(fakeHome, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -182,12 +138,11 @@ describe('discoverProject — the home directory is never a project', () => {
     expect(result.reason).toBe('home-directory');
   });
 
-  test('rejects a home that already carries the pre-fix .ok/config.yml', async () => {
+  test('rejects a home that already carries the pre-fix .openknowledge/config.yml', async () => {
     writeOkConfig(fakeHome);
 
-    const result = await discoverProject(fakeHome, {
+    const result = await discoverBrain(fakeHome, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -200,9 +155,8 @@ describe('discoverProject — the home directory is never a project', () => {
     const link = resolve(tmpReal, 'home-link');
     symlinkSync(fakeHome, link);
 
-    const result = await discoverProject(link, {
+    const result = await discoverBrain(link, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -212,12 +166,11 @@ describe('discoverProject — the home directory is never a project', () => {
   });
 
   test('a folder inside home is unaffected', async () => {
-    const project = resolve(fakeHome, 'notes');
-    mkdirSync(project, { recursive: true });
+    const brain = resolve(fakeHome, 'notes');
+    mkdirSync(brain, { recursive: true });
 
-    const result = await discoverProject(project, {
+    const result = await discoverBrain(brain, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -225,11 +178,10 @@ describe('discoverProject — the home directory is never a project', () => {
   });
 });
 
-describe('discoverProject refuses filesystem roots and system folders', () => {
+describe('discoverBrain refuses filesystem roots and system folders', () => {
   test('rejects the filesystem root instead of classifying it fresh', async () => {
-    const result = await discoverProject('/', {
+    const result = await discoverBrain('/', {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -237,9 +189,8 @@ describe('discoverProject refuses filesystem roots and system folders', () => {
   });
 
   test('rejects the folder that holds every user profile', async () => {
-    const result = await discoverProject(tmpReal, {
+    const result = await discoverBrain(tmpReal, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -249,9 +200,8 @@ describe('discoverProject refuses filesystem roots and system folders', () => {
   test.skipIf(process.platform === 'win32')(
     'rejects /bin whether it is a real folder or a merged-usr link into /usr',
     async () => {
-      const result = await discoverProject('/bin', {
+      const result = await discoverBrain('/bin', {
         homeDir: fakeHome,
-        gitTopLevel: stubGitTopLevel({}),
         dirSizeProbe: null,
       });
 
@@ -262,9 +212,8 @@ describe('discoverProject refuses filesystem roots and system folders', () => {
   test.skipIf(process.platform !== 'darwin')(
     'rejects a system folder spelled in a different letter case',
     async () => {
-      const result = await discoverProject('/LIBRARY', {
+      const result = await discoverBrain('/LIBRARY', {
         homeDir: fakeHome,
-        gitTopLevel: stubGitTopLevel({}),
         dirSizeProbe: null,
       });
 
@@ -272,7 +221,7 @@ describe('discoverProject refuses filesystem roots and system folders', () => {
     },
   );
 
-  test('an existing project at the top of a drive never captures a pick below it', async () => {
+  test('an existing brain at the top of a drive never captures a pick below it', async () => {
     const drive = resolve(tmpReal, 'drive');
     const pick = resolve(drive, 'work', 'notes');
     mkdirSync(pick, { recursive: true });
@@ -280,24 +229,23 @@ describe('discoverProject refuses filesystem roots and system folders', () => {
     simulatedFilesystemRoots.add(drive);
 
     for (const dirSizeProbe of [null, async () => ({ exceedsCap: true })]) {
-      const result = await discoverProject(pick, {
+      const result = await discoverBrain(pick, {
         homeDir: fakeHome,
-        gitTopLevel: stubGitTopLevel({}),
         dirSizeProbe,
+        isFilesystemRoot: (dir) => simulatedFilesystemRoots.has(dir) || isFilesystemRoot(dir),
       });
 
       expect(result).toMatchObject({ kind: 'fresh', projectDir: pick });
     }
   });
 
-  test('an existing project in a system folder never captures a pick below it', async () => {
+  test('an existing brain in a system folder never captures a pick below it', async () => {
     const pick = resolve(tmpReal, 'shared', 'notes');
     mkdirSync(pick, { recursive: true });
     writeOkConfig(tmpReal);
 
-    const result = await discoverProject(pick, {
+    const result = await discoverBrain(pick, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -305,12 +253,11 @@ describe('discoverProject refuses filesystem roots and system folders', () => {
   });
 
   test('a sibling of the home folder is unaffected', async () => {
-    const project = resolve(tmpReal, 'shared-notes');
-    mkdirSync(project, { recursive: true });
+    const brain = resolve(tmpReal, 'shared-notes');
+    mkdirSync(brain, { recursive: true });
 
-    const result = await discoverProject(project, {
+    const result = await discoverBrain(brain, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -338,7 +285,7 @@ describe('isSystemDirectory', () => {
   });
 
   test('true for the folder that holds every user profile', () => {
-    expect(isSystemDirectory('/Users', HOME, 'darwin', {})).toBe(true);
+    expect(isSystemDirectory('/Users', '/Users/test', 'darwin', {})).toBe(true);
     expect(isSystemDirectory('/home', '/home/test', 'linux', {})).toBe(true);
   });
 
@@ -385,89 +332,69 @@ describe('isSystemDirectory', () => {
   });
 });
 
-describe('discoverProject — managed kind (ancestor walk)', () => {
-  test('returns managed at picked path when .ok/config.yml is at picked', async () => {
-    const project = resolve(fakeHome, 'project');
-    mkdirSync(project, { recursive: true });
-    writeOkConfig(project);
+describe('discoverBrain — managed kind (ancestor walk)', () => {
+  test('returns managed at picked path when .openknowledge/config.yml is at picked', async () => {
+    const brain = resolve(fakeHome, 'project');
+    mkdirSync(brain, { recursive: true });
+    writeOkConfig(brain);
 
-    const result = await discoverProject(project, {
+    const result = await discoverBrain(brain, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('managed');
     if (result.kind !== 'managed') return;
-    expect(result.projectDir).toBe(project);
-    expect(result.pickedPath).toBe(project);
+    expect(result.projectDir).toBe(brain);
+    expect(result.pickedPath).toBe(brain);
     expect(result.ancestorPromoted).toBe(false);
-    expect(isExactManagedProject(result)).toBe(true);
   });
 
-  test('promotes to ancestor when .ok/ is one level up', async () => {
-    const project = resolve(fakeHome, 'project');
-    const sub = resolve(project, 'sub');
+  test('promotes to ancestor when .openknowledge/ is one level up', async () => {
+    const brain = resolve(fakeHome, 'project');
+    const sub = resolve(brain, 'sub');
     mkdirSync(sub, { recursive: true });
-    writeOkConfig(project);
+    writeOkConfig(brain);
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('managed');
     if (result.kind !== 'managed') return;
-    expect(result.projectDir).toBe(project);
+    expect(result.projectDir).toBe(brain);
     expect(result.ancestorPromoted).toBe(true);
-    expect(isExactManagedProject(result)).toBe(false);
-  });
-
-  test('exact-project admission rejects non-managed and rejected discoveries', () => {
-    expect(
-      isExactManagedProject({
-        kind: 'fresh',
-        pickedPath: '/repo/docs',
-        projectDir: '/repo/docs',
-        defaultContentDir: '.',
-        gitState: 'present',
-        gitRootPromoted: false,
-      }),
-    ).toBe(false);
-    expect(isExactManagedProject({ kind: 'rejected', reason: 'unreadable' })).toBe(false);
   });
 
   test.each([1, 2, 3, 4, 5])(
     'promotes to ancestor at depth %i levels above picked',
     async (depth) => {
       const segments = Array.from({ length: depth }, (_, i) => `level${i + 1}`);
-      const project = resolve(fakeHome, 'project');
-      const sub = resolve(project, ...segments);
+      const brain = resolve(fakeHome, 'project');
+      const sub = resolve(brain, ...segments);
       mkdirSync(sub, { recursive: true });
-      writeOkConfig(project);
+      writeOkConfig(brain);
 
-      const result = await discoverProject(sub, {
+      const result = await discoverBrain(sub, {
         homeDir: fakeHome,
-        gitTopLevel: stubGitTopLevel({}),
         dirSizeProbe: null,
       });
 
       expect(result.kind).toBe('managed');
       if (result.kind !== 'managed') return;
-      expect(result.projectDir).toBe(project);
+      expect(result.projectDir).toBe(brain);
       expect(result.ancestorPromoted).toBe(true);
     },
   );
 
-  test('walk excludes home itself — a home .ok/ never promotes a child', async () => {
+  test('walk excludes home itself — a home .openknowledge/ never promotes a child', async () => {
     writeOkConfig(fakeHome);
     const sub = resolve(fakeHome, 'sub');
     mkdirSync(sub, { recursive: true });
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -483,9 +410,8 @@ describe('discoverProject — managed kind (ancestor walk)', () => {
     const homeLink = resolve(tmpReal, 'home-link');
     symlinkSync(fakeHome, homeLink);
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: homeLink,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -494,7 +420,7 @@ describe('discoverProject — managed kind (ancestor walk)', () => {
     expect(result.projectDir).toBe(sub);
   });
 
-  test('legacy .ok/ below git root wins over git-root promotion', async () => {
+  test('existing .openknowledge/ below a Git root remains the managed brain', async () => {
     const repo = resolve(fakeHome, 'repo');
     const docs = resolve(repo, 'docs');
     const api = resolve(docs, 'api');
@@ -502,9 +428,8 @@ describe('discoverProject — managed kind (ancestor walk)', () => {
     mkdirSync(resolve(repo, '.git'));
     writeOkConfig(docs);
 
-    const result = await discoverProject(api, {
+    const result = await discoverBrain(api, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [api]: repo }),
       dirSizeProbe: null,
     });
 
@@ -515,122 +440,106 @@ describe('discoverProject — managed kind (ancestor walk)', () => {
   });
 });
 
-describe('discoverProject — fresh kind, git-root promotion (FR-2a)', () => {
-  test('promotes to gitRoot when picked is sub-folder of a git repo without .ok/', async () => {
+describe('discoverBrain — fresh kind, selected folder scope', () => {
+  test('keeps a selected subfolder inside a Git repo without .openknowledge/ as the brain root', async () => {
     const repo = resolve(fakeHome, 'myrepo');
     const docs = resolve(repo, 'docs');
     mkdirSync(docs, { recursive: true });
     mkdirSync(resolve(repo, '.git'));
     writeFileSync(resolve(repo, '.git/HEAD'), 'ref: refs/heads/main\n');
 
-    const result = await discoverProject(docs, {
+    const result = await discoverBrain(docs, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [docs]: repo }),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
-    expect(result.projectDir).toBe(repo);
-    expect(result.defaultContentDir).toBe('.');
-    expect(result.gitRootPromoted).toBe(true);
-    expect(result.gitState).toBe('present');
+    expect(result.projectDir).toBe(docs);
   });
 
-  test('no promotion when gitRoot === pickedPath (gitRootPromoted=false, defaultContentDir=".")', async () => {
+  test('keeps a selected Git repository root as the brain root', async () => {
     const repo = resolve(fakeHome, 'myrepo');
     mkdirSync(repo, { recursive: true });
     mkdirSync(resolve(repo, '.git'));
     writeFileSync(resolve(repo, '.git/HEAD'), 'ref: refs/heads/main\n');
 
-    const result = await discoverProject(repo, {
+    const result = await discoverBrain(repo, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [repo]: repo }),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
     expect(result.projectDir).toBe(repo);
-    expect(result.defaultContentDir).toBe('.');
-    expect(result.gitRootPromoted).toBe(false);
-    expect(result.gitState).toBe('present');
   });
 
-  test('does NOT promote when gitRoot === home (carve-out for ~/.git/)', async () => {
+  test('keeps a selected folder when home is a Git repository', async () => {
+    await execFileAsync('git', ['init', '--initial-branch=main', fakeHome]);
+    configureTestGitRepository(fakeHome);
     const sub = resolve(fakeHome, 'work');
     mkdirSync(sub, { recursive: true });
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [sub]: fakeHome }),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
     expect(result.projectDir).toBe(sub);
-    expect(result.gitRootPromoted).toBe(false);
-    expect(result.defaultContentDir).toBe('.');
   });
 
-  test('does NOT promote when gitRoot is above home', async () => {
+  test('keeps a selected folder when a Git repository surrounds home', async () => {
     const sub = resolve(fakeHome, 'work');
     mkdirSync(sub, { recursive: true });
-    const aboveHome = tmpReal;
+    await execFileAsync('git', ['init', '--initial-branch=main', tmpReal]);
+    configureTestGitRepository(tmpReal);
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [sub]: aboveHome }),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
     expect(result.projectDir).toBe(sub);
-    expect(result.gitRootPromoted).toBe(false);
   });
 
-  test('returns fresh with gitState=absent when no git and no ancestor .ok/', async () => {
+  test('returns fresh when no git and no ancestor .openknowledge/', async () => {
     const folder = resolve(fakeHome, 'no-git');
     mkdirSync(folder, { recursive: true });
 
-    const result = await discoverProject(folder, {
+    const result = await discoverBrain(folder, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
-    expect(result.gitState).toBe('absent');
-    expect(result.gitRootPromoted).toBe(false);
-    expect(result.defaultContentDir).toBe('.');
   });
 });
 
-describe('discoverProject — linked-worktree carveout scoping', () => {
-  test('subfolder of a linked worktree promotes to the git root, not in-place Setup', async () => {
+describe('discoverBrain — linked-worktree carveout scoping', () => {
+  test('subfolder of a linked worktree remains the selected brain folder', async () => {
     const worktree = resolve(fakeHome, 'wt');
-    const sub = resolve(worktree, 'public/open-knowledge');
+    const sub = resolve(worktree, 'public/openknowledge');
     const gitDir = resolve(fakeHome, 'main/.git/worktrees/wt');
     mkdirSync(sub, { recursive: true });
     mkdirSync(gitDir, { recursive: true });
     writeFileSync(resolve(worktree, '.git'), `gitdir: ${gitDir}\n`);
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [sub]: worktree }),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
-    expect(result.projectDir).toBe(worktree);
-    expect(result.gitRootPromoted).toBe(true);
+    expect(result.projectDir).toBe(sub);
   });
 
-  test('the linked-worktree root itself still classifies standalone under an ancestor .ok/', async () => {
+  test('the linked-worktree root itself still classifies standalone under an ancestor .openknowledge/', async () => {
     const parent = resolve(fakeHome, 'parent');
     const worktree = resolve(parent, 'wt');
     const gitDir = resolve(fakeHome, 'main/.git/worktrees/wt');
@@ -639,75 +548,23 @@ describe('discoverProject — linked-worktree carveout scoping', () => {
     writeOkConfig(parent);
     writeFileSync(resolve(worktree, '.git'), `gitdir: ${gitDir}\n`);
 
-    const result = await discoverProject(worktree, {
+    const result = await discoverBrain(worktree, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({ [worktree]: worktree }),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
     expect(result.projectDir).toBe(worktree);
-    expect(result.gitRootPromoted).toBe(false);
   });
 });
 
-describe('discoverProject — gitState detection', () => {
-  test('shell-only: .git directory present but HEAD missing (the J5 case)', async () => {
-    const folder = resolve(fakeHome, 'shell-git');
-    mkdirSync(resolve(folder, '.git/ok'), { recursive: true });
-
-    const result = await discoverProject(folder, {
-      homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
-      dirSizeProbe: null,
-    });
-
-    expect(result.kind).toBe('fresh');
-    if (result.kind !== 'fresh') return;
-    expect(result.gitState).toBe('shell-only');
-  });
-
-  test('present: .git is a regular file (worktree-pointer)', async () => {
-    const folder = resolve(fakeHome, 'worktree-leaf');
-    mkdirSync(folder, { recursive: true });
-    writeFileSync(resolve(folder, '.git'), 'gitdir: /foo\n');
-
-    const result = await discoverProject(folder, {
-      homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
-      dirSizeProbe: null,
-    });
-
-    expect(result.kind).toBe('fresh');
-    if (result.kind !== 'fresh') return;
-    expect(result.gitState).toBe('present');
-  });
-
-  test('present: .git directory with HEAD', async () => {
-    const folder = resolve(fakeHome, 'real-git');
-    mkdirSync(resolve(folder, '.git'), { recursive: true });
-    writeFileSync(resolve(folder, '.git/HEAD'), 'ref: refs/heads/main\n');
-
-    const result = await discoverProject(folder, {
-      homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
-      dirSizeProbe: null,
-    });
-
-    expect(result.kind).toBe('fresh');
-    if (result.kind !== 'fresh') return;
-    expect(result.gitState).toBe('present');
-  });
-});
-
-describe('discoverProject — rejected kind', () => {
+describe('discoverBrain — rejected kind', () => {
   test('returns rejected/unreadable when picked path does not exist (ENOENT)', async () => {
     const missing = resolve(fakeHome, 'no-such-dir');
 
-    const result = await discoverProject(missing, {
+    const result = await discoverBrain(missing, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -722,9 +579,8 @@ describe('discoverProject — rejected kind', () => {
     symlinkSync(b, a);
     symlinkSync(a, b);
 
-    const result = await discoverProject(a, {
+    const result = await discoverBrain(a, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -742,9 +598,8 @@ describe('discoverProject — rejected kind', () => {
     const sub = resolve(dirA, 'sub');
     symlinkSync(elsewhere, sub);
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -754,17 +609,16 @@ describe('discoverProject — rejected kind', () => {
   });
 });
 
-describe('discoverProject — depth + boundary safety', () => {
-  test('walk respects ANCESTOR_WALK_DEPTH_LIMIT — .ok/ at depth 31 is NOT found', async () => {
+describe('discoverBrain — depth + boundary safety', () => {
+  test('walk respects ANCESTOR_WALK_DEPTH_LIMIT — .openknowledge/ at depth 31 is NOT found', async () => {
     const chainRoot = resolve(tmpReal, 'deep');
     let cursor = chainRoot;
     for (let i = 0; i < 31; i += 1) cursor = resolve(cursor, `lvl${i}`);
     mkdirSync(cursor, { recursive: true });
     writeOkConfig(chainRoot);
 
-    const result = await discoverProject(cursor, {
+    const result = await discoverBrain(cursor, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -772,33 +626,27 @@ describe('discoverProject — depth + boundary safety', () => {
   });
 });
 
-describe('discoverProject — symlink resolution + canonical paths', () => {
+describe('discoverBrain — symlink resolution + canonical paths', () => {
   test('canonicalizes pickedPath via realpath before walking ancestors', async () => {
-    const project = resolve(fakeHome, 'project');
+    const brain = resolve(fakeHome, 'project');
     const link = resolve(fakeHome, 'project-link');
-    mkdirSync(project, { recursive: true });
-    writeOkConfig(project);
-    symlinkSync(project, link);
+    mkdirSync(brain, { recursive: true });
+    writeOkConfig(brain);
+    symlinkSync(brain, link);
 
-    const result = await discoverProject(link, {
+    const result = await discoverBrain(link, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
     expect(result.kind).toBe('managed');
     if (result.kind !== 'managed') return;
-    expect(result.projectDir).toBe(project);
-    expect(result.pickedPath).toBe(project);
+    expect(result.projectDir).toBe(brain);
+    expect(result.pickedPath).toBe(brain);
   });
 });
 
-describe('discoverProject — type surface', () => {
-  test('GitState union is exhaustively enumerated', () => {
-    const allStates: readonly GitState[] = ['present', 'absent', 'shell-only'];
-    for (const s of allStates) expect(typeof s).toBe('string');
-  });
-
+describe('discoverBrain — type surface', () => {
   test('RejectionReason union is exhaustively enumerated', () => {
     const allReasons: readonly RejectionReason[] = [
       'symlink-escape',
@@ -806,31 +654,36 @@ describe('discoverProject — type surface', () => {
       'home-directory',
       'filesystem-root',
       'system-directory',
+      'volume-root',
+      'app-bundle',
+      'trash',
+      'settings-folder',
     ];
     for (const r of allReasons) expect(typeof r).toBe('string');
     expect(Object.keys(REJECTION_REASON_COPY).sort()).toEqual([...allReasons].sort());
   });
 
   test.each([
-    ['stable', '~/.ok'],
-    ['beta', '~/.ok-beta'],
+    ['stable', '~/.openknowledge'],
+    ['beta', '~/.openknowledge-beta'],
+    ['cloud', '~/.openknowledge-cloud'],
   ])('%s: the home-directory copy names %s as the user-global folder', (channel, home) => {
-    vi.stubEnv('OK_CHANNEL', channel);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
     try {
       expect(REJECTION_REASON_COPY['home-directory']).toBe(
-        `This is your home directory, not a project. ${home} is OpenKnowledge's own user-global folder (settings, skills), and opening a project here would set up git in your home directory and write project config into your editors' global folders. Make a folder for your notes and open that instead.`,
+        `This is your home directory, not a brain. ${home} is OpenKnowledge's own user-global folder (settings, skills), and opening a brain here would write project config into your editors' global folders. Make a folder for your notes and open that instead.`,
       );
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  test('DiscoverProjectOptions and DiscoverProjectResult are import-able', () => {
-    const opts: DiscoverProjectOptions = { homeDir: HOME, dirSizeProbe: null };
+  test('DiscoverBrainOptions and DiscoverBrainResult are import-able', () => {
+    const opts: DiscoverBrainOptions = { homeDir: HOME, dirSizeProbe: null };
     const empty: ValidateFolderPickOptions = {};
     expect(opts.homeDir).toBe(HOME);
     expect(empty).toEqual({});
-    const r: DiscoverProjectResult = { kind: 'rejected', reason: 'unreadable' };
+    const r: DiscoverBrainResult = { kind: 'rejected', reason: 'unreadable' };
     expect(r.kind).toBe('rejected');
   });
 
@@ -840,7 +693,7 @@ describe('discoverProject — type surface', () => {
   });
 });
 
-describe('discoverProject — ancestor-promote bounded by boot budget (regression: utility init timeout)', () => {
+describe('discoverBrain — ancestor-promote bounded by boot budget (regression: utility init timeout)', () => {
   type DirSizeProbe = (dir: string) => Promise<{ readonly exceedsCap: boolean }>;
 
   test('ancestor with content tree EXCEEDING boot budget MUST surface user-confirmation requirement', async () => {
@@ -856,12 +709,11 @@ describe('discoverProject — ancestor-promote bounded by boot budget (regressio
       return { exceedsCap: true };
     };
 
-    const opts: DiscoverProjectOptions = {
+    const opts: DiscoverBrainOptions = {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe,
     };
-    const result = await discoverProject(picked, opts);
+    const result = await discoverBrain(picked, opts);
 
     expect(probedDir).toBe(ancestor);
 
@@ -881,12 +733,11 @@ describe('discoverProject — ancestor-promote bounded by boot budget (regressio
 
     const dirSizeProbe: DirSizeProbe = async () => ({ exceedsCap: false });
 
-    const opts: DiscoverProjectOptions = {
+    const opts: DiscoverBrainOptions = {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe,
     };
-    const result = await discoverProject(picked, opts);
+    const result = await discoverBrain(picked, opts);
 
     expect(result.kind).toBe('managed');
     if (result.kind !== 'managed') return;
@@ -901,9 +752,8 @@ describe('discoverProject — ancestor-promote bounded by boot budget (regressio
     mkdirSync(picked, { recursive: true });
     writeOkConfig(ancestor);
 
-    const result = await discoverProject(picked, {
+    const result = await discoverBrain(picked, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -914,9 +764,9 @@ describe('discoverProject — ancestor-promote bounded by boot budget (regressio
   });
 
   test('direct-pick (no walk-up) does NOT invoke the probe', async () => {
-    const projectRoot = resolve(fakeHome, 'projectRoot');
-    mkdirSync(projectRoot, { recursive: true });
-    writeOkConfig(projectRoot);
+    const brainRoot = resolve(fakeHome, 'projectRoot');
+    mkdirSync(brainRoot, { recursive: true });
+    writeOkConfig(brainRoot);
 
     let probeCalled = false;
     const dirSizeProbe: DirSizeProbe = async () => {
@@ -924,67 +774,51 @@ describe('discoverProject — ancestor-promote bounded by boot budget (regressio
       return { exceedsCap: true };
     };
 
-    const result = await discoverProject(projectRoot, {
+    const result = await discoverBrain(brainRoot, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe,
     });
 
     expect(probeCalled).toBe(false);
     expect(result.kind).toBe('managed');
     if (result.kind !== 'managed') return;
-    expect(result.projectDir).toBe(projectRoot);
+    expect(result.projectDir).toBe(brainRoot);
     expect(result.ancestorPromoted).toBe(false);
   });
 });
 
-describe('discoverProject — integration with real git', () => {
-  test('real git init + sub-folder pick → gitRootPromoted; content dir defaults to git root', async () => {
+describe('discoverBrain — integration with real git', () => {
+  test('real Git repository subfolder remains the selected brain root', async () => {
     const repo = resolve(fakeHome, 'integration-repo');
     const docs = resolve(repo, 'docs');
     mkdirSync(docs, { recursive: true });
     await execFileAsync('git', ['init', '--initial-branch=main', repo]);
     configureTestGitRepository(repo);
 
-    const result = await discoverProject(docs, { homeDir: fakeHome, dirSizeProbe: null });
+    const result = await discoverBrain(docs, { homeDir: fakeHome, dirSizeProbe: null });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
-    expect(result.projectDir).toBe(realpathSync(repo));
-    expect(result.defaultContentDir).toBe('.');
-    expect(result.gitRootPromoted).toBe(true);
-    expect(result.gitState).toBe('present');
+    expect(result.projectDir).toBe(realpathSync(docs));
+    expect(result.pickedPath).toBe(realpathSync(docs));
   });
 
-  test('real git init at picked path → no promotion (gitRootPromoted=false)', async () => {
+  test('real Git repository root remains the selected brain root', async () => {
     const repo = resolve(fakeHome, 'integration-root');
     mkdirSync(repo, { recursive: true });
     await execFileAsync('git', ['init', '--initial-branch=main', repo]);
     configureTestGitRepository(repo);
 
-    const result = await discoverProject(repo, { homeDir: fakeHome, dirSizeProbe: null });
+    const result = await discoverBrain(repo, { homeDir: fakeHome, dirSizeProbe: null });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
-    expect(result.gitRootPromoted).toBe(false);
-    expect(result.defaultContentDir).toBe('.');
-  });
-
-  test('default gitTopLevel returns null when not inside a git repo', async () => {
-    const folder = resolve(fakeHome, 'no-git-folder');
-    mkdirSync(folder, { recursive: true });
-
-    const result = await discoverProject(folder, { homeDir: fakeHome, dirSizeProbe: null });
-
-    expect(result.kind).toBe('fresh');
-    if (result.kind !== 'fresh') return;
-    expect(result.gitRootPromoted).toBe(false);
-    expect(result.gitState).toBe('absent');
+    expect(result.projectDir).toBe(realpathSync(repo));
   });
 });
 
-describe('discoverProject — D12 linked-worktree carveout', () => {
-  test('linked-worktree root under an ancestor with .ok/ is treated as standalone', async () => {
+describe('discoverBrain — D12 linked-worktree carveout', () => {
+  test('linked-worktree root under an ancestor with .openknowledge/ is treated as standalone', async () => {
     const parent = resolve(fakeHome, 'parent');
     mkdirSync(parent, { recursive: true });
     writeOkConfig(parent);
@@ -1000,7 +834,7 @@ describe('discoverProject — D12 linked-worktree carveout', () => {
     await execFileAsync('git', ['-C', parent, 'worktree', 'add', '-b', 'feat', wt]);
     configureTestGitRepository(wt);
 
-    const result = await discoverProject(wt, {
+    const result = await discoverBrain(wt, {
       homeDir: fakeHome,
       dirSizeProbe: null,
     });
@@ -1009,19 +843,17 @@ describe('discoverProject — D12 linked-worktree carveout', () => {
     if (result.kind !== 'fresh') return;
     expect(result.projectDir).toBe(wt);
     expect(result.pickedPath).toBe(wt);
-    expect(result.gitRootPromoted).toBe(false);
   });
 
-  test('main-checkout subfolder under an ancestor with .ok/ still gets promoted (D12 narrowly scoped)', async () => {
+  test('main-checkout subfolder under an ancestor with .openknowledge/ still gets promoted (D12 narrowly scoped)', async () => {
     const parent = resolve(fakeHome, 'parent2');
     mkdirSync(parent, { recursive: true });
     writeOkConfig(parent);
     const sub = resolve(parent, 'sub');
     mkdirSync(sub, { recursive: true });
 
-    const result = await discoverProject(sub, {
+    const result = await discoverBrain(sub, {
       homeDir: fakeHome,
-      gitTopLevel: stubGitTopLevel({}),
       dirSizeProbe: null,
     });
 
@@ -1031,7 +863,7 @@ describe('discoverProject — D12 linked-worktree carveout', () => {
     expect(result.ancestorPromoted).toBe(true);
   });
 
-  test('linked-worktree root with NO ancestor .ok/ classifies as fresh standalone (no regression)', async () => {
+  test('linked-worktree root with NO ancestor .openknowledge/ classifies as fresh standalone (no regression)', async () => {
     const repo = resolve(fakeHome, 'standalone-repo');
     mkdirSync(repo, { recursive: true });
     await execFileAsync('git', ['init', '--initial-branch=main', repo]);
@@ -1045,15 +877,14 @@ describe('discoverProject — D12 linked-worktree carveout', () => {
     await execFileAsync('git', ['-C', repo, 'worktree', 'add', '-b', 'standalone', wt]);
     configureTestGitRepository(wt);
 
-    const result = await discoverProject(wt, { homeDir: fakeHome, dirSizeProbe: null });
+    const result = await discoverBrain(wt, { homeDir: fakeHome, dirSizeProbe: null });
 
     expect(result.kind).toBe('fresh');
     if (result.kind !== 'fresh') return;
     expect(result.projectDir).toBe(wt);
-    expect(result.gitRootPromoted).toBe(false);
   });
 
-  test('linked-worktree root with its OWN .ok/config.yml classifies as managed (not fresh)', async () => {
+  test('linked-worktree root with its OWN .openknowledge/config.yml classifies as managed (not fresh)', async () => {
     const parent = resolve(fakeHome, 'parent-init');
     mkdirSync(parent, { recursive: true });
     writeOkConfig(parent);
@@ -1070,7 +901,7 @@ describe('discoverProject — D12 linked-worktree carveout', () => {
     configureTestGitRepository(wt);
     writeOkConfig(wt);
 
-    const result = await discoverProject(wt, { homeDir: fakeHome, dirSizeProbe: null });
+    const result = await discoverBrain(wt, { homeDir: fakeHome, dirSizeProbe: null });
 
     expect(result.kind).toBe('managed');
     if (result.kind !== 'managed') return;

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
+  assetPathOf,
   createMp3Buffer,
   createMp4Buffer,
   createPngBuffer,
@@ -14,11 +15,12 @@ import {
 } from './_helpers';
 
 async function readSrc(page: Page, tag: 'img' | 'video' | 'audio'): Promise<string> {
-  return page.evaluate((sel) => {
+  const src = await page.evaluate((sel) => {
     const el = document.querySelector(sel) as HTMLMediaElement | HTMLImageElement | null;
     if (!el) return '';
     return el.getAttribute('src') ?? '';
   }, tag);
+  return assetPathOf(src);
 }
 
 async function waitForSrcChange(
@@ -27,21 +29,20 @@ async function waitForSrcChange(
   prior: string,
   timeoutMs = 8000,
 ): Promise<string> {
-  await page.waitForFunction(
-    ([sel, prev]) => {
-      const el = document.querySelector(sel as string);
-      const cur = el?.getAttribute('src') ?? '';
-      return cur && cur !== prev;
-    },
-    [tag, prior],
-    { timeout: timeoutMs },
-  );
+  await expect
+    .poll(
+      async () => {
+        const cur = await readSrc(page, tag);
+        return cur !== '' && cur !== prior;
+      },
+      { timeout: timeoutMs },
+    )
+    .toBe(true);
   return readSrc(page, tag);
 }
 
 interface UploadCase {
   tag: 'img' | 'video' | 'audio';
-  endpoint: '/api/upload';
   initialMarkdown: string;
   initialSrc: string;
   payloads: (runId: string) => Array<{ name: string; mimeType: string; buffer: Buffer }>;
@@ -50,7 +51,6 @@ interface UploadCase {
 const cases: Record<'img' | 'video' | 'audio', UploadCase> = {
   img: {
     tag: 'img',
-    endpoint: '/api/upload',
     initialMarkdown: '<img src="initial.png" alt="initial" />',
     initialSrc: 'initial.png',
     payloads: (runId: string) => [
@@ -68,7 +68,6 @@ const cases: Record<'img' | 'video' | 'audio', UploadCase> = {
   },
   video: {
     tag: 'video',
-    endpoint: '/api/upload',
     initialMarkdown: '<video src="initial.mp4" controls />',
     initialSrc: 'initial.mp4',
     payloads: (runId: string) => [
@@ -86,7 +85,6 @@ const cases: Record<'img' | 'video' | 'audio', UploadCase> = {
   },
   audio: {
     tag: 'audio',
-    endpoint: '/api/upload',
     initialMarkdown: '<audio src="initial.mp3" controls />',
     initialSrc: 'initial.mp3',
     payloads: (runId: string) => [
@@ -116,7 +114,7 @@ for (const kind of ['img', 'video', 'audio'] as const) {
     const payloads = c.payloads(runId);
     const docName = `prop-upload-${kind}-${runId}`;
     await api.seedDocs([{ name: docName, markdown: c.initialMarkdown }]);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await waitForActiveProviderSynced(page);
 
@@ -162,7 +160,7 @@ test('UPLOAD-IMG-SUBDIR-01: subdir-doc upload renders <img> that fetches the ass
   const payload = cases.img.payloads(runId)[0];
   const docName = `sidebar-folder/upload-${runId}`;
   await api.seedDocs([{ name: docName, markdown: cases.img.initialMarkdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -194,13 +192,14 @@ test('UPLOAD-IMG-SUBDIR-01: subdir-doc upload renders <img> that fetches the ass
   expect(contentType).toMatch(/^image\//);
 });
 
-test('UPLOAD-IMG-ERR: 0-byte upload → 400 No file received → toast.error → src unchanged', async ({
+test('UPLOAD-IMG-EMPTY: a 0-byte file is stored like any other upload and becomes the src', async ({
   page,
   api,
+  workerServer,
 }) => {
-  const docName = `prop-upload-err-${randomUUID().slice(0, 8)}`;
+  const docName = `prop-upload-empty-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown: cases.img.initialMarkdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await waitForActiveProviderSynced(page);
 
@@ -217,8 +216,7 @@ test('UPLOAD-IMG-ERR: 0-byte upload → 400 No file received → toast.error →
     buffer: Buffer.alloc(0),
   });
 
-  const toast = page.locator('[data-sonner-toast]', { hasText: /upload failed/i }).first();
-  await toast.waitFor({ state: 'visible', timeout: 5000 });
-
-  expect(await readSrc(page, 'img')).toBe(normalizedInitialSrc);
+  const src = await waitForSrcChange(page, 'img', normalizedInitialSrc);
+  expect(src).toBe(`/${docName}.assets/empty.png`);
+  expect(statSync(join(workerServer.contentDir, src.replace(/^\//, ''))).size).toBe(0);
 });

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { isThemeColorProperty } from './theme-color-properties';
 import { themeColorTransitionsActive } from './theme-color-transitions';
-import { COLOR_THEME_ATTRIBUTE } from './use-apply-config-color-theme';
+import { COLOR_THEME_ATTRIBUTE, SAVED_THEME_STYLE_ID } from './use-apply-config-color-theme';
 
 let epoch = 0;
 const listeners = new Set<() => void>();
@@ -25,6 +25,20 @@ function scheduleSample(): void {
   });
 }
 
+function isSavedThemeStyle(node: Node | null): boolean {
+  return node instanceof HTMLStyleElement && node.id === SAVED_THEME_STYLE_ID;
+}
+
+function changesThemeInput(record: MutationRecord): boolean {
+  if (record.type === 'attributes') return true;
+  if (isSavedThemeStyle(record.target) || isSavedThemeStyle(record.target.parentNode)) return true;
+  return [...record.addedNodes, ...record.removedNodes].some(isSavedThemeStyle);
+}
+
+function onMutations(records: MutationRecord[]): void {
+  if (records.some(changesThemeInput)) scheduleSample();
+}
+
 function onTransition(event: TransitionEvent): void {
   if (event.target !== document.documentElement) return;
   if (!isThemeColorProperty(event.propertyName)) return;
@@ -34,7 +48,7 @@ function onTransition(event: TransitionEvent): void {
 export function subscribeColorThemeEpoch(listener: () => void): () => void {
   listeners.add(listener);
   if (!observer && typeof document !== 'undefined') {
-    observer = new MutationObserver(scheduleSample);
+    observer = new MutationObserver(onMutations);
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: [COLOR_THEME_ATTRIBUTE, 'class'],

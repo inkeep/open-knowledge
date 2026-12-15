@@ -1,7 +1,8 @@
-import { SKILL_NAME_REGEX, type SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+import { AGENTS_SKILLS_ROOT } from '@inkeep/openknowledge-core/constants/skills';
+import { SKILL_NAME_REGEX, type SkillScope } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect, useId, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useId, useRef, useState } from 'react';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogBody,
@@ -10,7 +11,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { DEFAULT_NEW_SKILL_DESCRIPTION } from '@/hooks/use-create-blank-skill';
@@ -38,15 +39,19 @@ export function NewSkillDialog({
   const descriptionId = useId();
   const errorId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
+  const globalHome = `~/${AGENTS_SKILLS_ROOT}`;
 
-  useEffect(() => {
-    if (!open) return;
-    let next = 'new-skill';
-    for (let i = 2; existingNames.has(next); i++) next = `new-skill-${i}`;
-    setName(next);
-    setDescription(DEFAULT_NEW_SKILL_DESCRIPTION);
-    setError(null);
-  }, [open, existingNames]);
+  const [seededOpen, setSeededOpen] = useState(false);
+  if (open !== seededOpen) {
+    setSeededOpen(open);
+    if (open) {
+      let next = 'new-skill';
+      for (let i = 2; existingNames.has(next); i++) next = `new-skill-${i}`;
+      setName(next);
+      setDescription('');
+      setError(null);
+    }
+  }
 
   function validationError(candidate: string): string | null {
     const trimmed = candidate.trim();
@@ -68,7 +73,13 @@ export function NewSkillDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && busy) return;
+        onOpenChange(next);
+      }}
+    >
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
@@ -76,9 +87,15 @@ export function NewSkillDialog({
           </DialogTitle>
           <DialogDescription>
             {scope === 'global' ? (
-              <Trans>Create a personal skill, available across every project.</Trans>
+              <Trans>
+                Create a personal skill, available across every brain. It is saved in{' '}
+                <code translate="no">{globalHome}</code>.
+              </Trans>
             ) : (
-              <Trans>Create a skill for this project.</Trans>
+              <Trans>
+                Create a skill for this brain. It is saved in{' '}
+                <code translate="no">{AGENTS_SKILLS_ROOT}</code>.
+              </Trans>
             )}
           </DialogDescription>
         </DialogHeader>

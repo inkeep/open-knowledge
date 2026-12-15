@@ -199,7 +199,8 @@ function bunWhich(command: string, options?: { PATH?: string; cwd?: string }): s
 interface SpawnSyncOptions {
   cwd?: string;
   env?: Record<string, string | undefined>;
-  stdin?: string | Uint8Array;
+  stdin?: 'ignore' | Uint8Array;
+  timeout?: number;
 }
 
 function bunSpawnSync(
@@ -212,11 +213,15 @@ function bunSpawnSync(
   const result = nodeSpawnSync(file, args, {
     cwd: opts.cwd,
     env: opts.env as NodeJS.ProcessEnv | undefined,
-    input: opts.stdin,
+    stdio: [opts.stdin === 'ignore' ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    input: opts.stdin === 'ignore' ? undefined : opts.stdin,
+    timeout: opts.timeout,
   });
   const stdout = result.stdout ?? Buffer.alloc(0);
   const stderr = result.stderr ?? Buffer.alloc(0);
-  if (result.error) {
+  const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
+  const exitedDueToTimeout = errorCode === 'ETIMEDOUT';
+  if (result.error && !exitedDueToTimeout) {
     throw result.error;
   }
   if (result.status === null && !result.signal) {
@@ -230,6 +235,7 @@ function bunSpawnSync(
     exitCode: result.status,
     signalCode: result.signal,
     success: result.status === 0,
+    exitedDueToTimeout,
     pid: result.pid,
   };
 }
@@ -336,6 +342,8 @@ function transpileTs(code: string): string {
 }
 
 class BunTranspilerFacade {
+  constructor(_options?: { loader: 'ts' }) {}
+
   transformSync(code: string): string {
     return transpileTs(code);
   }
@@ -361,8 +369,8 @@ export const bunFacade = {
 };
 
 export function installBunGlobal(): void {
-  const g = globalThis as Record<string, unknown> & typeof globalThis;
-  g.Bun ??= bunFacade as unknown as typeof globalThis.Bun;
+  const g: Record<string, unknown> = globalThis;
+  g.Bun ??= bunFacade;
   g.self ??= globalThis;
 }
 

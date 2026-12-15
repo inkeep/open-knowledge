@@ -1,5 +1,3 @@
-import { Annotation, Transaction as CMTransaction, EditorState } from '@codemirror/state';
-import type { ViewUpdate } from '@codemirror/view';
 import { getSchema } from '@tiptap/core';
 import { EditorState as PMEditorState } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
@@ -7,7 +5,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { markAutonomousFragmentEdit } from './extensions/autonomous-fragment-edit';
 import { sharedExtensions } from './extensions/shared';
 import {
-  isUserIntentCmUpdate,
   isUserIntentPmTransaction,
   requestPreviewTabPromotion,
   subscribePreviewTabPromotion,
@@ -20,15 +17,6 @@ function pmTransaction(docChanged: boolean, syncMeta?: unknown) {
     docChanged,
     getMeta: (key: unknown) => (key === ySyncPluginKey ? syncMeta : undefined),
   } as unknown as Parameters<typeof isUserIntentPmTransaction>[0];
-}
-
-function cmUpdate(docChanged: boolean, userEvents: (string | undefined)[]): ViewUpdate {
-  return {
-    docChanged,
-    transactions: userEvents.map((userEvent) => ({
-      annotation: (type: unknown) => (type === CMTransaction.userEvent ? userEvent : undefined),
-    })),
-  } as unknown as ViewUpdate;
 }
 
 afterEach(() => {
@@ -64,57 +52,6 @@ describe('isUserIntentPmTransaction', () => {
     expect(isUserIntentPmTransaction(pmTransaction(true, {}))).toBe(false);
     expect(isUserIntentPmTransaction(pmTransaction(true, { isChangeOrigin: false }))).toBe(false);
   });
-});
-
-describe('isUserIntentCmUpdate', () => {
-  test('a typed character is a user edit', () => {
-    expect(isUserIntentCmUpdate(cmUpdate(true, ['input.type']))).toBe(true);
-  });
-
-  test('paste and delete are user edits', () => {
-    expect(isUserIntentCmUpdate(cmUpdate(true, ['input.paste']))).toBe(true);
-    expect(isUserIntentCmUpdate(cmUpdate(true, ['delete.backward']))).toBe(true);
-  });
-
-  test('a y-codemirror sync dispatch carries no userEvent, so it is not', () => {
-    expect(isUserIntentCmUpdate(cmUpdate(true, [undefined]))).toBe(false);
-  });
-
-  test('selection-only updates are not edits', () => {
-    expect(isUserIntentCmUpdate(cmUpdate(false, ['select.pointer']))).toBe(false);
-  });
-
-  test('a mixed update promotes when any transaction is user-driven', () => {
-    expect(isUserIntentCmUpdate(cmUpdate(true, [undefined, 'input.type']))).toBe(true);
-  });
-});
-
-describe('isUserIntentCmUpdate against real CodeMirror transactions', () => {
-  const state = EditorState.create({ doc: 'hello' });
-
-  test('a userEvent-annotated change is detected', () => {
-    const transaction = state.update({
-      changes: { from: 5, insert: '!' },
-      userEvent: 'input.type',
-    });
-    expect(isUserIntentCmUpdate(cmUpdateFrom(transaction))).toBe(true);
-  });
-
-  test('a programmatic change with a foreign annotation is not', () => {
-    const foreign = Annotation.define<string>();
-    const transaction = state.update({
-      changes: { from: 5, insert: '!' },
-      annotations: foreign.of('sync'),
-    });
-    expect(isUserIntentCmUpdate(cmUpdateFrom(transaction))).toBe(false);
-  });
-
-  function cmUpdateFrom(transaction: ReturnType<typeof state.update>): ViewUpdate {
-    return {
-      docChanged: transaction.docChanged,
-      transactions: [transaction],
-    } as unknown as ViewUpdate;
-  }
 });
 
 describe('the user-edit listener', () => {

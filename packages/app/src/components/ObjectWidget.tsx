@@ -14,13 +14,15 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
+import type { FrontmatterValidationError } from '@inkeep/openknowledge-core/frontmatter/errors';
 import {
   type FrontmatterType,
   type FrontmatterValue,
   frontmatterValuesEqual,
   inferType,
+  isFrontmatterValueEmpty,
   RESERVED_FRONTMATTER_KEY,
-} from '@inkeep/open-knowledge-core/frontmatter/schema';
+} from '@inkeep/openknowledge-core/frontmatter/schema';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import { ChevronRight, Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -31,22 +33,37 @@ import {
   AddPropertyRow,
   FrontmatterRow,
   type RenameDraft,
+  withDraftValue,
 } from '@/components/FrontmatterRow';
-import { describeError } from '@/components/frontmatter-error-utils';
-import { coerceValue, defaultValueForType } from '@/components/PropertyWidgets';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { describeError, keepsUnsavedInput } from '@/components/frontmatter-error-utils';
+import { usePropertyMoveAnnouncer } from '@/components/PropertyMoveAnnouncer';
+import { type CommitOutcome, coerceValue, defaultValueForType } from '@/components/PropertyWidgets';
+import { Button } from '@/components/ui/base-button';
+import {
+  COLLAPSIBLE_CONTENT_MOTION,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
 
 interface ObjectWidgetProps {
   keyName: string;
   value: { [key: string]: FrontmatterValue };
   path: ReadonlyArray<string | number>;
   depth?: number;
+  readOnly?: boolean;
 }
 
-export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetProps) {
+export function ObjectWidget({
+  keyName,
+  value,
+  path,
+  depth = 0,
+  readOnly: viewOnly = false,
+}: ObjectWidgetProps) {
   const { t } = useLingui();
   const binding = useFrontmatterBinding();
+  const { announce, clear, announcer } = usePropertyMoveAnnouncer();
   const [open, setOpen] = useState(depth === 0);
   const [renaming, setRenaming] = useState<RenameDraft | null>(null);
   const [adding, setAdding] = useState<AddDraft | null>(null);
@@ -55,7 +72,7 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
 
   const entries = Object.entries(value);
   const triggerLabel = open ? t`Collapse ${keyName}` : t`Expand ${keyName}`;
-  const readOnly = binding === null;
+  const readOnly = viewOnly || binding === null;
 
   function clearError(key: string) {
     setErrors((prev) => {
@@ -66,8 +83,9 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
     });
   }
 
-  function applyError(key: string, message: string) {
+  function applyError(key: string, error: FrontmatterValidationError, message: string) {
     setErrors((prev) => ({ ...prev, [key]: message }));
+    if (keepsUnsavedInput(error)) return;
     setResetCounters((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
   }
 
@@ -75,13 +93,14 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
     return [...path, childKey];
   }
 
-  function commitChild(childKey: string, nextValue: FrontmatterValue) {
-    if (!binding) return;
+  function commitChild(childKey: string, nextValue: FrontmatterValue): CommitOutcome {
+    if (!binding) return 'refused';
     clearError(childKey);
     const result = binding.patchPath(pathOf(childKey), nextValue);
-    if (result.ok) return;
+    if (result.ok) return undefined;
     const message = describeError(result.error, childKey, t`Failed to update property`);
-    applyError(childKey, message);
+    applyError(childKey, result.error, message);
+    return 'refused';
   }
 
   function removeChild(childKey: string) {
@@ -90,7 +109,7 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
     const result = binding.deletePath(pathOf(childKey));
     if (result.ok) return;
     const message = describeError(result.error, childKey, t`Failed to delete property`);
-    applyError(childKey, message);
+    applyError(childKey, result.error, message);
   }
 
   function changeChildType(childKey: string, nextType: FrontmatterType) {
@@ -154,40 +173,46 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
     });
   }
 
-  function changeAddValue(next: FrontmatterValue) {
-    setAdding((prev) => (prev ? { ...prev, value: next } : prev));
+  function changeAddValue(next: FrontmatterValue | null) {
+    setAdding((prev) => (prev ? withDraftValue(prev, next) : prev));
   }
 
-  function commitAdd() {
+  function commitAdd(valueOverride?: FrontmatterValue | null) {
     if (!adding || !binding) return;
+    const submitted = valueOverride === undefined ? adding.value : valueOverride;
+    const fail = (error: string, errorField?: 'value') =>
+      setAdding({ ...adding, value: submitted, error, errorField });
     const trimmed = adding.name.trim();
     if (!trimmed) {
-      setAdding({ ...adding, error: t`Name is required` });
+      fail(t`Name is required`);
+      return;
+    }
+    if (submitted === null || isFrontmatterValueEmpty(submitted)) {
+      fail(t`Value is required`, 'value');
       return;
     }
     if (trimmed === RESERVED_FRONTMATTER_KEY && path.length === 0) {
-      setAdding({ ...adding, error: t`"frontmatter" is a reserved property name` });
+      fail(t`"frontmatter" is a reserved property name`);
       return;
     }
     if (Object.hasOwn(value, trimmed)) {
-      setAdding({ ...adding, error: t`Property "${trimmed}" already exists` });
+      fail(t`Property "${trimmed}" already exists`);
       return;
     }
-    const result = binding.patchPath(pathOf(trimmed), adding.value);
+    const result = binding.patchPath(pathOf(trimmed), submitted);
     if (result.ok) {
       setAdding(null);
       return;
     }
-    const message = describeError(result.error, trimmed, t`Failed to add property`);
-    setAdding({ ...adding, error: message });
+    fail(describeError(result.error, trimmed, t`Failed to add property`));
   }
 
   function cancelAdd() {
     setAdding(null);
   }
 
-  function nestedRowId(childKey: string, idx: number): string {
-    return `${path.join('.')}::${childKey}::${idx}`;
+  function nestedRowId(childKey: string): string {
+    return `${path.join('.')}::${childKey}`;
   }
 
   function handleDragEnd(event: DragEndEvent): void {
@@ -197,7 +222,7 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
     if (!overId || activeId === overId) return;
 
     const childKeys = entries.map(([k]) => k);
-    const ids = childKeys.map((k, i) => nestedRowId(k, i));
+    const ids = childKeys.map(nestedRowId);
     const oldIndex = ids.indexOf(activeId);
     const newIndex = ids.indexOf(overId);
     if (oldIndex < 0 || newIndex < 0) return;
@@ -210,10 +235,12 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
     const result = binding.reorderPath(path, next);
     if (result.ok) {
       clearError(moved);
+      clear();
       return;
     }
     const message = describeError(result.error, moved, t`Failed to reorder`);
-    applyError(moved, message);
+    if (errors[moved] === message) announce(message);
+    setErrors((prev) => ({ ...prev, [moved]: message }));
   }
 
   const sensors = useSensors(
@@ -232,33 +259,42 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
       data-read-only={readOnly || undefined}
       className="w-full min-w-0"
     >
-      <Collapsible open={open} onOpenChange={setOpen}>
-        <CollapsibleTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-testid="object-widget-trigger"
-            data-key={keyName}
-            data-state-open={open ? 'true' : 'false'}
-            aria-label={triggerLabel}
-            className="h-7 w-full justify-start gap-1 px-2 font-normal hover:bg-muted"
-          >
-            <ChevronRight
-              data-expanded={open}
-              aria-hidden="true"
-              className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-out data-[expanded=true]:rotate-90"
+      {announcer}
+      <Collapsible
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) clear();
+        }}
+      >
+        <CollapsibleTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-testid="object-widget-trigger"
+              data-key={keyName}
+              data-state-open={open ? 'true' : 'false'}
+              aria-label={triggerLabel}
+              className="h-7 w-full justify-start gap-1 px-2 font-normal hover:bg-muted data-panel-open:bg-muted data-panel-open:text-foreground"
             />
-            <span className="truncate text-xs text-muted-foreground">
-              {entries.length === 0 ? (
-                <Trans>empty</Trans>
-              ) : (
-                <Plural value={entries.length} one="# key" other="# keys" />
-              )}
-            </span>
-          </Button>
+          }
+        >
+          <ChevronRight
+            data-expanded={open}
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 ease-out data-[expanded=true]:rotate-90"
+          />
+          <span className="truncate text-xs text-muted-foreground">
+            {entries.length === 0 ? (
+              <Trans>empty</Trans>
+            ) : (
+              <Plural value={entries.length} one="# key" other="# keys" />
+            )}
+          </span>
         </CollapsibleTrigger>
-        <CollapsibleContent className="overflow-hidden data-[state=open]:animate-[collapsible-down_150ms_ease-out] data-[state=closed]:animate-[collapsible-up_150ms_ease-in]">
+        <CollapsibleContent className={COLLAPSIBLE_CONTENT_MOTION}>
           <div
             data-testid="object-widget-children"
             data-key={keyName}
@@ -270,19 +306,18 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
               onDragEnd={handleDragEnd}
             >
               <SortableContext
-                items={entries.map(([k], i) => nestedRowId(k, i))}
+                items={entries.map(([k]) => nestedRowId(k))}
                 strategy={verticalListSortingStrategy}
               >
-                {entries.map(([childKey, childValue], idx) => {
+                {entries.map(([childKey, childValue]) => {
                   const declared = inferType(childValue);
                   const renameState = renaming?.key === childKey ? renaming : null;
                   const isDuplicate = (dupCount.get(childKey) ?? 0) > 1;
                   const childPath = pathOf(childKey);
                   return (
                     <FrontmatterRow
-                      // biome-ignore lint/suspicious/noArrayIndexKey: position-aware key for dup-name rows.
-                      key={`${childKey}-${idx}`}
-                      sortableId={readOnly ? undefined : nestedRowId(childKey, idx)}
+                      key={childKey}
+                      sortableId={readOnly ? undefined : nestedRowId(childKey)}
                       keyName={childKey}
                       value={childValue}
                       declared={declared}
@@ -290,6 +325,7 @@ export function ObjectWidget({ keyName, value, path, depth = 0 }: ObjectWidgetPr
                       resetCounter={resetCounters[childKey] ?? 0}
                       isDuplicate={isDuplicate}
                       path={childPath}
+                      readOnly={viewOnly}
                       rename={
                         readOnly
                           ? undefined

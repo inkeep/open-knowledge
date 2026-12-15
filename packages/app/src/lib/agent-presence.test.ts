@@ -1,4 +1,4 @@
-import type { AgentPresenceEntry } from '@inkeep/open-knowledge-core';
+import type { AgentPresenceEntry } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   AGENT_PRESENCE_STALE_MS,

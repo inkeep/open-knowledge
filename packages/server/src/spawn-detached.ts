@@ -1,6 +1,7 @@
 import { spawn as nodeSpawn, type SpawnOptions } from 'node:child_process';
 import { win32 } from 'node:path';
-import { withReceivedProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
+import { OK_DESKTOP_TERMINAL_ENV, OK_HOSTED_AGENT_ENV } from '@inkeep/openknowledge-core';
+import { withReceivedProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
 import { getLogger } from './logger.ts';
 
@@ -10,13 +11,29 @@ function systemDirectory(): string {
     : '/';
 }
 
+const PRODUCT_LAUNCH_MARKERS = [
+  'ELECTRON_RUN_AS_NODE',
+  'OK_LOCK_KIND',
+  'OK_SINGLE_FILE_NO_OPEN',
+  'OK_ELECTRON_PROTOCOL_HOST',
+  'OK_RELEASE_VERSION',
+  OK_DESKTOP_TERMINAL_ENV,
+  OK_HOSTED_AGENT_ENV,
+] as const;
+
+function personAppEnv(): NodeJS.ProcessEnv {
+  const env = withReceivedProgramLookup(process.env);
+  for (const marker of PRODUCT_LAUNCH_MARKERS) delete env[marker];
+  return env;
+}
+
 function personAppOptions(): SpawnOptions {
   return {
     detached: true,
     stdio: 'ignore',
     shell: false,
     cwd: systemDirectory(),
-    env: withReceivedProgramLookup(process.env),
+    env: personAppEnv(),
   };
 }
 

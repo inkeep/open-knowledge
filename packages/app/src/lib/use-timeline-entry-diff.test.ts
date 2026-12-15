@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { computeTimelineDiff, timelineEntryCacheKey } from './use-timeline-entry-diff';
+import { prepareSourceDiff } from './diff-presentation/prepare-source-diff';
+import { timelineEntryCacheKey, timelineSnapshots } from './use-timeline-entry-diff';
 
 describe('timelineEntryCacheKey', () => {
   test('composes docName and sha with a NUL separator', () => {
@@ -10,64 +11,50 @@ describe('timelineEntryCacheKey', () => {
   test('different docs with the same sha produce different keys', () => {
     expect(timelineEntryCacheKey('foo', 'abc')).not.toBe(timelineEntryCacheKey('bar', 'abc'));
   });
-
-  test('same doc + sha produces the same key', () => {
-    expect(timelineEntryCacheKey('foo', 'abc')).toBe(timelineEntryCacheKey('foo', 'abc'));
-  });
 });
 
-describe('computeTimelineDiff', () => {
-  test('returns empty string when bodies are identical after frontmatter strip', () => {
-    const historical = '---\ntitle: a\n---\nhello world';
-    const current = '---\ntitle: b\n---\nhello world';
-    expect(computeTimelineDiff(historical, current, 'doc')).toBe('');
+describe('timeline snapshots and prepared source comparison', () => {
+  test.each([
+    ['---\ntitle: a\n---\nhello world', '---\ntitle: b\n---\nhello world'],
+    ['', ''],
+    ['---\ntitle: old\n---\nbody', '---\ntitle: new\n---\nbody'],
+    ['---\nauthor: a\n---\nsame body', '---\nauthor: b\n---\nsame body'],
+  ])('property-only edits leave body comparison unchanged', (historical, current) => {
+    const pair = timelineSnapshots(historical, current);
+    expect(prepareSourceDiff(pair.before, pair.after)?.stat).toEqual({
+      additions: 0,
+      deletions: 0,
+    });
   });
-
-  test('returns empty string when both inputs are empty', () => {
-    expect(computeTimelineDiff('', '', 'doc')).toBe('');
+  test('changed body retains full context and correct statistics', () => {
+    const result = prepareSourceDiff('line1\nline2\nline3\n', 'line1\nLINE TWO\nline3\n');
+    expect(result?.fileDiff.deletionLines).toContain('line2\n');
+    expect(result?.fileDiff.additionLines).toContain('LINE TWO\n');
+    expect(result?.stat).toEqual({ additions: 1, deletions: 1 });
   });
-
-  test('returns non-empty unified diff when bodies differ', () => {
-    const historical = 'line1\nline2\nline3\n';
-    const current = 'line1\nLINE TWO\nline3\n';
-    const out = computeTimelineDiff(historical, current, 'doc');
-    expect(out).toContain('@@');
-    expect(out).toContain('-line2');
-    expect(out).toContain('+LINE TWO');
+  test('a body change with unchanged frontmatter keeps only body lines in Source', () => {
+    const pair = timelineSnapshots('---\ntitle: t\n---\nold body', '---\ntitle: t\n---\nnew body');
+    expect(pair).toEqual({
+      before: 'old body',
+      after: 'new body',
+      properties: { changes: [], unparseable: null },
+    });
+    expect(prepareSourceDiff(pair.before, pair.after)?.stat).toEqual({
+      additions: 1,
+      deletions: 1,
+    });
   });
-
-  test('strips frontmatter from both sides before comparing', () => {
-    const historical = '---\ntitle: old\n---\nbody';
-    const current = '---\ntitle: new\n---\nbody';
-    expect(computeTimelineDiff(historical, current, 'doc')).toBe('');
+  test('a document name does not leak into the hidden source file header', () => {
+    expect(prepareSourceDiff('a\n', 'b\n')?.fileDiff.name).toBe('document.md');
   });
-
-  test('frontmatter difference alone does not produce a diff', () => {
-    const historical = '---\nauthor: a\n---\nsame body';
-    const current = '---\nauthor: b\n---\nsame body';
-    expect(computeTimelineDiff(historical, current, 'doc')).toBe('');
+  test('handles empty historical against a new file', () => {
+    const result = prepareSourceDiff('', 'fresh content\n');
+    expect(result?.fileDiff.additionLines).toEqual(['fresh content\n']);
+    expect(result?.stat).toEqual({ additions: 1, deletions: 0 });
   });
-
-  test('a body change with frontmatter unchanged still produces a diff', () => {
-    const historical = '---\ntitle: t\n---\nold body';
-    const current = '---\ntitle: t\n---\nnew body';
-    const out = computeTimelineDiff(historical, current, 'doc');
-    expect(out).toContain('-old body');
-    expect(out).toContain('+new body');
-  });
-
-  test('docName is reflected in the patch header', () => {
-    const out = computeTimelineDiff('a\n', 'b\n', 'docs/timeline');
-    expect(out).toContain('docs/timeline');
-  });
-
-  test('handles empty historical against non-empty current (a "new file" case)', () => {
-    const out = computeTimelineDiff('', 'fresh content\n', 'doc');
-    expect(out).toContain('+fresh content');
-  });
-
-  test('handles non-empty historical against empty current (a "deleted file" case)', () => {
-    const out = computeTimelineDiff('was here\n', '', 'doc');
-    expect(out).toContain('-was here');
+  test('handles a deleted file', () => {
+    const result = prepareSourceDiff('was here\n', '');
+    expect(result?.fileDiff.deletionLines).toEqual(['was here\n']);
+    expect(result?.stat).toEqual({ additions: 0, deletions: 1 });
   });
 });

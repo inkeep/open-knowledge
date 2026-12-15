@@ -1,7 +1,7 @@
 import type {
   ThreadClientFrame,
   ThreadServerFrame,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { describe, expect, test } from 'vitest';
 import { closeThreadAndDelete } from '../stress/hidden-chat-transport.test-helper';
 

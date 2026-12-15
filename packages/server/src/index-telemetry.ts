@@ -1,5 +1,5 @@
 import type { Attributes, Counter, Histogram } from '@opentelemetry/api';
-import { getMeter, withSpan, withSpanSync } from './telemetry.ts';
+import { getMeter, withSpan, withSpanSync } from './telemetry-api.ts';
 
 export type IndexName = 'backlink' | 'tag' | 'local-target';
 

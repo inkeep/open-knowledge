@@ -24,10 +24,10 @@ function graph(
   return { nodes, links } as GraphData;
 }
 
-const BUILTIN_SKILL = '__skill__/global/open-knowledge-write-skill';
-const BUILTIN_REF = '__skill__/global/open-knowledge-write-skill/references/patterns';
+const BUILTIN_SKILL = '__skill__/global/openknowledge-write-skill';
+const BUILTIN_REF = '__skill__/global/openknowledge-write-skill/references/patterns';
 const USER_SKILL = '__skill__/global/my-notes';
-const PROJECT_SKILL = '.claude/skills/team-conventions/SKILL';
+const BRAIN_SKILL = '.claude/skills/team-conventions/SKILL';
 const PACK_SKILL = '__skill__/global/open-knowledge-pack-worldbuilding';
 
 const SHOW_FULLSCREEN = 'hide-builtins' as const;
@@ -92,7 +92,7 @@ describe('filterGraphSkillNodes', () => {
   });
 
   test('keeps project skills at the default setting', () => {
-    const result = filterGraphSkillNodes(graph([doc('p', PROJECT_SKILL)], []), SHOW_FULLSCREEN);
+    const result = filterGraphSkillNodes(graph([doc('p', BRAIN_SKILL)], []), SHOW_FULLSCREEN);
     expect(result.nodes.map((n) => n.id)).toEqual(['p']);
   });
 
@@ -103,7 +103,7 @@ describe('filterGraphSkillNodes', () => {
           doc('a', 'notes/index'),
           doc('u', USER_SKILL),
           builtinDoc('b', BUILTIN_SKILL),
-          doc('p', PROJECT_SKILL),
+          doc('p', BRAIN_SKILL),
         ],
         [
           { source: 'u', target: 'b' },
@@ -127,6 +127,25 @@ describe('filterGraphSkillNodes', () => {
     expect(result.nodes.map((n) => n.id).sort()).toEqual(['b', 'c']);
   });
 
+  test('keeps only the selected skill node beyond the hidden-skills preference', () => {
+    const input = graph(
+      [
+        doc('a', 'notes/index'),
+        doc('p', BRAIN_SKILL),
+        doc('r', '.claude/skills/team-conventions/references/missing'),
+        doc('u', USER_SKILL),
+      ],
+      [
+        { source: 'a', target: 'r' },
+        { source: 'p', target: 'r' },
+      ],
+    );
+    const selected = filterGraphSkillNodes(input, HIDE_ALL, 'r');
+    expect(selected.nodes.map((node) => node.id)).toEqual(['a', 'r']);
+    expect(selected.links).toEqual([{ source: 'a', target: 'r' }]);
+    expect(filterGraphSkillNodes(input, HIDE_ALL).nodes.map((node) => node.id)).toEqual(['a']);
+  });
+
   test('a graph with no skill nodes is returned untouched', () => {
     const input = graph([doc('a', 'notes/index')], []);
     expect(filterGraphSkillNodes(input, SHOW_FULLSCREEN)).toBe(input);
@@ -137,7 +156,7 @@ describe('filterGraphSkillNodes', () => {
       graph(
         [
           builtinDoc('g', '__skill__/global/open-knowledge-discovery'),
-          builtinDoc('p', '.claude/skills/open-knowledge/SKILL'),
+          builtinDoc('p', '.claude/skills/openknowledge/SKILL'),
         ],
         [],
       ),

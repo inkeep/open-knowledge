@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +15,8 @@ import { OK_RULES_FIXTURES_DIR, OK_RULES_TESTS_DIR } from './ok-rules-scope-part
 const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const TESTS_DIR = join(REPO_ROOT, OK_RULES_TESTS_DIR);
 const FIXTURES_DIR = join(REPO_ROOT, OK_RULES_FIXTURES_DIR);
-const FIXTURE_CONFIG = join(FIXTURES_DIR, 'oxlint.fixtures.json');
 const TIER_TEST = /\.uncached\.test\.(?:mjs|ts)$/;
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
-const META_TESTS = ['ok-rules-scope-partition', 'ok-rules-vocabulary'];
 
 const registered = Object.keys(rules).sort();
 
@@ -34,20 +32,6 @@ describe('ok-rules scope table', () => {
     const unscoped = [...UNSCOPED_RULES];
     expect([...scoped, ...unscoped].sort()).toEqual(registered);
     expect(scoped.filter((r) => UNSCOPED_RULES.has(r))).toEqual([]);
-  });
-
-  test('UNSCOPED_RULES holds exactly the rules that are deliberately global', () => {
-    expect([...UNSCOPED_RULES].sort()).toEqual([
-      'microcopy-ellipsis',
-      'no-empty-jsx-expression',
-      'no-hand-rolled-spinner',
-      'no-loosely-typed-webcontents-ipc',
-      'no-redundant-jsx-element-braces',
-      'no-resolved-value-theme-source',
-      'no-sentinel-signal-target',
-      'no-split-suggestion-dispatch',
-      'no-unportaled-editor-content',
-    ]);
   });
 
   test('the `ok` plugin registers exactly the rules it exports', () => {
@@ -149,7 +133,7 @@ describe('scoped() through a symlinked repository path', () => {
         'ImportDeclaration',
       );
       expect(visitorsFor('packages/app/src/components/HelpPopover.dom.test.tsx')).toEqual([]);
-      expect(visitorsFor('packages/server/src/lint/audit.ts')).toEqual([]);
+      expect(visitorsFor('packages/server/src/write-advisory-links.ts')).toEqual([]);
     });
   });
 });
@@ -173,24 +157,7 @@ describe('ok-rules fixture tests', () => {
     const stems = new Set(publicTestStems());
     expect(
       registered.filter((rule) => !stems.has(rule)),
-      'a rule ships with lint-plugins/ok-rules/tests/<rule>.uncached.test.mjs or .uncached.test.ts (precedent #42)',
-    ).toEqual([]);
-  });
-
-  test('the fixture config enables exactly the registered rules, at error', () => {
-    const { rules: configured } = JSON.parse(readFileSync(FIXTURE_CONFIG, 'utf8'));
-    const enabled = Object.entries(configured).filter(([id]) => id.startsWith('ok/'));
-    expect(
-      enabled.map(([id]) => id.slice('ok/'.length)).sort(),
-      'a registered rule needs an "ok/<rule>": "error" entry in lint-plugins/ok-rules/__fixtures__/oxlint.fixtures.json',
-    ).toEqual(registered);
-    expect(enabled.filter(([, severity]) => severity !== 'error')).toEqual([]);
-  });
-
-  test('every fixture test here names a registered rule or a meta-test of the rule set', () => {
-    expect(
-      publicTestStems().filter((stem) => !registered.includes(stem) && !META_TESTS.includes(stem)),
-      'rename or delete a fixture test whose rule was renamed or removed',
+      'a rule ships with lint-plugins/ok-rules/tests/<rule>.uncached.test.mjs or .uncached.test.ts (precedent #lint-rules-are-oxlint-plugins)',
     ).toEqual([]);
   });
 });

@@ -1,20 +1,26 @@
 import { describe, expect, test } from 'vitest';
+import { brainCapabilities } from '../../public-api/capabilities.ts';
 import {
-  LocalOpCloneRequestSchema,
+  ALL_FILE_OPS_CAPABILITIES,
+  FILE_OP_CAPABILITY_KEYS,
+  FileOpsCapabilitiesSchema,
   PrincipalSuccessSchema,
   ProblemDetailsSchema,
   ProblemTypeSchema,
-  StreamingProblemEventSchema,
+  ServerInfoSuccessSchema,
+  StoredPrincipalIdentitySchema,
   UploadAssetSuccessSchema,
-  UploadRequestSchema,
 } from './index.ts';
 
 const validPrincipal = {
+  ...brainCapabilities({ kind: 'role', role: 'owner', workspaceReadOnly: false }),
   id: 'principal-abc123',
+  displayName: 'Ada Lovelace-King',
+  displayEmail: 'miles@example.com',
   display_name: 'Ada Lovelace-King',
   display_email: 'miles@example.com',
-  source: 'git-config' as const,
-  created_at: '2026-04-27T00:00:00.000Z',
+  source: 'git_config' as const,
+  createdAt: '2026-04-27T00:00:00.000Z',
 };
 
 describe('PrincipalSuccessSchema', () => {
@@ -24,8 +30,17 @@ describe('PrincipalSuccessSchema', () => {
     if (result.success) {
       expect(result.data.id).toBe('principal-abc123');
       expect(result.data.display_name).toBe('Ada Lovelace-King');
-      expect(result.data.source).toBe('git-config');
+      expect(result.data.source).toBe('git_config');
     }
+  });
+
+  test('reads a local identity file written with the source git-config as git_config', () => {
+    const { capabilities: _capabilities, createdAt: _at, ...identity } = validPrincipal;
+    const written = { ...identity, source: 'git-config', created_at: '2026-04-27T00:00:00Z' };
+    expect(StoredPrincipalIdentitySchema.parse(written).source).toBe('git_config');
+    expect(StoredPrincipalIdentitySchema.safeParse({ ...written, source: 'git' }).success).toBe(
+      false,
+    );
   });
 
   test('parses a valid synthesized principal', () => {
@@ -37,6 +52,18 @@ describe('PrincipalSuccessSchema', () => {
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.source).toBe('synthesized');
+    }
+  });
+
+  test('parses a valid authenticated principal', () => {
+    const result = PrincipalSuccessSchema.safeParse({
+      ...validPrincipal,
+      source: 'authenticated',
+      display_name: 'Ada Lovelace',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.source).toBe('authenticated');
     }
   });
 
@@ -78,15 +105,14 @@ describe('PrincipalSuccessSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  test('fails when source is an invalid enum value', () => {
-    const result = PrincipalSuccessSchema.safeParse({
-      ...validPrincipal,
-      source: 'ldap',
-    });
+  test('keeps a source this version does not know', () => {
+    const result = PrincipalSuccessSchema.safeParse({ ...validPrincipal, source: 'ldap' });
+    expect(result.success && result.data.source).toBe('ldap');
+  });
+
+  test('fails when source is not a string', () => {
+    const result = PrincipalSuccessSchema.safeParse({ ...validPrincipal, source: 42 });
     expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues.length).toBeGreaterThan(0);
-    }
   });
 
   test('fails when display_name is not a string', () => {
@@ -109,13 +135,13 @@ describe('PrincipalSuccessSchema', () => {
 describe('ProblemTypeSchema', () => {
   test('accepts the seeded upload-side URN tokens', () => {
     const tokens = [
-      'urn:ok:error:malformed-upload',
-      'urn:ok:error:collision-exhaustion',
-      'urn:ok:error:storage-full',
-      'urn:ok:error:storage-readonly',
-      'urn:ok:error:storage-error',
-      'urn:ok:error:no-file-received',
-      'urn:ok:error:path-escape',
+      'urn:openknowledge:error:malformed-upload',
+      'urn:openknowledge:error:collision-exhaustion',
+      'urn:openknowledge:error:storage-full',
+      'urn:openknowledge:error:storage-readonly',
+      'urn:openknowledge:error:storage-error',
+      'urn:openknowledge:error:no-file-received',
+      'urn:openknowledge:error:path-escape',
     ];
     for (const t of tokens) {
       const result = ProblemTypeSchema.safeParse(t);
@@ -125,10 +151,10 @@ describe('ProblemTypeSchema', () => {
 
   test('accepts the cross-handler shared URN tokens', () => {
     const tokens = [
-      'urn:ok:error:method-not-allowed',
-      'urn:ok:error:invalid-request',
-      'urn:ok:error:internal-server-error',
-      'urn:ok:error:derived-index-unavailable',
+      'urn:openknowledge:error:method-not-allowed',
+      'urn:openknowledge:error:invalid-request',
+      'urn:openknowledge:error:internal',
+      'urn:openknowledge:error:derived-index-unavailable',
     ];
     for (const t of tokens) {
       const result = ProblemTypeSchema.safeParse(t);
@@ -137,21 +163,20 @@ describe('ProblemTypeSchema', () => {
   });
 
   test('accepts the local-op security gate URN tokens', () => {
-    const tokens = ['urn:ok:error:loopback-required', 'urn:ok:error:invalid-origin'];
+    const tokens = [
+      'urn:openknowledge:error:loopback-required',
+      'urn:openknowledge:error:invalid-origin',
+    ];
     for (const t of tokens) {
       const result = ProblemTypeSchema.safeParse(t);
       expect(result.success).toBe(true);
     }
   });
 
-  test('accepts the local-op clone URN tokens (US-005)', () => {
+  test('accepts local-operation URN tokens', () => {
     const tokens = [
-      'urn:ok:error:url-not-allowed',
-      'urn:ok:error:dir-outside-home',
-      'urn:ok:error:concurrent-operation',
-      'urn:ok:error:clone-failed',
-      'urn:ok:error:clone-timeout',
-      'urn:ok:error:server-start-failed',
+      'urn:openknowledge:error:url-not-allowed',
+      'urn:openknowledge:error:concurrent-operation',
     ];
     for (const t of tokens) {
       const result = ProblemTypeSchema.safeParse(t);
@@ -170,14 +195,14 @@ describe('ProblemTypeSchema', () => {
   });
 
   test('rejects undeclared URN tokens (closed by policy)', () => {
-    const result = ProblemTypeSchema.safeParse('urn:ok:error:undeclared-token');
+    const result = ProblemTypeSchema.safeParse('urn:openknowledge:error:undeclared-token');
     expect(result.success).toBe(false);
   });
 });
 
 describe('ProblemDetailsSchema', () => {
   const validProblem = {
-    type: 'urn:ok:error:malformed-upload' as const,
+    type: 'urn:openknowledge:error:malformed-upload' as const,
     title: 'The uploaded multipart payload is malformed.',
     status: 400,
   };
@@ -186,7 +211,7 @@ describe('ProblemDetailsSchema', () => {
     const result = ProblemDetailsSchema.safeParse(validProblem);
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.type).toBe('urn:ok:error:malformed-upload');
+      expect(result.data.type).toBe('urn:openknowledge:error:malformed-upload');
       expect(result.data.title).toBe('The uploaded multipart payload is malformed.');
       expect(result.data.status).toBe(400);
     }
@@ -262,11 +287,16 @@ describe('ProblemDetailsSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  test('fails when type is not a registered URN token', () => {
+  test('reads a problem type a newer server adds', () => {
     const result = ProblemDetailsSchema.safeParse({
       ...validProblem,
-      type: 'urn:ok:error:fictional-token',
+      type: 'urn:openknowledge:error:fictional-token',
     });
+    expect(result.success).toBe(true);
+  });
+
+  test('fails when type is not a problem type URN', () => {
+    const result = ProblemDetailsSchema.safeParse({ ...validProblem, type: 'fictional-token' });
     expect(result.success).toBe(false);
   });
 });
@@ -324,185 +354,126 @@ describe('UploadAssetSuccessSchema', () => {
   });
 });
 
-describe('UploadRequestSchema', () => {
-  test('parses a valid request with parentDocName only', () => {
-    const result = UploadRequestSchema.safeParse({ parentDocName: 'notes/index' });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.parentDocName).toBe('notes/index');
-      expect(result.data.placement).toBe('configured-attachments');
+describe('fileOps capability surface', () => {
+  test('the change-detection key set is exactly the schema shape, so a key added to the schema alone cannot go unnoticed', () => {
+    expect([...FILE_OP_CAPABILITY_KEYS].sort()).toEqual(
+      Object.keys(FileOpsCapabilitiesSchema.shape).sort(),
+    );
+  });
+
+  test('the all-true constant answers every declared key, which is what makes the key set derivable', () => {
+    expect([...FILE_OP_CAPABILITY_KEYS].sort()).toEqual(
+      Object.keys(ALL_FILE_OPS_CAPABILITIES).sort(),
+    );
+  });
+
+  test('rename, delete and duplicate are advertised per verb for asset rows', () => {
+    expect(FILE_OP_CAPABILITY_KEYS).toContain('assetRename');
+    expect(FILE_OP_CAPABILITY_KEYS).toContain('assetDelete');
+    expect(FILE_OP_CAPABILITY_KEYS).toContain('assetDuplicate');
+  });
+
+  test('a server that predates asset duplicate still parses and grants no asset duplicate', () => {
+    const legacy: Record<string, boolean> = {};
+    for (const key of Object.keys(ALL_FILE_OPS_CAPABILITIES)) {
+      if (key !== 'assetDuplicate') legacy[key] = true;
     }
+    const parsed = FileOpsCapabilitiesSchema.safeParse(legacy);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.assetDuplicate).toBeUndefined();
+    expect(parsed.data?.duplicate).toBe(true);
   });
 
-  test('parses explicit upload placement modes', () => {
-    for (const placement of ['configured-attachments', 'parent-dir'] as const) {
-      const result = UploadRequestSchema.safeParse({ parentDocName: 'notes/index', placement });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.placement).toBe(placement);
-      }
+  test('an older server that omits the per-verb keys still parses, so the whole envelope is not discarded', () => {
+    const legacy: Record<string, boolean> = {};
+    for (const key of Object.keys(ALL_FILE_OPS_CAPABILITIES)) {
+      if (key !== 'assetRename' && key !== 'assetDelete') legacy[key] = true;
     }
+    const parsed = FileOpsCapabilitiesSchema.safeParse(legacy);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.assetRename).toBeUndefined();
+    expect(parsed.data?.assetDelete).toBeUndefined();
+    expect(parsed.data?.rename).toBe(true);
   });
 
-  test('parses a request with optional agent identity', () => {
-    const result = UploadRequestSchema.safeParse({
-      parentDocName: 'notes/index',
-      agentId: 'claude-1',
-      agentName: 'Claude',
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.agentId).toBe('claude-1');
-      expect(result.data.agentName).toBe('Claude');
-    }
-  });
-
-  test('fails when parentDocName is missing', () => {
-    const result = UploadRequestSchema.safeParse({});
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when parentDocName is empty', () => {
-    const result = UploadRequestSchema.safeParse({ parentDocName: '' });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when placement is unknown', () => {
-    const result = UploadRequestSchema.safeParse({
-      parentDocName: 'notes/index',
-      placement: 'somewhere-else',
-    });
-    expect(result.success).toBe(false);
+  test('a server that omits a pre-existing key is still refused, so the tolerance above is scoped', () => {
+    const broken: Record<string, boolean> = { ...ALL_FILE_OPS_CAPABILITIES };
+    delete broken.rename;
+    expect(FileOpsCapabilitiesSchema.safeParse(broken).success).toBe(false);
   });
 });
 
-describe('LocalOpCloneRequestSchema (US-005)', () => {
-  test('parses a valid request with url + dir', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'https://github.com/owner/repo',
-      dir: '~/Documents/repo',
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.url).toBe('https://github.com/owner/repo');
-      expect(result.data.dir).toBe('~/Documents/repo');
-    }
+describe('asset problem types', () => {
+  test('the naming refusal and the record-write refusal are registered', () => {
+    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:asset-name-refused').success).toBe(
+      true,
+    );
+    expect(
+      ProblemTypeSchema.safeParse('urn:openknowledge:error:asset-record-write-failed').success,
+    ).toBe(true);
   });
 
-  test('preserves unknown fields for forward-compat (.loose())', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'git@github.com:owner/repo',
-      dir: '~/work/repo',
-      branch: 'main',
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test('fails when url is missing', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({ dir: '~/Documents/repo' });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when dir is missing', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({ url: 'https://github.com/owner/repo' });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when url is empty', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({ url: '', dir: '~/Documents/repo' });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when dir is empty', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'https://github.com/owner/repo',
-      dir: '',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects a leading-dash branch (git CLI flag injection)', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'https://github.com/owner/repo',
-      dir: '~/Documents/repo',
-      branch: '--upload-pack=evil',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects a branch containing colon (refspec separator)', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'https://github.com/owner/repo',
-      dir: '~/Documents/repo',
-      branch: 'HEAD:refs/heads/evil',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects a branch containing whitespace', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'https://github.com/owner/repo',
-      dir: '~/Documents/repo',
-      branch: 'main injected',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects a branch containing `..` segment', () => {
-    const result = LocalOpCloneRequestSchema.safeParse({
-      url: 'https://github.com/owner/repo',
-      dir: '~/Documents/repo',
-      branch: 'feat/../escape',
-    });
-    expect(result.success).toBe(false);
+  test('an unregistered asset problem type is still refused, so the assertion above is not vacuous', () => {
+    expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:asset-made-up').success).toBe(
+      false,
+    );
   });
 });
 
-describe('StreamingProblemEventSchema (US-005, D36 c)', () => {
-  test('parses a valid mid-stream error event with full ProblemDetails', () => {
-    const result = StreamingProblemEventSchema.safeParse({
-      type: 'error',
-      problem: {
-        type: 'urn:ok:error:clone-failed',
-        title: 'Clone subprocess exited with non-zero status.',
-        status: 500,
-        instance: 'urn:uuid:01234567-89ab-4def-8123-456789abcdef',
-        detail: 'fatal: repository not found',
-      },
+describe('ServerInfoSuccessSchema', () => {
+  test('parses minimal response (only required serverInstanceId)', () => {
+    expect(
+      ServerInfoSuccessSchema.safeParse({
+        serverInstanceId: 'srv-deadbeef-1234',
+      }).success,
+    ).toBe(true);
+  });
+
+  test('parses fully-populated response with branch + per-doc disk-ack SVs', () => {
+    expect(
+      ServerInfoSuccessSchema.safeParse({
+        serverInstanceId: 'srv-abc',
+        currentBranch: 'main',
+        currentDiskAckSVs: { 'docs/intro': 'AAAAAA', 'docs/notes': 'BBBBBB' },
+        fileOps: ALL_FILE_OPS_CAPABILITIES,
+      }).success,
+    ).toBe(true);
+  });
+
+  test('rejects empty serverInstanceId', () => {
+    expect(ServerInfoSuccessSchema.safeParse({ serverInstanceId: '' }).success).toBe(false);
+  });
+
+  test('rejects missing serverInstanceId', () => {
+    expect(ServerInfoSuccessSchema.safeParse({}).success).toBe(false);
+  });
+
+  test('rejects empty docName key in currentDiskAckSVs (record value contract)', () => {
+    expect(
+      ServerInfoSuccessSchema.safeParse({
+        serverInstanceId: 'srv-abc',
+        currentDiskAckSVs: { '': 'AAAAAA' },
+      }).success,
+    ).toBe(false);
+  });
+
+  test('rejects empty SV value in currentDiskAckSVs', () => {
+    expect(
+      ServerInfoSuccessSchema.safeParse({
+        serverInstanceId: 'srv-abc',
+        currentDiskAckSVs: { 'docs/intro': '' },
+      }).success,
+    ).toBe(false);
+  });
+
+  test('preserves unknown extension fields (.loose())', () => {
+    const result = ServerInfoSuccessSchema.safeParse({
+      serverInstanceId: 'srv-abc',
+      futureField: 42,
     });
     expect(result.success).toBe(true);
-  });
-
-  test('parses a minimal mid-stream error event (problem with required fields only)', () => {
-    const result = StreamingProblemEventSchema.safeParse({
-      type: 'error',
-      problem: {
-        type: 'urn:ok:error:clone-timeout',
-        title: 'Clone timed out after 10 minutes.',
-        status: 504,
-      },
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test('fails when outer type is not "error" (streaming protocol discriminator)', () => {
-    const result = StreamingProblemEventSchema.safeParse({
-      type: 'progress',
-      problem: { type: 'urn:ok:error:clone-failed', title: 'foo', status: 500 },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when problem field is missing', () => {
-    const result = StreamingProblemEventSchema.safeParse({ type: 'error' });
-    expect(result.success).toBe(false);
-  });
-
-  test('fails when problem field has invalid URN type', () => {
-    const result = StreamingProblemEventSchema.safeParse({
-      type: 'error',
-      problem: { type: 'urn:ok:error:fictional-token', title: 'foo', status: 500 },
-    });
-    expect(result.success).toBe(false);
+    if (result.success) {
+      expect((result.data as Record<string, unknown>).futureField).toBe(42);
+    }
   });
 });

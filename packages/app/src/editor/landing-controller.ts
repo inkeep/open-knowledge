@@ -3,6 +3,7 @@ import type { ResolveConfidence } from './mode-switch-position-resolver';
 import {
   acquireScrollRestoreSuppression,
   registerLandingScrollOwner,
+  setScrollTopPreservingAnchor,
   writeLandingResult,
 } from './scroll-restore-coordination';
 import type { EditorModeValue } from './use-editor-mode';
@@ -33,29 +34,24 @@ export interface StartLandingParams {
   grade: ResolveConfidence;
   landedMode: EditorModeValue;
   transition?: { from: EditorModeValue; to: EditorModeValue };
-  toolbarOffset?: number;
   driftThresholdPx?: number;
   quietMs?: number;
   abandonAfterMs?: number;
   onOutcome?: (outcome: LandingOutcome) => void;
   onDiscardQueuedTarget?: () => void;
+  readyToSettle?: () => boolean;
 }
 
 export interface LandingHandle {
   cancel(reason: LandingCancelReason): void;
 }
 
-const DEFAULT_TOOLBAR_OFFSET_PX = 56;
 const DEFAULT_DRIFT_THRESHOLD_PX = 2;
 const DEFAULT_SETTLE_QUIET_MS = 150;
 const DEFAULT_ABANDON_MS = 2000;
 
-export function centeredScrollTop(
-  metrics: TargetMetrics,
-  viewportHeight: number,
-  toolbarOffset: number,
-): number {
-  return metrics.top + metrics.height / 2 - (toolbarOffset + viewportHeight) / 2;
+export function centeredScrollTop(metrics: TargetMetrics, viewportHeight: number): number {
+  return metrics.top + metrics.height / 2 - viewportHeight / 2;
 }
 
 function clampScroll(value: number, container: HTMLElement): number {
@@ -75,7 +71,6 @@ export function startLanding(params: StartLandingParams): LandingHandle {
     transition,
     onOutcome,
     onDiscardQueuedTarget,
-    toolbarOffset = DEFAULT_TOOLBAR_OFFSET_PX,
     driftThresholdPx = DEFAULT_DRIFT_THRESHOLD_PX,
     quietMs = DEFAULT_SETTLE_QUIET_MS,
     abandonAfterMs = DEFAULT_ABANDON_MS,
@@ -100,14 +95,12 @@ export function startLanding(params: StartLandingParams): LandingHandle {
   let abandonTimer: ReturnType<typeof setTimeout> | undefined;
   let raf = 0;
   let resizeObserver: ResizeObserver | undefined;
+  let mutationObserver: MutationObserver | undefined;
 
   const currentTarget = (): number | null => {
     const m = measureTarget();
     if (m === null) return null;
-    const raw =
-      placement === 'center'
-        ? centeredScrollTop(m, container.clientHeight, toolbarOffset)
-        : m.top - toolbarOffset;
+    const raw = placement === 'center' ? centeredScrollTop(m, container.clientHeight) : m.top;
     return clampScroll(raw, container);
   };
 
@@ -116,7 +109,7 @@ export function startLanding(params: StartLandingParams): LandingHandle {
     if (target === null) return { measurable: false, moved: false };
     lastTarget = target;
     const moved = Math.abs(container.scrollTop - target) > driftThresholdPx;
-    if (moved) container.scrollTop = target;
+    if (moved) setScrollTopPreservingAnchor(container, target);
     return { measurable: true, moved };
   };
 
@@ -128,9 +121,12 @@ export function startLanding(params: StartLandingParams): LandingHandle {
     if (abandonTimer) clearTimeout(abandonTimer);
     if (raf) cancelAnimationFrame(raf);
     resizeObserver?.disconnect();
+    mutationObserver?.disconnect();
     container.removeEventListener('wheel', onUserInterrupt);
     container.removeEventListener('touchstart', onUserInterrupt);
     window.removeEventListener('keydown', onKeyboardInterrupt, true);
+    container.removeEventListener('load', onSignal, true);
+    container.removeEventListener('error', onSignal, true);
     container.removeEventListener('contentvisibilityautostatechange', onSignal, true);
     container.style.overflowAnchor = priorOverflowAnchor;
     suppression.release();
@@ -139,6 +135,8 @@ export function startLanding(params: StartLandingParams): LandingHandle {
 
   const land = (): void => {
     if (closed) return;
+    quietTimer = undefined;
+    if (params.readyToSettle && !params.readyToSettle()) return;
     closed = true;
     let delta: number;
     try {
@@ -208,6 +206,19 @@ export function startLanding(params: StartLandingParams): LandingHandle {
     container.addEventListener('wheel', onUserInterrupt, { passive: true });
     container.addEventListener('touchstart', onUserInterrupt, { passive: true });
     window.addEventListener('keydown', onKeyboardInterrupt, true);
+    if (params.readyToSettle) {
+      container.addEventListener('load', onSignal, true);
+      container.addEventListener('error', onSignal, true);
+      if (typeof MutationObserver !== 'undefined' && contentColumn) {
+        mutationObserver = new MutationObserver(onSignal);
+        mutationObserver.observe(contentColumn, {
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ['class', 'src'],
+        });
+      }
+    }
     if (typeof ResizeObserver !== 'undefined' && contentColumn) {
       resizeObserver = new ResizeObserver(onSignal);
       resizeObserver.observe(contentColumn);

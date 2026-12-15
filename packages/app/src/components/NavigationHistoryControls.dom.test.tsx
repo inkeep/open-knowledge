@@ -95,7 +95,9 @@ describe('NavigationHistoryControls', () => {
 
   test('emits navigation actions and keeps only the buttons out of the drag region', async () => {
     const actions: string[] = [];
-    const unsubscribe = subscribeLocalMenuAction((action) => actions.push(action));
+    const unsubscribe = subscribeLocalMenuAction(['navigate-back', 'navigate-forward'], (action) =>
+      actions.push(action),
+    );
     await renderControls();
 
     const root = screen.getByTestId('navigation-history-controls');
@@ -116,7 +118,9 @@ describe('NavigationHistoryControls', () => {
     navigation.canGoForward = true;
     setNavigationHistory(navigation);
     const actions: string[] = [];
-    const unsubscribe = subscribeLocalMenuAction((action) => actions.push(action));
+    const unsubscribe = subscribeLocalMenuAction(['navigate-back', 'navigate-forward'], (action) =>
+      actions.push(action),
+    );
     await renderControls();
 
     const back = screen.getByRole('button', { name: 'Back' });

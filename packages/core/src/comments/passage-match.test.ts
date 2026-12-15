@@ -93,6 +93,26 @@ describe('a markdown quote against rendered text', () => {
   test('rejects a quote whose words are absent', () => {
     expect(findPassage(RENDERED, '**Chili crisp:**', { syntaxIn: 'needle' })).toBeNull();
   });
+
+  test.each([
+    ['**bold claim**', 'Some bold claim here', 'bold claim'],
+    ['[link text](x.md)', 'and a link text ok', 'link text'],
+    ['*a*', 'see a then', 'a'],
+  ])('a quote ending in %s stops before the space that follows it', (quote, text, passage) => {
+    const start = text.indexOf(passage);
+    expect(findAllPassages(text, quote, { syntaxIn: 'needle' })).toEqual([
+      { start, end: start + passage.length },
+    ]);
+  });
+
+  test('a quote character the text spells literally still matches across a space the quote lacks', () => {
+    expect(findAllPassages('foo *bar', 'foo*bar', { syntaxIn: 'needle' })).toEqual([
+      { start: 0, end: 8 },
+    ]);
+    expect(findAllPassages('Total: $5 now', 'Total:$5', { syntaxIn: 'needle' })).toEqual([
+      { start: 0, end: 9 },
+    ]);
+  });
 });
 
 describe('links', () => {
@@ -512,6 +532,12 @@ describe('numeric character references the display pipeline decodes', () => {
     expect(findPassage('A   B', 'A &#x20; B', { syntaxIn: 'needle' })).not.toBeNull();
     expect(findPassage(`A ${NBSP} B`, 'A &#xA0; B', { syntaxIn: 'needle' })).not.toBeNull();
     expect(findPassage('foo bar', 'foo&#x20;bar', { syntaxIn: 'needle' })).not.toBeNull();
+  });
+
+  test('a stored quote ending on a decoded NBSP ref keeps the NBSP it covers', () => {
+    expect(findAllPassages(`see A${NBSP}B`, '**A&#xA0;**', { syntaxIn: 'needle' })).toEqual([
+      { start: 4, end: 6 },
+    ]);
   });
 
   test('a literal ref is still content from the stored side', () => {

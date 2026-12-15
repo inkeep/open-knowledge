@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { STOP_RETIRE_WAIT_MS } from '@inkeep/openknowledge-core/server';
 import {
   createProbeFailureReporter,
   isLockProcessRunning,
@@ -9,14 +10,14 @@ import {
   type ProcessProbeOptions,
   type ProcessStart,
   scanLockProcesses,
-} from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-server';
 import { getCliLogger } from '../cli-logger.ts';
 import { type HolderProcessStartOptions, readHolderProcessStart } from './holder-process-start.ts';
 import { describeLockOwnershipRefusal, inspectLock } from './lock-state.ts';
 import { describeUnconfirmedHolderStart, runStop } from './stop.ts';
 
 interface StopForRemovalOptions {
-  preserveProjectState?: boolean;
+  preserveBrainState?: boolean;
   probe?: (pid: number) => ProcessProbeOptions;
   scanProcesses?: () => Promise<LockProcessScan>;
   timeoutMs?: number;
@@ -88,7 +89,7 @@ export async function stopServerForRemoval(
       ? state
       : null;
   const foreignHost = ownershipRefusal !== null && ownershipRefusal.status !== 'unverified-owner';
-  if (ownershipRefusal !== null && !options.preserveProjectState) {
+  if (ownershipRefusal !== null && !options.preserveBrainState) {
     throw refusal(describeLockOwnershipRefusal(ownershipRefusal));
   }
   if (state.status === 'dead-pid') {
@@ -135,12 +136,13 @@ export async function stopServerForRemoval(
       stopped: 0,
       failed: [],
       skipped: unverifiedOwner
-        ? `Retained project lock with an unverified owner at ${state.lockPath}; its recorded process ${state.pid} is running locally, but process and listener inspection could not attribute any server to this directory. No process was signalled. Only local application cleanup may proceed; project state is unchanged. No server was stopped.`
+        ? `Retained brain lock with an unverified owner at ${state.lockPath}; its recorded process ${state.pid} is running locally, but process and listener inspection could not attribute any server to this directory. No process was signalled. Only local application cleanup may proceed; brain state is unchanged. No server was stopped.`
         : foreignHost
-          ? `Retained foreign-owned project lock at ${state.lockPath}; process and listener inspection found no local server candidate for this directory. Only local application cleanup may proceed; project state is unchanged. No server was stopped.`
+          ? `Retained foreign-owned brain lock at ${state.lockPath}; process and listener inspection found no local server candidate for this directory. Only local application cleanup may proceed; brain state is unchanged. No server was stopped.`
           : `Skipped malformed lock at ${state.lockPath}; process and listener inspection found no live server candidate for this directory. No server was stopped.`,
     };
   }
+  const timeoutMs = options.timeoutMs ?? 10_000;
   const outcome = await runStop({
     lockDir,
     inspect: () => state,
@@ -148,6 +150,7 @@ export async function stopServerForRemoval(
     readProcessStart: (pid, readOptions) => readHolderStart(pid, readOptions?.onNativeFailure),
     platform,
     force: true,
+    retireTimeoutMs: STOP_RETIRE_WAIT_MS,
     refuseHolderStartedAfterLock: true,
     log: () => {},
     error: () => {},
@@ -176,7 +179,7 @@ export async function stopServerForRemoval(
           describeUnconfirmedHolderStart(
             unverified,
             'it was not signalled.',
-            `Once you have confirmed no OpenKnowledge server is running for this project, remove ${unverified.lockPath} and retry cleanup.`,
+            `Once you have confirmed no OpenKnowledge server is running for this brain, remove ${unverified.lockPath} and retry cleanup.`,
             getCliLogger() !== undefined,
           ),
         );
@@ -187,7 +190,6 @@ export async function stopServerForRemoval(
     error: failure.error,
   }));
   const pending = new Set(outcome.stopped.map((target) => target.pid));
-  const timeoutMs = options.timeoutMs ?? 10_000;
   const deadline = performance.now() + timeoutMs;
   while (pending.size > 0) {
     for (const pid of pending) {
@@ -202,7 +204,7 @@ export async function stopServerForRemoval(
     if (!isAlive(pid)) pending.delete(pid);
   }
   for (const pid of pending) {
-    failed.push({ pid, error: `still running ${timeoutMs}ms after SIGTERM` });
+    failed.push({ pid, error: `still running ${timeoutMs}ms after it was told to stop` });
   }
   return { stopped: outcome.stopped.length - pending.size, failed };
 }

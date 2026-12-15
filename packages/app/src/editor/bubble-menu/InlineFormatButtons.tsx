@@ -1,9 +1,9 @@
 import type { Editor } from '@tiptap/react';
 import { useEditorState } from '@tiptap/react';
 import { Bold, Code, Highlighter, Italic, Strikethrough, Underline } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Kbd } from '@/components/ui/kbd';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   formatShortcut,
   formatShortcutLabel,
@@ -75,19 +75,21 @@ export function InlineFormatButtons({ editor }: { editor: Editor }) {
         const active = activeStates[action.name];
         return (
           <Tooltip key={action.name}>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={action.name}
-                className={active ? 'bg-accent text-primary' : 'text-accent-foreground'}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  action.command(editor);
-                }}
-              >
-                <Icon className="size-3.5" />
-              </Button>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={action.name}
+                  className={active ? 'bg-accent text-primary' : 'text-accent-foreground'}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    action.command(editor);
+                  }}
+                />
+              }
+            >
+              <Icon className="size-3.5" />
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={8}>
               <span className="capitalize">{action.name}</span>

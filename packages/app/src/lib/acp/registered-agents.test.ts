@@ -1,16 +1,20 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const backing = new Map<string, string>();
-if (typeof globalThis.localStorage === 'undefined') {
-  (globalThis as { localStorage?: unknown }).localStorage = {
+beforeAll(() => {
+  vi.stubGlobal('localStorage', {
     getItem: (key: string) => backing.get(key) ?? null,
     setItem: (key: string, value: string) => void backing.set(key, value),
     removeItem: (key: string) => void backing.delete(key),
     clear: () => backing.clear(),
-  };
-}
+  });
+});
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 import {
+  forgetUnlistedCustomAgents,
   getDefaultRegisteredAgent,
   getRegisteredAgentOptions,
   hydrateRegisteredAgentMeta,
@@ -72,7 +76,25 @@ describe('registered-agents store', () => {
   test('survives reload from storage', () => {
     registerAgent(claude);
     reloadRegisteredAgentsFromStorage();
-    expect(getDefaultRegisteredAgent()).toMatchObject(claude);
+    expect(getDefaultRegisteredAgent()).toMatchObject({ ...claude, name: 'Claude' });
+  });
+
+  test('shows Claude for the saved registry agent before the catalog refreshes', () => {
+    const unrelated = { source: 'custom', id: 'claude-acp', name: 'Custom agent' } as const;
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ agents: [claude, codex, unrelated], defaultKey: 'registry:claude-acp' }),
+    );
+    reloadRegisteredAgentsFromStorage();
+
+    expect(getDefaultRegisteredAgent()).toMatchObject({ id: 'claude-acp', name: 'Claude' });
+    expect(getRegisteredAgentOptions()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ ...claude, name: 'Claude' }),
+        codex,
+        unrelated,
+      ]),
+    );
   });
 
   test('makeDefault:false registers for visibility without changing the default', () => {
@@ -124,7 +146,7 @@ describe('registered-agents store', () => {
       }),
     );
     reloadRegisteredAgentsFromStorage();
-    expect(getDefaultRegisteredAgent()).toEqual(claude);
+    expect(getDefaultRegisteredAgent()).toEqual({ ...claude, name: 'Claude' });
   });
 
   test('merges detected suggestions without replacing explicit registrations', () => {
@@ -218,6 +240,36 @@ describe('hydrateRegisteredAgentMeta', () => {
     expect(storedAgents().find((a) => a.id === 'codex-acp')?.featured).toBe(true);
     reloadRegisteredAgentsFromStorage();
     expect(getRegisteredAgentOptions().find((a) => a.id === 'codex-acp')?.featured).toBe(true);
+  });
+});
+
+describe('forgetUnlistedCustomAgents', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    reloadRegisteredAgentsFromStorage();
+  });
+
+  test('a saved custom default the catalog no longer lists is forgotten and a listed agent leads', () => {
+    registerAgent(claude, { makeDefault: false });
+    registerAgent({ source: 'custom', id: 'mine', name: 'Mine' }, { makeDefault: true });
+    forgetUnlistedCustomAgents([{ source: 'registry', id: 'claude-acp' }]);
+    expect(storedAgents().map((a) => `${a.source}:${a.id}`)).toEqual(['registry:claude-acp']);
+    expect(getDefaultRegisteredAgent()).toBeNull();
+    expect(
+      pickEffectiveDefaultAgent(getRegisteredAgentOptions(), getDefaultRegisteredAgent())?.id,
+    ).toBe('claude-acp');
+  });
+
+  test('keeps a custom agent the catalog lists and registry agents it does not', () => {
+    registerAgent(codex, { makeDefault: false });
+    registerAgent({ source: 'custom', id: 'listed', name: 'Listed' }, { makeDefault: true });
+    forgetUnlistedCustomAgents([{ source: 'custom', id: 'listed' }]);
+    expect(
+      storedAgents()
+        .map((a) => `${a.source}:${a.id}`)
+        .sort(),
+    ).toEqual(['custom:listed', 'registry:codex-acp']);
+    expect(getDefaultRegisteredAgent()?.id).toBe('listed');
   });
 });
 

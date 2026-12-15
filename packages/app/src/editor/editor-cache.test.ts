@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { Compartment } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import type { HocuspocusProvider } from '@hocuspocus/provider';
+import { type HocuspocusProvider, WebSocketStatus } from '@hocuspocus/provider';
 import type { Editor } from '@tiptap/core';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
-import { Node, Project, type SourceFile, SyntaxKind } from 'ts-morph';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import {
@@ -15,12 +13,11 @@ import {
   __peekCm,
   __resetCacheForTests,
   __resetRenameSnapshotStore,
-  BYTES_CACHE_THRESHOLD,
-  CACHE_ENABLED,
   type CmCacheEntry,
   captureRenameSnapshots,
   evictCmEditor,
   evictTiptapEditor,
+  evictTiptapView,
   MAX_CACHE,
   mountCmEditor,
   mountTiptapEditor,
@@ -35,7 +32,6 @@ import {
   storeRenameSnapshot,
   subscribePoolEviction,
   type TiptapCacheEntry,
-  VIEW_COUNT_CACHE_THRESHOLD,
 } from './editor-cache';
 import { getMarkdownSourceViewForDoc, registerFullPageCmView } from './full-page-cm-views';
 import {
@@ -44,6 +40,7 @@ import {
   __resetMountPromiseCache,
   mountTiptapEditorPromise,
 } from './mount-promise';
+import { MAX_POOL } from './provider-pool';
 import {
   __resetScrollRestoreCoordination,
   acquireScrollRestoreSuppression,
@@ -135,6 +132,24 @@ function makeFakeCmView(dom: FakeNode): { view: EditorView; spies: FakeCmViewSpi
   return { view, spies };
 }
 
+const unownedProviders = vi.hoisted(() => new WeakSet<object>());
+
+vi.mock('@/lib/collaboration-session', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/collaboration-session')>();
+  return {
+    ...actual,
+    collaborationSessionFor: (provider: HocuspocusProvider) =>
+      unownedProviders.has(provider)
+        ? actual.collaborationSessionFor(provider)
+        : {
+            attach: () => {
+              provider.connect();
+            },
+            detach: () => provider.disconnect(),
+          },
+  };
+});
+
 interface FakeProviderSpies {
   destroyCalls: number;
   connectCalls: number;
@@ -145,6 +160,10 @@ function makeFakeProvider(ydoc: Y.Doc): { provider: HocuspocusProvider; spies: F
   const spies: FakeProviderSpies = { destroyCalls: 0, connectCalls: 0, disconnectCalls: 0 };
   const provider = {
     document: ydoc,
+    isAttached: true,
+    configuration: {
+      websocketProvider: { shouldConnect: false, status: WebSocketStatus.Disconnected },
+    },
     destroy() {
       spies.destroyCalls++;
     },
@@ -278,15 +297,9 @@ function makeCmHarness(docName: string): CmHarness {
   return harness;
 }
 
-describe('CACHE_ENABLED constant', () => {
-  test('is true by default (V2 ships enabled)', () => {
-    expect(CACHE_ENABLED).toBe(true);
-  });
-});
-
 describe('MAX_CACHE constant', () => {
-  test('is 10 — coupling to MAX_POOL', () => {
-    expect(MAX_CACHE).toBe(10);
+  test('never exceeds MAX_POOL, so every cached editor keeps a pooled provider', () => {
+    expect(MAX_CACHE).toBeLessThanOrEqual(MAX_POOL);
   });
 });
 
@@ -1265,7 +1278,6 @@ describe('CM6 cache — undoManager teardown', () => {
       themeCompartment: h.themeCompartment,
       wordWrapCompartment: h.wordWrapCompartment,
       placeholderCompartment: h.placeholderCompartment,
-      lintCompartment: new Compartment(),
       undoManager,
       scrollTop: 0,
       hadFocus: false,
@@ -1293,7 +1305,6 @@ describe('CM6 cache — undoManager teardown', () => {
       themeCompartment: h.themeCompartment,
       wordWrapCompartment: h.wordWrapCompartment,
       placeholderCompartment: h.placeholderCompartment,
-      lintCompartment: new Compartment(),
       scrollTop: 0,
       hadFocus: false,
       activeMountKey: h.docName,
@@ -1348,252 +1359,6 @@ describe('CM6 cache — undoManager teardown', () => {
   });
 });
 
-const cacheProject = new Project({
-  useInMemoryFileSystem: true,
-  skipAddingFilesFromTsConfig: true,
-  skipFileDependencyResolution: true,
-  skipLoadingLibFiles: true,
-  compilerOptions: { noLib: true },
-});
-
-function unwrapEditorNode(node: Node | undefined): Node | undefined {
-  while (
-    Node.isParenthesizedExpression(node) ||
-    Node.isAsExpression(node) ||
-    Node.isTypeAssertion(node) ||
-    Node.isExpressionWithTypeArguments(node) ||
-    Node.isSatisfiesExpression(node) ||
-    Node.isNonNullExpression(node)
-  )
-    node = node.getExpression();
-  return node;
-}
-
-function isEditorReceiver(node: Node | undefined): boolean {
-  node = unwrapEditorNode(node);
-  return (
-    (Node.isIdentifier(node) && node.getText().endsWith('editor')) ||
-    (Node.isPropertyAccessExpression(node) && node.getName().endsWith('editor'))
-  );
-}
-
-function lifecycleKey(node: Node | undefined, computed: boolean): boolean {
-  node = unwrapEditorNode(node);
-  if (Node.isComputedPropertyName(node)) return lifecycleKey(node.getExpression(), true);
-  if (Node.isStringLiteral(node) || Node.isNoSubstitutionTemplateLiteral(node)) {
-    return ['mount', 'unmount'].includes(node.getLiteralValue());
-  }
-  if (!computed && Node.isIdentifier(node)) return ['mount', 'unmount'].includes(node.getText());
-  return !(
-    Node.isLiteralExpression(node) ||
-    node?.getKind() === SyntaxKind.TrueKeyword ||
-    node?.getKind() === SyntaxKind.FalseKeyword ||
-    node?.getKind() === SyntaxKind.NullKeyword
-  );
-}
-
-function lifecycleReferences(file: SourceFile): string[] {
-  const violations: string[] = [];
-  for (const node of file.getDescendants()) {
-    if (
-      (Node.isPropertyAccessExpression(node) &&
-        isEditorReceiver(node.getExpression()) &&
-        ['mount', 'unmount'].includes(node.getName())) ||
-      (Node.isElementAccessExpression(node) &&
-        isEditorReceiver(node.getExpression()) &&
-        lifecycleKey(node.getArgumentExpression(), true))
-    ) {
-      violations.push(`editor-lifecycle-reference: ${node.getText()}`);
-    }
-    if (Node.isVariableDeclaration(node) && isEditorReceiver(node.getInitializer())) {
-      const pattern = node.getNameNode();
-      if (Node.isObjectBindingPattern(pattern)) {
-        for (const element of pattern.getElements()) {
-          if (
-            element.getDotDotDotToken() ||
-            lifecycleKey(element.getPropertyNameNode() ?? element.getNameNode(), false)
-          ) {
-            violations.push(`editor-lifecycle-destructure: ${element.getText()}`);
-          }
-        }
-      }
-    }
-    if (
-      Node.isBinaryExpression(node) &&
-      node.getOperatorToken().getKind() === SyntaxKind.EqualsToken &&
-      isEditorReceiver(node.getRight())
-    ) {
-      const pattern = unwrapEditorNode(node.getLeft());
-      if (Node.isObjectLiteralExpression(pattern)) {
-        for (const property of pattern.getProperties()) {
-          if (Node.isSpreadAssignment(property) || lifecycleKey(property.getNameNode(), false)) {
-            violations.push(`editor-lifecycle-destructure: ${property.getText()}`);
-          }
-        }
-      }
-    }
-  }
-  return violations;
-}
-
-function editorLifecycleCalls(source: string): string[] {
-  const file = cacheProject.createSourceFile('/editor-cache.ts', source, { overwrite: true });
-  try {
-    return lifecycleReferences(file);
-  } finally {
-    cacheProject.removeSourceFile(file);
-  }
-}
-
-const cacheFunctions = [
-  'mountTiptapEditor',
-  'parkTiptapEditor',
-  'evictTiptapEditor',
-  'mountCmEditor',
-  'parkCmEditor',
-  'evictCmEditor',
-] as const;
-
-function editorCacheViolations(source: string): string[] {
-  const file = cacheProject.createSourceFile('/editor-cache.ts', source, { overwrite: true });
-  try {
-    const violations = cacheProject
-      .getProgram()
-      .getSyntacticDiagnostics(file)
-      .map((error) => `syntax: ${error.getCode()} at ${error.getStart()}`);
-    if (file.getExportDeclarations().some((declaration) => declaration.getModuleSpecifier())) {
-      violations.push('editor-cache re-export');
-    }
-    for (const name of cacheFunctions) {
-      const functions = file
-        .getFunctions()
-        .filter(
-          (declaration) =>
-            declaration.getName() === name && declaration.isExported() && declaration.getBody(),
-        );
-      if (functions.length !== 1) violations.push(`editor-cache implementation: ${name}`);
-    }
-    return [...violations, ...lifecycleReferences(file)];
-  } finally {
-    cacheProject.removeSourceFile(file);
-  }
-}
-
-describe('STOP rule: editor-cache never calls editor.mount() / editor.unmount()', () => {
-  test.each([
-    'editor.mount(target)',
-    'editor.mount (target)',
-    'editor.mount\n(target)',
-    'editor.unmount()',
-    'editor.unmount ()',
-    'editor.unmount\n()',
-    'entry.editor.mount(target)',
-    'editor?.mount(target)',
-    'editor.mount?.(target)',
-    'editor?.mount?.(target)',
-    'editor?.unmount()',
-    'editor.unmount?.()',
-    'editor?.unmount?.()',
-  ])('detects lifecycle call %s', (source) => {
-    expect(editorLifecycleCalls(source)).toHaveLength(1);
-  });
-
-  test('ignores adjacent methods, declarations, strings and comments', () => {
-    expect(
-      editorLifecycleCalls(`
-      editor.destroy(); other.mount(target);
-      interface Editor { mount(target): void; unmount(): void; }
-      const example = 'editor.mount(target)';
-      /* editor.mount(target); editor.unmount(); */
-    `),
-    ).toEqual([]);
-  });
-
-  test.each([
-    ['new editor.mount(target)', 'new other.mount(target)'],
-    ['new entry.editor.unmount()', 'new entry.other.unmount()'],
-    ['new editor.mount', 'new other.mount'],
-    ['const m = editor.mount; m(target)', 'const m = editor.destroy; m(target)'],
-    ['editor.mount.call(editor, target)', 'editor.destroy.call(editor, target)'],
-    ['editor.mount.apply(editor, [target])', 'editor.destroy.apply(editor, [target])'],
-    ['editor.mount.bind(editor)', 'editor.destroy.bind(editor)'],
-    ["editor['mount'](target)", "editor['destroy'](target)"],
-    ['editor[`unmount`]()', 'editor[`destroy`]()'],
-    ['editor[method](target)', 'editor[0]'],
-    ["editor[('mount' as string)](target)", "editor[('destroy' as string)](target)"],
-    ["editor['mount' satisfies string]", "editor['destroy' satisfies string]"],
-    ["editor['mount'!]", "editor['destroy'!]"],
-    ['(editor as Editor).mount(target)', '(editor as Editor).destroy(target)'],
-    ['(<Editor>editor).mount(target)', '(<Editor>editor).destroy(target)'],
-    ['(editor<Editor>).mount(target)', '(editor<Editor>).destroy(target)'],
-    ['(editor satisfies Editor).mount(target)', '(editor satisfies Editor).destroy(target)'],
-    ['editor!.unmount()', 'editor!.destroy()'],
-    ['(editor).mount(target)', '(editor).destroy(target)'],
-    ["editor?.['mount']?.(target)", "editor?.['destroy']?.(target)"],
-  ])('lifecycle reference pair: %s', (bad, good) => {
-    expect(
-      editorLifecycleCalls(bad).filter((violation) =>
-        violation.startsWith('editor-lifecycle-reference:'),
-      ),
-    ).toHaveLength(1);
-    expect(editorLifecycleCalls(good)).toEqual([]);
-  });
-  test.each([
-    ['const { unmount } = editor; unmount()', 'const { destroy } = editor; destroy()'],
-    ["const { 'mount': m } = editor; m(target)", "const { 'destroy': m } = editor; m(target)"],
-    ["const { ['mount']: m } = editor", "const { ['destroy']: m } = editor"],
-    ['const { [key]: m } = editor', "const { ['destroy']: m } = editor"],
-    ['const { ...rest } = editor', 'const { destroy: rest } = editor'],
-    ['({ mount: m } = editor)', '({ destroy: m } = editor)'],
-    ["({ ['unmount']: m } = editor)", "({ ['destroy']: m } = editor)"],
-    ['({ [key]: m } = editor)', "({ ['destroy']: m } = editor)"],
-    ['({ ...rest } = editor)', '({ destroy: rest } = editor)'],
-  ])('lifecycle destructuring pair: %s', (bad, good) => {
-    expect(
-      editorLifecycleCalls(bad).filter((violation) =>
-        violation.startsWith('editor-lifecycle-destructure:'),
-      ),
-    ).toHaveLength(1);
-    expect(editorLifecycleCalls(good)).toEqual([]);
-  });
-
-  const validCacheSource = cacheFunctions.map((name) => `export function ${name}() {}`).join('\n');
-  test.each(cacheFunctions)('requires the local exported implementation %s', (name) => {
-    expect(editorCacheViolations(validCacheSource)).toEqual([]);
-    expect(
-      editorCacheViolations(validCacheSource.replace(`export function ${name}() {}`, '')),
-    ).toEqual([`editor-cache implementation: ${name}`]);
-    expect(
-      editorCacheViolations(
-        validCacheSource.replace(`export function ${name}`, `function ${name}`),
-      ),
-    ).toEqual([`editor-cache implementation: ${name}`]);
-  });
-  test.each(["export * from './impl';", "export { editor } from './impl';"])(
-    'refuses re-export %s',
-    (forward) => {
-      expect(editorCacheViolations(validCacheSource)).toEqual([]);
-      expect(editorCacheViolations(`${validCacheSource}\n${forward}`)).toEqual([
-        'editor-cache re-export',
-      ]);
-    },
-  );
-  test('requires valid syntax in the actual implementation', () => {
-    expect(editorCacheViolations(validCacheSource)).toEqual([]);
-    expect(
-      editorCacheViolations(`${validCacheSource} const broken = ;`).filter((value) =>
-        value.startsWith('syntax:'),
-      ),
-    ).toHaveLength(1);
-  });
-
-  test('source contains no editor lifecycle calls on any branch', () => {
-    expect(
-      editorCacheViolations(readFileSync(new URL('./editor-cache.ts', import.meta.url), 'utf8')),
-    ).toEqual([]);
-  });
-});
-
 describe('Module-level cache survives simulated remounts', () => {
   beforeEach(() => __resetCacheForTests());
   afterEach(() => __resetCacheForTests());
@@ -1615,15 +1380,6 @@ describe('Module-level cache survives simulated remounts', () => {
     expect(second).toBe(first);
     expect(__getCacheSize('tiptap')).toBe(1);
     expect(h.factoryCallCount).toBe(1);
-  });
-});
-
-describe('size-gate constants', () => {
-  test('VIEW_COUNT_CACHE_THRESHOLD = 50', () => {
-    expect(VIEW_COUNT_CACHE_THRESHOLD).toBe(50);
-  });
-  test('BYTES_CACHE_THRESHOLD = 8_000_000 (admits PROJECT-class docs post-CV:auto)', () => {
-    expect(BYTES_CACHE_THRESHOLD).toBe(8_000_000);
   });
 });
 
@@ -1859,7 +1615,7 @@ describe('setActivityMountList — connect/disconnect transitions', () => {
   });
 });
 
-// parkingNode per-entry exclusivity (precedent #44).
+// parkingNode per-entry exclusivity (precedent #view-dom-exclusivity).
 
 describe('parkingNode — per-entry exclusivity', () => {
   beforeEach(() => {
@@ -2171,13 +1927,18 @@ describe('telemetry marks', () => {
     expect(disconnects.length).toBeGreaterThanOrEqual(1);
   });
 
-  test('connect telemetry is mutually exclusive: reject emits connect-failed only (no preceding connect)', async () => {
+  test('attaching a provider without a session owner emits connect-failed only', async () => {
     const rejectingProvider = {
       document: new Y.Doc(),
+      isAttached: true,
+      configuration: {
+        websocketProvider: { shouldConnect: false, status: WebSocketStatus.Disconnected },
+      },
       destroy: vi.fn(() => {}),
-      connect: vi.fn(() => Promise.reject(new Error('connect failed'))),
+      connect: vi.fn(() => {}),
       disconnect: vi.fn(() => {}),
     } as unknown as HocuspocusProvider;
+    unownedProviders.add(rejectingProvider);
     const dom = makeNode();
     const editor = {
       editorView: { dom, scrollDOM: dom },
@@ -2542,60 +2303,65 @@ describe('US-004: D20 mount-promise cancellation wired into evict', () => {
     expect(h.providerSpies.destroyCalls).toBe(1);
   });
 
-  test('evict-during-yield-window: tears down silently, body short-circuits, pre-mount editor destroyed (no rejection)', async () => {
-    const h = makeTiptapHarness('doc-evict-during-yield');
-    let constructed = false;
-    const construct = () => {
-      constructed = true;
-      return {
-        editor: h.editor,
-        ydoc: h.ydoc,
-        ytext: h.ytext,
-        provider: h.provider,
+  test.each([evictTiptapEditor, evictTiptapView])(
+    'evict-during-yield-window: %s cancels the visual mount without destroying its shared document',
+    async (evict) => {
+      const h = makeTiptapHarness('doc-evict-during-yield');
+      let constructed = false;
+      const construct = () => {
+        constructed = true;
+        return {
+          editor: h.editor,
+          ydoc: h.ydoc,
+          ytext: h.ytext,
+          provider: h.provider,
+        };
       };
-    };
 
-    const origYield = scheduler.yield.bind(scheduler);
-    let stallResolve: (() => void) | null = null;
-    let yieldCallCount = 0;
-    scheduler.yield = () => {
-      yieldCallCount++;
-      if (yieldCallCount === 1) return Promise.resolve();
-      const { promise, resolve } = Promise.withResolvers<void>();
-      stallResolve = resolve;
-      return promise;
-    };
+      const origYield = scheduler.yield.bind(scheduler);
+      let stallResolve: (() => void) | null = null;
+      let yieldCallCount = 0;
+      scheduler.yield = () => {
+        yieldCallCount++;
+        if (yieldCallCount === 1) return Promise.resolve();
+        const { promise, resolve } = Promise.withResolvers<void>();
+        stallResolve = resolve;
+        return promise;
+      };
 
-    try {
-      const pending = mountTiptapEditorPromise({
-        docName: h.docName,
-        mountId: 'test-id',
-        construct,
-      });
-      let consumerRejected = false;
-      pending.catch(() => {
-        consumerRejected = true;
-      });
-      expect(__mountPromiseCacheSize()).toBe(1);
-      expect(__getCacheSize('tiptap')).toBe(0);
+      try {
+        const pending = mountTiptapEditorPromise({
+          docName: h.docName,
+          mountId: 'test-id',
+          construct,
+        });
+        let consumerRejected = false;
+        pending.catch(() => {
+          consumerRejected = true;
+        });
+        expect(__mountPromiseCacheSize()).toBe(1);
+        expect(__getCacheSize('tiptap')).toBe(0);
 
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      expect(constructed).toBe(true);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(constructed).toBe(true);
 
-      const result = evictTiptapEditor(h.docName);
-      expect(result).toBe(false);
-      expect(__mountPromiseCacheSize()).toBe(0);
+        const result = evict(h.docName);
+        expect(result).toBe(false);
+        expect(__mountPromiseCacheSize()).toBe(0);
 
-      if (stallResolve) (stallResolve as () => void)();
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      expect(consumerRejected).toBe(false);
-      expect(h.spies.destroyCalls).toBe(1);
-      expect(h.spies.mountCalls).toBe(0);
-      expect(__getCacheSize('tiptap')).toBe(0);
-    } finally {
-      scheduler.yield = origYield;
-    }
-  });
+        if (stallResolve) (stallResolve as () => void)();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(consumerRejected).toBe(false);
+        expect(h.spies.destroyCalls).toBe(1);
+        expect(h.spies.mountCalls).toBe(0);
+        expect(h.providerSpies.destroyCalls).toBe(0);
+        expect(h.ydoc.isDestroyed).toBe(false);
+        expect(__getCacheSize('tiptap')).toBe(0);
+      } finally {
+        scheduler.yield = origYield;
+      }
+    },
+  );
 
   test('evict-on-no-entry-anywhere: safe no-op for both caches', () => {
     expect(__mountPromiseCacheSize()).toBe(0);

@@ -1,13 +1,14 @@
 import { dirname, isAbsolute } from 'node:path';
 import type { InitializeResponse } from '@agentclientprotocol/sdk';
-import { isTerminalLaunchEnvName } from '@inkeep/open-knowledge-core';
+import { isTerminalLaunchEnvName } from '@inkeep/openknowledge-core';
 import type {
   ThreadAuthMethod,
   ThreadAuthTerminalLaunch,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { allowNpxInstall, type ResolvedLaunch } from './launch.ts';
 
-export type TerminalAuthBase = ThreadAuthTerminalLaunch;
+export type TerminalAuthBase = ThreadAuthTerminalLaunch &
+  Pick<ThreadAuthMethod, 'incompleteClaudeRuntime'>;
 
 const NUL = String.fromCharCode(0);
 
@@ -89,6 +90,9 @@ export function threadAuthMethods(
         ...(typeof description === 'string' ? { description } : {}),
         ...(typeof type === 'string' ? { kind: type } : {}),
         ...(terminalLaunchAvailable ? { terminalLaunchAvailable: true as const } : {}),
+        ...(terminalLaunchAvailable && base.incompleteClaudeRuntime
+          ? { incompleteClaudeRuntime: true as const }
+          : {}),
       },
     ];
   });

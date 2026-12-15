@@ -1,9 +1,9 @@
 /**
  * The assertion is on the settled `Y.Text` because that is the authoritative source persisted to
- * disk and converged to every peer (precedent #38).
+ * disk and converged to every peer (precedent #ytext-is-truth).
  */
 
-import { sharedExtensions } from '@inkeep/open-knowledge-core';
+import { sharedExtensions } from '@inkeep/openknowledge-core';
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

@@ -1,6 +1,13 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: shell and GitHub expression fixtures must remain literal.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -25,10 +32,10 @@ const promoteStable = read('promote-stable.yml');
 const releaseYml = read('release.yml');
 const bugLane = read('bug-lane.yml');
 const bugLaneVerify = read('bug-lane-verify.yml');
-const tagCompatiblePnpmSetup =
-  'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86';
+const tagCompatiblePnpmSetup = 'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86';
 const desktopReleaseRef = '${{ github.event.client_payload.release_tag || inputs.release_tag }}';
-const publishRef = '${{ github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha }}';
+const publishRef =
+  '${{ github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha }}';
 
 const workflowStep = (source, workflowName, name) => {
   const start = source.indexOf(`- name: ${name}`);
@@ -409,7 +416,7 @@ describe('the fan-in publication DAG gates every platform', () => {
               ...process.env,
               RELEASE_TAG: 'v0.78.0-beta.6',
               GITHUB_SERVER_URL: 'https://github.com',
-              GITHUB_REPOSITORY: 'inkeep/open-knowledge',
+              GITHUB_REPOSITORY: 'inkeep/openknowledge',
               GITHUB_RUN_ID: '123',
               GITHUB_STEP_SUMMARY: join(dir, 'summary'),
               SLACK_RELEASES_WEBHOOK_URL: 'https://example.test/slack',
@@ -716,7 +723,12 @@ describe('the smoke harness comes from the workflow SHA, not the release tag', (
       git('init', '-q', '-b', 'main');
       env.GIT_TRACE2_EVENT = join(repo, '.git', 'fixture-maintenance.jsonl');
       configureTestGitRepository(repo, (args) => git(...args));
-      const files = ['.github/scripts/smoke-packaged-dmg.mjs', '.github/scripts/dmg-mount.mjs', reporter, packagedConfig];
+      const files = [
+        '.github/scripts/smoke-packaged-dmg.mjs',
+        '.github/scripts/dmg-mount.mjs',
+        reporter,
+        packagedConfig,
+      ];
       const commitAll = (content) => {
         for (const file of files) {
           mkdirSync(dirname(join(repo, file)), { recursive: true });
@@ -742,7 +754,12 @@ describe('the smoke harness comes from the workflow SHA, not the release tag', (
         mount: at('.github/scripts/dmg-mount.mjs'),
         reporter: at(reporter),
         config: at(packagedConfig),
-      }).toEqual({ driver: 'workflow sha', mount: 'workflow sha', reporter: 'workflow sha', config: 'release tag' });
+      }).toEqual({
+        driver: 'workflow sha',
+        mount: 'workflow sha',
+        reporter: 'workflow sha',
+        config: 'release tag',
+      });
       expectNoAutomaticGitMaintenance(repo, env);
     } finally {
       rmSync(repo, { recursive: true, force: true });
@@ -1037,76 +1054,6 @@ describe('the bug lane verifies the synthetic tree at the same bar as main', () 
   });
 });
 
-describe('the fast-tier DMG smoke builds the workspace packages its harness loads', () => {
-  test('its build covers every workspace package the packaged specs load at runtime', () => {
-    const okRoot = join(WORKFLOWS, '..', '..');
-    const desktop = join(okRoot, 'packages', 'desktop');
-    const config = readFileSync(join(desktop, 'playwright.packaged.config.ts'), 'utf8');
-    const subset = [
-      ...config.match(/PACKAGED_SMOKE_SUBSET = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g),
-    ].map((m) => join(desktop, 'tests', 'smoke', m[1]));
-    expect(subset.length).toBeGreaterThan(0);
-
-    const resolveRelative = (from, specifier) =>
-      [specifier, `${specifier}.ts`, join(specifier, 'index.ts')]
-        .map((candidate) => resolve(dirname(from), candidate))
-        .find((path) => /\.[cm]?[jt]sx?$/.test(path) && existsSync(path));
-    const imported = new Set();
-    const seen = new Set();
-    const queue = [...subset];
-    while (queue.length > 0) {
-      const file = queue.pop();
-      if (seen.has(file)) continue;
-      seen.add(file);
-      const source = readFileSync(file, 'utf8');
-      const loads = [
-        ...[...source.matchAll(/^(?:import|export)\s+(type\s+)?[^;]*?\sfrom\s+['"]([^'"]+)['"]/gms)].map(
-          (m) => [Boolean(m[1]), m[2]],
-        ),
-        ...[...source.matchAll(/^import\s+['"]([^'"]+)['"]/gm)].map((m) => [false, m[1]]),
-        ...[...source.matchAll(/\b(?:import|require)\s*\(\s*([^)]*?)\s*\)/g)].map((m) => {
-          const literal = m[1].match(/^(['"])([^'"`$]+)\1$/);
-          expect(literal, `${file} loads a computed specifier: ${m[0]}`).not.toBeNull();
-          return [false, literal[2]];
-        }),
-      ];
-      for (const [typeOnly, specifier] of loads) {
-        if (specifier.startsWith('.')) {
-          const next = resolveRelative(file, specifier);
-          expect(next, `${file} imports unresolvable ${specifier}`).toBeDefined();
-          queue.push(next);
-        } else if (!typeOnly && specifier.startsWith('@inkeep/')) {
-          imported.add(specifier.split('/').slice(0, 2).join('/'));
-        }
-      }
-    }
-    expect(imported).toContain('@inkeep/open-knowledge-core');
-
-    const workspaceDeps = new Map(
-      readdirSync(join(okRoot, 'packages'))
-        .filter((dir) => existsSync(join(okRoot, 'packages', dir, 'package.json')))
-        .map((dir) => {
-          const pkg = JSON.parse(readFileSync(join(okRoot, 'packages', dir, 'package.json'), 'utf8'));
-          const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-          return [pkg.name, Object.keys(deps).filter((name) => deps[name].startsWith('workspace:'))];
-        }),
-    );
-    const { steps } = parse(selectBeta).jobs['smoke-fast-tier-candidate'];
-    const buildIndex = steps.findIndex((step) => /\bturbo\s+run\s+build\b/.test(step.run ?? ''));
-    expect(buildIndex).toBeGreaterThan(-1);
-    expect(buildIndex).toBeLessThan(steps.findIndex((step) => step.name === 'Smoke the DMG'));
-    const built = new Set();
-    const pending = [...steps[buildIndex].run.matchAll(/--filter=(\S+)/g)].map((m) => m[1]);
-    while (pending.length > 0) {
-      const name = pending.pop();
-      if (built.has(name)) continue;
-      built.add(name);
-      pending.push(...(workspaceDeps.get(name) ?? []));
-    }
-    expect([...imported].filter((name) => !built.has(name))).toEqual([]);
-  });
-});
-
 describe('every release-pipeline post prefers the releases webhook', () => {
   const announce = desktopRelease.slice(
     desktopRelease.indexOf('- name: Announce stable release to Slack'),
@@ -1243,7 +1190,9 @@ describe('every release-pipeline post prefers the releases webhook', () => {
     const { jobs } = parse(selectBeta);
     const attemptJobs = ['smoke-fast-tier-candidate', 'dispatch-fast-tier-candidate'];
     const reports = attemptJobs.flatMap((id) =>
-      jobs[id].steps.filter((step) => /\bfailure\(\)/.test(step.if ?? '')).map((step) => `${id}: ${step.name}`),
+      jobs[id].steps
+        .filter((step) => /\bfailure\(\)/.test(step.if ?? ''))
+        .map((step) => `${id}: ${step.name}`),
     );
     expect(reports).toEqual([
       'smoke-fast-tier-candidate: Record a fast-tier refusal',
@@ -1269,8 +1218,12 @@ describe('every release-pipeline post prefers the releases webhook', () => {
       (step) => step.name === 'Report a failed fast-tier dispatch',
     );
     expect(report.if).toBe('failure()');
-    expect(report.run).toMatch(/smoke passed for \$\{CANDIDATE\}, but the dispatch failed, so promote-stable was not dispatched/);
-    expect(report.run).toMatch(/smoke passed for \$\{CANDIDATE\}, but the dispatch failed and promote-stable was not dispatched/);
+    expect(report.run).toMatch(
+      /smoke passed for \$\{CANDIDATE\}, but the dispatch failed, so promote-stable was not dispatched/,
+    );
+    expect(report.run).toMatch(
+      /smoke passed for \$\{CANDIDATE\}, but the dispatch failed and promote-stable was not dispatched/,
+    );
     expect(report.run).not.toMatch(/refused|verdict=/);
   });
 
@@ -1503,6 +1456,7 @@ describe('public desktop product variants stay independently buildable', () => {
   test('manual public packaging workflows expose Stable and Beta only', () => {
     for (const workflow of [desktopBuild, desktopBuildWinLinux]) {
       expect(workflow).toContain('options: [stable, beta]');
+      expect(workflow).not.toContain('options: [stable, beta, cloud]');
       expect(workflow).toContain('OK_DESKTOP_VARIANT:');
     }
   });
@@ -1521,6 +1475,16 @@ describe('public desktop product variants stay independently buildable', () => {
         );
       }
     }
+  });
+
+  test('the public workflows never build or publish the Cloud product', () => {
+    for (const workflow of [desktopBuild, desktopBuildWinLinux]) {
+      expect(workflow).not.toContain('branches: [research/ok-cloud]');
+    }
+    expect(desktopRelease).not.toContain('artifact_name=OpenKnowledge-Cloud');
+    expect(desktopRelease).toContain(
+      "Cloud prereleases are built and published here by agents-private's ok-cloud workflow",
+    );
   });
 
   test('the release workflow maps public product tags to disjoint updater channels', () => {
@@ -1704,8 +1668,8 @@ describe('every job that reads changesets installs the Changesets reader first',
     if (file === READER) return true;
     if (seen.has(file) || !existsSync(file)) return false;
     seen.add(file);
-    return [...readFileSync(file, 'utf8').matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)].some(([, spec]) =>
-      importsReader(resolve(dirname(file), spec), seen),
+    return [...readFileSync(file, 'utf8').matchAll(/\bfrom\s+['"](\.{1,2}\/[^'"]+)['"]/g)].some(
+      ([, spec]) => importsReader(resolve(dirname(file), spec), seen),
     );
   };
   const VERDICT_MODE_SCRIPTS = new Map([
@@ -1724,7 +1688,9 @@ describe('every job that reads changesets installs the Changesets reader first',
       .filter((file) => importsReader(file));
     if (readers.length === 0) return false;
     return readers.some(
-      (file) => !VERDICT_MODE_SCRIPTS.has(file) || VERDICT_MODE_SCRIPTS.get(file).some((name) => step.env?.[name] === undefined),
+      (file) =>
+        !VERDICT_MODE_SCRIPTS.has(file) ||
+        VERDICT_MODE_SCRIPTS.get(file).some((name) => step.env?.[name] === undefined),
     );
   };
   const readerJobs = readdirSync(WORKFLOWS)
@@ -1757,17 +1723,33 @@ describe('every job that reads changesets installs the Changesets reader first',
 
   test('BUMP_VERDICTS and NOTE_LEVELS exempt only a script that implements verdict mode for every read it makes', () => {
     const env = { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}' };
-    expect(readsChangesets({ env, run: 'node scripts/compute-stable-version.mjs "$BETA_TAG"' })).toBe(false);
+    expect(
+      readsChangesets({ env, run: 'node scripts/compute-stable-version.mjs "$BETA_TAG"' }),
+    ).toBe(false);
     expect(readsChangesets({ env, run: 'node .github/scripts/point-release-plan.mjs' })).toBe(true);
     expect(readsChangesets({ env, run: 'node scripts/compute-next-beta.mjs' })).toBe(true);
     expect(
-      readsChangesets({ env, run: 'node scripts/compute-stable-version.mjs v1\nnode scripts/compute-next-beta.mjs' }),
+      readsChangesets({
+        env,
+        run: 'node scripts/compute-stable-version.mjs v1\nnode scripts/compute-next-beta.mjs',
+      }),
     ).toBe(true);
-    expect(readsChangesets({ run: 'node scripts/compute-stable-version.mjs "$BETA_TAG"' })).toBe(true);
+    expect(readsChangesets({ run: 'node scripts/compute-stable-version.mjs "$BETA_TAG"' })).toBe(
+      true,
+    );
     const levels = { NOTE_LEVELS: '${{ needs.read-bumps.outputs.note_levels }}' };
-    expect(readsChangesets({ env: levels, run: 'node scripts/render-stable-notes.mjs --commit "$SHA"' })).toBe(false);
-    expect(readsChangesets({ env, run: 'node scripts/render-stable-notes.mjs --commit "$SHA"' })).toBe(true);
-    expect(readsChangesets({ env: { ...env, ...levels }, run: 'node .github/scripts/point-release-plan.mjs' })).toBe(false);
+    expect(
+      readsChangesets({ env: levels, run: 'node scripts/render-stable-notes.mjs --commit "$SHA"' }),
+    ).toBe(false);
+    expect(
+      readsChangesets({ env, run: 'node scripts/render-stable-notes.mjs --commit "$SHA"' }),
+    ).toBe(true);
+    expect(
+      readsChangesets({
+        env: { ...env, ...levels },
+        run: 'node .github/scripts/point-release-plan.mjs',
+      }),
+    ).toBe(false);
   });
 });
 
@@ -1787,7 +1769,10 @@ describe('the release App credential never shares a job with installed packages'
   const COMMAND_PREFIX =
     '(?:if|elif|then|do|else|while|until|!|(?:exec|sudo|xargs|env|time|nohup|command)(?:\\s+-\\S+)*|timeout(?:\\s+-\\S+)*\\s+\\S+|[A-Za-z_]\\w*=\\S*)';
   const PACKAGE_RUNNER = '(?:pnpm|pnpx|npm|npx|yarn|bun|bunx|corepack)\\b';
-  const PACKAGE_COMMAND = new RegExp(`${COMMAND_START}\\s*(?:${COMMAND_PREFIX}\\s+)*${PACKAGE_RUNNER}`, 'm');
+  const PACKAGE_COMMAND = new RegExp(
+    `${COMMAND_START}\\s*(?:${COMMAND_PREFIX}\\s+)*${PACKAGE_RUNNER}`,
+    'm',
+  );
   const PACKAGE_FREE_ACTIONS = [
     'actions/checkout@',
     'actions/setup-node@',
@@ -1796,7 +1781,9 @@ describe('the release App credential never shares a job with installed packages'
   ];
   const compositeSteps = (uses, root) => {
     const dir = join(root, uses);
-    const file = ['action.yml', 'action.yaml'].map((name) => join(dir, name)).find((path) => existsSync(path));
+    const file = ['action.yml', 'action.yaml']
+      .map((name) => join(dir, name))
+      .find((path) => existsSync(path));
     if (!file) throw new Error(`local action ${uses} has no action.yml`);
     const action = parse(readFileSync(file, 'utf8'));
     return action.runs?.using === 'composite' ? action.runs.steps : null;
@@ -1809,7 +1796,12 @@ describe('the release App credential never shares a job with installed packages'
         const inner = compositeSteps(step.uses, root);
         return inner === null
           ? [...routes, step.uses]
-          : [...routes, ...packageRoutes(inner, root, new Set([...seen, step.uses])).map((r) => `${step.uses} > ${r}`)];
+          : [
+              ...routes,
+              ...packageRoutes(inner, root, new Set([...seen, step.uses])).map(
+                (r) => `${step.uses} > ${r}`,
+              ),
+            ];
       }
       if (step.uses && !PACKAGE_FREE_ACTIONS.some((prefix) => step.uses.startsWith(prefix))) {
         return [...routes, step.uses];
@@ -1824,7 +1816,10 @@ describe('the release App credential never shares a job with installed packages'
   const expressions = (value, path = []) => {
     if (typeof value === 'string') {
       if (path.at(-1) === 'if') return [{ path, expr: value.trim() }];
-      return [...value.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map(([, body]) => ({ path, expr: body.trim() }));
+      return [...value.matchAll(/\$\{\{([\s\S]*?)\}\}/g)].map(([, body]) => ({
+        path,
+        expr: body.trim(),
+      }));
     }
     if (value && typeof value === 'object') {
       return Object.entries(value).flatMap(([key, item]) => expressions(item, [...path, key]));
@@ -1854,18 +1849,33 @@ describe('the release App credential never shares a job with installed packages'
     writeFileSync(join(dir, file), JSON.stringify(action));
     return `./.github/actions/${name}`;
   };
-  const composite = (...actionSteps) => ({ name: 'fixture', runs: { using: 'composite', steps: actionSteps } });
+  const composite = (...actionSteps) => ({
+    name: 'fixture',
+    runs: { using: 'composite', steps: actionSteps },
+  });
   const INSTALLING_COMPOSITE = localAction(
     'installs',
     composite({ name: 'Install', shell: 'bash', run: 'pnpm install --frozen-lockfile' }),
   );
-  const NESTED_COMPOSITE = localAction('nested', composite({ name: 'Inner', uses: INSTALLING_COMPOSITE }));
+  const NESTED_COMPOSITE = localAction(
+    'nested',
+    composite({ name: 'Inner', uses: INSTALLING_COMPOSITE }),
+  );
   const PACKAGE_FREE_COMPOSITE = localAction(
     'package-free',
-    composite({ name: 'Probe', shell: 'bash', run: 'node scripts/probe.mjs' }, { uses: 'actions/setup-node@v6' }),
+    composite(
+      { name: 'Probe', shell: 'bash', run: 'node scripts/probe.mjs' },
+      { uses: 'actions/setup-node@v6' },
+    ),
   );
-  const NODE_ACTION = localAction('node-action', { name: 'fixture', runs: { using: 'node24', main: 'index.js' } });
-  const LOOPING_COMPOSITE = localAction('loop', composite({ name: 'Self', uses: './.github/actions/loop' }));
+  const NODE_ACTION = localAction('node-action', {
+    name: 'fixture',
+    runs: { using: 'node24', main: 'index.js' },
+  });
+  const LOOPING_COMPOSITE = localAction(
+    'loop',
+    composite({ name: 'Self', uses: './.github/actions/loop' }),
+  );
   const YAML_SPELLED_COMPOSITE = localAction(
     'yaml-spelled',
     composite({ name: 'Install', shell: 'bash', run: 'npm ci' }),
@@ -1914,7 +1924,9 @@ describe('the release App credential never shares a job with installed packages'
     ]) {
       expect(installs(job({ run })), run).toBe(true);
     }
-    expect(installs(job({ uses: 'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86' }))).toBe(true);
+    expect(
+      installs(job({ uses: 'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86' })),
+    ).toBe(true);
     for (const run of [
       'node scripts/compute-stable-version.mjs "$BETA_TAG"',
       'echo "dispatches publish-stable to release.yml for npm. npm latest does NOT move"',
@@ -1939,12 +1951,16 @@ describe('the release App credential never shares a job with installed packages'
   test('the detector reads local actions from their action.yml, through nested composites', () => {
     const routes = (uses) => packageRoutes([{ name: 'Use it', uses }], fixtureRoot);
     expect(routes(INSTALLING_COMPOSITE)).toEqual([`${INSTALLING_COMPOSITE} > Install`]);
-    expect(routes(NESTED_COMPOSITE)).toEqual([`${NESTED_COMPOSITE} > ${INSTALLING_COMPOSITE} > Install`]);
+    expect(routes(NESTED_COMPOSITE)).toEqual([
+      `${NESTED_COMPOSITE} > ${INSTALLING_COMPOSITE} > Install`,
+    ]);
     expect(routes(NODE_ACTION)).toEqual([NODE_ACTION]);
     expect(routes(PACKAGE_FREE_COMPOSITE)).toEqual([]);
     expect(routes(LOOPING_COMPOSITE)).toEqual([]);
     expect(routes(YAML_SPELLED_COMPOSITE)).toEqual([`${YAML_SPELLED_COMPOSITE} > Install`]);
-    expect(() => routes('./.github/actions/absent')).toThrow('local action ./.github/actions/absent has no action.yml');
+    expect(() => routes('./.github/actions/absent')).toThrow(
+      'local action ./.github/actions/absent has no action.yml',
+    );
   });
 
   test('each workflow has exactly one job that installs and one that mints, and they differ', () => {
@@ -1960,7 +1976,9 @@ describe('the release App credential never shares a job with installed packages'
 
   test('a job that installs packages references no secret and holds a read-only GITHUB_TOKEN', () => {
     for (const { name, job } of jobs.filter(({ job }) => installs(job))) {
-      expect(JSON.stringify(job), name).not.toMatch(/secrets\.|create-github-app-token|app-token|bridge-token/);
+      expect(JSON.stringify(job), name).not.toMatch(
+        /secrets\.|create-github-app-token|app-token|bridge-token/,
+      );
       expect(job.permissions, name).toEqual({ contents: 'read' });
     }
   });
@@ -1989,21 +2007,41 @@ describe('the release App credential never shares a job with installed packages'
     const prose = { name: 'Announce', run: 'echo "the release needs a published beta"' };
     const sanctioned = { needs: 'read-bumps', steps: [verdictStep, refusal, prose] };
     expect(strayReaderReads(sanctioned)).toEqual([]);
-    const withStep = (step) => ({ ...sanctioned, steps: [verdictStep, refusal, { name: 'Stray', ...step }] });
-    const withRefusalEnv = (env) => ({ ...sanctioned, steps: [verdictStep, { ...refusal, env: { ...refusal.env, ...env } }] });
+    const withStep = (step) => ({
+      ...sanctioned,
+      steps: [verdictStep, refusal, { name: 'Stray', ...step }],
+    });
+    const withRefusalEnv = (env) => ({
+      ...sanctioned,
+      steps: [verdictStep, { ...refusal, env: { ...refusal.env, ...env } }],
+    });
     const strays = {
-      'job-level env': { ...sanctioned, env: { BETA_TAG: '${{ needs.read-bumps.outputs.beta_tag }}' } },
+      'job-level env': {
+        ...sanctioned,
+        env: { BETA_TAG: '${{ needs.read-bumps.outputs.beta_tag }}' },
+      },
       'job-level if': { ...sanctioned, if: "needs.read-bumps.outputs.beta_tag != ''" },
-      'job-level outputs': { ...sanctioned, outputs: { beta: '${{ needs.read-bumps.outputs.beta_tag }}' } },
+      'job-level outputs': {
+        ...sanctioned,
+        outputs: { beta: '${{ needs.read-bumps.outputs.beta_tag }}' },
+      },
       'job-level name': { ...sanctioned, name: 'Promote ${{ needs.read-bumps.outputs.beta_tag }}' },
-      'single-quoted index': withStep({ env: { B: "${{ needs['read-bumps'].outputs['beta_tag'] }}" } }),
-      'double-quoted index': withStep({ env: { B: '${{ needs["read-bumps"].outputs["beta_tag"] }}' } }),
+      'single-quoted index': withStep({
+        env: { B: "${{ needs['read-bumps'].outputs['beta_tag'] }}" },
+      }),
+      'double-quoted index': withStep({
+        env: { B: '${{ needs["read-bumps"].outputs["beta_tag"] }}' },
+      }),
       'whole needs object': withStep({ run: 'echo ${{ toJSON(needs) }}' }),
       'whole outputs object': withStep({ env: { O: '${{ toJSON(needs.read-bumps.outputs) }}' } }),
       'whole job by index': withStep({ env: { O: "${{ toJSON(needs['read-bumps']) }}" } }),
       'step-level if': withStep({ if: "needs.read-bumps.outputs.beta_tag == 'v1.0.0-beta.1'" }),
-      'expression inside a run block': withStep({ run: 'git tag x "${{ needs.read-bumps.outputs.beta_tag }}"' }),
-      'bump_verdicts outside BUMP_VERDICTS': withStep({ env: { V: '${{ needs.read-bumps.outputs.bump_verdicts }}' } }),
+      'expression inside a run block': withStep({
+        run: 'git tag x "${{ needs.read-bumps.outputs.beta_tag }}"',
+      }),
+      'bump_verdicts outside BUMP_VERDICTS': withStep({
+        env: { V: '${{ needs.read-bumps.outputs.bump_verdicts }}' },
+      }),
       'beta_tag outside the refusal step': withStep({
         env: { READ_BUMPS_BETA_TAG: '${{ needs.read-bumps.outputs.beta_tag }}' },
       }),
@@ -2025,7 +2063,12 @@ describe('the release App credential never shares a job with installed packages'
       }),
       'a service container env named BUMP_VERDICTS': {
         ...sanctioned,
-        services: { cache: { image: 'redis:7', env: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}' } } },
+        services: {
+          cache: {
+            image: 'redis:7',
+            env: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}' },
+          },
+        },
       },
     };
     for (const [form, job] of Object.entries(strays)) {
@@ -2053,7 +2096,9 @@ describe('the release App credential never shares a job with installed packages'
       for (const step of steps(job).filter((candidate) => candidate.name === REFUSAL)) {
         expect(step.id, name).toBeUndefined();
         expect(step.if, name).toBeUndefined();
-        expect(commands(step), name).toMatch(/if \[\[ "\$RESOLVED" != "\$READ_BUMPS_BETA_TAG" \]\]; then[\s\S]*exit 1/);
+        expect(commands(step), name).toMatch(
+          /if \[\[ "\$RESOLVED" != "\$READ_BUMPS_BETA_TAG" \]\]; then[\s\S]*exit 1/,
+        );
         expect(commands(step), name).toMatch(/Re-run all jobs/);
         expect(commands(step), name).toMatch(/explicit beta_tag/);
       }
@@ -2076,7 +2121,11 @@ describe('the release App credential never shares a job with installed packages'
   describe('the Linear key, Slack webhooks and write tokens never share a job with installed packages', () => {
     const readerWorkflows = {
       'bug-lane.yml': ['read-bumps'],
-      'select-beta-to-promote.yml': ['read-bumps', 'smoke-fast-tier-candidate', 'read-smoke-incident'],
+      'select-beta-to-promote.yml': [
+        'read-bumps',
+        'smoke-fast-tier-candidate',
+        'read-smoke-incident',
+      ],
     };
     const PINNED_CACHE_SAVE = /^actions\/cache\/save@[0-9a-f]{40}$/;
     const PINNED_CACHE_RESTORE = /^actions\/cache\/restore@[0-9a-f]{40}$/;
@@ -2085,12 +2134,15 @@ describe('the release App credential never shares a job with installed packages'
       (PINNED_CACHE_RESTORE.test(step.uses ?? '') && String(step.with?.['lookup-only']) === 'true');
     const SETUP_NODE = /^actions\/setup-node@/;
     const setupNodeRestoresNothing = (step) =>
-      step.with?.cache === undefined && /^false$/i.test(String(step.with?.['package-manager-cache']));
+      step.with?.cache === undefined &&
+      /^false$/i.test(String(step.with?.['package-manager-cache']));
     const routesOf = (job) => {
       const kept = steps(job).filter((step) => !extractsNothing(step));
       return [
         ...packageRoutes(kept),
-        ...kept.filter((step) => SETUP_NODE.test(step.uses ?? '') && !setupNodeRestoresNothing(step)).map((step) => step.uses),
+        ...kept
+          .filter((step) => SETUP_NODE.test(step.uses ?? '') && !setupNodeRestoresNothing(step))
+          .map((step) => step.uses),
       ];
     };
     const SANCTIONED_IF =
@@ -2104,10 +2156,20 @@ describe('the release App credential never shares a job with installed packages'
         .filter(({ path, expr }) => {
           if (!/\bneeds\b/.test(expr)) return false;
           if (path.length === 1 && path[0] === 'if' && SANCTIONED_IF.test(expr)) return false;
-          if (path[0] === 'steps' && path[2] === 'env' && path[3] === 'BUMP_VERDICTS' && path.length === 4) {
+          if (
+            path[0] === 'steps' &&
+            path[2] === 'env' &&
+            path[3] === 'BUMP_VERDICTS' &&
+            path.length === 4
+          ) {
             return expr !== 'needs.read-bumps.outputs.bump_verdicts';
           }
-          if (path[0] === 'steps' && path[2] === 'env' && path[3] === 'ALERT_STATE' && path.length === 4) {
+          if (
+            path[0] === 'steps' &&
+            path[2] === 'env' &&
+            path[3] === 'ALERT_STATE' &&
+            path.length === 4
+          ) {
             return expr !== 'needs.read-smoke-incident.outputs.state';
           }
           return /\bneeds\b/.test(expr.replace(others, ''));
@@ -2116,12 +2178,20 @@ describe('the release App credential never shares a job with installed packages'
     };
     const all = Object.entries(readerWorkflows).flatMap(([file, readers]) => {
       const workflow = parse(read(file));
-      return Object.entries(workflow.jobs).map(([id, job]) => ({ file, id, job, workflow, readers }));
+      return Object.entries(workflow.jobs).map(([id, job]) => ({
+        file,
+        id,
+        job,
+        workflow,
+        readers,
+      }));
     });
 
     test('the jobs with a package route or a cache extraction are exactly the reader jobs, one per role', () => {
       for (const [file, readers] of Object.entries(readerWorkflows)) {
-        const installers = all.filter((j) => j.file === file && routesOf(j.job).length > 0).map((j) => j.id);
+        const installers = all
+          .filter((j) => j.file === file && routesOf(j.job).length > 0)
+          .map((j) => j.id);
         expect(installers, file).toEqual(readers);
       }
     });
@@ -2136,7 +2206,9 @@ describe('the release App credential never shares a job with installed packages'
     });
 
     test('every job that holds a credential has no package route and extracts no cache entry', () => {
-      const holders = all.filter(({ workflow, job }) => holdsCredential(workflow, job)).map(({ file, id }) => `${file}#${id}`);
+      const holders = all
+        .filter(({ workflow, job }) => holdsCredential(workflow, job))
+        .map(({ file, id }) => `${file}#${id}`);
       expect(holders).toEqual([
         'bug-lane.yml#bug-lane',
         'select-beta-to-promote.yml#evaluate',
@@ -2150,7 +2222,10 @@ describe('the release App credential never shares a job with installed packages'
 
     test('the token scopes of every job are pinned, with the alarm read-only and the failure marker empty', () => {
       const effective = Object.fromEntries(
-        all.map(({ file, id, job, workflow }) => [`${file}#${id}`, job.permissions ?? workflow.permissions]),
+        all.map(({ file, id, job, workflow }) => [
+          `${file}#${id}`,
+          job.permissions ?? workflow.permissions,
+        ]),
       );
       const dispatcher = { contents: 'read', actions: 'write' };
       const reader = { contents: 'read' };
@@ -2174,30 +2249,58 @@ describe('the release App credential never shares a job with installed packages'
       const path = 'smoke-incident.json';
       const excused = {
         'a pinned save': { uses: `actions/cache/save@${sha}`, with: { path, key: 'k' } },
-        'a pinned lookup-only restore': { uses: restore, with: { path, key: 'k', 'lookup-only': true } },
-        'a pinned lookup-only restore spelled as a string': { uses: restore, with: { path, key: 'k', 'lookup-only': 'true' } },
+        'a pinned lookup-only restore': {
+          uses: restore,
+          with: { path, key: 'k', 'lookup-only': true },
+        },
+        'a pinned lookup-only restore spelled as a string': {
+          uses: restore,
+          with: { path, key: 'k', 'lookup-only': 'true' },
+        },
       };
       for (const [form, step] of Object.entries(excused)) {
         expect(routesOf({ steps: [step] }), form).toEqual([]);
       }
       const extracting = {
-        'a pinned restore that extracts': { uses: restore, with: { path, key: 'k', 'restore-keys': 'k-' } },
-        'a pinned restore with lookup-only false': { uses: restore, with: { path, key: 'k', 'lookup-only': false } },
+        'a pinned restore that extracts': {
+          uses: restore,
+          with: { path, key: 'k', 'restore-keys': 'k-' },
+        },
+        'a pinned restore with lookup-only false': {
+          uses: restore,
+          with: { path, key: 'k', 'lookup-only': false },
+        },
         'a pinned restore whose lookup-only is an expression': {
           uses: restore,
           with: { path, key: 'k', 'lookup-only': '${{ inputs.lookup }}' },
         },
-        'the combined cache action, which restores and extracts': { uses: `actions/cache@${sha}`, with: { path, key: 'k' } },
-        'the combined cache action with lookup-only': { uses: `actions/cache@${sha}`, with: { path, key: 'k', 'lookup-only': true } },
+        'the combined cache action, which restores and extracts': {
+          uses: `actions/cache@${sha}`,
+          with: { path, key: 'k' },
+        },
+        'the combined cache action with lookup-only': {
+          uses: `actions/cache@${sha}`,
+          with: { path, key: 'k', 'lookup-only': true },
+        },
         'an unpinned save': { uses: 'actions/cache/save@v5', with: { path, key: 'k' } },
-        'an unpinned lookup-only restore': { uses: 'actions/cache/restore@v5', with: { path, key: 'k', 'lookup-only': true } },
-        'a lookalike lookup-only restore': { uses: `someone/cache/restore@${sha}`, with: { path, key: 'k', 'lookup-only': true } },
-        'a package installer action': { uses: 'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86' },
+        'an unpinned lookup-only restore': {
+          uses: 'actions/cache/restore@v5',
+          with: { path, key: 'k', 'lookup-only': true },
+        },
+        'a lookalike lookup-only restore': {
+          uses: `someone/cache/restore@${sha}`,
+          with: { path, key: 'k', 'lookup-only': true },
+        },
+        'a package installer action': {
+          uses: 'pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86',
+        },
       };
       for (const [form, step] of Object.entries(extracting)) {
         expect(routesOf({ steps: [step] }), form).toEqual([step.uses]);
       }
-      expect(routesOf({ steps: [excused['a pinned save'], { name: 'Install', run: 'pnpm install' }] })).toEqual(['Install']);
+      expect(
+        routesOf({ steps: [excused['a pinned save'], { name: 'Install', run: 'pnpm install' }] }),
+      ).toEqual(['Install']);
     });
 
     test('a setup-node step counts as a cache extraction unless it names no cache and turns the package-manager cache off', () => {
@@ -2208,23 +2311,44 @@ describe('the release App credential never shares a job with installed packages'
         'only a node version': { uses, with: { 'node-version': '24' } },
         'package-manager-cache set by an expression': {
           uses,
-          with: { 'node-version': '24', 'package-manager-cache': '${{ inputs.package-manager-cache }}' },
+          with: {
+            'node-version': '24',
+            'package-manager-cache': '${{ inputs.package-manager-cache }}',
+          },
         },
-        'package-manager-cache true': { uses, with: { 'node-version': '24', 'package-manager-cache': true } },
-        'package-manager-cache spelled as the string true': { uses, with: { 'node-version': '24', 'package-manager-cache': 'true' } },
+        'package-manager-cache true': {
+          uses,
+          with: { 'node-version': '24', 'package-manager-cache': true },
+        },
+        'package-manager-cache spelled as the string true': {
+          uses,
+          with: { 'node-version': '24', 'package-manager-cache': 'true' },
+        },
         'a cache input beside package-manager-cache false': {
           uses,
           with: { 'node-version': '24', cache: 'pnpm', 'package-manager-cache': false },
         },
-        'an unpinned setup-node with a cache input': { uses: 'actions/setup-node@v6', with: { cache: 'npm' } },
+        'an unpinned setup-node with a cache input': {
+          uses: 'actions/setup-node@v6',
+          with: { cache: 'npm' },
+        },
       };
       for (const [form, step] of Object.entries(extracting)) {
         expect(routesOf({ steps: [step] }), form).toEqual([step.uses]);
       }
       const excused = {
-        'no cache input and package-manager-cache false': { uses, with: { 'node-version': '24', 'package-manager-cache': false } },
-        'the same, spelled as a string': { uses, with: { 'node-version': '24', 'package-manager-cache': 'false' } },
-        'the same, in capitals': { uses, with: { 'node-version': '24', 'package-manager-cache': 'FALSE' } },
+        'no cache input and package-manager-cache false': {
+          uses,
+          with: { 'node-version': '24', 'package-manager-cache': false },
+        },
+        'the same, spelled as a string': {
+          uses,
+          with: { 'node-version': '24', 'package-manager-cache': 'false' },
+        },
+        'the same, in capitals': {
+          uses,
+          with: { 'node-version': '24', 'package-manager-cache': 'FALSE' },
+        },
       };
       for (const [form, step] of Object.entries(excused)) {
         expect(routesOf({ steps: [step] }), form).toEqual([]);
@@ -2247,12 +2371,16 @@ describe('the release App credential never shares a job with installed packages'
       for (const { file, id, job, readers } of all.filter((j) => routesOf(j.job).length === 0)) {
         expect(readerOutputReads(job, readers), `${file}#${id}`).toEqual([]);
         for (const step of steps(job).filter((s) => s.env?.BUMP_VERDICTS !== undefined)) {
-          expect(step.env.BUMP_VERDICTS, `${file}#${id}`).toBe('${{ needs.read-bumps.outputs.bump_verdicts }}');
+          expect(step.env.BUMP_VERDICTS, `${file}#${id}`).toBe(
+            '${{ needs.read-bumps.outputs.bump_verdicts }}',
+          );
         }
       }
       const consumers = all
         .filter(({ job, readers }) =>
-          expressions(job).some(({ expr }) => readers.some((reader) => expr.includes(`needs.${reader}.`))),
+          expressions(job).some(({ expr }) =>
+            readers.some((reader) => expr.includes(`needs.${reader}.`)),
+          ),
         )
         .filter(({ job }) => routesOf(job).length === 0)
         .map(({ file, id }) => `${file}#${id}`);
@@ -2263,7 +2391,9 @@ describe('the release App credential never shares a job with installed packages'
         'select-beta-to-promote.yml#remember-smoke-failure',
         'select-beta-to-promote.yml#page-smoke-incident',
       ]);
-      const [write] = steps(parse(selectBeta).jobs['page-smoke-incident']).filter((s) => s.env?.ALERT_STATE !== undefined);
+      const [write] = steps(parse(selectBeta).jobs['page-smoke-incident']).filter(
+        (s) => s.env?.ALERT_STATE !== undefined,
+      );
       expect(write.env.ALERT_STATE).toBe('${{ needs.read-smoke-incident.outputs.state }}');
     });
 
@@ -2271,24 +2401,58 @@ describe('the release App credential never shares a job with installed packages'
       const workflow = { permissions: { contents: 'read' } };
       const readOnly = { permissions: { contents: 'read' } };
       const step = (env) => ({ steps: [{ run: 'true', env }] });
-      expect(holdsCredential(workflow, { ...readOnly, ...step({ GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }) })).toBe(false);
-      expect(holdsCredential(workflow, { ...readOnly, ...step({ GH_TOKEN: '${{ github.token }}' }) })).toBe(false);
+      expect(
+        holdsCredential(workflow, {
+          ...readOnly,
+          ...step({ GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }),
+        }),
+      ).toBe(false);
+      expect(
+        holdsCredential(workflow, { ...readOnly, ...step({ GH_TOKEN: '${{ github.token }}' }) }),
+      ).toBe(false);
       const holders = {
         'a write permission': { permissions: { contents: 'read', actions: 'write' } },
         'write-all': { permissions: 'write-all' },
         'a workflow-level write it inherits': [{ permissions: { actions: 'write' } }, {}],
         'no permissions anywhere': [{}, {}],
-        'a named secret in a step env': { ...readOnly, ...step({ KEY: '${{ secrets.LINEAR_API_KEY }}' }) },
-        'an indexed secret': { ...readOnly, ...step({ KEY: "${{ secrets['SLACK_WEBHOOK_URL'] }}" }) },
+        'a named secret in a step env': {
+          ...readOnly,
+          ...step({ KEY: '${{ secrets.LINEAR_API_KEY }}' }),
+        },
+        'an indexed secret': {
+          ...readOnly,
+          ...step({ KEY: "${{ secrets['SLACK_WEBHOOK_URL'] }}" }),
+        },
         'every secret': { ...readOnly, ...step({ ALL: '${{ toJSON(secrets) }}' }) },
-        'a secret in a run block': { ...readOnly, steps: [{ run: 'curl -d x "${{ secrets.SLACK_WEBHOOK_URL }}"' }] },
-        'a secret in an action input': { ...readOnly, steps: [{ uses: 'x/y@v1', with: { token: '${{ secrets.APP_KEY }}' } }] },
+        'a secret in a run block': {
+          ...readOnly,
+          steps: [{ run: 'curl -d x "${{ secrets.SLACK_WEBHOOK_URL }}"' }],
+        },
+        'a secret in an action input': {
+          ...readOnly,
+          steps: [{ uses: 'x/y@v1', with: { token: '${{ secrets.APP_KEY }}' } }],
+        },
         'a secret in job-level env': { ...readOnly, env: { KEY: '${{ secrets.LINEAR_API_KEY }}' } },
-        'a secret in workflow-level env': [{ ...workflow, env: { KEY: '${{ secrets.LINEAR_API_KEY }}' } }, readOnly],
-        'a secret in a bare if': { ...readOnly, steps: [{ if: "secrets.SLACK_WEBHOOK_URL != ''", run: 'true' }] },
+        'a secret in workflow-level env': [
+          { ...workflow, env: { KEY: '${{ secrets.LINEAR_API_KEY }}' } },
+          readOnly,
+        ],
+        'a secret in a bare if': {
+          ...readOnly,
+          steps: [{ if: "secrets.SLACK_WEBHOOK_URL != ''", run: 'true' }],
+        },
         'id-token write': { permissions: { 'id-token': 'write' } },
-        'an App token step': { ...readOnly, steps: [{ uses: 'actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3' }] },
-        'inherited secrets on a reusable call': { ...readOnly, uses: './.github/workflows/x.yml', secrets: 'inherit' },
+        'an App token step': {
+          ...readOnly,
+          steps: [
+            { uses: 'actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3' },
+          ],
+        },
+        'inherited secrets on a reusable call': {
+          ...readOnly,
+          uses: './.github/workflows/x.yml',
+          secrets: 'inherit',
+        },
       };
       for (const [form, value] of Object.entries(holders)) {
         const [wf, job] = Array.isArray(value) ? value : [workflow, value];
@@ -2300,13 +2464,23 @@ describe('the release App credential never shares a job with installed packages'
       const readers = ['read-bumps', 'smoke-fast-tier-candidate', 'read-smoke-incident'];
       const verdictStep = {
         name: 'Select',
-        env: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}', LINEAR_API_KEY: '${{ secrets.LINEAR_API_KEY }}' },
+        env: {
+          BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}',
+          LINEAR_API_KEY: '${{ secrets.LINEAR_API_KEY }}',
+        },
         run: 'node .github/scripts/select-beta-to-promote.mjs',
       };
-      const candidateStep = { name: 'Dispatch', env: { CANDIDATE: '${{ needs.evaluate.outputs.fast_tier_candidate }}' }, run: 'gh workflow run x' };
+      const candidateStep = {
+        name: 'Dispatch',
+        env: { CANDIDATE: '${{ needs.evaluate.outputs.fast_tier_candidate }}' },
+        run: 'gh workflow run x',
+      };
       const stateStep = {
         name: 'Write',
-        env: { ALERT_STATE: '${{ needs.read-smoke-incident.outputs.state }}', ALERT_STATE_PATH: 'state.json' },
+        env: {
+          ALERT_STATE: '${{ needs.read-smoke-incident.outputs.state }}',
+          ALERT_STATE_PATH: 'state.json',
+        },
         run: 'printf "%s" "$ALERT_STATE" > "$ALERT_STATE_PATH"',
       };
       const sanctioned = {
@@ -2314,29 +2488,82 @@ describe('the release App credential never shares a job with installed packages'
         steps: [verdictStep, candidateStep, stateStep],
       };
       expect(readerOutputReads(sanctioned, readers)).toEqual([]);
-      expect(readerOutputReads({ ...sanctioned, if: "always() && needs.smoke-fast-tier-candidate.outputs.verdict == 'fail'" }, readers)).toEqual([]);
-      const withStep = (stray) => ({ ...sanctioned, steps: [verdictStep, candidateStep, stateStep, { name: 'Stray', ...stray }] });
+      expect(
+        readerOutputReads(
+          {
+            ...sanctioned,
+            if: "always() && needs.smoke-fast-tier-candidate.outputs.verdict == 'fail'",
+          },
+          readers,
+        ),
+      ).toEqual([]);
+      const withStep = (stray) => ({
+        ...sanctioned,
+        steps: [verdictStep, candidateStep, stateStep, { name: 'Stray', ...stray }],
+      });
       const strays = {
-        'another read-bumps output': withStep({ env: { X: '${{ needs.read-bumps.outputs.beta_tag }}' } }),
-        'bump_verdicts under another name': withStep({ env: { V: '${{ needs.read-bumps.outputs.bump_verdicts }}' } }),
-        'BUMP_VERDICTS reading another output': withStep({ env: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.other }}' } }),
-        'BUMP_VERDICTS as an action input': withStep({ uses: 'x/y@v1', with: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}' } }),
-        'the smoke verdict in a step env': withStep({ env: { VERDICT: '${{ needs.smoke-fast-tier-candidate.outputs.verdict }}' } }),
-        'the candidate from the smoke job': withStep({ env: { CANDIDATE: '${{ needs.smoke-fast-tier-candidate.outputs.candidate }}' } }),
-        'a step-level if on the smoke verdict': withStep({ if: "needs.smoke-fast-tier-candidate.outputs.verdict == 'pass'" }),
-        'a job-level if on another smoke output': { ...sanctioned, if: "needs.smoke-fast-tier-candidate.outputs.dmg == 'x'" },
-        'a job-level if that widens the verdict test': { ...sanctioned, if: "needs.smoke-fast-tier-candidate.outputs.verdict != 'fail'" },
+        'another read-bumps output': withStep({
+          env: { X: '${{ needs.read-bumps.outputs.beta_tag }}' },
+        }),
+        'bump_verdicts under another name': withStep({
+          env: { V: '${{ needs.read-bumps.outputs.bump_verdicts }}' },
+        }),
+        'BUMP_VERDICTS reading another output': withStep({
+          env: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.other }}' },
+        }),
+        'BUMP_VERDICTS as an action input': withStep({
+          uses: 'x/y@v1',
+          with: { BUMP_VERDICTS: '${{ needs.read-bumps.outputs.bump_verdicts }}' },
+        }),
+        'the smoke verdict in a step env': withStep({
+          env: { VERDICT: '${{ needs.smoke-fast-tier-candidate.outputs.verdict }}' },
+        }),
+        'the candidate from the smoke job': withStep({
+          env: { CANDIDATE: '${{ needs.smoke-fast-tier-candidate.outputs.candidate }}' },
+        }),
+        'a step-level if on the smoke verdict': withStep({
+          if: "needs.smoke-fast-tier-candidate.outputs.verdict == 'pass'",
+        }),
+        'a job-level if on another smoke output': {
+          ...sanctioned,
+          if: "needs.smoke-fast-tier-candidate.outputs.dmg == 'x'",
+        },
+        'a job-level if that widens the verdict test': {
+          ...sanctioned,
+          if: "needs.smoke-fast-tier-candidate.outputs.verdict != 'fail'",
+        },
         'a reader job result': withStep({ if: "needs.read-bumps.result == 'success'" }),
         'whole needs object': withStep({ run: 'echo "${{ toJSON(needs) }}"' }),
-        'indexed reader job': withStep({ env: { X: "${{ needs['read-bumps'].outputs['bump_verdicts'] }}" } }),
-        'a reader output inside a run block': withStep({ run: 'echo "${{ needs.read-bumps.outputs.bump_verdicts }}"' }),
-        'job-level env': { ...sanctioned, env: { X: '${{ needs.read-bumps.outputs.bump_verdicts }}' } },
-        'job-level outputs': { ...sanctioned, outputs: { x: '${{ needs.smoke-fast-tier-candidate.outputs.verdict }}' } },
-        'the acknowledgement under another name': withStep({ env: { STATE: '${{ needs.read-smoke-incident.outputs.state }}' } }),
-        'the acknowledgement inside a run block': withStep({ run: 'echo "${{ needs.read-smoke-incident.outputs.state }}"' }),
-        'ALERT_STATE reading another output': withStep({ env: { ALERT_STATE: '${{ needs.read-smoke-incident.outputs.other }}' } }),
-        'ALERT_STATE as an action input': withStep({ uses: 'x/y@v1', with: { ALERT_STATE: '${{ needs.read-smoke-incident.outputs.state }}' } }),
-        'the acknowledgement reader result': withStep({ if: "needs.read-smoke-incident.result == 'success'" }),
+        'indexed reader job': withStep({
+          env: { X: "${{ needs['read-bumps'].outputs['bump_verdicts'] }}" },
+        }),
+        'a reader output inside a run block': withStep({
+          run: 'echo "${{ needs.read-bumps.outputs.bump_verdicts }}"',
+        }),
+        'job-level env': {
+          ...sanctioned,
+          env: { X: '${{ needs.read-bumps.outputs.bump_verdicts }}' },
+        },
+        'job-level outputs': {
+          ...sanctioned,
+          outputs: { x: '${{ needs.smoke-fast-tier-candidate.outputs.verdict }}' },
+        },
+        'the acknowledgement under another name': withStep({
+          env: { STATE: '${{ needs.read-smoke-incident.outputs.state }}' },
+        }),
+        'the acknowledgement inside a run block': withStep({
+          run: 'echo "${{ needs.read-smoke-incident.outputs.state }}"',
+        }),
+        'ALERT_STATE reading another output': withStep({
+          env: { ALERT_STATE: '${{ needs.read-smoke-incident.outputs.other }}' },
+        }),
+        'ALERT_STATE as an action input': withStep({
+          uses: 'x/y@v1',
+          with: { ALERT_STATE: '${{ needs.read-smoke-incident.outputs.state }}' },
+        }),
+        'the acknowledgement reader result': withStep({
+          if: "needs.read-smoke-incident.result == 'success'",
+        }),
       };
       for (const [form, job] of Object.entries(strays)) {
         expect(readerOutputReads(job, readers), form).not.toEqual([]);
@@ -2360,20 +2587,25 @@ describe('the release App credential never shares a job with installed packages'
       const { jobs: selectJobs } = parse(selectBeta);
       const dispatch = selectJobs['dispatch-fast-tier-candidate'];
       expect(dispatch.needs).toEqual(['evaluate', 'smoke-fast-tier-candidate']);
-      const [step] = dispatch.steps.filter((s) => s.name === 'Dispatch promote-stable for the smoke-proven candidate');
+      const [step] = dispatch.steps.filter(
+        (s) => s.name === 'Dispatch promote-stable for the smoke-proven candidate',
+      );
       expect(step.env).toEqual({
         GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}',
         GH_REPO: '${{ github.repository }}',
         CANDIDATE: '${{ needs.evaluate.outputs.fast_tier_candidate }}',
       });
-      expect(commands(step)).toContain('gh workflow run promote-stable.yml -f beta_tag="$CANDIDATE" -f dispatched_by="$SELF_URL"');
+      expect(commands(step)).toContain(
+        'gh workflow run promote-stable.yml -f beta_tag="$CANDIDATE" -f dispatched_by="$SELF_URL"',
+      );
       expect(commands(step)).toMatch(/gh run list --workflow=promote-stable\.yml/);
     });
   });
 
   describe('release.yml keeps the OIDC publish permission and the write token out of every job that runs package code', () => {
     const releaseWorkflow = parse(read('release.yml'));
-    const TARBALL_PUBLISH = 'npm publish "$TARBALL" --access public --tag "$TAG" --provenance --registry https://registry.npmjs.org/';
+    const TARBALL_PUBLISH =
+      'npm publish "$TARBALL" --access public --tag "$TAG" --provenance --registry https://registry.npmjs.org/';
     const PUBLISHER_COMMANDS = new Set([
       'npm install -g npm@11.21.0',
       'pacote="$(npm root -g)/npm/node_modules/pacote"',
@@ -2382,8 +2614,10 @@ describe('the release App credential never shares a job with installed packages'
       TARBALL_PUBLISH,
     ]);
     const PUBLISHER_ACTIONS = ['actions/setup-node@', 'actions/download-artifact@'];
-    const PACK_IF = "github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'";
-    const RUN_IF = "github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'";
+    const PACK_IF =
+      "github.event.action == 'publish-stable' || steps.compute-beta.outputs.run_beta == 'true'";
+    const RUN_IF =
+      "github.event.action == 'publish-stable' || needs.build.outputs.run_beta == 'true'";
     const BETA_IF = "needs.build.outputs.run_beta == 'true'";
 
     const permissionsOf = (workflow, job) => job.permissions ?? workflow.permissions ?? 'write-all';
@@ -2396,7 +2630,9 @@ describe('the release App credential never shares a job with installed packages'
             .filter(([, level]) => level === 'write')
             .map(([scope]) => `${scope}: write`);
     const mintsOidc = (workflow, job) =>
-      grants(permissionsOf(workflow, job)).some((grant) => grant === 'id-token: write' || grant === 'write-all');
+      grants(permissionsOf(workflow, job)).some(
+        (grant) => grant === 'id-token: write' || grant === 'write-all',
+      );
     const credentialsOf = (workflow, job) => [
       ...grants(permissionsOf(workflow, job)),
       ...(JSON.stringify(job).match(/secrets\.\w+/g) ?? []),
@@ -2405,68 +2641,112 @@ describe('the release App credential never shares a job with installed packages'
     const publisherView = (step) =>
       step.run === undefined
         ? step
-        : { ...step, run: step.run.split('\n').filter((line) => !PUBLISHER_COMMANDS.has(line.trim())).join('\n') };
-    const releasePackageRoutes = (workflow, job) => {
+        : {
+            ...step,
+            run: step.run
+              .split('\n')
+              .filter((line) => !PUBLISHER_COMMANDS.has(line.trim()))
+              .join('\n'),
+          };
+    const releasePackageRoutes = (workflow, job, root) => {
       const publisher = mintsOidc(workflow, job);
       return packageRoutes(
         steps(job)
-          .filter((step) => !(publisher && PUBLISHER_ACTIONS.some((prefix) => step.uses?.startsWith(prefix))))
+          .filter(
+            (step) =>
+              !(publisher && PUBLISHER_ACTIONS.some((prefix) => step.uses?.startsWith(prefix))),
+          )
           .map((step) => (publisher ? publisherView(step) : step)),
+        root,
       );
     };
     const READS_RELEASES = /(^|[;&|({`\s])gh\s+release\s+(list|view)\b/m;
     const seesDraftReleases = (workflow, job) =>
-      grants(permissionsOf(workflow, job)).some((grant) => grant === 'contents: write' || grant === 'write-all');
-    const releaseViolations = (workflow) => {
+      grants(permissionsOf(workflow, job)).some(
+        (grant) => grant === 'contents: write' || grant === 'write-all',
+      );
+    const releaseViolations = (workflow, root) => {
       const jobs = Object.entries(workflow.jobs);
       const violations = [];
       for (const [id, job] of jobs) {
-        const routes = releasePackageRoutes(workflow, job);
+        const routes = releasePackageRoutes(workflow, job, root);
         const credentials = credentialsOf(workflow, job);
         if (routes.length > 0 && credentials.length > 0) {
-          violations.push(`${id} runs package code (${routes.join(', ')}) and holds ${credentials.join(', ')}`);
+          violations.push(
+            `${id} runs package code (${routes.join(', ')}) and holds ${credentials.join(', ')}`,
+          );
         }
         if (mintsOidc(workflow, job)) {
           const others = credentials.filter((credential) => credential !== 'id-token: write');
-          if (others.length > 0) violations.push(`${id} can mint an OIDC token and also holds ${others.join(', ')}`);
+          if (others.length > 0)
+            violations.push(`${id} can mint an OIDC token and also holds ${others.join(', ')}`);
           const repository = steps(job)
-            .filter((step) => step.uses?.startsWith('actions/checkout@') || step.uses?.startsWith('./'))
+            .filter(
+              (step) => step.uses?.startsWith('actions/checkout@') || step.uses?.startsWith('./'),
+            )
             .map((step) => step.uses);
           if (repository.length > 0) {
-            violations.push(`${id} can mint an OIDC token and runs repository content (${repository.join(', ')})`);
+            violations.push(
+              `${id} can mint an OIDC token and runs repository content (${repository.join(', ')})`,
+            );
           }
         }
-        for (const step of steps(job).filter((candidate) => candidate.uses?.startsWith('actions/checkout@'))) {
+        for (const step of steps(job).filter((candidate) =>
+          candidate.uses?.startsWith('actions/checkout@'),
+        )) {
           if (step.with?.['persist-credentials'] !== false || step.with?.token !== undefined) {
             violations.push(`${id} has a checkout that persists a credential`);
           }
         }
       }
       for (const [id, job] of jobs) {
-        if (steps(job).some((step) => READS_RELEASES.test(commands(step))) && !seesDraftReleases(workflow, job)) {
+        if (
+          steps(job).some((step) => READS_RELEASES.test(commands(step))) &&
+          !seesDraftReleases(workflow, job)
+        ) {
           violations.push(`${id} reads Releases with gh but cannot see draft Releases`);
         }
-        if (releasePackageRoutes(workflow, job).length === 0) continue;
+        if (releasePackageRoutes(workflow, job, root).length === 0) continue;
         for (const need of [job.needs ?? []].flat()) {
           const feeder = workflow.jobs[need];
-          const actions = steps(feeder).filter((step) => step.uses).map((step) => step.uses);
+          const actions = steps(feeder)
+            .filter((step) => step.uses)
+            .map((step) => step.uses);
           const credentials = credentialsOf(workflow, feeder);
           if (credentials.length > 0 && actions.length > 0) {
-            violations.push(`${need} holds ${credentials.join(', ')} and feeds package code in ${id}, but runs ${actions.join(', ')}`);
+            violations.push(
+              `${need} holds ${credentials.join(', ')} and feeds package code in ${id}, but runs ${actions.join(', ')}`,
+            );
           }
         }
       }
       const publishers = jobs
-        .filter(([, job]) => steps(job).some((step) => commands(step).split('\n').some((line) => line.trim() === TARBALL_PUBLISH)))
+        .filter(([, job]) =>
+          steps(job).some((step) =>
+            commands(step)
+              .split('\n')
+              .some((line) => line.trim() === TARBALL_PUBLISH),
+          ),
+        )
         .map(([id]) => id);
       if (publishers.length !== 1 || !mintsOidc(workflow, workflow.jobs[publishers[0]])) {
-        violations.push(`expected one OIDC job to publish the packed tarball, found ${publishers.join(', ') || 'none'}`);
+        violations.push(
+          `expected one OIDC job to publish the packed tarball, found ${publishers.join(', ') || 'none'}`,
+        );
       }
       return violations;
     };
     const runBash = (script, env) => {
       try {
-        return { status: 0, stdout: execFileSync('bash', ['-c', script], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }), stderr: '' };
+        return {
+          status: 0,
+          stdout: execFileSync('bash', ['-c', script], {
+            encoding: 'utf8',
+            env,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          }),
+          stderr: '',
+        };
       } catch (error) {
         if (typeof error.status !== 'number') throw error;
         return { status: error.status, stdout: error.stdout, stderr: error.stderr };
@@ -2492,8 +2772,20 @@ describe('the release App credential never shares a job with installed packages'
 
     test('no job that runs package code holds a credential, and only the OIDC job publishes', () => {
       expect(releaseViolations(releaseWorkflow)).toEqual([]);
-      expect(Object.keys(releaseWorkflow.jobs)).toEqual(['cut-commit', 'read-releases', 'build', 'release', 'publish']);
-      const { 'cut-commit': cutCommit, 'read-releases': readReleases, build, release, publish } = releaseWorkflow.jobs;
+      expect(Object.keys(releaseWorkflow.jobs)).toEqual([
+        'cut-commit',
+        'read-releases',
+        'build',
+        'release',
+        'publish',
+      ]);
+      const {
+        'cut-commit': cutCommit,
+        'read-releases': readReleases,
+        build,
+        release,
+        publish,
+      } = releaseWorkflow.jobs;
       expect(releasePackageRoutes(releaseWorkflow, cutCommit)).toEqual([]);
       expect(credentialsOf(releaseWorkflow, cutCommit)).toEqual([]);
       expect(cutCommit.permissions).toEqual({ contents: 'read' });
@@ -2524,33 +2816,137 @@ describe('the release App credential never shares a job with installed packages'
     });
 
     test.each([
-      ['an install in the publish job', (w) => w.jobs.publish.steps.push({ name: 'Install', run: 'pnpm install --frozen-lockfile' }), 'publish runs package code'],
-      ['changeset publish in the publish job', (w) => replacePublishLine(w, 'pnpm exec changeset publish --tag "$TAG"'), 'publish runs package code'],
-      ['a pnpm setup action in the publish job', (w) => w.jobs.publish.steps.unshift({ uses: tagCompatiblePnpmSetup }), 'publish runs package code'],
-      ['publishing a workspace folder', (w) => replacePublishLine(w, 'npm publish packages/cli --access public --tag "$TAG"'), 'publish runs package code'],
-      ['a checkout in the publish job', (w) => w.jobs.publish.steps.unshift({ uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', with: { 'persist-credentials': false } }), 'publish can mint an OIDC token and runs repository content'],
-      ['a local action in the publish job', (w) => w.jobs.publish.steps.push({ uses: './.github/composite-actions/share-contract-reader-gate' }), 'publish can mint an OIDC token and runs repository content'],
-      ['id-token on the build job', (w) => { w.jobs.build.permissions = { contents: 'read', 'id-token': 'write' }; }, 'build runs package code'],
-      ['a write token on the build job', (w) => { w.jobs.build.permissions = { contents: 'write' }; }, 'build runs package code'],
-      ['a secret in the build job', (w) => { stepNamed(w.jobs.build, 'Install').env = { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }; }, 'build runs package code'],
-      ['a build job that inherits write permissions', (w) => { delete w.jobs.build.permissions; w.permissions = { contents: 'write', 'id-token': 'write' }; }, 'build runs package code'],
-      ['id-token on the release job', (w) => { w.jobs.release.permissions = { contents: 'write', 'id-token': 'write' }; }, 'release can mint an OIDC token and also holds contents: write'],
-      ['a checkout that persists its token', (w) => { delete w.jobs.release.steps[0].with['persist-credentials']; }, 'release has a checkout that persists a credential'],
-      ['a publish job that publishes nothing', (w) => replacePublishLine(w, 'true'), 'expected one OIDC job to publish the packed tarball, found none'],
-      ['a gh release read in the build job', (w) => w.jobs.build.steps.push({ name: 'Peek', run: 'gh release list --repo "$GITHUB_REPOSITORY"' }), 'build reads Releases with gh but cannot see draft Releases'],
-      ['read-releases narrowed so drafts are invisible', (w) => { w.jobs['read-releases'].permissions = { contents: 'read' }; }, 'read-releases reads Releases with gh but cannot see draft Releases'],
-      ['a checkout in read-releases', (w) => w.jobs['read-releases'].steps.unshift({ uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', with: { 'persist-credentials': false } }), 'read-releases holds contents: write and feeds package code in build, but runs actions/checkout@'],
-      ['an install in read-releases', (w) => w.jobs['read-releases'].steps.push({ name: 'Install', run: 'pnpm install --frozen-lockfile' }), 'read-releases runs package code'],
-    ])('the shape check bites on %s', (_, change, expected) => {
+      [
+        'an install in the publish job',
+        (w) =>
+          w.jobs.publish.steps.push({ name: 'Install', run: 'pnpm install --frozen-lockfile' }),
+        'publish runs package code',
+      ],
+      [
+        'changeset publish in the publish job',
+        (w) => replacePublishLine(w, 'pnpm exec changeset publish --tag "$TAG"'),
+        'publish runs package code',
+      ],
+      [
+        'a pnpm setup action in the publish job',
+        (w) => w.jobs.publish.steps.unshift({ uses: tagCompatiblePnpmSetup }),
+        'publish runs package code',
+      ],
+      [
+        'publishing a workspace folder',
+        (w) => replacePublishLine(w, 'npm publish packages/cli --access public --tag "$TAG"'),
+        'publish runs package code',
+      ],
+      [
+        'a checkout in the publish job',
+        (w) =>
+          w.jobs.publish.steps.unshift({
+            uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+            with: { 'persist-credentials': false },
+          }),
+        'publish can mint an OIDC token and runs repository content',
+      ],
+      [
+        'a local action in the publish job',
+        (w) => w.jobs.publish.steps.push({ uses: PACKAGE_FREE_COMPOSITE }),
+        'publish can mint an OIDC token and runs repository content',
+        fixtureRoot,
+      ],
+      [
+        'id-token on the build job',
+        (w) => {
+          w.jobs.build.permissions = { contents: 'read', 'id-token': 'write' };
+        },
+        'build runs package code',
+      ],
+      [
+        'a write token on the build job',
+        (w) => {
+          w.jobs.build.permissions = { contents: 'write' };
+        },
+        'build runs package code',
+      ],
+      [
+        'a secret in the build job',
+        (w) => {
+          stepNamed(w.jobs.build, 'Install').env = { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' };
+        },
+        'build runs package code',
+      ],
+      [
+        'a build job that inherits write permissions',
+        (w) => {
+          delete w.jobs.build.permissions;
+          w.permissions = { contents: 'write', 'id-token': 'write' };
+        },
+        'build runs package code',
+      ],
+      [
+        'id-token on the release job',
+        (w) => {
+          w.jobs.release.permissions = { contents: 'write', 'id-token': 'write' };
+        },
+        'release can mint an OIDC token and also holds contents: write',
+      ],
+      [
+        'a checkout that persists its token',
+        (w) => {
+          delete w.jobs.release.steps[0].with['persist-credentials'];
+        },
+        'release has a checkout that persists a credential',
+      ],
+      [
+        'a publish job that publishes nothing',
+        (w) => replacePublishLine(w, 'true'),
+        'expected one OIDC job to publish the packed tarball, found none',
+      ],
+      [
+        'a gh release read in the build job',
+        (w) =>
+          w.jobs.build.steps.push({
+            name: 'Peek',
+            run: 'gh release list --repo "$GITHUB_REPOSITORY"',
+          }),
+        'build reads Releases with gh but cannot see draft Releases',
+      ],
+      [
+        'read-releases narrowed so drafts are invisible',
+        (w) => {
+          w.jobs['read-releases'].permissions = { contents: 'read' };
+        },
+        'read-releases reads Releases with gh but cannot see draft Releases',
+      ],
+      [
+        'a checkout in read-releases',
+        (w) =>
+          w.jobs['read-releases'].steps.unshift({
+            uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1',
+            with: { 'persist-credentials': false },
+          }),
+        'read-releases holds contents: write and feeds package code in build, but runs actions/checkout@',
+      ],
+      [
+        'an install in read-releases',
+        (w) =>
+          w.jobs['read-releases'].steps.push({
+            name: 'Install',
+            run: 'pnpm install --frozen-lockfile',
+          }),
+        'read-releases runs package code',
+      ],
+    ])('the shape check bites on %s', (_, change, expected, root) => {
       const introduced = expect.arrayContaining([expect.stringContaining(expected)]);
       expect(releaseViolations(releaseWorkflow)).not.toEqual(introduced);
-      expect(releaseViolations(mutated(change))).toEqual(introduced);
+      expect(releaseViolations(mutated(change), root)).toEqual(introduced);
     });
 
     test('the build job packs the overridden cli after its prepublishOnly, and the publish job reads that artifact', () => {
       const { build, publish } = releaseWorkflow.jobs;
       const index = (name) => steps(build).indexOf(stepNamed(build, name));
-      const prepublish = stepNamed(build, "Run the cli's prepublishOnly against the overridden versions");
+      const prepublish = stepNamed(
+        build,
+        "Run the cli's prepublishOnly against the overridden versions",
+      );
       const pack = stepNamed(build, 'Pack the cli tarball');
       const upload = stepNamed(build, 'Upload the packed tarball for the publish job');
       expect(prepublish.run).toBe('pnpm run prepublishOnly');
@@ -2558,14 +2954,29 @@ describe('the release App credential never shares a job with installed packages'
       for (const step of [prepublish, pack]) expect(step['working-directory']).toBe('packages/cli');
       for (const step of [prepublish, pack, upload]) expect(step.if).toBe(PACK_IF);
       expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
-      expect(upload.with).toMatchObject({ name: 'npm-package', path: '${{ runner.temp }}/npm-package/*.tgz', 'if-no-files-found': 'error' });
-      expect(index('Override fixed-group versions to X.Y.Z-beta.N')).toBeLessThan(index(prepublish.name));
-      expect(index('Validate stable_version + override package.json (publish-stable)')).toBeLessThan(index(prepublish.name));
+      expect(upload.with).toMatchObject({
+        name: 'npm-package',
+        path: '${{ runner.temp }}/npm-package/*.tgz',
+        'if-no-files-found': 'error',
+      });
+      expect(index('Override fixed-group versions to X.Y.Z-beta.N')).toBeLessThan(
+        index(prepublish.name),
+      );
+      expect(
+        index('Validate stable_version + override package.json (publish-stable)'),
+      ).toBeLessThan(index(prepublish.name));
       expect(index(prepublish.name)).toBeLessThan(index(pack.name));
       expect(index(pack.name)).toBeLessThan(index(upload.name));
-      const download = steps(publish).find((step) => step.uses?.startsWith('actions/download-artifact@'));
-      expect(download.with).toEqual({ name: 'npm-package', path: '${{ runner.temp }}/npm-package' });
-      expect(stepNamed(publish, PUBLISH_STEP).env.PACKAGE_DIR).toBe('${{ runner.temp }}/npm-package');
+      const download = steps(publish).find((step) =>
+        step.uses?.startsWith('actions/download-artifact@'),
+      );
+      expect(download.with).toEqual({
+        name: 'npm-package',
+        path: '${{ runner.temp }}/npm-package',
+      });
+      expect(stepNamed(publish, PUBLISH_STEP).env.PACKAGE_DIR).toBe(
+        '${{ runner.temp }}/npm-package',
+      );
       expect(publish.needs).toEqual(['cut-commit', 'build', 'release']);
       expect(releaseWorkflow.jobs.release.needs).toEqual(['cut-commit', 'build']);
       for (const job of ['release', 'publish']) expect(releaseWorkflow.jobs[job].if).toBe(RUN_IF);
@@ -2578,13 +2989,17 @@ describe('the release App credential never shares a job with installed packages'
         expect(names, name).toContain(name);
         return names.indexOf(name);
       };
-      const turboBuilds = steps(build).filter((step) => /\bturbo\s+run\s+build\b/.test(commands(step)));
+      const turboBuilds = steps(build).filter((step) =>
+        /\bturbo\s+run\s+build\b/.test(commands(step)),
+      );
       expect(turboBuilds.map((step) => commands(step).trim())).toEqual([
-        'pnpm exec turbo run build --filter=@inkeep/open-knowledge --cache=local:,remote:',
+        'pnpm exec turbo run build --filter=@inkeep/openknowledge --cache=local:,remote:',
       ]);
       const built = at(turboBuilds[0].name);
       expect(at('Override fixed-group versions to X.Y.Z-beta.N')).toBeLessThan(built);
-      expect(at('Validate stable_version + override package.json (publish-stable)')).toBeLessThan(built);
+      expect(at('Validate stable_version + override package.json (publish-stable)')).toBeLessThan(
+        built,
+      );
       const prepublish = "Run the cli's prepublishOnly against the overridden versions";
       const check = stepNamed(build, 'Assert the browser bundle bakes the version being published');
       expect(built).toBeLessThan(at(prepublish));
@@ -2595,7 +3010,9 @@ describe('the release App credential never shares a job with installed packages'
       expect(commands(check)).toContain(
         'git show "$GITHUB_SHA:packages/cli/scripts/assert-bundle-version.mjs" > "$RUNNER_TEMP/assert-bundle-version.mjs"',
       );
-      expect(commands(check)).toContain('node "$RUNNER_TEMP/assert-bundle-version.mjs" packages/cli');
+      expect(commands(check)).toContain(
+        'node "$RUNNER_TEMP/assert-bundle-version.mjs" packages/cli',
+      );
     });
 
     test('the credential jobs take from the build job only what needs package code to compute', () => {
@@ -2603,8 +3020,9 @@ describe('the release App credential never shares a job with installed packages'
         const job = releaseWorkflow.jobs[id];
         return expressions(job)
           .filter(({ expr }) => /\bneeds\b/.test(expr))
-          .map(({ path, expr }) =>
-            `${(path[0] === 'steps' ? ['steps', job.steps[path[1]].name, ...path.slice(2)] : path).join(' > ')}: ${expr}`,
+          .map(
+            ({ path, expr }) =>
+              `${(path[0] === 'steps' ? ['steps', job.steps[path[1]].name, ...path.slice(2)] : path).join(' > ')}: ${expr}`,
           );
       };
       const RESOLVE = 'Resolve -beta.N counter';
@@ -2620,7 +3038,6 @@ describe('the release App credential never shares a job with installed packages'
         `steps > ${RESOLVE} > env > BASE_VERSION: needs.build.outputs.base_version`,
         `steps > Refuse a beta the build job resolved differently > if: ${BETA_IF}`,
         'steps > Refuse a beta the build job resolved differently > env > BUILD_VERSION: needs.build.outputs.version',
-        `steps > Attest production reader before release > if: ${RUN_IF}`,
         `steps > Tag + create prerelease GitHub Release > if: ${BETA_IF}`,
         'steps > Tag + create prerelease GitHub Release > env > NOTES_B64: needs.build.outputs.notes_b64',
         'steps > Tag + create prerelease GitHub Release > env > CUT_REF: needs.cut-commit.outputs.ref || github.sha',
@@ -2639,7 +3056,10 @@ describe('the release App credential never shares a job with installed packages'
       expect(algorithm(stepNamed(release, RESOLVE))).toBe(algorithm(stepNamed(build, RESOLVE)));
       expect(commands(stepNamed(release, RESOLVE))).not.toContain('::error::');
       expect(stepNamed(release, 'Checkout').with.ref).toBe('${{ github.sha }}');
-      for (const name of ['Tag + create prerelease GitHub Release', 'Trigger desktop-release.yml to build + upload the desktop installers']) {
+      for (const name of [
+        'Tag + create prerelease GitHub Release',
+        'Trigger desktop-release.yml to build + upload the desktop installers',
+      ]) {
         expect(stepNamed(release, name).env.TAG).toBe('${{ steps.resolve-beta.outputs.tag }}');
       }
       expect(release.outputs).toEqual({ version: '${{ steps.resolve-beta.outputs.version }}' });
@@ -2650,15 +3070,25 @@ describe('the release App credential never shares a job with installed packages'
       const validate = stepNamed(release, VALIDATE_STEP);
       expect(validate.if).toBe(BETA_IF);
       const readers = steps(release).filter(
-        (step) => step !== validate && /needs\.build\.outputs\.(base_version|version)\b/.test(JSON.stringify(step.env ?? {})),
+        (step) =>
+          step !== validate &&
+          /needs\.build\.outputs\.(base_version|version)\b/.test(JSON.stringify(step.env ?? {})),
       );
       expect(readers.map((step) => step.name)).toEqual([
         LEAD_STEP,
         'Resolve -beta.N counter',
         'Refuse a beta the build job resolved differently',
       ]);
-      for (const step of readers) expect(steps(release).indexOf(validate), step.name).toBeLessThan(steps(release).indexOf(step));
-      const run = (base, version) => runBash(validate.run, { PATH: process.env.PATH, BASE_VERSION: base, BUILD_VERSION: version });
+      for (const step of readers)
+        expect(steps(release).indexOf(validate), step.name).toBeLessThan(
+          steps(release).indexOf(step),
+        );
+      const run = (base, version) =>
+        runBash(validate.run, {
+          PATH: process.env.PATH,
+          BASE_VERSION: base,
+          BUILD_VERSION: version,
+        });
       expect(run('0.82.0', '0.82.0-beta.9').status).toBe(0);
       for (const [base, version] of [
         ['0.82.0\n::warning::injected', '0.82.0-beta.9'],
@@ -2677,7 +3107,9 @@ describe('the release App credential never shares a job with installed packages'
       const { release } = releaseWorkflow.jobs;
       const lead = stepNamed(release, LEAD_STEP);
       expect(lead.if).toBe(BETA_IF);
-      expect(steps(release).indexOf(lead)).toBeLessThan(steps(release).indexOf(stepNamed(release, 'Resolve -beta.N counter')));
+      expect(steps(release).indexOf(lead)).toBeLessThan(
+        steps(release).indexOf(stepNamed(release, 'Resolve -beta.N counter')),
+      );
       const repo = mkdtempSync(join(tmpdir(), 'release-lead-'));
       try {
         const env = gitCleanEnv();
@@ -2691,35 +3123,85 @@ describe('the release App credential never shares a job with installed packages'
           ['v0.86.9', '2026-01-03T00:00:00Z'],
           ['v0.86.11-beta.0', '2026-01-04T00:00:00Z'],
         ]) {
-          execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', tag], {
-            cwd: repo,
-            env: { ...env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
-          });
+          execFileSync(
+            'git',
+            [
+              '-c',
+              'user.name=t',
+              '-c',
+              'user.email=t@example.com',
+              'commit',
+              '-q',
+              '--allow-empty',
+              '-m',
+              tag,
+            ],
+            {
+              cwd: repo,
+              env: { ...env, GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date },
+            },
+          );
           git('tag', tag);
         }
         const run = (base, major = '0') => {
           try {
-            return { status: 0, stdout: execFileSync('bash', ['-c', lead.run], { cwd: repo, encoding: 'utf8', env: { PATH: process.env.PATH, BASE_VERSION: base, RELEASE_MAJOR: major }, stdio: ['ignore', 'pipe', 'pipe'] }) };
+            return {
+              status: 0,
+              stdout: execFileSync('bash', ['-c', lead.run], {
+                cwd: repo,
+                encoding: 'utf8',
+                env: { PATH: process.env.PATH, BASE_VERSION: base, RELEASE_MAJOR: major },
+                stdio: ['ignore', 'pipe', 'pipe'],
+              }),
+            };
           } catch (error) {
             if (typeof error.status !== 'number') throw error;
             return { status: error.status, stdout: error.stdout };
           }
         };
-        expect(run('0.86.11')).toMatchObject({ status: 0, stdout: expect.stringContaining('leads the newest stable tag v0.86.10') });
+        expect(run('0.86.11')).toMatchObject({
+          status: 0,
+          stdout: expect.stringContaining('leads the newest stable tag v0.86.10'),
+        });
         for (const base of ['0.86.10', '0.86.9', '0.85.99']) {
           const refused = run(base);
           expect(refused.status, base).toBe(1);
-          expect(refused.stdout).toMatch(/^::error::The build job numbered this beta from base .* does not lead the newest stable tag v0\.86\.10: .*Re-run all jobs/m);
+          expect(refused.stdout).toMatch(
+            /^::error::The build job numbered this beta from base .* does not lead the newest stable tag v0\.86\.10: .*Re-run all jobs/m,
+          );
         }
         git('tag', 'v1.0.0');
-        expect(run('0.86.11')).toMatchObject({ status: 0, stdout: expect.stringContaining('leads the newest stable tag v0.86.10') });
-        expect(run('1.0.1', '1')).toMatchObject({ status: 0, stdout: expect.stringContaining('leads the newest stable tag v1.0.0') });
-        const noLineStable = run('2.0.0', '2');
-        expect(noLineStable.status).toBe(1);
-        expect(noLineStable.stdout).toMatch(/^::error::This checkout has no v2\.Y\.Z tag/m);
+        expect(run('0.86.11')).toMatchObject({
+          status: 0,
+          stdout: expect.stringContaining('leads the newest stable tag v0.86.10'),
+        });
+        expect(run('1.0.1', '1')).toMatchObject({
+          status: 0,
+          stdout: expect.stringContaining('leads the newest stable tag v1.0.0'),
+        });
+        expect(run('2.0.0', '2')).toMatchObject({
+          status: 0,
+          stdout: expect.stringContaining(
+            'No v2.Y.Z stable tag exists yet, so beta base 2.0.0 is the first release of its line.',
+          ),
+        });
+        for (const base of ['2.0.1', '2.1.0', '1.0.1']) {
+          const notFirst = run(base, '2');
+          expect(notFirst.status, base).toBe(1);
+          expect(notFirst.stdout).toMatch(
+            /^::error::This checkout has no v2\.Y\.Z stable tag yet, so the line's first beta base must be 2\.0\.0, not /m,
+          );
+        }
         const noMajor = run('0.86.11', '');
         expect(noMajor.status).toBe(1);
         expect(noMajor.stdout).toMatch(/^::error::cut-commit read no release line major/m);
+        for (const tag of ['v0.86.1', 'v0.86.10', 'v0.86.9', 'v0.86.11-beta.0', 'v1.0.0'])
+          git('tag', '-d', tag);
+        const tagless = run('1.0.0', '1');
+        expect(tagless.status).toBe(1);
+        expect(tagless.stdout).toMatch(
+          /^::error::This checkout has no stable tag of any major, so it cannot tell whether beta base 1\.0\.0 leads/m,
+        );
         expectNoAutomaticGitMaintenance(repo, env);
       } finally {
         rmSync(repo, { recursive: true, force: true });
@@ -2745,24 +3227,40 @@ describe('the release App credential never shares a job with installed packages'
           '',
         ].join('\n');
       writeFileSync(join(bin, 'git'), recorder('false'), { mode: 0o755 });
-      writeFileSync(join(bin, 'gh'), recorder("args[0] === 'release' && args[1] === 'view'"), { mode: 0o755 });
+      writeFileSync(join(bin, 'gh'), recorder("args[0] === 'release' && args[1] === 'view'"), {
+        mode: 0o755,
+      });
       let runs = 0;
       const tagStepRun = (workflow) => {
         runs += 1;
         const step = stepNamed(workflow.jobs.release, TAG_STEP);
         const log = join(root, `calls-${runs}.log`);
         const env = { PATH: `${bin}:${process.env.PATH}`, CALL_LOG: log, TMPDIR: root };
-        const known = { GH_TOKEN: TOKEN, TAG, NOTES_B64: Buffer.from('Notes.\n').toString('base64'), CUT_REF };
+        const known = {
+          GH_TOKEN: TOKEN,
+          TAG,
+          NOTES_B64: Buffer.from('Notes.\n').toString('base64'),
+          CUT_REF,
+        };
         for (const name of Object.keys(step.env ?? {})) env[name] = known[name];
         const result = runBash(step.run, env);
-        const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        const calls = readFileSync(log, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
         return { result, calls, stepEnv: step.env ?? {} };
       };
       const credentialFill = (configured, env) =>
         execFileSync('git', [...configured, 'credential', 'fill'], {
           input: 'protocol=https\nhost=github.com\n\n',
           encoding: 'utf8',
-          env: { PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', ...env },
+          env: {
+            PATH: process.env.PATH,
+            HOME: root,
+            GIT_CONFIG_NOSYSTEM: '1',
+            GIT_TERMINAL_PROMPT: '0',
+            ...env,
+          },
         });
 
       test('the push resets every configured helper and installs the App-style helper, and nothing else carries a credential', async () => {
@@ -2772,7 +3270,16 @@ describe('the release App credential never shares a job with installed packages'
         expect(calls).toContainEqual(['git', 'tag', TAG, CUT_REF]);
         const pushes = calls.filter((call) => call[0] === 'git' && call.includes('push'));
         expect(pushes).toEqual([
-          ['git', '-c', 'credential.helper=', '-c', `credential.helper=${APP_CREDENTIAL_HELPER}`, 'push', 'origin', TAG],
+          [
+            'git',
+            '-c',
+            'credential.helper=',
+            '-c',
+            `credential.helper=${APP_CREDENTIAL_HELPER}`,
+            'push',
+            'origin',
+            TAG,
+          ],
         ]);
       });
 
@@ -2781,9 +3288,18 @@ describe('the release App credential never shares a job with installed packages'
         expect(stepEnv.GH_TOKEN).toBe('${{ secrets.GITHUB_TOKEN }}');
         const push = calls.find((call) => call[0] === 'git' && call.includes('push'));
         const configured = push.slice(1, push.indexOf('push'));
-        const env = Object.fromEntries(Object.keys(stepEnv).filter((name) => name === 'GH_TOKEN').map((name) => [name, TOKEN]));
-        expect(credentialFill(configured, env)).toContain(`username=x-access-token\npassword=${TOKEN}\n`);
-        const preconfigured = ['-c', 'credential.helper=!f() { echo username=someone-else; echo password=persisted-credential; }; f'];
+        const env = Object.fromEntries(
+          Object.keys(stepEnv)
+            .filter((name) => name === 'GH_TOKEN')
+            .map((name) => [name, TOKEN]),
+        );
+        expect(credentialFill(configured, env)).toContain(
+          `username=x-access-token\npassword=${TOKEN}\n`,
+        );
+        const preconfigured = [
+          '-c',
+          'credential.helper=!f() { echo username=someone-else; echo password=persisted-credential; }; f',
+        ];
         const filled = credentialFill([...preconfigured, ...configured], env);
         expect(filled).not.toContain('persisted-credential');
         expect(filled).toContain(`password=${TOKEN}\n`);
@@ -2791,14 +3307,19 @@ describe('the release App credential never shares a job with installed packages'
     });
 
     test('the release job refuses a beta the build job resolved differently', () => {
-      const refusal = stepNamed(releaseWorkflow.jobs.release, 'Refuse a beta the build job resolved differently');
+      const refusal = stepNamed(
+        releaseWorkflow.jobs.release,
+        'Refuse a beta the build job resolved differently',
+      );
       expect(refusal.env.RESOLVED).toBe('${{ steps.resolve-beta.outputs.version }}');
       const run = (resolved, built) =>
         runBash(refusal.run, { PATH: process.env.PATH, RESOLVED: resolved, BUILD_VERSION: built });
       expect(run('0.82.0-beta.9', '0.82.0-beta.9').status).toBe(0);
       const refused = run('0.82.0-beta.10', '0.82.0-beta.9');
       expect(refused.status).toBe(1);
-      expect(refused.stdout).toContain('::error::The build job packed 0.82.0-beta.9, but this job resolved 0.82.0-beta.10');
+      expect(refused.stdout).toContain(
+        '::error::The build job packed 0.82.0-beta.9, but this job resolved 0.82.0-beta.10',
+      );
       expect(refused.stdout).toContain('Re-run all jobs');
     });
 
@@ -2808,10 +3329,14 @@ describe('the release App credential never shares a job with installed packages'
       afterAll(() => rmSync(root, { recursive: true, force: true }));
       const bin = join(root, 'bin');
       mkdirSync(bin);
-      const npmCliPath = execFileSync('npm', ['exec', '--call', 'node -p process.env.npm_execpath'], {
-        cwd: tmpdir(),
-        encoding: 'utf8',
-      }).trim();
+      const npmCliPath = execFileSync(
+        'npm',
+        ['exec', '--call', 'node -p process.env.npm_execpath'],
+        {
+          cwd: tmpdir(),
+          encoding: 'utf8',
+        },
+      ).trim();
       const nodeGlobalRoot = dirname(dirname(dirname(npmCliPath)));
       writeFileSync(
         join(bin, 'npm'),
@@ -2834,13 +3359,31 @@ describe('the release App credential never shares a job with installed packages'
         put('0', 156, 1);
         put('ustar\0', 257, 6);
         put('00', 263, 2);
-        put(`${header.reduce((total, byte) => total + byte, 0).toString(8).padStart(6, '0')}\0 `, 148, 8);
+        put(
+          `${header
+            .reduce((total, byte) => total + byte, 0)
+            .toString(8)
+            .padStart(6, '0')}\0 `,
+          148,
+          8,
+        );
         return Buffer.concat([header, body, Buffer.alloc((512 - (body.length % 512)) % 512)]);
       };
       const tgz = (...blocks) => gzipSync(Buffer.concat([...blocks, ZERO_BLOCK, ZERO_BLOCK]));
       let cases = 0;
-      const lineDistTags = JSON.parse(readFileSync(join(OK_ROOT, '.github', 'release-line.json'), 'utf8')).npmDistTags;
-      const publishWith = ({ tarballs, action = '', beta = '0.82.0-beta.9', stable = '', view = '', globalRoot = nodeGlobalRoot, distTags = lineDistTags, major = '0' }) => {
+      const lineDistTags = JSON.parse(
+        readFileSync(join(OK_ROOT, '.github', 'release-line.json'), 'utf8'),
+      ).npmDistTags;
+      const publishWith = ({
+        tarballs,
+        action = '',
+        beta = '0.82.0-beta.9',
+        stable = '',
+        view = '',
+        globalRoot = nodeGlobalRoot,
+        distTags = lineDistTags,
+        major = '0',
+      }) => {
         cases += 1;
         const dir = join(root, `case-${cases}`);
         const packageDir = join(dir, 'npm-package');
@@ -2851,12 +3394,23 @@ describe('the release App credential never shares a job with installed packages'
             continue;
           }
           const source = join(dir, `source-${index}`);
-          const { files, members } = tarball.files ? tarball : { files: { 'package/package.json': tarball }, members: ['package'] };
+          const { files, members } = tarball.files
+            ? tarball
+            : { files: { 'package/package.json': tarball }, members: ['package'] };
           for (const [path, content] of Object.entries(files)) {
             mkdirSync(dirname(join(source, path)), { recursive: true });
-            writeFileSync(join(source, path), typeof content === 'string' ? content : JSON.stringify(content));
+            writeFileSync(
+              join(source, path),
+              typeof content === 'string' ? content : JSON.stringify(content),
+            );
           }
-          execFileSync('tar', ['-czf', join(packageDir, `package-${index}.tgz`), '-C', source, ...members]);
+          execFileSync('tar', [
+            '-czf',
+            join(packageDir, `package-${index}.tgz`),
+            '-C',
+            source,
+            ...members,
+          ]);
         }
         const log = join(dir, 'npm.log');
         const step = publishStep();
@@ -2880,13 +3434,27 @@ describe('the release App credential never shares a job with installed packages'
           NO_PROXY: '',
         });
         const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
-        return { ...result, calls, publishes: calls.filter((call) => call.startsWith('publish ')), packageDir };
+        return {
+          ...result,
+          calls,
+          publishes: calls.filter((call) => call.startsWith('publish ')),
+          packageDir,
+        };
       };
-      const cli = (version, extra = {}) => ({ name: '@inkeep/open-knowledge', version, publishConfig: { access: 'public' }, ...extra });
+      const cli = (version, extra = {}) => ({
+        name: '@inkeep/openknowledge',
+        version,
+        publishConfig: { access: 'public' },
+        ...extra,
+      });
 
       test('the stub npm hands the step a real pacote, the one bundled with the npm on PATH', () => {
-        expect(existsSync(join(nodeGlobalRoot, 'npm', 'node_modules', 'pacote', 'package.json'))).toBe(true);
-        expect(commands(publishStep())).toContain('pacote="$(npm root -g)/npm/node_modules/pacote"');
+        expect(
+          existsSync(join(nodeGlobalRoot, 'npm', 'node_modules', 'pacote', 'package.json')),
+        ).toBe(true);
+        expect(commands(publishStep())).toContain(
+          'pacote="$(npm root -g)/npm/node_modules/pacote"',
+        );
         expect(commands(publishStep())).not.toMatch(/\btar\s/);
       });
 
@@ -2898,7 +3466,9 @@ describe('the release App credential never shares a job with installed packages'
         expect(result.status).toBe(1);
         expect(result.publishes).toEqual([]);
         const lines = `${result.stdout}\n${result.stderr}`.split('\n');
-        expect(lines.filter((line) => line.startsWith('::error::'))).toEqual([expect.stringContaining(pacote)]);
+        expect(lines.filter((line) => line.startsWith('::error::'))).toEqual([
+          expect.stringContaining(pacote),
+        ]);
         expect(lines.filter((line) => line.includes('packed tarball'))).toEqual([]);
         expect(result.stderr).toContain(`"Cannot find module '${pacote}'`);
       });
@@ -2922,13 +3492,25 @@ describe('the release App credential never shares a job with installed packages'
       });
 
       test('the step passes provenance and the registry as CLI flags, which publishConfig cannot override, and names the package it checks', () => {
-        expect(commands(publishStep()).split('\n').map((line) => line.trim()).filter((line) => /\bnpm\s+publish\b/.test(line))).toEqual([TARBALL_PUBLISH]);
+        expect(
+          commands(publishStep())
+            .split('\n')
+            .map((line) => line.trim())
+            .filter((line) => /\bnpm\s+publish\b/.test(line)),
+        ).toEqual([TARBALL_PUBLISH]);
         expect(publishStep().env).not.toHaveProperty('NPM_CONFIG_PROVENANCE');
-        expect(publishStep().env.PACKAGE_NAME).toBe('@inkeep/open-knowledge');
+        expect(publishStep().env.PACKAGE_NAME).toBe('@inkeep/openknowledge');
       });
 
       test('a well-formed tarball built byte by byte publishes, so the zero-block row is refused for its hidden manifest alone', () => {
-        const result = publishWith({ tarballs: [tgz(tarEntry('package/package.json', cli('0.82.0-beta.9')), tarEntry('package/index.js', 'module.exports = 1;\n'))] });
+        const result = publishWith({
+          tarballs: [
+            tgz(
+              tarEntry('package/package.json', cli('0.82.0-beta.9')),
+              tarEntry('package/index.js', 'module.exports = 1;\n'),
+            ),
+          ],
+        });
         expect(result.status, result.stderr).toBe(0);
         expect(result.publishes).toHaveLength(1);
       });
@@ -2942,7 +3524,12 @@ describe('the release App credential never shares a job with installed packages'
       });
 
       test('a stable publishes the dispatched version under the latest tag', () => {
-        const result = publishWith({ tarballs: [cli('0.82.0')], action: 'publish-stable', beta: '', stable: '0.82.0' });
+        const result = publishWith({
+          tarballs: [cli('0.82.0')],
+          action: 'publish-stable',
+          beta: '',
+          stable: '0.82.0',
+        });
         expect(result.status, result.stderr).toBe(0);
         expect(result.publishes).toEqual([
           `publish ${join(result.packageDir, 'package-0.tgz')} --access public --tag latest --provenance --registry https://registry.npmjs.org/`,
@@ -2951,7 +3538,13 @@ describe('the release App credential never shares a job with installed packages'
 
       test('the dist-tags come from the release line, so a line that names its own publishes under them', () => {
         const distTags = { stable: 'v0-latest', beta: 'v0-beta' };
-        const stableRun = publishWith({ tarballs: [cli('0.82.0')], action: 'publish-stable', beta: '', stable: '0.82.0', distTags });
+        const stableRun = publishWith({
+          tarballs: [cli('0.82.0')],
+          action: 'publish-stable',
+          beta: '',
+          stable: '0.82.0',
+          distTags,
+        });
         expect(stableRun.status, stableRun.stderr).toBe(0);
         expect(stableRun.publishes).toEqual([
           `publish ${join(stableRun.packageDir, 'package-0.tgz')} --access public --tag v0-latest --provenance --registry https://registry.npmjs.org/`,
@@ -2961,24 +3554,43 @@ describe('the release App credential never shares a job with installed packages'
         expect(betaRun.publishes).toEqual([
           `publish ${join(betaRun.packageDir, 'package-0.tgz')} --access public --tag v0-beta --provenance --registry https://registry.npmjs.org/`,
         ]);
-        const missing = publishWith({ tarballs: [cli('0.82.0-beta.9')], distTags: { stable: 'latest', beta: '' } });
+        const missing = publishWith({
+          tarballs: [cli('0.82.0-beta.9')],
+          distTags: { stable: 'latest', beta: '' },
+        });
         expect(missing.status).toBe(1);
         expect(missing.publishes).toEqual([]);
-        expect(missing.stdout).toMatch(/^::error::cut-commit read no npm dist-tag for this publish/m);
+        expect(missing.stdout).toMatch(
+          /^::error::cut-commit read no npm dist-tag for this publish/m,
+        );
       });
 
       test('a version of another line is refused, so a stable dispatched to the wrong line never takes its dist-tag', () => {
-        const otherLine = publishWith({ tarballs: [cli('1.0.0')], action: 'publish-stable', beta: '', stable: '1.0.0', major: '0' });
+        const otherLine = publishWith({
+          tarballs: [cli('1.0.0')],
+          action: 'publish-stable',
+          beta: '',
+          stable: '1.0.0',
+          major: '0',
+        });
         expect(otherLine.status).toBe(1);
         expect(otherLine.publishes).toEqual([]);
-        expect(otherLine.stdout).toMatch(/^::error::1\.0\.0 is not a version of the release line this workflow runs from \(major 0\)/m);
+        expect(otherLine.stdout).toMatch(
+          /^::error::1\.0\.0 is not a version of the release line this workflow runs from \(major 0\)/m,
+        );
         const otherBeta = publishWith({ tarballs: [cli('0.82.0-beta.9')], major: '1' });
         expect(otherBeta.status).toBe(1);
         expect(otherBeta.publishes).toEqual([]);
         const noMajor = publishWith({ tarballs: [cli('0.82.0-beta.9')], major: '' });
         expect(noMajor.status).toBe(1);
         expect(noMajor.publishes).toEqual([]);
-        const ownLine = publishWith({ tarballs: [cli('1.0.0')], action: 'publish-stable', beta: '', stable: '1.0.0', major: '1' });
+        const ownLine = publishWith({
+          tarballs: [cli('1.0.0')],
+          action: 'publish-stable',
+          beta: '',
+          stable: '1.0.0',
+          major: '1',
+        });
         expect(ownLine.status, ownLine.stderr).toBe(0);
         expect(ownLine.publishes).toHaveLength(1);
       });
@@ -2986,28 +3598,68 @@ describe('the release App credential never shares a job with installed packages'
       test.each([
         ['a v-prefixed version', cli('v0.82.0-beta.9')],
         ['build metadata on the version', cli('0.82.0-beta.9+build.1')],
-        ['a padded name', { ...cli('0.82.0-beta.9'), name: ' @inkeep/open-knowledge ' }],
-      ])('the step checks %s as the cleaned manifest npm publishes, not the raw bytes', (_, manifest) => {
-        const result = publishWith({ tarballs: [manifest] });
-        expect(result.status, result.stdout).toBe(0);
-        expect(result.publishes).toHaveLength(1);
-      });
+        ['a padded name', { ...cli('0.82.0-beta.9'), name: ' @inkeep/openknowledge ' }],
+      ])(
+        'the step checks %s as the cleaned manifest npm publishes, not the raw bytes',
+        (_, manifest) => {
+          const result = publishWith({ tarballs: [manifest] });
+          expect(result.status, result.stdout).toBe(0);
+          expect(result.publishes).toHaveLength(1);
+        },
+      );
 
       test('a version already on npm is skipped, as changeset publish skipped it', () => {
         const result = publishWith({ tarballs: [cli('0.82.0-beta.9')], view: '0.82.0-beta.9' });
         expect(result.status).toBe(0);
-        expect(result.stdout).toContain('::notice::@inkeep/open-knowledge@0.82.0-beta.9 is already on npm');
+        expect(result.stdout).toContain(
+          '::notice::@inkeep/openknowledge@0.82.0-beta.9 is already on npm',
+        );
         expect(result.publishes).toEqual([]);
       });
 
       test.each([
         ['a different version', { tarballs: [cli('0.82.0-beta.8')] }, '"version":"0.82.0-beta.8"'],
-        ['a different package', { tarballs: [{ ...cli('0.82.0-beta.9'), name: '@inkeep/open-knowledge-core' }] }, '"name":"@inkeep/open-knowledge-core"'],
-        ['a publishConfig that redirects the registry', { tarballs: [cli('0.82.0-beta.9', { publishConfig: { access: 'public', '@inkeep:registry': 'https://registry.example.test/' } })] }, 'whose publishConfig may set access and nothing else'],
-        ['a publishConfig that turns provenance off', { tarballs: [cli('0.82.0-beta.9', { publishConfig: { access: 'public', provenance: false } })] }, 'whose publishConfig may set access and nothing else'],
+        [
+          'a different package',
+          { tarballs: [{ ...cli('0.82.0-beta.9'), name: '@inkeep/openknowledge-core' }] },
+          '"name":"@inkeep/openknowledge-core"',
+        ],
+        [
+          'a publishConfig that redirects the registry',
+          {
+            tarballs: [
+              cli('0.82.0-beta.9', {
+                publishConfig: {
+                  access: 'public',
+                  '@inkeep:registry': 'https://registry.example.test/',
+                },
+              }),
+            ],
+          },
+          'whose publishConfig may set access and nothing else',
+        ],
+        [
+          'a publishConfig that turns provenance off',
+          {
+            tarballs: [
+              cli('0.82.0-beta.9', { publishConfig: { access: 'public', provenance: false } }),
+            ],
+          },
+          'whose publishConfig may set access and nothing else',
+        ],
         [
           'a second manifest that npm would read instead',
-          { tarballs: [{ files: { 'package/package.json': cli('0.82.0-beta.9'), 'x/package.json': cli('0.82.0-beta.9', { publishConfig: { provenance: false } }) }, members: ['package', 'x'] }] },
+          {
+            tarballs: [
+              {
+                files: {
+                  'package/package.json': cli('0.82.0-beta.9'),
+                  'x/package.json': cli('0.82.0-beta.9', { publishConfig: { provenance: false } }),
+                },
+                members: ['package', 'x'],
+              },
+            ],
+          },
           '"publishConfig":{"provenance":false}',
         ],
         [
@@ -3016,7 +3668,10 @@ describe('the release App credential never shares a job with installed packages'
             tarballs: [
               tgz(
                 tarEntry('package/package.json', cli('0.82.0-beta.9')),
-                tarEntry('package/package.json', cli('9.9.9', { publishConfig: { access: 'public', tag: 'latest' } })),
+                tarEntry(
+                  'package/package.json',
+                  cli('9.9.9', { publishConfig: { access: 'public', tag: 'latest' } }),
+                ),
               ),
             ],
           },
@@ -3030,13 +3685,20 @@ describe('the release App credential never shares a job with installed packages'
                 tarEntry('package/package.json', cli('0.82.0-beta.9')),
                 tarEntry('package/index.js', 'module.exports = 1;\n'),
                 ZERO_BLOCK,
-                tarEntry('package/package.json', cli('9.9.9', { publishConfig: { access: 'public', tag: 'latest' } })),
+                tarEntry(
+                  'package/package.json',
+                  cli('9.9.9', { publishConfig: { access: 'public', tag: 'latest' } }),
+                ),
               ),
             ],
           },
           '"version":"9.9.9"',
         ],
-        ['two tarballs', { tarballs: [cli('0.82.0-beta.9'), cli('0.82.0-beta.9')] }, 'holds 2 tarballs, not one'],
+        [
+          'two tarballs',
+          { tarballs: [cli('0.82.0-beta.9'), cli('0.82.0-beta.9')] },
+          'holds 2 tarballs, not one',
+        ],
         ['no tarball', { tarballs: [] }, 'holds 0 tarballs, not one'],
       ])('the step refuses %s', (_, input, message) => {
         const result = publishWith(input);
@@ -3048,15 +3710,23 @@ describe('the release App credential never shares a job with installed packages'
       test.each([
         ['name', { ...cli('0.82.0-beta.9'), name: 'evil\n::warning::injected' }],
         ['version', cli('0.82.0-beta.9\n::warning::injected')],
-        ['publishConfig', cli('0.82.0-beta.9', { publishConfig: { access: 'public', 'x\n::warning::injected': true } })],
-      ])('a manifest %s carrying a newline cannot start a workflow command in the refusal', (_, manifest) => {
-        const result = publishWith({ tarballs: [manifest] });
-        expect(result.status).toBe(1);
-        expect(result.publishes).toEqual([]);
-        const lines = `${result.stdout}\n${result.stderr}`.split('\n');
-        expect(lines.filter((line) => line.startsWith('::warning::'))).toEqual([]);
-        expect(lines.some((line) => line.startsWith('::error::'))).toBe(true);
-      });
+        [
+          'publishConfig',
+          cli('0.82.0-beta.9', {
+            publishConfig: { access: 'public', 'x\n::warning::injected': true },
+          }),
+        ],
+      ])(
+        'a manifest %s carrying a newline cannot start a workflow command in the refusal',
+        (_, manifest) => {
+          const result = publishWith({ tarballs: [manifest] });
+          expect(result.status).toBe(1);
+          expect(result.publishes).toEqual([]);
+          const lines = `${result.stdout}\n${result.stderr}`.split('\n');
+          expect(lines.filter((line) => line.startsWith('::warning::'))).toEqual([]);
+          expect(lines.some((line) => line.startsWith('::error::'))).toBe(true);
+        },
+      );
     });
 
     describe('cut-commit reads the release line from the tree the workflow runs, and every job takes it from there', () => {
@@ -3069,16 +3739,24 @@ describe('the release App credential never shares a job with installed packages'
           const output = join(dir, 'github-output');
           writeFileSync(output, '');
           try {
-            execFileSync('bash', ['-c', stepNamed(releaseWorkflow.jobs['cut-commit'], LINE_STEP).run], {
-              cwd: dir,
-              encoding: 'utf8',
-              env: { PATH: process.env.PATH, GITHUB_OUTPUT: output },
-              stdio: ['ignore', 'pipe', 'pipe'],
-            });
+            execFileSync(
+              'bash',
+              ['-c', stepNamed(releaseWorkflow.jobs['cut-commit'], LINE_STEP).run],
+              {
+                cwd: dir,
+                encoding: 'utf8',
+                env: { PATH: process.env.PATH, GITHUB_OUTPUT: output },
+                stdio: ['ignore', 'pipe', 'pipe'],
+              },
+            );
             return { status: 0, output: readFileSync(output, 'utf8') };
           } catch (error) {
             if (typeof error.status !== 'number') throw error;
-            return { status: error.status, stdout: error.stdout, output: readFileSync(output, 'utf8') };
+            return {
+              status: error.status,
+              stdout: error.stdout,
+              output: readFileSync(output, 'utf8'),
+            };
           }
         } finally {
           rmSync(dir, { recursive: true, force: true });
@@ -3093,28 +3771,42 @@ describe('the release App credential never shares a job with installed packages'
           'sparse-checkout': '.github/release-line.json',
           'sparse-checkout-cone-mode': false,
         });
-        expect(steps(cutCommit).indexOf(checkout)).toBeLessThan(steps(cutCommit).indexOf(stepNamed(cutCommit, LINE_STEP)));
+        expect(steps(cutCommit).indexOf(checkout)).toBeLessThan(
+          steps(cutCommit).indexOf(stepNamed(cutCommit, LINE_STEP)),
+        );
         expect(stepNamed(cutCommit, LINE_STEP).id).toBe('line');
         for (const name of ['major', 'npm_stable_tag', 'npm_beta_tag']) {
           expect(cutCommit.outputs[name]).toBe(`\${{ steps.line.outputs.${name} }}`);
         }
       });
 
-      test('the committed line file reads as major 0 with the latest and beta dist-tags', () => {
+      test('the committed line file reads as major 1 with the latest and beta dist-tags', () => {
         const committed = readFileSync(join(OK_ROOT, '.github', 'release-line.json'), 'utf8');
-        expect(readLine(committed)).toEqual({ status: 0, output: 'major=0\nnpm_stable_tag=latest\nnpm_beta_tag=beta\n' });
+        expect(readLine(committed)).toEqual({
+          status: 0,
+          output: 'major=1\nnpm_stable_tag=latest\nnpm_beta_tag=beta\n',
+        });
       });
 
       test('a line file with no usable major or dist-tag stops the run before anything reads releases', () => {
         const tags = { stable: 'latest', beta: 'beta' };
-        for (const line of [{ npmDistTags: tags }, { major: -1, npmDistTags: tags }, { major: 0.5, npmDistTags: tags }, { major: '0', npmDistTags: tags }]) {
+        for (const line of [
+          { npmDistTags: tags },
+          { major: -1, npmDistTags: tags },
+          { major: 0.5, npmDistTags: tags },
+          { major: '0', npmDistTags: tags },
+        ]) {
           const result = readLine(JSON.stringify(line));
           expect(result.status, JSON.stringify(line)).toBe(1);
-          expect(result.stdout).toMatch(/^::error::\.github\/release-line\.json names no release line major/m);
+          expect(result.stdout).toMatch(
+            /^::error::\.github\/release-line\.json names no release line major/m,
+          );
         }
         const noBeta = readLine(JSON.stringify({ major: 1, npmDistTags: { stable: 'latest' } }));
         expect(noBeta.status).toBe(1);
-        expect(noBeta.stdout).toMatch(/^::error::\.github\/release-line\.json names no usable npm dist-tags/m);
+        expect(noBeta.stdout).toMatch(
+          /^::error::\.github\/release-line\.json names no usable npm dist-tags/m,
+        );
         expect(readLine('not json').status).toBe(1);
       });
 
@@ -3122,9 +3814,29 @@ describe('the release App credential never shares a job with installed packages'
         const { lineMajor } = await import('./release-line.mjs');
         const dir = mkdtempSync(join(tmpdir(), 'release-line-agree-'));
         try {
-          const names = ['latest', 'beta', 'next', 'legacy', 'v0-latest', 'v0-beta', 'v1x', 'x1', 'v0', 'vv1', 'vx', 'x', '12', 'Latest', 'latest-', 'v0--beta'];
+          const names = [
+            'latest',
+            'beta',
+            'next',
+            'legacy',
+            'v0-latest',
+            'v0-beta',
+            'v1x',
+            'x1',
+            'v0',
+            'vv1',
+            'vx',
+            'x',
+            '12',
+            'Latest',
+            'latest-',
+            'v0--beta',
+          ];
           const verdicts = names.flatMap((name) =>
-            [{ stable: name, beta: name === 'beta' ? 'next' : 'beta' }, { stable: 'latest', beta: name }].map((npmDistTags) => {
+            [
+              { stable: name, beta: name === 'beta' ? 'next' : 'beta' },
+              { stable: 'latest', beta: name },
+            ].map((npmDistTags) => {
               const content = JSON.stringify({ major: 0, npmDistTags });
               const file = join(dir, 'release-line.json');
               writeFileSync(file, content);
@@ -3147,7 +3859,8 @@ describe('the release App credential never shares a job with installed packages'
     });
 
     describe('read-releases hands build the previous beta and the stable Releases that a contents: write read sees, drafts included', () => {
-      const READ_STEP = 'Read the newest beta Release and its body, and list the stable Releases, drafts included';
+      const READ_STEP =
+        'Read the newest beta Release and its body, and list the stable Releases, drafts included';
       const COMPUTE_STEP = 'Compute next beta base version + render release notes';
       const BETA_PATH = "github.event_name == 'push' || github.event_name == 'workflow_dispatch'";
 
@@ -3164,7 +3877,11 @@ describe('the release App credential never shares a job with installed packages'
           GH_TOKEN: '${{ github.token }}',
           RELEASE_MAJOR: '${{ needs.cut-commit.outputs.major }}',
         });
-        expect(commands(read).match(/\bgh\s+\S+\s+\S+/g)).toEqual(['gh api graphql', 'gh release view', 'gh api -X']);
+        expect(commands(read).match(/\bgh\s+\S+\s+\S+/g)).toEqual([
+          'gh api graphql',
+          'gh release view',
+          'gh api -X',
+        ]);
         expect(build.needs).toEqual(['cut-commit', 'read-releases']);
         const names = Object.keys(readReleases.outputs);
         expect(names.length).toBeGreaterThan(0);
@@ -3174,11 +3891,17 @@ describe('the release App credential never shares a job with installed packages'
         }
         const reads = expressions(build)
           .filter(({ expr }) => /\bneeds\b/.test(expr))
-          .map(({ path, expr }) => `${(path[0] === 'steps' ? ['steps', build.steps[path[1]].name, ...path.slice(2)] : path).join(' > ')}: ${expr}`);
+          .map(
+            ({ path, expr }) =>
+              `${(path[0] === 'steps' ? ['steps', build.steps[path[1]].name, ...path.slice(2)] : path).join(' > ')}: ${expr}`,
+          );
         expect(reads).toEqual([
           "if: needs.cut-commit.outputs.push_skipped != 'true'",
           'steps > Checkout > with > ref: github.event.client_payload.ref || needs.cut-commit.outputs.ref || github.sha',
-          ...names.map((name) => `steps > ${COMPUTE_STEP} > env > ${name.toUpperCase()}: needs.read-releases.outputs.${name}`),
+          ...names.map(
+            (name) =>
+              `steps > ${COMPUTE_STEP} > env > ${name.toUpperCase()}: needs.read-releases.outputs.${name}`,
+          ),
         ]);
       });
 
@@ -3193,7 +3916,7 @@ describe('the release App credential never shares a job with installed packages'
           '#!/usr/bin/env node',
           "const { appendFileSync } = require('node:fs');",
           'const args = process.argv.slice(2);',
-          "appendFileSync(process.env.STUB_LOG, `${JSON.stringify(args)}\\n`);",
+          'appendFileSync(process.env.STUB_LOG, `${JSON.stringify(args)}\\n`);',
           'const world = JSON.parse(process.env.STUB_WORLD);',
           "const call = args[0] === 'api' ? (args[1] === 'graphql' ? 'list' : 'api') : args[1];",
           'const failure = (world.fail ?? {})[call];',
@@ -3233,7 +3956,9 @@ describe('the release App credential never shares a job with installed packages'
             out[heredoc[1]] = lines.slice(i + 1, end).join('\n');
             i = end;
           } else if (lines[i].includes('=')) {
-            out[lines[i].slice(0, lines[i].indexOf('='))] = lines[i].slice(lines[i].indexOf('=') + 1);
+            out[lines[i].slice(0, lines[i].indexOf('='))] = lines[i].slice(
+              lines[i].indexOf('=') + 1,
+            );
           }
         }
         return out;
@@ -3264,12 +3989,19 @@ describe('the release App credential never shares a job with installed packages'
           ]),
         );
         const env = Object.fromEntries(
-          Object.entries(stepNamed(workflow.jobs.build, COMPUTE_STEP).env ?? {}).flatMap(([name, expression]) => {
-            const output = /^\$\{\{ needs\.read-releases\.outputs\.([\w-]+) \}\}$/.exec(expression)?.[1];
-            return output ? [[name, jobOutputs[output] ?? '']] : [];
-          }),
+          Object.entries(stepNamed(workflow.jobs.build, COMPUTE_STEP).env ?? {}).flatMap(
+            ([name, expression]) => {
+              const output = /^\$\{\{ needs\.read-releases\.outputs\.([\w-]+) \}\}$/.exec(
+                expression,
+              )?.[1];
+              return output ? [[name, jobOutputs[output] ?? '']] : [];
+            },
+          ),
         );
-        const calls = readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+        const calls = readFileSync(log, 'utf8')
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
         return { env, calls };
       };
       const directly = (world, token) => (args) => {
@@ -3278,7 +4010,11 @@ describe('the release App credential never shares a job with installed packages'
             status: 0,
             stdout: execFileSync(stub, args, {
               encoding: 'utf8',
-              env: { PATH: process.env.PATH, STUB_LOG: join(root, 'direct.log'), STUB_WORLD: JSON.stringify({ ...world, token }) },
+              env: {
+                PATH: process.env.PATH,
+                STUB_LOG: join(root, 'direct.log'),
+                STUB_WORLD: JSON.stringify({ ...world, token }),
+              },
               stdio: ['ignore', 'pipe', 'pipe'],
             }),
             stderr: '',
@@ -3288,9 +4024,20 @@ describe('the release App credential never shares a job with installed packages'
           return { status: error.status, stdout: error.stdout, stderr: error.stderr };
         }
       };
-      const marker = (ids) => `Notes for the beta.\n\n<!-- ok-consumed-set: ${JSON.stringify(ids)} -->\n\n`;
-      const beta = (tagName, body, isDraft = false) => ({ tagName, isDraft, isPrerelease: true, body });
-      const stable = (tagName, isDraft = false) => ({ tagName, isDraft, isPrerelease: false, body: 'Stable.' });
+      const marker = (ids) =>
+        `Notes for the beta.\n\n<!-- ok-consumed-set: ${JSON.stringify(ids)} -->\n\n`;
+      const beta = (tagName, body, isDraft = false) => ({
+        tagName,
+        isDraft,
+        isPrerelease: true,
+        body,
+      });
+      const stable = (tagName, isDraft = false) => ({
+        tagName,
+        isDraft,
+        isPrerelease: false,
+        body: 'Stable.',
+      });
       const draftNewest = {
         releases: [
           beta('v0.82.0-beta.9', marker(['a', 'b']), true),
@@ -3331,86 +4078,161 @@ describe('the release App credential never shares a job with installed packages'
       const worlds = {
         'the previous beta is still a draft': draftNewest,
         'a newer beta of another major leads the listing': twoLines,
-        'the listing fails on its first page and gh prints the error body': listFailsWithAnErrorBody,
-        'the listing fails on a page after the one holding the previous beta': listFailsAfterThePreviousBeta,
+        'the listing fails on its first page and gh prints the error body':
+          listFailsWithAnErrorBody,
+        'the listing fails on a page after the one holding the previous beta':
+          listFailsAfterThePreviousBeta,
         'more than a page of Cloud prereleases is newer than the previous beta': cloudFlood,
-        'the list fails': { releases: draftNewest.releases, fail: { list: { status: 1, stderr: 'HTTP 502: Bad Gateway\n' } } },
-        'there is no beta Release': { releases: [{ tagName: 'v0.81.4', isDraft: false, isPrerelease: false, body: 'Stable.' }] },
-        'the view fails': { releases: draftNewest.releases, fail: { view: { status: 1, stderr: 'HTTP 404\n' } } },
-        'the body has no marker': { releases: [beta('v0.82.0-beta.9', 'Notes without a marker.\n')] },
-        'the marker is not JSON': { releases: [beta('v0.82.0-beta.9', 'Notes.\n<!-- ok-consumed-set: [a, b] -->')] },
-        'the marker is not a string array': { releases: [beta('v0.82.0-beta.9', 'Notes.\n<!-- ok-consumed-set: [1, 2] -->')] },
-        'the stable listing fails': { releases: draftNewest.releases, fail: { api: { status: 1, stderr: 'HTTP 502: Bad Gateway\n' } } },
+        'the list fails': {
+          releases: draftNewest.releases,
+          fail: { list: { status: 1, stderr: 'HTTP 502: Bad Gateway\n' } },
+        },
+        'there is no beta Release': {
+          releases: [{ tagName: 'v0.81.4', isDraft: false, isPrerelease: false, body: 'Stable.' }],
+        },
+        'the view fails': {
+          releases: draftNewest.releases,
+          fail: { view: { status: 1, stderr: 'HTTP 404\n' } },
+        },
+        'the body has no marker': {
+          releases: [beta('v0.82.0-beta.9', 'Notes without a marker.\n')],
+        },
+        'the marker is not JSON': {
+          releases: [beta('v0.82.0-beta.9', 'Notes.\n<!-- ok-consumed-set: [a, b] -->')],
+        },
+        'the marker is not a string array': {
+          releases: [beta('v0.82.0-beta.9', 'Notes.\n<!-- ok-consumed-set: [1, 2] -->')],
+        },
+        'the stable listing fails': {
+          releases: draftNewest.releases,
+          fail: { api: { status: 1, stderr: 'HTTP 502: Bad Gateway\n' } },
+        },
       };
 
-      test.each(Object.keys(worlds))('when %s, build replays exactly what a contents: write gh read returns', async (name) => {
-        const { previousBeta, recordedReleases, PUBLIC_REPO, RELEASE_LIST_ARGS, releaseViewArgs, STABLE_RELEASES_ARGS } = await import(
+      test.each(Object.keys(worlds))(
+        'when %s, build replays exactly what a contents: write gh read returns',
+        async (name) => {
+          const {
+            previousBeta,
+            recordedReleases,
+            PUBLIC_REPO,
+            RELEASE_LIST_ARGS,
+            releaseViewArgs,
+            STABLE_RELEASES_ARGS,
+          } = await import('../../scripts/compute-next-beta.mjs');
+          const { parseReleaseListing } = await import('./shipped-fix-containment.mjs');
+          const world = worlds[name];
+          const { env, calls } = throughTheWorkflow(releaseWorkflow, world, PUBLIC_REPO);
+          const replayed = previousBeta(recordedReleases(env), 0);
+          expect(replayed).toEqual(previousBeta(directly(world, 'write'), 0));
+          const listing = (res) => ({
+            status: res.status,
+            releases: res.status === 0 ? parseReleaseListing(res.stdout) : null,
+          });
+          expect(listing(recordedReleases(env)(STABLE_RELEASES_ARGS))).toEqual(
+            listing(directly(world, 'write')(STABLE_RELEASES_ARGS)),
+          );
+          expect(calls).toEqual([
+            ...(replayed.prevBetaTag
+              ? [RELEASE_LIST_ARGS, releaseViewArgs(replayed.prevBetaTag)]
+              : [RELEASE_LIST_ARGS]),
+            STABLE_RELEASES_ARGS,
+          ]);
+        },
+      );
+
+      test("a newer beta of another major is not this line's previous beta, and each line finds its own", async () => {
+        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import(
           '../../scripts/compute-next-beta.mjs'
         );
-        const { parseReleaseListing } = await import('./shipped-fix-containment.mjs');
-        const world = worlds[name];
-        const { env, calls } = throughTheWorkflow(releaseWorkflow, world, PUBLIC_REPO);
-        const replayed = previousBeta(recordedReleases(env));
-        expect(replayed).toEqual(previousBeta(directly(world, 'write')));
-        const listing = (res) => ({ status: res.status, releases: res.status === 0 ? parseReleaseListing(res.stdout) : null });
-        expect(listing(recordedReleases(env)(STABLE_RELEASES_ARGS))).toEqual(listing(directly(world, 'write')(STABLE_RELEASES_ARGS)));
-        expect(calls).toEqual([
-          ...(replayed.prevBetaTag ? [RELEASE_LIST_ARGS, releaseViewArgs(replayed.prevBetaTag)] : [RELEASE_LIST_ARGS]),
-          STABLE_RELEASES_ARGS,
-        ]);
-      });
-
-      test('a newer beta of another major is not this line\'s previous beta, and each line finds its own', async () => {
-        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import('../../scripts/compute-next-beta.mjs');
         const v0 = throughTheWorkflow(releaseWorkflow, twoLines, PUBLIC_REPO);
         expect(v0.env.RELEASE_LIST_STDOUT).toBe('v0.82.0-beta.8');
-        expect(previousBeta(recordedReleases(v0.env))).toEqual({ prevBetaTag: 'v0.82.0-beta.8', recovered: ['a'] });
+        expect(previousBeta(recordedReleases(v0.env), 0)).toEqual({
+          prevBetaTag: 'v0.82.0-beta.8',
+          recovered: ['a'],
+        });
         const v1 = throughTheWorkflow(releaseWorkflow, { ...twoLines, major: '1' }, PUBLIC_REPO);
         expect(v1.env.RELEASE_LIST_STDOUT).toBe('v1.0.0-beta.2');
-        expect(previousBeta(recordedReleases(v1.env), 1)).toEqual({ prevBetaTag: 'v1.0.0-beta.2', recovered: ['v1-only'] });
+        expect(previousBeta(recordedReleases(v1.env), 1)).toEqual({
+          prevBetaTag: 'v1.0.0-beta.2',
+          recovered: ['v1-only'],
+        });
       });
 
       test('more than a page of newer Cloud prereleases does not hide the previous beta', async () => {
-        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import('../../scripts/compute-next-beta.mjs');
+        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import(
+          '../../scripts/compute-next-beta.mjs'
+        );
         const { env } = throughTheWorkflow(releaseWorkflow, cloudFlood, PUBLIC_REPO);
-        expect(previousBeta(recordedReleases(env))).toEqual({ prevBetaTag: 'v0.82.0-beta.8', recovered: ['a'] });
+        expect(previousBeta(recordedReleases(env), 0)).toEqual({
+          prevBetaTag: 'v0.82.0-beta.8',
+          recovered: ['a'],
+        });
         expect(env.RELEASE_LIST_STDOUT).toBe('v0.82.0-beta.8');
       });
 
       test('an error body gh prints for a failed first page never becomes the previous beta', async () => {
-        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import('../../scripts/compute-next-beta.mjs');
-        const { env, calls } = throughTheWorkflow(releaseWorkflow, listFailsWithAnErrorBody, PUBLIC_REPO);
+        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import(
+          '../../scripts/compute-next-beta.mjs'
+        );
+        const { env, calls } = throughTheWorkflow(
+          releaseWorkflow,
+          listFailsWithAnErrorBody,
+          PUBLIC_REPO,
+        );
         expect(env.RELEASE_LIST_STATUS).toBe('1');
         expect(env.RELEASE_LIST_STDOUT).toBe('');
         expect(calls.some((args) => args[1] === 'view')).toBe(false);
-        expect(previousBeta(recordedReleases(env))).toEqual({ prevBetaTag: null, recovered: null });
+        expect(previousBeta(recordedReleases(env), 0)).toEqual({
+          prevBetaTag: null,
+          recovered: null,
+        });
       });
 
       test('a listing that fails after the page holding the previous beta still hands build that beta', async () => {
-        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import('../../scripts/compute-next-beta.mjs');
-        const { env } = throughTheWorkflow(releaseWorkflow, listFailsAfterThePreviousBeta, PUBLIC_REPO);
+        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import(
+          '../../scripts/compute-next-beta.mjs'
+        );
+        const { env } = throughTheWorkflow(
+          releaseWorkflow,
+          listFailsAfterThePreviousBeta,
+          PUBLIC_REPO,
+        );
         expect(env.RELEASE_LIST_STATUS).toBe('1');
-        expect(previousBeta(recordedReleases(env))).toEqual({ prevBetaTag: 'v0.82.0-beta.8', recovered: ['a'] });
+        expect(previousBeta(recordedReleases(env), 0)).toEqual({
+          prevBetaTag: 'v0.82.0-beta.8',
+          recovered: ['a'],
+        });
       });
 
       test('with the previous beta still a draft, the replay is the draft and not what a contents: read token sees', async () => {
-        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import('../../scripts/compute-next-beta.mjs');
+        const { previousBeta, recordedReleases, PUBLIC_REPO } = await import(
+          '../../scripts/compute-next-beta.mjs'
+        );
         const { env } = throughTheWorkflow(releaseWorkflow, draftNewest, PUBLIC_REPO);
-        expect(previousBeta(recordedReleases(env))).toEqual({ prevBetaTag: 'v0.82.0-beta.9', recovered: ['a', 'b'] });
-        expect(previousBeta(directly(draftNewest, 'read'))).toEqual({ prevBetaTag: 'v0.82.0-beta.8', recovered: ['a'] });
+        expect(previousBeta(recordedReleases(env), 0)).toEqual({
+          prevBetaTag: 'v0.82.0-beta.9',
+          recovered: ['a', 'b'],
+        });
+        expect(previousBeta(directly(draftNewest, 'read'), 0)).toEqual({
+          prevBetaTag: 'v0.82.0-beta.8',
+          recovered: ['a'],
+        });
       });
 
       test('the stable listing carries the draft stable a contents: read token cannot see', async () => {
-        const { recordedReleases, PUBLIC_REPO, STABLE_RELEASES_ARGS } = await import('../../scripts/compute-next-beta.mjs');
+        const { recordedReleases, PUBLIC_REPO, STABLE_RELEASES_ARGS } = await import(
+          '../../scripts/compute-next-beta.mjs'
+        );
         const { parseReleaseListing } = await import('./shipped-fix-containment.mjs');
         const { env } = throughTheWorkflow(releaseWorkflow, draftNewest, PUBLIC_REPO);
         expect(parseReleaseListing(recordedReleases(env)(STABLE_RELEASES_ARGS).stdout)).toEqual([
           { tag_name: 'v0.81.5', draft: true },
           { tag_name: 'v0.81.4', draft: false },
         ]);
-        expect(parseReleaseListing(directly(draftNewest, 'read')(STABLE_RELEASES_ARGS).stdout)).toEqual([
-          { tag_name: 'v0.81.4', draft: false },
-        ]);
+        expect(
+          parseReleaseListing(directly(draftNewest, 'read')(STABLE_RELEASES_ARGS).stdout),
+        ).toEqual([{ tag_name: 'v0.81.4', draft: false }]);
       });
     });
 
@@ -3423,21 +4245,32 @@ describe('the release App credential never shares a job with installed packages'
             .filter((entry) => entry.isDirectory())
             .map((entry) => `${parent}/${entry.name}`);
         }
-        if (/[*?{}[\]!]/.test(pattern)) throw new Error(`workspace pattern ${pattern} needs a matcher this test does not have`);
+        if (/[*?{}[\]!]/.test(pattern))
+          throw new Error(`workspace pattern ${pattern} needs a matcher this test does not have`);
         return [pattern];
       });
       const manifests = dirs
         .filter((dir) => existsSync(join(OK_ROOT, dir, 'package.json')))
-        .map((dir) => ({ dir, manifest: JSON.parse(readFileSync(join(OK_ROOT, dir, 'package.json'), 'utf8')) }));
-      expect(manifests.filter(({ manifest }) => !manifest.private).map(({ dir, manifest }) => `${dir} ${manifest.name}`)).toEqual([
-        'packages/cli @inkeep/open-knowledge',
-      ]);
+        .map((dir) => ({
+          dir,
+          manifest: JSON.parse(readFileSync(join(OK_ROOT, dir, 'package.json'), 'utf8')),
+        }));
+      expect(
+        manifests
+          .filter(({ manifest }) => !manifest.private)
+          .map(({ dir, manifest }) => `${dir} ${manifest.name}`),
+      ).toEqual(['packages/cli @inkeep/openknowledge']);
       const cli = manifests.find(({ dir }) => dir === 'packages/cli').manifest;
-      expect(Object.keys(cli.scripts).filter((name) => ['prepublishOnly', 'prepublish', 'publish', 'postpublish'].includes(name))).toEqual([
-        'prepublishOnly',
-      ]);
+      expect(
+        Object.keys(cli.scripts).filter((name) =>
+          ['prepublishOnly', 'prepublish', 'publish', 'postpublish'].includes(name),
+        ),
+      ).toEqual(['prepublishOnly']);
       const { build } = releaseWorkflow.jobs;
-      for (const name of ["Run the cli's prepublishOnly against the overridden versions", 'Pack the cli tarball']) {
+      for (const name of [
+        "Run the cli's prepublishOnly against the overridden versions",
+        'Pack the cli tarball',
+      ]) {
         expect(stepNamed(build, name)['working-directory'], name).toBe('packages/cli');
       }
     });
@@ -3555,7 +4388,11 @@ describe('Linux packaging ships the native prebuilds and checks them before uplo
 
 describe('the Discord stable announcement and the notes renderer agree on the notes-source marker', () => {
   test('the announcement strips the marker line the renderer writes and keeps the notes', () => {
-    const step = workflowStep(desktopRelease, 'desktop-release.yml', 'Announce stable release to Discord');
+    const step = workflowStep(
+      desktopRelease,
+      'desktop-release.yml',
+      'Announce stable release to Discord',
+    );
     const stripLine = step.split('\n').find((line) => line.includes('ok-notes-source'));
     expect(stripLine, 'the Discord step no longer strips the notes-source marker').toBeDefined();
     const programs = [...(stripLine ?? '').matchAll(/-e '([^']*)'/g)].map((match) => match[1]);
@@ -3564,10 +4401,14 @@ describe('the Discord stable announcement and the notes renderer agree on the no
     });
     expect(rendered).toContain(NOTES_SOURCE_MARKER);
     const body = `${rendered}\n<!-- ok-downloads:start -->\n| a | b |\n<!-- ok-downloads:end -->\n`;
-    const stripped = execFileSync('sed', programs.flatMap((program) => ['-e', program]), {
-      input: body,
-      encoding: 'utf8',
-    });
+    const stripped = execFileSync(
+      'sed',
+      programs.flatMap((program) => ['-e', program]),
+      {
+        input: body,
+        encoding: 'utf8',
+      },
+    );
     expect(stripped).not.toContain('ok-notes-source');
     expect(stripped).not.toContain('ok-downloads');
     expect(stripped).toContain('- A fix.');

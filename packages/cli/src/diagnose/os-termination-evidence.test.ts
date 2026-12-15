@@ -6,8 +6,10 @@ import {
   type CommandResult,
   collectOsTerminationEvidence,
   createRunCommand,
+  createRunCommandSync,
   describeOsTerminationEvidence,
   findJetsamKillSync,
+  findLinuxJournalKillSync,
   LINUX_DISPLAY_FATAL_GREP,
   LINUX_JOURNAL_GREP,
   parseJetsamReport,
@@ -395,6 +397,12 @@ describe('Linux journal collection', () => {
     '2026-10-04T18:40:00.000000+00:00 host-a systemd-oomd[812]: Killed /user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-openknowledge-1234.scope due to memory pressure for /user.slice/user-1000.slice being 71.20% > 50.00% for > 20s with reclaim activity';
   const OOMD_SWAP =
     '2026-10-04T18:41:00.000000+00:00 host-a systemd-oomd[812]: Killed /user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-openknowledge-5678.scope due to memory used (15.5G) / total (15.6G) and swap used (3.9G) / total (4.0G) being more than 90.00%';
+  const OOMD_MARKED_PRESSURE =
+    '2026-10-04T18:42:00.000000+00:00 host-a systemd-oomd[812]: Marked /user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-openknowledge-1234.scope for killing due to memory pressure for /user.slice/user-1000.slice being 71.20% > 50.00% for > 20s with reclaim activity';
+  const OOMD_MARKED_SWAP =
+    '2026-10-04T18:43:00.000000+00:00 host-a systemd-oomd[812]: Marked /user.slice/user-1000.slice/user@1000.service/app.slice/app-gnome-openknowledge-5678.scope for killing due to memory used (16605855744) / total (16749592576) and swap used (4187004928) / total (4294963200) being more than 90.00%';
+  const OOMD_CONSIDERED =
+    '2026-10-04T18:42:00.000000+00:00 host-a systemd-oomd[812]: Considered 3 cgroups for killing, top candidates were:';
   const FOREIGN =
     '2026-10-04T18:30:00.000000+00:00 host-a kernel: Out of memory: Killed process 99 (chrome) total-vm:1kB';
 
@@ -412,7 +420,7 @@ describe('Linux journal collection', () => {
           '--no-pager',
           '--output=short-iso-precise',
           '--since=-7d',
-          '--grep=Out of memory|oom-kill|Killed process|Killed /|memory pressure',
+          '--grep=Out of memory|oom-kill|Killed process|Killed /|memory pressure|Marked \\S+ for killing',
           '_TRANSPORT=kernel',
           '+',
           '_SYSTEMD_UNIT=systemd-oomd.service',
@@ -433,9 +441,55 @@ describe('Linux journal collection', () => {
 
   test('the journal filter selects every published kill wording', () => {
     const filter = new RegExp(LINUX_JOURNAL_GREP);
-    for (const line of [KERNEL_INVOKED, KERNEL_TASK, KERNEL_KILLED, OOMD_PRESSURE, OOMD_SWAP]) {
+    for (const line of [
+      KERNEL_INVOKED,
+      KERNEL_TASK,
+      KERNEL_KILLED,
+      OOMD_PRESSURE,
+      OOMD_SWAP,
+      OOMD_MARKED_PRESSURE,
+      OOMD_MARKED_SWAP,
+    ]) {
       expect(filter.test(line)).toBe(true);
     }
+    expect(filter.test(OOMD_CONSIDERED)).toBe(false);
+  });
+
+  test('keeps systemd 260’s “Marked … for killing” notices as marks, not completed kills', async () => {
+    const { run } = runner({
+      journalctl: {
+        status: 0,
+        stdout: `${OOMD_MARKED_PRESSURE}\n${OOMD_MARKED_SWAP}\n`,
+        stderr: '',
+      },
+      'journalctl --user': NO_ENTRIES,
+    });
+
+    const evidence = await collectOsTerminationEvidence({ platform: 'linux', runCommand: run });
+
+    expect(evidence.unparseable).toBe(0);
+    expect(evidence.events).toEqual([
+      {
+        kind: 'journal',
+        at: '2026-10-04T18:42:00.000000+00:00',
+        origin: 'systemd-oomd',
+        action: 'oomd-mark',
+        pid: null,
+        processName: null,
+        unit: 'app-gnome-openknowledge-1234.scope',
+        trigger: 'memory-pressure',
+      },
+      {
+        kind: 'journal',
+        at: '2026-10-04T18:43:00.000000+00:00',
+        origin: 'systemd-oomd',
+        action: 'oomd-mark',
+        pid: null,
+        processName: null,
+        unit: 'app-gnome-openknowledge-5678.scope',
+        trigger: 'swap',
+      },
+    ]);
   });
 
   test('keeps this app’s kills as structured fields with no host, cgroup path or uid', async () => {
@@ -547,10 +601,22 @@ describe('Linux journal collection', () => {
       stderr:
         'Journal file /var/log/journal/0123456789abcdef0123456789abcdef/system.journal is truncated, ignoring file.\n',
     });
+    const noFiles = both({
+      status: 1,
+      stdout: '-- No entries --\n',
+      stderr: 'No journal files were found.\n',
+    });
 
     expect(
       (await collectOsTerminationEvidence({ platform: 'linux', runCommand: empty })).outcome,
     ).toBe('none-in-window');
+    expect(
+      await collectOsTerminationEvidence({ platform: 'linux', runCommand: noFiles }),
+    ).toMatchObject({
+      outcome: 'unavailable',
+      unavailableReason:
+        'system journal: exit 1: No journal files were found.; user journal: exit 1: No journal files were found.',
+    });
     expect(
       await collectOsTerminationEvidence({ platform: 'linux', runCommand: rejected }),
     ).toMatchObject({
@@ -570,6 +636,47 @@ describe('Linux journal collection', () => {
       unavailableReason:
         'system journal: exit 1: Journal file <journal path> is truncated, ignoring file.; user journal: exit 1: Journal file <journal path> is truncated, ignoring file.',
     });
+  });
+
+  test('a journal that skipped files keeps its records but is only partly read', async () => {
+    const systemSkipped = runner({
+      journalctl: {
+        status: 0,
+        stdout: `${KERNEL_KILLED}\n`,
+        stderr:
+          'Journal file /var/log/journal/0123456789abcdef0123456789abcdef/system.journal is truncated, ignoring file.\n',
+      },
+      'journalctl --user': NO_ENTRIES,
+    });
+    const userSkipped = runner({
+      journalctl: { status: 0, stdout: `${KERNEL_KILLED}\n`, stderr: '' },
+      'journalctl --user': {
+        status: 1,
+        stdout: '-- No entries --\n',
+        stderr:
+          'Journal file /var/log/journal/0123456789abcdef0123456789abcdef/user-1000.journal is truncated, ignoring file.\n',
+      },
+    });
+
+    const system = await collectOsTerminationEvidence({
+      platform: 'linux',
+      runCommand: systemSkipped.run,
+    });
+    const user = await collectOsTerminationEvidence({
+      platform: 'linux',
+      runCommand: userSkipped.run,
+    });
+
+    expect(system).toMatchObject({
+      outcome: 'partial',
+      unavailableReason: 'system journal: skipped files',
+    });
+    expect(system.events).toHaveLength(1);
+    expect(user).toMatchObject({
+      outcome: 'partial',
+      unavailableReason: 'user journal: skipped files',
+    });
+    expect(user.events).toHaveLength(1);
   });
 
   test('keeps what one journal holds when the other cannot be read', async () => {
@@ -786,6 +893,312 @@ describe('Linux journal collection', () => {
   });
 });
 
+describe('the Linux journal kill of one process', () => {
+  const PID = 2772750;
+  const LAST_ALIVE_MS = Date.parse('2026-11-22T06:04:44.417Z');
+  const DETECTED_MS = Date.parse('2026-11-22T21:36:43.442Z');
+  const QUERY = { pid: PID, lastWitnessedMs: LAST_ALIVE_MS, toMs: DETECTED_MS };
+  const SEARCHED = { since: '2026-11-22T06:04:43.000Z', until: '2026-11-22T06:09:45.000Z' };
+  const FROZEN_CLOCK = () => 0;
+
+  const KERNEL_KILLED = `2026-11-22T06:04:46.600000+00:00 host-a kernel: Out of memory: Killed process ${PID} (openknowledge) total-vm:1179404kB, anon-rss:665208kB, UID:1000`;
+  const OTHER_KILLED =
+    '2026-11-22T06:04:46.500000+00:00 host-a kernel: Out of memory: Killed process 4242 (openknowledge) total-vm:79404kB, anon-rss:65208kB, UID:1000';
+  const OOMD_KILLED =
+    '2026-11-22T06:04:47.000000+00:00 host-a systemd-oomd[812]: Killed /user.slice/user-1000.slice/user@1000.service/app.slice/app-hyprland-openknowledge-2772750.scope due to memory pressure for /user.slice/user-1000.slice being 71.20% > 50.00% for > 20s with reclaim activity';
+  const OOMD_MARKED_OTHER =
+    '2026-11-22T06:04:47.100000+00:00 host-a systemd-oomd[812]: Marked /user.slice/user-1000.slice/user@1000.service/app.slice/app-hyprland-kitty-1999.scope for killing due to memory pressure for /user.slice/user-1000.slice being 80.00% > 50.00% for > 20s with reclaim activity';
+  const WAYLAND_FATAL = `2026-11-22T06:04:46.540000+00:00 host-a Hyprland[1200]: [${PID}:1122/060446.540000:ERROR:ui/events/platform/wayland/wayland_event_watcher.cc:78] Fatal Wayland communication error: Broken pipe.`;
+  const OTHER_WAYLAND_FATAL =
+    '2026-11-22T06:04:46.000000+00:00 host-a Hyprland[1200]: [4242:1122/060446.000000:ERROR:wayland_event_watcher.cc(42)] Fatal Wayland communication error: Broken pipe.';
+
+  const NO_ENTRIES: CommandResult = { status: 1, stdout: '-- No entries --\n', stderr: '' };
+  const TIMED_OUT: CommandResult = { status: null, stdout: '', stderr: '', errorCode: 'ETIMEDOUT' };
+
+  function syncRunner(system: CommandResult, user: CommandResult) {
+    const calls: string[][] = [];
+    const run = (command: string, args: string[]): CommandResult => {
+      expect(command).toBe('journalctl');
+      calls.push(args);
+      return args[0] === '--user' ? user : system;
+    };
+    return { run, calls };
+  }
+
+  const found = (stdout: string): CommandResult => ({
+    status: 0,
+    stdout: `${stdout}\n`,
+    stderr: '',
+  });
+
+  test('searches both journals from just before the last heartbeat to five minutes after it', () => {
+    const { run, calls } = syncRunner(NO_ENTRIES, NO_ENTRIES);
+
+    expect(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK)).toEqual({
+      outcome: 'not-killed',
+      source: 'linux-journal',
+      searched: SEARCHED,
+    });
+    expect(calls).toEqual([
+      [
+        '--no-pager',
+        '--output=short-iso-precise',
+        '--since=@1795327483',
+        '--until=@1795327785',
+        `--grep=${LINUX_JOURNAL_GREP}`,
+        '_TRANSPORT=kernel',
+        '+',
+        '_SYSTEMD_UNIT=systemd-oomd.service',
+      ],
+      [
+        '--user',
+        '--no-pager',
+        '--output=short-iso-precise',
+        '--since=@1795327483',
+        '--until=@1795327785',
+        `--grep=${LINUX_DISPLAY_FATAL_GREP}`,
+      ],
+    ]);
+  });
+
+  test('starts from the last liveness witness when one came after the last heartbeat', () => {
+    const { run, calls } = syncRunner(NO_ENTRIES, NO_ENTRIES);
+    const witnessedMs = LAST_ALIVE_MS + 7 * 60_000;
+
+    expect(
+      findLinuxJournalKillSync({ ...QUERY, lastWitnessedMs: witnessedMs }, run, FROZEN_CLOCK),
+    ).toMatchObject({
+      searched: { since: '2026-11-22T06:11:43.000Z', until: '2026-11-22T06:16:45.000Z' },
+    });
+    expect(calls[0]).toContain('--until=@1795328205');
+  });
+
+  test('stops the search at the boot that noticed the death', () => {
+    const { run, calls } = syncRunner(NO_ENTRIES, NO_ENTRIES);
+
+    expect(
+      findLinuxJournalKillSync({ ...QUERY, toMs: LAST_ALIVE_MS + 90_500 }, run, FROZEN_CLOCK),
+    ).toMatchObject({ searched: { until: '2026-11-22T06:06:15.000Z' } });
+    expect(calls[0]).toContain('--until=@1795327575');
+  });
+
+  test('a last sign of life dated after this launch is not searched for', () => {
+    const { run, calls } = syncRunner(NO_ENTRIES, NO_ENTRIES);
+
+    expect(
+      findLinuxJournalKillSync({ ...QUERY, toMs: LAST_ALIVE_MS - 60_000 }, run, FROZEN_CLOCK),
+    ).toEqual({
+      outcome: 'unavailable',
+      source: 'linux-journal',
+      searched: { since: '2026-11-22T06:04:43.000Z', until: '2026-11-22T06:03:45.000Z' },
+      unavailableReason: "the previous session's last sign of life is dated after this launch",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  test('a last sign of life even a second after this launch is not searched for', () => {
+    const { run, calls } = syncRunner(NO_ENTRIES, NO_ENTRIES);
+
+    expect(
+      findLinuxJournalKillSync(
+        { ...QUERY, lastWitnessedMs: LAST_ALIVE_MS + 1_700, toMs: LAST_ALIVE_MS },
+        run,
+        FROZEN_CLOCK,
+      ),
+    ).toMatchObject({ outcome: 'unavailable' });
+    expect(calls).toEqual([]);
+  });
+
+  describe('one time budget for both journals', () => {
+    function timedRunner(systemTakesMs: number, system: CommandResult, user: CommandResult) {
+      let clockMs = 0;
+      const timeouts: number[] = [];
+      const run = (_command: string, args: string[], timeoutMs: number): CommandResult => {
+        timeouts.push(timeoutMs);
+        if (args[0] === '--user') return user;
+        clockMs += systemTakesMs;
+        return system;
+      };
+      return { run, now: () => clockMs, timeouts };
+    }
+
+    test('the user journal gets only the whole milliseconds the system journal left', () => {
+      const { run, now, timeouts } = timedRunner(1_500.25, NO_ENTRIES, NO_ENTRIES);
+
+      expect(findLinuxJournalKillSync(QUERY, run, now)).toMatchObject({ outcome: 'not-killed' });
+      expect(timeouts).toEqual([2_000, 499]);
+    });
+
+    test('a system journal that spent the budget leaves the user journal unread, and says both', () => {
+      const { run, now, timeouts } = timedRunner(1_999.5, TIMED_OUT, found(WAYLAND_FATAL));
+
+      expect(findLinuxJournalKillSync(QUERY, run, now)).toEqual({
+        outcome: 'unavailable',
+        source: 'linux-journal',
+        searched: SEARCHED,
+        unavailableReason:
+          'system journal: ETIMEDOUT; user journal: not read, the 2000 ms budget was spent',
+      });
+      expect(timeouts).toEqual([2_000]);
+    });
+  });
+
+  test('names a kernel OOM kill of the queried pid and skips the user journal', () => {
+    const { run, calls } = syncRunner(found(`${OTHER_KILLED}\n${KERNEL_KILLED}`), TIMED_OUT);
+
+    expect(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK)).toEqual({
+      outcome: 'killed',
+      source: 'linux-journal',
+      searched: SEARCHED,
+      at: '2026-11-22T06:04:46.600000+00:00',
+      action: 'oom-kill',
+      trigger: null,
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  test('a systemd-oomd kill names no pid, so it leaves the answer open and the user journal is still read', () => {
+    const { run, calls } = syncRunner(found(`${OOMD_KILLED}\n${OOMD_MARKED_OTHER}`), NO_ENTRIES);
+
+    expect(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK)).toEqual({
+      outcome: 'inconclusive',
+      source: 'linux-journal',
+      searched: SEARCHED,
+      reasons: [
+        "system journal: systemd-oomd killed this app's unit app-hyprland-openknowledge-2772750.scope, which may have held this process",
+        'system journal: systemd-oomd marked for killing 1 other unit(s), which may have held this process',
+      ],
+    });
+    expect(calls).toHaveLength(2);
+    expect(JSON.stringify(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK))).not.toContain(
+      'kitty',
+    );
+  });
+
+  test('names a display-connection loss Chromium logged for the queried pid', () => {
+    const { run } = syncRunner(
+      found(OTHER_KILLED),
+      found(`${OTHER_WAYLAND_FATAL}\n${WAYLAND_FATAL}`),
+    );
+
+    expect(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK)).toEqual({
+      outcome: 'killed',
+      source: 'linux-journal',
+      searched: SEARCHED,
+      at: '2026-11-22T06:04:46.540000+00:00',
+      action: 'display-connection-lost',
+      trigger: 'wayland',
+    });
+  });
+
+  test('a system journal that failed with time left still lets the user journal name the loss, or leaves the answer open', () => {
+    const crashed: CommandResult = { status: null, stdout: '', stderr: '', signal: 'SIGSEGV' };
+    const named = syncRunner(crashed, found(WAYLAND_FATAL));
+    const unnamed = syncRunner(crashed, NO_ENTRIES);
+
+    expect(findLinuxJournalKillSync(QUERY, named.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'killed',
+      action: 'display-connection-lost',
+    });
+    expect(findLinuxJournalKillSync(QUERY, unnamed.run, FROZEN_CLOCK)).toEqual({
+      outcome: 'inconclusive',
+      source: 'linux-journal',
+      searched: SEARCHED,
+      reasons: ['system journal: signal SIGSEGV'],
+    });
+  });
+
+  test('a journal that timed out leaves the answer inconclusive, not a clean miss', () => {
+    const { run } = syncRunner(NO_ENTRIES, TIMED_OUT);
+
+    expect(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK)).toEqual({
+      outcome: 'inconclusive',
+      source: 'linux-journal',
+      searched: SEARCHED,
+      reasons: ['user journal: ETIMEDOUT'],
+    });
+  });
+
+  test('a journal with no files, or with files it skipped, was not fully searched', () => {
+    const noFiles = syncRunner(NO_ENTRIES, {
+      status: 1,
+      stdout: '-- No entries --\n',
+      stderr: 'No journal files were found.\n',
+    });
+    const damaged = syncRunner(
+      {
+        status: 1,
+        stdout: '-- No entries --\n',
+        stderr:
+          'Journal file /var/log/journal/0123456789abcdef0123456789abcdef/system.journal is truncated, ignoring file.\n',
+      },
+      NO_ENTRIES,
+    );
+    const userSkipped = syncRunner(NO_ENTRIES, {
+      status: 1,
+      stdout: '-- No entries --\n',
+      stderr:
+        'Journal file /var/log/journal/0123456789abcdef0123456789abcdef/user-1000.journal is truncated, ignoring file.\n',
+    });
+
+    expect(findLinuxJournalKillSync(QUERY, noFiles.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'inconclusive',
+      reasons: ['user journal: exit 1: No journal files were found.'],
+    });
+    expect(findLinuxJournalKillSync(QUERY, damaged.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'inconclusive',
+      reasons: ['system journal: skipped files'],
+    });
+    expect(findLinuxJournalKillSync(QUERY, userSkipped.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'inconclusive',
+      reasons: ['user journal: skipped files'],
+    });
+  });
+
+  test('a system journal that hid kernel messages, or held a line it could not read, is inconclusive', () => {
+    const hidden = syncRunner(
+      {
+        status: 1,
+        stdout: '-- No entries --\n',
+        stderr: 'Hint: You are currently not seeing messages from other users and the system.\n',
+      },
+      NO_ENTRIES,
+    );
+    const unframed = syncRunner(found('openknowledge was here'), NO_ENTRIES);
+    const unclassified = syncRunner(
+      found(
+        '2026-11-22T06:04:46.000000+00:00 host-a kernel: openknowledge cpuset=/ mems_allowed=0 memory pressure',
+      ),
+      NO_ENTRIES,
+    );
+
+    expect(findLinuxJournalKillSync(QUERY, hidden.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'inconclusive',
+      reasons: ['system journal: kernel and other users’ messages hidden from this user'],
+    });
+    expect(findLinuxJournalKillSync(QUERY, unframed.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'inconclusive',
+      reasons: ['system journal: 1 unparseable line(s)'],
+    });
+    expect(findLinuxJournalKillSync(QUERY, unclassified.run, FROZEN_CLOCK)).toMatchObject({
+      outcome: 'inconclusive',
+      reasons: ['system journal: 1 unparseable line(s)'],
+    });
+  });
+
+  test('no journal read at all is unavailable', () => {
+    const missing: CommandResult = { status: null, stdout: '', stderr: '', errorCode: 'ENOENT' };
+    const { run } = syncRunner(missing, missing);
+
+    expect(findLinuxJournalKillSync(QUERY, run, FROZEN_CLOCK)).toEqual({
+      outcome: 'unavailable',
+      source: 'linux-journal',
+      searched: SEARCHED,
+      unavailableReason: 'system journal: ENOENT; user journal: ENOENT',
+    });
+  });
+});
+
 function windowsEvent(provider: string, eventId: number, at: string, payload: string): string {
   return `<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='${provider}' Guid='{x}'/><EventID Qualifiers='0'>${eventId}</EventID><TimeCreated SystemTime='${at}'/></System>${payload}</Event>`;
 }
@@ -819,7 +1232,7 @@ describe('Windows event log collection', () => {
     expect(windowsEventLogArgs('Application')).toEqual([
       'qe',
       'Application',
-      "/q:*[System[(EventID=1000 or EventID=1001 or EventID=1002) and TimeCreated[timediff(@SystemTime) <= 604800000]] and EventData[Data='OpenKnowledge.exe' or Data='OpenKnowledge Beta.exe']]",
+      "/q:*[System[(EventID=1000 or EventID=1001 or EventID=1002) and TimeCreated[timediff(@SystemTime) <= 604800000]] and EventData[Data='OpenKnowledge.exe' or Data='OpenKnowledge Beta.exe' or Data='OpenKnowledge Cloud.exe']]",
       '/f:xml',
       '/rd:true',
       '/c:200',
@@ -975,6 +1388,25 @@ describe('Windows event log collection', () => {
 describe('createRunCommand', () => {
   const node = process.execPath;
 
+  test('runs commands with systemd’s own notices on stderr, whatever logging the app inherited', async () => {
+    const before = { level: process.env.SYSTEMD_LOG_LEVEL, target: process.env.SYSTEMD_LOG_TARGET };
+    process.env.SYSTEMD_LOG_LEVEL = 'warning';
+    process.env.SYSTEMD_LOG_TARGET = 'journal';
+    try {
+      const script =
+        'process.stdout.write(process.env.SYSTEMD_LOG_LEVEL + " " + process.env.SYSTEMD_LOG_TARGET)';
+      expect((await createRunCommand()(node, ['-e', script])).stdout).toBe('info console');
+    } finally {
+      for (const [key, value] of [
+        ['SYSTEMD_LOG_LEVEL', before.level],
+        ['SYSTEMD_LOG_TARGET', before.target],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   test('reports an exit code, a missing program, an output overflow and a timeout distinctly', async () => {
     const run = createRunCommand({ timeoutMs: 5_000, maxBuffer: 64 });
 
@@ -1007,6 +1439,66 @@ describe('createRunCommand', () => {
 
     expect(
       await run(node, ['-e', 'process.kill(process.pid, "SIGTERM"); setTimeout(() => {}, 5000)']),
+    ).toMatchObject({ status: null, signal: 'SIGTERM' });
+  });
+});
+
+describe('createRunCommandSync', () => {
+  const node = process.execPath;
+
+  test('runs commands with systemd’s own notices on stderr, whatever logging the app inherited', () => {
+    const before = { level: process.env.SYSTEMD_LOG_LEVEL, target: process.env.SYSTEMD_LOG_TARGET };
+    process.env.SYSTEMD_LOG_LEVEL = 'warning';
+    process.env.SYSTEMD_LOG_TARGET = 'journal';
+    try {
+      const script =
+        'process.stdout.write(process.env.SYSTEMD_LOG_LEVEL + " " + process.env.SYSTEMD_LOG_TARGET)';
+      expect(createRunCommandSync()(node, ['-e', script], 5_000).stdout).toBe('info console');
+    } finally {
+      for (const [key, value] of [
+        ['SYSTEMD_LOG_LEVEL', before.level],
+        ['SYSTEMD_LOG_TARGET', before.target],
+      ] as const) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
+  test('reports an exit code, a missing program, an output overflow and a timeout distinctly', () => {
+    const run = createRunCommandSync({ maxBuffer: 64 });
+
+    expect(run(node, ['-e', 'process.stdout.write("hi"); process.exit(3)'], 5_000)).toMatchObject({
+      status: 3,
+      stdout: 'hi',
+    });
+    expect(run(join(makeTmpDir(), 'no-such-program'), [], 5_000)).toMatchObject({
+      status: null,
+      errorCode: 'ENOENT',
+    });
+    expect(run(node, ['-e', 'process.stdout.write("x".repeat(4096))'], 5_000)).toMatchObject({
+      status: null,
+      errorCode: 'ENOBUFS',
+    });
+    expect(createRunCommandSync()(node, ['-e', 'setTimeout(() => {}, 10_000)'], 200)).toMatchObject(
+      { status: null, errorCode: 'ETIMEDOUT' },
+    );
+  });
+
+  test('returns a spawn that throws synchronously instead of throwing', () => {
+    expect(createRunCommandSync()(node, ['-e', 'nul\0byte'], 15_000)).toMatchObject({
+      status: null,
+      errorCode: 'ERR_INVALID_ARG_VALUE',
+    });
+  });
+
+  test.skipIf(process.platform === 'win32')('names the signal that ended a child', () => {
+    expect(
+      createRunCommandSync()(
+        node,
+        ['-e', 'process.kill(process.pid, "SIGTERM"); setTimeout(() => {}, 5000)'],
+        15_000,
+      ),
     ).toMatchObject({ status: null, signal: 'SIGTERM' });
   });
 });

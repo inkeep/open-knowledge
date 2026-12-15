@@ -27,6 +27,7 @@ const BOUNDED_BY_CHILD_SILENCE = 0;
 
 const RUN_IDENTITY_ENV = [
   VITEST_RUN_EVIDENCE_OWNER_ENV,
+  'OK_TEST_WATCHDOG_FILE_EVENTS',
   'GITHUB_ACTIONS',
   'GITHUB_STEP_SUMMARY',
   'GITHUB_RUN_ID',
@@ -39,6 +40,7 @@ const RUN_IDENTITY_ENV = [
 function childEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' };
   for (const name of RUN_IDENTITY_ENV) delete env[name];
+  delete env.TURBO_BINARY_PATH;
   return { ...env, ...overrides };
 }
 
@@ -215,11 +217,17 @@ describe('on GitHub Actions, a Vitest run that executed no test fails', () => {
       const root = fixturePackage('@ok-fixture/executed', ONE_EXECUTED);
       const run = await runVitest(signal, root, ['run'], {
         GITHUB_ACTIONS: 'true',
+        OK_TEST_WATCHDOG_FILE_EVENTS: join(root, 'file-events'),
         npm_lifecycle_event: 'test:unit',
       });
       expect(run.signal).toBeNull();
       expect(run.status, run.output).toBe(0);
       expect(run.output).toContain('1 passed (1)');
+      expect(readFileSync(join(root, 'file-events'), 'utf8').split('\n')).toEqual([
+        '+executed.fixture.test.mjs',
+        '-executed.fixture.test.mjs',
+        '',
+      ]);
       expect(errorAnnotations(run)).toEqual([]);
     },
     BOUNDED_BY_CHILD_SILENCE,
@@ -350,6 +358,9 @@ describe('each run names its report after the script that ran it and records whe
         readJson(join(root, 'test-results', 'vitest-test-integration-shard1.provenance.json')),
       ).toEqual({
         report: 'vitest-test-integration-shard1.json',
+        platform: process.platform,
+        unfiltered: true,
+        projects: [''],
         package: '@ok-fixture/provenance',
         script: 'test:integration:shard1',
         config: 'vitest.config.mjs',
@@ -388,6 +399,9 @@ describe('each run names its report after the script that ran it and records whe
           readJson(join(root, 'test-results', report.replace(/\.json$/, '.provenance.json'))),
         ).toEqual({
           report,
+          platform: process.platform,
+        unfiltered: true,
+        projects: [''],
           package: '@ok-fixture/direct',
           script: null,
           config: 'vitest.config.mjs',
@@ -425,6 +439,7 @@ function nestedRunFixture(innerRoot: string): string {
     `const INNER = ${JSON.stringify(innerRoot)};`,
     "test('an all-skip Vitest run started from this test inherits GitHub Actions and still passes, writing no report', () => {",
     `  const inner = spawnSync(process.execPath, [${JSON.stringify(VITEST_CLI)}, 'run'], { cwd: INNER, env: process.env, encoding: 'utf8', timeout: ${CHILD_SILENCE_BOUND_MS / 2} });`,
+    '  expect(process.env.OK_TEST_WATCHDOG_FILE_EVENTS).toBeUndefined();',
     "  expect(process.env.GITHUB_ACTIONS).toBe('true');",
     "  expect(inner.status, inner.stdout + '\\n' + inner.stderr).toBe(0);",
     "  expect(existsSync(join(INNER, 'test-results'))).toBe(false);",
@@ -471,6 +486,7 @@ describe('only the outermost Vitest run applies the floor and writes a report', 
       writeFileSync(join(root, 'nested.fixture.test.mjs'), nestedRunFixture(inner));
       const run = await runVitest(signal, root, ['run'], {
         GITHUB_ACTIONS: 'true',
+        OK_TEST_WATCHDOG_FILE_EVENTS: join(root, 'file-events'),
         npm_lifecycle_event: 'test:unit',
       });
       expect(run.signal).toBeNull();
@@ -481,6 +497,60 @@ describe('only the outermost Vitest run applies the floor and writes a report', 
         'vitest-test-unit.provenance.json',
       ]);
       expect(reportDirectory(inner)).toEqual([]);
+      expect(readFileSync(join(root, 'file-events'), 'utf8')).toBe(
+        '+nested.fixture.test.mjs\n-nested.fixture.test.mjs\n',
+      );
+    },
+    BOUNDED_BY_CHILD_SILENCE,
+  );
+
+  test(
+    'a nested strict Turbo run writes its own test evidence without reporting files to the outer watchdog',
+    async ({ signal }) => {
+      const inner = fixturePackage('@ok-fixture/strict-inner', ONE_EXECUTED);
+      const { packageManager } = readJson<{ packageManager: string }>(
+        fileURLToPath(new URL('../package.json', import.meta.url)),
+      );
+      writeFileSync(
+        join(inner, 'package.json'),
+        JSON.stringify({ name: 'strict-inner', private: true, packageManager }),
+      );
+      writeFileSync(
+        join(inner, 'turbo.json'),
+        JSON.stringify({
+          futureFlags: { experimentalTaskCommand: true },
+          tasks: {
+            'vitest:selected': {
+              cache: false,
+              command: [process.execPath, VITEST_CLI, 'run'],
+              passThroughEnv: ['OK_TEST_WATCHDOG_FILE_EVENTS'],
+            },
+          },
+        }),
+      );
+      const turbo = fileURLToPath(import.meta.resolve('turbo'));
+      const outer = fixturePackage('@ok-fixture/outer', {
+        'outer.fixture.test.mjs': [
+          "import { spawnSync } from 'node:child_process';",
+          "test('runs the inner package', () => {",
+          `  const run = spawnSync(process.execPath, [${JSON.stringify(turbo)}, 'run', 'vitest:selected', '--single-package', '--env-mode=strict'], { cwd: ${JSON.stringify(inner)}, encoding: 'utf8', timeout: ${CHILD_SILENCE_BOUND_MS / 2} });`,
+          '  expect(run.status, run.stdout + run.stderr).toBe(0);',
+          "  expect(run.stdout).toContain('1 passed (1)');",
+          '});',
+        ].join('\n'),
+      });
+      const eventPath = join(outer, 'file-events');
+      const run = await runVitest(signal, outer, ['run'], {
+        GITHUB_ACTIONS: 'true',
+        OK_TEST_WATCHDOG_FILE_EVENTS: eventPath,
+      });
+      expect(run.status, run.output).toBe(0);
+      expect(
+        reportDirectory(inner).filter((name) => name.endsWith('.provenance.json')),
+      ).toHaveLength(1);
+      expect(readFileSync(eventPath, 'utf8')).toBe(
+        '+outer.fixture.test.mjs\n-outer.fixture.test.mjs\n',
+      );
     },
     BOUNDED_BY_CHILD_SILENCE,
   );
@@ -575,6 +645,35 @@ describe('the report and the floor sit beside the configured reporters', () => {
         'vitest-test-unit.json',
         'vitest-test-unit.provenance.json',
       ]);
+    },
+    BOUNDED_BY_CHILD_SILENCE,
+  );
+});
+
+const FAILURE_BESIDE_A_SKIP = {
+  'fails.fixture.test.mjs': "test('fails', () => { expect(1).toBe(2); });\n",
+  'skips.fixture.test.mjs': [
+    "test.skipIf(true)('gated', () => { expect(1).toBe(1); });",
+    "test('runs', () => { expect(1).toBe(1); });",
+    '',
+  ].join('\n'),
+};
+
+function recordedUnfiltered(root: string): unknown {
+  return readJson<{ unfiltered: unknown }>(
+    join(root, 'test-results', 'vitest-test.provenance.json'),
+  ).unfiltered;
+}
+
+describe('the provenance confirms an unfiltered selection for a run that went to completion', () => {
+  test(
+    'a run that completes with a failing file still confirms that every case was selected',
+    async ({ signal }) => {
+      const root = fixturePackage('@ok-fixture/failed-run', FAILURE_BESIDE_A_SKIP);
+      const run = await runVitest(signal, root, ['run'], { npm_lifecycle_event: 'test' });
+      expect(run.status, run.output).toBe(1);
+      expect(run.output).toContain('1 failed');
+      expect(recordedUnfiltered(root)).toBe(true);
     },
     BOUNDED_BY_CHILD_SILENCE,
   );

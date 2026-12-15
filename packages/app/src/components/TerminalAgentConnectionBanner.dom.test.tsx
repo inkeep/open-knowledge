@@ -6,9 +6,9 @@ import {
   satisfierId,
   TERMINAL_CLI_IDS,
   TERMINAL_CLIS,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import * as actualLinguiMacro from '@lingui/react/macro';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -17,7 +17,11 @@ import {
   applyAgentConnectionIntents,
 } from '@/lib/agent-connections';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
-import { terminalAgentSnapshot } from './terminal-agent-connections.test-helper';
+import { render } from '@/test-utils/render-with-queries.test-helper';
+import {
+  cloudCliRouteSnapshot,
+  terminalAgentSnapshot,
+} from './terminal-agent-connections.test-helper';
 
 vi.doMock('@lingui/react/macro', () => ({
   ...actualLinguiMacro,
@@ -33,6 +37,21 @@ function result(
   actions: ApplyReport['actions'] = [],
 ): ApplyAgentConnectionsResult {
   return { ok, snapshot, report: { actions, conflicts: [], withheld: [] } };
+}
+
+function wireSnapshot(snapshot: HostSnapshot) {
+  return {
+    ...snapshot,
+    probes: {
+      ...snapshot.probes,
+      satisfiers: Object.fromEntries(
+        Object.entries(snapshot.probes.satisfiers).map(([id, probe]) => [
+          id,
+          { ...probe, strictness: probe?.strictness ?? [] },
+        ]),
+      ),
+    },
+  };
 }
 
 const claudeMcpInstall: ApplyReport['actions'][number] = {
@@ -115,7 +134,6 @@ describe('TerminalAgentConnectionBanner', () => {
     );
     renderBanner({ cli: 'claude', applyConnections });
     fireEvent.click(await screen.findByRole('button', { name: 'Connect tools' }));
-    expect(screen.getByText(/terminal and desktop rows/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -160,48 +178,6 @@ describe('TerminalAgentConnectionBanner', () => {
     expect(applyConnections).toHaveBeenCalledTimes(3);
   });
 
-  test('a skill-only install prioritizes restart and restores keyboard focus', async () => {
-    const skill = AGENT_REGISTRY.claude.satisfiers.find(
-      (entry) => entry.piece === 'skill' && entry.scope === 'project',
-    );
-    if (skill === undefined) throw new Error('Claude project skill is missing');
-    const applyConnections = vi.fn(async (intents: readonly ApplyIntent[]) =>
-      result(
-        terminalAgentSnapshot(),
-        true,
-        intents.length === 0
-          ? []
-          : [
-              {
-                ...claudeMcpInstall,
-                satisfierId: skill.id,
-                piece: 'skill',
-                kind: skill.kind,
-              },
-            ],
-      ),
-    );
-    renderBanner({ cli: 'claude', applyConnections });
-    const connect = await screen.findByRole('button', { name: 'Connect tools' });
-    connect.focus();
-    fireEvent.click(connect);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Project MCP server' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Global MCP server' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'OpenKnowledge discovery skill' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByTestId('terminal-readiness-banner')).toBeNull();
-    expect(applyConnections.mock.calls[1]?.[0]).toEqual([
-      { satisfierId: skill.id, desired: 'present' },
-    ]);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Restart terminal' })),
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    expect(screen.queryByTestId('terminal-restart-banner')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Connect tools' })).toBeTruthy();
-  });
-
   test('an install through the shared Settings API refreshes sibling terminals for that agent', async () => {
     let installed = false;
     vi.stubGlobal(
@@ -210,14 +186,12 @@ describe('TerminalAgentConnectionBanner', () => {
         const { intents } = JSON.parse(String(init.body)) as { intents: ApplyIntent[] };
         const applying = intents.length > 0;
         if (applying) installed = true;
-        return new Response(
-          JSON.stringify({
-            actions: applying ? [claudeMcpInstall] : [],
-            conflicts: [],
-            withheld: [],
-            snapshot: terminalAgentSnapshot(installed ? ['claude', 'copilot'] : []),
-          }),
-        );
+        return Response.json({
+          actions: applying ? [claudeMcpInstall] : [],
+          conflicts: [],
+          withheld: [],
+          snapshot: wireSnapshot(terminalAgentSnapshot(installed ? ['claude', 'copilot'] : [])),
+        });
       }),
     );
     const first = renderBanner({ cli: 'claude' });
@@ -253,14 +227,12 @@ describe('TerminalAgentConnectionBanner', () => {
           finishRead = resolve;
           return promise;
         }
-        return new Response(
-          JSON.stringify({
-            actions: [claudeMcpInstall],
-            conflicts: [],
-            withheld: [],
-            snapshot: terminalAgentSnapshot(['claude']),
-          }),
-        );
+        return Response.json({
+          actions: [claudeMcpInstall],
+          conflicts: [],
+          withheld: [],
+          snapshot: wireSnapshot(terminalAgentSnapshot(['claude'])),
+        });
       }),
     );
     renderBanner({ cli: 'claude' });
@@ -271,14 +243,12 @@ describe('TerminalAgentConnectionBanner', () => {
     });
     await act(async () => {
       finishRead?.(
-        new Response(
-          JSON.stringify({
-            actions: [],
-            conflicts: [],
-            withheld: [],
-            snapshot: terminalAgentSnapshot(),
-          }),
-        ),
+        Response.json({
+          actions: [],
+          conflicts: [],
+          withheld: [],
+          snapshot: wireSnapshot(terminalAgentSnapshot()),
+        }),
       );
     });
     expect(screen.getByRole('button', { name: 'Restart terminal' })).toBeTruthy();
@@ -348,34 +318,19 @@ describe('TerminalAgentConnectionBanner', () => {
     expect(applyConnections).toHaveBeenCalledTimes(2);
   });
 
-  test('an unverified snapshot offers retry without claiming the agent is disconnected', async () => {
-    const snapshot: HostSnapshot = {
-      ...terminalAgentSnapshot(),
-      probes: { env: 'desktop', satisfiers: {} },
-    };
-    await act(async () => {
-      renderBanner({ cli: 'claude', applyConnections: async () => result(snapshot) });
-    });
-    expect(screen.queryByTestId('terminal-readiness-banner')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-  });
-
   test('an external install can recover a failed check to show the setup warning', async () => {
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
         .mockResolvedValueOnce(new Response('offline', { status: 503 }))
-        .mockImplementation(
-          async () =>
-            new Response(
-              JSON.stringify({
-                actions: [],
-                conflicts: [],
-                withheld: [],
-                snapshot: terminalAgentSnapshot(),
-              }),
-            ),
+        .mockImplementation(async () =>
+          Response.json({
+            actions: [],
+            conflicts: [],
+            withheld: [],
+            snapshot: wireSnapshot(terminalAgentSnapshot()),
+          }),
         ),
     );
     renderBanner({ cli: 'claude' });
@@ -394,24 +349,24 @@ describe('TerminalAgentConnectionBanner', () => {
       'fetch',
       vi.fn(async (_url: string, init: RequestInit) => {
         const { intents } = JSON.parse(String(init.body)) as { intents: ApplyIntent[] };
-        return new Response(
-          JSON.stringify({
-            actions:
-              intents.length === 0
-                ? []
-                : [
-                    {
-                      ...claudeMcpInstall,
-                      agentId: 'future-agent',
-                      satisfierId: 'future-agent/mcp/project/config-entry',
-                    },
-                    claudeMcpInstall,
-                  ],
-            conflicts: [],
-            withheld: [],
-            snapshot: terminalAgentSnapshot(intents.length === 0 ? [] : ['claude', 'copilot']),
-          }),
-        );
+        return Response.json({
+          actions:
+            intents.length === 0
+              ? []
+              : [
+                  {
+                    ...claudeMcpInstall,
+                    agentId: 'future-agent',
+                    satisfierId: 'future-agent/mcp/project/config-entry',
+                  },
+                  claudeMcpInstall,
+                ],
+          conflicts: [],
+          withheld: [],
+          snapshot: wireSnapshot(
+            terminalAgentSnapshot(intents.length === 0 ? [] : ['claude', 'copilot']),
+          ),
+        });
       }),
     );
     renderBanner({ cli: 'claude' });
@@ -439,5 +394,45 @@ describe('TerminalAgentConnectionBanner', () => {
       });
     });
     expect(screen.queryByTestId('terminal-readiness-banner')).toBeNull();
+  });
+});
+
+describe('TerminalAgentConnectionBanner in the Cloud desktop app', () => {
+  function inCloudDesktop() {
+    vi.stubGlobal('okDesktop', { config: { mcpLauncher: 'cloud' } });
+  }
+
+  test('an agent on the terminal command plus its project skill shows no banner', async () => {
+    inCloudDesktop();
+    const applyConnections = vi.fn(async () =>
+      result(cloudCliRouteSnapshot('codex', { cliReachable: true, globalSkill: true })),
+    );
+    await act(async () => {
+      renderBanner({ cli: 'codex', applyConnections });
+    });
+    expect(applyConnections).toHaveBeenCalledWith([]);
+    expect(screen.queryByTestId('terminal-readiness-banner')).toBeNull();
+    expect(screen.queryByTestId('terminal-connection-check-failed-banner')).toBeNull();
+  });
+
+  test('the terminal command without the project skill still offers to connect', async () => {
+    inCloudDesktop();
+    const applyConnections = vi.fn(async () =>
+      result(cloudCliRouteSnapshot('codex', { cliReachable: true, globalSkill: false })),
+    );
+    renderBanner({ cli: 'codex', applyConnections });
+    expect(await screen.findByRole('button', { name: 'Connect tools' })).toBeTruthy();
+  });
+
+  test('a status probe that could not answer reads not set up instead of a failed check', async () => {
+    inCloudDesktop();
+    const snapshot: HostSnapshot = {
+      ...terminalAgentSnapshot(),
+      probes: { env: 'desktop', satisfiers: {} },
+    };
+    renderBanner({ cli: 'claude', applyConnections: async () => result(snapshot) });
+    expect(await screen.findByRole('button', { name: 'Connect tools' })).toBeTruthy();
+    expect(screen.queryByTestId('terminal-connection-check-failed-banner')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 });

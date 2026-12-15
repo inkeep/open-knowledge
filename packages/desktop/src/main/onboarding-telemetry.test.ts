@@ -8,7 +8,7 @@ interface CapturedSpanCall {
 
 const capturedCalls: CapturedSpanCall[] = [];
 
-vi.doMock('@inkeep/open-knowledge-server', () => ({
+vi.doMock('@inkeep/openknowledge-server', () => ({
   withSpanSync: <T>(
     name: string,
     options: { attributes?: Record<string, unknown> } | undefined,
@@ -38,16 +38,12 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
     recordOnboardingFlow({
       flowKind: 'create-new-default',
       entryPoint: 'create-new',
-      gitInitRequested: true,
-      contentDirChanged: false,
       warningsCount: 0,
     });
     expect(capturedCalls).toHaveLength(1);
     expectAttrs(capturedCalls[0], {
       'ok.desktop.flow_kind': 'create-new-default',
       'ok.desktop.entry_point': 'create-new',
-      'ok.desktop.git_init_requested': true,
-      'ok.desktop.content_dir_changed': false,
       'ok.desktop.warnings_count': 0,
       'ok.desktop.ai_integrations_failed_count': 0,
     });
@@ -55,10 +51,8 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
 
   test('failedCount lands as ok.desktop.ai_integrations_failed_count', () => {
     recordOnboardingFlow({
-      flowKind: 'fresh-customized',
+      flowKind: 'create-new-customized',
       entryPoint: 'pick-existing',
-      gitInitRequested: false,
-      contentDirChanged: false,
       warningsCount: 0,
       failedCount: 3,
     });
@@ -70,10 +64,8 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
 
   test('failedCount clamps to FAILED_COUNT_CAP (10) on inputs above the cap', () => {
     recordOnboardingFlow({
-      flowKind: 'fresh-customized',
+      flowKind: 'create-new-customized',
       entryPoint: 'pick-existing',
-      gitInitRequested: false,
-      contentDirChanged: false,
       warningsCount: 0,
       failedCount: 999,
     });
@@ -85,10 +77,8 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
 
   test('failedCount clamps to 0 on negative inputs', () => {
     recordOnboardingFlow({
-      flowKind: 'cancel',
+      flowKind: 'create-new-default',
       entryPoint: 'recents',
-      gitInitRequested: false,
-      contentDirChanged: false,
       warningsCount: 0,
       failedCount: -2,
     });
@@ -98,12 +88,10 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
     );
   });
 
-  test('absent failedCount defaults to 0 (back-compat with cancel/managed paths)', () => {
+  test('absent failedCount defaults to 0', () => {
     recordOnboardingFlow({
-      flowKind: 'managed-direct',
+      flowKind: 'create-new-default',
       entryPoint: 'recents',
-      gitInitRequested: false,
-      contentDirChanged: false,
       warningsCount: 0,
     });
     expect(capturedCalls).toHaveLength(1);
@@ -114,10 +102,8 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
 
   test('warnings_count clamps to the cap (8) on inputs above 8', () => {
     recordOnboardingFlow({
-      flowKind: 'fresh-default',
+      flowKind: 'create-new-default',
       entryPoint: 'pick-existing',
-      gitInitRequested: true,
-      contentDirChanged: false,
       warningsCount: 100,
     });
     expect(capturedCalls).toHaveLength(1);
@@ -126,10 +112,8 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
 
   test('warnings_count clamps to 0 on negative inputs', () => {
     recordOnboardingFlow({
-      flowKind: 'cancel',
+      flowKind: 'create-new-default',
       entryPoint: 'recents',
-      gitInitRequested: false,
-      contentDirChanged: false,
       warningsCount: -5,
     });
     expect(capturedCalls).toHaveLength(1);
@@ -138,34 +122,21 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
 
   test('warnings_count truncates fractional inputs before clamping', () => {
     recordOnboardingFlow({
-      flowKind: 'managed-direct',
+      flowKind: 'create-new-default',
       entryPoint: 'recents',
-      gitInitRequested: false,
-      contentDirChanged: false,
       warningsCount: 3.9,
     });
     expect(capturedCalls).toHaveLength(1);
     expect(capturedCalls[0].options?.attributes?.['ok.desktop.warnings_count']).toBe(3);
   });
 
-  const FLOW_KINDS = [
-    'managed-promote',
-    'managed-promote-cancelled',
-    'managed-direct',
-    'fresh-default',
-    'fresh-customized',
-    'create-new-default',
-    'create-new-customized',
-    'cancel',
-  ] as const;
+  const FLOW_KINDS = ['create-new-default', 'create-new-customized'] as const;
 
   for (const kind of FLOW_KINDS) {
     test(`flowKind="${kind}" lands as ok.desktop.flow_kind`, () => {
       recordOnboardingFlow({
         flowKind: kind,
         entryPoint: 'pick-existing',
-        gitInitRequested: false,
-        contentDirChanged: false,
         warningsCount: 0,
       });
       expect(capturedCalls).toHaveLength(1);
@@ -185,10 +156,8 @@ describe('recordOnboardingFlow — span name + attribute shape', () => {
   for (const entry of ENTRY_POINTS) {
     test(`entryPoint="${entry}" lands as ok.desktop.entry_point`, () => {
       recordOnboardingFlow({
-        flowKind: 'managed-direct',
+        flowKind: 'create-new-default',
         entryPoint: entry,
-        gitInitRequested: false,
-        contentDirChanged: false,
         warningsCount: 0,
       });
       expect(capturedCalls).toHaveLength(1);

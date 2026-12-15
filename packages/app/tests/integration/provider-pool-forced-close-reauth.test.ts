@@ -1,13 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
-import { ProviderPool } from '@/editor/provider-pool';
+import { ProviderPool } from '@/editor/provider-pool.test-helper';
 import {
   driveHalfOpenForcedClose,
   makeTransportProof,
   socketStatus,
   waitForTransport,
 } from '../half-open-forced-close.test-helper';
-import { createTestServer, seedPoolServerInstanceId, type TestServer } from './test-harness';
+import {
+  createDocument,
+  createTestServer,
+  seedPoolServerInstanceId,
+  type TestServer,
+} from './test-harness';
 
 const REAUTH_BREADCRUMB = 'ok-provider-server-driven-close-reauth';
 
@@ -32,6 +37,7 @@ test('the transport reset does not read as a server-driven doc close', async () 
     await server.cleanup();
   };
 
+  await createDocument(server, `${docName}.md`);
   await seedPoolServerInstanceId(server, pool);
   const entry = pool.open(docName);
   if (entry === null || entry.kind !== 'active') throw new Error('expected an active pool entry');

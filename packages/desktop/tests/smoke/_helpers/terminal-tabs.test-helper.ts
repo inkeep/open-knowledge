@@ -43,7 +43,7 @@ export async function openBareTerminalTab(
 ): Promise<string> {
   const beforeIds = await terminalTabIds(page);
   await page.getByTestId('terminal-new-chat-menu').click();
-  await page.getByRole('menuitem', { name: 'Terminal' }).click();
+  await page.getByTestId('terminal-new-chat-terminal').click();
   await expect.poll(() => terminalTabIds(page), { timeout }).toHaveLength(beforeIds.length + 1);
 
   const createdId = findNewTerminalTabId(beforeIds, await terminalTabIds(page));

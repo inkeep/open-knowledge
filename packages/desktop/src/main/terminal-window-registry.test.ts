@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import {
   getTerminalWindowContext,
   registerTerminalWindow,
-  resolvePtyProjectRoot,
+  terminalWindowBrainFolder,
   unregisterTerminalWindow,
 } from './terminal-window-registry.ts';
 
@@ -16,16 +16,12 @@ afterEach(() => {
 
 describe('terminal-window registry', () => {
   test('round-trips a registered window context by windowId', () => {
-    registerTerminalWindow(WIN_A, {
-      projectRoot: '/Users/me/project',
-      collabUrl: 'ws://localhost:5200/collab',
-      apiOrigin: 'http://localhost:5200',
-    });
-    expect(getTerminalWindowContext(WIN_A)).toEqual({
-      projectRoot: '/Users/me/project',
-      collabUrl: 'ws://localhost:5200/collab',
-      apiOrigin: 'http://localhost:5200',
-    });
+    const context = {
+      root: { kind: 'brain-folder', folder: '/Users/me/project' },
+      projectName: 'draft.md',
+    } as const;
+    registerTerminalWindow(WIN_A, context);
+    expect(getTerminalWindowContext(WIN_A)).toEqual(context);
   });
 
   test('returns undefined for an unregistered window', () => {
@@ -33,46 +29,33 @@ describe('terminal-window registry', () => {
   });
 
   test('unregister removes the entry', () => {
-    registerTerminalWindow(WIN_A, { projectRoot: '/Users/me/project' });
+    registerTerminalWindow(WIN_A, {
+      root: { kind: 'brain-folder', folder: '/Users/me/project' },
+      projectName: 'project',
+    });
     unregisterTerminalWindow(WIN_A);
     expect(getTerminalWindowContext(WIN_A)).toBeUndefined();
   });
 });
 
-describe('resolvePtyProjectRoot', () => {
-  test('an editor window keeps its windowsByPath-resolved project path', () => {
-    const root = resolvePtyProjectRoot({
-      editorProjectPath: '/Users/me/editor-project',
-      terminalWindow: { projectRoot: '/Users/me/other' },
-      homedir: '/Users/me',
+describe('the brain folder a terminal window shows', () => {
+  test('is the folder its shells start in when that is the brain folder', () => {
+    registerTerminalWindow(WIN_A, {
+      root: { kind: 'brain-folder', folder: '/Users/me/project' },
+      projectName: 'project',
     });
-    expect(root).toBe('/Users/me/editor-project');
+    expect(terminalWindowBrainFolder(WIN_A)).toBe('/Users/me/project');
   });
 
-  test('a project-bound terminal window resolves to its registered project root', () => {
-    const root = resolvePtyProjectRoot({
-      editorProjectPath: null,
-      terminalWindow: { projectRoot: '/Users/me/project' },
-      homedir: '/Users/me',
+  test('is none when its shells start in the home directory', () => {
+    registerTerminalWindow(WIN_A, {
+      root: { kind: 'home', folder: '/Users/me' },
+      projectName: 'Team Notes',
     });
-    expect(root).toBe('/Users/me/project');
+    expect(terminalWindowBrainFolder(WIN_A)).toBeNull();
   });
 
-  test('a project-less terminal window resolves to the home directory (never null)', () => {
-    const root = resolvePtyProjectRoot({
-      editorProjectPath: null,
-      terminalWindow: { projectRoot: null },
-      homedir: '/Users/me',
-    });
-    expect(root).toBe('/Users/me');
-  });
-
-  test('a window in neither map (e.g. the Navigator) resolves to null so the handler refuses', () => {
-    const root = resolvePtyProjectRoot({
-      editorProjectPath: null,
-      terminalWindow: undefined,
-      homedir: '/Users/me',
-    });
-    expect(root).toBeNull();
+  test('is none for a window that is not a terminal window', () => {
+    expect(terminalWindowBrainFolder(WIN_B)).toBeNull();
   });
 });

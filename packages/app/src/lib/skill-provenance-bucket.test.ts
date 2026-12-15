@@ -1,4 +1,4 @@
-import type { CatalogSkill, SkillsListEntry } from '@inkeep/open-knowledge-core';
+import type { CatalogSkill, SkillsListEntry } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { bucketForDetected, bucketForSkill, bucketKey } from './skill-provenance-bucket';
 

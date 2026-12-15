@@ -1,0 +1,467 @@
+import {
+  SkillFetchError,
+  SkillNotFoundError,
+  SkillRegistryUnreachableError,
+} from '@inkeep/openknowledge-core';
+import { describe, expect, onTestFinished, test } from 'vitest';
+import {
+  acquireMarketplaceSkill,
+  discoverMarketplaceSkills,
+  isBinary,
+  SourceNotAvailableError,
+} from './acquire.ts';
+import { publicSkillFetchTransports } from './fetch-transports.test-helper.ts';
+
+const text = (value: string) => new TextEncoder().encode(value);
+
+const LIMITS = { fileBytes: 1024, totalBytes: 4096 };
+
+test('an explicitly supplied website-policy transport is separate from registry fetch', async () => {
+  const origin = 'https://skills.fixture.example';
+  const registry: typeof fetch = async () => {
+    throw new Error('Registry transport used for a website');
+  };
+  const website = fakeFetch({
+    [`${origin}/.well-known/agent-skills/index.json`]: () =>
+      Response.json({ skills: [{ name: 'writer', files: ['SKILL.md'] }] }),
+    [`${origin}/.well-known/agent-skills/writer/SKILL.md`]: () => new Response('# Writer\n'),
+  });
+  const acquired = await acquireMarketplaceSkill(
+    'skills.fixture.example',
+    'writer',
+    { registry: registry, website: { fetch: website } },
+    LIMITS,
+    undefined,
+  );
+  expect(new TextDecoder().decode(acquired.files[0]?.bytes)).toBe('# Writer\n');
+});
+
+test('Node website-policy injection retains consumer streaming byte limits', async () => {
+  const origin = 'https://skills.fixture.example';
+  const website = fakeFetch({
+    [`${origin}/.well-known/agent-skills/index.json`]: () =>
+      Response.json({ skills: [{ name: 'writer', files: ['SKILL.md'] }] }),
+    [`${origin}/.well-known/agent-skills/writer/SKILL.md`]: () =>
+      new Response('x'.repeat(LIMITS.fileBytes + 1)),
+  });
+  await expect(
+    acquireMarketplaceSkill(
+      'skills.fixture.example',
+      'writer',
+      { registry: website, website: { fetch: website } },
+      LIMITS,
+      undefined,
+    ),
+  ).rejects.toThrow(/1024 bytes/);
+});
+
+function fakeFetch(routes: Record<string, () => Response>): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    const route = routes[url];
+    if (!route) return new Response(`no route ${url}`, { status: 404 });
+    return route();
+  }) as typeof fetch;
+}
+
+const download = (repo: string, name: string) =>
+  `https://skills.sh/api/download/acme/${repo}/${name}`;
+
+const bundle = (files: Record<string, string>) => () =>
+  Response.json({
+    files: Object.entries(files).map(([path, contents]) => ({ path, contents })),
+    hash: 'h',
+  });
+
+const listing = (repo: string, names: string[]) => () =>
+  new Response(
+    names
+      .map((name) => `<a href="/acme/${repo}/${name}"><span class="font-mono text-sm">1</span></a>`)
+      .join(''),
+  );
+
+const skillsSh = {
+  'https://www.skills.sh/acme/kit': listing('kit', ['writer', 'reader']),
+  [download('kit', 'writer')]: bundle({
+    'SKILL.md': '---\nname: writer\n---\nWrite.\n',
+    'refs/guide.md': '# Guide\n',
+  }),
+  [download('kit', 'reader')]: bundle({ 'SKILL.md': '---\nname: reader\n---\nRead.\n' }),
+};
+
+describe('acquireMarketplaceSkill', () => {
+  test('an owner/repo shorthand with a skill name fetches that skill bundle from skills.sh', async () => {
+    const skill = await acquireMarketplaceSkill(
+      'acme/kit',
+      'writer',
+      publicSkillFetchTransports(fakeFetch(skillsSh)),
+      LIMITS,
+    );
+    expect(skill.name).toBe('writer');
+    expect(skill.files.map((file) => file.path).sort()).toEqual(['SKILL.md', 'refs/guide.md']);
+    expect(
+      new TextDecoder().decode(skill.files.find((f) => f.path === 'refs/guide.md')?.bytes),
+    ).toBe('# Guide\n');
+  });
+
+  test('a subpath selects the skill without a skill name', async () => {
+    const skill = await acquireMarketplaceSkill(
+      'acme/kit/skills/writer',
+      undefined,
+      publicSkillFetchTransports(fakeFetch(skillsSh)),
+      LIMITS,
+    );
+    expect(skill.name).toBe('writer');
+    expect(skill.files).toHaveLength(2);
+  });
+
+  test('a single-skill repo without a skill name fetches the one listed skill', async () => {
+    const skill = await acquireMarketplaceSkill(
+      'acme/solo',
+      undefined,
+      {
+        registry: fakeFetch({
+          'https://www.skills.sh/acme/solo': listing('solo', ['only']),
+          [download('solo', 'only')]: bundle({ 'SKILL.md': '---\nname: only\n---\n' }),
+        }),
+        website: {
+          fetch: fakeFetch({
+            'https://www.skills.sh/acme/solo': listing('solo', ['only']),
+            [download('solo', 'only')]: bundle({ 'SKILL.md': '---\nname: only\n---\n' }),
+          }),
+        },
+      },
+      LIMITS,
+    );
+    expect(skill.name).toBe('only');
+  });
+
+  test('a multi-skill repo without a skill name names the choices', async () => {
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/kit',
+        undefined,
+        publicSkillFetchTransports(fakeFetch(skillsSh)),
+        LIMITS,
+      ),
+    ).rejects.toThrow(
+      /several skills; pass skill: writer, reader|several skills; pass skill: reader, writer/,
+    );
+  });
+
+  test('a repo skills.sh lists no skill in, named without a skill, is reported as missing', async () => {
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/empty',
+        undefined,
+        publicSkillFetchTransports(
+          fakeFetch({ 'https://www.skills.sh/acme/empty': listing('empty', []) }),
+        ),
+        LIMITS,
+      ),
+    ).rejects.toBeInstanceOf(SkillNotFoundError);
+  });
+
+  test('a skill skills.sh does not have is reported as missing', async () => {
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/kit',
+        'ghost',
+        publicSkillFetchTransports(fakeFetch(skillsSh)),
+        LIMITS,
+      ),
+    ).rejects.toThrow(/No skill ghost in acme\/kit/);
+  });
+
+  test('a skills.sh URL resolves through the marketplace search', async () => {
+    const skill = await acquireMarketplaceSkill(
+      'https://skills.sh/acme/kit/writer',
+      undefined,
+      {
+        registry: fakeFetch({
+          ...skillsSh,
+          'https://skills.sh/api/search?q=writer&limit=30': () =>
+            Response.json({
+              skills: [{ id: 'acme/kit/writer', name: 'writer', source: 'acme/kit', installs: 1 }],
+            }),
+        }),
+        website: {
+          fetch: fakeFetch({
+            ...skillsSh,
+            'https://skills.sh/api/search?q=writer&limit=30': () =>
+              Response.json({
+                skills: [
+                  { id: 'acme/kit/writer', name: 'writer', source: 'acme/kit', installs: 1 },
+                ],
+              }),
+          }),
+        },
+      },
+      LIMITS,
+    );
+    expect(skill.files).toHaveLength(2);
+  });
+
+  test('a bundle file over the per-file cap is refused', async () => {
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/big',
+        'big',
+        {
+          registry: fakeFetch({
+            [download('big', 'big')]: bundle({
+              'SKILL.md': '---\nname: big\n---\n',
+              'data.csv': 'x'.repeat(2048),
+            }),
+          }),
+          website: {
+            fetch: fakeFetch({
+              [download('big', 'big')]: bundle({
+                'SKILL.md': '---\nname: big\n---\n',
+                'data.csv': 'x'.repeat(2048),
+              }),
+            }),
+          },
+        },
+        LIMITS,
+      ),
+    ).rejects.toThrow(/Skill file exceeds 1024 bytes: data\.csv/);
+  });
+
+  test('a bundle whose files together pass the total cap is refused', async () => {
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/kit',
+        'writer',
+        {
+          registry: fakeFetch({
+            [download('kit', 'writer')]: bundle({
+              'SKILL.md': 'x'.repeat(200),
+              'b.md': 'y'.repeat(200),
+            }),
+          }),
+          website: {
+            fetch: fakeFetch({
+              [download('kit', 'writer')]: bundle({
+                'SKILL.md': 'x'.repeat(200),
+                'b.md': 'y'.repeat(200),
+              }),
+            }),
+          },
+        },
+        { fileBytes: 1024, totalBytes: 256 },
+      ),
+    ).rejects.toThrow(/Skill bundle exceeds 256 bytes/);
+  });
+
+  test('a download that streams past the caps is cut off even when its size was not declared', async () => {
+    let pulled = 0;
+    const endless = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulled += 1024;
+            if (pulled > 1024 * 1024) controller.close();
+            else controller.enqueue(new Uint8Array(1024).fill(32));
+          },
+        }),
+      );
+
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/kit',
+        'writer',
+        publicSkillFetchTransports(fakeFetch({ [download('kit', 'writer')]: endless })),
+        LIMITS,
+      ),
+    ).rejects.toThrow(/Skill bundle exceeds 4096 bytes/);
+    expect(pulled).toBeLessThan(64 * 1024);
+  });
+
+  test('a website index is cut off while it streams past its byte bound', async () => {
+    let pulled = 0;
+    const endless = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulled += 64 * 1024;
+            if (pulled > 8 * 1024 * 1024) controller.close();
+            else controller.enqueue(new Uint8Array(64 * 1024).fill(32));
+          },
+        }),
+      );
+    const routes = {
+      'https://docs.example.com/.well-known/agent-skills/index.json': endless,
+      'https://docs.example.com/.well-known/skills/index.json': endless,
+    };
+
+    await expect(
+      acquireMarketplaceSkill(
+        'docs.example.com',
+        'writer',
+        publicSkillFetchTransports(fakeFetch(routes)),
+        LIMITS,
+      ),
+    ).rejects.toThrow(/No usable website skill index/);
+    expect(pulled).toBeLessThan(4 * 1024 * 1024);
+  });
+
+  test('git URLs and local paths are not available', async () => {
+    for (const source of [
+      'https://gitlab.com/acme/kit.git',
+      'git@github.com:acme/kit.git',
+      './local',
+      'file:///tmp/x',
+    ]) {
+      await expect(
+        acquireMarketplaceSkill(
+          source,
+          undefined,
+          publicSkillFetchTransports(fakeFetch({})),
+          LIMITS,
+        ),
+      ).rejects.toBeInstanceOf(SourceNotAvailableError);
+    }
+  });
+});
+
+describe('isBinary', () => {
+  test('a zero byte or invalid UTF-8 is binary; UTF-8 text is not', () => {
+    expect(isBinary(text('plain ünïcödé\n'))).toBe(false);
+    expect(isBinary(new Uint8Array([104, 0, 105]))).toBe(true);
+    expect(isBinary(new Uint8Array([0xff, 0xfe, 0x41]))).toBe(true);
+  });
+});
+
+describe('discoverMarketplaceSkills', () => {
+  const marketplaceUrl =
+    'https://raw.githubusercontent.com/inkeep/openknowledge-plugins/HEAD/.claude-plugin/marketplace.json';
+  const marketplace = {
+    name: 'openknowledge-plugins',
+    plugins: [
+      {
+        name: 'openknowledge',
+        description: 'Routes an agent.',
+        source: './',
+        skills: ['./skills/openknowledge'],
+      },
+      {
+        name: 'write-skill',
+        description: 'Author a skill.',
+        source: './plugins/openknowledge-write-skill',
+        skills: ['./skills/openknowledge-write-skill'],
+      },
+      {
+        name: 'elsewhere',
+        description: 'Hosted elsewhere.',
+        source: { source: 'github', repo: 'acme/elsewhere' },
+        skills: ['./skills/elsewhere'],
+      },
+      {
+        name: 'no-source',
+        description: 'Names no source.',
+        skills: ['./skills/no-source'],
+      },
+    ],
+  };
+
+  test.each(['inkeep/openknowledge-plugins', 'inkeep/open-knowledge-plugins'])(
+    'the OpenKnowledge plugins repo named %s lists its marketplace skills in order with install counts where skills.sh has them',
+    async (source) => {
+      const asked: string[] = [];
+      const registry = (async (input: RequestInfo | URL) => {
+        asked.push(String(input));
+        return String(input) === marketplaceUrl
+          ? Response.json(marketplace)
+          : new Response('', { status: 404 });
+      }) as typeof fetch;
+
+      const listed = await discoverMarketplaceSkills(source, publicSkillFetchTransports(registry));
+
+      expect(listed).toEqual([
+        { name: 'openknowledge', description: 'Routes an agent.', installs: null },
+        { name: 'openknowledge-write-skill', description: 'Author a skill.', installs: null },
+      ]);
+      expect(asked.sort()).toEqual([marketplaceUrl, `https://www.skills.sh/${source}`].sort());
+    },
+  );
+
+  test.each([
+    [404, SkillFetchError],
+    [503, SkillRegistryUnreachableError],
+  ])(
+    'a marketplace answer of HTTP %i fails as the skills.sh listing would',
+    async (status, error) => {
+      const registry = (async () => new Response('', { status })) as typeof fetch;
+      await expect(
+        discoverMarketplaceSkills(
+          'inkeep/openknowledge-plugins',
+          publicSkillFetchTransports(registry),
+        ),
+      ).rejects.toBeInstanceOf(error);
+    },
+  );
+
+  test('the plugins repo answers a skills.sh outage instead of listing its skills without install counts', async () => {
+    const registry = (async (input: RequestInfo | URL) =>
+      String(input) === marketplaceUrl
+        ? Response.json(marketplace)
+        : new Response('', { status: 503 })) as typeof fetch;
+    await expect(
+      discoverMarketplaceSkills(
+        'inkeep/openknowledge-plugins',
+        publicSkillFetchTransports(registry),
+      ),
+    ).rejects.toBeInstanceOf(SkillRegistryUnreachableError);
+  });
+
+  test('a malformed plugins marketplace fails as malformed even when skills.sh answers its outage first', async () => {
+    const registry = (async (input: RequestInfo | URL) => {
+      if (String(input) !== marketplaceUrl) return new Response('', { status: 503 });
+      await new Promise((resolve) => setImmediate(resolve));
+      return new Response('{not json');
+    }) as typeof fetch;
+    await expect(
+      discoverMarketplaceSkills(
+        'inkeep/openknowledge-plugins',
+        publicSkillFetchTransports(registry),
+      ),
+    ).rejects.toThrow('has a malformed plugin marketplace');
+  });
+
+  test('a malformed plugins marketplace fails as malformed without waiting for a skills.sh read that has not answered', async () => {
+    const skillsSh = Promise.withResolvers<Response>();
+    onTestFinished(() => skillsSh.resolve(new Response('', { status: 503 })));
+    const registry = (async (input: RequestInfo | URL) =>
+      String(input) === marketplaceUrl
+        ? new Response('{not json')
+        : skillsSh.promise) as typeof fetch;
+    await expect(
+      discoverMarketplaceSkills(
+        'inkeep/openknowledge-plugins',
+        publicSkillFetchTransports(registry),
+      ),
+    ).rejects.toThrow('has a malformed plugin marketplace');
+  });
+
+  test('another repo still lists from skills.sh', async () => {
+    const listed = await discoverMarketplaceSkills(
+      'acme/kit',
+      publicSkillFetchTransports(fakeFetch(skillsSh)),
+    );
+    expect(listed.map((skill) => skill.name)).toEqual(['writer', 'reader']);
+  });
+
+  test('a website skill whose index entry has no description lists a null description', async () => {
+    const origin = 'https://skills.fixture.example';
+    const website = fakeFetch({
+      [`${origin}/.well-known/agent-skills/index.json`]: () =>
+        Response.json({ skills: [{ name: 'writer', files: ['SKILL.md'] }] }),
+    });
+    const listed = await discoverMarketplaceSkills('skills.fixture.example', {
+      registry: website,
+      website: { fetch: website },
+    });
+    expect(listed).toEqual([{ name: 'writer', description: null }]);
+  });
+});

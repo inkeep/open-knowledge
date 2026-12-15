@@ -1,6 +1,6 @@
 name: Linear Release
 
-# Stamp Linear issues with the Open Knowledge release they ship in.
+# Stamp Linear issues with the OpenKnowledge release they ship in.
 #
 # WHAT THIS DOES
 #   On every OK release cut (beta cadence + stable promotion) this attaches the
@@ -49,7 +49,7 @@ name: Linear Release
 #      one custom started stage named `Beta`. Shipped-to-production maps to the
 #      built-in completed stage `Released`. [done]
 #   2. The pipeline access key (Linear -> Settings -> Releases -> pipeline)
-#      added as the repo secret LINEAR_ACCESS_KEY on inkeep/open-knowledge.
+#      added as the repo secret LINEAR_ACCESS_KEY on inkeep/openknowledge.
 #      A pipeline access key is REQUIRED — a personal Linear API key will not
 #      work. Until the secret exists this workflow no-ops (see the guard).
 #   3. Optional: a Linear status automation — on release completion (stage

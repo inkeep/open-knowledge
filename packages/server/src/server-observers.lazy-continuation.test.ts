@@ -1,7 +1,7 @@
 /**
  * Bridge health checks on CommonMark lazy-continuation docs, whose resting canonicalization sits
  * deliberately outside the `normalizeBridge` tolerance set. The fragment still IS `parse(ytext)`
- * (precedent #38), so neither the watchdog nor the split-brain re-derive may fire on them.
+ * (precedent #ytext-is-truth), so neither the watchdog nor the split-brain re-derive may fire on them.
  */
 
 import {
@@ -10,7 +10,7 @@ import {
   prependFrontmatter,
   sharedExtensions,
   stripFrontmatter,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { beforeEach, describe, expect, test } from 'vitest';

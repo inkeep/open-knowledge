@@ -1,23 +1,16 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
+import { MODULE_GRAPH_ROOTS, MODULE_GRAPH_SCRIPTS } from './module-graph.reads.mjs';
 
-const SCRIPTS = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = join(SCRIPTS, '..', '..');
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const ROOTS = [
-  ['.github/scripts', SCRIPTS],
-  ['scripts', join(REPO_ROOT, 'scripts')],
-];
-
-const byRoot = ROOTS.map(([label, dir]) => ({
+const byRoot = MODULE_GRAPH_ROOTS.map((label) => ({
   label,
-  entries: readdirSync(dir)
-    .filter((name) => name.endsWith('.mjs') && !name.endsWith('.test.mjs'))
-    .map((name) => join(dir, name))
-    .sort(),
+  entries: MODULE_GRAPH_SCRIPTS.filter((script) => dirname(script) === label).map((script) =>
+    join(REPO_ROOT, script),
+  ),
 }));
 
 describe.each(byRoot)('$label', ({ entries }) => {

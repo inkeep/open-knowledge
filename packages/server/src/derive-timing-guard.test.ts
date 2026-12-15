@@ -3,7 +3,7 @@ import { type BridgeRaceRig, createBridgeRaceRig } from './bridge-race-rig.test-
 import type { LossCaptureEventInput } from './loss-capture.ts';
 
 const GEN1 =
-  '## Guide\n\nIntro paragraph.\n\n<Steps>\n\n<Step>\n\nStep one bod\n\n</Step>\n\n</Steps>\n';
+  '## Guide\n\nIntro paragraph.\n\n<Tabs>\n\n<Tab>\n\nStep one bod\n\n</Tab>\n\n</Tabs>\n';
 const PENDING_LINE = 'Step one body.';
 const STALE_LINE = 'Step one bod';
 

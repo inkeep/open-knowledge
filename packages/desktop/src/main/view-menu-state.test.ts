@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, expect, test } from 'vitest';
 import {
   buildViewMenuStateDeps,
@@ -23,20 +24,37 @@ describe('EditorViewMenuStateRegistry — focused-window ownership', () => {
 
   test('deleting a closed selected window falls back to safe defaults', () => {
     const registry = new EditorViewMenuStateRegistry();
-    registry.update(11, { terminalPlacement: 'right', terminalVisible: true });
-    registry.select(11);
-    registry.delete(11);
+    const window = Object.assign(new EventEmitter(), { id: 11, webContents: new EventEmitter() });
+    registry.trackWindow(window, () => {});
+    registry.update(window.id, { terminalPlacement: 'right', terminalVisible: true });
+    registry.select(window.id);
+    window.emit('closed');
 
     expect(registry.current()).toEqual(createDefaultEditorViewMenuState());
+  });
+
+  test('a reload drops the Agents panel level the page showed before it, so the menu offers to show a panel the reloaded page has not restored', () => {
+    const registry = new EditorViewMenuStateRegistry();
+    const window = Object.assign(new EventEmitter(), { id: 11, webContents: new EventEmitter() });
+    let refreshes = 0;
+    registry.trackWindow(window, () => {
+      refreshes += 1;
+    });
+    registry.update(window.id, { agentPanelVisible: true });
+    expect(registry.get(window.id).agentPanelVisible).toBe(true);
+
+    window.webContents.emit('did-navigate');
+
+    expect(registry.get(window.id).agentPanelVisible).toBe(false);
+    expect(refreshes).toBe(1);
   });
 });
 
 describe('mergeViewMenuState — multi-publisher non-clobbering contract', () => {
   const initial = {
+    editorMenuEnabled: true,
     showHiddenFiles: false,
-    showOkFolders: false,
-    showOnlyMarkdownFiles: false,
-    showSkillsSection: true,
+    canChangeShowHiddenFiles: false,
     canExpandAll: true,
     canCollapseAll: true,
     sidebarVisible: true,
@@ -56,10 +74,9 @@ describe('mergeViewMenuState — multi-publisher non-clobbering contract', () =>
     });
 
     expect(afterEditorArea).toEqual({
+      editorMenuEnabled: true,
+      canChangeShowHiddenFiles: false,
       showHiddenFiles: true,
-      showOkFolders: false,
-      showOnlyMarkdownFiles: false,
-      showSkillsSection: true,
       canExpandAll: false,
       canCollapseAll: false,
       sidebarVisible: false,
@@ -73,9 +90,6 @@ describe('mergeViewMenuState — multi-publisher non-clobbering contract', () =>
 
     const afterVisibilityPush = mergeViewMenuState(afterTerminal, {
       showHiddenFiles: true,
-      showOkFolders: true,
-      showOnlyMarkdownFiles: true,
-      showSkillsSection: false,
     });
 
     expect(afterVisibilityPush).toEqual({
@@ -83,9 +97,6 @@ describe('mergeViewMenuState — multi-publisher non-clobbering contract', () =>
       terminalVisible: true,
       terminalLive: true,
       showHiddenFiles: true,
-      showOkFolders: true,
-      showOnlyMarkdownFiles: true,
-      showSkillsSection: false,
     });
   });
 
@@ -159,10 +170,9 @@ describe('mergeViewMenuState — multi-publisher non-clobbering contract', () =>
 describe('createDefaultEditorViewMenuState — pre-first-push menu state', () => {
   test("matches the renderer's resolved config defaults exactly", () => {
     expect(createDefaultEditorViewMenuState()).toEqual({
+      editorMenuEnabled: false,
       showHiddenFiles: false,
-      showOkFolders: false,
-      showOnlyMarkdownFiles: false,
-      showSkillsSection: true,
+      canChangeShowHiddenFiles: false,
       canExpandAll: true,
       canCollapseAll: true,
       sidebarVisible: true,
@@ -171,7 +181,6 @@ describe('createDefaultEditorViewMenuState — pre-first-push menu state', () =>
       terminalPlacement: 'bottom',
       terminalLive: false,
       agentPanelVisible: false,
-      editorVisible: true,
       canViewInSource: false,
       hasEditorSelection: false,
     });
@@ -180,10 +189,9 @@ describe('createDefaultEditorViewMenuState — pre-first-push menu state', () =>
 
 describe('buildViewMenuStateDeps — snapshot → menu-deps wiring', () => {
   const snapshot = {
+    editorMenuEnabled: true,
     showHiddenFiles: true,
-    showOkFolders: true,
-    showOnlyMarkdownFiles: true,
-    showSkillsSection: false,
+    canChangeShowHiddenFiles: true,
     canExpandAll: false,
     canCollapseAll: false,
     sidebarVisible: false,
@@ -198,9 +206,7 @@ describe('buildViewMenuStateDeps — snapshot → menu-deps wiring', () => {
   test('maps every snapshot field onto its menu dep', () => {
     const deps = buildViewMenuStateDeps(snapshot, () => {});
     expect(deps.showHiddenFilesChecked).toBe(true);
-    expect(deps.showOkFoldersChecked).toBe(true);
-    expect(deps.showOnlyMarkdownFilesChecked).toBe(true);
-    expect(deps.showSkillsSectionChecked).toBe(false);
+    expect(deps.canChangeShowHiddenFiles).toBe(true);
     expect(deps.canExpandAll).toBe(false);
     expect(deps.canCollapseAll).toBe(false);
     expect(deps.sidebarVisible).toBe(false);
@@ -219,9 +225,6 @@ describe('buildViewMenuStateDeps — snapshot → menu-deps wiring', () => {
     });
 
     deps.onToggleShowHiddenFiles?.();
-    deps.onToggleShowOkFolders?.();
-    deps.onToggleShowOnlyMarkdownFiles?.();
-    deps.onToggleShowSkillsSection?.();
     deps.onToggleSidebar?.();
     deps.onToggleDocPanel?.();
     deps.onToggleTerminal?.();
@@ -234,9 +237,6 @@ describe('buildViewMenuStateDeps — snapshot → menu-deps wiring', () => {
 
     expect(dispatched).toEqual([
       'toggle-show-hidden-files',
-      'toggle-show-ok-folders',
-      'toggle-show-only-markdown-files',
-      'toggle-show-skills-section',
       'toggle-sidebar',
       'toggle-doc-panel',
       'toggle-terminal',

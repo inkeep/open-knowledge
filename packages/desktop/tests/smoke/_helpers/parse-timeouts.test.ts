@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, assert, beforeAll, describe, expect, test, vi } from 'vitest';
 import { isTestOnlySourceFile } from '../../../../../test-support/test-only-source-file.mjs';
 import { ONE_LAUNCH_AND_ITS_READINESS_VERDICT_MS, PACKAGED_APP_ENV } from './launch-desktop';
@@ -19,6 +20,7 @@ import {
   sumOfDeclaredBoundsMs,
   type TestEntry,
 } from './parse-timeouts';
+import { DESKTOP_PLAYWRIGHT_CONFIG_URL, SMOKE_SPEC_DIR_URL } from './parse-timeouts.reads';
 import {
   giveUpOf,
   LAUNCH_REACHING_THE_CEILING_OF,
@@ -76,11 +78,11 @@ const STEP_TIMEOUT_MS = 15_000;
 
 const CONFIG_CI_OUTER_MS = 150_000;
 
-const SMOKE_SPEC_DIR = join(__dirname, '..');
+const SMOKE_SPEC_DIR = fileURLToPath(SMOKE_SPEC_DIR_URL);
 
-const CONSENT_DIALOG_SPEC = join(SMOKE_SPEC_DIR, 'consent-dialog.e2e.ts');
+const READINESS_WRAPPER_SPEC = join(SMOKE_SPEC_DIR, 'terminal-movement.e2e.ts');
 
-const DESKTOP_PLAYWRIGHT_CONFIG = join(SMOKE_SPEC_DIR, '..', '..', 'playwright.config.ts');
+const DESKTOP_PLAYWRIGHT_CONFIG = fileURLToPath(DESKTOP_PLAYWRIGHT_CONFIG_URL);
 
 const fixtureRoot = mkdtempSync(join(tmpdir(), 'parse-timeouts-fixture-'));
 
@@ -296,7 +298,7 @@ async function findWindowByMode(app: any, mode: string, timeoutMs = 20_000) {
 }
 test('a test', async () => {
   const app = await launchApp(tmpHome);
-  const win = await findWindowByMode(app, 'navigator');
+  const win = await findWindowByMode(app, 'terminal');
   await expect(loc).toBeVisible({ timeout: 15_000 });
 });
 `;
@@ -501,23 +503,20 @@ export default defineConfig({
 });
 
 describe('parseTestFile (real file, sanity)', () => {
-  const consentDialog = join(__dirname, '..', 'consent-dialog.e2e.ts');
-
-  test('consent-dialog.e2e.ts yields helpers + tests', () => {
-    const fa = parseTestFile(consentDialog);
+  test('terminal-movement.e2e.ts yields helpers + tests', () => {
+    const fa = parseTestFile(READINESS_WRAPPER_SPEC);
     expect(fa.helpers.length).toBeGreaterThan(0);
     expect(fa.tests.length).toBeGreaterThanOrEqual(3);
     const byName = new Map(fa.helpers.map((h) => [h.name, h.maxTimeoutMs]));
     expect(byName.get('launchApp') ?? 0).toBeGreaterThan(0);
-    expect(byName.get('expandAdvancedSettings') ?? 0).toBeGreaterThan(0);
-    expect(byName.has('findWindowByMode')).toBe(true);
+    expect(byName.has('showBrain')).toBe(true);
   });
 
-  describe('consent-dialog.e2e.ts findWindowByMode, which wraps a plain waitForWindowByMode call', () => {
+  describe('terminal-movement.e2e.ts showBrain, which wraps a plain waitForWindowByMode call', () => {
     pinChargeToWhatTheHelperWaits({}, () =>
       onlyCharge(
-        parseTestFile(consentDialog)
-          .helpers.filter((helper) => helper.name === 'findWindowByMode')
+        parseTestFile(READINESS_WRAPPER_SPEC)
+          .helpers.filter((helper) => helper.name === 'showBrain')
           .map((helper) => helper.maxTimeoutMs),
       ),
     );
@@ -532,7 +531,7 @@ describe('readiness-helper attribution', () => {
   }
 
   describe('a waitForWindowByMode called straight from a test body', () => {
-    const src = `test('x', async () => {\n  await waitForWindowByMode(app, 'editor');\n});\n`;
+    const src = `test('x', async () => {\n  await waitForWindowByMode(app, 'main');\n});\n`;
 
     test('is counted once, and that one charge is the whole of the test cumulative', () => {
       const entry = extractTestEntries(src, [])[0];
@@ -575,11 +574,11 @@ describe('the charge on each path is the deadline the helper arms there, plus on
     });
   }
 
-  describe('consent-dialog.e2e.ts findWindowByMode', () => {
+  describe('terminal-movement.e2e.ts showBrain', () => {
     const findWindowByModeCharge = (tier?: ChargeTier): number =>
       onlyCharge(
-        parseTestFile(CONSENT_DIALOG_SPEC, tier)
-          .helpers.filter((helper) => helper.name === 'findWindowByMode')
+        parseTestFile(READINESS_WRAPPER_SPEC, tier)
+          .helpers.filter((helper) => helper.name === 'showBrain')
           .map((helper) => helper.maxTimeoutMs),
       );
 
@@ -600,7 +599,7 @@ describe('the charge on each path is the deadline the helper arms there, plus on
 
 describe("a call that names its own pollMs is charged the deadline the helper arms plus one of the call's own polls", () => {
   const options: ReadinessCallOptions = { pollMs: 2 * BOOT_LOG_POLL_MS };
-  const source = `waitForWindowByMode(app, 'editor', { pollMs: ${2 * BOOT_LOG_POLL_MS} })`;
+  const source = `waitForWindowByMode(app, 'main', { pollMs: ${2 * BOOT_LOG_POLL_MS} })`;
 
   for (const path of READINESS_PATHS) {
     test(`on the ${path} path, one of the call's own polls short of the charge is the deadline the helper armed, and the helper gives up before the charge`, async () => {
@@ -617,14 +616,14 @@ describe('an options argument the charge cannot read is refused, never defaulted
   for (const unreadable of ['{ capMs: CAP }', '{ ...opts }', 'opts', '{ capMs }']) {
     test(`throws on ${unreadable}, naming it`, () => {
       expect(() =>
-        extractReadinessBudgets(`waitForWindowByMode(app, 'editor', ${unreadable})`),
+        extractReadinessBudgets(`waitForWindowByMode(app, 'main', ${unreadable})`),
       ).toThrow(unreadable);
     });
   }
 
   for (const readable of ['{ home: homedir() }', "{ liveness: 'none' }"]) {
     test(`charges ${readable} the plain call's fork give-up bound`, () => {
-      expect(extractReadinessBudgets(`waitForWindowByMode(app, 'editor', ${readable})`)).toEqual([
+      expect(extractReadinessBudgets(`waitForWindowByMode(app, 'main', ${readable})`)).toEqual([
         readinessGiveUpBoundMs({ path: 'fork' }),
       ]);
     });
@@ -651,7 +650,7 @@ describe('a stallMs or pollMs the charge cannot read is refused as well, never d
   ]) {
     test(`throws on ${unreadable}, naming it`, () => {
       expect(() =>
-        extractReadinessBudgets(`waitForWindowByMode(app, 'editor', ${unreadable})`),
+        extractReadinessBudgets(`waitForWindowByMode(app, 'main', ${unreadable})`),
       ).toThrow(unreadable);
     });
   }
@@ -661,7 +660,7 @@ describe('a test title holding another quote kind is audited once, and whole', (
   const TITLES = [
     {
       holding: 'an embedded backtick',
-      header: 'test("runs `ok start` against a fresh home", async () => {',
+      header: 'test("runs `open-knowledge start` against a fresh home", async () => {',
       endsWith: /against a fresh home$/,
     },
     {
@@ -724,7 +723,7 @@ describe('a per-test outer is read in full: a number, the derived sum, or a refu
   const derivedOuterTest = [
     "test('launches and finds the editor', async () => {",
     '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-    "  await waitForWindowByMode(app, 'editor');",
+    "  await waitForWindowByMode(app, 'main');",
     `  await expect(page).toBeVisible({ timeout: ${STEP_TIMEOUT_MS} });`,
     '});',
   ];
@@ -828,7 +827,7 @@ describe('sumOfDeclaredBoundsMs reads the running test out of its own spec', () 
     '',
     "test('launches and finds the editor', async () => {",
     '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-    "  await waitForWindowByMode(app, 'editor');",
+    "  await waitForWindowByMode(app, 'main');",
     `  await expect(page).toBeVisible({ timeout: ${STEP_TIMEOUT_MS} });`,
     '});',
   ];
@@ -875,13 +874,13 @@ describe('the per-test budget the guard scores a test against', () => {
   const lines = [
     "test('declares an outer below its own sum', async () => {",
     `  test.setTimeout(${STEP_TIMEOUT_MS});`,
-    "  await waitForWindowByMode(app, 'editor');",
+    "  await waitForWindowByMode(app, 'main');",
     `  await expect(page).toBeVisible({ timeout: ${STEP_TIMEOUT_MS} });`,
     '});',
     '',
     "test('derives its outer from its own sum', async () => {",
     '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-    "  await waitForWindowByMode(app, 'editor');",
+    "  await waitForWindowByMode(app, 'main');",
     `  await expect(page).toBeVisible({ timeout: ${STEP_TIMEOUT_MS} });`,
     '});',
     '',
@@ -922,14 +921,14 @@ describe('the path a charge is scored on never comes from the environment the gu
 
   const helperWaiting = [
     'async function findEditorWindow(app: ElectronApplication): Promise<Page> {',
-    "  return waitForWindowByMode(app, 'editor');",
+    "  return waitForWindowByMode(app, 'main');",
     '}',
   ];
 
   const UNTIERED_CHARGES: readonly { through: string; chargesMs: () => readonly number[] }[] = [
     {
       through: 'extractReadinessBudgets',
-      chargesMs: () => extractReadinessBudgets("return waitForWindowByMode(app, 'editor');"),
+      chargesMs: () => extractReadinessBudgets("return waitForWindowByMode(app, 'main');"),
     },
     {
       through: 'extractHelperBudgets',
@@ -940,7 +939,7 @@ describe('the path a charge is scored on never comes from the environment the gu
       through: 'extractTestEntries',
       chargesMs: () =>
         extractTestEntries(
-          "test('x', async () => {\n  await waitForWindowByMode(app, 'editor');\n});\n",
+          "test('x', async () => {\n  await waitForWindowByMode(app, 'main');\n});\n",
           [],
         )[0]?.directTimeoutsMs ?? [],
     },
@@ -971,7 +970,7 @@ describe('the path a charge is scored on never comes from the environment the gu
     const lines = [
       "test('derives its outer from its own sum', async () => {",
       '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-      "  await waitForWindowByMode(app, 'editor');",
+      "  await waitForWindowByMode(app, 'main');",
       `  await expect(page).toBeVisible({ timeout: ${STEP_TIMEOUT_MS} });`,
       '});',
     ];
@@ -1027,7 +1026,7 @@ describe('the outer a test derives from its parsed charge', () => {
     const lines = [
       "test('finds its editor', async () => {",
       '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-      "  await waitForWindowByMode(app, 'editor');",
+      "  await waitForWindowByMode(app, 'main');",
       '});',
     ];
     const declared = {
@@ -1059,7 +1058,7 @@ describe('the outer a test derives from its parsed charge', () => {
     const lines = [
       "test('finds its editor', async () => {",
       '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-      "  await waitForWindowByMode(app, 'editor');",
+      "  await waitForWindowByMode(app, 'main');",
       '});',
     ];
     const declared = {
@@ -1075,7 +1074,7 @@ describe('the outer a test derives from its parsed charge', () => {
     const lines = headers.flatMap((header) => [
       `${header}'is declared through ${header.slice(0, -1)}', async () => {`,
       '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-      "  await waitForWindowByMode(app, 'editor');",
+      "  await waitForWindowByMode(app, 'main');",
       '});',
       '',
     ]);
@@ -1099,7 +1098,7 @@ describe('the outer a test derives from its parsed charge', () => {
   describe('reads only the declarations the running test makes', () => {
     const lines = [
       'async function findWindowTheGuardCannotCharge(app: ElectronApplication): Promise<Page> {',
-      "  return waitForWindowByMode(app, 'editor', { capMs: CAP });",
+      "  return waitForWindowByMode(app, 'main', { capMs: CAP });",
       '}',
       '',
       "test('declares an outer the guard cannot read', async () => {",
@@ -1108,7 +1107,7 @@ describe('the outer a test derives from its parsed charge', () => {
       '',
       "test('derives its outer beside them', async () => {",
       '  test.setTimeout(sumOfDeclaredBoundsMs(test.info()));',
-      "  await waitForWindowByMode(app, 'editor');",
+      "  await waitForWindowByMode(app, 'main');",
       '});',
       '',
       "test('derives its outer through the helper the guard cannot charge', async () => {",
@@ -1145,7 +1144,7 @@ describe('the outer a test derives from its parsed charge', () => {
   test('the guard names where a test body calls the readiness wait with options it cannot read', () => {
     const lines = [
       "test('stalls on a bound the guard cannot read', async () => {",
-      "  await waitForWindowByMode(app, 'editor', { stallMs: STALL });",
+      "  await waitForWindowByMode(app, 'main', { stallMs: STALL });",
       '});',
     ];
     const file = writeFixture('.e2e.ts', lines);
@@ -1327,5 +1326,112 @@ describe('a timeout spelled as a declared constant is charged its value', () => 
       '});',
     ].join('\n');
     expect(extractTestEntries(src, [])[0]?.directTimeoutsMs).toEqual([]);
+  });
+});
+
+function ownedCloudDialogSource(statements: readonly string[]): string {
+  return [
+    "import { settleBudget } from './_helpers/settled-reading';",
+    "test('owned cloud dialogs', async () => {",
+    '  test.setTimeout(300_000);',
+    "  const caseBudget = settleBudget('cloud dialogs', { timeout: 300_000 });",
+    ...statements,
+    '});',
+  ].join('\n');
+}
+
+describe('one finite owner for the Cloud dialog case', () => {
+  test('counts the owner once across readiness, sequential visibility waits and the editor tail', () => {
+    const producer = writeFixture('.ts', [
+      readFileSync(join(SMOKE_SPEC_DIR, '_helpers', 'launch-readiness.ts'), 'utf8'),
+    ]);
+    const source = ownedCloudDialogSource([
+      "  await waitForWindowByMode(app, 'main', { capMs: Math.min(BOOT_LOG_CAP_MS, caseBudget.remainingMs()), budget: caseBudget });",
+      '  await expect(connecting).toBeVisible({ timeout: Math.min(60_000, caseBudget.remainingMs()) });',
+      '  await expect(dialog).toBeHidden({ timeout: Math.min(5_000, caseBudget.remainingMs()) });',
+      '  await cloudDocumentWindow(app, shown, Math.min(60_000, caseBudget.remainingMs()));',
+    ]);
+    const file = writeFixture('.e2e.ts', [
+      `import { BOOT_LOG_CAP_MS } from './${basename(producer)}';`,
+      source,
+    ]);
+    const [entry] = parseTestFile(file).tests;
+    expect(entry?.directTimeoutsMs).toEqual([300_000]);
+    expect(entry?.cumulativeMs).toBe(300_000);
+    expect(entry?.perTestTimeoutMs).toBe(300_000);
+  });
+
+  test('keeps multiple legacy phase budgets under a separate literal test cap', () => {
+    const source = [
+      "import { settleBudget } from './_helpers/settled-reading';",
+      "test('legacy phase budgets', async () => {",
+      '  test.setTimeout(600_000);',
+      "  const first = settleBudget('first phase', { timeout: 30_000 });",
+      "  const second = settleBudget('second phase', { timeout: 10_000 });",
+      "  await waitForWindowByMode(app, 'main');",
+      '  await expect(dialog).toBeVisible({ timeout: 90_000 });',
+      '});',
+    ].join('\n');
+    const [entry] = extractTestEntries(source, []);
+    expect(entry?.cumulativeMs).toBe(130_000 + readinessGiveUpBoundMs({ path: 'fork' }));
+    expect(entry?.perTestTimeoutMs).toBe(600_000);
+  });
+
+  test('still charges an independent wait instead of laundering it into the owner', () => {
+    const [entry] = extractTestEntries(
+      ownedCloudDialogSource(['  await expect(dialog).toBeVisible({ timeout: 10_000 });']),
+      [],
+    );
+    expect(entry?.cumulativeMs).toBe(310_000);
+  });
+
+  test.each([
+    ['unknown timeout', '  await expect(dialog).toBeVisible({ timeout: unresolved });'],
+    [
+      'wrong timeout owner',
+      '  await expect(dialog).toBeVisible({ timeout: Math.min(10_000, other.remainingMs()) });',
+    ],
+    [
+      'readiness missing owner',
+      "  await waitForWindowByMode(app, 'main', { capMs: Math.min(25_000, caseBudget.remainingMs()) });",
+    ],
+    [
+      'readiness wrong owner',
+      "  await waitForWindowByMode(app, 'main', { capMs: Math.min(25_000, caseBudget.remainingMs()), budget: other });",
+    ],
+    [
+      'unbounded readiness cap',
+      "  await waitForWindowByMode(app, 'main', { capMs: 25_000, budget: caseBudget });",
+    ],
+    ['second owner', "  const second = settleBudget('second', { timeout: 300_000 });"],
+    [
+      'shadowed owner',
+      [
+        '  const later = (caseBudget) => caseBudget.remainingMs();',
+        '  function later(caseBudget) { return caseBudget.remainingMs(); }',
+      ],
+    ],
+    ['overwritten clock reader', '  caseBudget.remainingMs = () => 300_000;'],
+  ])('refuses %s with the explicit owner form', (_name, statement) => {
+    for (const candidate of typeof statement === 'string' ? [statement] : statement)
+      expect(() => extractTestEntries(ownedCloudDialogSource([candidate]), [])).toThrow();
+  });
+
+  test('refuses a bounded readiness call whose budget is not its whole-test owner', () => {
+    const source = ownedCloudDialogSource([
+      "  await waitForWindowByMode(app, 'main', { capMs: Math.min(25_000, caseBudget.remainingMs()), budget: caseBudget });",
+    ]).replace(
+      "settleBudget('cloud dialogs', { timeout: 300_000 })",
+      "settleBudget('cloud dialogs', { timeout: 630_000 })",
+    );
+    expect(() => extractTestEntries(source, [])).toThrow(/cannot read the options/);
+  });
+
+  test('does not accept a deadline constructed only inside a later phase', () => {
+    const source = ownedCloudDialogSource([]).replace(
+      "const caseBudget = settleBudget('cloud dialogs', { timeout: 300_000 });",
+      "if (ready) { const caseBudget = settleBudget('cloud dialogs', { timeout: 300_000 }); }",
+    );
+    expect(() => extractTestEntries(source, [])).toThrow(/top-level/);
   });
 });

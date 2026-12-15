@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { atomicWriteFile } from '@inkeep/open-knowledge-core/server';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
 import {
   emptySkillsLock,
   parseSkillsLock,
   type SkillsLock,
-} from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core/skills-catalog';
 import { tracedAtomicFs, tracedMkdir } from './fs-traced.ts';
 import { createKeyedSerializer } from './keyed-serializer.ts';
 import { getLogger } from './logger.ts';
@@ -60,7 +61,10 @@ export function mutateSkillsLock(
     }
     const current = read.lock;
     const next = mutate(current) ?? current;
-    await tracedMkdir(dirname(lockPath), { recursive: true });
+    await tracedMkdir(dirname(lockPath), {
+      recursive: true,
+      mode: cloudStateDirectoryMode(dirname(lockPath)),
+    });
     await atomicWriteFile(lockPath, `${JSON.stringify(next, null, 2)}\n`, {
       fs: tracedAtomicFs,
     });

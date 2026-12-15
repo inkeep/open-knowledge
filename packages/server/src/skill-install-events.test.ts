@@ -14,14 +14,14 @@ function freshHome(): string {
 }
 
 function eventsFilePath(home: string): string {
-  return join(home, '.ok', SKILL_INSTALL_EVENTS_FILENAME);
+  return join(home, '.openknowledge', SKILL_INSTALL_EVENTS_FILENAME);
 }
 
 function makeEvent(overrides: Partial<SkillInstallEvent> = {}): SkillInstallEvent {
   return {
     ts: '2026-05-04T12:00:00.000Z',
-    surface: 'electron-build-and-open',
-    target: 'claude-cowork',
+    surface: 'desktop-direct',
+    target: 'cli-hosts',
     outcome: 'installed',
     version: '0.3.0',
     ...overrides,
@@ -29,7 +29,7 @@ function makeEvent(overrides: Partial<SkillInstallEvent> = {}): SkillInstallEven
 }
 
 describe('recordSkillInstallEvent — happy path', () => {
-  test('appends one JSONL line per call to ~/.ok/skill-install-events.jsonl', async () => {
+  test('appends one JSONL line per call to ~/.openknowledge/skill-install-events.jsonl', async () => {
     const home = freshHome();
     try {
       await recordSkillInstallEvent(makeEvent({ outcome: 'installed', version: '1.0.0' }), {
@@ -46,7 +46,7 @@ describe('recordSkillInstallEvent — happy path', () => {
       const second = JSON.parse(lines[1] as string) as SkillInstallEvent;
       expect(first.outcome).toBe('installed');
       expect(second.outcome).toBe('skip-current');
-      expect(first.target).toBe('claude-cowork');
+      expect(first.target).toBe('cli-hosts');
       expect(second.version).toBe('1.0.0');
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -56,7 +56,7 @@ describe('recordSkillInstallEvent — happy path', () => {
   test('appends to a pre-existing file without truncating', async () => {
     const home = freshHome();
     try {
-      await mkdir(join(home, '.ok'), { recursive: true });
+      await mkdir(join(home, '.openknowledge'), { recursive: true });
       await writeFile(eventsFilePath(home), '{"existing":"line"}\n', 'utf-8');
 
       await recordSkillInstallEvent(makeEvent(), { homedir: () => home });

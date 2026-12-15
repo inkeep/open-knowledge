@@ -48,7 +48,7 @@ body:
       label: Area
       options:
         - Editor
-        - GitHub sync
+        - Folder sync
         - CLI
         - MCP / agent integration
         - Desktop app

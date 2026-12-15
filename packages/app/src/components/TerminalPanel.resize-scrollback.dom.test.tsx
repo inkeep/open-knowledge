@@ -145,7 +145,7 @@ function hostSession(host: ModelledHost, token: string) {
     adopt: vi.fn(async () =>
       state.replay === null
         ? { ok: false as const, reason: 'unknown-session' as const }
-        : { ok: true as const, replay: state.replay },
+        : { ok: true as const, replay: state.replay, ...state.geometry },
     ),
     input: vi.fn(),
     resize: vi.fn((_id: string, cols: number, rows: number) => {

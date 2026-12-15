@@ -1,16 +1,20 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   createInstalledAgentsProbe,
   createOsProbe,
   type ExecFileLike,
-  handleInstalledAgents,
   INSTALLED_AGENTS_CACHE_TTL_MS,
   INSTALLED_AGENTS_SCHEMES,
   type InstalledAgentScheme,
-  isLocalWebHost,
 } from './handoff-api.ts';
-import { listenOnLoopback } from './loopback-rig-test-helpers.ts';
+import {
+  type ServedProcedureRig,
+  serveProcedureRig,
+} from './local-server-api/procedure-rig.test-helper.ts';
 
 describe('createInstalledAgentsProbe', () => {
   test('returns a record with exactly claude/codex/cursor keys', async () => {
@@ -101,123 +105,6 @@ describe('createInstalledAgentsProbe', () => {
     clockNow += 5_001;
     await probeWithCache('cursor');
     expect(counts.cursor).toBe(2);
-  });
-});
-
-describe('handleInstalledAgents', () => {
-  function createMockReq(
-    method: string,
-    headers: Record<string, string> = {},
-  ): import('node:http').IncomingMessage {
-    return { method, headers } as import('node:http').IncomingMessage;
-  }
-
-  function createMockRes(): {
-    res: import('node:http').ServerResponse;
-    writeHead: { status?: number; headers?: Record<string, string> };
-    body: string;
-  } {
-    const writeHead: { status?: number; headers?: Record<string, string> } = {};
-    let body = '';
-    const res = {
-      writeHead(status: number, headers: Record<string, string>) {
-        writeHead.status = status;
-        writeHead.headers = headers;
-      },
-      end(chunk?: string) {
-        body = chunk ?? '';
-      },
-    } as unknown as import('node:http').ServerResponse;
-    return {
-      res,
-      writeHead,
-      get body() {
-        return body;
-      },
-    };
-  }
-
-  test('GET returns 200 with flat boolean record body', async () => {
-    const probeAll = async () => ({ claude: true, codex: false, cursor: true }) as const;
-    const mock = createMockRes();
-    await handleInstalledAgents(createMockReq('GET'), mock.res, probeAll);
-    expect(mock.writeHead.status).toBe(200);
-    expect(mock.writeHead.headers?.['Content-Type']).toBe('application/json');
-    expect(JSON.parse(mock.body)).toEqual({ claude: true, codex: false, cursor: true });
-  });
-
-  test('POST returns 405 + RFC 9457 problem+json', async () => {
-    const probeAll = async () => ({ claude: false, codex: false, cursor: false });
-    const mock = createMockRes();
-    await handleInstalledAgents(createMockReq('POST'), mock.res, probeAll);
-    expect(mock.writeHead.status).toBe(405);
-    expect(mock.writeHead.headers?.['Content-Type']).toBe('application/problem+json');
-    expect(mock.writeHead.headers?.Allow).toBe('GET');
-    const body = JSON.parse(mock.body) as Record<string, unknown>;
-    expect(body.type).toBe('urn:ok:error:method-not-allowed');
-    expect(body.status).toBe(405);
-    expect(typeof body.title).toBe('string');
-  });
-
-  test('PUT returns 405', async () => {
-    const probeAll = async () => ({ claude: false, codex: false, cursor: false });
-    const mock = createMockRes();
-    await handleInstalledAgents(createMockReq('PUT'), mock.res, probeAll);
-    expect(mock.writeHead.status).toBe(405);
-  });
-
-  test('DELETE returns 405', async () => {
-    const probeAll = async () => ({ claude: false, codex: false, cursor: false });
-    const mock = createMockRes();
-    await handleInstalledAgents(createMockReq('DELETE'), mock.res, probeAll);
-    expect(mock.writeHead.status).toBe(405);
-  });
-
-  test('probe throw inside probeAll returns 500 + RFC 9457 problem+json (defensive — normally unreachable)', async () => {
-    const probeAll = async () => {
-      throw new Error('unexpected');
-    };
-    const mock = createMockRes();
-    await handleInstalledAgents(createMockReq('GET'), mock.res, probeAll);
-    expect(mock.writeHead.status).toBe(500);
-    expect(mock.writeHead.headers?.['Content-Type']).toBe('application/problem+json');
-    const body = JSON.parse(mock.body) as Record<string, unknown>;
-    expect(body.type).toBe('urn:ok:error:internal-server-error');
-    expect(body.status).toBe(500);
-  });
-
-  test('D47 capability-tier: remote-web Host → all-true and probe NOT called', async () => {
-    let probeCalled = false;
-    const probeAll = async () => {
-      probeCalled = true;
-      return { claude: false, codex: false, cursor: false };
-    };
-    const mock = createMockRes();
-    await handleInstalledAgents(
-      createMockReq('GET', { host: 'example.com:5173' }),
-      mock.res,
-      probeAll,
-    );
-    expect(mock.writeHead.status).toBe(200);
-    expect(JSON.parse(mock.body)).toEqual({ claude: true, codex: true, cursor: true });
-    expect(probeCalled).toBe(false);
-  });
-
-  test('D47 capability-tier: local-web Host → real probe results', async () => {
-    let probeCalled = false;
-    const probeAll = async () => {
-      probeCalled = true;
-      return { claude: true, codex: false, cursor: true };
-    };
-    const mock = createMockRes();
-    await handleInstalledAgents(
-      createMockReq('GET', { host: 'localhost:5173' }),
-      mock.res,
-      probeAll,
-    );
-    expect(mock.writeHead.status).toBe(200);
-    expect(JSON.parse(mock.body)).toEqual({ claude: true, codex: false, cursor: true });
-    expect(probeCalled).toBe(true);
   });
 });
 
@@ -329,66 +216,6 @@ describe('createOsProbe', () => {
   });
 });
 
-describe('isLocalWebHost — capability-tier Host detection (D47)', () => {
-  function reqWith(headers: Record<string, string>): import('node:http').IncomingMessage {
-    return { headers } as unknown as import('node:http').IncomingMessage;
-  }
-
-  test('Host: localhost:5173 → local-web', () => {
-    expect(isLocalWebHost(reqWith({ host: 'localhost:5173' }))).toBe(true);
-  });
-
-  test('Host: 127.0.0.1:5173 → local-web', () => {
-    expect(isLocalWebHost(reqWith({ host: '127.0.0.1:5173' }))).toBe(true);
-  });
-
-  test('Host: [::1]:5173 (IPv6 bracketed) → local-web', () => {
-    expect(isLocalWebHost(reqWith({ host: '[::1]:5173' }))).toBe(true);
-  });
-
-  test('Host: localhost (no port) → local-web', () => {
-    expect(isLocalWebHost(reqWith({ host: 'localhost' }))).toBe(true);
-  });
-
-  test('Host: example.com:5173 → remote-web', () => {
-    expect(isLocalWebHost(reqWith({ host: 'example.com:5173' }))).toBe(false);
-  });
-
-  test('Host: 192.168.1.100:5173 → remote-web (LAN address, not loopback)', () => {
-    expect(isLocalWebHost(reqWith({ host: '192.168.1.100:5173' }))).toBe(false);
-  });
-
-  test('Host: 127.0.0.1.evil.com → remote-web (rebinding-style hostname is NOT loopback)', () => {
-    expect(isLocalWebHost(reqWith({ host: '127.0.0.1.evil.com:5173' }))).toBe(false);
-  });
-
-  test('no Host header but Origin: http://localhost → local-web (Origin fallback)', () => {
-    expect(isLocalWebHost(reqWith({ origin: 'http://localhost:5173' }))).toBe(true);
-  });
-
-  test('no Host header but Origin: https://example.com → remote-web', () => {
-    expect(isLocalWebHost(reqWith({ origin: 'https://example.com' }))).toBe(false);
-  });
-
-  test('no Host and no Origin → local-web (conservative default; route gate already required loopback socket)', () => {
-    expect(isLocalWebHost(reqWith({}))).toBe(true);
-  });
-
-  test('malformed Host falls back to Origin when present', () => {
-    expect(
-      isLocalWebHost(reqWith({ host: '::::not-a-host::::', origin: 'http://localhost' })),
-    ).toBe(true);
-  });
-
-  test('malformed Origin → remote-web (conservative — non-loopback)', () => {
-    expect(isLocalWebHost(reqWith({ origin: 'not a url at all' }))).toBe(false);
-  });
-
-  test('empty Host string falls back to Origin', () => {
-    expect(isLocalWebHost(reqWith({ host: '', origin: 'http://127.0.0.1:5173' }))).toBe(true);
-  });
-});
-
 async function getWithHostHeader(
   port: number,
   path: string,
@@ -412,78 +239,43 @@ async function getWithHostHeader(
   });
 }
 
-describe('GET /api/installed-agents (integration — real HTTP + real createApiExtension)', () => {
+describe('GET /v1/local/agents/installed (integration: real HTTP through the local procedure API)', () => {
   let tmpDir: string;
-  let contentDir: string;
-  let server: import('node:http').Server;
+  let served: ServedProcedureRig;
   let port: number;
   let probeCalls: Record<string, number>;
 
   beforeEach(async () => {
-    const { mkdtemp } = await import('node:fs/promises');
-    const { tmpdir } = await import('node:os');
-    const { join } = await import('node:path');
-    const { mkdirSync } = await import('node:fs');
     tmpDir = await mkdtemp(join(tmpdir(), 'installed-agents-'));
-    contentDir = join(tmpDir, 'content');
-    mkdirSync(contentDir, { recursive: true });
+    const contentDir = join(tmpDir, 'content');
+    const skillsHome = join(tmpDir, 'home');
+    await mkdir(contentDir, { recursive: true });
+    await mkdir(skillsHome, { recursive: true });
 
     probeCalls = {};
 
-    const { Hocuspocus } = await import('@hocuspocus/server');
-    const { AgentSessionManager } = await import('./agent-sessions.ts');
-    const { createApiExtension } = await import('./api-extension.test-helper.ts');
-
-    const hocuspocus = new Hocuspocus({ quiet: true });
-    const sessionManager = new AgentSessionManager(hocuspocus);
-
-    const { buildIngressPolicy } = await import('./ingress-policy.ts');
-    const ext = createApiExtension({
-      hocuspocus,
-      sessionManager,
+    served = await serveProcedureRig({
       contentDir,
-      getFileIndex: () => new Map(),
-      installedAgentsProbe: async (scheme) => {
-        probeCalls[scheme] = (probeCalls[scheme] ?? 0) + 1;
-        return scheme === 'claude' || scheme === 'cursor';
+      skillsHome,
+      agents: {
+        installedAgentsCache: createInstalledAgentsProbe({
+          probe: async (scheme) => {
+            probeCalls[scheme] = (probeCalls[scheme] ?? 0) + 1;
+            return scheme === 'claude' || scheme === 'cursor';
+          },
+        }),
       },
-      ingressPolicy: buildIngressPolicy({
-        serverRuntime: {
-          port: undefined,
-          bind: ['127.0.0.1', '192.168.1.100'],
-          externalUrl: 'http://example.com:5173',
-          allowExternal: true,
-          openBrowser: false,
-          idleShutdown: 'off',
-          loopbackOnly: false,
-        },
-      }),
     });
-
-    const { createServer } = await import('node:http');
-    server = createServer((req, res) => {
-      // biome-ignore lint/suspicious/noExplicitAny: test harness
-      hocuspocus.hooks('onRequest', { request: req, response: res } as any).catch(() => {
-        if (!res.writableEnded) {
-          res.writeHead(500);
-          res.end('Error');
-        }
-      });
-    });
-
-    hocuspocus.configuration.extensions.push(ext);
-
-    ({ port } = await listenOnLoopback(server));
+    ({ port } = served);
   });
 
   afterEach(async () => {
-    const { rm } = await import('node:fs/promises');
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await served.close();
     await rm(tmpDir, { recursive: true, force: true });
   });
 
   test('GET returns 200 + flat boolean record matching injected probe', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/installed-agents`);
+    const res = await fetch(`http://127.0.0.1:${port}/v1/local/agents/installed`);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('application/json');
     const body = await res.json();
@@ -492,21 +284,25 @@ describe('GET /api/installed-agents (integration — real HTTP + real createApiE
 
   test('3 GETs within cache TTL trigger exactly 1 probe per scheme', async () => {
     for (let i = 0; i < 3; i++) {
-      const res = await fetch(`http://127.0.0.1:${port}/api/installed-agents`);
+      const res = await fetch(`http://127.0.0.1:${port}/v1/local/agents/installed`);
       expect(res.status).toBe(200);
     }
     expect(probeCalls).toEqual({ claude: 1, codex: 1, cursor: 1 });
   });
 
-  test('POST returns 405 + RFC 9457 problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/installed-agents`, { method: 'POST' });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('Content-Type')).toBe('application/problem+json');
-    expect(res.headers.get('Allow')).toBe('GET');
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.type).toBe('urn:ok:error:method-not-allowed');
-    expect(body.status).toBe(405);
-    expect(typeof body.title).toBe('string');
+  test('POST has no procedure and answers the route-not-found envelope', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/v1/local/agents/installed`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('allow')).toBeNull();
+    expect(await res.json()).toEqual({
+      defined: false,
+      code: 'NOT_FOUND',
+      message: 'Route not found',
+      data: { type: 'urn:openknowledge:error:not-found' },
+    });
+    expect(probeCalls).toEqual({});
   });
 
   test('schemes constant is exactly the three product targets', () => {
@@ -514,18 +310,16 @@ describe('GET /api/installed-agents (integration — real HTTP + real createApiE
   });
 
   test('rejects cross-origin requests (DNS-rebinding / malicious-page defense)', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/installed-agents`, {
+    const res = await fetch(`http://127.0.0.1:${port}/v1/local/agents/installed`, {
       headers: { Origin: 'https://evil.example.com' },
     });
     expect(res.status).toBe(403);
-    expect(res.headers.get('Content-Type')).toBe('application/problem+json');
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.type).toBe('urn:ok:error:invalid-origin');
-    expect(body.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'INVALID_ORIGIN' });
+    expect(probeCalls).toEqual({});
   });
 
   test('accepts same-origin browser requests (Origin: http://127.0.0.1)', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/installed-agents`, {
+    const res = await fetch(`http://127.0.0.1:${port}/v1/local/agents/installed`, {
       headers: { Origin: `http://127.0.0.1:${port}` },
     });
     expect(res.status).toBe(200);
@@ -533,23 +327,8 @@ describe('GET /api/installed-agents (integration — real HTTP + real createApiE
     expect(body).toEqual({ claude: true, codex: false, cursor: true });
   });
 
-  test('remote-web (Host: example.com) → all-true and probe NOT called', async () => {
-    const res = await getWithHostHeader(port, '/api/installed-agents', 'example.com:5173');
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ claude: true, codex: true, cursor: true });
-    expect(probeCalls).toEqual({});
-  });
-
-  test('remote-web (Host: 192.168.1.100) → all-true (LAN-bound dev server case)', async () => {
-    const res = await getWithHostHeader(port, '/api/installed-agents', '192.168.1.100:5173');
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ claude: true, codex: true, cursor: true });
-    expect(probeCalls).toEqual({});
-  });
-
   test('local-web Host: 127.0.0.1 → real probe results', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/installed-agents`, {
+    const res = await fetch(`http://127.0.0.1:${port}/v1/local/agents/installed`, {
       headers: { Host: `127.0.0.1:${port}` },
     });
     expect(res.status).toBe(200);
@@ -557,21 +336,12 @@ describe('GET /api/installed-agents (integration — real HTTP + real createApiE
     expect(probeCalls).toEqual({ claude: 1, codex: 1, cursor: 1 });
   });
 
-  test('an UNDECLARED foreign Host is refused at the read gate before the handler', async () => {
-    const res = await getWithHostHeader(port, '/api/installed-agents', 'evil.example:5173');
-    expect(res.status).toBe(403);
-    const body = (await res.json()) as { type?: string };
-    expect(body.type).toBe('urn:ok:error:host-not-allowed');
+  test('a foreign Host is refused at the read gate before the handler', async () => {
+    for (const host of ['evil.example:5173', 'example.com:5173', '192.168.1.100:5173']) {
+      const res = await getWithHostHeader(port, '/v1/local/agents/installed', host);
+      expect(res.status, host).toBe(403);
+      expect(await res.json()).toMatchObject({ code: 'HOST_NOT_ALLOWED' });
+    }
     expect(probeCalls).toEqual({});
-  });
-
-  test('remote-web requests are NOT cached against later local-web requests', async () => {
-    const remote = await getWithHostHeader(port, '/api/installed-agents', 'example.com:5173');
-    expect(await remote.json()).toEqual({ claude: true, codex: true, cursor: true });
-    expect(probeCalls).toEqual({});
-
-    const local = await fetch(`http://127.0.0.1:${port}/api/installed-agents`);
-    expect(await local.json()).toEqual({ claude: true, codex: false, cursor: true });
-    expect(probeCalls).toEqual({ claude: 1, codex: 1, cursor: 1 });
   });
 });

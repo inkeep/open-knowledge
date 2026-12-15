@@ -2,9 +2,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PromptCapabilities } from '@agentclientprotocol/sdk';
 import { describe, expect, test } from 'vitest';
-import { deliversSkillInline, inlineSkillBlock } from './thread-manager.ts';
+import { buildEnvironmentNote, deliversSkillInline, inlineSkillBlock } from './thread-manager.ts';
 
-describe('project skill delivery policy', () => {
+describe('brain skill delivery policy', () => {
   test.each([
     ['registry', 'gemini', true],
     ['custom', 'gemini', false],
@@ -16,8 +16,14 @@ describe('project skill delivery policy', () => {
   });
 });
 
-describe('inline project skill blocks', () => {
-  const skillPath = resolve('project with spaces', '.ok', 'local', 'skill #1', 'SKILL.md');
+describe('inline brain skill blocks', () => {
+  const skillPath = resolve(
+    'project with spaces',
+    '.openknowledge',
+    'local',
+    'skill #1',
+    'SKILL.md',
+  );
   const text = '# OpenKnowledge\n\nUse the project tools before editing markdown.\n';
 
   test('an embedded resource preserves the skill text and native file path', () => {
@@ -44,4 +50,17 @@ describe('inline project skill blocks', () => {
     expect(block.text).toContain('SKILL.md');
     expect(block.text).not.toContain(skillPath);
   });
+});
+
+describe('brain skill pointer', () => {
+  const skillPath = resolve('state', 'agent-skill', 'openknowledge', 'SKILL.md');
+
+  test.each([{ inline: false }, { inline: true }])(
+    'an agent that already loaded the skill may skip it (inline: $inline)',
+    ({ inline }) => {
+      expect(buildEnvironmentNote({ skillPath, inline })).toContain(
+        'If you already have the `openknowledge` skill loaded, skip',
+      );
+    },
+  );
 });

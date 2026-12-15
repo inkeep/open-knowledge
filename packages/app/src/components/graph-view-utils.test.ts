@@ -1,5 +1,6 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
-
+import { documentIndexOf } from '@/editor/document-index';
 import {
   buildGraphLinkSignature,
   type GraphDocDisplayState,
@@ -8,9 +9,19 @@ import {
   getGraphNodeTooltipLabel,
   getGraphNodeVisualState,
   getHashForGraphDocSelection,
+  graphDataOf,
+  haveSameGraphObjects,
   reconcileGraphData,
   resolveGraphNodeClickAction,
 } from './graph-view-utils';
+
+const INDEX = documentIndexOf(
+  new Map([
+    ['notes/alpha', storedDocumentPath('notes/alpha.mdx')],
+    ['foo.mdx', storedDocumentPath('foo.mdx')],
+  ]),
+  true,
+);
 
 type GraphPhysicsFixture = {
   x?: number;
@@ -164,13 +175,13 @@ describe('getGraphNodeTooltipLabel', () => {
   test.each([
     {
       displayState: 'missing' as GraphDocDisplayState,
-      heading: 'Broken / uncreated link',
-      detail: 'This page does not exist yet. Open it to create it.',
+      heading: 'Broken link',
+      detail: 'Create this page, then open it in the editor.',
     },
     {
       displayState: 'folder' as GraphDocDisplayState,
-      heading: 'Folder target',
-      detail: 'This link resolves to a folder view rather than a standalone page.',
+      heading: 'Folder',
+      detail: 'Open folder overview',
     },
   ])(
     'returns status-rich HTML for $displayState doc targets',
@@ -206,6 +217,7 @@ describe('resolveGraphNodeClickAction', () => {
           anchor: 'deep-link',
         },
         'select',
+        INDEX,
       ),
     ).toEqual({
       kind: 'select',
@@ -230,6 +242,7 @@ describe('resolveGraphNodeClickAction', () => {
           anchor: null,
         },
         'select',
+        INDEX,
       ),
     ).toEqual({
       kind: 'select',
@@ -254,12 +267,99 @@ describe('resolveGraphNodeClickAction', () => {
           anchor: 'deep-link',
         },
         'navigate',
+        INDEX,
       ),
     ).toEqual({
       kind: 'navigate',
-      hash: '#/notes/alpha#deep-link',
+      docName: 'notes/alpha',
+      hash: '#/notes/alpha.mdx#deep-link',
     });
   });
+
+  test.each([
+    ['a listed same-stem owner at its own path', 'document', 'foo.mdx', '#/foo.mdx'],
+    ['a folder at its folder address', 'folder', 'notes', '#/notes/'],
+    [
+      'a missing page at the path a new page would take',
+      'missing_document',
+      'notes/new',
+      '#/notes/new.md',
+    ],
+  ] as const)('navigates %s', (_case, linkKind, docName, hash) => {
+    expect(
+      resolveGraphNodeClickAction(
+        { kind: 'doc', linkKind, id: docName, label: docName, docName, anchor: null },
+        'navigate',
+        INDEX,
+      ),
+    ).toEqual({ kind: 'navigate', docName, hash });
+  });
+
+  test('navigates a document node to the path the server sent, before the listing names it', () => {
+    expect(
+      resolveGraphNodeClickAction(
+        {
+          kind: 'doc',
+          linkKind: 'document',
+          id: 'config.yaml',
+          label: 'config.yaml',
+          docName: 'config.yaml',
+          path: storedDocumentPath('config.yaml'),
+          anchor: null,
+        },
+        'navigate',
+        INDEX,
+      ),
+    ).toEqual({ kind: 'navigate', docName: 'config.yaml', hash: '#/config.yaml' });
+  });
+
+  test('does not navigate to a document whose path neither the server nor the listing gave', () => {
+    expect(
+      resolveGraphNodeClickAction(
+        {
+          kind: 'doc',
+          linkKind: 'document',
+          id: 'notes/renamed',
+          label: 'Renamed',
+          docName: 'notes/renamed',
+          anchor: null,
+        },
+        'navigate',
+        INDEX,
+      ),
+    ).toEqual({ kind: 'unresolved' });
+  });
+
+  test.each([
+    { hashDocName: 'notes/alpha', hash: null, expectedHash: '#/notes/alpha.mdx#deep-link' },
+    {
+      hashDocName: 'project/skill/references/guide.md',
+      hash: '#/__skill-file__/project/skill/references/guide.md',
+      expectedHash: '#/__skill-file__/project/skill/references/guide.md',
+    },
+  ])(
+    'uses the resolved destination $hashDocName for docked navigation',
+    ({ hashDocName, hash, expectedHash }) => {
+      expect(
+        resolveGraphNodeClickAction(
+          {
+            kind: 'doc',
+            id: 'alpha',
+            label: 'Alpha',
+            docName: 'alpha',
+            anchor: 'deep-link',
+          },
+          'navigate',
+          INDEX,
+          { hashDocName, hash },
+        ),
+      ).toEqual({
+        kind: 'navigate',
+        docName: hashDocName,
+        hash: expectedHash,
+      });
+    },
+  );
 
   test('keeps external nodes on the new-tab path in both modes', () => {
     const externalNode = {
@@ -269,11 +369,11 @@ describe('resolveGraphNodeClickAction', () => {
       url: 'https://example.com/docs',
     };
 
-    expect(resolveGraphNodeClickAction(externalNode, 'navigate')).toEqual({
+    expect(resolveGraphNodeClickAction(externalNode, 'navigate', INDEX)).toEqual({
       kind: 'external',
       url: 'https://example.com/docs',
     });
-    expect(resolveGraphNodeClickAction(externalNode, 'select')).toEqual({
+    expect(resolveGraphNodeClickAction(externalNode, 'select', INDEX)).toEqual({
       kind: 'select',
       selection: {
         kind: 'external',
@@ -376,25 +476,85 @@ describe('graph node radii', () => {
   });
 });
 
+describe('graphDataOf', () => {
+  test('keeps the path the server sent for a document node', () => {
+    const { nodes } = graphDataOf({
+      nodes: [
+        {
+          key: 'n1',
+          kind: 'document',
+          target: 'guide',
+          id: 'doc_01jcx3r7m8e9fq2v5w6yz0abcd',
+          path: 'guides/guide.mdx',
+          title: 'Guide',
+          anchor: null,
+          cluster: null,
+          category: null,
+          tags: [],
+          managed: false,
+        },
+      ],
+      links: [],
+      truncated: false,
+    } as Parameters<typeof graphDataOf>[0]);
+
+    expect(nodes[0]).toMatchObject({ docName: 'guide', path: 'guides/guide.mdx' });
+  });
+
+  const document = (key: string) => ({
+    kind: 'document' as const,
+    id: `doc-${key}`,
+    key,
+    path: `${key}.md`,
+    title: key,
+    target: key,
+    anchor: null,
+    cluster: null,
+    category: null,
+    tags: [],
+    managed: false,
+  });
+
+  test('leaves out a node of a kind the app does not know, and every link that touches it', () => {
+    const graph = graphDataOf({
+      nodes: [
+        document('a'),
+        { kind: 'unknown', raw: { kind: 'tag', key: 'tag:x' } },
+        document('b'),
+      ],
+      links: [
+        { from: 'a', to: 'b' },
+        { from: 'a', to: 'tag:x' },
+        { from: 'tag:x', to: 'b' },
+      ],
+      truncated: false,
+    });
+    expect(graph.nodes.map(({ id }) => id)).toEqual(['a', 'b']);
+    expect(graph.links).toEqual([{ source: 'a', target: 'b' }]);
+  });
+});
+
 describe('getHashForGraphDocSelection', () => {
   test('preserves anchors when opening a fullscreen selection', () => {
     expect(
-      getHashForGraphDocSelection({
+      getHashForGraphDocSelection(INDEX, {
+        linkKind: 'document',
         docName: 'notes/alpha',
         label: 'Alpha',
         anchor: 'deep-link',
       }),
-    ).toBe('#/notes/alpha#deep-link');
+    ).toBe('#/notes/alpha.mdx#deep-link');
   });
 
   test('generates a hash without fragments when anchor is null', () => {
     expect(
-      getHashForGraphDocSelection({
+      getHashForGraphDocSelection(INDEX, {
+        linkKind: 'document',
         docName: 'notes/alpha',
         label: 'Alpha',
         anchor: null,
       }),
-    ).toBe('#/notes/alpha');
+    ).toBe('#/notes/alpha.mdx');
   });
 });
 
@@ -552,7 +712,7 @@ describe('buildGraphLinkSignature', () => {
   });
 });
 
-describe('reconcileGraphData — staged entrance (showcase)', () => {
+describe('reconcileGraphData birth times', () => {
   const doc = (id: string) => ({
     kind: 'doc' as const,
     id,
@@ -561,58 +721,22 @@ describe('reconcileGraphData — staged entrance (showcase)', () => {
     anchor: null,
   });
   const NOW = 1_000_000;
-  const entrance = { nodeStepMs: 140, linkExtraMs: 260 };
 
-  test('a clump of new nodes staggers sequentially; links wait for both endpoints', () => {
-    const merged = reconcileGraphData(
-      { nodes: [doc('hub')], links: [] },
-      {
-        nodes: [doc('hub'), doc('a'), doc('b'), doc('c')],
-        links: [
-          { source: 'hub', target: 'a' },
-          { source: 'a', target: 'c' },
-        ],
-      },
-      NOW,
-      entrance,
-    );
-    const bornById = new Map(merged.nodes.map((node) => [node.id, node.bornAt]));
-    expect(bornById.get('a')).toBe(NOW);
-    expect(bornById.get('b')).toBe(NOW + 140);
-    expect(bornById.get('c')).toBe(NOW + 280);
-    expect(bornById.get('hub')).toBe(NOW);
-    expect(merged.links[0]?.bornAt).toBe(NOW + 260);
-    expect(merged.links[1]?.bornAt).toBe(NOW + 280 + 260);
-  });
-
-  test('a lone arrival gets no artificial delay', () => {
-    const merged = reconcileGraphData(
-      { nodes: [doc('hub')], links: [] },
-      { nodes: [doc('hub'), doc('solo')], links: [{ source: 'hub', target: 'solo' }] },
-      NOW,
-      entrance,
-    );
-    expect(merged.nodes.find((node) => node.id === 'solo')?.bornAt).toBe(NOW);
-    expect(merged.links[0]?.bornAt).toBe(NOW + 260);
-  });
-
-  test('surviving links keep their original bornAt across staggered applies', () => {
+  test('surviving links keep their original bornAt across updates', () => {
     const first = reconcileGraphData(
       { nodes: [], links: [] },
       { nodes: [doc('a'), doc('b')], links: [{ source: 'a', target: 'b' }] },
       NOW,
-      entrance,
     );
     const second = reconcileGraphData(
       first,
       { nodes: [doc('a'), doc('b'), doc('c'), doc('d')], links: [{ source: 'a', target: 'b' }] },
       NOW + 5_000,
-      entrance,
     );
     expect(second.links[0]?.bornAt).toBe(first.links[0]?.bornAt);
   });
 
-  test('without entrance options behavior is unchanged (everything born now)', () => {
+  test('new nodes and links receive the current birth time', () => {
     const merged = reconcileGraphData(
       { nodes: [], links: [] },
       { nodes: [doc('a'), doc('b')], links: [{ source: 'a', target: 'b' }] },
@@ -623,40 +747,16 @@ describe('reconcileGraphData — staged entrance (showcase)', () => {
   });
 });
 
-describe('reconcileGraphData — instant baseline (pre-build content)', () => {
-  const doc = (id: string) => ({
-    kind: 'doc' as const,
-    id,
-    label: id,
-    docName: id,
-    anchor: null,
-  });
-  const NOW = 2_000_000;
-
-  test('fresh mount: baseline nodes/links are instantly present; only additions stagger', () => {
-    const merged = reconcileGraphData(
-      { nodes: [], links: [] },
-      {
-        nodes: [doc('old-1'), doc('old-2'), doc('new-1'), doc('new-2')],
-        links: [
-          { source: 'old-1', target: 'old-2' },
-          { source: 'new-1', target: 'new-2' },
-        ],
-      },
-      NOW,
-      {
-        nodeStepMs: 140,
-        linkExtraMs: 260,
-        instantNodeIds: new Set(['old-1', 'old-2']),
-        instantLinkKeys: new Set(['old-1>old-2']),
-      },
+describe('haveSameGraphObjects', () => {
+  test('recognizes unchanged graph objects across new view arrays', () => {
+    const node = { kind: 'doc' as const, id: 'a', docName: 'a', label: 'A', anchor: null };
+    const link = { source: 'a', target: 'a' };
+    const data = { nodes: [node], links: [link] };
+    expect(haveSameGraphObjects(data, { nodes: [...data.nodes], links: [...data.links] })).toBe(
+      true,
     );
-    const bornById = new Map(merged.nodes.map((node) => [node.id, node.bornAt]));
-    expect(bornById.get('old-1')).toBe(0);
-    expect(bornById.get('old-2')).toBe(0);
-    expect(bornById.get('new-1')).toBe(NOW);
-    expect(bornById.get('new-2')).toBe(NOW + 140);
-    expect(merged.links[0]?.bornAt).toBe(0);
-    expect(merged.links[1]?.bornAt).toBe(NOW + 140 + 260);
+    expect(haveSameGraphObjects(data, { nodes: [{ ...node }], links: [link] })).toBe(false);
+    expect(haveSameGraphObjects(data, { nodes: [node], links: [{ ...link }] })).toBe(false);
+    expect(haveSameGraphObjects(data, { nodes: [], links: [] })).toBe(false);
   });
 });

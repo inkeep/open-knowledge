@@ -1,7 +1,7 @@
-import { ProblemDetailsSchema, RenamePathSuccessSchema } from '@inkeep/open-knowledge-core';
+import { ProblemDetailsSchema, RenamePathSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import { cliFetch, createPageRequest, createTestServer, type TestServer } from '../test-harness';
 
 let server: TestServer;
 
@@ -14,15 +14,11 @@ afterAll(async () => {
 });
 
 async function postCreate(body: Record<string, unknown>): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}/api/create-page`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  return createPageRequest(server.port, body);
 }
 
 async function postRenamePath(body: Record<string, unknown>): Promise<Response> {
-  return fetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
+  return cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -51,7 +47,7 @@ describe('rename-path envelope (RFC 9457)', () => {
     expect((body as Record<string, unknown>).ok).toBeUndefined();
   });
 
-  test('unknown kind emits urn:ok:error:invalid-request', async () => {
+  test('unknown kind emits urn:openknowledge:error:invalid-request', async () => {
     const res = await postRenamePath({ kind: 'symlink', fromPath: 'a', toPath: 'b' });
     expect(res.status).toBe(400);
     expect(res.headers.get('content-type')).toBe('application/problem+json');
@@ -60,11 +56,11 @@ describe('rename-path envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:invalid-request');
     }
   });
 
-  test('source doesn’t exist emits urn:ok:error:doc-not-found', async () => {
+  test('source doesn’t exist emits urn:openknowledge:error:doc-not-found', async () => {
     const res = await postRenamePath({
       kind: 'file',
       fromPath: `missing-${crypto.randomUUID().slice(0, 8)}`,
@@ -75,11 +71,11 @@ describe('rename-path envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:doc-not-found');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:doc-not-found');
     }
   });
 
-  test('destination already exists emits urn:ok:error:doc-already-exists', async () => {
+  test('destination already exists emits urn:openknowledge:error:doc-already-exists', async () => {
     const id = crypto.randomUUID().slice(0, 8);
     const srcPath = `rp-conflict-src-${id}.md`;
     const dstPath = `rp-conflict-dst-${id}.md`;
@@ -97,20 +93,22 @@ describe('rename-path envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:doc-already-exists');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:doc-already-exists');
       expect(parsed.data.status).toBe(409);
     }
   });
 
   test('method-not-allowed on GET emits problem+json with Allow: POST', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/rename-path`, { method: 'GET' });
+    const res = await cliFetch(`http://127.0.0.1:${server.port}/api/rename-path`, {
+      method: 'GET',
+    });
     expect(res.status).toBe(405);
     expect(res.headers.get('allow')).toBe('POST');
     const body = await res.json();
     const parsed = ProblemDetailsSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:method-not-allowed');
     }
   });
 });

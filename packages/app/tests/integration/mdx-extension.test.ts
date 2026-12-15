@@ -53,6 +53,7 @@ describe('.mdx extension end-to-end', () => {
 
       await agentWriteMd(server.port, '\n\nCollision append.\n', {
         docName,
+        extension: '.mdx',
         position: 'append',
       });
       await wait(800);
@@ -79,6 +80,7 @@ describe('.mdx extension end-to-end', () => {
 
       await agentWriteMd(server.port, '\n\nAppended by agent.\n', {
         docName,
+        extension: '.mdx',
         position: 'append',
       });
 

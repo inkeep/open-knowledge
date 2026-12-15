@@ -9,7 +9,7 @@ describe('tiptap-destroy-leak probe CLI shape', () => {
   test('parseCliArgs accepts default args (no flags)', () => {
     const args = parseCliArgs([]);
     expect(args.target).toBe('http://localhost:5173');
-    expect(args.doc).toBe('perf-fixtures/big-doc');
+    expect(args.doc).toBe('perf-fixtures/big-doc.md');
     expect(args.cycles).toBe(10);
     expect(args.topN).toBe(20);
     expect(args.updateBaseline).toBe(false);
@@ -71,7 +71,6 @@ describe('tiptap-destroy-leak probe CLI shape', () => {
         cycleHeapsMb: [120],
         leakRateMbPerCycle: 0,
         topRetainedConstructors: [],
-        memlabFindings: { available: false },
         errors: ['cycle 1: browser crash'],
         hypothesizedFixPath: 'undetermined',
         hypothesizedFixNotes: '',
@@ -93,7 +92,6 @@ describe('tiptap-destroy-leak probe CLI shape', () => {
         cycleHeapsMb: cycleHeaps,
         leakRateMbPerCycle: computeLeakRateMbPerCycle(cycleHeaps),
         topRetainedConstructors: [],
-        memlabFindings: { available: false },
         errors: [],
         hypothesizedFixPath: 'undetermined',
         hypothesizedFixNotes: '',

@@ -1,0 +1,121 @@
+import { storedFilePathOfSession } from '@inkeep/openknowledge-core/constants/cc1';
+import type { DocumentVersionRestoreSchema } from '@inkeep/openknowledge-core/public-api';
+import type { z } from 'zod';
+import { admittedName, linkedPath } from '../brain-document-name.ts';
+import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
+import { agentAppendFailure, historyRefusalProblem } from '../brain-responses.ts';
+import { restoreSession } from '../restore-session.ts';
+import { getLogger } from '../runtime-logger.ts';
+import type { DocId } from '../storage/doc-id.ts';
+import { AgentWriteRefusedError, type FolderNode } from '../storage/providers.ts';
+import { isStoredFilePath, type PageWrite } from './context.ts';
+
+function storedFileVersionsAreFileVersions(path: string): string {
+  return `${path} is a file, not a page, so it has no page versions. On Cloud, a file's versions are reached by its assetId: read the file by this path with read_asset for its assetId (HTTP: the id that brains_assets_lookup answers), then list its versions with versions list_asset (HTTP: brains_assets_versions_list).`;
+}
+
+function storedFileOfHistoryRequest(
+  graph: readonly FolderNode[],
+  requested: string,
+  hasPageAt: (path: string) => boolean,
+): string | undefined {
+  const sessionPath = storedFilePathOfSession(requested);
+  const path = sessionPath ?? requested;
+  if (!isStoredFilePath(graph, path)) return undefined;
+  return sessionPath !== undefined || !hasPageAt(path) ? path : undefined;
+}
+
+function refuseStoredFile(application: VersionWrite['application'], docName: string): void {
+  const registry = application.docRegistry;
+  const path = storedFileOfHistoryRequest(
+    registry.folderGraph(),
+    docName,
+    (candidate) =>
+      registry.idForName(admittedName(application.docExtensions, candidate)) !== undefined,
+  );
+  if (path !== undefined)
+    throw operationProblem(409, 'doc-has-no-history', storedFileVersionsAreFileVersions(path));
+}
+
+function assertNeverRollbackRefusal(refusal: never): never {
+  throw new Error(`unhandled rollback refusal: ${JSON.stringify(refusal)}`);
+}
+
+function documentNotFound(): BrainOperationError {
+  return operationProblem(404, 'doc-not-found', 'Document not found.');
+}
+
+function lostAddressedName(cause: unknown): cause is AgentWriteRefusedError {
+  return (
+    cause instanceof AgentWriteRefusedError &&
+    (cause.reason === 'document-replaced' || cause.reason === 'document-not-registered')
+  );
+}
+
+function documentNotAvailable(): BrainOperationError {
+  return operationProblem(503, 'doc-not-available', 'Document is not available. Retry shortly.');
+}
+
+function lostNameRefusal(cause: AgentWriteRefusedError): BrainOperationError {
+  return new BrainOperationError(documentNotAvailable().problem, { cause });
+}
+
+export function isLostNameRestoreRefusal(error: unknown): boolean {
+  return error instanceof BrainOperationError && lostAddressedName(error.cause);
+}
+
+export type VersionWrite = Pick<
+  PageWrite,
+  'application' | 'attribution' | 'actionAccess' | 'requestId'
+>;
+
+export async function restoreBrainVersion(
+  { application, attribution, actionAccess, requestId }: VersionWrite,
+  requested: { readonly docName: string; readonly docId?: DocId; readonly version: string },
+): Promise<Omit<z.input<typeof DocumentVersionRestoreSchema>, 'summary'>> {
+  const input = { ...requested, docName: linkedPath(application.docRegistry, requested.docName) };
+  refuseStoredFile(application, input.docName);
+  const result = await application.rollbackDocument({
+    actionAccess,
+    docName: admittedName(application.docExtensions, input.docName),
+    ...(input.docId === undefined ? {} : { docId: input.docId }),
+    version: input.version,
+    attribution: { ...attribution, session: restoreSession(attribution.session) },
+  });
+  if (!result.ok) {
+    switch (result.reason) {
+      case 'append-failed':
+        if (input.docId !== undefined && lostAddressedName(result.cause)) {
+          const stillNamed = application.docRegistry.nameForId(input.docId) !== undefined;
+          getLogger('history').info(
+            { docId: input.docId, reason: result.cause.reason, stillNamed, requestId },
+            'Restore refused: the document lost its name while the restore ran.',
+          );
+          throw stillNamed ? lostNameRefusal(result.cause) : documentNotFound();
+        }
+        throw new BrainOperationError(agentAppendFailure(result.cause, result.staged));
+      case 'document-not-found':
+        throw documentNotFound();
+      case 'history-read-failed':
+        throw result.cause;
+      case 'version-not-found':
+        throw new BrainOperationError({
+          status: 404,
+          type: 'urn:openknowledge:error:version-not-found',
+          title: 'Version not found.',
+          options: { extensions: { resource: 'version' } },
+        });
+      case 'unavailable':
+      case 'version-unreadable':
+        throw new BrainOperationError(historyRefusalProblem(result));
+      case 'not-configured':
+        throw operationProblem(503, 'rollback-not-configured', 'Restore not configured.');
+      case 'document-not-available':
+        throw documentNotAvailable();
+      default:
+        return assertNeverRollbackRefusal(result);
+    }
+  }
+  application.signal('session-activity');
+  return { version: result.version, restoredAt: result.restoredAt };
+}

@@ -1,8 +1,8 @@
-import { SKILL_NAME_REGEX, type SkillsListEntry } from '@inkeep/open-knowledge-core/schemas/api';
+import { SKILL_NAME_REGEX, type SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useId, useState } from 'react';
 import { useRenameSkill } from '@/components/ManagedArtifactProperties';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogContent,
@@ -10,9 +10,10 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
+import { Label } from '@/components/ui/base-label';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { skillCopyHost } from '@/lib/skill-scope';
 
 interface Props {
   skill: SkillsListEntry | null;
@@ -46,7 +47,11 @@ export function SkillRenameDialog({ skill, existingNames, onOpenChange, onRename
   async function submit() {
     if (!skill || !canSave) return;
     setSaving(true);
-    const result = await renameSkill({ scope: skill.scope, name: skill.name }, trimmed);
+    const host = skill.scope === 'project' ? skillCopyHost(skill) : undefined;
+    const result = await renameSkill(
+      { scope: skill.scope, name: skill.name, ...(host === undefined ? {} : { host }) },
+      trimmed,
+    );
     setSaving(false);
     if (!result.ok) return;
     onRenamed?.(trimmed);

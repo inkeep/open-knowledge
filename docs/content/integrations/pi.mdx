@@ -4,29 +4,36 @@ description: Use OpenKnowledge with Pi.
 icon: custom/Pi
 ---
 
-[Pi](https://pi.dev) is an open-source, minimal terminal coding harness. Instead of MCP, OpenKnowledge plugs into Pi through a bridge extension.
+[Pi](https://pi.dev) is an open-source, minimal terminal coding harness. OpenKnowledge connects to Pi through MCP for your user account, or through a bridge extension in one brain.
 
 ## Install
 
-Run `ok init` in your project (or open the project in the OpenKnowledge desktop app — project setup writes the same files). Two things land in the project's `.pi/` directory:
+In the desktop app, open **Settings → This Mac → Agent connections** and choose **Connect** for Pi. The device group is **This PC** on Windows and **This computer** on Linux. Connect adds OpenKnowledge's MCP server to Pi's user config, `mcp.json` in `~/.pi/agent/` (or in `$PI_CODING_AGENT_DIR` when that is set), and can add the `openknowledge` skill to the `skills` folder beside it.
 
-- **`.pi/extensions/open-knowledge.ts`** — the bridge extension. On session start it launches OpenKnowledge's MCP server with the same resilient launcher every other editor uses, then registers each OpenKnowledge tool as a native Pi tool under an `ok_` prefix (`ok_exec`, `ok_search`, `ok_write`, …). The prefix keeps OpenKnowledge's `edit` / `write` from shadowing Pi's built-in file tools.
-- **`.pi/skills/open-knowledge/`** — the OpenKnowledge skill, in the [Agent Skills](https://pi.dev/docs/latest) format Pi reads natively from `.pi/skills/`.
+Without the desktop app, add the `openknowledge` skill from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins), and optionally an `openknowledge` entry under `mcpServers` in that `mcp.json` with `"command": "openknowledge"` and `"args": ["mcp"]`.
 
-OpenKnowledge Beta writes `.pi/extensions/open-knowledge-beta.ts` instead and registers its tools as `ok-beta_*`; see [Beta uses its own entry](/docs/reference/what-open-knowledge-writes#beta-uses-its-own-entry).
+### Bridge extension in one brain
 
-These files are managed by OpenKnowledge. Running `ok init` again refreshes them in place, while `ok deinit` removes them.
+To connect Pi in one brain only, start a Pi chat inside OpenKnowledge, in the desktop app or the web app that `openknowledge start` serves, and approve **Enable OpenKnowledge tools for Pi?**. OpenKnowledge writes the bridge to the brain's `.pi/` directory:
+
+- **`.pi/extensions/openknowledge.ts`**: the bridge extension. On session start it launches OpenKnowledge's MCP server with the same resilient launcher every other editor uses, then registers each OpenKnowledge tool as a native Pi tool under an `ok_` prefix (`ok_exec`, `ok_search`, …). The prefix keeps OpenKnowledge's tools from shadowing Pi's built-in tools.
+
+OpenKnowledge Beta writes `.pi/extensions/openknowledge-beta.ts` instead and registers its tools as `ok-beta_*`; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
+
+These files are managed by OpenKnowledge. `openknowledge deinit` removes them.
 
 ## Trust the project
 
-Make sure Pi trusts the project folder. Pi does not load project-local extensions or skills from `.pi/` until the project is trusted. When you first run pi in the project, accept the trust prompt. When you use Pi inside OpenKnowledge, accepting its bridge setup prompt also grants folder trust. See [Pi folder trust](../reference/what-open-knowledge-writes.mdx#pi-folder-trust) for the trust file, `PI_CODING_AGENT_DIR`, and cleanup requirements. See Pi's [project trust documentation](https://pi.dev/docs/latest/security#project-trust) for more details.
+For the bridge extension, make sure Pi trusts the project folder. Pi does not load project-local extensions or skills from `.pi/` until the project is trusted. When you first run pi in the project, accept the trust prompt. When you use Pi inside OpenKnowledge, accepting its bridge setup prompt also grants folder trust. See [Pi folder trust](../reference/what-openknowledge-writes.mdx#pi-folder-trust) for the trust file, `PI_CODING_AGENT_DIR`, and cleanup requirements. See Pi's [project trust documentation](https://pi.dev/docs/latest/security#project-trust) for more details.
 
 ## Verify
 
-Run `pi` in the project, and ask:
+Run `pi` in the brain, and ask:
 
-<CopyPrompt>List the first 5 documents you come across in this project.</CopyPrompt>
+<CopyPrompt>List the first 5 documents you come across in this brain.</CopyPrompt>
 
-Pi should call the OpenKnowledge `ok_exec` tool (`ok-beta_exec` in OpenKnowledge Beta) and respond with some of your documents.
+Pi should respond with some of your documents.
 
-If the `ok_` tools (`ok-beta_` in Beta) are missing: make sure you trusted the folder, then `/reload` (or restart `pi`). The first tool call can take a moment on a fresh machine — the launcher may be installing the OpenKnowledge CLI via `npx`. If Pi shows an "Open Knowledge tools unavailable" notice, install [Node.js 24+](https://nodejs.org) or the OpenKnowledge desktop app and reload.
+After **Connect**, run `pi mcp list` in a terminal: it should show the `openknowledge` server (`openknowledge-beta` in OpenKnowledge Beta, `openknowledge-cloud` in OpenKnowledge Cloud) as connected. If Pi was already running when you connected, run `/reload` in it.
+
+With the bridge extension, Pi should call the OpenKnowledge `ok_exec` tool (`ok-beta_exec` in OpenKnowledge Beta, `ok-cloud_exec` in OpenKnowledge Cloud). If the `ok_` tools (`ok-beta_` in Beta, `ok-cloud_` in Cloud) are missing: make sure you trusted the folder, then `/reload` (or restart `pi`). The first tool call can take a moment on a fresh machine — the launcher may be installing the OpenKnowledge CLI via `npx`. If Pi shows an "OpenKnowledge tools unavailable" notice, install [Node.js 24.2+](https://nodejs.org) or the OpenKnowledge desktop app and reload.

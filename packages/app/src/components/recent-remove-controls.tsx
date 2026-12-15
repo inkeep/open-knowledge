@@ -2,14 +2,14 @@
 
 import { Trans, useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import type { ReactElement } from 'react';
+import { Button } from '@/components/ui/base-button';
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu';
+} from '@/components/ui/base-context-menu';
 
 export function RecentRemoveButton({
   path,
@@ -30,8 +30,8 @@ export function RecentRemoveButton({
       size="icon-sm"
       tabIndex={-1}
       aria-hidden="true"
-      aria-label={t`Remove ${name} from recent projects`}
-      title={t`Remove from recent projects`}
+      aria-label={t`Remove ${name} from recent brains`}
+      title={t`Remove from recent brains`}
       onClick={(e) => {
         e.stopPropagation();
         onRemoveRecent(path);
@@ -53,18 +53,18 @@ export function RecentItemContextMenu({
   path: string;
   onRemoveRecent: (path: string) => void;
   testIdPrefix: string;
-  children: ReactNode;
+  children: ReactElement;
 }) {
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuTrigger render={children} />
       <ContextMenuContent>
         <ContextMenuItem
-          onSelect={() => onRemoveRecent(path)}
+          onClick={() => onRemoveRecent(path)}
           data-testid={`${testIdPrefix}-context-remove-${path}`}
         >
           <X aria-hidden="true" />
-          <Trans>Remove from recent projects</Trans>
+          <Trans>Remove from recent brains</Trans>
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

@@ -1,23 +1,36 @@
-import { existsSync, mkdtempSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { afterAll, describe, expect, test, vi } from 'vitest';
+import { macAppBundle } from './mac-app-bundle.test-helper.ts';
+import {
+  createTempDirFactory,
+  existsSync,
+  join,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  tmpdir,
+  writeFileSync,
+} from './path-install.test-helper.ts';
 
 const previousChannel = vi.hoisted(() => {
-  const previous = process.env.OK_CHANNEL;
-  process.env.OK_CHANNEL = 'dev';
+  const previous = process.env.OPENKNOWLEDGE_CHANNEL;
+  process.env.OPENKNOWLEDGE_CHANNEL = 'dev';
   return previous;
 });
 
-import { ensureCliOnPath, pathInstallMarkerPath } from './path-install.ts';
+import { ensureCliOnPath, pathInstallMarkerPath } from './path-install.test-helper.ts';
 
 afterAll(() => {
-  if (previousChannel === undefined) delete process.env.OK_CHANNEL;
-  else process.env.OK_CHANNEL = previousChannel;
+  if (previousChannel === undefined) delete process.env.OPENKNOWLEDGE_CHANNEL;
+  else process.env.OPENKNOWLEDGE_CHANNEL = previousChannel;
 });
 
-const STABLE_EXE = '/Applications/OpenKnowledge.app/Contents/MacOS/OpenKnowledge';
-const STABLE_WRAPPER = '/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh';
+const STABLE_APP = macAppBundle(
+  createTempDirFactory(afterAll)('ok-dev-path-install-app-'),
+  'OpenKnowledge',
+  ['ok.sh', 'openknowledge.sh'],
+);
+const STABLE_EXE = STABLE_APP.executablePath;
+const STABLE_WRAPPER = STABLE_APP.launcher('openknowledge.sh');
 
 describe('forced PATH install from a dev build', () => {
   test('lands in the dev home under dev command names, leaving Stable untouched', async () => {
@@ -39,15 +52,17 @@ describe('forced PATH install from a dev build', () => {
     });
 
     expect(result.status).toBe('installed');
-    const devRoot = join(userHome, '.ok-dev');
+    const devRoot = join(userHome, '.openknowledge-dev');
     expect(pathInstallMarkerPath(userHome)).toBe(join(devRoot, 'path-install.json'));
-    expect(readlinkSync(join(devRoot, 'bin', 'ok-dev'))).toBe(STABLE_WRAPPER);
-    expect(readlinkSync(join(devRoot, 'bin', 'open-knowledge-dev'))).toBe(STABLE_WRAPPER);
-    expect(readFileSync(join(devRoot, 'env.sh'), 'utf8')).toContain('$' + '{HOME}/.ok-dev/bin');
+    expect(readlinkSync(join(devRoot, 'bin', 'openknowledge-dev'))).toBe(STABLE_WRAPPER);
+    expect(existsSync(join(devRoot, 'bin', 'ok-dev'))).toBe(false);
+    expect(readFileSync(join(devRoot, 'env.sh'), 'utf8')).toContain(
+      '$' + '{HOME}/.openknowledge-dev/bin',
+    );
     const rc = readFileSync(zshrc, 'utf8');
     expect(rc).toContain(stableBlock);
-    expect(rc).toContain('# >>> open-knowledge dev cli >>>');
-    expect(existsSync(join(userHome, '.ok'))).toBe(false);
+    expect(rc).toContain('# >>> openknowledge dev cli >>>');
+    expect(existsSync(join(userHome, '.openknowledge'))).toBe(false);
     expect(
       existsSync(
         join(userHome, 'Library', 'Application Support', 'OpenKnowledge', 'path-install.json'),

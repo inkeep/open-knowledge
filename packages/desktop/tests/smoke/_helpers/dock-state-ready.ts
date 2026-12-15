@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { OkTerminalDockState } from '@inkeep/open-knowledge-core/desktop-bridge';
+import type { OkTerminalDockState } from '@inkeep/openknowledge-core/desktop-bridge';
 import { expect } from '@playwright/test';
 
 export type AgentsDockRecord = NonNullable<OkTerminalDockState['agents']>;

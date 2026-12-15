@@ -1,31 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createPageRequest, nextUntitledDocName, openCreatedPage } from './create-page-request';
+import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { takePagesCreatedHere } from '@/editor/pages-created-here';
+import { installWebStorageInNode } from '@/editor/stored-names.test-helper';
+import { bindBrowserBrainPrincipal, setBrowserBrainId } from './brain-capabilities';
+import { brainPrincipalOverStorageLimit } from './brain-role-principal.test-helper';
+import { getBrainScope, switchBrainScope } from './brain-scope';
+import { installClientFetchWrapper } from './client-fetch';
+import { createPageRequest } from './create-page-request';
+import { noteServerLost } from './server-reachability';
 
-describe('nextUntitledDocName', () => {
-  it('starts at bare "untitled" at the content root', () => {
-    expect(nextUntitledDocName('', new Set())).toBe('untitled');
-  });
-
-  it('prefixes the directory', () => {
-    expect(nextUntitledDocName('notes/daily', new Set())).toBe('notes/daily/untitled');
-  });
-
-  it('skips taken names, numbering from 2', () => {
-    expect(nextUntitledDocName('', new Set(['untitled']))).toBe('untitled-2');
-    expect(nextUntitledDocName('', new Set(['untitled', 'untitled-2']))).toBe('untitled-3');
-  });
-
-  it('fills the first gap rather than appending past the highest', () => {
-    expect(nextUntitledDocName('', new Set(['untitled', 'untitled-3']))).toBe('untitled-2');
-  });
-
-  it('scopes taken-ness to the directory', () => {
-    expect(nextUntitledDocName('notes', new Set(['untitled']))).toBe('notes/untitled');
-  });
-});
+beforeEach(installWebStorageInNode);
+afterEach(() => vi.unstubAllGlobals());
 
 describe('createPageRequest', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -36,8 +25,19 @@ describe('createPageRequest', () => {
 
   it('returns the server docName on a 2xx success body', async () => {
     stubFetch(async () => new Response(JSON.stringify({ docName: 'untitled' }), { status: 200 }));
-    const result = await createPageRequest({ path: 'untitled.md', kind: 'file' });
+    const result = await createPageRequest({ path: 'untitled.md' });
     expect(result).toEqual({ ok: true, docName: 'untitled' });
+  });
+
+  it('recognizes a 503 that confirms a commit even with a retry delay', async () => {
+    stubFetch(async () =>
+      Response.json({ committed: true }, { status: 503, headers: { 'Retry-After': '20' } }),
+    );
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'unconfirmed', committed: true },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it('surfaces the RFC 9457 title on a server rejection', async () => {
@@ -45,66 +45,467 @@ describe('createPageRequest', () => {
       async () =>
         new Response(
           JSON.stringify({
-            type: 'urn:ok:error:doc-already-exists',
+            type: 'urn:openknowledge:error:doc-already-exists',
             title: 'A file named untitled already exists',
           }),
           { status: 409, headers: { 'content-type': 'application/problem+json' } },
         ),
     );
-    const result = await createPageRequest({ path: 'untitled.md', kind: 'file' });
-    expect(result).toEqual({ ok: false, error: 'A file named untitled already exists' });
-  });
-
-  it('reports a kind-specific failure when a 2xx body is missing docName', async () => {
-    stubFetch(async () => new Response(JSON.stringify({ unexpected: true }), { status: 200 }));
-    expect(await createPageRequest({ path: 'untitled.md', kind: 'file' })).toEqual({
+    const result = await createPageRequest({ path: 'untitled.md' });
+    expect(result).toEqual({
       ok: false,
-      error: 'Failed to create file',
-    });
-    expect(await createPageRequest({ path: 'notes', kind: 'folder' })).toEqual({
-      ok: false,
-      error: 'Failed to create folder',
+      error: {
+        kind: 'http',
+        status: 409,
+        title: 'A file named untitled already exists',
+        nameTaken: true,
+      },
     });
   });
 
-  it('comes back as a result rather than throwing when fetch rejects', async () => {
+  it.each([null, {}, { docName: '' }, { docName: 42 }, ['doc'], 'doc'])(
+    'rejects malformed success %j without retrying',
+    async (body) => {
+      stubFetch(async () => Response.json(body));
+      expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+        ok: false,
+        error: { kind: 'unconfirmed' },
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(['', '<html>success</html>'])(
+    'rejects non-JSON success without retrying',
+    async (body) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      stubFetch(async () => new Response(body));
+      expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+        ok: false,
+        error: { kind: 'unconfirmed' },
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('treats an unreadable successful response as invalid without retrying', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const aborted = new DOMException('Aborted', 'AbortError');
+    const response = Response.json({ docName: 'committed' });
+    vi.spyOn(response, 'json').mockRejectedValue(aborted);
+    stubFetch(async () => response);
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'unconfirmed' },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\[create-page-request\]/), aborted);
+  });
+
+  it('leaves the HTTP title absent when the rejection names none', async () => {
+    stubFetch(async () => Response.json({}, { status: 500 }));
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'http', status: 500 },
+    });
+  });
+
+  it.each([
+    ['a request timeout', () => new Response(null, { status: 408 })],
+    ['a bad gateway', () => new Response('not json', { status: 502 })],
+    [
+      'a problem body',
+      () =>
+        Response.json(
+          {
+            type: 'urn:openknowledge:error:api-timeout',
+            title: 'Could not confirm the change. Check Files before trying again.',
+            status: 504,
+          },
+          { status: 504, headers: { 'content-type': 'application/problem+json' } },
+        ),
+    ],
+    [
+      'a body that is not JSON',
+      () => new Response('<html>Gateway Timeout</html>', { status: 504 }),
+    ],
+  ])(
+    'keeps a create the server could not confirm, answered with %s, uncertain once its retries are used',
+    async (_name, answer) => {
+      vi.useFakeTimers();
+      stubFetch(async () => answer());
+      const created = createPageRequest({ path: 'untitled.md' });
+      await vi.runAllTimersAsync();
+      expect(await created).toEqual({ ok: false, error: { kind: 'unconfirmed' } });
+      expect(fetch).toHaveBeenCalledTimes(4);
+    },
+  );
+
+  it('resends a standalone create whose answer was lost with the same key', async () => {
+    vi.useFakeTimers();
+    const sent: unknown[] = [];
+    const queue = [
+      () => new Response('<html>Gateway Timeout</html>', { status: 504 }),
+      () => Response.json({ docName: 'untitled' }),
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_path: string, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return (queue.shift() ?? (() => Response.json({ docName: 'untitled 2' })))();
+      }),
+    );
+    const created = createPageRequest({ path: 'untitled.md' });
+    await vi.runAllTimersAsync();
+    expect(await created).toEqual({ ok: true, docName: 'untitled' });
+    expect(sent[0]).toEqual({ path: 'untitled.md', idempotencyKey: expect.any(String) });
+    expect(sent).toEqual([sent[0], sent[0]]);
+  });
+
+  it.each([{}, { madeDuringSetup: true } as const])(
+    'lets a caller managing retries %j see a timeout before a later name collision',
+    async (options) => {
+      vi.useFakeTimers();
+      const send = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(new Response(null, { status: 504 }))
+        .mockResolvedValueOnce(
+          Response.json(
+            {
+              type: 'urn:openknowledge:error:doc-already-exists',
+              title: 'Taken',
+            },
+            { status: 409 },
+          ),
+        );
+      vi.stubGlobal('fetch', send);
+      const attempt = { ...options, callerManagedKey: 'key-of-this-new-page' };
+      const first = createPageRequest({ path: 'untitled.md' }, undefined, attempt);
+
+      await vi.runAllTimersAsync();
+      expect(await first).toEqual({ ok: false, error: { kind: 'unconfirmed' } });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(await createPageRequest({ path: 'untitled.md' }, undefined, attempt)).toMatchObject({
+        ok: false,
+        error: { kind: 'http', status: 409, nameTaken: true },
+      });
+      for (const [, request] of send.mock.calls)
+        expect(JSON.parse(String(request?.body))).toEqual({
+          path: 'untitled.md',
+          idempotencyKey: attempt.callerManagedKey,
+        });
+    },
+  );
+
+  it.each([429, 503])(
+    'passes on how long a %i answer asks to wait before sending again',
+    async (status) => {
+      stubFetch(
+        async () =>
+          new Response(JSON.stringify({ title: 'Busy' }), {
+            status,
+            headers: { 'content-type': 'application/problem+json', 'Retry-After': '20' },
+          }),
+      );
+      const result = await createPageRequest({ path: 'untitled.md' });
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'http', status, title: 'Busy', retryAfterMs: 20_000 },
+      });
+    },
+  );
+
+  it("cuts off an attempt that stalls once the caller's signal fires, as an answer that may have been applied", async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    stubFetch(async () => {
-      throw new Error('offline');
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_path: string, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            const stop = () => reject(init?.signal?.reason);
+            if (init?.signal?.aborted) stop();
+            init?.signal?.addEventListener('abort', stop, { once: true });
+          }),
+      ),
+    );
+    const attempt = new AbortController();
+    const created = createPageRequest({ path: 'untitled.md' }, undefined, {
+      signal: attempt.signal,
     });
-    const result = await createPageRequest({ path: 'untitled.md', kind: 'file' });
-    expect(result).toEqual({ ok: false, error: 'Network error — please try again' });
+    attempt.abort(new DOMException('The attempt took too long', 'TimeoutError'));
+    await vi.runAllTimersAsync();
+    expect(await created).toEqual({ ok: false, error: { kind: 'network' } });
+  });
+
+  it('logs schema failure without exposing response content', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch(async () => Response.json({ docName: { secret: 'private content' } }));
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'unconfirmed' },
+    });
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      '[create-page-request] invalid success response:',
+      { bodyType: 'object', issues: [{ code: 'invalid_type', path: ['docName'] }] },
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the path and trusts the server name', async () => {
+    stubFetch(async () => Response.json({ docName: 'server/chosen', extra: true }));
+    expect(await createPageRequest({ path: 'requested.mdx' })).toEqual({
+      ok: true,
+      docName: 'server/chosen',
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/create-page', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: expect.any(String),
+    });
+    const [, init] = vi.mocked(fetch).mock.calls[0] ?? [];
+    expect(JSON.parse(String(init?.body))).toEqual({
+      path: 'requested.mdx',
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
+  });
+
+  it('keeps HTTP rejection distinct when its body is malformed', async () => {
+    stubFetch(async () => new Response('not json', { status: 400 }));
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'http', status: 400, title: expect.stringContaining('HTTP 400') },
+    });
+  });
+
+  it('comes back as a result rather than throwing when fetch rejects, as a create that may have been applied', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.useFakeTimers();
+    vi.stubGlobal('navigator', { onLine: true });
+    stubFetch(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const result = createPageRequest({ path: 'untitled.md' });
+    await vi.runAllTimersAsync();
+    expect(await result).toEqual({ ok: false, error: { kind: 'network' } });
+  });
+
+  it('says a create was not sent when the browser was offline as it tried', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('navigator', { onLine: false });
+    noteServerLost();
+    stubFetch(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'network', notSent: true },
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('openCreatedPage', () => {
-  const realWindow = (globalThis as { window?: unknown }).window;
-
+describe('page creation through brain authorization', () => {
   afterEach(() => {
-    if (realWindow === undefined) delete (globalThis as { window?: unknown }).window;
-    else (globalThis as { window?: unknown }).window = realWindow;
+    setBrowserBrainId(null);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
-  function harness(docName: string): string {
-    const stub = {
-      location: { hash: '' },
-      dispatchEvent: () => true,
+  function brainFetch(response: Response) {
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(response);
+    vi.stubGlobal('window', {
+      Event: globalThis.Event,
+      fetch: transport,
+      dispatchEvent: vi.fn(() => true),
+      location: { origin: 'https://cloud.example', pathname: '/my-workspace/my-project/' },
+    });
+    setBrowserBrainId('12345678-1234-4234-8234-123456789012');
+    bindBrowserBrainPrincipal({
+      id: 'account-a',
+      display_name: 'A',
+      display_email: '',
+      source: 'synthesized',
+      createdAt: '2026-09-21T00:00:00.000Z',
+      ...brainCapabilities({ kind: 'role', role: 'editor', workspaceReadOnly: false }),
+    });
+    const onBrainUnauthorized = vi.fn();
+    const onBrainAuthorized = vi.fn();
+    const onBrainAccountChanged = vi.fn();
+    installClientFetchWrapper({
+      onBrainUnauthorized,
+      onBrainAuthorized,
+      onBrainAccountChanged,
+    });
+    vi.stubGlobal('fetch', window.fetch);
+    return {
+      transport,
+      onBrainUnauthorized,
+      onBrainAuthorized,
+      onBrainAccountChanged,
     };
-    (globalThis as { window?: unknown }).window = stub;
-    openCreatedPage(docName, () => {});
-    return stub.location.hash;
   }
 
-  it('percent-encodes the created doc name', () => {
-    expect(harness('My Notes')).toBe('#/My%20Notes');
+  it('scopes creation with the bound account', async () => {
+    const { transport, onBrainAuthorized } = brainFetch(
+      Response.json({ docName: 'server/chosen' }),
+    );
+    expect(await createPageRequest({ path: 'notes/requested.mdx' })).toEqual({
+      ok: true,
+      docName: 'server/chosen',
+    });
+    expect(transport).toHaveBeenCalledExactlyOnceWith(
+      'https://cloud.example/my-workspace/my-project/api/create-page',
+      {
+        method: 'POST',
+        headers: expect.any(Headers),
+        body: expect.any(String),
+      },
+    );
+    expect(JSON.parse(String(transport.mock.calls[0]?.[1]?.body))).toEqual({
+      path: 'notes/requested.mdx',
+      idempotencyKey: expect.any(String),
+    });
+    const headers = new Headers(transport.mock.calls[0]?.[1]?.headers);
+    expect(headers.get('content-type')).toBe('application/json');
+    expect(headers.get('openknowledge-expected-principal-id')).toBe('account-a');
+    expect(headers.get('openknowledge-client-protocol')).toBe('2');
+    expect(onBrainAuthorized).toHaveBeenCalledOnce();
   });
 
-  it('encodes a name containing a route metacharacter so the new page opens', () => {
-    expect(harness('# 2 - Tokens')).toBe('#/%23%202%20-%20Tokens');
-    expect(harness('What now?')).toBe('#/What%20now%3F');
+  it('keeps authorized malformed success uncertain without retrying', async () => {
+    const { transport, onBrainAuthorized } = brainFetch(Response.json({}));
+    expect(await createPageRequest({ path: 'notes/new.md' })).toEqual({
+      ok: false,
+      error: { kind: 'unconfirmed' },
+    });
+    expect(transport).toHaveBeenCalledOnce();
+    expect(onBrainAuthorized).toHaveBeenCalledOnce();
   });
 
-  it('keeps the slash a route separator for a nested name', () => {
-    expect(harness('My Notes/# 2 - Tokens')).toBe('#/My%20Notes/%23%202%20-%20Tokens');
+  it.each([
+    { status: 401, title: 'Sign in required', authError: '' },
+    { status: 403, title: 'Project access denied', authError: '' },
+    { status: 409, title: 'Account changed', authError: 'principal_mismatch' },
+  ])(
+    'preserves authorization rejection $status without retrying',
+    async ({ status, title, authError }) => {
+      const { transport, onBrainUnauthorized, onBrainAuthorized, onBrainAccountChanged } =
+        brainFetch(
+          Response.json(
+            { type: 'urn:openknowledge:error:unauthorized', title, status },
+            { status, headers: { 'openknowledge-auth-error': authError } },
+          ),
+        );
+      expect(await createPageRequest({ path: 'notes/new.md' })).toEqual({
+        ok: false,
+        error: { kind: 'http', status, title },
+      });
+      expect(transport).toHaveBeenCalledOnce();
+      expect(onBrainAuthorized).not.toHaveBeenCalled();
+      expect(onBrainUnauthorized.mock.calls).toEqual(
+        status === 401 ? [['/my-workspace/my-project']] : [],
+      );
+      expect(onBrainAccountChanged).toHaveBeenCalledTimes(status === 409 ? 1 : 0);
+    },
+  );
+});
+
+describe('page creation while the workspace is over a storage limit', () => {
+  afterEach(() => {
+    setBrowserBrainId(null);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function createRequestsSent() {
+    return vi
+      .mocked(fetch)
+      .mock.calls.filter(([input]) => String(input).endsWith('/api/create-page')).length;
+  }
+
+  it('refuses an Editor out of storage for documents without asking the server', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ docName: 'untitled' })),
+    );
+    setBrowserBrainId('12345678-1234-4234-8234-123456789012');
+    bindBrowserBrainPrincipal(brainPrincipalOverStorageLimit('editor', 'documentStorage'));
+
+    expect(await createPageRequest({ path: 'untitled.md' })).toEqual({
+      ok: false,
+      error: { kind: 'http', status: 507, outOfStorage: true },
+    });
+    expect(createRequestsSent()).toBe(0);
+  });
+});
+
+describe('pages created here', () => {
+  beforeEach(() => {
+    takePagesCreatedHere();
+  });
+
+  afterEach(() => {
+    takePagesCreatedHere();
+    vi.unstubAllGlobals();
+  });
+
+  function stubFetch(impl: () => Promise<Response>) {
+    vi.stubGlobal('fetch', vi.fn(impl));
+  }
+
+  it('records a created page so an open tab under its name stays on the page', async () => {
+    stubFetch(async () => Response.json({ docName: 'guide/README' }));
+    await createPageRequest({ path: 'guide/README.md' });
+    expect(takePagesCreatedHere()).toEqual(new Set(['guide/README']));
+  });
+
+  async function freshCreate() {
+    vi.resetModules();
+    return {
+      ...(await import('./create-page-request')),
+      ...(await import('./proactive-cards-store')),
+    };
+  }
+
+  it('counts a created page', async () => {
+    const fresh = await freshCreate();
+    stubFetch(async () => Response.json({ docName: 'guide/created-here' }));
+    await fresh.createPageRequest({ path: 'guide/created-here.md' });
+    expect(fresh.proactiveCardsStore.getSnapshot().filesCreated).toBe(1);
+  });
+
+  it('counts a created text file', async () => {
+    const fresh = await freshCreate();
+    stubFetch(async () => Response.json({ docName: 'notes/run.sh' }));
+    await fresh.createPageRequest({ path: 'notes/run.sh' });
+    expect(fresh.proactiveCardsStore.getSnapshot().filesCreated).toBe(1);
+  });
+
+  it('counts every create, including one that reuses the name of a file renamed since', async () => {
+    const fresh = await freshCreate();
+    stubFetch(async () => Response.json({ docName: 'untitled' }));
+    await fresh.createPageRequest({ path: 'untitled.md' });
+    await fresh.createPageRequest({ path: 'untitled.md' });
+    expect(fresh.proactiveCardsStore.getSnapshot().filesCreated).toBe(2);
+  });
+
+  it('does not record notes/run.sh, which the server creates as a text document', async () => {
+    stubFetch(async () => Response.json({ docName: 'notes/run.sh' }));
+    await createPageRequest({ path: 'notes/run.sh' });
+    expect(takePagesCreatedHere()).toEqual(new Set());
+  });
+
+  it('does not record a page whose create finished after a brain switch', async () => {
+    const scopeBefore = getBrainScope();
+    stubFetch(async () => {
+      switchBrainScope({ brainPath: '/other/project' });
+      return Response.json({ docName: 'guide/README' });
+    });
+    await createPageRequest({ path: 'guide/README.md' });
+    const recorded = takePagesCreatedHere();
+    switchBrainScope(scopeBefore);
+    expect(recorded).toEqual(new Set());
   });
 });

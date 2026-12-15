@@ -1,6 +1,7 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { EMPTY_MENTION_RECENCY } from '@/editor/composer-mention/composer-mention';
+import { render } from '@/test-utils/render-with-queries.test-helper';
 import { MentionRecencyContext } from './mention-recency-context';
 import { UserMessageEditor } from './UserMessageActions';
 

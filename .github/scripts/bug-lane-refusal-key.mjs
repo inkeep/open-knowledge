@@ -1,4 +1,3 @@
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint directly, outside Turbo. */
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 

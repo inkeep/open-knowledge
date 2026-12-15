@@ -2,10 +2,6 @@ import { describe, expect, test } from 'vitest';
 import { classifySeverity, SEVERITY_STYLES } from './severity';
 
 describe('classifySeverity', () => {
-  test('rendering-budget fallback is a size limit rather than a parse error', () => {
-    expect(classifySeverity('Component props exceed the rendering budget')).toBe('limit');
-    expect(SEVERITY_STYLES.limit.label).toBe('size limit');
-  });
   test('unregistered-component reasons classify as info', () => {
     expect(classifySeverity('Unregistered component: DataViz')).toBe('info');
     expect(classifySeverity('Unregistered component: SomethingElse')).toBe('info');
@@ -28,9 +24,12 @@ describe('classifySeverity', () => {
     expect(classifySeverity('')).toBe('error');
   });
 
-  test('SEVERITY_STYLES covers all three levels', () => {
-    expect(SEVERITY_STYLES.info.label).toBe('unknown');
-    expect(SEVERITY_STYLES.warn.label).toBe('render error');
-    expect(SEVERITY_STYLES.error.label).toBe('parse error');
+  test('SEVERITY_STYLES has exactly one style per level classifySeverity returns', () => {
+    const levels = new Set(
+      ['Unregistered component: X', 'Render error in <X>: y', 'Unmatched opening tag'].map(
+        classifySeverity,
+      ),
+    );
+    expect(new Set(Object.keys(SEVERITY_STYLES))).toEqual(levels);
   });
 });

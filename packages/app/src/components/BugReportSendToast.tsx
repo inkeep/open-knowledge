@@ -1,304 +1,203 @@
+import { msg, t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { AlertCircleIcon, CheckIcon, CopyIcon, InfoIcon, MailIcon, XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { Button } from '@/components/ui/button';
-import { Progress } from '@/components/ui/progress';
-import { Spinner } from '@/components/ui/spinner';
+import { useSyncExternalStore } from 'react';
+import { CopyStatus } from '@/components/copy/copy-trigger';
+import { useCopyAction } from '@/components/copy/use-copy';
+import { Button } from '@/components/ui/base-button';
+import { Progress } from '@/components/ui/base-progress';
 import type { BugReportSendManager, BugReportSendOperation } from '@/lib/bug-report-send-manager';
 import { formatBundleSize } from '@/lib/bug-report-support';
-import { revealInFileManagerLabel } from '@/lib/platform-labels';
+import { revealInFileManagerMessage } from '@/lib/platform-labels';
+import { type ToastAction, type ToastId, toast, toastId } from '@/lib/toast';
 
-const COPIED_RESET_MS = 1500;
+const RESOLVED_AUTO_DISMISS_MS = 8_000;
 
-export interface BugReportSendToastActions {
-  readonly dismiss: () => void;
-  readonly retry: () => void;
+interface BugReportSendToastActions {
+  readonly retry: (operationId: string) => void;
   readonly openExternal: (url: string) => void;
   readonly revealInFileManager: (zipPath: string) => void;
-  readonly writeToClipboard: (text: string) => Promise<void>;
 }
 
-export interface BugReportSendToastProps {
-  readonly operationId: string;
+export interface BugReportSendToastContext {
   readonly manager: BugReportSendManager;
   readonly actions: BugReportSendToastActions;
   readonly platform?: string | null;
 }
 
-type OperationOf<S extends BugReportSendOperation['status']> = Extract<
-  BugReportSendOperation,
-  { status: S }
->;
-
-export function BugReportSendToast({
-  operationId,
-  manager,
-  actions,
-  platform,
-}: BugReportSendToastProps) {
-  const operation = useSyncExternalStore(manager.subscribe, () => manager.get(operationId));
-
-  if (operation === undefined) return null;
+export function showBugReportSendToast(
+  operation: BugReportSendOperation,
+  { manager, actions, platform }: BugReportSendToastContext,
+): void {
+  const id = toastId(operation.operationId);
+  const held = { id, lifetime: { kind: 'until-closed' } } as const;
 
   switch (operation.status) {
     case 'sending':
-      return <SendingLayout operation={operation} actions={actions} />;
+      toast.show({
+        ...held,
+        title: <Trans>Sending report</Trans>,
+        tone: 'info',
+        leading: 'spinner',
+        description: <SendingProgress operationId={operation.operationId} manager={manager} />,
+      });
+      return;
     case 'sent':
-      return <SentLayout operation={operation} actions={actions} />;
+      showSentReportToast(id, operation.reference);
+      return;
     case 'email-draft':
-      return <EmailDraftLayout operation={operation} actions={actions} platform={platform} />;
-    case 'failed':
-      return <FailedLayout operation={operation} actions={actions} platform={platform} />;
+      toast.show({
+        ...held,
+        title: <Trans>Send your report by email</Trans>,
+        tone: 'info',
+        description: (
+          <Trans>
+            Nothing was uploaded. The report stays on this computer until you email it to us.
+          </Trans>
+        ),
+        actions: {
+          main: emailDraftAction(operation.mailtoUrl, actions.openExternal),
+          others: [revealBundleAction(operation.zipPath, platform, actions.revealInFileManager)],
+        },
+      });
+      return;
+    case 'failed': {
+      const { mailtoUrl, zipPath, operationId } = operation;
+      const others = [revealBundleAction(zipPath, platform, actions.revealInFileManager)];
+      if (mailtoUrl !== undefined) {
+        others.push({ key: 'email-draft', ...emailDraftAction(mailtoUrl, actions.openExternal) });
+      }
+      toast.show({
+        ...held,
+        title: <Trans>Couldn't send the report</Trans>,
+        tone: 'error',
+        description: <Trans>Your report is saved on this computer, so nothing was lost.</Trans>,
+        actions: {
+          main: { kind: 'retry', onSelect: () => actions.retry(operationId) },
+          others,
+        },
+      });
+      return;
+    }
     case 'already-sending':
-      return <AlreadySendingLayout actions={actions} />;
+      toast.show({
+        id,
+        title: t`Already sending this report`,
+        tone: 'info',
+        lifetime: { kind: 'timed', ms: RESOLVED_AUTO_DISMISS_MS },
+        description: t`This report is already on its way. Its result will appear in your bug report history.`,
+      });
+      return;
+    default:
+      assertNeverSendStatus(operation);
   }
 }
 
-function ToastCard({
-  icon,
-  onDismiss,
-  children,
+function assertNeverSendStatus(operation: never): never {
+  throw new Error(`Unhandled bug report send status: ${JSON.stringify(operation)}`);
+}
+
+function SendingProgress({
+  operationId,
+  manager,
 }: {
-  icon: ReactNode;
-  onDismiss: () => void;
-  children: ReactNode;
+  operationId: string;
+  manager: BugReportSendManager;
 }) {
   const { t } = useLingui();
+  const operation = useSyncExternalStore(manager.subscribe, () => manager.get(operationId));
+  if (operation?.status !== 'sending') return null;
   return (
-    <div className="relative flex w-full gap-3 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg">
-      <Button
-        type="button"
-        variant="ghost"
-        className="-ms-[0.4375rem] -mt-[0.4375rem] absolute start-0 top-0 size-5 rounded-full border-border bg-popover p-0 text-popover-foreground"
-        aria-label={t`Close`}
-        onClick={onDismiss}
-      >
-        <XIcon className="size-3" aria-hidden="true" />
-      </Button>
-      {icon}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">{children}</div>
+    <div className="flex flex-col gap-1.5">
+      <span>
+        <Trans>{formatBundleSize(operation.zipSizeBytes)} total</Trans>
+      </span>
+      <Progress
+        value={null}
+        indeterminateFillPercent={operation.fillPercent}
+        aria-label={t`Sending report`}
+        className="not-forced-colors:[&_[data-slot=progress-indicator]]:bg-current [&_[data-slot=progress-track]]:h-1.5 not-forced-colors:[&_[data-slot=progress-track]]:bg-current/15"
+      />
     </div>
   );
 }
 
-function ActionRow({ children }: { children: ReactNode }) {
-  return <div className="mt-1 flex flex-wrap gap-2">{children}</div>;
-}
-
-function SendingLayout({
-  operation,
-  actions,
-}: {
-  operation: OperationOf<'sending'>;
-  actions: BugReportSendToastActions;
-}) {
-  const titleId = useId();
-  return (
-    <ToastCard
-      icon={<Spinner className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />}
-      onDismiss={actions.dismiss}
-    >
-      <div className="flex items-baseline gap-2">
-        <p id={titleId} className="font-medium text-sm">
-          <Trans>Sending report</Trans>
-        </p>
-        <span className="ms-auto shrink-0 text-muted-foreground text-xs">
-          <Trans>{formatBundleSize(operation.zipSizeBytes)} total</Trans>
+export function showSentReportToast(id: ToastId, reference: string, details?: ReactNode) {
+  const referenceId = `${id}-reference`;
+  toast.show({
+    id,
+    title: t`Thanks for the report!`,
+    tone: 'success',
+    lifetime: { kind: 'timed', ms: RESOLVED_AUTO_DISMISS_MS },
+    description: (
+      <>
+        <Trans>We've filed it with the team and attached your logs.</Trans>{' '}
+        <span className="inline-flex max-w-full items-center gap-1.5">
+          <span className="shrink-0 text-xs">
+            <Trans>Reference</Trans>
+          </span>
+          <span
+            id={referenceId}
+            className="min-w-0 select-all truncate font-mono font-medium text-xs tracking-wide"
+          >
+            {reference}
+          </span>
         </span>
-      </div>
-      <Progress
-        value={null}
-        indeterminateFillPercent={operation.fillPercent}
-        aria-labelledby={titleId}
-        className="h-1.5 bg-secondary"
-      />
-    </ToastCard>
-  );
+        {details}
+      </>
+    ),
+    actions: {
+      main: {
+        kind: 'owned',
+        control: <CopyReportReference reference={reference} referenceId={referenceId} />,
+      },
+    },
+  });
 }
 
-function SentLayout({
-  operation,
-  actions,
-}: {
-  operation: OperationOf<'sent'>;
-  actions: BugReportSendToastActions;
-}) {
-  return (
-    <ToastCard
-      icon={<CheckIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />}
-      onDismiss={actions.dismiss}
-    >
-      <p className="font-medium text-sm">
-        <Trans>Thanks for the report!</Trans>
-      </p>
-      <p className="text-muted-foreground text-sm">
-        <Trans>We've filed it with the team and attached your logs.</Trans>
-      </p>
-      <div className="mt-0.5 flex items-center gap-1.5">
-        <span className="shrink-0 text-muted-foreground text-xs">
-          <Trans>Reference</Trans>
-        </span>
-        <span className="min-w-0 select-all truncate font-mono font-medium text-xs tracking-wide">
-          {operation.reference}
-        </span>
-        <CopyReferenceButton reference={operation.reference} write={actions.writeToClipboard} />
-      </div>
-    </ToastCard>
-  );
-}
-
-function EmailDraftLayout({
-  operation,
-  actions,
-  platform,
-}: {
-  operation: OperationOf<'email-draft'>;
-  actions: BugReportSendToastActions;
-  platform?: string | null;
-}) {
-  return (
-    <ToastCard
-      icon={<MailIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />}
-      onDismiss={actions.dismiss}
-    >
-      <p className="font-medium text-sm">
-        <Trans>Send your report by email</Trans>
-      </p>
-      <p className="text-muted-foreground text-sm">
-        <Trans>
-          Nothing was uploaded. The report stays on this computer until you email it to us.
-        </Trans>
-      </p>
-      <ActionRow>
-        <Button size="sm" onClick={() => actions.openExternal(operation.mailtoUrl)}>
-          <Trans>Open email draft</Trans>
-        </Button>
-        <RevealBundleButton
-          zipPath={operation.zipPath}
-          platform={platform}
-          onReveal={actions.revealInFileManager}
-        />
-      </ActionRow>
-    </ToastCard>
-  );
-}
-
-function FailedLayout({
-  operation,
-  actions,
-  platform,
-}: {
-  operation: OperationOf<'failed'>;
-  actions: BugReportSendToastActions;
-  platform?: string | null;
-}) {
-  const { mailtoUrl } = operation;
-  return (
-    <ToastCard
-      icon={
-        <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
-      }
-      onDismiss={actions.dismiss}
-    >
-      <p className="font-medium text-sm">
-        <Trans>Couldn't send the report</Trans>
-      </p>
-      <p className="text-muted-foreground text-sm">
-        <Trans>Your report is saved on this computer, so nothing was lost.</Trans>
-      </p>
-      <ActionRow>
-        <Button size="sm" onClick={actions.retry}>
-          <Trans>Try again</Trans>
-        </Button>
-        {mailtoUrl !== undefined && (
-          <Button size="sm" variant="outline" onClick={() => actions.openExternal(mailtoUrl)}>
-            <Trans>Open email draft</Trans>
-          </Button>
-        )}
-        <RevealBundleButton
-          zipPath={operation.zipPath}
-          platform={platform}
-          onReveal={actions.revealInFileManager}
-        />
-      </ActionRow>
-    </ToastCard>
-  );
-}
-
-function AlreadySendingLayout({ actions }: { actions: BugReportSendToastActions }) {
-  return (
-    <ToastCard
-      icon={<InfoIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />}
-      onDismiss={actions.dismiss}
-    >
-      <p className="font-medium text-sm">
-        <Trans>Already sending this report</Trans>
-      </p>
-      <p className="text-muted-foreground text-sm">
-        <Trans>
-          This report is already on its way. Its result will appear in your bug report history.
-        </Trans>
-      </p>
-    </ToastCard>
-  );
-}
-
-function RevealBundleButton({
-  zipPath,
-  platform,
-  onReveal,
-}: {
-  zipPath: string;
-  platform?: string | null;
-  onReveal: (zipPath: string) => void;
-}) {
-  return (
-    <Button size="sm" variant="ghost" onClick={() => onReveal(zipPath)}>
-      {revealInFileManagerLabel(platform)}
-    </Button>
-  );
-}
-
-function CopyReferenceButton({
+function CopyReportReference({
   reference,
-  write,
+  referenceId,
 }: {
   reference: string;
-  write: (text: string) => Promise<void>;
+  referenceId: string;
 }) {
   const { t } = useLingui();
-  const [copyTick, setCopyTick] = useState(0);
-  const copied = copyTick > 0;
-
-  useEffect(() => {
-    if (copyTick === 0) return;
-    const id = setTimeout(() => setCopyTick(0), COPIED_RESET_MS);
-    return () => clearTimeout(id);
-  }, [copyTick]);
-
-  const handleClick = () => {
-    Promise.resolve()
-      .then(() => write(reference))
-      .then(
-        () => setCopyTick((n) => n + 1),
-        () => {},
-      );
-  };
-
+  const copyReference = useCopyAction(reference, { valueId: referenceId });
   return (
-    <Button
-      type="button"
-      size="icon-xs"
-      variant="ghost"
-      aria-label={copied ? t`Copied!` : t`Copy reference`}
-      onClick={handleClick}
-    >
-      {copied ? (
-        <CheckIcon className="size-3.5" aria-hidden="true" />
-      ) : (
-        <CopyIcon className="size-3.5" aria-hidden="true" />
-      )}
-    </Button>
+    <div className="flex min-w-0 flex-col items-end gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-auto min-h-7 max-w-full whitespace-normal wrap-anywhere focus-visible:outline-hidden"
+        onClick={copyReference.copy}
+      >
+        {t`Copy reference`}
+      </Button>
+      <CopyStatus state={copyReference.state} note="line" showCopied />
+    </div>
   );
+}
+
+function emailDraftAction(url: string, openExternal: (url: string) => void): ToastAction {
+  return {
+    kind: 'leave-app',
+    label: msg`Open email draft`,
+    onSelect: () => openExternal(url),
+    completion: 'keep',
+  };
+}
+
+function revealBundleAction(
+  zipPath: string,
+  platform: string | null | undefined,
+  reveal: (zipPath: string) => void,
+): ToastAction & { key: string } {
+  return {
+    key: 'reveal-bundle',
+    kind: 'leave-app',
+    label: revealInFileManagerMessage(platform),
+    onSelect: () => reveal(zipPath),
+    completion: 'keep',
+  };
 }

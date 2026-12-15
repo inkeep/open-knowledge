@@ -1,4 +1,4 @@
-import { DocNoticesSuccessSchema, ProblemDetailsSchema } from '@inkeep/open-knowledge-core';
+import { DocNoticesSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { createTestServer, type TestServer } from '../test-harness';
@@ -13,9 +13,13 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('doc-notices envelope (RFC 9457)', () => {
+function route(): string {
+  return `http://127.0.0.1:${server.port}/v1/local/doc-notices`;
+}
+
+describe('doc-notices /v1 envelope', () => {
   test('happy path emits a flat empty notice list', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/doc-notices`);
+    const res = await fetch(route());
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/json');
 
@@ -23,22 +27,33 @@ describe('doc-notices envelope (RFC 9457)', () => {
     const parsed = DocNoticesSuccessSchema.safeParse(body);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.notices).toEqual([]);
+      expect(parsed.data).toEqual({ items: [], nextCursor: null });
     }
     expect((body as Record<string, unknown>).ok).toBeUndefined();
   });
 
-  test('method-not-allowed on POST emits problem+json with Allow: GET', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/doc-notices`, {
-      method: 'POST',
-    });
-    expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+  test('a malformed cursor is refused with the /v1 bad-request envelope', async () => {
+    const res = await fetch(`${route()}?cursor=not-a-cursor`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'BAD_REQUEST' });
+  });
 
-    const parsed = ProblemDetailsSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
+  test('POST has no procedure and emits the 404 route-not-found envelope', async () => {
+    const res = await fetch(route(), { method: 'POST' });
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(res.headers.get('allow')).toBeNull();
+    expect(await res.json()).toEqual({
+      defined: false,
+      code: 'NOT_FOUND',
+      message: 'Route not found',
+      data: { type: 'urn:openknowledge:error:not-found' },
+    });
+  });
+
+  test('a page on another website is refused', async () => {
+    const res = await fetch(route(), { headers: { Origin: 'https://site.example.com' } });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'INVALID_ORIGIN' });
   });
 });

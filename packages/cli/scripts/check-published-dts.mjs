@@ -31,13 +31,20 @@ export const PINNED_THIRD_PARTY_INLINING_ARTIFACTS = [
 ];
 
 export const ZOD_APPLY_UNKNOWN_ADDITION = 1;
+export const ENTRY_LAUNCHES_OK_UNKNOWN_ADDITION = 1;
 export const ZOD_VALIDATE_UNKNOWN_ADDITION = 2;
+export const ZOD_RECORD_UNKNOWN_ADDITION = 2;
 
 export const PUBLISHED_SURFACE_BASELINE = {
   capturedFrom:
-    "TypeScript 5.9.3 plus one reviewed unknown for Zod 4.5's variadic ZodType.apply type arguments and two reviewed input parameters for Zod 4.6's validate and validateAsync methods, counted trivia-free: comments and string literals excluded. Recorded in the internal evidence tree's dts-baseline-5.9.3/index.tokens.txt, which this package does not ship. Raising a ceiling is a reviewed edit against that token stream, not a regeneration from the artifact that just failed. If you are an outside contributor and a ceiling blocks you, say so on the pull request and ask a maintainer to check it against that token stream: these numbers are a pre-change capture you cannot see, not a budget to raise.",
+    "TypeScript 5.9.3 plus one reviewed unknown for Zod 4.5.4's variadic ZodType.apply type arguments, two reviewed input parameters for Zod 4.6.5's validate and validateAsync methods, one for the new entryLaunchesOk(entry: unknown) public config predicate, and two for Zod's record key and invalid-key issue types, which the agents.inMenus device setting's z.record schema brings into the inlined settings list, counted trivia-free: comments and string literals excluded. Recorded in the internal evidence tree's dts-baseline-5.9.3/index.tokens.txt, which this package does not ship. Raising a ceiling is a reviewed edit against that token stream, not a regeneration from the artifact that just failed. If you are an outside contributor and a ceiling blocks you, say so on the pull request and ask a maintainer to check it against that token stream: these numbers are a pre-change capture you cannot see, not a budget to raise.",
   anyCeiling: 202,
-  unknownCeiling: 128 + ZOD_APPLY_UNKNOWN_ADDITION + ZOD_VALIDATE_UNKNOWN_ADDITION,
+  unknownCeiling:
+    128 +
+    ZOD_APPLY_UNKNOWN_ADDITION +
+    ZOD_VALIDATE_UNKNOWN_ADDITION +
+    ENTRY_LAUNCHES_OK_UNKNOWN_ADDITION +
+    ZOD_RECORD_UNKNOWN_ADDITION,
   exportedSymbols: [
     'ALL_EDITOR_IDS',
     'BundleExtraFile',
@@ -50,15 +57,9 @@ export const PUBLISHED_SURFACE_BASELINE = {
     'EditorMcpResult',
     'EditorMcpTarget',
     'EnsurePiBridgeResult',
-    'ExcludeWriteResult',
-    'ExpectedShareRepo',
-    'GhAccount',
-    'GhDetectResult',
     'HOSTS_WITH_USER_SKILL_DIR',
-    'IntegrationWriteOutcome',
     'LAUNCH_CONFIG_NAME',
     'LanguageMetadata',
-    'LoadConfigResult',
     'McpConfigDeclineEvent',
     'McpConfigDeclineScope',
     'McpConfigMigrateEvent',
@@ -69,11 +70,9 @@ export const PUBLISHED_SURFACE_BASELINE = {
     'McpRemoveOutcome',
     'OwnManagedMcpEntryHit',
     'PATH_SHIM_BEGIN',
+    'ProjectPathSafetyError',
     'PATH_SHIM_BLOCK_RE',
     'PATH_SHIM_END',
-    'ParsedGitHubBlobUrl',
-    'ParsedGitHubShareTarget',
-    'ParsedGitHubTreeUrl',
     'PathDiscovery',
     'PathInstallConsent',
     'PathInstallMarker',
@@ -83,22 +82,15 @@ export const PUBLISHED_SURFACE_BASELINE = {
     'PiTrustState',
     'PiTrustWriteAction',
     'PreviewResult',
-    'ProjectAiIntegrationsResult',
-    'ProjectSkillRemoveResult',
-    'ProjectSkillResult',
     'ReportBundleLevel',
     'ReportBundleResult',
     'ReportBundleSummary',
     'ResolveProjectRootOptions',
     'ResolveProjectRootResult',
-    'ShareFolderValidationResult',
-    'SharingMode',
     'SkillBundleTarget',
-    'TokenStore',
-    'TrackedRefusal',
     'UserMcpConfigsOptions',
+    'UserSkillRemoveResult',
     'UserSkillWriteResult',
-    'addOkPathsToGitExclude',
     'assertProjectPathSafe',
     'buildManagedServerEntry',
     'buildMcpConfigDeclineEvent',
@@ -106,40 +98,26 @@ export const PUBLISHED_SURFACE_BASELINE = {
     'classifyExistingMcpEntry',
     'collectReportBundle',
     'createCliProbeResolver',
-    'createTokenStore',
     'defaultBugReportZipPath',
-    'detectGh',
-    'detectGhAccounts',
     'detectInstalledEditors',
     'droppedManagedKeys',
     'editorConfigPathDisplay',
     'editorEntryLocator',
+    'entryLaunchesOk',
     'ensurePiBridge',
-    'formatTrackedRemediation',
-    'getExcludedOkPaths',
     'getInstalledSkillProjectionPaths',
     'getNativeTomlMcpEditor',
     'getOkArtifactPaths',
     'isEntryUpToDate',
     'isOwnManagedEntry',
-    'loadConfig',
-    'makeLazyProbeTokenStore',
     'okBugReportsDir',
-    'parseGitHubBlobUrl',
-    'parseGitHubShareUrl',
-    'parseGitHubTreeUrl',
-    'parseGitUrl',
     'pathInstallMarkerPath',
     'previewContent',
     'probeOwnManagedEditorMcpEntry',
     'probePiBridgeState',
-    'probeTrackedOkPaths',
     'readExistingMcpEntry',
-    'readSharingMode',
     'redactContent',
-    'removeOkPathsFromGitExclude',
     'removeOwnMcpEntry',
-    'removeProjectSkill',
     'removeUserGlobalSkillBundle',
     'removeUserSkill',
     'resolveProjectRoot',
@@ -147,10 +125,7 @@ export const PUBLISHED_SURFACE_BASELINE = {
     'truncatePriorEntry',
     'userGlobalSkillBundleTargets',
     'userSkillPresentAnywhere',
-    'validateLocalFolderForShare',
     'writeEditorMcpConfig',
-    'writeProjectAiIntegrations',
-    'writeProjectSkill',
     'writeUserMcpConfigs',
     'writeUserSkill',
   ],
@@ -337,7 +312,7 @@ export function checkSurface(surface, baseline) {
   }
   if (surface.unknownCount > baseline.unknownCeiling) {
     violations.push(
-      `\`unknown\` occurs ${surface.unknownCount} times outside comments and string literals, above its ceiling of ${baseline.unknownCeiling}: the count the 5.9.3 token stream recorded plus the reviewed additions that capturedFrom names. Same two causes and the same remedy as the \`any\` ceiling above.`,
+      `\`unknown\` occurs ${surface.unknownCount} times outside comments and string literals, above the reviewed ceiling of ${baseline.unknownCeiling}: the count the 5.9.3 token stream recorded plus the reviewed additions that capturedFrom names. Same two causes and the same remedy as the \`any\` ceiling above.`,
     );
   }
   return violations;
@@ -486,7 +461,7 @@ function main() {
 
   if (!existsSync(TSC_BIN)) {
     console.error(
-      `check:dts: no tsc at ${TSC_BIN}. Run \`pnpm install\` from public/open-knowledge. This check resolves the compiler by absolute path on purpose: falling through to a machine-global tsc would reconcile its diagnostics as if they came from the version this package declares.`,
+      `check:dts: no tsc at ${TSC_BIN}. Run \`pnpm install\` from public/openknowledge. This check resolves the compiler by absolute path on purpose: falling through to a machine-global tsc would reconcile its diagnostics as if they came from the version this package declares.`,
     );
     process.exit(1);
   }

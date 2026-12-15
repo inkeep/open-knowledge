@@ -1,41 +1,34 @@
 import { useSyncExternalStore } from 'react';
+import { localItem, type StoredItem } from '@/lib/browser-storage/web-storage';
 
 export const ONBOARDING_CARD_STORAGE_KEY = 'ok-onboarding-card-v1';
 
-type OnboardingStep = 'file' | 'askedAi';
+type OnboardingStep = 'brain' | 'file' | 'invited' | 'usedAgents';
 
 export interface OnboardingCardState {
   readonly initialized: boolean;
-  readonly steps: {
-    readonly file: boolean;
-    readonly askedAi: boolean;
-  };
-  readonly fileBaseline: number;
+  readonly steps: Readonly<Record<OnboardingStep, boolean>>;
   readonly dismissed: boolean;
   readonly completed: boolean;
 }
 
-export const DEFAULT_ONBOARDING_CARD_STATE: OnboardingCardState = {
+const DEFAULT_ONBOARDING_CARD_STATE: OnboardingCardState = {
   initialized: false,
-  steps: { file: false, askedAi: false },
-  fileBaseline: 0,
+  steps: { brain: false, file: false, invited: false, usedAgents: false },
   dismissed: false,
   completed: false,
 };
 
-export interface OnboardingCardStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
+export type OnboardingCardStorage = Pick<StoredItem, 'read' | 'write'> &
+  Partial<Pick<StoredItem, 'watch'>>;
 
 export interface OnboardingCardStore {
   getSnapshot(): OnboardingCardState;
   subscribe(listener: () => void): () => void;
-  activate(fileBaseline?: number): void;
+  activate(): void;
   markStepComplete(step: OnboardingStep): void;
   dismiss(): void;
   markCompleted(): void;
-  install(): void;
 }
 
 function asFlag(value: unknown): boolean {
@@ -51,106 +44,169 @@ function coerceState(parsed: unknown): OnboardingCardState {
       : {};
   return {
     initialized: asFlag(obj.initialized),
-    steps: { file: asFlag(steps.file), askedAi: asFlag(steps.askedAi) },
-    fileBaseline:
-      typeof obj.fileBaseline === 'number' &&
-      Number.isFinite(obj.fileBaseline) &&
-      obj.fileBaseline >= 0
-        ? obj.fileBaseline
-        : 0,
+    steps: {
+      brain: asFlag(steps.brain),
+      file: asFlag(steps.file),
+      invited: asFlag(steps.invited),
+      usedAgents: asFlag(steps.usedAgents) || asFlag(steps.askedAi),
+    },
     dismissed: asFlag(obj.dismissed),
     completed: asFlag(obj.completed),
   };
 }
 
-export function readPersistedState(storage?: OnboardingCardStorage): OnboardingCardState {
+export function isOnboardingChecklistSettled(state: OnboardingCardState): boolean {
+  return state.dismissed || state.completed;
+}
+
+export function isOnboardingChecklistOpen(state: OnboardingCardState): boolean {
+  return state.initialized && !isOnboardingChecklistSettled(state);
+}
+
+function readPersistedState(storage: OnboardingCardStorage | undefined): OnboardingCardState {
+  const raw = storage?.read() ?? null;
+  if (raw === null) return DEFAULT_ONBOARDING_CARD_STATE;
   try {
-    const s = storage ?? localStorage;
-    const raw = s.getItem(ONBOARDING_CARD_STORAGE_KEY);
-    if (raw == null) return DEFAULT_ONBOARDING_CARD_STATE;
     return coerceState(JSON.parse(raw));
   } catch (err) {
-    console.warn('[onboarding-card-store] readPersistedState failed (corrupt/privacy/SSR)', err);
+    console.warn('[onboarding-card-store] the saved checklist is not readable', err);
     return DEFAULT_ONBOARDING_CARD_STATE;
   }
 }
 
-export function writePersistedState(
-  state: OnboardingCardState,
-  storage?: OnboardingCardStorage,
-): void {
-  try {
-    const s = storage ?? localStorage;
-    s.setItem(ONBOARDING_CARD_STORAGE_KEY, JSON.stringify(state));
-  } catch (err) {
-    console.warn('[onboarding-card-store] writePersistedState failed (quota/privacy/SSR)', err);
-  }
+function eitherState(a: OnboardingCardState, b: OnboardingCardState): OnboardingCardState {
+  return {
+    initialized: a.initialized || b.initialized,
+    steps: {
+      brain: a.steps.brain || b.steps.brain,
+      file: a.steps.file || b.steps.file,
+      invited: a.steps.invited || b.steps.invited,
+      usedAgents: a.steps.usedAgents || b.steps.usedAgents,
+    },
+    dismissed: a.dismissed || b.dismissed,
+    completed: a.completed || b.completed,
+  };
 }
 
-export function createOnboardingCardStore(storage?: OnboardingCardStorage): OnboardingCardStore {
-  let state = readPersistedState(storage);
+function sameState(a: OnboardingCardState, b: OnboardingCardState): boolean {
+  return (
+    a.initialized === b.initialized &&
+    a.dismissed === b.dismissed &&
+    a.completed === b.completed &&
+    a.steps.brain === b.steps.brain &&
+    a.steps.file === b.steps.file &&
+    a.steps.invited === b.steps.invited &&
+    a.steps.usedAgents === b.steps.usedAgents
+  );
+}
+
+export function createOnboardingCardStore(
+  storage: OnboardingCardStorage | undefined,
+): OnboardingCardStore {
+  let loaded: OnboardingCardState | null = null;
   const listeners = new Set<() => void>();
-  let installed = false;
+  let unwatch: (() => void) | null = null;
+
+  function getSnapshot(): OnboardingCardState {
+    loaded ??= readPersistedState(storage);
+    return loaded;
+  }
 
   function notify(): void {
     for (const listener of listeners) listener();
   }
 
   function commit(next: OnboardingCardState): void {
-    state = next;
-    writePersistedState(state, storage);
+    loaded = eitherState(readPersistedState(storage), next);
+    storage?.write(JSON.stringify(loaded));
+    notify();
+  }
+
+  function savedElsewhere(): void {
+    loaded = null;
     notify();
   }
 
   return {
-    getSnapshot(): OnboardingCardState {
-      return state;
-    },
+    getSnapshot,
 
     subscribe(listener): () => void {
       listeners.add(listener);
+      if (listeners.size === 1 && loaded !== null) {
+        const merged = eitherState(readPersistedState(storage), loaded);
+        if (!sameState(merged, loaded)) loaded = merged;
+      }
+      unwatch ??= storage?.watch?.(savedElsewhere) ?? null;
       return () => {
         listeners.delete(listener);
+        if (listeners.size > 0 || unwatch === null) return;
+        unwatch();
+        unwatch = null;
       };
     },
 
-    activate(fileBaseline = 0): void {
-      if (state.initialized) return;
-      commit({ ...state, initialized: true, fileBaseline });
+    activate(): void {
+      const state = getSnapshot();
+      if (state.initialized || state.steps.file) return;
+      commit({ ...state, initialized: true });
     },
 
     markStepComplete(step): void {
+      const state = getSnapshot();
       if (state.steps[step]) return;
       commit({ ...state, steps: { ...state.steps, [step]: true } });
     },
 
     dismiss(): void {
+      const state = getSnapshot();
       if (state.dismissed) return;
       commit({ ...state, dismissed: true });
     },
 
     markCompleted(): void {
+      const state = getSnapshot();
       if (state.completed) return;
       commit({ ...state, completed: true });
-    },
-
-    install(): void {
-      if (installed) return;
-      installed = true;
-      state = readPersistedState(storage);
-      notify();
     },
   };
 }
 
-export const onboardingCardStore: OnboardingCardStore = createOnboardingCardStore();
+export const thisDeviceOnboardingStore: OnboardingCardStore = createOnboardingCardStore(
+  localItem(ONBOARDING_CARD_STORAGE_KEY, {
+    per: 'app',
+    because: 'the checklist for brains kept on this device, whoever is signed in',
+  }),
+);
 
-export function useOnboardingCardState(
-  store: OnboardingCardStore = onboardingCardStore,
-): OnboardingCardState {
+export function useOnboardingCardState(store: OnboardingCardStore): OnboardingCardState {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 }
 
-export function installOnboardingCardStore(): void {
-  onboardingCardStore.install();
+// precedent #project-scope-as-one-unit app-wide: a checklist belongs to a workspace or to this device, so a brain switch leaves it showing.
+let checklistsShowing = 0;
+const showingListeners = new Set<() => void>();
+
+function changeChecklistsShowing(by: 1 | -1): void {
+  checklistsShowing += by;
+  for (const listener of showingListeners) listener();
+}
+
+export function showOnboardingChecklist(): () => void {
+  changeChecklistsShowing(1);
+  return () => changeChecklistsShowing(-1);
+}
+
+export function onboardingChecklistShowing(): boolean {
+  return checklistsShowing > 0;
+}
+
+export function useOnboardingChecklistShowing(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      showingListeners.add(listener);
+      return () => showingListeners.delete(listener);
+    },
+    onboardingChecklistShowing,
+    onboardingChecklistShowing,
+  );
 }

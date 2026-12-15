@@ -1,7 +1,7 @@
 import type {
   ThreadAuthMethod,
   ThreadStatus,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { describe, expect, test } from 'vitest';
 import {
   clickableAuthMethods,
@@ -143,7 +143,7 @@ describe('threadAuthOffer', () => {
       terminalAvailable: false,
     });
     expect(offer.kind).toBe('none');
-    expect(offer.headline).toBe('Claude needed you to sign in.');
+    expect(offer.headline).toBe('Claude needs you to sign in.');
     expect(offer.actionLabel).toBeNull();
   });
 

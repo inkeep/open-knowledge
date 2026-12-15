@@ -2,8 +2,13 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
-import { discoverGitRepository, inspectGitRepository } from './git-repository.ts';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import {
+  discoverGitRepository,
+  headBranchLabel,
+  inspectGitRepository,
+  readBrainHeadState,
+} from './git-repository.ts';
 
 interface RemoteUrlFixture {
   readonly name: string;
@@ -89,20 +94,20 @@ describe('inspectGitRepository', () => {
   test('reads worktree HEAD from the git dir and origin from the common dir', async () => {
     const root = await makeTemporaryDirectory();
 
-    const projectRoot = join(root, 'worktree');
+    const worktreeRoot = join(root, 'worktree');
     const commonDir = join(root, 'main', '.git');
     const gitDir = join(commonDir, 'worktrees', 'feature');
-    mkdirSync(projectRoot, { recursive: true });
+    mkdirSync(worktreeRoot, { recursive: true });
     mkdirSync(gitDir, { recursive: true });
-    writeFileSync(join(projectRoot, '.git'), `gitdir: ${gitDir}\n`);
+    writeFileSync(join(worktreeRoot, '.git'), `gitdir: ${gitDir}\n`);
     writeFileSync(join(gitDir, 'commondir'), '../..\n');
     writeFileSync(join(gitDir, 'HEAD'), 'ref: refs/heads/feature/deep-inspection\n');
     writeFileSync(
       join(commonDir, 'config'),
-      '[remote "origin"]\n\turl = git@github.com:inkeep/open-knowledge.git\n',
+      '[remote "origin"]\n\turl = git@github.com:inkeep/openknowledge.git\n',
     );
 
-    const result = inspectGitRepository(projectRoot);
+    const result = inspectGitRepository(worktreeRoot);
 
     expect(result.kind).toBe('repository');
     if (result.kind !== 'repository') return;
@@ -119,7 +124,7 @@ describe('inspectGitRepository', () => {
     });
     expect(result.repository.readRemoteUrl('origin')).toEqual({
       kind: 'configured',
-      url: 'git@github.com:inkeep/open-knowledge.git',
+      url: 'git@github.com:inkeep/openknowledge.git',
     });
   });
 
@@ -127,14 +132,14 @@ describe('inspectGitRepository', () => {
     'reports an unreadable common-dir pointer without falling back to the worktree git dir',
     async () => {
       const root = await makeTemporaryDirectory();
-      const projectRoot = join(root, 'worktree');
+      const worktreeRoot = join(root, 'worktree');
       const gitDir = join(root, 'worktree-state');
-      mkdirSync(projectRoot);
+      mkdirSync(worktreeRoot);
       mkdirSync(gitDir);
-      writeFileSync(join(projectRoot, '.git'), `gitdir: ${gitDir}\n`);
+      writeFileSync(join(worktreeRoot, '.git'), `gitdir: ${gitDir}\n`);
       symlinkSync('commondir', join(gitDir, 'commondir'));
 
-      const result = inspectGitRepository(projectRoot);
+      const result = inspectGitRepository(worktreeRoot);
 
       expect(result.kind).toBe('repository');
       if (result.kind !== 'repository') return;
@@ -153,14 +158,14 @@ describe('inspectGitRepository', () => {
   test('keeps exact-root inspection distinct from enclosing-working-tree discovery', async () => {
     const root = await makeTemporaryDirectory();
 
-    const projectRoot = join(root, 'repo', 'docs', 'handbook');
+    const startDir = join(root, 'repo', 'docs', 'handbook');
     const repositoryRoot = join(root, 'repo');
     mkdirSync(join(repositoryRoot, '.git'), { recursive: true });
-    mkdirSync(projectRoot, { recursive: true });
+    mkdirSync(startDir, { recursive: true });
 
-    expect(inspectGitRepository(projectRoot)).toEqual({ kind: 'absent' });
+    expect(inspectGitRepository(startDir)).toEqual({ kind: 'absent' });
 
-    const discovered = discoverGitRepository(projectRoot);
+    const discovered = discoverGitRepository(startDir);
     expect(discovered.kind).toBe('repository');
     if (discovered.kind !== 'repository') return;
     expect(discovered.repository.projectRoot).toBe(repositoryRoot);
@@ -214,12 +219,12 @@ describe('inspectGitRepository', () => {
       const root = await makeTemporaryDirectory();
       const repositoryRoot = join(root, 'repository');
       const inaccessibleAncestor = join(repositoryRoot, 'inaccessible');
-      const projectRoot = join(inaccessibleAncestor, 'project');
+      const startDir = join(inaccessibleAncestor, 'project');
       mkdirSync(join(repositoryRoot, '.git'), { recursive: true });
-      mkdirSync(projectRoot, { recursive: true });
+      mkdirSync(startDir, { recursive: true });
       symlinkSync('.git', join(inaccessibleAncestor, '.git'));
 
-      const result = discoverGitRepository(projectRoot);
+      const result = discoverGitRepository(startDir);
 
       expect(result.kind).toBe('inaccessible');
       if (result.kind !== 'inaccessible') return;
@@ -368,5 +373,104 @@ describe('inspectGitRepository', () => {
         );
       });
     }
+  });
+});
+
+describe('headBranchLabel', () => {
+  test('names a branch by its short name', () => {
+    expect(headBranchLabel({ kind: 'branch', ref: 'refs/heads/feature/x' })).toBe('feature/x');
+  });
+
+  test('names a detached head by the first 12 hex of its commit', () => {
+    expect(
+      headBranchLabel({ kind: 'detached', oid: 'abc123def4567890abc123def4567890abc123de' }),
+    ).toBe('detached-abc123def456');
+  });
+
+  test('keeps a ref outside refs/heads whole', () => {
+    expect(headBranchLabel({ kind: 'branch', ref: 'refs/remotes/origin/main' })).toBe(
+      'refs/remotes/origin/main',
+    );
+  });
+});
+
+describe('readBrainHeadState', () => {
+  let headTmpDir: string;
+
+  beforeEach(async () => {
+    headTmpDir = await mkdtemp(resolve(tmpdir(), 'ok-head-state-'));
+  });
+
+  afterEach(() => {
+    rmSync(headTmpDir, { recursive: true, force: true });
+  });
+
+  test('reads branch name from symref HEAD', () => {
+    const brainRoot = resolve(headTmpDir, 'project');
+    const gitDir = resolve(brainRoot, '.git');
+    mkdirSync(gitDir, { recursive: true });
+    writeFileSync(resolve(gitDir, 'HEAD'), 'ref: refs/heads/main\n');
+
+    expect(readBrainHeadState(brainRoot)).toEqual({ branch: 'main', oid: null });
+  });
+
+  test('reads feature branch name', () => {
+    const brainRoot = resolve(headTmpDir, 'project');
+    const gitDir = resolve(brainRoot, '.git');
+    mkdirSync(gitDir, { recursive: true });
+    writeFileSync(resolve(gitDir, 'HEAD'), 'ref: refs/heads/feature/my-feature\n');
+
+    expect(readBrainHeadState(brainRoot)).toEqual({
+      branch: 'feature/my-feature',
+      oid: null,
+    });
+  });
+
+  test('returns detached-<sha12> for raw SHA HEAD', () => {
+    const brainRoot = resolve(headTmpDir, 'project');
+    const gitDir = resolve(brainRoot, '.git');
+    mkdirSync(gitDir, { recursive: true });
+    const sha = 'abc123def456789012345678901234567890abcd';
+    writeFileSync(resolve(gitDir, 'HEAD'), `${sha}\n`);
+
+    expect(readBrainHeadState(brainRoot)).toEqual({
+      branch: 'detached-abc123def456',
+      oid: sha,
+    });
+  });
+
+  test('returns null when .git/HEAD does not exist', () => {
+    const brainRoot = resolve(headTmpDir, 'project');
+    mkdirSync(resolve(brainRoot, '.git'), { recursive: true });
+    expect(readBrainHeadState(brainRoot)).toEqual({ branch: null, oid: null });
+  });
+
+  test('returns null for invalid HEAD content', () => {
+    const brainRoot = resolve(headTmpDir, 'project');
+    const gitDir = resolve(brainRoot, '.git');
+    mkdirSync(gitDir, { recursive: true });
+    writeFileSync(resolve(gitDir, 'HEAD'), 'invalid\n');
+
+    expect(readBrainHeadState(brainRoot)).toEqual({ branch: null, oid: null });
+  });
+
+  test('reads a linked worktree branch oid from the common packed refs', () => {
+    const brainRoot = resolve(headTmpDir, 'worktree');
+    const commonDir = resolve(headTmpDir, 'main', '.git');
+    const gitDir = resolve(commonDir, 'worktrees', 'feature');
+    mkdirSync(brainRoot, { recursive: true });
+    mkdirSync(gitDir, { recursive: true });
+    writeFileSync(resolve(brainRoot, '.git'), `gitdir: ${gitDir}\n`);
+    writeFileSync(resolve(gitDir, 'commondir'), '../..\n');
+    writeFileSync(resolve(gitDir, 'HEAD'), 'ref: refs/heads/feature/deep-inspection\n');
+    writeFileSync(
+      resolve(commonDir, 'packed-refs'),
+      '0123456789abcdef0123456789abcdef01234567 refs/heads/feature/deep-inspection\n',
+    );
+
+    expect(readBrainHeadState(brainRoot)).toEqual({
+      branch: 'feature/deep-inspection',
+      oid: '0123456789abcdef0123456789abcdef01234567',
+    });
   });
 });

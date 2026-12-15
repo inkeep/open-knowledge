@@ -1,5 +1,11 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import type { FindMatchRange, FindOptions } from './find-types';
+import type {
+  FindCommentMatch,
+  FindCommentText,
+  FindMatchRange,
+  FindNodeText,
+  FindOptions,
+} from './find-types';
 
 interface TextMatchRange {
   start: number;
@@ -47,19 +53,60 @@ export function findLiteralMatchesInDoc(
   doc: ProseMirrorNode,
   query: string,
   options: FindOptions,
+  nodeText: FindNodeText = () => [],
 ): FindMatchRange[] {
   if (query.length === 0) return [];
 
   const matches: FindMatchRange[] = [];
   doc.descendants((node, pos) => {
-    if (!node.isText || typeof node.text !== 'string') return;
-    for (const match of findLiteralMatchesInText(node.text, query, options)) {
-      matches.push({
-        from: pos + match.start,
-        to: pos + match.end,
-        text: match.text,
-      });
+    if (node.isText && typeof node.text === 'string') {
+      for (const match of findLiteralMatchesInText(node.text, query, options)) {
+        matches.push({
+          from: pos + match.start,
+          to: pos + match.end,
+          text: match.text,
+          target: 'text',
+        });
+      }
+      return;
+    }
+    for (const rendered of nodeText(node)) {
+      const prefix =
+        rendered.target === 'atom'
+          ? rendered.searchPrefixes?.find((char) => query.startsWith(char))
+          : undefined;
+      const searched = prefix === undefined ? query : query.slice(prefix.length);
+      const found = searched
+        ? findLiteralMatchesInText(rendered.text, searched, options)
+        : [{ start: 0, end: 0, text: '' }];
+      for (const match of found) {
+        matches.push({
+          ...rendered,
+          from: pos,
+          to: pos + node.nodeSize,
+          text: match.text,
+          start: match.start,
+          end: match.end,
+        });
+      }
     }
   });
   return matches;
+}
+
+export function findLiteralMatchesInComments(
+  comments: readonly FindCommentText[],
+  query: string,
+  options: FindOptions,
+): FindCommentMatch[] {
+  if (query.length === 0) return [];
+  return comments.flatMap(({ threadId, messageId, text }) =>
+    findLiteralMatchesInText(text, query, options).map((match, occurrence) => ({
+      target: 'comment' as const,
+      threadId,
+      messageId,
+      occurrence,
+      text: match.text,
+    })),
+  );
 }

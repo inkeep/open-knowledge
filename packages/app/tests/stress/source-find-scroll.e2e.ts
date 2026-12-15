@@ -33,7 +33,7 @@ test('source-mode find scrolls an off-screen match into view', async ({ page, ap
     },
   ]);
 
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForActiveProviderSynced(page);
   await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
     'Source Find Scroll',

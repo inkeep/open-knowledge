@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
+  armDockRevealProbe,
   DOCK_REVEAL_BUDGET_MS,
   DOCK_REVEAL_WATCH_CEILING_MS,
   type DockRevealSample,
   dockRevealProbe,
   measureDockRevealMs,
   readDockRevealElapsed,
+  takeDockRevealWatch,
   watchForDockReveal,
 } from './dock-reveal-latency';
 
@@ -44,6 +46,16 @@ const neverShownUnit = (): FakeUnit =>
   fakeUnit({ box: { ...ZERO_SIZE }, passesCheckVisibility: false });
 
 function mountFakeRenderer(unit: FakeUnit | null, clock: { now: number }) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  let frame: FrameRequestCallback | undefined;
+  vi.stubGlobal('window', {});
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frame = callback;
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', () => {
+    frame = undefined;
+  });
   const element =
     unit === null
       ? null
@@ -56,7 +68,19 @@ function mountFakeRenderer(unit: FakeUnit | null, clock: { now: number }) {
   });
   vi.stubGlobal('getComputedStyle', () => ({ visibility: unit?.visibility ?? 'hidden' }));
   vi.stubGlobal('performance', { now: () => clock.now });
+  return () => {
+    const callback = frame;
+    frame = undefined;
+    callback?.(clock.now);
+  };
 }
+
+const readRendererWatch = () => Promise.resolve(takeDockRevealWatch());
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('dock reveal measurement', () => {
   const stubSteps = (over: Partial<Parameters<typeof measureDockRevealMs>[0]> = {}) => ({
@@ -232,84 +256,87 @@ describe('dock reveal measurement', () => {
   });
 });
 
-describe('dock reveal probe reads the unit the way Playwright does', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
+describe('dock reveal probe in the target renderer', () => {
   test('a unit that was never shown is not revealed, though it is in the DOM', () => {
     mountFakeRenderer(neverShownUnit(), { now: ARMED_AT });
 
-    expect(dockRevealProbe(['arm', UNIT_ID])).toEqual({ at: ARMED_AT, revealed: false });
+    expect(dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS])).toEqual({
+      at: ARMED_AT,
+      revealed: false,
+    });
   });
 
   test('a unit shown at arm time is reported as already revealed', () => {
     mountFakeRenderer(fakeUnit(), { now: ARMED_AT });
 
-    expect(dockRevealProbe(['arm', UNIT_ID])).toEqual({ at: ARMED_AT, revealed: true });
+    expect(dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS])).toEqual({
+      at: ARMED_AT,
+      revealed: true,
+    });
   });
 
-  test('a poll against a unit that is still not shown yields no stamp', () => {
-    mountFakeRenderer(neverShownUnit(), { now: ARMED_AT });
+  test('a poll against a unit that is still not shown yields no stamp', async () => {
+    const runFrame = mountFakeRenderer(neverShownUnit(), { now: ARMED_AT });
+    dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]);
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toBe(false);
+    runFrame();
+    vi.advanceTimersByTime(DOCK_REVEAL_WATCH_CEILING_MS);
+
+    await expect(readRendererWatch()).resolves.toBeNull();
   });
 
-  test('a poll stamps the first frame the unit shows, without watching for a DOM mutation', () => {
+  test('a poll stamps the first frame the unit shows, without watching for a DOM mutation', async () => {
     const clock = { now: ARMED_AT };
     const unit = neverShownUnit();
-    mountFakeRenderer(unit, clock);
+    const runFrame = mountFakeRenderer(unit, clock);
+    dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]);
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toBe(false);
+    runFrame();
 
     clock.now = ARMED_AT + REVEAL_SPAN_MS;
     unit.passesCheckVisibility = true;
     unit.box = { ...SHOWN };
+    runFrame();
+    clock.now = ARMED_AT + DOCK_REVEAL_WATCH_CEILING_MS;
+    vi.advanceTimersByTime(DOCK_REVEAL_WATCH_CEILING_MS);
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toEqual({
-      at: ARMED_AT + REVEAL_SPAN_MS,
-      revealed: true,
-    });
+    await expect(readRendererWatch()).resolves.toBe(ARMED_AT + REVEAL_SPAN_MS);
+    expect(takeDockRevealWatch()).toBeUndefined();
   });
 
   test('a unit turned off keeps its last size but is not revealed while it is invisible', () => {
     mountFakeRenderer(fakeUnit({ visibility: 'hidden' }), { now: ARMED_AT });
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toBe(false);
+    expect(dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]).revealed).toBe(false);
   });
 
   test('a sized unit that fails checkVisibility is not revealed', () => {
     mountFakeRenderer(fakeUnit({ passesCheckVisibility: false }), { now: ARMED_AT });
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toBe(false);
+    expect(dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]).revealed).toBe(false);
   });
 
   test('a zero-size unit that passes checkVisibility is not revealed', () => {
     mountFakeRenderer(fakeUnit({ box: { ...ZERO_SIZE } }), { now: ARMED_AT });
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toBe(false);
+    expect(dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]).revealed).toBe(false);
   });
 
   test('an absent unit is not revealed', () => {
     mountFakeRenderer(null, { now: ARMED_AT });
 
-    expect(dockRevealProbe(['poll', UNIT_ID])).toBe(false);
+    expect(dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]).revealed).toBe(false);
   });
 });
 
 describe('dock reveal watch budget', () => {
-  const pageWithNoWait = {
-    waitForFunction: () => Promise.reject(new Error('waitForFunction must not be reached')),
-  } as unknown as Parameters<typeof watchForDockReveal>[0];
-
   test.each([
     ['a negative ceiling', -1],
     ['a zero ceiling', 0],
     ['a NaN ceiling', Number.NaN],
   ])('rejects %s by naming the contract, not an already-elapsed deadline', async (_label, ms) => {
-    await expect(watchForDockReveal(pageWithNoWait, UNIT_ID, ms)).rejects.toThrow(
-      /positive ceiling/u,
-    );
+    const page = { evaluate: () => Promise.reject(new Error('evaluate must not be reached')) };
+    await expect(armDockRevealProbe(page, UNIT_ID, ms)).rejects.toThrow(/positive ceiling/u);
   });
 
   test('holds the watch ceiling above the asserted budget, so an over-budget reveal is measured rather than timed out', () => {
@@ -317,38 +344,32 @@ describe('dock reveal watch budget', () => {
   });
 
   test('names the ceiling and the unit when the watch ends with no stamp', async () => {
-    const pageThatNeverReveals = {
-      waitForFunction: () => Promise.reject(new Error('Timeout 2000ms exceeded')),
-    } as unknown as Parameters<typeof watchForDockReveal>[0];
+    const clock = { now: ARMED_AT };
+    const unit = neverShownUnit();
+    const runFrame = mountFakeRenderer(unit, clock);
+    dockRevealProbe([UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS]);
+    clock.now += DOCK_REVEAL_WATCH_CEILING_MS;
+    unit.passesCheckVisibility = true;
+    unit.box = { ...SHOWN };
+    runFrame();
 
-    await expect(watchForDockReveal(pageThatNeverReveals, UNIT_ID, 2000)).rejects.toThrow(
-      /dock-unit-terminal.*2000 ms ceiling/su,
-    );
+    await expect(
+      watchForDockReveal(readRendererWatch, UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS),
+    ).rejects.toThrow(/dock-unit-terminal.*5000 ms ceiling/su);
   });
 
   test('a read that fails after the stamp exists is not reported as a missing stamp', async () => {
     const destroyed = 'Execution context was destroyed, most likely because of a navigation';
-    const pageLosingItsContext = {
-      waitForFunction: () =>
-        Promise.resolve({ jsonValue: () => Promise.reject(new Error(destroyed)) }),
-    } as unknown as Parameters<typeof watchForDockReveal>[0];
-
-    const failure = await watchForDockReveal(pageLosingItsContext, UNIT_ID, 2000).then(
-      () => new Error('the watch resolved where it had to reject'),
-      (error: unknown) => error,
-    );
-
-    expect(failure).toBeInstanceOf(Error);
-    expect((failure as Error).message).toBe(destroyed);
+    const failure = new Error(destroyed);
+    await expect(
+      watchForDockReveal(() => Promise.reject(failure), UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS),
+    ).rejects.toBe(failure);
   });
 
-  test('refuses a falsy poll sample in its own words rather than as a non-finite mark', async () => {
-    const pageResolvingFalse = {
-      waitForFunction: () => Promise.resolve({ jsonValue: () => Promise.resolve(false) }),
-    } as unknown as Parameters<typeof watchForDockReveal>[0];
-
-    await expect(watchForDockReveal(pageResolvingFalse, UNIT_ID, 2000)).rejects.toThrow(
-      /resolved on a falsy sample for #dock-unit-terminal/u,
-    );
+  test('refuses a missing renderer record separately from a watch that expired', async () => {
+    mountFakeRenderer(null, { now: ARMED_AT });
+    await expect(
+      watchForDockReveal(readRendererWatch, UNIT_ID, DOCK_REVEAL_WATCH_CEILING_MS),
+    ).rejects.toThrow(/dock-unit-terminal.*has no readable renderer record/su);
   });
 });

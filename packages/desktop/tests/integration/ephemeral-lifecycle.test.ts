@@ -1,14 +1,24 @@
 import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { createEphemeralProjectDir, isProcessAlive } from '@inkeep/open-knowledge-server';
+import { SINGLE_FILE_PARENT_STOP } from '@inkeep/openknowledge-core';
+import { createEphemeralBrainDir, isProcessAlive } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
-import { configureProjectGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { resolveDetachedSpawnArgs } from '../../src/main/resolve-detached-spawn-args.ts';
+import { configureBrainGitRepositories } from '../support/git-fixture.test-helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_MJS_PATH = resolve(HERE, '../../../cli/dist/cli.mjs');
@@ -48,7 +58,7 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
   let userDir: string;
   let notesDir: string;
   let filePath: string;
-  let tempProjectDir: string;
+  let tempBrainDir: string;
   let server: ChildProcess | null = null;
 
   beforeEach(async () => {
@@ -59,7 +69,7 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
     writeFileSync(filePath, '# Todo\n\n- one\n- two\n', 'utf-8');
     writeFileSync(join(notesDir, 'other.md'), '# Other\n', 'utf-8');
     writeFileSync(join(notesDir, 'pic.png'), 'not-a-real-png', 'utf-8');
-    tempProjectDir = createEphemeralProjectDir(notesDir);
+    tempBrainDir = createEphemeralBrainDir(notesDir);
   });
 
   afterEach(async () => {
@@ -69,7 +79,7 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
     }
     server = null;
     await rm(userDir, { recursive: true, force: true });
-    await rm(tempProjectDir, { recursive: true, force: true });
+    await rm(tempBrainDir, { recursive: true, force: true });
   });
 
   test('boots with no user-dir artifacts (G4), reports singleFile, and tears down cleanly (G7)', async () => {
@@ -84,31 +94,36 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
         'start',
         '--single-file',
         filePath,
-        '--project-dir',
-        tempProjectDir,
+        '--brain-dir',
+        tempBrainDir,
         '--port',
         '0',
-        '--bind',
-        '127.0.0.1',
         '--react-shell-dist-dir',
         SHELL_DIST_PATH,
         '--no-color',
       ],
       {
-        env: { ...process.env, OK_LOCK_KIND: 'interactive', NODE_ENV: 'test' },
+        env: {
+          ...process.env,
+          HOME: join(userDir, 'home'),
+          USERPROFILE: join(userDir, 'home'),
+          OK_LOCK_KIND: 'interactive',
+          NODE_ENV: 'test',
+        },
         detached: true,
-        stdio: 'ignore',
-        cwd: tempProjectDir,
+        stdio: process.platform === 'win32' ? ['ignore', 'ignore', 'ignore', 'ipc'] : 'ignore',
+        cwd: tempBrainDir,
       },
     );
     child.unref();
+    child.channel?.unref();
     server = child;
     expect(child.pid).toBeDefined();
 
-    const lockDir = join(tempProjectDir, '.ok', 'local');
+    const lockDir = join(tempBrainDir, '.openknowledge', 'local');
     const lock = await waitForLock(lockDir);
 
-    expect(lock.worktreeRoot).toBe(tempProjectDir);
+    expect(lock.worktreeRoot).toBe(tempBrainDir);
     expect(lock.pid).toBe(child.pid as number);
 
     expect(readdirSync(notesDir).sort()).toEqual(['other.md', 'pic.png', 'todo.md']);
@@ -120,9 +135,18 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
     const config = (await res.json()) as { singleFile?: boolean };
     expect(config.singleFile).toBe(true);
 
-    await configureProjectGitRepositories(tempProjectDir, `http://127.0.0.1:${lock.port}`);
+    await configureBrainGitRepositories(tempBrainDir, `http://127.0.0.1:${lock.port}`);
 
-    child.kill('SIGTERM');
+    if (process.platform === 'win32') {
+      await new Promise<void>((resolveStop, rejectStop) => {
+        child.send(SINGLE_FILE_PARENT_STOP, (error) => {
+          if (error !== null) rejectStop(error);
+          else resolveStop();
+        });
+      });
+    } else {
+      child.kill('SIGTERM');
+    }
     const releaseDeadline = Date.now() + LOCK_POLL_TIMEOUT_MS;
     let released = false;
     let exited = false;
@@ -137,9 +161,54 @@ describe('ephemeral single-file lifecycle (real CLI)', () => {
     expect(exited).toBe(true);
     server = null;
 
-    await rm(tempProjectDir, { recursive: true, force: true });
-    expect(existsSync(tempProjectDir)).toBe(false);
+    await rm(tempBrainDir, { recursive: true, force: true });
+    expect(existsSync(tempBrainDir)).toBe(false);
     expect(readdirSync(notesDir).sort()).toEqual(['other.md', 'pic.png', 'todo.md']);
+    expect(readFileSync(filePath, 'utf-8')).toBe('# Todo\n\n- one\n- two\n');
+  }, 60_000);
+
+  test('a server started with main’s lone-file arguments ends itself once nothing is connected and removes its session folder', async () => {
+    if (!existsSync(CLI_MJS_PATH)) {
+      throw new Error(`CLI dist not built at ${CLI_MJS_PATH}. Run 'bun run build' first.`);
+    }
+    const spawnErrorLog = join(userDir, 'spawn-error.log');
+    const spawnErrorLogFd = openSync(spawnErrorLog, 'a');
+    const spawnArgs = resolveDetachedSpawnArgs({
+      platform: process.platform,
+      isPackaged: false,
+      parentExecPath: process.execPath,
+      bundleCliMjsPath: CLI_MJS_PATH,
+      reactShellDistDir: SHELL_DIST_PATH,
+      contentDir: notesDir,
+      spawnErrorLogFd,
+      env: {
+        ...process.env,
+        HOME: join(userDir, 'home'),
+        USERPROFILE: join(userDir, 'home'),
+        NODE_ENV: 'test',
+      },
+      singleFile: filePath,
+      projectDir: tempBrainDir,
+    });
+    const args = [...spawnArgs.args, '--port', '0'];
+    const idleFlag = args.indexOf('--idle-shutdown');
+    expect(idleFlag).toBeGreaterThan(-1);
+    args[idleFlag + 1] = '2s';
+
+    const child = spawn(spawnArgs.file, args, spawnArgs.opts);
+    closeSync(spawnErrorLogFd);
+    child.unref();
+    server = child;
+    const exited = once(child, 'exit');
+
+    await waitForLock(join(tempBrainDir, '.openknowledge', 'local'));
+    const [code] = await exited;
+    server = null;
+
+    expect({ code, stderr: readFileSync(spawnErrorLog, 'utf-8').slice(-2000) }).toMatchObject({
+      code: 0,
+    });
+    expect(existsSync(tempBrainDir)).toBe(false);
     expect(readFileSync(filePath, 'utf-8')).toBe('# Todo\n\n- one\n- two\n');
   }, 60_000);
 });

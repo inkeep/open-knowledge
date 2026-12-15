@@ -1,13 +1,13 @@
-import type { AttachmentPart } from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Pencil } from 'lucide-react';
 import { type ReactNode, use, useEffect, useRef, useState } from 'react';
 import { useCalendarDayNow } from '@/components/acp/calendar-day-store';
 import { RegisteredAgentIcon } from '@/components/acp/RegisteredAgentIcon';
 import { formatSentAt } from '@/components/acp/sent-at';
-import { CopyButton } from '@/components/CopyButton';
-import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
+import { CopyButton } from '@/components/copy/CopyButton';
+import { Button } from '@/components/ui/base-button';
+import { ButtonGroup } from '@/components/ui/base-button-group';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,9 +16,9 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Spinner } from '@/components/ui/spinner';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   ComposerMentionInput,
   type ComposerMentionInputHandle,
@@ -26,13 +26,13 @@ import {
 import { useEnabledOverrides } from '@/lib/acp/enabled-agents';
 import { enabledThreadAgents } from '@/lib/acp/launcher-selection';
 import { type RegisteredAgent, useRegisteredAgents } from '@/lib/acp/registered-agents';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
+import { absoluteTime } from '@/lib/time-display';
 import { cn } from '@/lib/utils';
 import { MentionRecencyContext } from './mention-recency-context';
 
 export type ResendTarget =
   | { kind: 'this-thread' }
-  | { kind: 'new-thread'; agent: Pick<RegisteredAgent, 'source' | 'id'> };
+  | { kind: 'new-thread'; agent: Pick<RegisteredAgent, 'source' | 'id' | 'name'> };
 
 export function UserMessageActions({
   text,
@@ -61,40 +61,36 @@ export function UserMessageActions({
         'mt-1 flex items-center justify-end gap-1 text-muted-foreground',
         alwaysVisible
           ? null
-          : 'opacity-0 transition-opacity focus-within:opacity-100 group-hover/user-message:opacity-100',
+          : 'opacity-0 transition-opacity focus-within:opacity-100 group-hover/user-message:opacity-100 has-data-copy-state:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none',
       )}
       data-testid="agent-thread-user-message-actions"
     >
       {sentAt !== undefined ? (
         <time
           dateTime={new Date(sentAt).toISOString()}
-          title={new Date(sentAt).toLocaleString(i18n.locale || undefined)}
+          title={absoluteTime(sentAt, i18n.locale, 'shortDateTime', now) ?? undefined}
           className="me-1 text-xs"
           data-testid="agent-thread-user-message-sent-at"
         >
-          {formatSentAt(sentAt, now, i18n.locale || undefined)}
+          {formatSentAt(sentAt, now, i18n.locale)}
         </time>
       ) : null}
-      <CopyButton
-        copyContent={text}
-        clipboardWrite={scheduleClipboardWrite}
-        size="icon-xs"
-        ariaLabel={t`Copy message`}
-        testId="agent-thread-user-message-copy"
-      />
-      <Tooltip disableHoverableContent>
-        <TooltipTrigger asChild>
-          <Button
-            ref={editRef}
-            type="button"
-            size="icon-xs"
-            variant="ghost"
-            aria-label={t`Edit and send again`}
-            onClick={onEdit}
-            data-testid="agent-thread-user-message-edit"
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-          </Button>
+      <CopyButton text={text} label={t`Copy message`} />
+      <Tooltip disableHoverablePopup>
+        <TooltipTrigger
+          render={
+            <Button
+              ref={editRef}
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t`Edit and send again`}
+              onClick={onEdit}
+              data-testid="agent-thread-user-message-edit"
+            />
+          }
+        >
+          <Pencil className="size-3.5" aria-hidden="true" />
         </TooltipTrigger>
         <TooltipContent>{t`Edit and send again`}</TooltipContent>
       </Tooltip>
@@ -160,7 +156,7 @@ export function UserMessageEditor({
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="outline-mono"
           onClick={onCancel}
           data-testid="agent-thread-user-message-edit-cancel"
         >
@@ -178,32 +174,34 @@ export function UserMessageEditor({
             {sending ? (
               <>
                 <Spinner className="size-3" aria-hidden="true" />
-                {t`Sending…`}
+                <span>{t`Sending…`}</span>
               </>
             ) : (
               t`Send`
             )}
           </Button>
           <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size="sm"
-                disabled={draftEmpty || sending}
-                aria-label={t`Choose where to send this message`}
-                data-testid="agent-thread-user-message-edit-send-menu"
-              >
-                <ChevronDown className="size-3.5" aria-hidden="true" />
-              </Button>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={draftEmpty || sending}
+                  aria-label={t`Choose where to send this message`}
+                  data-testid="agent-thread-user-message-edit-send-menu"
+                />
+              }
+            >
+              <ChevronDown className="size-3.5" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
               align="end"
-              className="max-h-80 min-w-[220px]"
+              className="max-h-80 w-(--anchor-width) min-w-[220px]"
               data-testid="agent-thread-user-message-send-targets"
             >
               <DropdownMenuItem
                 disabled={!canSendHere}
-                onSelect={sendHere}
+                onClick={sendHere}
                 data-testid="agent-thread-send-target-this-thread"
               >
                 <span className="flex-1">
@@ -216,7 +214,7 @@ export function UserMessageEditor({
                   <Trans>Send to a new chat</Trans>
                 </DropdownMenuLabel>
                 <DropdownMenuItem
-                  onSelect={() => send({ kind: 'new-thread', agent: currentAgent })}
+                  onClick={() => send({ kind: 'new-thread', agent: currentAgent })}
                   data-testid="agent-thread-send-target-new-thread"
                 >
                   <RegisteredAgentIcon
@@ -229,7 +227,7 @@ export function UserMessageEditor({
                 {otherAgents.map((agent) => (
                   <DropdownMenuItem
                     key={`${agent.source}:${agent.id}`}
-                    onSelect={() => send({ kind: 'new-thread', agent })}
+                    onClick={() => send({ kind: 'new-thread', agent })}
                     data-testid={`agent-thread-send-target-agent-${agent.source}:${agent.id}`}
                   >
                     <RegisteredAgentIcon

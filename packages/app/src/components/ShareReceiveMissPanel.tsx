@@ -1,57 +1,41 @@
-import { useEffect, useRef } from 'react';
-import {
-  parentFolderPath,
-  ShareReceiveMissContent,
-  useShareTargetVerdict,
-} from '@/components/share-receive-miss-content';
-import { hashFromDocName, hashFromFolderPath } from '@/lib/doc-hash';
-import {
-  type PendingReceiveNav,
-  pendingReceiveNavForContentPath,
-  pendingReceiveNavStore,
-} from '@/lib/share/pending-receive-nav-store';
+import { Trans } from '@lingui/react/macro';
+import { FolderOpen } from 'lucide-react';
+import { useEffect, useId, useRef } from 'react';
+import { Button } from '@/components/ui/base-button';
+import { pushRoute } from '@/lib/app-route';
+import { hashFromFolderPath } from '@/lib/doc-hash';
+import type { PendingReceiveNav } from '@/lib/share/pending-receive-nav-store';
 
 export function ShareReceiveMissPanel({ nav }: { nav: PendingReceiveNav }) {
-  const { state, refetch } = useShareTargetVerdict(nav);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const messageId = useId();
+  const path = nav.path;
 
   useEffect(() => {
-    if (state.phase === 'resolved') containerRef.current?.querySelector('button')?.focus();
-  }, [state.phase]);
+    buttonRef.current?.focus();
+  }, []);
 
   function browseFolder(): void {
-    window.location.hash = hashFromFolderPath(parentFolderPath(nav.path));
-  }
-
-  function openRenamed(renamedTo: string): void {
-    pendingReceiveNavStore.arm(pendingReceiveNavForContentPath(nav, renamedTo));
-    window.location.hash =
-      nav.kind === 'folder' ? hashFromFolderPath(renamedTo) : hashFromDocName(renamedTo);
+    const index = nav.path.lastIndexOf('/');
+    pushRoute(hashFromFolderPath(index === -1 ? '' : nav.path.slice(0, index)));
   }
 
   return (
     <div
-      ref={containerRef}
-      role="status"
-      aria-live={state.phase === 'pending' ? 'polite' : undefined}
       data-testid="share-receive-miss-panel"
-      data-phase={state.phase}
-      data-verdict={state.phase === 'resolved' ? state.resolution.verdict : undefined}
-      className={
-        state.phase === 'pending'
-          ? 'flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-muted-foreground'
-          : 'flex h-full flex-col items-center justify-center gap-6 p-8 text-center'
-      }
+      className="flex h-full flex-col items-center justify-center gap-6 p-8 text-center"
     >
-      <ShareReceiveMissContent
-        nav={nav}
-        state={state}
-        onBrowseFolder={browseFolder}
-        onOpenRenamed={openRenamed}
-        onEnableAutoSync={browseFolder}
-        onSyncCompleted={refetch}
-        onPullApplied={refetch}
-      />
+      <p id={messageId} className="w-full max-w-md break-words text-balance">
+        {nav.kind === 'folder' ? (
+          <Trans>Folder {path} could not be found.</Trans>
+        ) : (
+          <Trans>Document {path} could not be found.</Trans>
+        )}
+      </p>
+      <Button ref={buttonRef} variant="outline" aria-describedby={messageId} onClick={browseFolder}>
+        <FolderOpen className="size-4" aria-hidden="true" />
+        <Trans>Browse folder</Trans>
+      </Button>
     </div>
   );
 }

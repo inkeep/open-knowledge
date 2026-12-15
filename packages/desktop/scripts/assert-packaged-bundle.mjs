@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { listAsarHeaderPaths, readAsarHeader } from './lib/asar-header.mjs';
 
@@ -13,36 +13,88 @@ export const FORBIDDEN_BUNDLE_PATHS = [
   },
   {
     pattern: /^app\.asar\/out\/renderer\//,
-    reason: "electron-vite's renderer build, which only unpackaged runs load",
+    reason: "a second copy of the app's bundle; out/renderer ships once, as Resources/app",
   },
   {
     pattern:
-      /^(cli\/dist|app\.asar(\.unpacked)?\/node_modules\/@inkeep\/open-knowledge\/dist)\/public\//,
+      /^(cli\/dist|app\.asar(\.unpacked)?\/node_modules\/@inkeep\/openknowledge\/dist)\/public\//,
     reason: 'a second copy of the web app; Resources/app is the only one',
   },
   {
-    pattern: /^app\.asar(\.unpacked)?\/node_modules\/@inkeep\/open-knowledge-native-config\//,
-    reason: 'a native-config package in the asar; the CLI loads its own dist/native copy',
+    pattern:
+      /^app\.asar(\.unpacked)?\/node_modules\/@inkeep\/openknowledge-native-config\/(?!(index\.js|package\.json|native-config\.[^/]+\.node)$)/,
+    reason: 'non-runtime native-config package files',
   },
   {
     pattern: /^app\.asar(\.unpacked)?\/node_modules\/@inkeep\/[^/]+\/src\//,
     reason: 'workspace TypeScript sources, which no packaged process loads',
   },
+  {
+    pattern: /^app\.asar(\.unpacked)?\/(.+\/)?node_modules\/(@slidev|monaco-editor)\//,
+    reason:
+      'the Slidev package closure (`@slidev/*`, `monaco-editor`) in app.asar or app.asar.unpacked, which no packaged process loads',
+    remedy:
+      'A production dependency edge packs it, and an electron-builder.yml exclusion would only hide that edge. Find it from inside the OpenKnowledge workspace with `pnpm --filter @inkeep/open-knowledge-desktop --fail-if-no-match why --prod "@slidev/*" monaco-editor` and remove it; a Slidev package the desktop declares itself belongs in devDependencies.',
+  },
+  {
+    pattern: /(^|\/)slidev-toolchain\//,
+    reason:
+      'a bundled Slidev payload; the Slidev plugin installs it from the npm lockfile in Resources/slidev-plugin',
+  },
+  {
+    pattern: /^slidev-plugin\/(?!(package\.json|package-lock\.json|payload\.mjs)$)/,
+    reason: 'Slidev plugin files beyond its npm manifest, lockfile and payload.mjs',
+  },
 ];
 
+const BUILD_REMEDY =
+  'Run `pnpm run build:desktop` before packaging: it builds out/renderer with an absolute base, and electron-builder.yml ships that folder as Resources/app.';
+
 export const REQUIRED_BUNDLE_PATHS = [
+  {
+    pattern: /^app\/index\.html$/,
+    reason: "the app's main page",
+    remedy: BUILD_REMEDY,
+  },
+  {
+    pattern: /^app\/uninstall\.html$/,
+    reason: "the app's uninstall page",
+    remedy: BUILD_REMEDY,
+  },
+  {
+    pattern: /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge-native-config\/index\.js$/,
+    reason: "the workspace consumers' native-config loader, unpacked",
+  },
+  {
+    pattern:
+      /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge-native-config\/package\.json$/,
+    reason: "the workspace consumers' native-config manifest, unpacked",
+  },
+  {
+    pattern:
+      /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge-native-config\/native-config\.[^/]+\.node$/,
+    reason: "the workspace consumers' native-config addon, unpacked",
+  },
   {
     pattern: /^app\.asar\/package\.json$/,
     reason: 'app.asar with its package.json',
   },
   {
+    pattern: /^app\.asar\/out\/main\/utility\/brain-file-admission\.js$/,
+    reason: "the main process's brain file check, inside app.asar",
+  },
+  {
     pattern:
-      /^app\.asar\.unpacked\/node_modules\/@inkeep\/open-knowledge\/dist\/native\/index\.js$/,
+      /^app\.asar\/node_modules\/@inkeep\/openknowledge-local-brain\/dist\/brain-file-admission\.mjs$/,
+    reason: "the brain file check's local-brain entry, inside app.asar",
+  },
+  {
+    pattern: /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge\/dist\/native\/index\.js$/,
     reason: "the main process's native-config loader, unpacked",
   },
   {
     pattern:
-      /^app\.asar\.unpacked\/node_modules\/@inkeep\/open-knowledge\/dist\/native\/[^/]+\.node$/,
+      /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge\/dist\/native\/[^/]+\.node$/,
     reason: "the main process's native-config addon, unpacked",
   },
   {
@@ -54,8 +106,36 @@ export const REQUIRED_BUNDLE_PATHS = [
     reason: "the bundled CLI's native-config addon",
   },
   {
+    pattern: /^cli\/dist\/imported-folder-check-worker\.mjs$/,
+    reason: "the bundled CLI's imported folder check worker",
+  },
+  {
     pattern: /^locales\/en\/messages\.json$/,
     reason: "the main process's compiled menu catalog",
+  },
+  {
+    pattern: /^slidev-runner\/native-preview\.mjs$/,
+    reason: "the cloud slide compiler's runner script",
+  },
+  {
+    pattern: /^slidev-runner\/slidev-path\.mjs$/,
+    reason: "the runner's Slidev path helper",
+  },
+  {
+    pattern: /^slidev-runner\/verify\.mjs$/,
+    reason: 'the Slidev payload verifier that the plugin install runs',
+  },
+  {
+    pattern: /^slidev-plugin\/package\.json$/,
+    reason: "the Slidev plugin's npm manifest",
+  },
+  {
+    pattern: /^slidev-plugin\/package-lock\.json$/,
+    reason: "the Slidev plugin's npm lockfile",
+  },
+  {
+    pattern: /^slidev-plugin\/payload\.mjs$/,
+    reason: "the Slidev plugin's payload entry",
   },
   {
     pattern: /^LICENSE$/,
@@ -67,17 +147,47 @@ export const REQUIRED_BUNDLE_PATHS = [
   },
 ];
 
-export function findForbiddenBundlePaths(paths) {
-  return FORBIDDEN_BUNDLE_PATHS.flatMap(({ pattern, reason }) => {
-    const hits = paths.filter((p) => pattern.test(p));
-    return hits.length === 0 ? [] : [{ reason, count: hits.length, example: hits[0] }];
+const APP_PAGES = ['app/index.html', 'app/uninstall.html'];
+
+const PAGE_ADDRESS = /\b(?:src|href)=(["'])(.*?)\1/g;
+
+const URL_SCHEME = /^[A-Za-z][A-Za-z\d+.-]*:/;
+
+function isPageRelative(address) {
+  return (
+    address !== '' &&
+    !address.startsWith('/') &&
+    !address.startsWith('#') &&
+    !URL_SCHEME.test(address)
+  );
+}
+
+function findRelativePageAddresses(resourcesDir) {
+  return APP_PAGES.flatMap((page) => {
+    const path = join(resourcesDir, page);
+    if (!existsSync(path)) return [];
+    const pageRelative = [...readFileSync(path, 'utf8').matchAll(PAGE_ADDRESS)]
+      .map((match) => match[2])
+      .filter(isPageRelative);
+    return pageRelative.length === 0
+      ? []
+      : [{ page, count: pageRelative.length, example: pageRelative[0] }];
   });
 }
 
+export function findForbiddenBundlePaths(paths) {
+  return FORBIDDEN_BUNDLE_PATHS.flatMap(({ pattern, reason, remedy }) => {
+    const hits = paths.filter((p) => pattern.test(p));
+    return hits.length === 0 ? [] : [{ reason, remedy, count: hits.length, example: hits[0] }];
+  });
+}
+
+function missingRequiredPaths(paths) {
+  return REQUIRED_BUNDLE_PATHS.filter(({ pattern }) => !paths.some((p) => pattern.test(p)));
+}
+
 export function findMissingBundlePaths(paths) {
-  return REQUIRED_BUNDLE_PATHS.filter(({ pattern }) => !paths.some((p) => pattern.test(p))).map(
-    ({ reason }) => reason,
-  );
+  return missingRequiredPaths(paths).map(({ reason }) => reason);
 }
 
 function walk(dir, root, out) {
@@ -98,17 +208,40 @@ function listBundlePaths(resourcesDir) {
   return [...onDisk, ...inAsar];
 }
 
+function withRemedy(line, remedy) {
+  return remedy === undefined ? line : `${line}\n    ${remedy}`;
+}
+
 export function assertPackagedBundle(resourcesDir) {
   const paths = listBundlePaths(resourcesDir);
+  const forbidden = findForbiddenBundlePaths(paths);
+  const missing = missingRequiredPaths(paths);
+  const relativeBase = findRelativePageAddresses(resourcesDir);
   const problems = [
-    ...findForbiddenBundlePaths(paths).map(
-      (v) => `  - carries ${v.reason}: ${v.count} path(s), e.g. Resources/${v.example}`,
+    ...forbidden.map((v) =>
+      withRemedy(
+        `  - carries ${v.reason}: ${v.count} path(s), e.g. Resources/${v.example}`,
+        v.remedy,
+      ),
     ),
-    ...findMissingBundlePaths(paths).map((reason) => `  - lacks ${reason}`),
+    ...missing.map((v) => withRemedy(`  - lacks ${v.reason}`, v.remedy)),
+    ...relativeBase.map((v) =>
+      withRemedy(
+        `  - carries an app bundle built with a relative base: Resources/${v.page} names ${v.count} asset address(es) relative to the page, e.g. ${v.example}`,
+        BUILD_REMEDY,
+      ),
+    ),
   ];
   if (problems.length === 0) return;
+  const layoutProblem = [...missing, ...forbidden].some((v) => v.remedy === undefined);
+  const scope =
+    relativeBase.length > 0 || [...missing, ...forbidden].some((v) => v.remedy !== undefined)
+      ? ' for each entry above that has no remedy of its own'
+      : '';
+  const layoutRemedy = layoutProblem
+    ? `\nFix the \`files\` / \`extraResources\` / \`asarUnpack\` rules in electron-builder.yml${scope}.`
+    : '';
   throw new Error(
-    `[afterPack] the packaged app's Resources/ does not have the layout its processes and About panel expect:\n${problems.join('\n')}\n` +
-      'Fix the `files` / `extraResources` / `asarUnpack` rules in electron-builder.yml.',
+    `[afterPack] the packaged app's Resources/ does not have the layout its processes and About panel expect:\n${problems.join('\n')}${layoutRemedy}`,
   );
 }

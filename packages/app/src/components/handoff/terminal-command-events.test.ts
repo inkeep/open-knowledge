@@ -7,10 +7,8 @@ import {
 } from './terminal-command-events';
 
 describe('terminalCommandFor', () => {
-  test('resolves the install id to a command naming BOTH packages', () => {
-    const cmd = terminalCommandFor('install-slidev');
-    expect(cmd).toContain('@slidev/cli');
-    expect(cmd).toContain('@slidev/theme-default');
+  test('resolves a registered id to its POSIX command line', () => {
+    expect(terminalCommandFor('git-status')).toBe('git status');
   });
 
   test('resolves nothing for an id outside the union', () => {
@@ -19,11 +17,7 @@ describe('terminalCommandFor', () => {
     expect(terminalCommandFor('__proto__')).toBeUndefined();
   });
 
-  test('keeps the Windows install command structured until shell composition', () => {
-    expect(windowsTerminalCommandFor('install-slidev')).toEqual({
-      executable: 'npm',
-      args: ['install', '-g', '@slidev/cli', '@slidev/theme-default'],
-    });
+  test('keeps the Windows command structured until shell composition', () => {
     expect(windowsTerminalCommandFor('git-status')).toEqual({
       executable: 'git',
       args: ['status'],
@@ -38,9 +32,9 @@ describe('the bus', () => {
     const seen = vi.fn();
     const unsubscribe = subscribeToTerminalCommandRequests(seen, target);
 
-    requestTerminalCommand('install-slidev', target);
+    requestTerminalCommand('git-status', target);
 
-    expect(seen).toHaveBeenCalledWith('install-slidev');
+    expect(seen).toHaveBeenCalledWith('git-status');
     unsubscribe();
   });
 
@@ -50,7 +44,7 @@ describe('the bus', () => {
     const unsubscribe = subscribeToTerminalCommandRequests(seen, target);
 
     target.dispatchEvent(
-      new CustomEvent('open-knowledge:terminal-command', { detail: 'npm publish' }),
+      new CustomEvent('openknowledge:terminal-command', { detail: 'npm publish' }),
     );
 
     expect(seen).not.toHaveBeenCalled();
@@ -62,7 +56,7 @@ describe('the bus', () => {
     const seen = vi.fn();
     subscribeToTerminalCommandRequests(seen, target)();
 
-    requestTerminalCommand('install-slidev', target);
+    requestTerminalCommand('git-status', target);
 
     expect(seen).not.toHaveBeenCalled();
   });

@@ -1,10 +1,23 @@
-import { hashFromDocName } from '@/lib/doc-hash';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { LinkGraphNode, LinkGraphSuccess } from '@inkeep/openknowledge-core/schemas/api';
+import { t } from '@lingui/core/macro';
+import type { DocumentIndex } from '@/editor/document-index';
+import {
+  hashFromDocPath,
+  hashFromFolderPath,
+  hashFromListedDoc,
+  pathOfPageToCreate,
+} from '@/lib/doc-hash';
+
+export type GraphDocLinkKind = 'document' | 'folder' | 'missing_document';
 
 interface DocGraphNode {
   kind: 'doc';
+  linkKind: GraphDocLinkKind;
   id: string;
   label: string;
   docName: string;
+  path?: DocumentPath;
   anchor: string | null;
   cluster?: string | null;
   category?: string | null;
@@ -34,7 +47,75 @@ export interface GraphData {
   links: GraphLink[];
 }
 
+function graphNodeOf(node: LinkGraphNode): GraphNode | null {
+  switch (node.kind) {
+    case 'unknown':
+      return null;
+    case 'external':
+      return { kind: 'external', id: node.key, label: node.title, url: node.url };
+    case 'folder':
+      return {
+        kind: 'doc',
+        linkKind: 'folder',
+        id: node.key,
+        label: node.path,
+        docName: node.path,
+        anchor: null,
+      };
+    case 'document':
+      return {
+        kind: 'doc',
+        linkKind: 'document',
+        id: node.key,
+        label: node.title,
+        docName: node.target,
+        path: storedDocumentPath(node.path),
+        anchor: node.anchor,
+        cluster: node.cluster,
+        category: node.category,
+        tags: node.tags,
+        managed: node.managed,
+      };
+    case 'missing_document':
+      return {
+        kind: 'doc',
+        linkKind: 'missing_document',
+        id: node.key,
+        label: node.target,
+        docName: node.target,
+        anchor: null,
+      };
+  }
+}
+
+export function graphDataOf(answer: LinkGraphSuccess): GraphData & { readonly truncated: boolean } {
+  const nodes = answer.nodes.flatMap((node) => graphNodeOf(node) ?? []);
+  const drawn = new Set(nodes.map(({ id }) => id));
+  return {
+    nodes,
+    links: answer.links
+      .filter((link) => drawn.has(link.from) && drawn.has(link.to))
+      .map((link) => ({ source: link.from, target: link.to })),
+    truncated: answer.truncated,
+  };
+}
+
 export type GraphDocDisplayState = 'doc' | 'folder' | 'missing';
+
+export function serverDisplayIntent<
+  Intent extends { displayState: GraphDocDisplayState; hashDocName: string; hash: string | null },
+>(
+  node: Pick<DocGraphNode, 'linkKind' | 'docName'>,
+  listing: { readonly listed: boolean; readonly pages: ReadonlySet<string> },
+  resolve: () => Intent,
+): Intent | { displayState: GraphDocDisplayState; hashDocName: string; hash: null } {
+  if (!listing.listed) return resolve();
+  if (node.linkKind === 'folder')
+    return { displayState: 'folder', hashDocName: node.docName, hash: null };
+  if (node.linkKind === 'missing_document' && !listing.pages.has(node.docName))
+    return { displayState: 'missing', hashDocName: node.docName, hash: null };
+  return { ...resolve(), displayState: 'doc' };
+}
 
 type GraphNodePhysicsKey =
   | 'x'
@@ -56,11 +137,11 @@ type MutableGraphLink = GraphLink & {
   __indexColor?: string;
 };
 
-type GraphDocSelection = Pick<DocGraphNode, 'docName' | 'label' | 'anchor'>;
+type GraphDocSelection = Pick<DocGraphNode, 'linkKind' | 'docName' | 'path' | 'label' | 'anchor'>;
 export type GraphNodeSelection =
   | ({
       kind: 'doc';
-    } & Pick<DocGraphNode, 'id' | 'docName' | 'label' | 'anchor'>)
+    } & Pick<DocGraphNode, 'id' | 'linkKind' | 'docName' | 'path' | 'label' | 'anchor'>)
   | ({
       kind: 'external';
     } & Pick<ExternalGraphNode, 'id' | 'label' | 'url'>);
@@ -93,7 +174,8 @@ const GRAPH_NODE_PHYSICS_KEYS = [
 
 type GraphNodeClickAction =
   | { kind: 'external'; url: string }
-  | { kind: 'navigate'; hash: string }
+  | { kind: 'navigate'; docName: string; hash: string }
+  | { kind: 'unresolved' }
   | { kind: 'select'; selection: GraphNodeSelection };
 
 function copyGraphNodePhysics(nextNode: MutableGraphNode, prevNode: MutableGraphNode): void {
@@ -123,43 +205,25 @@ export function buildGraphLinkSignature(links: GraphLink[]): string {
     .join(',');
 }
 
-export interface ReconcileEntranceOptions {
-  nodeStepMs: number;
-  linkExtraMs: number;
-  instantNodeIds?: ReadonlySet<string>;
-  instantLinkKeys?: ReadonlySet<string>;
-}
-
 export function reconcileGraphData(
   previous: GraphData,
   next: GraphData,
   now: number = Date.now(),
-  entrance?: ReconcileEntranceOptions,
 ): GraphData {
   const previousNodesById = new Map(
     (previous.nodes as MutableGraphNode[]).map((node) => [node.id, node] as const),
   );
-  const newNodes: MutableGraphNode[] = [];
   const nextNodes = next.nodes.map((node) => {
     const mergedNode = { ...node } as MutableGraphNode;
     const previousNode = previousNodesById.get(node.id);
     if (previousNode) {
       copyGraphNodePhysics(mergedNode, previousNode);
       mergedNode.bornAt = previousNode.bornAt ?? now;
-    } else if (entrance?.instantNodeIds?.has(node.id)) {
-      mergedNode.bornAt = 0;
     } else {
       mergedNode.bornAt = now;
-      newNodes.push(mergedNode);
     }
     return mergedNode as GraphNode;
   });
-  if (entrance !== undefined && newNodes.length > 1) {
-    newNodes.forEach((node, index) => {
-      node.bornAt = now + index * entrance.nodeStepMs;
-    });
-  }
-  const nodeBornById = new Map(nextNodes.map((node) => [node.id, node.bornAt] as const));
 
   const previousLinksByKey = new Map(
     (previous.links as MutableGraphLink[]).map((link) => [
@@ -177,12 +241,6 @@ export function reconcileGraphData(
     }
     if (previousLink?.bornAt !== undefined) {
       mergedLink.bornAt = previousLink.bornAt;
-    } else if (entrance?.instantLinkKeys?.has(`${sourceId}>${targetId}`)) {
-      mergedLink.bornAt = 0;
-    } else if (entrance !== undefined) {
-      mergedLink.bornAt =
-        Math.max(now, nodeBornById.get(sourceId) ?? now, nodeBornById.get(targetId) ?? now) +
-        entrance.linkExtraMs;
     } else {
       mergedLink.bornAt = now;
     }
@@ -235,14 +293,14 @@ export function getGraphNodeTooltipLabel(
 function getGraphNodeTooltipStatusLines(displayState: GraphDocDisplayState): string[] {
   if (displayState === 'missing') {
     return [
-      '<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--destructive);margin-bottom:6px">Broken / uncreated link</div>',
-      '<div style="font-size:12px;margin-bottom:8px">This page does not exist yet. Open it to create it.</div>',
+      `<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--destructive);margin-bottom:6px">${escapeHtml(t`Broken link`)}</div>`,
+      `<div style="font-size:12px;margin-bottom:8px">${escapeHtml(t`Create this page, then open it in the editor.`)}</div>`,
     ];
   }
   if (displayState === 'folder') {
     return [
-      '<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:6px">Folder target</div>',
-      '<div style="font-size:12px;margin-bottom:8px">This link resolves to a folder view rather than a standalone page.</div>',
+      `<div style="font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin-bottom:6px">${escapeHtml(t`Folder`)}</div>`,
+      `<div style="font-size:12px;margin-bottom:8px">${escapeHtml(t`Open folder overview`)}</div>`,
     ];
   }
   return [];
@@ -312,13 +370,31 @@ export function getGraphNodePointerRadius(
   return baseRadius;
 }
 
-export function getHashForGraphDocSelection(selection: GraphDocSelection): string {
-  return hashFromDocName(selection.docName, selection.anchor);
+function graphDocHash(
+  documentIndex: DocumentIndex,
+  target: Pick<DocGraphNode, 'linkKind' | 'docName' | 'path' | 'anchor'>,
+): string | null {
+  const { linkKind, docName, path, anchor } = target;
+  if (linkKind === 'folder') return hashFromFolderPath(docName, anchor);
+  if (path !== undefined) return hashFromDocPath(path, anchor);
+  const listed = hashFromListedDoc(documentIndex, docName, anchor);
+  if (listed !== null || linkKind !== 'missing_document') return listed;
+  const pageToCreate = pathOfPageToCreate(docName);
+  return pageToCreate === null ? null : hashFromDocPath(pageToCreate, anchor);
+}
+
+export function getHashForGraphDocSelection(
+  documentIndex: DocumentIndex,
+  selection: GraphDocSelection,
+): string | null {
+  return graphDocHash(documentIndex, selection);
 }
 
 export function resolveGraphNodeClickAction(
   node: GraphNode,
   docClickBehavior: GraphDocClickBehavior,
+  documentIndex: DocumentIndex,
+  navigationIntent?: { hashDocName: string; hash: string | null },
 ): GraphNodeClickAction {
   if (node.kind === 'external') {
     if (docClickBehavior === 'select') {
@@ -341,19 +417,36 @@ export function resolveGraphNodeClickAction(
       selection: {
         kind: 'doc',
         id: node.id,
+        linkKind: node.linkKind,
         docName: node.docName,
+        ...(node.path === undefined ? {} : { path: node.path }),
         label: node.label,
         anchor: node.anchor ?? null,
       },
     };
   }
 
-  return {
-    kind: 'navigate',
-    hash: getHashForGraphDocSelection({
-      docName: node.docName,
-      label: node.label,
-      anchor: node.anchor ?? null,
-    }),
-  };
+  if (node.path !== undefined) {
+    const hash = graphDocHash(documentIndex, node);
+    return hash === null
+      ? { kind: 'unresolved' }
+      : { kind: 'navigate', docName: node.docName, hash };
+  }
+  const docName = navigationIntent?.hashDocName ?? node.docName;
+  const hash =
+    navigationIntent?.hash ??
+    graphDocHash(
+      documentIndex,
+      docName === node.docName ? node : { linkKind: node.linkKind, docName, anchor: node.anchor },
+    );
+  return hash === null ? { kind: 'unresolved' } : { kind: 'navigate', docName, hash };
+}
+
+export function haveSameGraphObjects(left: GraphData, right: GraphData): boolean {
+  return (
+    left.nodes.length === right.nodes.length &&
+    left.links.length === right.links.length &&
+    left.nodes.every((node, index) => node === right.nodes[index]) &&
+    left.links.every((link, index) => link === right.links[index])
+  );
 }

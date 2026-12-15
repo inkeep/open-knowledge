@@ -1,9 +1,12 @@
-import { describe, expect, test, vi } from 'vitest';
+import { assert, describe, expect, test, vi } from 'vitest';
 import {
   attachSpellcheckContextMenu,
   type ContextMenuHandlerParams,
 } from '../../src/main/spellcheck-context-menu.ts';
-import type { BuildSpellcheckMenuTemplateParams } from '../../src/main/spellcheck-menu.ts';
+import {
+  type BuildSpellcheckMenuTemplateParams,
+  buildSpellcheckMenuTemplate,
+} from '../../src/main/spellcheck-menu.ts';
 
 const allEditFlags = {
   canCut: true,
@@ -49,6 +52,7 @@ function makeDeps(
 ) {
   return {
     isSpellCheckEnabled,
+    canChangeSpellCheck: () => true,
     canViewInSource,
     setSpellCheckEnabled: vi.fn((_: boolean) => {}),
     addToDictionary: vi.fn((_: string) => {}),
@@ -187,3 +191,38 @@ describe('attachSpellcheckContextMenu — action wiring', () => {
     expect(deps.viewInSource).toHaveBeenCalledTimes(1);
   });
 });
+
+test.each([false, true])(
+  'the labelled command still sends the displayed target after checking changes from %s',
+  (initial) => {
+    let enabled = initial;
+    const deps = makeDeps(() => enabled);
+    const wc = makeWebContents();
+    attachSpellcheckContextMenu(wc, deps);
+    wc.fire(makeParams({ misspelledWord: 'teh' }));
+    const menu = buildSpellcheckMenuTemplate(deps.popMenu.mock.calls[0][0]);
+    const command = menu.find(
+      (item) => item.label === (initial ? 'Disable Spell Check' : 'Enable Spell Check'),
+    );
+    expect(command?.enabled).toBe(true);
+    enabled = !initial;
+    assert(command?.click);
+    (command.click as () => void)();
+    expect(deps.setSpellCheckEnabled).toHaveBeenCalledWith(!initial);
+  },
+);
+
+test.each([false, true])(
+  'the checking command is unavailable when the setting cannot change, with checking %s',
+  (enabled) => {
+    const deps = { ...makeDeps(() => enabled), canChangeSpellCheck: () => false };
+    const wc = makeWebContents();
+    attachSpellcheckContextMenu(wc, deps);
+    wc.fire(makeParams({ misspelledWord: 'teh' }));
+    const menu = buildSpellcheckMenuTemplate(deps.popMenu.mock.calls[0][0]);
+    const command = menu.find(
+      (item) => item.label === (enabled ? 'Disable Spell Check' : 'Enable Spell Check'),
+    );
+    expect(command?.enabled).toBe(false);
+  },
+);

@@ -7,7 +7,9 @@ const CHAT_CARD = '[data-slot="pane-card"][data-pane="agents"]';
 const THREAD_COMPOSER = '[data-testid="agent-thread-composer"]';
 
 test.beforeEach(async ({ page }) => {
-  await page.route('**/api/acp/catalog', (route) => route.fulfill({ json: acpCatalogBody([]) }));
+  await page.route('**/v1/local/agents/catalog', (route) =>
+    route.fulfill({ json: acpCatalogBody([]) }),
+  );
 });
 test('hidden Chat retains a live draft and unread completed stream until the thread is viewed', async ({
   page,
@@ -19,7 +21,7 @@ test('hidden Chat retains a live draft and unread completed stream until the thr
   const fixture = await startHiddenChatAgent(workerServer);
   try {
     await page.setViewportSize({ width: 767, height: 800 });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
 
     const editorButton = page.getByTestId('header-pane-button-editor');

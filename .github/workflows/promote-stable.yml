@@ -1,6 +1,6 @@
 name: Promote stable
 
-# On-demand stable promotion on inkeep/open-knowledge.
+# On-demand stable promotion on inkeep/openknowledge.
 #
 # Triggered three equivalent ways (all resolve to a single beta tag):
 #   - workflow_dispatch with an explicit beta_tag (e.g., v0.4.0-beta.3).
@@ -71,7 +71,7 @@ on:
         required: false
         type: string
   # Codeless external trigger (e.g., a Slack Workflow Builder button) fires
-  # this via POST /repos/inkeep/open-knowledge/dispatches with body
+  # this via POST /repos/inkeep/openknowledge/dispatches with body
   # {"event_type": "promote-stable-latest"}. No client_payload is read — the
   # run resolves the newest vX.Y.Z-beta.N tag itself (see "Resolve beta tag
   # to promote"), so "promote the latest beta" is a parameterless action.
@@ -348,13 +348,6 @@ jobs:
             echo "Triggered manually or by external repository_dispatch." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Attest production reader before promotion
-        if: steps.ver.outputs.skip != 'true'
-        uses: ./.github/composite-actions/share-contract-reader-gate
-        with:
-          origin: https://openknowledge.ai
-          evidence-name: share-contract-promote-${{ github.run_id }}-${{ github.run_attempt }}
-
       - name: Render release notes from the stable's changesets
         id: changelog
         if: steps.ver.outputs.skip != 'true'
@@ -476,7 +469,7 @@ jobs:
             --arg tag "$STABLE_TAG" \
             --arg ref "$STABLE_TAG" \
             --arg by "$SELF_URL" \
-            '{event_type: "desktop-release", client_payload: {release_tag: $tag, ref: $ref, dispatched_by: $by}}')
+            '{event_type: "desktop-release", client_payload: {release_tag: $tag, ref: $ref, variant: "stable", dispatched_by: $by}}')
           gh api -X POST "repos/${GITHUB_REPOSITORY}/dispatches" --input - <<<"$payload"
           echo "Dispatched desktop-release for ${STABLE_TAG}; desktop-release.yml will build the signed DMG and upload it + latest-mac.yml to the stable Release."
           # Best-effort forward-link to the desktop-release.yml run we just triggered.

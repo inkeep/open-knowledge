@@ -1,5 +1,4 @@
-import type { McpEntryClassification } from '@inkeep/open-knowledge';
-import { TERMINAL_CLI_IDS, TERMINAL_CLIS, type TerminalCli } from '@inkeep/open-knowledge-core';
+import { TERMINAL_CLI_IDS, TERMINAL_CLIS, type TerminalCli } from '@inkeep/openknowledge-core';
 import type { ClaudeReadiness, CliReadiness } from '../shared/bridge-contract.ts';
 import { interactiveShellArgs } from '../shared/terminal-shell.ts';
 import { windowsWherePathArgs } from '../shared/windows-env.ts';
@@ -16,14 +15,13 @@ export function cliProbeArgs(
 
 export const CLAUDE_PROBE_ARGS: readonly string[] = cliProbeArgs('claude', process.platform);
 
-const PROBE_TIMEOUT_MS = 5000;
-
-export type McpEntryKind = McpEntryClassification['kind'];
+export const PROBE_TIMEOUT_MS = 5000;
 
 export interface ProbeChild {
   onExit(cb: (code: number | null) => void): void;
   onError(cb: (err: Error) => void): void;
   kill(): void;
+  readonly spawnedArgs?: readonly string[];
 }
 export type ProbeSpawn = (file: string, args: readonly string[]) => ProbeChild;
 
@@ -72,7 +70,10 @@ function runInjectedProbe(spec: InjectedProbeSpec): Promise<number | null> {
       if (settled) return;
       settled = true;
       timers.clearTimer(timer);
-      recordSettled(code, reason);
+      recordSettled(
+        code,
+        child.spawnedArgs === undefined ? reason : { spawnedArgs: child.spawnedArgs, ...reason },
+      );
       resolve(code);
     }
     child.onError((err) => {
@@ -128,21 +129,8 @@ export function interpretClaudeProbe(code: number | null): ClaudeOnPath {
 
 export interface ResolveClaudeReadinessDeps {
   probeClaude(): Promise<number | null>;
-  classifyMcpEntry(): McpEntryKind;
   isProjectMcpPreApprovable(): boolean;
-  hasProjectMcpEntry?(): boolean;
-  isGlobalMcpOwnManaged?(): boolean;
   mcpServerName?: string;
-}
-
-function resolveOkToolsAutoApprovable(scopes: {
-  projectEntryPresent: boolean;
-  projectEntryIsOwn: boolean;
-  globalEntryPresent: boolean;
-  globalEntryIsOwn: boolean;
-}): boolean {
-  if (scopes.globalEntryPresent && !scopes.globalEntryIsOwn) return false;
-  return scopes.projectEntryPresent ? scopes.projectEntryIsOwn : scopes.globalEntryIsOwn;
 }
 
 export async function resolveClaudeReadiness(
@@ -155,16 +143,6 @@ export async function resolveClaudeReadiness(
     );
     return null;
   });
-  let kind: McpEntryKind;
-  try {
-    kind = deps.classifyMcpEntry();
-  } catch (err) {
-    getLogger('claude-readiness').warn(
-      { err },
-      'classifyMcpEntry threw (never-throws contract violated); treating MCP as unreadable',
-    );
-    kind = 'decline';
-  }
   let mcpPreApprovable: boolean;
   try {
     mcpPreApprovable = deps.isProjectMcpPreApprovable();
@@ -175,44 +153,15 @@ export async function resolveClaudeReadiness(
     );
     mcpPreApprovable = false;
   }
-  let projectEntryPresent: boolean;
-  try {
-    projectEntryPresent = deps.hasProjectMcpEntry?.() ?? true;
-  } catch (err) {
-    getLogger('claude-readiness').warn(
-      { err },
-      'hasProjectMcpEntry threw; assuming a project MCP entry exists (fail-closed)',
-    );
-    projectEntryPresent = true;
-  }
-  let globalEntryIsOwn: boolean;
-  try {
-    globalEntryIsOwn = deps.isGlobalMcpOwnManaged?.() ?? false;
-  } catch (err) {
-    getLogger('claude-readiness').warn(
-      { err },
-      'isGlobalMcpOwnManaged threw; treating the global MCP entry as not OK-owned',
-    );
-    globalEntryIsOwn = false;
-  }
   return {
     claude: interpretClaudeProbe(code),
     mcpPreApprovable,
-    okToolsAutoApprovable: resolveOkToolsAutoApprovable({
-      projectEntryPresent,
-      projectEntryIsOwn: mcpPreApprovable,
-      globalEntryPresent:
-        deps.isGlobalMcpOwnManaged !== undefined && (kind === 'present' || kind === 'decline'),
-      globalEntryIsOwn,
-    }),
     ...(deps.mcpServerName === undefined ? {} : { mcpServerName: deps.mcpServerName }),
   };
 }
 
 export interface ResolveCliOnPathDeps {
   probe(): Promise<number | null>;
-  okServerConfigured?(): boolean;
-  mcpServerName?: string;
 }
 
 export async function resolveCliOnPath(deps: ResolveCliOnPathDeps): Promise<CliReadiness> {
@@ -223,22 +172,7 @@ export async function resolveCliOnPath(deps: ResolveCliOnPathDeps): Promise<CliR
     );
     return null;
   });
-  const onPath = interpretClaudeProbe(code);
-  if (deps.okServerConfigured === undefined) return { onPath };
-  let okServerConfigured = false;
-  try {
-    okServerConfigured = deps.okServerConfigured();
-  } catch (err) {
-    getLogger('cli-readiness').warn(
-      { err },
-      'okServerConfigured probe threw; treating the OK server as not configured',
-    );
-  }
-  return {
-    onPath,
-    okServerConfigured,
-    ...(deps.mcpServerName === undefined ? {} : { mcpServerName: deps.mcpServerName }),
-  };
+  return { onPath: interpretClaudeProbe(code) };
 }
 
 export interface ResolveCliInstalledMapDeps {

@@ -288,6 +288,17 @@ jobs:
             echo "::warning::bug-lane: the declared Rust toolchain could not be installed for ${STABLE} + ${SURVIVING_REFS}. COULD NOT VERIFY, which is not a verdict on the batch."
             exit 0
           fi
+          if ! pnpm exec --filter @inkeep/openknowledge-app playwright install --with-deps chromium; then
+            {
+              echo "verdict=could-not-verify"
+              echo "cause=toolchain"
+              echo "failures<<FAILURES_EOF"
+              echo '["the Playwright Chromium browser could not be installed"]'
+              echo "FAILURES_EOF"
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::bug-lane: the Playwright Chromium browser could not be installed for ${STABLE} + ${SURVIVING_REFS}. COULD NOT VERIFY, which is not a verdict on the batch."
+            exit 0
+          fi
           # `--continue` on the FIRST attempt is what keeps the retry cheap. turbo
           # defaults to `--continue=never`: the first failure cancels every
           # in-flight and unstarted task, so none of those cache and the retry

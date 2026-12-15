@@ -1,4 +1,4 @@
-import { createBasenameIndex, createTargetNamespace } from '@inkeep/open-knowledge-core';
+import { createBasenameIndex, createTargetNamespace } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import {
   assessLocalTargetOccurrences,
@@ -7,7 +7,7 @@ import {
   createTolerantDocumentResolver,
   isProjectableToLocalTargetSurfaces,
   type LocalTargetInventory,
-  toForwardLinkLocalTargets,
+  toForwardLinkAssets,
 } from './local-target-assessment.ts';
 import { extractLocalTargetOccurrences } from './local-target-occurrences.ts';
 
@@ -104,7 +104,11 @@ describe('document vs ordinary-file membership', () => {
       '[g](./Guide.md)',
       inventory({ docs: ['notes/guide'], files: ['notes/Guide.md'] }),
     );
-    expect(a).toMatchObject({ targetKind: 'document', status: 'missing', reason: 'no-such-doc' });
+    expect(a).toMatchObject({
+      targetKind: 'document',
+      status: 'missing',
+      reason: 'no_such_document',
+    });
   });
 
   test('an exact document wins when both extension-less target kinds exist', () => {
@@ -140,7 +144,7 @@ describe('document vs ordinary-file membership', () => {
       targetKind: 'document',
       resolvedTarget: 'notes/guide',
       status: 'missing',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
     });
   });
 
@@ -153,14 +157,14 @@ describe('document vs ordinary-file membership', () => {
       targetKind: 'file',
       resolvedTarget: 'notes/report.csv',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
   });
 
   test('document and file oracles are consulted independently for the same document', () => {
     const a = assessOne('[see](./guide.md)', inventory({ files: ['notes/guide'] }));
     expect(a?.status).toBe('missing');
-    expect(a?.reason).toBe('no-such-doc');
+    expect(a?.reason).toBe('no_such_document');
   });
 
   test('root-relative resolution records its own method', () => {
@@ -183,7 +187,7 @@ describe('exact existence is authoritative; tolerant navigation is explicit, nev
       targetKind: 'document',
       resolvedTarget: 'notes/guide',
       status: 'fallback',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
       resolutionMethod: 'tolerant',
       fallbackTarget: 'guides/guide',
     });
@@ -205,7 +209,7 @@ describe('exact existence is authoritative; tolerant navigation is explicit, nev
       inventory({ files: [], tolerant: { 'notes/photo.png': 'anything' } }),
     );
     expect(a?.status).toBe('missing');
-    expect(a?.reason).toBe('no-such-file');
+    expect(a?.reason).toBe('no_such_asset');
     expect(a?.fallbackTarget).toBeNull();
   });
 });
@@ -280,7 +284,7 @@ describe('scope: classification is total across every recognized form', () => {
       targetKind: 'document',
       resolvedTarget: 'targets/missing-embed',
       status: 'missing',
-      reason: 'no-such-doc',
+      reason: 'no_such_document',
     });
   });
 
@@ -342,7 +346,7 @@ describe('scope: classification is total across every recognized form', () => {
     expect(besideSource).toMatchObject({
       targetKind: 'file',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolvedTarget: 'assets/x.png',
     });
   });
@@ -360,13 +364,13 @@ describe('scope: classification is total across every recognized form', () => {
     expect(rows[0]).toMatchObject({
       targetKind: 'file',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolvedTarget: 'nothere.gif',
     });
     expect(rows[1]).toMatchObject({
       targetKind: 'file',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolvedTarget: 'media/nothere.png',
     });
   });
@@ -388,9 +392,9 @@ describe('scope: classification is total across every recognized form', () => {
         isProjectableToLocalTargetSurfaces(r),
       ]),
     ).toEqual([
-      ['acp.daemon', 'document', 'fallback', 'no-such-doc', 'vault/acp.daemon', false],
-      ['ACP.Daemon', 'document', 'fallback', 'no-such-doc', 'vault/acp.daemon', false],
-      ['gone.daemon', 'file', 'missing', 'no-such-file', null, true],
+      ['acp.daemon', 'document', 'fallback', 'no_such_document', 'vault/acp.daemon', false],
+      ['ACP.Daemon', 'document', 'fallback', 'no_such_document', 'vault/acp.daemon', false],
+      ['gone.daemon', 'file', 'missing', 'no_such_asset', null, true],
     ]);
   });
 
@@ -417,8 +421,10 @@ describe('scope: classification is total across every recognized form', () => {
   });
 });
 
-describe('toForwardLinkLocalTargets — Links panel Local files projection', () => {
-  test('projects file and image references but excludes document graph edges and document-shaped wiki links', () => {
+describe('toForwardLinkAssets — Links panel Assets projection', () => {
+  const idOf = (path: string) => (path === 'notes/logo.png' ? 'asset-logo' : undefined);
+
+  test('brains file and image references but excludes document graph edges and document-shaped wiki links', () => {
     const md = [
       '[report](./report.pdf)',
       '![logo](./logo.png)',
@@ -428,102 +434,104 @@ describe('toForwardLinkLocalTargets — Links panel Local files projection', () 
       '![[missing.png]]',
       '[[docs/spec.pdf]]',
     ].join('\n');
-    const rows = toForwardLinkLocalTargets(
+    const rows = toForwardLinkAssets(
       assessLocalTargets(
         md,
         SOURCE,
         inventory({ docs: ['notes/other'], files: ['notes/logo.png', 'docs/spec.pdf'] }),
       ),
+      idOf,
     );
 
-    expect(rows.map((r) => r.href).sort()).toEqual([
-      './logo.png',
-      './pic.png',
-      './report.pdf',
+    expect(rows.map((r) => r.target).sort()).toEqual([
       'docs/spec.pdf',
       'missing.png',
+      'notes/logo.png',
+      'notes/pic.png',
+      'notes/report.pdf',
     ]);
-    expect(rows.some((r) => r.targetKind === 'document')).toBe(false);
-    expect(rows.find((r) => r.href === 'missing.png')).toMatchObject({
-      role: 'image',
-      sourceForm: 'wiki-embed',
-      targetKind: 'file',
-      status: 'missing',
-      reason: 'no-such-file',
-      resolvedTarget: 'missing.png',
+    expect(rows.find((r) => r.target === 'missing.png')).toEqual({
+      kind: 'missing',
+      target: 'missing.png',
+      reason: 'no_such_asset',
+      references: [{ role: 'image', line: 5, column: 0 }],
     });
-    expect(rows.find((r) => r.href === 'docs/spec.pdf')).toMatchObject({
-      role: 'link',
-      sourceForm: 'wiki-link',
-      targetKind: 'file',
-      status: 'exact',
-      resolvedTarget: 'docs/spec.pdf',
+    expect(rows.find((r) => r.target === 'docs/spec.pdf')).toEqual({
+      kind: 'untracked',
+      target: 'docs/spec.pdf',
+      path: 'docs/spec.pdf',
+      references: [{ role: 'link', line: 6, column: 0 }],
     });
-
-    const report = rows.find((r) => r.href === './report.pdf');
-    expect(report).toMatchObject({
-      role: 'link',
-      sourceForm: 'markdown-inline',
-      targetKind: 'file',
-      resolvedTarget: 'notes/report.pdf',
-      status: 'missing',
-      reason: 'no-such-file',
-      definition: null,
+    expect(rows.find((r) => r.target === 'notes/report.pdf')).toEqual({
+      kind: 'missing',
+      target: 'notes/report.pdf',
+      reason: 'no_such_asset',
+      references: [{ role: 'link', line: 0, column: 0 }],
     });
-    expect(report && md.slice(report.range.start, report.range.end)).toBe('[report](./report.pdf)');
-
-    expect(rows.find((r) => r.href === './logo.png')).toMatchObject({
-      role: 'image',
-      targetKind: 'file',
-      status: 'exact',
-      reason: null,
+    expect(rows.find((r) => r.target === 'notes/logo.png')).toEqual({
+      kind: 'resolved',
+      target: 'notes/logo.png',
+      id: 'asset-logo',
+      path: 'notes/logo.png',
+      references: [{ role: 'image', line: 1, column: 0 }],
     });
-    expect(rows.find((r) => r.href === './pic.png')).toMatchObject({
-      role: 'image',
-      sourceForm: 'html-img',
-      status: 'missing',
-      reason: 'no-such-file',
+    expect(rows.find((r) => r.target === 'notes/pic.png')).toEqual({
+      kind: 'missing',
+      target: 'notes/pic.png',
+      reason: 'no_such_asset',
+      references: [{ role: 'image', line: 2, column: 0 }],
     });
   });
 
-  test('a reference-style file use carries its shared definition pointer', () => {
+  test('a reference-style file use is listed at the use, not at its definition', () => {
     const md = '[grab][data]\n\n[data]: ./data.csv\n';
-    const rows = toForwardLinkLocalTargets(assessLocalTargets(md, SOURCE, inventory({})));
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      role: 'link',
-      sourceForm: 'markdown-reference',
-      status: 'missing',
-      reason: 'no-such-file',
-      resolvedTarget: 'notes/data.csv',
-      definition: { label: 'data', line: 2 },
-    });
+    const rows = toForwardLinkAssets(assessLocalTargets(md, SOURCE, inventory({})), idOf);
+    expect(rows).toEqual([
+      {
+        kind: 'missing',
+        target: 'notes/data.csv',
+        reason: 'no_such_asset',
+        references: [{ role: 'link', line: 0, column: 0 }],
+      },
+    ]);
   });
 
-  test('repeated references to one file yield one row each, never a deduplicated edge', () => {
+  test('repeated references to one file group into one row carrying each reference', () => {
     const md = '![a](./x.png) and again ![a](./x.png)';
-    const rows = toForwardLinkLocalTargets(assessLocalTargets(md, SOURCE, inventory({})));
-    expect(rows).toHaveLength(2);
-    expect(rows.every((r) => r.href === './x.png' && r.status === 'missing')).toBe(true);
-    expect(rows[0]?.range).not.toEqual(rows[1]?.range);
+    const rows = toForwardLinkAssets(assessLocalTargets(md, SOURCE, inventory({})), idOf);
+    expect(rows).toEqual([
+      {
+        kind: 'missing',
+        target: 'notes/x.png',
+        reason: 'no_such_asset',
+        references: [
+          { role: 'image', line: 0, column: 0 },
+          { role: 'image', line: 0, column: 24 },
+        ],
+      },
+    ]);
   });
 
   test('an image whose path escapes the content root is surfaced as unresolvable, not dropped', () => {
-    const rows = toForwardLinkLocalTargets(
+    const rows = toForwardLinkAssets(
       assessLocalTargets('![up](../../secret.png)', SOURCE, inventory({})),
+      idOf,
     );
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      role: 'image',
-      status: 'unresolvable',
-      resolvedTarget: null,
-    });
+    expect(rows).toEqual([
+      {
+        kind: 'unresolvable',
+        target: '../../secret.png',
+        reason: 'unresolvable',
+        references: [{ role: 'image', line: 0, column: 0 }],
+      },
+    ]);
   });
 
-  test('a document link and an unresolvable link produce no Local files rows', () => {
+  test('a document link and an unresolvable link produce no Assets rows', () => {
     const md = '[doc](./other.md) and [[wiki]] and [esc](../../nowhere)';
-    const rows = toForwardLinkLocalTargets(
+    const rows = toForwardLinkAssets(
       assessLocalTargets(md, SOURCE, inventory({ docs: ['notes/other'] })),
+      idOf,
     );
     expect(rows).toEqual([]);
   });
@@ -532,14 +540,14 @@ describe('toForwardLinkLocalTargets — Links panel Local files projection', () 
     const rows = assessLocalTargets('[[ghost]] and ![[ghost.png]]', SOURCE, inventory({}));
     expect(rows).toHaveLength(2);
     const [doc, file] = rows;
-    expect(doc && buildLocalTargetEvidence(doc, 'no-such-doc')).toBeNull();
-    expect(file && buildLocalTargetEvidence(file, 'no-such-file')).toEqual({
+    expect(doc && buildLocalTargetEvidence(doc, 'no_such_document')).toBeNull();
+    expect(file && buildLocalTargetEvidence(file, 'no_such_asset')).toEqual({
       href: 'ghost.png',
       targetKind: 'file',
       role: 'image',
       sourceForm: 'wiki-embed',
       resolvedTarget: 'ghost.png',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
       resolutionMethod: 'root-relative',
     });
   });
@@ -615,7 +623,7 @@ describe('canonically equivalent spellings resolve to the existing raw name', ()
     expect(assessOne('[x](/Assets/Ren\u00e9.pdf)', inv)).toMatchObject({
       targetKind: 'file',
       status: 'missing',
-      reason: 'no-such-file',
+      reason: 'no_such_asset',
     });
   });
 
@@ -628,7 +636,7 @@ describe('canonically equivalent spellings resolve to the existing raw name', ()
 describe('file targets that exist but are excluded by ignore rules (PRD-8896)', () => {
   const excluded = inventory({ excluded: ['notes/ignored/ig.png'] });
 
-  test('a link to an excluded file reports excluded, not no-such-file', () => {
+  test('a link to an excluded file reports excluded, not no_such_asset', () => {
     const a = assessOne('[d](ignored/ig.png)', excluded);
     expect(a).toMatchObject({
       targetKind: 'file',
@@ -659,19 +667,19 @@ describe('file targets that exist but are excluded by ignore rules (PRD-8896)', 
     }
   });
 
-  test('a wiki embed of a file the probe does not know stays no-such-file (control)', () => {
+  test('a wiki embed of a file the probe does not know stays no_such_asset (control)', () => {
     const a = assessOne('![[notes/ignored/missing.png]]', excluded);
-    expect(a).toMatchObject({ targetKind: 'file', status: 'missing', reason: 'no-such-file' });
+    expect(a).toMatchObject({ targetKind: 'file', status: 'missing', reason: 'no_such_asset' });
   });
 
-  test('a file the probe does not know stays no-such-file (control)', () => {
+  test('a file the probe does not know stays no_such_asset (control)', () => {
     const a = assessOne('[m](ignored/missing.png)', excluded);
-    expect(a).toMatchObject({ targetKind: 'file', status: 'missing', reason: 'no-such-file' });
+    expect(a).toMatchObject({ targetKind: 'file', status: 'missing', reason: 'no_such_asset' });
   });
 
-  test('an inventory without the probe keeps reporting no-such-file', () => {
+  test('an inventory without the probe keeps reporting no_such_asset', () => {
     const a = assessOne('[d](ignored/ig.png)', inventory());
-    expect(a).toMatchObject({ targetKind: 'file', status: 'missing', reason: 'no-such-file' });
+    expect(a).toMatchObject({ targetKind: 'file', status: 'missing', reason: 'no_such_asset' });
   });
 
   test('an extensionless link that falls through to the file plane reports excluded', () => {

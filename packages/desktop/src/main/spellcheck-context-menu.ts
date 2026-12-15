@@ -18,6 +18,7 @@ export interface SpellcheckWebContents {
 }
 
 export interface SpellcheckContextMenuDeps {
+  readonly canChangeSpellCheck: () => boolean;
   readonly isSpellCheckEnabled: () => boolean;
   readonly canViewInSource: () => boolean;
   readonly setSpellCheckEnabled: (enabled: boolean) => void;
@@ -60,6 +61,7 @@ export function attachSpellcheckContextMenu(
     deps.popMenu({
       params,
       spellCheckEnabled: deps.isSpellCheckEnabled(),
+      canChangeSpellCheck: deps.canChangeSpellCheck(),
       canViewInSource: deps.canViewInSource(),
       actions,
     });

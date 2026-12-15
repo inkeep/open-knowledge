@@ -423,9 +423,9 @@ function requestStallSnapshot(record) {
       }
       if (activeSession !== session) return;
       pauseRequested = true;
-      session.post('Debugger.pause', (pauseErr) => {
-        if (pauseErr) fail(pauseErr);
-      });
+    });
+    session.post('Debugger.pause', (pauseErr) => {
+      if (pauseErr) fail(pauseErr);
     });
   } catch (err) {
     fail(err);

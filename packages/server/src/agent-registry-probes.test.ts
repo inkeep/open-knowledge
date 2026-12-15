@@ -5,7 +5,7 @@ import {
   type ProbeResolver,
   type ProbeWorkItem,
   planProbes,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { describe, expect, it } from 'vitest';
 import { collectServerHostSnapshot, createServerProbeResolver } from './agent-registry-probes.ts';
 
@@ -15,7 +15,7 @@ function recordingResolver(): { resolve: ProbeResolver; asked: string[] } {
     asked,
     resolve: (item: ProbeWorkItem) => {
       asked.push(item.satisfierId);
-      return { state: 'satisfied', strictness: ['reclaim-permissive'] };
+      return { state: 'satisfied', strictness: ['reclaim_permissive'] };
     },
   };
 }
@@ -28,12 +28,12 @@ function itemFor(id: string): ProbeWorkItem {
 
 describe('without an injected resolver', () => {
   it('answers nothing rather than guessing', async () => {
-    const covered = await collectProbeCoverage(createServerProbeResolver({ env: 'local-web' }));
+    const covered = await collectProbeCoverage(createServerProbeResolver({ env: 'local_web' }));
     expect(covered).toEqual([]);
   });
 
   it('still keys every satisfier, all of them unprobed', async () => {
-    const { probes } = await collectServerHostSnapshot({ env: 'local-web' });
+    const { probes } = await collectServerHostSnapshot({ env: 'local_web' });
     expect(checkProbeCoverage(Object.keys(probes.satisfiers))).toEqual({
       missing: [],
       unclaimed: [],
@@ -47,26 +47,26 @@ describe('with an injected resolver', () => {
   it('answers everything the wiring layer can answer', async () => {
     const { resolve } = recordingResolver();
     const covered = await collectProbeCoverage(
-      createServerProbeResolver({ env: 'local-web', resolve }),
+      createServerProbeResolver({ env: 'local_web', resolve }),
     );
     expect(checkProbeCoverage(covered)).toEqual({ missing: [], unclaimed: [] });
   });
 
   it('produces no key the registry does not claim', async () => {
     const { resolve } = recordingResolver();
-    const { probes } = await collectServerHostSnapshot({ env: 'local-web', resolve });
+    const { probes } = await collectServerHostSnapshot({ env: 'local_web', resolve });
     expect(checkProbeCoverage(Object.keys(probes.satisfiers)).unclaimed).toEqual([]);
   });
 
   it('carries the tier it was told about', async () => {
     const { resolve } = recordingResolver();
-    const { probes } = await collectServerHostSnapshot({ env: 'remote-web', resolve });
-    expect(probes.env).toBe('remote-web');
+    const { probes } = await collectServerHostSnapshot({ env: 'remote_web', resolve });
+    expect(probes.env).toBe('remote_web');
   });
 
   it('reads a resolver that throws as unprobed', async () => {
     const { probes } = await collectServerHostSnapshot({
-      env: 'local-web',
+      env: 'local_web',
       resolve: () => {
         throw new Error('EACCES');
       },
@@ -78,7 +78,7 @@ describe('with an injected resolver', () => {
 describe('a session describing a machine we cannot see', () => {
   it('declines the user-scope questions without asking', async () => {
     const { resolve, asked } = recordingResolver();
-    const answer = await createServerProbeResolver({ env: 'remote-web', resolve })(
+    const answer = await createServerProbeResolver({ env: 'remote_web', resolve })(
       itemFor('claude/mcp/user/config-entry'),
     );
     expect(answer).toEqual({ state: 'unprobed' });
@@ -87,7 +87,7 @@ describe('a session describing a machine we cannot see', () => {
 
   it('never states that decline as a state that counts as met', async () => {
     const { resolve } = recordingResolver();
-    const { probes } = await collectServerHostSnapshot({ env: 'remote-web', resolve });
+    const { probes } = await collectServerHostSnapshot({ env: 'remote_web', resolve });
     const userScoped = planProbes().filter((item) => item.scope === 'user');
     expect(userScoped.length).toBeGreaterThan(0);
     for (const item of userScoped) {
@@ -95,25 +95,25 @@ describe('a session describing a machine we cannot see', () => {
     }
   });
 
-  it('still answers about the project it is serving', async () => {
+  it('still answers about the brain it is serving', async () => {
     const { resolve, asked } = recordingResolver();
-    const answer = await createServerProbeResolver({ env: 'remote-web', resolve })(
+    const answer = await createServerProbeResolver({ env: 'remote_web', resolve })(
       itemFor('claude/mcp/project/config-entry'),
     );
-    expect(answer).toEqual({ state: 'satisfied', strictness: ['reclaim-permissive'] });
+    expect(answer).toEqual({ state: 'satisfied', strictness: ['reclaim_permissive'] });
     expect(asked).toEqual(['claude/mcp/project/config-entry']);
   });
 
   it('asks about every scope when the files are local', async () => {
     const { resolve, asked } = recordingResolver();
-    await collectProbeCoverage(createServerProbeResolver({ env: 'local-web', resolve }));
+    await collectProbeCoverage(createServerProbeResolver({ env: 'local_web', resolve }));
     expect(asked).toEqual([...PROBEABLE_SATISFIER_IDS]);
   });
 });
 
 describe('detection', () => {
   it('claims no agent is present, from either tier', async () => {
-    for (const env of ['local-web', 'remote-web'] as const) {
+    for (const env of ['local_web', 'remote_web'] as const) {
       const { detection } = await collectServerHostSnapshot({ env });
       expect(detection).toEqual({ detected: [], probed: false });
     }

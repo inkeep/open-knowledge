@@ -1,7 +1,7 @@
 import {
   MIN_TERMINAL_RIGHT_WIDTH,
   PREFERRED_TERMINAL_RIGHT_WIDTH,
-} from '@inkeep/open-knowledge-core/terminal-layout';
+} from '@inkeep/openknowledge-core/terminal-layout';
 import { describe, expect, test } from 'vitest';
 import {
   readTerminalRightWidth,

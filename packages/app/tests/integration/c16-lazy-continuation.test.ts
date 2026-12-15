@@ -1,11 +1,11 @@
 /**
  * A doc whose source carries a lazy continuation (an unindented wrapped line inside a list item)
  * rests byte-divergent beyond every normalizeBridge class by design; the fragment still IS
- * `parse(ytext)` (precedent #38).
+ * `parse(ytext)` (precedent #ytext-is-truth).
  */
 
 import { setTimeout as wait } from 'node:timers/promises';
-import { BridgeInvariantViolationError } from '@inkeep/open-knowledge-core';
+import { BridgeInvariantViolationError } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';

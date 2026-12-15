@@ -11,7 +11,7 @@ import {
   type SatisfierScope,
   satisfierId,
 } from './ids.ts';
-import { CENTRAL_SKILL_STORE_PATH_ID, editorPathId } from './paths.ts';
+import { agentCliCommandPathId, CENTRAL_SKILL_STORE_PATH_ID, editorPathId } from './paths.ts';
 import type {
   AcpFacet,
   AgentRecord,
@@ -54,6 +54,10 @@ type SatisfierInput = Omit<
   preferred?: boolean;
   troubleshooting?: TroubleshootingInput;
 };
+
+export function isInRegistryView(satisfier: SatisfierRecord): boolean {
+  return satisfier.piece !== 'skill' || satisfier.scope !== 'project';
+}
 
 type TroubleshootingInput = GuidanceRef | readonly GuidanceRef[];
 
@@ -117,6 +121,7 @@ function defineAgent(input: AgentInput): AgentRecord {
   return {
     ...rest,
     offerOnlyWhenDetected: offerOnlyWhenDetected ?? false,
+    satisfiers: modeInputs.terminal ? [...rest.satisfiers, cliRoute(rest.id)] : rest.satisfiers,
     offersConnectionRow: offersConnectionRow ?? false,
     detectionSources: detectionSources ?? [],
     modes,
@@ -228,9 +233,10 @@ const CODE = {
   coreEditors: 'packages/core/src/constants/editors.ts',
   acpRegistry: 'packages/server/src/acp/registry.ts',
   threadManager: 'packages/server/src/acp/thread-manager.ts',
-  writeProjectSkill: 'packages/cli/src/integrations/write-project-skill.ts',
-  repairSkills: 'packages/cli/src/commands/repair-skills.ts',
+  writeProjectSkill: 'packages/cli/src/integrations/write-brain-skill.ts',
   skillInstall: 'packages/server/src/skill-install.ts',
+  cloudSkillRoots: 'packages/core/src/constants/cloud-skill-roots.ts',
+  writeUserSkill: 'packages/cli/src/integrations/write-user-skill.ts',
   presenceProbes: 'packages/desktop/src/main/integrations-settings.ts',
 } as const;
 
@@ -299,7 +305,7 @@ function projectSkill(input: {
     kind: 'skill-bundle-copy',
     pathId: editorPathId('editor-project-skill-root', input.agent),
     prerequisites: input.prerequisites,
-    probe: probeable('reclaim-permissive'),
+    probe: probeable('reclaim_permissive'),
     attestation: input.attestation,
     audience: 'this-project',
     guidance: guide('guidance.skill.project', { agent: input.agent }),
@@ -314,7 +320,7 @@ function userSkill(input: { agent: EditorId; attestation: Attestation }): Satisf
     scope: 'user',
     kind: 'skill-bundle-copy',
     pathId: editorPathId('editor-user-skill-root', input.agent),
-    probe: probeable('reclaim-permissive'),
+    probe: probeable('reclaim_permissive'),
     attestation: input.attestation,
     audience: 'this-user',
     guidance: guide('guidance.skill.user', { agent: input.agent }),
@@ -338,6 +344,27 @@ function sessionInjection(agent: AgentId): SatisfierRecord {
   });
 }
 
+function cliRoute(agent: AgentId): SatisfierRecord {
+  return defineSatisfier({
+    agent,
+    piece: 'cli',
+    scope: 'user',
+    kind: 'cli-route',
+    pathId: agentCliCommandPathId(agent),
+    probe: probeable('command_functional'),
+    attestation: {
+      confidence: 'assumed',
+      evidence: [
+        read(
+          'packages/core/src/agent-registry/agents.ts',
+          'The registered terminal mode permits a CLI route; command and permission readiness require a functional probe.',
+        ),
+      ],
+    },
+    audience: 'this-user',
+  });
+}
+
 const claude = defineAgent({
   id: 'claude',
   setupDocSlug: EDITOR_SETUP_DOC_SLUG.claude,
@@ -346,14 +373,14 @@ const claude = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'claude',
-      strictness: ['reclaim-permissive', 'pre-approval-exact', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'pre_approval_exact', 'injection_functional'],
       attestation: attestVerified([read(CODE.cliEditors, 'user-global MCP config target')]),
     }),
     projectMcpEntry({
       agent: 'claude',
       sharedWith: ['copilot'],
       consentClass: 'approve-once',
-      strictness: ['reclaim-permissive', 'pre-approval-exact', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'pre_approval_exact', 'injection_functional'],
       attestation: attestVerified([read(CODE.cliEditors), read(CODE.coreEditors)]),
       troubleshooting: guide('troubleshooting.claude.project-entry-not-approved', {
         agent: 'claude',
@@ -362,7 +389,7 @@ const claude = defineAgent({
     projectSkill({
       agent: 'claude',
       prerequisites: [sid('claude', 'mcp', 'project', 'config-entry')],
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.repairSkills)]),
+      attestation: attestVerified([read(CODE.coreEditors)]),
     }),
     userSkill({
       agent: 'claude',
@@ -449,7 +476,7 @@ const claudeDesktop = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'claude-desktop',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified([
         read(CODE.cliEditors, 'user-global config target; its path resolution throws on Linux'),
       ]),
@@ -466,16 +493,6 @@ const claudeDesktop = defineAgent({
       ],
     },
   },
-  external: externalFacet({
-    targetId: 'claude-cowork',
-    knownOrder: 0,
-    visible: false,
-    displayName: 'Claude Cowork',
-    appBrandName: 'Claude Desktop',
-    schemes: ['claude:'],
-    installUrl: 'https://claude.com/download',
-    tagline: "Conversational pairing in Claude Desktop's Cowork tab.",
-  }),
 });
 
 const cursor = defineAgent({
@@ -486,13 +503,13 @@ const cursor = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'cursor',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified([read(CODE.cliEditors)]),
     }),
     projectMcpEntry({
       agent: 'cursor',
       consentClass: 'enable-manually',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified(
         [
           read(CODE.cliEditors),
@@ -512,7 +529,7 @@ const cursor = defineAgent({
     projectSkill({
       agent: 'cursor',
       prerequisites: [sid('cursor', 'mcp', 'project', 'config-entry')],
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.repairSkills)]),
+      attestation: attestVerified([read(CODE.coreEditors)]),
     }),
     userSkill({
       agent: 'cursor',
@@ -591,13 +608,13 @@ const codex = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'codex',
-      strictness: ['reclaim-permissive', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'injection_functional'],
       attestation: attestVerified([read(CODE.cliEditors, 'TOML user-global config target')]),
     }),
     projectMcpEntry({
       agent: 'codex',
       consentClass: 'trust-gated',
-      strictness: ['reclaim-permissive', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'injection_functional'],
       attestation: attestContested(
         [
           read(CODE.cliEditors, 'project config path added by analogy with the other editors'),
@@ -635,7 +652,7 @@ const codex = defineAgent({
     projectSkill({
       agent: 'codex',
       prerequisites: [sid('codex', 'mcp', 'project', 'config-entry')],
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.repairSkills)]),
+      attestation: attestVerified([read(CODE.coreEditors)]),
       troubleshooting: guide('troubleshooting.codex.folder-trust', { agent: 'codex' }),
     }),
     userSkill({
@@ -716,11 +733,11 @@ const copilot = defineAgent({
   id: 'copilot',
   setupDocSlug: EDITOR_SETUP_DOC_SLUG.copilot,
   offersConnectionRow: true,
-  detectionSources: ['cli-on-path:copilot'],
+  detectionSources: ['cli-on-path:copilot', 'scheme-handler:copilot'],
   satisfiers: [
     userMcpEntry({
       agent: 'copilot',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified([read(CODE.cliEditors)]),
     }),
     projectMcpEntry({
@@ -728,7 +745,7 @@ const copilot = defineAgent({
       fileOwner: 'claude',
       sharedWith: ['claude'],
       consentClass: 'trust-gated',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified(
         [
           {
@@ -835,7 +852,7 @@ const opencode = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'opencode',
-      strictness: ['reclaim-permissive', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'injection_functional'],
       attestation: attestVerified([
         read(CODE.cliEditors, 'XDG config dir; the win32 location is by analogy and unverified'),
       ]),
@@ -843,7 +860,7 @@ const opencode = defineAgent({
     projectMcpEntry({
       agent: 'opencode',
       consentClass: 'none',
-      strictness: ['reclaim-permissive', 'injection-functional'],
+      strictness: ['reclaim_permissive', 'injection_functional'],
       attestation: attestVerified([
         read(CODE.cliEditors, 'the one project config that is not under a dotdir'),
       ]),
@@ -851,7 +868,7 @@ const opencode = defineAgent({
     projectSkill({
       agent: 'opencode',
       prerequisites: [sid('opencode', 'mcp', 'project', 'config-entry')],
-      attestation: attestVerified([read(CODE.coreEditors), read(CODE.repairSkills)]),
+      attestation: attestVerified([read(CODE.coreEditors)]),
     }),
     userSkill({
       agent: 'opencode',
@@ -935,7 +952,7 @@ const openclaw = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'openclaw',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified([
         read(CODE.cliEditors, 'the one two-level server map, nested under `mcp.servers`'),
       ]),
@@ -946,16 +963,13 @@ const openclaw = defineAgent({
       scope: 'user',
       kind: 'central-store-copy',
       pathId: CENTRAL_SKILL_STORE_PATH_ID,
-      probe: probeable('reclaim-permissive'),
+      probe: probeable('reclaim_permissive'),
       attestation: attestVerified([
-        read(CODE.coreEditors),
-        read(CODE.skillInstall, 'the hub is written only when it already exists'),
+        read(CODE.cloudSkillRoots, 'OpenClaw reads its user skills from ~/.agents/skills'),
+        read(CODE.writeUserSkill, 'written once ~/.openclaw exists, creating ~/.agents/skills'),
       ]),
       audience: 'this-user',
       guidance: guide('guidance.skill.central-store', { agent: 'openclaw' }),
-      troubleshooting: guide('troubleshooting.openclaw.central-store-missing', {
-        agent: 'openclaw',
-      }),
     }),
   ],
   modes: {
@@ -995,7 +1009,7 @@ const pi = defineAgent({
       scope: 'project',
       kind: 'managed-file',
       pathId: editorPathId('editor-project-config', 'pi'),
-      probe: probeable('reclaim-permissive', 'injection-functional'),
+      probe: probeable('reclaim_permissive', 'injection_functional'),
       attestation: attestVerified([
         read(CODE.cliEditors, 'OK owns the whole file; currency is a first-line sentinel'),
         read(CODE.acpRegistry, 'the thread provisions this file instead of injecting'),
@@ -1003,6 +1017,21 @@ const pi = defineAgent({
       audience: 'this-project',
       guidance: guide('guidance.mcp.managed-file', { agent: 'pi' }),
       troubleshooting: guide('troubleshooting.pi.folder-trust', { agent: 'pi' }),
+    }),
+    userMcpEntry({
+      agent: 'pi',
+      strictness: ['reclaim_permissive'],
+      attestation: {
+        confidence: 'assumed',
+        evidence: [
+          {
+            kind: 'vendor-doc',
+            ref: 'earendil-works/pi packages/coding-agent/docs/mcp.md',
+            note: 'Pi v1.2.0 reads user-level servers from ~/.pi/agent/mcp.json under mcpServers; not observed against a running Pi',
+          },
+          read(CODE.cliEditors, 'the Cloud user MCP target for Pi'),
+        ],
+      },
     }),
     projectSkill({
       agent: 'pi',
@@ -1021,7 +1050,10 @@ const pi = defineAgent({
   modes: {
     external: {
       requirements: [
-        mcpRequirement([sid('pi', 'mcp', 'project', 'managed-file')]),
+        mcpRequirement([
+          sid('pi', 'mcp', 'project', 'managed-file'),
+          sid('pi', 'mcp', 'user', 'config-entry'),
+        ]),
         skillRequirement([
           sid('pi', 'skill', 'project', 'skill-bundle-copy'),
           sid('pi', 'skill', 'user', 'skill-bundle-copy'),
@@ -1030,7 +1062,10 @@ const pi = defineAgent({
     },
     terminal: {
       requirements: [
-        mcpRequirement([sid('pi', 'mcp', 'project', 'managed-file')]),
+        mcpRequirement([
+          sid('pi', 'mcp', 'project', 'managed-file'),
+          sid('pi', 'mcp', 'user', 'config-entry'),
+        ]),
         skillRequirement([
           sid('pi', 'skill', 'project', 'skill-bundle-copy'),
           sid('pi', 'skill', 'user', 'skill-bundle-copy'),
@@ -1087,7 +1122,7 @@ const antigravity = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'antigravity',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified([
         read(
           CODE.cliEditors,
@@ -1134,7 +1169,7 @@ const lmStudio = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'lm-studio',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       installability: 'not-installable',
       notInstallableReason: 'no-non-interactive-verb',
       attestation: attestVerified([
@@ -1170,7 +1205,7 @@ const hermes = defineAgent({
   satisfiers: [
     userMcpEntry({
       agent: 'hermes',
-      strictness: ['reclaim-permissive'],
+      strictness: ['reclaim_permissive'],
       attestation: attestVerified([
         read(CODE.cliEditors, 'the one YAML target; the whole config is a single user-global file'),
       ]),

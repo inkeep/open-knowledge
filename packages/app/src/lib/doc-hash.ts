@@ -1,63 +1,126 @@
-import { MANAGED_ARTIFACT_SCOPES } from '@inkeep/open-knowledge-core/constants/cc1';
-import type { SkillScope } from '@inkeep/open-knowledge-core/schemas/api';
+import {
+  isManagedArtifactDocName,
+  MANAGED_ARTIFACT_SCOPES,
+} from '@inkeep/openknowledge-core/constants/cc1';
+import { hasEditableTextExtension } from '@inkeep/openknowledge-core/constants/code-languages';
+import { isExcalidrawDocFile, isMermaidDocFile } from '@inkeep/openknowledge-core/constants/upload';
+import {
+  artifactLinkHash,
+  assetLinkHash,
+  commentThreadLinkHash,
+  type DocRoute,
+  decodeDocRouteSegments,
+  documentLinkHash,
+  encodeDocRouteSegment,
+  folderLinkHash,
+  formatDocRoute,
+  isReservedDocRoute,
+  isSameDocRoute,
+  parseDocRoute,
+} from '@inkeep/openknowledge-core/doc-route';
+import { type DocumentPath, newPagePath } from '@inkeep/openknowledge-core/document-path';
+import type { SkillScope } from '@inkeep/openknowledge-core/schemas/api';
+import type { DocumentIndex } from '@/editor/document-index';
 import type { TabOpenDisposition } from '@/editor/editor-panes';
+import { currentRoute, pushRoute, writeRouteWithoutNavigation } from './app-route';
+import { brainScopeFromPath, getBrainScope } from './brain-scope';
 
 function isSkillScope(value: string): value is SkillScope {
   return (MANAGED_ARTIFACT_SCOPES as readonly string[]).includes(value);
 }
 
-export function docNameFromHash(hash: string): string | null {
-  if (hash.startsWith(ASSET_HASH_PREFIX)) return null;
-  if (hash.startsWith(SKILL_FILE_HASH_PREFIX)) return null;
-  if (hash.startsWith(SKILLS_HASH_PREFIX)) return null;
-  if (hash.startsWith(SKILL_PREVIEW_HASH_PREFIX)) return null;
-  if (!hash.startsWith('#/')) return null;
-  const rest = hash.slice(2);
-  const delimiter = firstRouteDelimiterIndex(rest);
-  const encoded = delimiter >= 0 ? rest.slice(0, delimiter) : rest;
-  if (!encoded) return null;
-  try {
-    return encoded.split('/').map(decodeURIComponent).join('/');
-  } catch {
-    return encoded;
-  }
+export function docPathFromHash(hash: string): DocumentPath | null {
+  const route = parseDocRoute(hash);
+  return route?.kind === 'doc' ? route.path : null;
+}
+
+export function docNameFromHash(hash: string, index: DocumentIndex): string | null {
+  const route = parseDocRoute(hash);
+  return route?.kind === 'folder' ? `${route.folderPath}/` : pageNameOfRoute(route, index);
+}
+
+export function pageNameFromHash(hash: string, index: DocumentIndex): string | null {
+  return pageNameOfRoute(parseDocRoute(hash), index);
+}
+
+function namesStudioPage(hash: string): boolean {
+  const path = hash.slice(2).split(/[?#]/, 1)[0] ?? '';
+  const slash = path.indexOf('/');
+  if (slash < 0 || slash === path.length - 1) return false;
+  return path.slice(0, slash).replaceAll('%5F', '_').replaceAll('%5f', '_') === '__skills__';
+}
+
+export function hashAddressesPage(hash: string): boolean {
+  if (studioDocNameFromHash(hash) !== null || namesStudioPage(hash)) return true;
+  if (!hash.startsWith('#/') || isReservedDocRoute(hash)) return false;
+  const route = parseDocRoute(hash);
+  return (
+    route === null || route.kind === 'doc' || route.kind === 'artifact' || route.kind === 'folder'
+  );
+}
+
+export function hashNamesDocumentOrFolder(hash: string): boolean {
+  const route = parseDocRoute(hash);
+  return (
+    route?.kind === 'doc' ||
+    route?.kind === 'artifact' ||
+    route?.kind === 'folder' ||
+    (route?.kind === 'skills' && route.docName !== undefined)
+  );
+}
+
+function pageNameOfRoute(route: DocRoute | null, index: DocumentIndex): string | null {
+  if (route?.kind === 'doc') return index.docNameAt(route.path) ?? null;
+  if (route?.kind === 'artifact') return route.docName;
+  if (route?.kind === 'skills') return route.docName ?? null;
+  return null;
 }
 
 export function anchorFromHash(hash: string): string | null {
-  if (hash.startsWith(ASSET_HASH_PREFIX)) return null;
-  if (!hash.startsWith('#/')) return null;
-
-  const rest = hash.slice(2);
-  const fragment = rest.indexOf('#');
-  if (fragment < 0) return null;
-  const encoded = rest.slice(fragment + 1);
-  if (!encoded) return null;
-  try {
-    return decodeURIComponent(encoded);
-  } catch {
-    return encoded;
-  }
+  const route = parseDocRoute(hash);
+  return route === null || route.kind === 'asset' ? null : route.anchor;
 }
 
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
-
-function encodeSegment(value: string): string {
-  return encodeURIComponent(value.replace(LONE_SURROGATE, '\uFFFD'));
+export function hashFromDocPath(path: DocumentPath, anchor?: string | null): `#/${string}` {
+  return documentLinkHash(path, anchor);
 }
 
-function encodeRoutePath(path: string): string {
-  return path.split('/').map(encodeSegment).join('/');
+export function hashFromListedDoc(
+  index: DocumentIndex,
+  docName: string,
+  anchor?: string | null,
+): `#/${string}` | null {
+  if (isManagedArtifactDocName(docName)) return artifactLinkHash(docName, anchor);
+  const path = index.pathOf(docName);
+  return path === undefined ? null : documentLinkHash(path, anchor);
 }
 
-export function hashFromDocName(docName: string, anchor?: string | null): string {
-  const base = `#/${encodeRoutePath(docName)}`;
-  return anchor ? `${base}#${encodeSegment(anchor)}` : base;
+export function pathOfPageToCreate(docName: string): DocumentPath | null {
+  const namesAFile =
+    isManagedArtifactDocName(docName) ||
+    isMermaidDocFile(docName) ||
+    isExcalidrawDocFile(docName) ||
+    hasEditableTextExtension(docName);
+  return namesAFile ? null : newPagePath(docName);
+}
+
+export function hashFromListedDocOrNewPage(
+  index: DocumentIndex,
+  pages: ReadonlySet<string>,
+  docName: string,
+  anchor?: string | null,
+): string | null {
+  const listed = hashFromListedDoc(index, docName, anchor);
+  if (listed !== null) return listed;
+  if (!index.authoritative || pages.has(docName)) return null;
+  const pageToCreate = pathOfPageToCreate(docName);
+  return pageToCreate === null ? assetLinkHash(docName) : documentLinkHash(pageToCreate, anchor);
 }
 
 const MIRROR_SOURCE_ANCHOR_PREFIX = 'source:';
 
-export function hashFromMirrorSource(docName: string, sourceName: string): string {
-  return `${hashFromDocName(docName)}#${MIRROR_SOURCE_ANCHOR_PREFIX}${encodeSegment(sourceName)}`;
+export function hashFromMirrorSource(path: DocumentPath, sourceName: string): string {
+  return `${documentLinkHash(path)}#${MIRROR_SOURCE_ANCHOR_PREFIX}${encodeDocRouteSegment(sourceName)}`;
 }
 
 export function mirrorSourceNameFromAnchor(anchor: string): string | null {
@@ -67,15 +130,14 @@ export function mirrorSourceNameFromAnchor(anchor: string): string | null {
 }
 
 export function isSameHash(a: string, b: string): boolean {
-  return a === b || decodeHashForComparison(a) === decodeHashForComparison(b);
+  return isSameDocRoute(a, b);
 }
 
-function decodeHashForComparison(hash: string): string {
-  try {
-    return decodeURIComponent(hash);
-  } catch {
-    return hash;
-  }
+export function navigateToHash(nextHash: string, beforeWrite?: (hash: string) => void): void {
+  if (typeof window === 'undefined') return;
+  if (urlHasLeftScopedBrain() || isSameHash(currentRoute(), nextHash)) return;
+  beforeWrite?.(nextHash);
+  pushRoute(nextHash);
 }
 
 const MANAGED_HASH_HISTORY_STATE_KEY = '__okHashHistoryEntry';
@@ -107,6 +169,16 @@ export function isManagedHashHistoryState(state: unknown): boolean {
   );
 }
 
+export function newManagedHashEntry<State extends object>(
+  state: State,
+): State & Record<string, unknown> {
+  return {
+    ...state,
+    [MANAGED_HASH_HISTORY_STATE_KEY]: true,
+    [MANAGED_HASH_HISTORY_DISPOSITION_KEY]: undefined,
+  };
+}
+
 export function readManagedHashHistoryEntry(state: unknown): ManagedHashHistoryEntry | null {
   if (!isManagedHashHistoryState(state)) return null;
   const disposition = (state as Record<string, unknown>)[MANAGED_HASH_HISTORY_DISPOSITION_KEY];
@@ -114,22 +186,59 @@ export function readManagedHashHistoryEntry(state: unknown): ManagedHashHistoryE
   return { disposition };
 }
 
+export function urlNamesAnotherBrain(brainPath: string | null): boolean {
+  return brainPath !== null && brainScopeFromPath(window.location.pathname).brainPath !== brainPath;
+}
+
+export function urlHasLeftScopedBrain(): boolean {
+  return urlNamesAnotherBrain(getBrainScope().brainPath);
+}
+
 export function markCurrentHashHistoryEntry(): void {
-  if (isManagedHashHistoryState(window.history.state)) return;
+  if (urlHasLeftScopedBrain() || isManagedHashHistoryState(window.history.state)) return;
   window.history.replaceState(managedHashHistoryState(window.history.state), '');
 }
 
+const hashWriteListeners = new Set<() => void>();
+
+export function subscribeHashWrites(listener: () => void): () => void {
+  hashWriteListeners.add(listener);
+  return () => {
+    hashWriteListeners.delete(listener);
+  };
+}
+
+function notifyHashWrite(): void {
+  for (const listener of Array.from(hashWriteListeners)) listener();
+}
+
 function replaceManagedHashEntry(hash: string, entry?: ManagedHashHistoryEntry): void {
-  const { pathname, search } = window.location;
-  window.history.replaceState(
+  if (urlHasLeftScopedBrain()) return;
+  writeRouteWithoutNavigation(
+    'replace',
+    hash,
     managedHashHistoryState(window.history.state, entry),
-    '',
-    `${pathname}${search}${hash}`,
   );
+  notifyHashWrite();
 }
 
 export function replaceHashWithoutNavigation(hash: string, disposition: TabOpenDisposition): void {
   replaceManagedHashEntry(hash, { disposition });
+}
+
+export function canonicalDocRouteHash(hash: string): string | null {
+  const route = parseDocRoute(hash);
+  return route === null ? null : formatDocRoute(route, route);
+}
+
+export function replaceHashWithCanonicalDocRoute(): void {
+  const route = currentRoute();
+  const canonical = canonicalDocRouteHash(route);
+  if (canonical === null || canonical === route) return;
+  replaceManagedHashEntry(
+    canonical,
+    readManagedHashHistoryEntry(window.history.state) ?? undefined,
+  );
 }
 
 export function clearHashWithoutNavigation(): void {
@@ -137,12 +246,22 @@ export function clearHashWithoutNavigation(): void {
 }
 
 export function pushHashWithoutNavigation(hash: string, disposition: TabOpenDisposition): void {
-  if (isSameHash(window.location.hash, hash)) return;
-  const { pathname, search } = window.location;
-  window.history.pushState(
+  if (urlHasLeftScopedBrain() || isSameHash(currentRoute(), hash)) return;
+  writeRouteWithoutNavigation(
+    'push',
+    hash,
     managedHashHistoryState(window.history.state, { disposition }),
+  );
+  notifyHashWrite();
+}
+
+export function pushPreviewHash(hash: string): void {
+  const before = currentRoute();
+  pushRoute(hash);
+  if (currentRoute() === before) return;
+  window.history.replaceState(
+    managedHashHistoryState(window.history.state, { disposition: 'preview' }),
     '',
-    `${pathname}${search}${hash}`,
   );
 }
 
@@ -154,62 +273,60 @@ export function filePathToDocName(filePath: string): string {
 }
 
 export function hashFromFolderPath(folderPath: string, anchor?: string | null): string {
-  const normalized = folderPath.replace(/^\/+|\/+$/g, '');
-  const base = normalized ? `#/${encodeRoutePath(normalized)}/` : '#/';
-  return anchor ? `${base}#${encodeSegment(anchor)}` : base;
+  return folderLinkHash(folderPath, anchor);
 }
 
-export function encodeShareTargetForHash(
-  kind: 'doc' | 'folder',
-  path: string,
-  branch?: string | null,
-): string {
-  if (kind === 'folder') return hashFromFolderPath(path);
-  const base = `#/${encodeSegment(path)}`;
-  if (branch === undefined || branch === null || branch === '') return base;
-  return `${base}?branch=${encodeSegment(branch)}`;
+export type ShareHashTarget =
+  | { readonly kind: 'doc'; readonly path: DocumentPath }
+  | { readonly kind: 'folder'; readonly folderPath: string };
+
+export function encodeShareTargetForHash(target: ShareHashTarget): string {
+  return target.kind === 'folder'
+    ? hashFromFolderPath(target.folderPath)
+    : hashFromDocPath(target.path);
+}
+
+export function hashFromThreadId(threadId: string): string {
+  return commentThreadLinkHash(threadId);
+}
+
+export function threadIdFromHash(hash: string): string | null {
+  const route = parseDocRoute(hash);
+  return route?.kind === 'root' ||
+    route?.kind === 'doc' ||
+    route?.kind === 'artifact' ||
+    route?.kind === 'folder'
+    ? route.thread
+    : null;
 }
 
 export function isContentRootHash(hash: string): boolean {
-  if (hash === '#/') return true;
-  if (!hash.startsWith('#/')) return false;
-  const rest = hash.slice(2);
-  return rest.length > 0 && rest[0] === '?';
-}
-
-const ASSET_HASH_PREFIX = '#/__asset__/';
-
-function firstRouteDelimiterIndex(rest: string): number {
-  const qmark = rest.indexOf('?');
-  const fragment = rest.indexOf('#');
-  if (qmark < 0) return fragment;
-  if (fragment < 0) return qmark;
-  return Math.min(qmark, fragment);
+  return parseDocRoute(hash)?.kind === 'root';
 }
 
 export function assetPathFromHash(hash: string): string | null {
-  if (!hash.startsWith(ASSET_HASH_PREFIX)) return null;
-  const encoded = hash.slice(ASSET_HASH_PREFIX.length);
-  if (!encoded) return null;
-  try {
-    return encoded.split('/').map(decodeURIComponent).join('/');
-  } catch {
-    return encoded;
-  }
+  const route = parseDocRoute(hash);
+  return route?.kind === 'asset' ? route.assetPath : null;
 }
 
 export function hashFromAssetPath(assetPath: string): string {
-  return `${ASSET_HASH_PREFIX}${encodeRoutePath(assetPath)}`;
+  return assetLinkHash(assetPath);
 }
 
-const SKILL_FILE_HASH_PREFIX = '#/__skill-file__/';
-
-const SKILLS_HASH_PREFIX = '#/__skills__';
 export function skillsFromHash(hash: string): boolean {
-  return hash === SKILLS_HASH_PREFIX || hash.startsWith(`${SKILLS_HASH_PREFIX}/`);
+  const route = parseDocRoute(hash);
+  return route?.kind === 'skills' && route.docName === undefined;
 }
 
-const SKILL_PREVIEW_HASH_PREFIX = '#/__skill-preview__/';
+export function hashFromStudioDocName(docName: string, anchor?: string | null): string {
+  return formatDocRoute({ kind: 'skills', docName }, { anchor });
+}
+
+export function studioDocNameFromHash(hash: string): string | null {
+  const route = parseDocRoute(hash);
+  return route?.kind === 'skills' ? (route.docName ?? null) : null;
+}
+
 const SKILL_PREVIEW_FLAVORS = ['explore', 'detected', 'builtin', 'foreign', 'linked'] as const;
 export type SkillPreviewFlavor = (typeof SKILL_PREVIEW_FLAVORS)[number];
 function isSkillPreviewFlavor(v: string | undefined): v is SkillPreviewFlavor {
@@ -226,26 +343,27 @@ export interface SkillPreviewHashTarget {
 
 const DEFAULT_PREVIEW_LEVEL: SkillScope = 'project';
 
-export function encodeSkillPreviewSegments(target: SkillPreviewHashTarget): string {
+function skillPreviewSegments(target: SkillPreviewHashTarget): string[] {
   return [
     target.flavor,
     target.source,
     target.name,
     target.subtitle,
     target.level ?? DEFAULT_PREVIEW_LEVEL,
-  ]
-    .map(encodeSegment)
-    .join('/');
+  ];
+}
+
+export function encodeSkillPreviewSegments(target: SkillPreviewHashTarget): string {
+  return skillPreviewSegments(target).map(encodeDocRouteSegment).join('/');
 }
 
 export function decodeSkillPreviewSegments(body: string): SkillPreviewHashTarget | null {
   if (!body) return null;
-  let segments: string[];
-  try {
-    segments = body.split('/').map(decodeURIComponent);
-  } catch {
-    return null;
-  }
+  const segments = decodeDocRouteSegments(body);
+  return segments === null ? null : skillPreviewFromSegments(segments);
+}
+
+function skillPreviewFromSegments(segments: readonly string[]): SkillPreviewHashTarget | null {
   if (segments.length < 4 || segments.length > 6) return null;
   const [flavor, source, name, subtitle, level, path] = segments;
   if (!isSkillPreviewFlavor(flavor)) return null;
@@ -261,14 +379,15 @@ export function decodeSkillPreviewSegments(body: string): SkillPreviewHashTarget
 }
 
 export function hashFromSkillPreview(target: SkillPreviewHashTarget): string {
-  let body = encodeSkillPreviewSegments(target);
-  if (target.path) body += `/${encodeSegment(target.path)}`;
-  return `${SKILL_PREVIEW_HASH_PREFIX}${body}`;
+  return formatDocRoute({
+    kind: 'skill-preview',
+    segments: [...skillPreviewSegments(target), ...(target.path ? [target.path] : [])],
+  });
 }
 
 export function skillPreviewFromHash(hash: string): SkillPreviewHashTarget | null {
-  if (!hash.startsWith(SKILL_PREVIEW_HASH_PREFIX)) return null;
-  return decodeSkillPreviewSegments(hash.slice(SKILL_PREVIEW_HASH_PREFIX.length));
+  const route = parseDocRoute(hash);
+  return route?.kind === 'skill-preview' ? skillPreviewFromSegments(route.segments) : null;
 }
 
 export function selectedPathForSkillPreview(
@@ -294,23 +413,16 @@ const SKILL_FILE_HOST_SEP = ':';
 export function hashFromSkillFile(target: SkillFileHashTarget): string {
   const named =
     target.host === undefined ? target.name : `${target.name}${SKILL_FILE_HOST_SEP}${target.host}`;
-  const head = [target.scope, named].map(encodeSegment).join('/');
-  const tail = encodeRoutePath(target.path);
-  return `${SKILL_FILE_HASH_PREFIX}${head}/${tail}`;
+  return formatDocRoute({
+    kind: 'skill-file',
+    segments: [target.scope, named, ...target.path.split('/')],
+  });
 }
 
 export function skillFileFromHash(hash: string): SkillFileHashTarget | null {
-  if (!hash.startsWith(SKILL_FILE_HASH_PREFIX)) return null;
-  const encoded = hash.slice(SKILL_FILE_HASH_PREFIX.length);
-  if (!encoded) return null;
-  let segments: string[];
-  try {
-    segments = encoded.split('/').map(decodeURIComponent);
-  } catch {
-    return null;
-  }
-  if (segments.length < 3) return null;
-  const [scope, named, ...rest] = segments;
+  const route = parseDocRoute(hash);
+  if (route?.kind !== 'skill-file' || route.segments.length < 3) return null;
+  const [scope, named, ...rest] = route.segments;
   const path = rest.join('/');
   if (!scope || !named || !path || !isSkillScope(scope)) return null;
   const sep = named.indexOf(SKILL_FILE_HOST_SEP);

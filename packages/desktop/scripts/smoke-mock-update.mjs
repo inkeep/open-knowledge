@@ -7,7 +7,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 
-const SUPPORTED_CHANNELS = /** @type {const} */ (['latest', 'beta', 'beta-product']);
+const SUPPORTED_CHANNELS = /** @type {const} */ (['latest', 'beta', 'beta-product', 'cloud']);
 const RAW_CHANNEL = process.env.OK_UPDATER_MOCK_CHANNEL ?? 'latest';
 if (!SUPPORTED_CHANNELS.includes(/** @type {any} */ (RAW_CHANNEL))) {
   console.error(
@@ -15,10 +15,11 @@ if (!SUPPORTED_CHANNELS.includes(/** @type {any} */ (RAW_CHANNEL))) {
   );
   process.exit(2);
 }
-/** @type {'latest' | 'beta' | 'beta-product'} */
-const CHANNEL = /** @type {'latest' | 'beta' | 'beta-product'} */ (RAW_CHANNEL);
+/** @type {'latest' | 'beta' | 'beta-product' | 'cloud'} */
+const CHANNEL = /** @type {'latest' | 'beta' | 'beta-product' | 'cloud'} */ (RAW_CHANNEL);
 const MANIFEST_NAME = `${CHANNEL}-mac.yml`;
-const DEFAULT_VERSION = CHANNEL === 'latest' ? '0.99.0-mock' : '0.4.0-beta.0';
+const DEFAULT_VERSION =
+  CHANNEL === 'latest' ? '0.99.0-mock' : CHANNEL === 'cloud' ? '0.4.0-cloud.0' : '0.4.0-beta.0';
 const VERSION = process.env.MOCK_UPDATE_VERSION ?? DEFAULT_VERSION;
 const TIMEOUT_MS = Number.parseInt(process.env.MOCK_UPDATE_TIMEOUT_MS ?? '30000', 10);
 const KEEP_ALIVE = process.argv.includes('--keep-alive');
@@ -122,7 +123,7 @@ function buildMacYml({ version, channel, zipName, zipBytes, releaseDate }) {
 
 async function main() {
   const zipBytes = buildMinimalZip();
-  const zipName = 'open-knowledge-mock.zip';
+  const zipName = 'openknowledge-mock.zip';
   const manifest = buildMacYml({
     version: VERSION,
     channel: CHANNEL,
@@ -215,14 +216,16 @@ async function main() {
       const channelLine = CHANNEL === 'latest' ? '' : `channel: ${CHANNEL}\n`;
       writeFileSync(
         DEV_APP_UPDATE_YML,
-        `provider: generic\nurl: http://127.0.0.1:${port}\n${channelLine}updaterCacheDirName: open-knowledge-updater-dev\n`,
+        `provider: generic\nurl: http://127.0.0.1:${port}\n${channelLine}updaterCacheDirName: openknowledge-updater-dev\n`,
       );
       console.log(
         `[mock-updater] event=dev-config-written path=${DEV_APP_UPDATE_YML} channel=${CHANNEL}`,
       );
-      console.log(
-        '[mock-updater] event=keep-alive — server will stay up until Ctrl+C. Pair with: OK_UPDATER_FORCE_DEV=1 bun run --filter=@inkeep/open-knowledge-desktop dev',
-      );
+      const pairing =
+        CHANNEL === 'cloud'
+          ? 'Pair with: OK_UPDATER_FORCE_DEV=1 OK_DESKTOP_VARIANT=cloud pnpm --filter=@inkeep/open-knowledge-desktop run dev'
+          : `A dev run of the ${CHANNEL} channel reads the openknowledge.ai proxy feed, not dev-app-update.yml. To pair a dev run, restart with OK_UPDATER_MOCK_CHANNEL=cloud`;
+      console.log(`[mock-updater] event=keep-alive — server will stay up until Ctrl+C. ${pairing}`);
       return;
     }
     shutdownReason = 'done';

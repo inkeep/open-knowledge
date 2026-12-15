@@ -1,42 +1,60 @@
+import type { CloudSyncedItem } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { HandoffDispatchInput } from '@/components/handoff/useHandoffDispatch';
 import {
+  buildBrainScopedHandoffInput,
   buildFolderHandoffInput,
   buildHandoffInput,
-  buildProjectScopedHandoffInput,
   buildSkillHandoffInput,
 } from '@/components/handoff/useHandoffDispatch';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
-import { docNameToRelativePath, joinWorkspacePath, type Workspace } from './workspace-paths';
+import { type Brain, docNameToRelativePath, joinBrainPath } from './brain-paths';
 
 export function resolveActiveTargetAbsPath(
   activeTarget: ResolvedNavigationTarget | null,
-  workspace: Workspace,
+  workspace: Brain,
 ): string {
   if (activeTarget?.kind === 'doc') {
-    return joinWorkspacePath(
+    return joinBrainPath(
       workspace.contentDir,
       docNameToRelativePath(activeTarget.docName),
       workspace.pathSeparator,
     );
   }
   if (activeTarget?.kind === 'folder-index') {
-    return joinWorkspacePath(
+    return joinBrainPath(
       workspace.contentDir,
       docNameToRelativePath(activeTarget.docName),
       workspace.pathSeparator,
     );
   }
   if (activeTarget?.kind === 'folder') {
-    return joinWorkspacePath(
-      workspace.contentDir,
-      activeTarget.folderPath,
-      workspace.pathSeparator,
-    );
+    return joinBrainPath(workspace.contentDir, activeTarget.folderPath, workspace.pathSeparator);
   }
   if (activeTarget?.kind === 'asset') {
-    return joinWorkspacePath(workspace.contentDir, activeTarget.assetPath, workspace.pathSeparator);
+    return joinBrainPath(workspace.contentDir, activeTarget.assetPath, workspace.pathSeparator);
   }
   return workspace.contentDir;
+}
+
+export function resolveActiveTargetSyncedItem(
+  activeTarget: ResolvedNavigationTarget | null,
+): CloudSyncedItem {
+  if (activeTarget === null) return { kind: 'root' };
+  switch (activeTarget.kind) {
+    case 'doc':
+    case 'folder-index':
+      return { kind: 'document', docName: activeTarget.docName };
+    case 'folder':
+      return { kind: 'folder', relPath: activeTarget.folderPath };
+    case 'asset':
+      return { kind: 'asset', relPath: activeTarget.assetPath };
+    case 'large-file':
+    case 'skill-file':
+    case 'skills':
+    case 'skill-preview':
+    case 'missing':
+      return { kind: 'root' };
+  }
 }
 
 export function resolveActiveTargetRelativePath(
@@ -56,10 +74,10 @@ export function resolveActiveTargetRelativePath(
 
 export function buildSendToAiInputForActiveTarget(
   activeTarget: ResolvedNavigationTarget | null,
-  workspace: Workspace | null,
+  workspace: Brain | null,
 ): HandoffDispatchInput | null {
   if (activeTarget === null) {
-    return buildProjectScopedHandoffInput({ workspace });
+    return buildBrainScopedHandoffInput({ workspace });
   }
   if (activeTarget.kind === 'folder') {
     if (!workspace) return null;

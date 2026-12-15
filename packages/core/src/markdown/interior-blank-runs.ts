@@ -4,7 +4,7 @@ const MIN_PRESERVED_GAP_NEWLINES = 3;
 
 const PRESERVED_GAP_SHAPE = /^\n+$/;
 
-function blankLineParagraphCount(gap: string): number {
+export function blankLineParagraphCount(gap: string): number {
   if (gap.length < MIN_PRESERVED_GAP_NEWLINES) return 0;
   if (!PRESERVED_GAP_SHAPE.test(gap)) return 0;
   return gap.length - 2;

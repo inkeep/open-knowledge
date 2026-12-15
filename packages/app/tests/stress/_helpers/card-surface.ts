@@ -22,18 +22,9 @@ export interface ContrastPair {
   readonly background: RgbaBytes;
 }
 
-export interface ScreenClip {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 export const BORDER_SIDES: readonly BorderSideName[] = ['top', 'right', 'bottom', 'left'];
 
 const OPAQUE = 255;
-
-const ANTIALIAS_MARGIN_PX = 1;
 
 export async function rgbaBytesOf(page: Page, colors: readonly string[]): Promise<RgbaBytes[]> {
   return await page.evaluate((list) => {
@@ -183,43 +174,6 @@ export function contrastRatioOf({ foreground, background }: ContrastPair): numbe
   return (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05);
 }
 
-export async function innerClipsOf(card: Locator): Promise<readonly ScreenClip[]> {
-  const geometry = await card.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    const style = getComputedStyle(el);
-    const largest = (...values: string[]) =>
-      Math.max(...values.map((value) => Number.parseFloat(value)));
-    return {
-      left: rect.left,
-      top: rect.top,
-      right: rect.right,
-      bottom: rect.bottom,
-      radius: largest(
-        style.borderTopLeftRadius,
-        style.borderTopRightRadius,
-        style.borderBottomRightRadius,
-        style.borderBottomLeftRadius,
-      ),
-      border: largest(
-        style.borderTopWidth,
-        style.borderRightWidth,
-        style.borderBottomWidth,
-        style.borderLeftWidth,
-      ),
-    };
-  });
-  const band = (insetX: number, insetY: number): ScreenClip => {
-    const x = Math.ceil(geometry.left + insetX + ANTIALIAS_MARGIN_PX);
-    const y = Math.ceil(geometry.top + insetY + ANTIALIAS_MARGIN_PX);
-    const right = Math.floor(geometry.right - insetX - ANTIALIAS_MARGIN_PX);
-    const bottom = Math.floor(geometry.bottom - insetY - ANTIALIAS_MARGIN_PX);
-    if (right <= x || bottom <= y)
-      throw new Error('the card is too small to clip inside its corners');
-    return { x, y, width: right - x, height: bottom - y };
-  };
-  return [band(geometry.radius, geometry.border), band(geometry.border, geometry.radius)];
-}
-
 export async function screenshotBrightness(page: Page, png: Buffer): Promise<number[]> {
   return await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -241,44 +195,4 @@ export async function screenshotBrightness(page: Page, png: Buffer): Promise<num
     }
     return brightness;
   }, png.toString('base64'));
-}
-
-export async function countDifferingPixels(
-  page: Page,
-  first: Buffer,
-  second: Buffer,
-): Promise<number> {
-  if (first.equals(second)) return 0;
-  return await page.evaluate(
-    async ([firstBase64, secondBase64]) => {
-      const decode = async (base64: string): Promise<ImageData> => {
-        const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
-        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }), {
-          colorSpaceConversion: 'none',
-          premultiplyAlpha: 'none',
-        });
-        const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d', {
-          willReadFrequently: true,
-        });
-        if (!context) throw new Error('Could not create an image decoding context');
-        context.drawImage(bitmap, 0, 0);
-        return context.getImageData(0, 0, bitmap.width, bitmap.height);
-      };
-      const [a, b] = await Promise.all([decode(firstBase64), decode(secondBase64)]);
-      if (a.width !== b.width || a.height !== b.height) return Number.POSITIVE_INFINITY;
-      let differing = 0;
-      for (let offset = 0; offset < a.data.length; offset += 4) {
-        if (
-          a.data[offset] !== b.data[offset] ||
-          a.data[offset + 1] !== b.data[offset + 1] ||
-          a.data[offset + 2] !== b.data[offset + 2] ||
-          a.data[offset + 3] !== b.data[offset + 3]
-        ) {
-          differing += 1;
-        }
-      }
-      return differing;
-    },
-    [first.toString('base64'), second.toString('base64')] as const,
-  );
 }

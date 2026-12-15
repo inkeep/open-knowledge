@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test, waitForActiveProviderSynced as waitForProvider } from './_helpers';
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
+const sourceToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: false });
 const INDENTED_STEP = /\n[ \t]+<\/?Step\b/;
 
 const STEPS = [
@@ -76,7 +77,7 @@ let docName: string;
 test.beforeEach(async ({ page, api }) => {
   docName = `qa-livetype-${randomUUID().slice(0, 8)}`;
   await api.createPage(`${docName}.md`);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await waitForProvider(page);
   await page.waitForSelector('.ProseMirror');
   await api.replaceDoc(docName, STEPS);
@@ -148,10 +149,10 @@ test.describe('QA canary — live per-keystroke typing on <Steps> (browser, sour
 
     const other = `qa-other-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${other}.md`);
-    await page.goto(`/#/${other}`);
+    await page.goto(`/#/${other}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.cm-content');
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForFunction(
       () => window.__activeProvider?.document?.getText('source')?.toString()?.includes('RRRRR'),

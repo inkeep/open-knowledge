@@ -50,6 +50,7 @@ export function hasEscapeProvenance<T>(data: T): data is T & EscapeProvenanceTex
 
 export const PROMOTED_MDAST_TYPES = [
   'wikiLink',
+  'userMention',
   'wikiLinkEmbed',
   'mdxJsxFlowElement',
   'mdxJsxTextElement',
@@ -64,6 +65,13 @@ export const PROMOTED_MDAST_TYPES = [
 ] as const;
 
 export type PromotedMdastType = (typeof PROMOTED_MDAST_TYPES)[number];
+
+export interface UserMentionMdast {
+  type: 'userMention';
+  userId: string;
+  data?: import('mdast').Data;
+  position?: Position;
+}
 
 export interface WikiLinkMdast {
   type: 'wikiLink';
@@ -257,6 +265,7 @@ declare module 'mdast' {
   }
   interface RootContentMap {
     wikiLink: WikiLinkMdast;
+    userMention: UserMentionMdast;
     rawMdxFallback: RawMdxFallbackMdast;
     wikiLinkEmbed: WikiLinkEmbedMdast;
     mark: MarkMdast;

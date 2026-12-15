@@ -9,7 +9,7 @@ interface ApiSeed {
 async function setupDoc(page: Page, api: ApiSeed, markdown: string): Promise<string> {
   const docName = `range-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown }]);
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   return docName;

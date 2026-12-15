@@ -2,7 +2,7 @@ import {
   MarkdownManager,
   type SerializeCallOptions,
   sharedExtensions,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type { JSONContent } from '@tiptap/core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { type BridgeRaceRig, createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
@@ -62,7 +62,7 @@ describe('bridge-race rig — H1 substrate', () => {
       );
       const last = rig.trace.at(-1);
       expect(last?.bytes).toContain('Original body.');
-      // Both bridge representations agree at rest (Y.Text-is-truth, precedent #38).
+      // Both bridge representations agree at rest (Y.Text-is-truth, precedent #ytext-is-truth).
       expect(rig.serializeFragment()).toBe(last?.fragmentMd);
     } finally {
       rig.cleanup();

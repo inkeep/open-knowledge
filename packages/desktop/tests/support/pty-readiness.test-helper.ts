@@ -2,6 +2,7 @@ import { type SpawnOptions, spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { WindowsTerminalShell } from '@inkeep/openknowledge-core/settings';
 import {
   type PtyHostIncomingMessage,
   type PtyHostOutgoingMessage,
@@ -21,8 +22,15 @@ export interface PtyStream {
   failure(): string | null;
 }
 
+type ResolvedShellFamily = Extract<
+  PtyHostOutgoingMessage,
+  { type: 'shell-notice'; notice: 'shell-resolved' }
+>['shellFamily'];
+
 export interface PtyHostProbe {
   send(message: PtyHostIncomingMessage): void;
+  shellFamilyOf(ptyId: string): ResolvedShellFamily | null;
+  unavailableChoiceOf(ptyId: string): WindowsTerminalShell | null;
   streamOf(ptyId: string): PtyStream;
   dataOf(ptyId: string): string;
   exitOf(ptyId: string): { exitCode: number | undefined; signal: number | null } | null;
@@ -38,6 +46,7 @@ export interface PtyHostProbeOptions {
   env: Record<string, string | undefined>;
   platform?: NodeJS.Platform;
   shellExists?: (path: string) => boolean;
+  pathProbe?: SetupPtyHostDeps['pathProbe'];
   logger?: SetupPtyHostDeps['logger'];
   startupTrace?:
     | (NonNullable<SetupPtyHostDeps['startupTrace']> & { native?: never })
@@ -51,6 +60,8 @@ export function createPtyHostProbe(options: PtyHostProbeOptions): PtyHostProbe {
   const data = new Map<string, string>();
   const exits = new Map<string, { exitCode: number | undefined; signal: number | null }>();
   const errors = new Map<string, string>();
+  const shellFamilies = new Map<string, ResolvedShellFamily>();
+  const unavailableChoices = new Map<string, WindowsTerminalShell>();
   const coordinator = options.startupTrace?.native
     ? createWindowsPtyStartupCoordinator({
         platform: options.platform ?? process.platform,
@@ -68,6 +79,10 @@ export function createPtyHostProbe(options: PtyHostProbeOptions): PtyHostProbe {
         if (msg.type === 'data') data.set(msg.ptyId, (data.get(msg.ptyId) ?? '') + msg.data);
         else if (msg.type === 'exit')
           exits.set(msg.ptyId, { exitCode: msg.exitCode, signal: msg.signal });
+        else if (msg.type === 'shell-notice' && msg.notice === 'shell-resolved')
+          shellFamilies.set(msg.ptyId, msg.shellFamily);
+        else if (msg.type === 'shell-notice' && msg.notice === 'chosen-shell-unavailable')
+          unavailableChoices.set(msg.ptyId, msg.chosenShell);
         else if (msg.type === 'spawn-error')
           errors.set(
             msg.ptyId,
@@ -82,6 +97,7 @@ export function createPtyHostProbe(options: PtyHostProbeOptions): PtyHostProbe {
     env: options.env,
     ...(options.platform === undefined ? {} : { platform: options.platform }),
     shellExists: options.shellExists,
+    ...(options.pathProbe === undefined ? {} : { pathProbe: options.pathProbe }),
     ...(options.logger === undefined ? {} : { logger: options.logger }),
   });
   const dataOf = (ptyId: string): string => data.get(ptyId) ?? '';
@@ -90,6 +106,8 @@ export function createPtyHostProbe(options: PtyHostProbeOptions): PtyHostProbe {
   const errorOf = (ptyId: string): string | null => errors.get(ptyId) ?? null;
   return {
     send: (msg) => handler?.({ data: msg }),
+    shellFamilyOf: (ptyId) => shellFamilies.get(ptyId) ?? null,
+    unavailableChoiceOf: (ptyId) => unavailableChoices.get(ptyId) ?? null,
     dataOf,
     exitOf,
     errorOf,
@@ -793,7 +811,6 @@ export function buildCwdFileProofCommand(platform: NodeJS.Platform, fileName: st
 const HARNESS = fileURLToPath(new URL('../utility/pty-host.real-io-harness.ts', import.meta.url));
 const TRACE_PRELOAD = new URL('./pty-startup-trace-preload.test-helper.mjs', import.meta.url).href;
 const HARNESS_TIMEOUTS = harnessTimeouts(process.platform);
-const SUCCESS_RESULT = `HARNESS_RESULT ok=${harnessScenarioTitles(process.platform).length} fail=0 refused=0`;
 
 interface HarnessProcess {
   once(event: 'error', listener: (error: Error) => void): unknown;
@@ -804,16 +821,36 @@ interface HarnessProcess {
 
 export type HarnessSpawn = (file: string, args: string[], options: SpawnOptions) => HarnessProcess;
 
-export async function runHarness(
+export function runHarness(
   outputDir: string,
   extraEnv: Record<string, string> = {},
   spawnChild: HarnessSpawn = spawn,
 ): Promise<string> {
+  return runHarnessScript(
+    { file: HARNESS, titles: harnessScenarioTitles(process.platform) },
+    outputDir,
+    extraEnv,
+    spawnChild,
+  );
+}
+
+export interface HarnessScript {
+  file: string;
+  titles: readonly string[];
+}
+
+export async function runHarnessScript(
+  harness: HarnessScript,
+  outputDir: string,
+  extraEnv: Record<string, string> = {},
+  spawnChild: HarnessSpawn = spawn,
+): Promise<string> {
+  const successResult = `HARNESS_RESULT ok=${harness.titles.length} fail=0 refused=0`;
   const outputPath = join(outputDir, 'output.log');
   const outputFd = openSync(outputPath, 'w');
   const child = (() => {
     try {
-      return spawnChild(process.execPath, ['--import', TRACE_PRELOAD, HARNESS], {
+      return spawnChild(process.execPath, ['--import', TRACE_PRELOAD, harness.file], {
         env: {
           ...process.env,
           TEMP: outputDir,
@@ -860,7 +897,7 @@ export async function runHarness(
       completeLines.pop();
       const resultLine = completeLines.find((line) => line.startsWith('HARNESS_RESULT '));
       if (resultLine !== undefined) {
-        if (resultLine !== SUCCESS_RESULT) {
+        if (resultLine !== successResult) {
           throw new Error(`real-PTY harness reported failure:\n${output}`);
         }
         if (exitResult !== null && exitResult.code !== 0) {

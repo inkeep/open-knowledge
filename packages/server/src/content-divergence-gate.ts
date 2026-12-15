@@ -1,7 +1,7 @@
 import type {
   ContentDivergenceCurrentState,
   ContentDivergenceWarning,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 
 export const CONTENT_DIVERGENCE_CAP_BYTES = 50 * 1024;
 
@@ -54,7 +54,7 @@ export function toContentDivergenceWarning(
   hint: string = DEFAULT_DIVERGENCE_HINT,
 ): ContentDivergenceWarning {
   return {
-    kind: 'content-divergence',
+    kind: 'content_divergence',
     intendedBytes: d.intendedBytes,
     actualBytes: d.actualBytes,
     byteDelta: d.byteDelta,

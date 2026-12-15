@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
+import type { ReactRenderer } from '@tiptap/react';
 import {
   expect,
   placeCaretAtEndOfText,
@@ -11,6 +12,7 @@ import {
   simulateCopyAndRead,
   simulateCutAndRead,
   test,
+  waitForActiveEditor,
   waitForPmSelectionInNode,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
@@ -76,10 +78,10 @@ test.describe('V1 paste baseline — text/plain content through WYSIWYG', () => 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-base-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('plain text paste survives round-trip', async ({ page }) => {
@@ -135,13 +137,13 @@ test.describe('Copy-side: select-all barrier and simulateCopyAndRead MIME map', 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-copy-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
 
   test('WYSIWYG copy → text/plain carries markdown', async ({ page }) => {
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await pasteText(page, '# Title\n\nBody text here.\n');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toContain('Body text here');
     const out = await simulateCopyAndRead(page, 'wysiwyg');
@@ -150,7 +152,7 @@ test.describe('Copy-side: select-all barrier and simulateCopyAndRead MIME map', 
   });
 
   test('WYSIWYG copy → text/html is wrapped in data-pm-slice', async ({ page }) => {
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await pasteText(page, '# Hi');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toContain('Hi');
     const out = await simulateCopyAndRead(page, 'wysiwyg');
@@ -159,17 +161,9 @@ test.describe('Copy-side: select-all barrier and simulateCopyAndRead MIME map', 
 
   test('WYSIWYG copy with wikiLink → text/html emits cross-pipeline anchor shape', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: 'See [[Page|Alias]] here\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, 'See [[Page|Alias]] here\n');
     await expect(async () => {
       expect(await getYText(page)).toContain('[[Page|Alias]]');
     }).toPass({ timeout: 5_000 });
@@ -190,7 +184,7 @@ test.describe('Copy-side: select-all barrier and simulateCopyAndRead MIME map', 
   test('a persistent focus thief makes the select-all barrier throw instead of settling', async ({
     page,
   }) => {
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await pasteText(page, '# Thief\n\nBody that must not be silently lost.\n');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toContain('must not be silently');
 
@@ -214,7 +208,7 @@ test.describe('Copy-side: select-all barrier and simulateCopyAndRead MIME map', 
   test('a swallowed select-all leaves a partial selection and makes the barrier throw', async ({
     page,
   }) => {
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await pasteText(page, '# Partial\n\nFirst body line.\n\nSecond body line.\n');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toContain('Second body line');
 
@@ -250,10 +244,10 @@ test.describe('Paste from vendor HTML → structured content through Branch D', 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-vendor-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('Gmail-shaped HTML strips gmail_* classes', async ({ page }) => {
@@ -353,10 +347,10 @@ test.describe('WYSIWYG FR-specific paste behavior', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-fr-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('FR-10: paste inside a codeBlock inserts verbatim (no markdown parse)', async ({ page }) => {
@@ -412,7 +406,7 @@ test.describe('WYSIWYG FR-specific paste behavior', () => {
 
 /**
  * The chunked Y.Text insertion path (`chunkedYTextInsert`) is invoked exclusively by the Source
- * dispatcher (per precedent #19), so the frame-timing test must target `.cm-content`, not
+ * dispatcher (per precedent #mdast-canonical-clipboard), so the frame-timing test must target `.cm-content`, not
  * `.ProseMirror`.
  */
 async function pasteHtmlInSource(page: Page, html: string, plain: string) {
@@ -440,10 +434,12 @@ test.describe('FR-21 large-paste chunked insertion (Source view)', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-chunk-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    await page
+      .getByRole('button', { name: 'Markdown editor', pressed: false })
+      .click({ timeout: 10_000 });
     await page.waitForSelector('.cm-content', { timeout: 10_000 });
   });
 
@@ -484,10 +480,10 @@ test.describe('FR-22 drag-and-drop MIME parity (dragstart uses same hooks as cop
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-dnd-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('dragstart writes both text/plain markdown AND text/html with data-pm-slice', async ({
@@ -530,10 +526,10 @@ test.describe('Vendor HTML fixtures → structured content through Branch D', ()
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-fixture-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('QA-038 Apple Notes fixture strips Cocoa meta + Apple-tab-span classes', async ({
@@ -604,10 +600,10 @@ test.describe('Source-view copy output (FR-4, D4 byte-parity)', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-srcopy-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await pasteText(page, '# Title\n\nBody with **bold** and a [[Page|Alias]] link.\n');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toContain('[[Page|Alias]]');
   });
@@ -615,7 +611,9 @@ test.describe('Source-view copy output (FR-4, D4 byte-parity)', () => {
   test('Source copy emits source-shaped text/html wrapper alongside text/plain', async ({
     page,
   }) => {
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    await page
+      .getByRole('button', { name: 'Markdown editor', pressed: false })
+      .click({ timeout: 10_000 });
     await page.waitForSelector('.cm-content', { timeout: 10_000 });
     await expect(page.locator('.cm-content')).toContainText('Title', { timeout: 5_000 });
     const out = await simulateCopyAndRead(page, 'source');
@@ -631,7 +629,9 @@ test.describe('Source-view copy output (FR-4, D4 byte-parity)', () => {
 
   test('Source copy and WYSIWYG copy carry equivalent text/plain bytes', async ({ page }) => {
     const wysiwygOut = await simulateCopyAndRead(page, 'wysiwyg');
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    await page
+      .getByRole('button', { name: 'Markdown editor', pressed: false })
+      .click({ timeout: 10_000 });
     await page.waitForSelector('.cm-content', { timeout: 10_000 });
     await expect(page.locator('.cm-content')).toContainText('[[Page|Alias]]', { timeout: 5_000 });
     const sourceOut = await simulateCopyAndRead(page, 'source');
@@ -655,10 +655,10 @@ test.describe('FR-11 fallback: oversized text/html falls through to text/plain',
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-fallback-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('QA-031 WYSIWYG >5MB text/html skips Branch D, lands via Branch E plain-text', async ({
@@ -694,15 +694,15 @@ test.describe('FR-20 URL scheme sanitization on copy', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-xss-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('QA-034 javascript: / data: / vbscript: hrefs never reach the outbound clipboard HTML', async ({
     page,
-    baseURL,
+    api,
   }) => {
     const evil = [
       '[run-js](javascript:alert(1))',
@@ -710,11 +710,7 @@ test.describe('FR-20 URL scheme sanitization on copy', () => {
       '[vb-exploit](vbscript:msgbox(1))',
       '[file-leak](file:///etc/passwd)',
     ].join('\n\n');
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: evil, position: 'replace' }),
-    });
+    await api.replaceDoc(docName, evil);
     await expect(async () => {
       expect(await getYText(page)).toContain('run-js');
     }).toPass({ timeout: 5_000 });
@@ -735,10 +731,10 @@ test.describe('FR-16 drag-and-drop scenarios beyond dragstart MIME parity', () =
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-dnd2-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('QA-043 external drag-in from a Gmail-shaped HTML payload routes through Branch D', async ({
@@ -790,10 +786,10 @@ test.describe('FR-12 WYSIWYG cut writes MIMEs AND deletes selection', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-cut-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('QA-044 Cmd+X emits text/plain markdown + text/html AND removes the selection', async ({
@@ -817,10 +813,12 @@ test.describe('FR-21 chunked insertion maintains 60fps frame budget', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-fps-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    await page
+      .getByRole('button', { name: 'Markdown editor', pressed: false })
+      .click({ timeout: 10_000 });
     await page.waitForSelector('.cm-content', { timeout: 10_000 });
   });
 
@@ -919,13 +917,15 @@ test.describe('FR-17 + FR-12/FR-15 Source-view clipboard parity', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-srcparity-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await pasteText(page, '# Source Heading\n\nProse with **bold**.\n');
     await expect.poll(() => getYText(page), { timeout: 5_000 }).toContain('Source Heading');
-    await page.getByRole('radio', { name: /Markdown source/i }).click({ timeout: 10_000 });
+    await page
+      .getByRole('button', { name: 'Markdown editor', pressed: false })
+      .click({ timeout: 10_000 });
     await page.waitForSelector('.cm-content', { timeout: 10_000 });
     await expect(page.locator('.cm-content')).toContainText('Source Heading', { timeout: 5_000 });
   });
@@ -1006,13 +1006,13 @@ test.describe('FR-17 + FR-12/FR-15 Source-view clipboard parity', () => {
   });
 });
 
-test.describe('OK→OK round-trip through Branch C (data-pm-slice)', () => {
+test.describe('OpenKnowledge→OpenKnowledge round-trip through Branch C (data-pm-slice)', () => {
   let docName: string;
 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-rt-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   });
@@ -1020,13 +1020,10 @@ test.describe('OK→OK round-trip through Branch C (data-pm-slice)', () => {
   test('wikiLink + heading + bold round-trips through Branch C losslessly', async ({
     page,
     baseURL,
+    api,
   }) => {
     const seedMarkdown = '## Target\n\nSee [[Page|Alias]] and **bold** here.\n';
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: seedMarkdown, position: 'replace' }),
-    });
+    await api.replaceDoc(docName, seedMarkdown);
     await expect(async () => {
       expect(await getYText(page)).toContain('[[Page|Alias]]');
     }).toPass({ timeout: 5_000 });
@@ -1041,27 +1038,28 @@ test.describe('OK→OK round-trip through Branch C (data-pm-slice)', () => {
     await fetch(`${baseURL}/api/test-reset?docName=${encodeURIComponent(docName)}`, {
       method: 'POST',
     });
-    await page.evaluate(async (name) => {
+    const removedCopies = await page.evaluate(async (name) => {
       const dbs = await indexedDB.databases();
-      const target = new RegExp(`^ok-ydoc:.*:${name}$`);
+      const target = new RegExp(`^ok@[^:]+:ydoc-v1:.*:${encodeURIComponent(name)}$`);
+      const copies = dbs.filter((d) => d.name !== undefined && target.test(d.name));
       await Promise.all(
-        dbs
-          .filter((d) => d.name !== undefined && target.test(d.name))
-          .map(
-            (d) =>
-              new Promise<void>((resolve) => {
-                const req = indexedDB.deleteDatabase(d.name as string);
-                req.onsuccess = () => resolve();
-                req.onerror = () => resolve();
-                req.onblocked = () => resolve();
-              }),
-          ),
+        copies.map(
+          (d) =>
+            new Promise<void>((resolve) => {
+              const req = indexedDB.deleteDatabase(d.name as string);
+              req.onsuccess = () => resolve();
+              req.onerror = () => resolve();
+              req.onblocked = () => resolve();
+            }),
+        ),
       );
+      return copies.length;
     }, docName);
+    expect(removedCopies).toBe(1);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await expect
       .poll(() => getYText(page).then((s) => s.length), { timeout: 10_000 })
       .toBeLessThan(20);
@@ -1082,13 +1080,10 @@ test.describe('OK→OK round-trip through Branch C (data-pm-slice)', () => {
   test('Branch C is taken when data-pm-slice is present (not Branch D html→mdast)', async ({
     page,
     baseURL,
+    api,
   }) => {
     const seedMarkdown = 'Prefix [[Thing]] suffix.\n';
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: seedMarkdown, position: 'replace' }),
-    });
+    await api.replaceDoc(docName, seedMarkdown);
     await expect(async () => {
       expect(await getYText(page)).toContain('[[Thing]]');
     }).toPass({ timeout: 5_000 });
@@ -1100,27 +1095,28 @@ test.describe('OK→OK round-trip through Branch C (data-pm-slice)', () => {
     await fetch(`${baseURL}/api/test-reset?docName=${encodeURIComponent(docName)}`, {
       method: 'POST',
     });
-    await page.evaluate(async (name) => {
+    const removedCopies = await page.evaluate(async (name) => {
       const dbs = await indexedDB.databases();
-      const target = new RegExp(`^ok-ydoc:.*:${name}$`);
+      const target = new RegExp(`^ok@[^:]+:ydoc-v1:.*:${encodeURIComponent(name)}$`);
+      const copies = dbs.filter((d) => d.name !== undefined && target.test(d.name));
       await Promise.all(
-        dbs
-          .filter((d) => d.name !== undefined && target.test(d.name))
-          .map(
-            (d) =>
-              new Promise<void>((resolve) => {
-                const req = indexedDB.deleteDatabase(d.name as string);
-                req.onsuccess = () => resolve();
-                req.onerror = () => resolve();
-                req.onblocked = () => resolve();
-              }),
-          ),
+        copies.map(
+          (d) =>
+            new Promise<void>((resolve) => {
+              const req = indexedDB.deleteDatabase(d.name as string);
+              req.onsuccess = () => resolve();
+              req.onerror = () => resolve();
+              req.onblocked = () => resolve();
+            }),
+        ),
       );
+      return copies.length;
     }, docName);
+    expect(removedCopies).toBe(1);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await expect
       .poll(() => getYText(page).then((s) => s.length), { timeout: 10_000 })
       .toBeLessThan(20);
@@ -1138,16 +1134,16 @@ test.describe('OK→OK round-trip through Branch C (data-pm-slice)', () => {
   });
 });
 
-test.describe('Clipboard component contract — OK→OK descriptor identity (US-009)', () => {
+test.describe('Clipboard component contract — OpenKnowledge→OpenKnowledge descriptor identity (US-009)', () => {
   let docName: string;
 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-cb-contract-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('CB-CONTRACT-1: <img/> JSX paste preserves descriptor identity (BUG class 1)', async ({
@@ -1227,10 +1223,10 @@ test.describe('Clipboard component contract — cross-machine + cross-PM-editor 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-cb-cross-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('CB-CONTRACT-6: cross-machine D4 — raw markdown <Callout> from email recovers descriptor identity', async ({
@@ -1269,25 +1265,17 @@ test.describe('Clipboard component contract — drag-and-drop (US-009)', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-cb-dnd-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
   });
 
   test('CB-CONTRACT-8: drag-out emits both text/plain markdown and text/html (FR-22 parity)', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '<Callout type="note">\n\ndrag me\n\n</Callout>\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, '<Callout type="note">\n\ndrag me\n\n</Callout>\n');
     await expect(async () => {
       const content = await getYText(page);
       expect(content).toContain('drag me');
@@ -1300,17 +1288,9 @@ test.describe('Clipboard component contract — drag-and-drop (US-009)', () => {
 
   test('CB-CONTRACT-9: internal drag — slice content preserved through dispatcher reorder', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '<img src="https://example.com/x.png" alt="x" />\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(docName, '<img src="https://example.com/x.png" alt="x" />\n');
     await expect(async () => {
       const content = await getYText(page);
       expect(content).toContain('<img');
@@ -1320,62 +1300,105 @@ test.describe('Clipboard component contract — drag-and-drop (US-009)', () => {
     expect(out.plain).toContain('src="https://example.com/x.png"');
   });
 
-  test('CB-CONTRACT-10: paste of OK-canonical markdown round-trips byte-identically through Branch B markdown path', async ({
+  test('CB-CONTRACT-10: paste of OpenKnowledge-canonical markdown round-trips byte-identically through Branch B markdown path', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown: '<img src="x.png" alt="x" />\n',
-        position: 'replace',
-      }),
-    });
+    const authoredMarkdown = '<img src="x.png" alt="x" />\n';
+    await api.replaceDoc(docName, authoredMarkdown);
     await expect(async () => {
       const content = await getYText(page);
       expect(content).toContain('<img');
     }).toPass({ timeout: 5_000 });
     const captured = await simulateCopyAndRead(page, 'wysiwyg');
-    expect(captured.plain).toContain('<img');
+    expect(captured.plain).toBe(authoredMarkdown);
 
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: '\n', position: 'replace' }),
-    });
+    await api.replaceDoc(docName, '\n');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
-    await page.click('.ProseMirror:not(.composer-prosemirror)');
+    await page.click('.ProseMirror:not(.composer-prosemirror)', { position: { x: 4, y: 4 } });
     await expect
       .poll(() => getYText(page).then((s) => s.length), { timeout: 10_000 })
       .toBeLessThan(20);
+    await waitForActiveEditor(page, docName);
 
+    const { MarkdownManager } = await import('@inkeep/openknowledge-core/markdown');
+    const { sharedExtensions } = await import('@inkeep/openknowledge-core/extensions/shared');
+    const markdown = new MarkdownManager({ extensions: sharedExtensions });
+    const paste = await page.evaluateHandle((name) => {
+      const editor = window.__activeEditor;
+      const provider = window.__activeProvider;
+      if (!editor?.isInitialized || provider?.configuration.name !== name) {
+        throw new Error('Paste destination editor and provider are not ready');
+      }
+      const { view } = editor;
+      const { domObserver } = view as typeof view & {
+        domObserver: { started: boolean; queue: readonly MutationRecord[]; flushingSoon: number };
+      };
+      const { contentComponent } = editor as typeof editor & {
+        contentComponent?: { setRenderer(id: string, renderer: ReactRenderer): void } | null;
+      };
+      const paragraph = view.nodeDOM(0);
+      if (!contentComponent || !(paragraph instanceof HTMLElement)) {
+        throw new Error('Paste destination is missing its renderer or paragraph');
+      }
+
+      const setRenderer = contentComponent.setRenderer;
+      const readHeight = () => paragraph.style.getPropertyValue('--ok-cv-h');
+      const release = { duringDraw: false, beforeHeight: '', afterHeight: null as string | null };
+      contentComponent.setRenderer = (id, renderer) => {
+        setRenderer.call(contentComponent, id, renderer);
+        if (!renderer.element.classList.contains('node-jsxComponent')) return;
+        contentComponent.setRenderer = setRenderer;
+        release.duringDraw = !domObserver.started;
+        release.beforeHeight = readHeight();
+        editor.setEditable(editor.isEditable, false);
+        release.afterHeight = readHeight();
+      };
+
+      return {
+        release,
+        snapshot: () => ({
+          fallbackRendered: !!view.dom.querySelector('[data-image-error-kind="not-found"]'),
+          observerDrained:
+            domObserver.started &&
+            domObserver.queue.length === 0 &&
+            domObserver.flushingSoon === -1,
+          changesAcknowledged: provider.isSynced && !provider.hasUnsyncedChanges,
+          doc: editor.getJSON(),
+          source: provider.document.getText('source').toString(),
+        }),
+      };
+    }, docName);
     await pasteWithMimes(page, { 'text/plain': captured.plain, 'text/html': captured.html });
+    const release = await paste.evaluate((paste) => paste.release);
+    expect(release.duringDraw).toBe(true);
+    expect(release.beforeHeight).not.toBe('');
+    expect(release.afterHeight).toBe('');
+
+    let settledSource: string | undefined;
     await expect(async () => {
-      const content = await getYText(page);
-      expect(content).toContain('<img');
-      expect(content).toContain('src="x.png"');
-      expect(content).not.toMatch(/!\[/);
+      const { doc, source, ...completion } = await paste.evaluate((paste) => paste.snapshot());
+      expect(completion).toEqual({
+        fallbackRendered: true,
+        observerDrained: true,
+        changesAcknowledged: true,
+      });
+      expect(source).toBe(markdown.serialize(doc));
+      settledSource = source;
     }).toPass({ timeout: 5_000 });
+    expect(settledSource).toBe(captured.plain);
   });
 
   test('CB-CONTRACT-11: cross-app render fidelity — emitted text/html uses rgb() and strips editor chrome', async ({
     page,
-    baseURL,
+    api,
   }) => {
-    await fetch(`${baseURL}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        docName,
-        markdown:
-          '<Callout type="note" title="Hi" collapsible defaultOpen>\n\nbody text\n\n</Callout>\n',
-        position: 'replace',
-      }),
-    });
+    await api.replaceDoc(
+      docName,
+      '<Callout type="note" title="Hi" collapsible defaultOpen>\n\nbody text\n\n</Callout>\n',
+    );
     await expect(async () => {
       expect(await getYText(page)).toContain('<Callout');
     }).toPass({ timeout: 5_000 });
@@ -1518,7 +1541,7 @@ test.describe('#609 sibling-item list paste placement (persisted bytes)', () => 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-609-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await api.replaceDoc(docName, TASK_SEED);
@@ -1570,7 +1593,7 @@ test.describe('cell-insertion gate — component paste into a table cell (persis
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-cell-gate-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await api.replaceDoc(docName, TABLE_SEED);
@@ -1654,7 +1677,7 @@ test.describe('inline paste stays in the block at the caret (persisted bytes)', 
   test.beforeEach(async ({ page, api }) => {
     docName = `test-paste-inline-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await api.replaceDoc(docName, INLINE_PASTE_SEED);

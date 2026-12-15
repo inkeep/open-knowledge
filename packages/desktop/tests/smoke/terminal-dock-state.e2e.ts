@@ -1,11 +1,13 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { _electron as electron } from '@playwright/test';
-import { configureDesktopGitRepositories } from '../support/git-fixture.test-helper.ts';
+import { openFolderInWindow } from './_helpers/brain-window';
 import { waitForAgentsDockPublish } from './_helpers/dock-state-ready';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { waitForWindowByMode } from './_helpers/launch-readiness';
+import { pickedFoldersEnv } from './_helpers/local-brains';
 import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   homeEnv,
@@ -27,36 +29,26 @@ test.describe('terminal dock-state IPC', () => {
     const testRoot = mkdtempSync(join(tmpdir(), 'ok-terminal-dock-state-'));
     const tmpHome = join(testRoot, 'home');
     mkdirSync(tmpHome, { recursive: true });
-    const projectDir = join(testRoot, 'project');
-    mkdirSync(join(projectDir, '.ok'), { recursive: true });
-    writeFileSync(join(projectDir, '.ok', 'config.yml'), "content:\n  dir: '.'\n");
-    writeFileSync(join(projectDir, 'start.md'), '# Start\n');
+    const brainDir = join(testRoot, 'project');
+    mkdirSync(brainDir, { recursive: true });
+    writeFileSync(join(brainDir, 'start.md'), '# Start\n');
     const userDataDir = join(testRoot, 'user-data');
-    mkdirSync(userDataDir, { recursive: true });
-    writeFileSync(
-      join(userDataDir, 'state.json'),
-      JSON.stringify({
-        recentProjects: [
-          { path: projectDir, name: 'Dock State Smoke', lastOpenedAt: new Date().toISOString() },
-        ],
-        lastOpenedProject: projectDir,
-        versionPendingInstall: null,
-        lastSeenVersion: null,
-        lastSuccessfulCheckAt: null,
-        stuckHintShown: false,
-      }),
-    );
     const app = await electron.launch(
       desktopLaunchOptions({
         target: TARGET,
         args: [`--user-data-dir=${userDataDir}`],
         timeout: 30_000,
-        env: { ...process.env, ...homeEnv(tmpHome), OK_RECLAIM_DISABLE: '1' },
+        env: {
+          ...process.env,
+          ...homeEnv(tmpHome),
+          OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
+          ...pickedFoldersEnv(brainDir),
+        },
       }),
     );
     captureStderrFor(app, { home: tmpHome, cleanupDirs: [testRoot] });
-    const editorPage = await waitForWindowByMode(app, 'editor');
-    await configureDesktopGitRepositories(editorPage, projectDir);
+    const editorPage = await waitForWindowByMode(app, 'main');
+    await openFolderInWindow(editorPage, brainDir, storedDocumentPath('start.md'));
 
     await waitForAgentsDockPublish(
       () => editorPage.evaluate(() => window.okDesktop?.terminal.getDockState()),

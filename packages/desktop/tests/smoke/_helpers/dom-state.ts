@@ -33,7 +33,9 @@ export async function describeDomState(page: Page): Promise<string> {
           ariaHiddenRoots: [...document.body.children]
             .filter((el) => el.getAttribute('aria-hidden') === 'true')
             .map(label),
-          openLayers: [...document.querySelectorAll('[data-state="open"]')].map(label).slice(0, 24),
+          openLayers: [...document.querySelectorAll('[data-state="open"], [data-open]')]
+            .map(label)
+            .slice(0, 24),
           menus: document.querySelectorAll('[role="menu"]').length,
           dialogs: document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length,
           crashInviteDialog:

@@ -1,22 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, test, vi } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
 import {
-  clearInstallReported,
-  readAllTargets,
   readBundleDecision,
-  readInstallReported,
   readServerPackageVersion,
-  readSkillInstallStateSnapshot,
-  readTargetRecordedAt,
+  readSkillStateFile,
   readTargetVersion,
   resolveBundleEnabled,
   skillStateYamlPath,
   writeBundleDecision,
-  writeInstallReported,
   writeTargetVersion,
 } from './skill-state.ts';
 
@@ -56,36 +50,64 @@ describe('per-bundle opt-in decisions', () => {
   });
 });
 
+describe('a decision recorded under a retired built-in skill name', () => {
+  test('answers for the renamed skill until a decision is recorded under the new name', async () => {
+    const home = freshHome();
+    await writeBundleDecision(home, 'open-knowledge', false);
+
+    expect(await readBundleDecision(home, 'openknowledge')).toBe(false);
+
+    await writeBundleDecision(home, 'openknowledge', true);
+    expect(await readBundleDecision(home, 'openknowledge')).toBe(true);
+    expect(await readBundleDecision(home, 'open-knowledge')).toBe(false);
+  });
+
+  test('carries an opt-out recorded under the discovery skill name to the renamed skill', async () => {
+    const home = freshHome();
+    await writeBundleDecision(home, 'open-knowledge-discovery', false);
+
+    expect(await readBundleDecision(home, 'openknowledge')).toBe(false);
+  });
+
+  test('takes the later of two decisions recorded under retired names', async () => {
+    const home = freshHome();
+    const statePath = skillStateYamlPath(home);
+    await writeBundleDecision(home, 'open-knowledge', true);
+    const recorded = readFileSync(statePath, 'utf8');
+    await writeFile(
+      statePath,
+      `${recorded.trimEnd()}\n  open-knowledge-discovery:\n    enabled: false\n    decidedAt: 2099-01-01T00:00:00.000Z\n`,
+    );
+
+    expect(await readBundleDecision(home, 'openknowledge')).toBe(false);
+  });
+
+  test('does not lend one skill the decision of another', async () => {
+    const home = freshHome();
+    await writeBundleDecision(home, 'open-knowledge-write-skill', false);
+
+    expect(await readBundleDecision(home, 'openknowledge')).toBeNull();
+  });
+});
+
 describe('readServerPackageVersion', () => {
-  test('reads the version field from `@inkeep/open-knowledge-server`/package.json', async () => {
+  test('reads the version field from `@inkeep/openknowledge-server`/package.json', async () => {
     const version = await readServerPackageVersion();
     expect(typeof version).toBe('string');
     expect(version).toMatch(/^\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/);
   });
 });
 
-describe('built-in SKILL.md carries no version stamp', () => {
-  for (const bundle of ['discovery', 'project', 'write-skill'] as const) {
-    test(`${bundle} bundle SKILL.md frontmatter has no version: field`, async () => {
-      const skillMdUrl = new URL(`../assets/skills/${bundle}/SKILL.md`, import.meta.url);
-      const skillMd = await readFile(fileURLToPath(skillMdUrl), 'utf-8');
-      const frontmatter = skillMd.split(/^---$/m)[1] ?? '';
-      expect(frontmatter).not.toMatch(/^\s*version:/m);
-    });
-  }
-});
-
 describe('readTargetVersion / writeTargetVersion round-trip (YAML)', () => {
   test('write → read returns the same version', async () => {
     const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '1.2.3');
-    const read = await readTargetVersion(home, 'claude-cowork');
+    await writeTargetVersion(home, 'cli-hosts', '1.2.3');
+    const read = await readTargetVersion(home, 'cli-hosts');
     expect(read).toBe('1.2.3');
   });
 
   test('absent file → null', async () => {
     const home = freshHome();
-    expect(await readTargetVersion(home, 'claude-cowork')).toBeNull();
     expect(await readTargetVersion(home, 'cli-hosts')).toBeNull();
   });
 
@@ -106,27 +128,18 @@ describe('readTargetVersion / writeTargetVersion round-trip (YAML)', () => {
 
   test('writes accept and store an optional surface attribution', async () => {
     const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '0.3.0', 'electron-build-and-open');
     await writeTargetVersion(home, 'cli-hosts', '0.3.0', 'cli-npx-skills-add');
 
     const yaml = readFileSync(skillStateYamlPath(home), 'utf-8');
-    expect(yaml).toContain('electron-build-and-open');
     expect(yaml).toContain('cli-npx-skills-add');
   });
 
-  test('all four surface enum values round-trip correctly', async () => {
+  test('every surface enum value round-trips correctly', async () => {
     const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '0.3.0', 'server-build-and-open');
-    await writeTargetVersion(home, 'cli-hosts', '0.3.0', 'desktop-direct');
-    let yaml = readFileSync(skillStateYamlPath(home), 'utf-8');
-    expect(yaml).toContain('server-build-and-open');
-    expect(yaml).toContain('desktop-direct');
-
-    await writeTargetVersion(home, 'claude-cowork', '0.4.0', 'electron-build-and-open');
-    await writeTargetVersion(home, 'cli-hosts', '0.4.0', 'cli-npx-skills-add');
-    yaml = readFileSync(skillStateYamlPath(home), 'utf-8');
-    expect(yaml).toContain('electron-build-and-open');
-    expect(yaml).toContain('cli-npx-skills-add');
+    for (const surface of ['cli-npx-skills-add', 'desktop-direct', 'cli-start'] as const) {
+      await writeTargetVersion(home, 'cli-hosts', '0.3.0', surface);
+      expect(readFileSync(skillStateYamlPath(home), 'utf-8')).toContain(surface);
+    }
   });
 
   test('refuses to write invalid version strings', async () => {
@@ -138,28 +151,34 @@ describe('readTargetVersion / writeTargetVersion round-trip (YAML)', () => {
   test('recordedAt updates on every successful write, including reinstalls of the same version', async () => {
     const home = freshHome();
     await writeTargetVersion(home, 'cli-hosts', '0.3.0');
-    const t1 = await readTargetRecordedAt(home, 'cli-hosts');
-    expect(t1).not.toBeNull();
+    const t1 = (await readSkillStateFile(home))?.targets['cli-hosts']?.recordedAt;
+    expect(t1).toBeDefined();
 
     await new Promise((r) => setTimeout(r, 10));
 
     await writeTargetVersion(home, 'cli-hosts', '0.3.0');
-    const t2 = await readTargetRecordedAt(home, 'cli-hosts');
-    expect(t2).not.toBeNull();
+    const t2 = (await readSkillStateFile(home))?.targets['cli-hosts']?.recordedAt;
+    expect(t2).toBeDefined();
     expect(new Date(t2 ?? '').getTime()).toBeGreaterThan(new Date(t1 ?? '').getTime());
   });
 
-  test('write to one target preserves another target', async () => {
+  test('a Claude Cowork entry an earlier release wrote still reads and survives a write', async () => {
     const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '0.3.0', 'electron-build-and-open');
-    await writeTargetVersion(home, 'cli-hosts', '0.3.0', 'cli-npx-skills-add');
+    const yamlPath = skillStateYamlPath(home);
+    await mkdir(dirname(yamlPath), { recursive: true });
+    await writeFile(
+      yamlPath,
+      'schema: 1\ntargets:\n  claude-cowork:\n    version: "0.3.0"\n    recordedAt: "2026-05-05T00:00:00.000Z"\n    surface: electron-build-and-open\n  cli-hosts:\n    version: "0.3.0"\n    recordedAt: "2026-05-05T00:00:00.000Z"\n    surface: cli-npx-skills-add\n',
+      'utf-8',
+    );
 
-    expect(await readTargetVersion(home, 'claude-cowork')).toBe('0.3.0');
     expect(await readTargetVersion(home, 'cli-hosts')).toBe('0.3.0');
 
     await writeTargetVersion(home, 'cli-hosts', '0.4.0');
-    expect(await readTargetVersion(home, 'claude-cowork')).toBe('0.3.0');
     expect(await readTargetVersion(home, 'cli-hosts')).toBe('0.4.0');
+    const yaml = readFileSync(yamlPath, 'utf-8');
+    expect(yaml).toContain('claude-cowork:');
+    expect(yaml).toContain('electron-build-and-open');
   });
 
   test('write without surface preserves an existing surface on the same target', async () => {
@@ -170,21 +189,6 @@ describe('readTargetVersion / writeTargetVersion round-trip (YAML)', () => {
     const yaml = readFileSync(skillStateYamlPath(home), 'utf-8');
     expect(yaml).toContain('0.4.0');
     expect(yaml).toContain('cli-npx-skills-add');
-  });
-});
-
-describe('readTargetRecordedAt', () => {
-  test('returns ISO 8601 in-band timestamp for an existing target', async () => {
-    const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '0.1.0');
-    const ts = await readTargetRecordedAt(home, 'claude-cowork');
-    expect(ts).not.toBeNull();
-    expect(ts).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
-  });
-
-  test('returns null when the YAML is absent', async () => {
-    const home = freshHome();
-    expect(await readTargetRecordedAt(home, 'claude-cowork')).toBeNull();
   });
 });
 
@@ -203,7 +207,6 @@ describe('fail-soft on bad on-disk content', () => {
     expect(state).toBeNull();
 
     expect(await readTargetVersion(home, 'cli-hosts')).toBeNull();
-    expect(await readTargetVersion(home, 'claude-cowork')).toBeNull();
 
     const invalidSchemaEvent = events.find(
       (e) =>
@@ -221,7 +224,6 @@ describe('fail-soft on bad on-disk content', () => {
     await writeFile(yamlPath, '{schema: 1, targets:\n  cli-hosts: {version: "0.3.0",\n', 'utf-8');
 
     expect(await readTargetVersion(home, 'cli-hosts')).toBeNull();
-    expect(await readTargetVersion(home, 'claude-cowork')).toBeNull();
   });
 
   test('schema-violation (non-version-string) → returns null + structured warn', async () => {
@@ -251,73 +253,22 @@ describe('fail-soft on bad on-disk content', () => {
   });
 });
 
-describe('readAllTargets / readSkillInstallStateSnapshot', () => {
-  test('all-targets resolves null per absent target', async () => {
-    const home = freshHome();
-    const snapshot = await readAllTargets(home);
-    expect(snapshot).toEqual({ 'claude-cowork': null, 'cli-hosts': null });
-  });
-
-  test('all-targets resolves recorded entries when the YAML exists', async () => {
-    const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '1.0.0');
-    await writeTargetVersion(home, 'cli-hosts', '0.9.0');
-    const snapshot = await readAllTargets(home);
-    expect(snapshot['claude-cowork']?.version).toBe('1.0.0');
-    expect(snapshot['cli-hosts']?.version).toBe('0.9.0');
-    expect(snapshot['claude-cowork']?.recordedAt).toMatch(/^\d{4}-/);
-  });
-
-  test('snapshot includes currentVersion + per-target state', async () => {
-    const home = freshHome();
-    await writeTargetVersion(home, 'claude-cowork', '0.1.0');
-    const snapshot = await readSkillInstallStateSnapshot(home);
-    expect(snapshot.currentVersion).toMatch(/^\d+\.\d+\.\d+/);
-    expect(snapshot.targets['claude-cowork']?.version).toBe('0.1.0');
-    expect(snapshot.targets['cli-hosts']).toBeNull();
-  });
-});
-
-describe('clearInstallReported', () => {
-  test('removes a claimed key so it reports again', async () => {
-    const home = freshHome();
-    await writeInstallReported(home, ['o/r#a', 'o/r#b']);
-    await clearInstallReported(home, ['o/r#a']);
-    expect([...(await readInstallReported(home))]).toEqual(['o/r#b']);
-  });
-
-  test('removing a key that was never claimed leaves the ledger untouched', async () => {
-    const home = freshHome();
-    await writeInstallReported(home, ['o/r#a']);
-    await clearInstallReported(home, ['o/r#missing']);
-    expect([...(await readInstallReported(home))]).toEqual(['o/r#a']);
-  });
-
-  test('an empty key list and an absent ledger are both no-ops, not throws', async () => {
-    const home = freshHome();
-    await expect(clearInstallReported(home, ['o/r#a'])).resolves.toBeUndefined();
-    await writeInstallReported(home, ['o/r#a']);
-    await expect(clearInstallReported(home, [])).resolves.toBeUndefined();
-    expect([...(await readInstallReported(home))]).toEqual(['o/r#a']);
-  });
-});
-
 describe('skill-state file per channel', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  test('Stable keeps ~/.ok/skill-state.yml and Beta writes ~/.ok-beta/skill-state.yml', async () => {
+  test('Stable keeps ~/.openknowledge/skill-state.yml and Beta writes ~/.openknowledge-beta/skill-state.yml', async () => {
     const home = freshHome();
-    vi.stubEnv('OK_CHANNEL', 'stable');
-    expect(skillStateYamlPath(home)).toBe(join(home, '.ok', 'skill-state.yml'));
-    vi.stubEnv('OK_CHANNEL', 'beta');
-    expect(skillStateYamlPath(home)).toBe(join(home, '.ok-beta', 'skill-state.yml'));
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    expect(skillStateYamlPath(home)).toBe(join(home, '.openknowledge', 'skill-state.yml'));
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+    expect(skillStateYamlPath(home)).toBe(join(home, '.openknowledge-beta', 'skill-state.yml'));
     await writeBundleDecision(home, 'discovery', true);
-    expect(await readFile(join(home, '.ok-beta', 'skill-state.yml'), 'utf8')).toContain(
+    expect(await readFile(join(home, '.openknowledge-beta', 'skill-state.yml'), 'utf8')).toContain(
       'discovery',
     );
-    vi.stubEnv('OK_CHANNEL', 'stable');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
     expect(await readBundleDecision(home, 'discovery')).toBeNull();
   });
 });

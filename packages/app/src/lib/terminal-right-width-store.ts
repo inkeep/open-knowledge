@@ -1,7 +1,7 @@
 import {
   normalizeTerminalRightWidth,
   PREFERRED_TERMINAL_RIGHT_WIDTH,
-} from '@inkeep/open-knowledge-core/terminal-layout';
+} from '@inkeep/openknowledge-core/terminal-layout';
 
 export const TERMINAL_RIGHT_WIDTH_KEY = 'ok-terminal-right-width-v1';
 

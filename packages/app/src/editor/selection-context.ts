@@ -1,6 +1,7 @@
 import type { EditorView } from '@codemirror/view';
-import type { ComposeSelection } from '@inkeep/open-knowledge-core/handoff';
+import type { ComposeSelection } from '@inkeep/openknowledge-core/handoff';
 import type { Editor } from '@tiptap/core';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { serializeWysiwygSelection } from './edit-with-ai-selection';
 import type { EditorSurface } from './selection-stats';
 
@@ -85,7 +86,15 @@ export function lightRenderMarkdownPreview(markdown: string): string {
 }
 
 const byDocSurface = new Map<string, SelectionSnapshot>();
+const pendingReads = new Map<string, () => SelectionSnapshot | null>();
 const listeners = new Set<() => void>();
+
+registerBrainScopeReset(() => {
+  pendingReads.clear();
+  if (byDocSurface.size === 0) return;
+  byDocSurface.clear();
+  notify();
+});
 
 const keyFor = (docName: string, surface: EditorSurface): string => `${surface}:${docName}`;
 
@@ -101,12 +110,21 @@ function sameSnapshot(a: SelectionSnapshot, b: SelectionSnapshot): boolean {
   );
 }
 
+export function markSelectionContextPending(
+  docName: string,
+  surface: EditorSurface,
+  read: () => SelectionSnapshot | null,
+): void {
+  pendingReads.set(keyFor(docName, surface), read);
+}
+
 export function publishSelectionContext(
   docName: string,
   surface: EditorSurface,
   snapshot: SelectionSnapshot | null,
 ): void {
   const key = keyFor(docName, surface);
+  pendingReads.delete(key);
   if (snapshot === null) {
     if (byDocSurface.delete(key)) notify();
     return;
@@ -123,6 +141,15 @@ export function getSelectionContext(
 ): SelectionSnapshot | null {
   if (docName === null) return null;
   return byDocSurface.get(keyFor(docName, surface)) ?? null;
+}
+
+export function readCurrentSelectionContext(
+  docName: string,
+  surface: EditorSurface,
+): SelectionSnapshot | null {
+  const key = keyFor(docName, surface);
+  const read = pendingReads.get(key);
+  return read === undefined ? (byDocSurface.get(key) ?? null) : read();
 }
 
 export function subscribeSelectionContext(listener: () => void): () => void {

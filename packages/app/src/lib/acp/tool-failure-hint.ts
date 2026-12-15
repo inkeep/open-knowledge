@@ -1,9 +1,9 @@
-import { openKnowledgeToolName } from '@inkeep/open-knowledge-core/acp/tool-call-input';
+import { openKnowledgeToolName } from '@inkeep/openknowledge-core/acp/tool-call-input';
 import {
   OPEN_KNOWLEDGE_MCP_WRITE_TOOLS,
   SERVER_TIMEOUT_ERROR_PREFIX,
   SERVER_UNREACHABLE_ERROR_PREFIX,
-} from '@inkeep/open-knowledge-core/constants/mcp';
+} from '@inkeep/openknowledge-core/constants/mcp';
 import { t } from '@lingui/core/macro';
 import {
   type RenderedPermission,
@@ -17,7 +17,7 @@ export type ToolFailureClass =
   | 'server-timeout'
   | 'server-timeout-read';
 
-type ToolCallOutcome = Pick<RenderedToolCall, 'status' | 'title' | 'rawInput' | 'content'>;
+type ToolCallOutcome = Pick<RenderedToolCall, 'status' | 'identity' | 'content'>;
 
 const LEGACY_TIMEOUT_ERROR = `${SERVER_UNREACHABLE_ERROR_PREFIX} The operation was aborted due to timeout`;
 
@@ -28,7 +28,7 @@ export function classifyToolFailure(
   if (call.status !== 'failed') return null;
   const outcome = permission === undefined ? null : resolvePermissionOutcome(permission);
   if (outcome?.kind === 'denied' && !outcome.auto) return 'permission-denied';
-  const tool = openKnowledgeToolName(call);
+  const tool = openKnowledgeToolName(call.identity);
   if (tool === null) return null;
   const text = call.content.join('\n');
   if (text.includes(SERVER_TIMEOUT_ERROR_PREFIX) || text.includes(LEGACY_TIMEOUT_ERROR)) {

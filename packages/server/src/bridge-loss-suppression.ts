@@ -18,21 +18,17 @@ export const PAIRED_INTAKE_DETECTION: Record<string, PairedIntakeDetectionEntry>
     mode: 'detect',
     why: 'An external disk write overwriting a dirty open doc drops un-propagated content; the pre-write baseline excludes the incoming change itself.',
   },
+  'committed-publication': {
+    mode: 'detect',
+    why: 'Store hosts publish two producers into an open doc under this origin. An outside change on the folder host is the same intake as the file watcher and drops un-propagated content the same way, so the loss observer around that publish runs only while this entry is detect. An exec-committed write, on the folder host or on Cloud, runs without the observer, because it publishes only when holdsPendingFragmentContent finds no un-propagated content, the content the observer watches for.',
+  },
   'rollback-apply': {
     mode: 'suppress',
     why: 'An explicit restore of a historical version; discarding the current state is the user intent, and that state stays a timeline version.',
   },
-  'managed-rename': {
+  'staged-derive': {
     mode: 'suppress',
-    why: 'A rename re-writes the same content at a new path; no content is dropped by construction.',
-  },
-  'park-snapshot': {
-    mode: 'suppress',
-    why: 'A read-only snapshot capture that makes no Y.Doc mutation, so no content can be lost.',
-  },
-  'generated-index': {
-    mode: 'suppress',
-    why: 'A rebuild of a file OK authors: its content is derived from the other documents, and replacing a hand edit is the stated contract of generating it, not a loss.',
+    why: 'Derives the rendered body of a committed command on a detached copy of the open document, which no editor holds; the copy is skipped whenever the open document still holds un-propagated WYSIWYG content.',
   },
 };
 

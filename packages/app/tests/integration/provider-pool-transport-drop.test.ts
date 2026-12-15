@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import {
   createInspectableServer,
   type InspectableServer,
@@ -34,7 +34,7 @@ async function openSynced(server: InspectableServer, pool: ProviderPool, docName
 }
 
 function dropTransport(server: InspectableServer, docName: string): number {
-  const document = server.instance.hocuspocus.documents.get(docName);
+  const document = server.hocuspocus.documents.get(docName);
   if (!document) return 0;
   let dropped = 0;
   document.connections.forEach(

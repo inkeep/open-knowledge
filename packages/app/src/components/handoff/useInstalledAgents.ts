@@ -1,14 +1,16 @@
-import type { HandoffTarget, InstallState } from '@inkeep/open-knowledge-core/handoff';
+import type { HandoffTarget, InstallState } from '@inkeep/openknowledge-core/handoff';
 import { useEffect, useRef, useState } from 'react';
+import { isCloudHost } from '@/lib/brain-capabilities';
 import {
   createProbeCoordinator,
   initialTargetStates,
   type ProbeDeps,
   type ProbeHandle,
   probeViaElectron,
-  probeViaFetch,
+  probeViaLocalApi,
   type SchemeStates,
 } from '@/lib/handoff/install-detect';
+import { localServerOrigin } from '@/lib/local-api-client';
 import '@/lib/desktop-bridge-types';
 
 export function isElectronHostDefault(
@@ -19,7 +21,7 @@ export function isElectronHostDefault(
   return windowLike?.okDesktop != null;
 }
 
-export function defaultProbeDeps(): ProbeDeps {
+export function defaultProbeDeps(): ProbeDeps | null {
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
   if (bridge) {
     const detector = (scheme: string) => bridge.shell.detectProtocol(scheme);
@@ -29,9 +31,9 @@ export function defaultProbeDeps(): ProbeDeps {
       now: Date.now,
     };
   }
-  const fetchFn = globalThis.fetch.bind(globalThis);
+  if (isCloudHost() || localServerOrigin() === undefined) return null;
   return {
-    probe: (): Promise<SchemeStates> => probeViaFetch({ fetch: fetchFn }),
+    probe: (): Promise<SchemeStates> => probeViaLocalApi(),
     isElectronHost: () => false,
     now: Date.now,
   };
@@ -39,6 +41,7 @@ export function defaultProbeDeps(): ProbeDeps {
 
 interface UseInstalledAgentsResult {
   states: Record<HandoffTarget, InstallState>;
+  detects: boolean;
   refresh: () => Promise<void>;
 }
 
@@ -46,10 +49,12 @@ export function useInstalledAgents(): UseInstalledAgentsResult {
   const [states, setStates] = useState<Record<HandoffTarget, InstallState>>(() =>
     initialTargetStates({ isElectronHost: isElectronHostDefault(), now: Date.now }),
   );
+  const [probeDeps] = useState(defaultProbeDeps);
   const handleRef = useRef<ProbeHandle | null>(null);
 
   useEffect(() => {
-    const handle = createProbeCoordinator(defaultProbeDeps());
+    if (probeDeps === null) return;
+    const handle = createProbeCoordinator(probeDeps);
     handleRef.current = handle;
     const unsub = handle.subscribe(setStates);
     void handle.probe();
@@ -63,10 +68,11 @@ export function useInstalledAgents(): UseInstalledAgentsResult {
       handle.cancel();
       handleRef.current = null;
     };
-  }, []);
+  }, [probeDeps]);
 
   return {
     states,
+    detects: probeDeps !== null,
     refresh: () => handleRef.current?.probe() ?? Promise.resolve(),
   };
 }

@@ -1,4 +1,4 @@
-import { LinkFidelity, MarkdownManager, sharedExtensions } from '@inkeep/open-knowledge-core';
+import { LinkFidelity, MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { Editor, Extension } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';

@@ -35,7 +35,7 @@ async function seedDoc(api: ApiHelpers, page: Page): Promise<string> {
       localStorage.setItem('ok-acp-follow-file-v1', '0');
     } catch {}
   });
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -77,34 +77,33 @@ async function waitForScrollSettled(page: Page): Promise<void> {
     .toBe(true);
 }
 
-async function targetTopMinusToolbarBottom(page: Page, targetSelector: string): Promise<number> {
+async function targetTopMinusTabRowBottom(page: Page, targetSelector: string): Promise<number> {
   return page.evaluate((sel) => {
     const target = document.querySelector(sel);
-    const toolbar = document.querySelector('[data-testid="editor-toolbar"]');
-    if (!target || !toolbar) {
-      throw new Error(`Missing element: target=${!!target}, toolbar=${!!toolbar}`);
+    const tabRow = document.querySelector('[data-editor-pane-tabs]');
+    if (!target || !tabRow) {
+      throw new Error(`Missing element: target=${!!target}, tabRow=${!!tabRow}`);
     }
-    return target.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
+    return target.getBoundingClientRect().top - tabRow.getBoundingClientRect().bottom;
   }, targetSelector);
 }
 
 const TOOLBAR_OVERLAP_TOLERANCE_PX = 8;
 
-test('WYSIWYG outline click lands the target heading below the editor toolbar', async ({
-  page,
-  api,
-}) => {
+test('WYSIWYG outline click lands the target heading below the tab row', async ({ page, api }) => {
   await seedDoc(api, page);
   await primeFullLayout(page);
 
   const outlinePanel = page.locator('#panel-outline');
-  await expect(outlinePanel.getByRole('button', { name: 'Target Heading' })).toBeVisible();
+  await expect(
+    outlinePanel.getByRole('button', { name: 'Target Heading', exact: true }),
+  ).toBeVisible();
 
   const scroller = page.locator('[data-testid="editor-scroll-container"]').first();
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
   expect(scrollBefore).toBeLessThan(50);
 
-  await outlinePanel.getByRole('button', { name: 'Target Heading' }).click();
+  await outlinePanel.getByRole('button', { name: 'Target Heading', exact: true }).click();
 
   await waitForScrollSettled(page);
 
@@ -117,11 +116,11 @@ test('WYSIWYG outline click lands the target heading below the editor toolbar', 
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
   expect(targetTopFinal).toBeLessThan(400);
 
-  const delta = await targetTopMinusToolbarBottom(page, '.ProseMirror h2');
+  const delta = await targetTopMinusTabRowBottom(page, '.ProseMirror h2');
   expect(delta).toBeGreaterThanOrEqual(-TOOLBAR_OVERLAP_TOLERANCE_PX);
 });
 
-test('wiki-link anchor navigation lands the target heading below the editor toolbar', async ({
+test('wiki-link anchor navigation lands the target heading below the tab row', async ({
   page,
   api,
 }) => {
@@ -134,7 +133,7 @@ test('wiki-link anchor navigation lands the target heading below the editor tool
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
   expect(scrollBefore).toBeLessThan(50);
 
-  await page.goto(`/#/${docName}#${TARGET_SLUG}`);
+  await page.goto(`/#/${docName}.md#${TARGET_SLUG}`);
   await page.waitForFunction(() => Boolean(window.__activeProvider?.isSynced), null, {
     timeout: 15_000,
   });
@@ -154,13 +153,14 @@ test('wiki-link anchor navigation lands the target heading below the editor tool
     .evaluate((el) => Math.round(el.getBoundingClientRect().top));
   expect(targetTopFinal).toBeLessThan(400);
 
-  const delta = await targetTopMinusToolbarBottom(page, `#${TARGET_SLUG}`);
+  const delta = await targetTopMinusTabRowBottom(page, `#${TARGET_SLUG}`);
   expect(delta).toBeGreaterThanOrEqual(-TOOLBAR_OVERLAP_TOLERANCE_PX);
 });
 
-const sourceToggle = (page: Page) => page.getByRole('radio', { name: 'Markdown source' });
+const sourceToggle = (page: Page) =>
+  page.getByRole('button', { name: 'Markdown editor', pressed: false });
 
-test('source-mode outline click lands the target heading line below the editor toolbar', async ({
+test('source-mode outline click lands the target heading line below the tab row', async ({
   page,
   api,
 }) => {
@@ -172,13 +172,15 @@ test('source-mode outline click lands the target heading line below the editor t
   await primeFullLayout(page);
 
   const outlinePanel = page.locator('#panel-outline');
-  await expect(outlinePanel.getByRole('button', { name: 'Target Heading' })).toBeVisible();
+  await expect(
+    outlinePanel.getByRole('button', { name: 'Target Heading', exact: true }),
+  ).toBeVisible();
 
   const scroller = page.locator('[data-testid="editor-scroll-container"]').first();
   const scrollBefore = await scroller.evaluate((el) => el.scrollTop);
   expect(scrollBefore).toBeLessThan(50);
 
-  await outlinePanel.getByRole('button', { name: 'Target Heading' }).click();
+  await outlinePanel.getByRole('button', { name: 'Target Heading', exact: true }).click();
 
   await waitForScrollSettled(page);
 
@@ -195,11 +197,11 @@ test('source-mode outline click lands the target heading line below the editor t
     const line = [...document.querySelectorAll('.cm-content .cm-line')].find((el) =>
       (el.textContent ?? '').includes('Target Heading'),
     );
-    const toolbar = document.querySelector('[data-testid="editor-toolbar"]');
-    if (!line || !toolbar) {
-      throw new Error(`Missing element: line=${!!line}, toolbar=${!!toolbar}`);
+    const tabRow = document.querySelector('[data-editor-pane-tabs]');
+    if (!line || !tabRow) {
+      throw new Error(`Missing element: line=${!!line}, tabRow=${!!tabRow}`);
     }
-    return line.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom;
+    return line.getBoundingClientRect().top - tabRow.getBoundingClientRect().bottom;
   });
   expect(delta).toBeGreaterThanOrEqual(-TOOLBAR_OVERLAP_TOLERANCE_PX);
 });

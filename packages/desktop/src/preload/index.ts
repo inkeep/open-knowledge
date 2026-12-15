@@ -1,5 +1,4 @@
 import type {
-  ConfigPatch,
   HandoffHostPlatform,
   LanguagePreference,
   OkBugReportCrashAckResult,
@@ -10,10 +9,7 @@ import type {
   OkBugReportListResult,
   OkBugReportScreenshot,
   OkBugReportSendResult,
-  WorktreeCreateRequest,
-  WorktreeCreateResult,
-  WorktreeListResult,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import {
   contextBridge,
   crashReporter,
@@ -21,18 +17,46 @@ import {
   ipcRenderer,
   webUtils,
 } from 'electron';
+import { CLOUD_ASSET_WRITE_BYTES_MAX } from '../shared/asset-write-bytes-max.ts';
 import type {
+  BackgroundHostAddresses,
+  BackgroundHostStatus,
+  BrainOpenEvent,
+  CloudAssetLinkLease,
+  CloudAssetStatusEvent,
+  CloudAssetWriteResult,
+  CloudAssetWriteTarget,
+  CloudCloseBlocked,
+  CloudCloseDecision,
+  CloudConvertAliasPreviewInput,
+  CloudConvertStartInput,
+  CloudFolderBranchAnswer,
+  CloudFolderBranchRequest,
+  CloudFolderConfirmBranchesRequest,
+  CloudFolderResolution,
+  CloudFolderReviewItemRequest,
+  CloudFolderReviewPageRequest,
+  CloudFolderReviewRevisionExpectation,
+  CloudFolderSafetyExpectation,
+  CloudFolderStageChoiceRequest,
+  CloudFolderStateEvent,
+  CloudFolderUnstageChoiceRequest,
+  CloudLocalOnlyListRequest,
+  CloudSignOutPendingChoice,
+  LocalEndpointRead,
+  NoteWindowEntryPoint,
   OkAssetUploadRequest,
   OkAssetUploadResult,
+  OkBrainKind,
   OkChromeColors,
+  OkCloudBrainRef,
   OkDeepLinkPayload,
   OkDesktopBridge,
   OkDesktopConfig,
+  OkDesktopNotificationShowRequest,
   OkEditorActiveTargetSnapshot,
+  OkEditorServerCapabilitiesSnapshot,
   OkEditorViewMenuStateChange,
-  OkLocalOpAuthEvent,
-  OkLocalOpCloneEvent,
-  OkLocalOpStream,
   OkMcpWiringShowPayload,
   OkMenuAction,
   OkMenuActionDispatch,
@@ -40,186 +64,72 @@ import type {
   OkMenuUiDispatchRequest,
   OkNoteWindowMainAction,
   OkNoteWindowMainActionResult,
-  OkOnboardingShowPayload,
   OkOnboardingToastPayload,
   OkPtyData,
   OkPtyExit,
   OkPtyNotice,
-  OkRecentRemovedMissingInfo,
   OkServerRestartedInfo,
-  OkServerVersionDriftInfo,
-  OkShareReceivedPayload,
-  OkThemeSource,
   OkUpdateDownloadedInfo,
   OkUpdateFetchingLatestInfo,
   OkUpdateManualCheckInfo,
   OkUpdateRelaunchFailedInfo,
   OkUpdateRelaunchingInfo,
   OkUpdateStuckHintInfo,
-  OkUserConfigPatchResult,
-  OkUserConfigSnapshot,
-  OkV1UpgradeSnapshot,
   OkWhatsNewInfo,
+  WindowTargetDelivery,
 } from '../shared/bridge-contract.ts';
+import { cloudServerOf } from '../shared/cloud-server-arg.ts';
 import {
   DISPLAY_LOCK_CRASH_KEY,
   DISPLAY_LOCK_CRASH_KEY_MAX_BYTES,
 } from '../shared/display-lock-crash-key.ts';
+import { homeDirectoryOf } from '../shared/home-directory-arg.ts';
 import type {
   AgentIntegrationsApplyResult,
+  BrainIntegrationsSetResult,
+  BrainIntegrationsStatus,
   IntegrationsSetResult,
   IntegrationsStatus,
   OkUpdateDispatchRequest,
   OkUpdateDispatchResult,
-  ProjectIntegrationsSetResult,
-  ProjectIntegrationsStatus,
 } from '../shared/ipc-channels.ts';
+import type { EventChannels } from '../shared/ipc-events.ts';
 import { createInvoker } from '../shared/ipc-invoke.ts';
+import { usesLegacyBetaInstallersOf } from '../shared/legacy-beta-installers-arg.ts';
+import { bufferUndeliveredMenuAction } from '../shared/menu-action-buffer.ts';
 import {
   asMenuRendererSnapshot,
-  asSpellcheckEnabledSetResult,
   asSpellingLanguagesQueryResult,
-  asSpellingLanguagesSetResult,
 } from '../shared/menu-dispatch-results.ts';
 import {
   CLI_COMMAND_NAME_ARG_NAME,
   LANGUAGE_PREFERENCE_ARG_NAME,
   MCP_SERVER_NAME_ARG_NAME,
-  resolveOkDesktopMode,
-  resolveOkThemePreference,
-  THEME_PREFERENCE_ARG_NAME,
 } from '../shared/ok-desktop-argv.ts';
 import { isUninstallPreload } from '../shared/uninstall-preload-arg.ts';
+import { windowKindOf } from '../shared/window-kind-arg.ts';
+import { createChatAttachmentBridge } from './chat-attachment-bridge.ts';
+import { createDeepLinkDelivery } from './deep-link-delivery.ts';
+import { createLocalEndpointHolder } from './local-endpoint-source.ts';
 import { createSlidesBridge } from './slides-bridge.ts';
+import { createSyncedFilesBridge } from './synced-files-bridge.ts';
 import { createUninstallBridge } from './uninstall.ts';
 
 const invoke = createInvoker(ipcRenderer);
 
-async function dispatchUpdate(request: OkUpdateDispatchRequest): Promise<OkUpdateDispatchResult> {
+async function dispatchUpdate<K extends OkUpdateDispatchRequest['kind']>(
+  request: Extract<OkUpdateDispatchRequest, { kind: K }>,
+): Promise<Extract<OkUpdateDispatchResult, { kind: K }>> {
   const result = await invoke('ok:update:dispatch', request);
   if (result.kind !== request.kind) {
     throw new Error(`ok:update:dispatch: expected ${request.kind}, got ${result.kind}`);
   }
-  return result;
+  return result as Extract<OkUpdateDispatchResult, { kind: K }>;
 }
 
 function isDockStateIpcTeardown(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return /destroyed|disposed|closed|no handler registered/i.test(error.message);
-}
-
-function createIpcEventStream<E extends { type: string }>(
-  startResultPromise: Promise<{ ok: true; streamId: string } | { ok: false; error: string }>,
-  eventChannel: 'ok:local-op:auth:event' | 'ok:local-op:clone:event',
-  cancelChannel: 'ok:local-op:auth:cancel' | 'ok:local-op:clone:cancel',
-): OkLocalOpStream<E> {
-  const buffer: E[] = [];
-  const waiters: ((event: E | null) => void)[] = [];
-  let terminated = false;
-  let myStreamId: string | null = null;
-  let listenerAttached = false;
-
-  const push = (event: E): void => {
-    if (terminated) return;
-    if (waiters.length > 0) {
-      const next = waiters.shift();
-      next?.(event);
-    } else {
-      buffer.push(event);
-    }
-    if (event.type === 'complete' || event.type === 'error') {
-      terminated = true;
-      detach();
-      for (const w of waiters.splice(0)) w(null);
-    }
-  };
-
-  const listener = (_event: IpcRendererEvent, payload: { streamId: string; event: E }): void => {
-    if (myStreamId === null || payload.streamId !== myStreamId) return;
-    push(payload.event);
-  };
-
-  const detach = (): void => {
-    if (listenerAttached) {
-      ipcRenderer.removeListener(eventChannel, listener);
-      listenerAttached = false;
-    }
-  };
-
-  // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-  ipcRenderer.on(eventChannel, listener);
-  listenerAttached = true;
-
-  startResultPromise
-    .then((result) => {
-      if (!result.ok) {
-        push({ type: 'error', message: result.error } as unknown as E);
-        return;
-      }
-      myStreamId = result.streamId;
-    })
-    .catch((err: unknown) => {
-      const message = err instanceof Error ? err.message : String(err);
-      push({ type: 'error', message: `IPC error: ${message}` } as unknown as E);
-    });
-
-  const events: AsyncIterable<E> = {
-    [Symbol.asyncIterator]() {
-      return {
-        async next(): Promise<IteratorResult<E>> {
-          if (buffer.length > 0) {
-            const value = buffer.shift();
-            if (value === undefined) return { value: undefined, done: true };
-            return { value, done: false };
-          }
-          if (terminated) return { value: undefined, done: true };
-          return new Promise<IteratorResult<E>>((resolve) => {
-            waiters.push((event) => {
-              if (event === null) resolve({ value: undefined, done: true });
-              else resolve({ value: event, done: false });
-            });
-          });
-        },
-      };
-    },
-  };
-
-  return {
-    events,
-    cancel: () => {
-      if (terminated) return;
-      terminated = true;
-      detach();
-      for (const w of waiters.splice(0)) w(null);
-      if (myStreamId !== null) {
-        invoke(cancelChannel, myStreamId).catch(() => {});
-        return;
-      }
-      void startResultPromise.then((result) => {
-        if (result.ok) invoke(cancelChannel, result.streamId).catch(() => {});
-      });
-    },
-  };
-}
-
-function createLocalOpAuthStream(): OkLocalOpStream<OkLocalOpAuthEvent> {
-  return createIpcEventStream<OkLocalOpAuthEvent>(
-    invoke('ok:local-op:auth:start'),
-    'ok:local-op:auth:event',
-    'ok:local-op:auth:cancel',
-  );
-}
-
-function createLocalOpCloneStream(request: {
-  url: string;
-  dir: string;
-  branch?: string | null;
-}): OkLocalOpStream<OkLocalOpCloneEvent> {
-  return createIpcEventStream<OkLocalOpCloneEvent>(
-    invoke('ok:local-op:clone:start', request),
-    'ok:local-op:clone:event',
-    'ok:local-op:clone:cancel',
-  );
 }
 
 function parseArg(name: string): string | undefined {
@@ -228,36 +138,64 @@ function parseArg(name: string): string | undefined {
   return arg?.slice(prefix.length);
 }
 
+function readBrainKindFromArgv(): OkBrainKind {
+  return parseArg('project-kind') === 'cloud' ? 'cloud' : 'local';
+}
+
+function readCloudBrainFromArgv(kind: OkBrainKind): OkCloudBrainRef | null {
+  if (kind !== 'cloud') return null;
+  const origin = parseArg('cloud-origin');
+  const brainId = parseArg('cloud-project-id');
+  const issuer = parseArg('cloud-issuer');
+  if (!origin || !brainId || !issuer) return null;
+  return Object.freeze({
+    origin,
+    projectId: brainId,
+    projectUrl: `${origin}/brains/${brainId}`,
+    issuer,
+  });
+}
+
 function readConfigFromArgv(): OkDesktopConfig {
   const collabUrl = parseArg('collab-url') ?? '';
   const apiOrigin = parseArg('api-origin') ?? '';
-  const projectPath = parseArg('project-path') ?? '';
-  const projectName = parseArg('project-name') ?? '';
-  const mode = resolveOkDesktopMode(parseArg('mode'));
+  const brainPath = parseArg('project-path') ?? '';
+  const brainName = parseArg('project-name') ?? '';
   const singleFile = parseArg('single-file') === '1';
   const languagePreference = parseArg(LANGUAGE_PREFERENCE_ARG_NAME) as
     | LanguagePreference
     | undefined;
-  const themePreference = resolveOkThemePreference(parseArg(THEME_PREFERENCE_ARG_NAME));
   const initialDoc = parseArg('initial-doc') ?? null;
   const freshlyCreated = parseArg('fresh-create') === '1';
   const e2eSmoke = parseArg('e2e-smoke') === '1';
-  const startupTraceparent = parseArg('startup-traceparent');
   const ptyAvailable = parseArg('pty-available') === '1';
+  const brainKind = readBrainKindFromArgv();
+  const capabilities = Object.freeze({
+    localFs: parseArg('local-fs') !== '0',
+  });
+  const cloudBrain = readCloudBrainFromArgv(brainKind);
+  const cloudServer = cloudServerOf(process.argv);
+  if (cloudServer === undefined) {
+    throw new Error("A desktop window was opened without the app's Cloud server.");
+  }
+  const homeDirectory = homeDirectoryOf(process.argv);
   return Object.freeze({
     collabUrl,
     apiOrigin,
-    projectPath,
-    projectName,
-    mode,
+    projectPath: brainPath,
+    projectName: brainName,
     e2eSmoke,
     singleFile,
     initialDoc,
     freshlyCreated,
     ptyAvailable,
-    ...(startupTraceparent !== undefined ? { startupTraceparent } : {}),
+    projectKind: brainKind,
+    capabilities,
+    cloudProject: cloudBrain,
+    mcpLauncher: parseArg('mcp-launcher') === 'cloud' ? 'cloud' : 'standard',
     ...(languagePreference !== undefined ? { languagePreference } : {}),
-    ...(themePreference === undefined ? {} : { themePreference }),
+    cloudServer,
+    ...(homeDirectory !== undefined ? { homeDirectory } : {}),
   });
 }
 
@@ -267,57 +205,9 @@ function readConfigFromArgv(): OkDesktopConfig {
  * reads the live binding rather than as a field on the frozen config.
  */
 let screenReaderActive = parseArg('screen-reader-active') === '1';
-// oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
 ipcRenderer.on('ok:accessibility:changed', (_event, info: { screenReaderActive: boolean }) => {
   screenReaderActive = info.screenReaderActive === true;
 });
-
-const MAX_BUFFERED_MENU_ACTIONS = 32;
-
-type MenuActionBufferPolicy = 'never-buffer' | 'parity' | 'additive';
-
-const MENU_ACTION_BUFFER_POLICY: Record<OkMenuAction, MenuActionBufferPolicy> = {
-  delete: 'never-buffer',
-  'move-to-trash': 'never-buffer',
-  'close-active-tab-or-window': 'never-buffer',
-  'kill-terminal': 'never-buffer',
-
-  'toggle-sidebar': 'parity',
-  'toggle-source': 'parity',
-  'toggle-doc-panel': 'parity',
-  'toggle-terminal': 'parity',
-  'toggle-agent-panel': 'parity',
-  'toggle-editor': 'parity',
-  'toggle-show-hidden-files': 'parity',
-  'toggle-show-ok-folders': 'parity',
-  'toggle-show-only-markdown-files': 'parity',
-  'toggle-show-skills-section': 'parity',
-  'move-terminal': 'parity',
-
-  'new-doc': 'additive',
-  'new-folder': 'additive',
-  'new-project': 'additive',
-  rename: 'additive',
-  'save-version': 'additive',
-  'version-history': 'additive',
-  'focus-search': 'additive',
-  'focus-command-palette': 'additive',
-  'navigate-back': 'additive',
-  'navigate-forward': 'additive',
-  'new-from-template': 'additive',
-  duplicate: 'additive',
-  'reveal-in-finder': 'additive',
-  'send-to-ai': 'additive',
-  'copy-full-path': 'additive',
-  'copy-relative-path': 'additive',
-  'expand-all-tree': 'additive',
-  'collapse-all-tree': 'additive',
-  'new-terminal': 'additive',
-  'new-worktree': 'additive',
-  'switch-worktree': 'additive',
-  'report-bug': 'additive',
-  'send-feedback': 'additive',
-};
 
 const menuActionListeners = new Set<(action: OkMenuAction, origin: OkMenuActionOrigin) => void>();
 function deliverMenuAction(dispatch: OkMenuActionDispatch): void {
@@ -332,37 +222,216 @@ function deliverMenuAction(dispatch: OkMenuActionDispatch): void {
 
 const bufferedMenuActions: OkMenuActionDispatch[] = [];
 
-// oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
 ipcRenderer.on('ok:menu-action', (_event, dispatch: OkMenuActionDispatch) => {
   if (menuActionListeners.size > 0) {
     deliverMenuAction(dispatch);
     return;
   }
-  const policy = MENU_ACTION_BUFFER_POLICY[dispatch.action];
-  if (policy === 'never-buffer') {
-    console.debug(
-      '[preload:menu-action] destructive action dropped, nothing listening:',
-      dispatch.action,
-    );
-    return;
-  }
-  if (policy === 'parity' && bufferedMenuActions.at(-1)?.action === dispatch.action) return;
-  if (bufferedMenuActions.length >= MAX_BUFFERED_MENU_ACTIONS) bufferedMenuActions.shift();
-  bufferedMenuActions.push(dispatch);
+  if (bufferUndeliveredMenuAction(bufferedMenuActions, dispatch)) return;
+  console.debug(
+    '[preload:menu-action] destructive action dropped, nothing listening:',
+    dispatch.action,
+  );
 });
 
-const bridge: OkDesktopBridge = {
-  config: readConfigFromArgv(),
+const deepLinkDelivery = createDeepLinkDelivery();
+ipcRenderer.on('ok:deep-link', (_event, payload: OkDeepLinkPayload) => {
+  deepLinkDelivery.receive(payload);
+});
 
-  onProjectSwitched(cb: (next: OkDesktopConfig) => void) {
-    /*
-     * UPSTREAM(electron/electron#33328): `removeListener` matches on the exact
-     * function registered, so the wrapper — not `cb` — is what both calls use.
-     */
-    const listener = (_event: IpcRendererEvent, next: OkDesktopConfig) => cb(next);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:project:switched', listener);
-    return () => ipcRenderer.removeListener('ok:project:switched', listener);
+function unexpectedKind(channel: string, expected: string, actual: string): Error {
+  return new Error(`${channel}: expected ${expected}, got ${actual}`);
+}
+
+const localEndpoint = createLocalEndpointHolder(async () => {
+  const answer = await invoke('ok:shell-window:dispatch', { kind: 'local-endpoint' });
+  if (answer.kind !== 'local-endpoint') {
+    throw unexpectedKind('ok:shell-window:dispatch', 'local-endpoint', answer.kind);
+  }
+  return answer.result;
+});
+ipcRenderer.on('ok:shell-window:local-endpoint', (_event, read: LocalEndpointRead) => {
+  localEndpoint.receive(read);
+});
+ipcRenderer.on(
+  'ok:shell-window:native-fullscreen',
+  (_event, fullscreen: EventChannels['ok:shell-window:native-fullscreen']['payload']) => {
+    document.documentElement?.toggleAttribute('data-native-fullscreen', fullscreen);
+  },
+);
+
+const windowKind = windowKindOf(process.argv);
+
+let windowConfig: OkDesktopConfig | undefined;
+
+const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
+  get config() {
+    windowConfig ??= readConfigFromArgv();
+    return windowConfig;
+  },
+
+  localBrains: {
+    open: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'open' });
+      if (answer.kind !== 'open')
+        throw unexpectedKind('ok:local-brains:dispatch', 'open', answer.kind);
+      return answer.result;
+    },
+    leave: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'leave' });
+      if (answer.kind !== 'leave')
+        throw unexpectedKind('ok:local-brains:dispatch', 'leave', answer.kind);
+    },
+    cancel: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'cancel' });
+      if (answer.kind !== 'cancel')
+        throw unexpectedKind('ok:local-brains:dispatch', 'cancel', answer.kind);
+    },
+    openFolder: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'open-folder' });
+      if (answer.kind !== 'open-folder') {
+        throw unexpectedKind('ok:local-brains:dispatch', 'open-folder', answer.kind);
+      }
+      return answer.result;
+    },
+    createFromFolder: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', {
+        ...request,
+        kind: 'create-from-folder',
+      });
+      if (answer.kind !== 'create-from-folder')
+        throw unexpectedKind('ok:local-brains:dispatch', 'create-from-folder', answer.kind);
+      return answer.result;
+    },
+    create: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'create' });
+      if (answer.kind !== 'create')
+        throw unexpectedKind('ok:local-brains:dispatch', 'create', answer.kind);
+      return answer.result;
+    },
+    checkCreate: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'check-create' });
+      if (answer.kind !== 'check-create')
+        throw unexpectedKind('ok:local-brains:dispatch', 'check-create', answer.kind);
+      return answer.result;
+    },
+    revealFolder: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', {
+        ...request,
+        kind: 'reveal-folder',
+      });
+      if (answer.kind !== 'reveal-folder') {
+        throw unexpectedKind('ok:local-brains:dispatch', 'reveal-folder', answer.kind);
+      }
+      return answer.result;
+    },
+    deleteBrain: async (request) => {
+      const answer = await invoke('ok:local-brains:dispatch', { ...request, kind: 'delete' });
+      if (answer.kind !== 'delete')
+        throw unexpectedKind('ok:local-brains:dispatch', 'delete', answer.kind);
+      return answer.result;
+    },
+    onOpenEvent(listener: (event: BrainOpenEvent) => void) {
+      const wrapped = (_event: IpcRendererEvent, event: BrainOpenEvent) => listener(event);
+      ipcRenderer.on('ok:local-brains:open-event', wrapped);
+      return () => ipcRenderer.removeListener('ok:local-brains:open-event', wrapped);
+    },
+  },
+
+  shellWindow: {
+    report: async (report) => {
+      const answer = await invoke('ok:shell-window:dispatch', { ...report, kind: 'report' });
+      if (answer.kind !== 'report')
+        throw unexpectedKind('ok:shell-window:dispatch', 'report', answer.kind);
+    },
+    localEndpoint: localEndpoint.source,
+  },
+
+  landing: {
+    takeStartTarget: async () => {
+      const answer = await invoke('ok:landing:dispatch', { kind: 'take-target' });
+      if (answer.kind !== 'take-target') {
+        throw unexpectedKind('ok:landing:dispatch', 'take-target', answer.kind);
+      }
+      return answer.result;
+    },
+    onTarget(listener: (handed: WindowTargetDelivery) => void) {
+      const wrapped = (_event: IpcRendererEvent, handed: WindowTargetDelivery) => listener(handed);
+      ipcRenderer.on('ok:landing:target', wrapped);
+      return () => ipcRenderer.removeListener('ok:landing:target', wrapped);
+    },
+    openWindow: async (target) => {
+      const answer = await invoke('ok:landing:dispatch', { ...target, kind: 'open-window' });
+      if (answer.kind !== 'open-window') {
+        throw unexpectedKind('ok:landing:dispatch', 'open-window', answer.kind);
+      }
+    },
+    targetNotFollowed: async (delivery) => {
+      const answer = await invoke('ok:landing:dispatch', { kind: 'target-not-followed', delivery });
+      if (answer.kind !== 'target-not-followed') {
+        throw unexpectedKind('ok:landing:dispatch', 'target-not-followed', answer.kind);
+      }
+    },
+    brainDeleted: async (request) => {
+      const answer = await invoke('ok:landing:dispatch', { ...request, kind: 'brain-deleted' });
+      if (answer.kind !== 'brain-deleted') {
+        throw unexpectedKind('ok:landing:dispatch', 'brain-deleted', answer.kind);
+      }
+    },
+    recentBrains: async () => {
+      const answer = await invoke('ok:landing:dispatch', { kind: 'recent-brains' });
+      if (answer.kind !== 'recent-brains') {
+        throw unexpectedKind('ok:landing:dispatch', 'recent-brains', answer.kind);
+      }
+      return answer.result;
+    },
+    forgetRecent: async (request) => {
+      const answer = await invoke('ok:landing:dispatch', { ...request, kind: 'forget-recent' });
+      if (answer.kind !== 'forget-recent') {
+        throw unexpectedKind('ok:landing:dispatch', 'forget-recent', answer.kind);
+      }
+    },
+    land: async (target) => {
+      const answer = await invoke('ok:landing:dispatch', { kind: 'land', target });
+      if (answer.kind !== 'land') {
+        throw unexpectedKind('ok:landing:dispatch', 'land', answer.kind);
+      }
+    },
+  },
+
+  account: {
+    signIn: async (request) => {
+      const answer = await invoke('ok:account:dispatch', { ...request, kind: 'sign-in' });
+      if (answer.kind !== 'sign-in')
+        throw unexpectedKind('ok:account:dispatch', 'sign-in', answer.kind);
+      return answer.result;
+    },
+    stopWaitingForSignIn: async (request) => {
+      const answer = await invoke('ok:account:dispatch', {
+        ...request,
+        kind: 'stop-waiting-for-sign-in',
+      });
+      if (answer.kind !== 'stop-waiting-for-sign-in') {
+        throw unexpectedKind('ok:account:dispatch', 'stop-waiting-for-sign-in', answer.kind);
+      }
+    },
+    signOut: async (request) => {
+      const answer = await invoke('ok:account:dispatch', { ...request, kind: 'sign-out' });
+      if (answer.kind !== 'sign-out')
+        throw unexpectedKind('ok:account:dispatch', 'sign-out', answer.kind);
+      return answer.result;
+    },
+    signOutPending: async () => {
+      const answer = await invoke('ok:account:dispatch', { kind: 'sign-out-pending' });
+      if (answer.kind !== 'sign-out-pending')
+        throw unexpectedKind('ok:account:dispatch', 'sign-out-pending', answer.kind);
+      return answer.result;
+    },
+  },
+
+  loneFile: {
+    session: () => invoke('ok:lone-file:session'),
+    openLink: (request) => invoke('ok:lone-file:open-link', request),
   },
 
   onMenuAction(cb: (action: OkMenuAction, origin: OkMenuActionOrigin) => void) {
@@ -384,152 +453,68 @@ const bridge: OkDesktopBridge = {
   },
 
   onUpdateDownloaded(cb: (info: OkUpdateDownloadedInfo) => void) {
+    /*
+     * UPSTREAM(electron/electron#33328): `removeListener` matches on the exact
+     * function registered, so the wrapper — not `cb` — is what both calls use.
+     */
     const listener = (_event: IpcRendererEvent, info: OkUpdateDownloadedInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:downloaded', listener);
     return () => ipcRenderer.removeListener('ok:update:downloaded', listener);
   },
 
   onUpdateRelaunching(cb: (info: OkUpdateRelaunchingInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkUpdateRelaunchingInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:relaunching', listener);
     return () => ipcRenderer.removeListener('ok:update:relaunching', listener);
   },
 
   onUpdateFetchingLatest(cb: (info: OkUpdateFetchingLatestInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkUpdateFetchingLatestInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:fetching-latest', listener);
     return () => ipcRenderer.removeListener('ok:update:fetching-latest', listener);
   },
 
   onUpdateRelaunchFailed(cb: (info: OkUpdateRelaunchFailedInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkUpdateRelaunchFailedInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:relaunch-failed', listener);
     return () => ipcRenderer.removeListener('ok:update:relaunch-failed', listener);
   },
 
   onWhatsNew(cb: (info: OkWhatsNewInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkWhatsNewInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:whats-new', listener);
     return () => ipcRenderer.removeListener('ok:update:whats-new', listener);
   },
 
   onWhatsNewDismissed(cb: (info: { version: string }) => void) {
     const listener = (_event: IpcRendererEvent, info: { version: string }) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:whats-new-dismissed', listener);
     return () => ipcRenderer.removeListener('ok:update:whats-new-dismissed', listener);
   },
 
   onUpdateStuckHint(cb: (info: OkUpdateStuckHintInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkUpdateStuckHintInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:stuck-hint', listener);
     return () => ipcRenderer.removeListener('ok:update:stuck-hint', listener);
   },
 
   onUpdateManualCheck(cb: (info: OkUpdateManualCheckInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkUpdateManualCheckInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:update:manual-check', listener);
     return () => ipcRenderer.removeListener('ok:update:manual-check', listener);
   },
 
-  onV1UpgradeChanged(cb: (info: OkV1UpgradeSnapshot) => void) {
-    const listener = (_event: IpcRendererEvent, info: OkV1UpgradeSnapshot) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:update:v1-upgrade', listener);
-    return () => ipcRenderer.removeListener('ok:update:v1-upgrade', listener);
-  },
-
-  onV1UpgradeDialogRequested(cb: () => void) {
-    const listener = (_event: IpcRendererEvent) => cb();
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:update:v1-upgrade-dialog-requested', listener);
-    return () => ipcRenderer.removeListener('ok:update:v1-upgrade-dialog-requested', listener);
-  },
-
   onDeepLink(cb: (evt: OkDeepLinkPayload) => void) {
-    const listener = (_event: IpcRendererEvent, evt: OkDeepLinkPayload) => cb(evt);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:deep-link', listener);
-    return () => ipcRenderer.removeListener('ok:deep-link', listener);
-  },
-
-  onShareReceived(cb: (payload: OkShareReceivedPayload) => void) {
-    const listener = (_event: IpcRendererEvent, payload: OkShareReceivedPayload) => cb(payload);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:share:received', listener);
-    return () => ipcRenderer.removeListener('ok:share:received', listener);
-  },
-
-  onServerVersionDrift(cb: (info: OkServerVersionDriftInfo) => void) {
-    const listener = (_event: IpcRendererEvent, info: OkServerVersionDriftInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:server-version-drift', listener);
-    return () => ipcRenderer.removeListener('ok:server-version-drift', listener);
+    return deepLinkDelivery.subscribe(cb);
   },
 
   onServerRestarted(cb: (info: OkServerRestartedInfo) => void) {
     const listener = (_event: IpcRendererEvent, info: OkServerRestartedInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
     ipcRenderer.on('ok:server-restarted', listener);
     return () => ipcRenderer.removeListener('ok:server-restarted', listener);
   },
 
-  onRecentRemovedMissing(cb: (info: OkRecentRemovedMissingInfo) => void) {
-    const listener = (_event: IpcRendererEvent, info: OkRecentRemovedMissingInfo) => cb(info);
-    // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-    ipcRenderer.on('ok:project:recent-removed-missing', listener);
-    return () => ipcRenderer.removeListener('ok:project:recent-removed-missing', listener);
-  },
-
-  restartServer: (projectPath: string) => invoke('ok:project:restart-server', projectPath),
-
-  setThemeSource: (source: OkThemeSource) => invoke('ok:theme:set-source', { source }),
-
-  setLanguagePreference: (preference: LanguagePreference) =>
-    invoke('ok:user-config:dispatch', { kind: 'set-language-preference', preference }) as Promise<{
-      ok: true;
-    }>,
-
-  userConfig: {
-    read: () =>
-      invoke('ok:user-config:dispatch', { kind: 'read' }) as Promise<OkUserConfigSnapshot>,
-    patch: (patch: ConfigPatch) =>
-      invoke('ok:user-config:dispatch', {
-        kind: 'patch',
-        patch,
-      }) as Promise<OkUserConfigPatchResult>,
-    onChanged(cb: (snapshot: OkUserConfigSnapshot) => void) {
-      const listener = (_event: IpcRendererEvent, snapshot: OkUserConfigSnapshot) => cb(snapshot);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-      ipcRenderer.on('ok:user-config:changed', listener);
-      invoke('ok:user-config:dispatch', { kind: 'subscribe' }).catch((err: unknown) => {
-        console.warn(
-          JSON.stringify({
-            event: 'user-config-subscribe-failed',
-            error: err instanceof Error ? err.message : String(err),
-          }),
-        );
-      });
-      return () => {
-        ipcRenderer.removeListener('ok:user-config:changed', listener);
-        invoke('ok:user-config:dispatch', { kind: 'unsubscribe' }).catch((err: unknown) => {
-          console.warn(
-            JSON.stringify({
-              event: 'user-config-unsubscribe-failed',
-              error: err instanceof Error ? err.message : String(err),
-            }),
-          );
-        });
-      };
-    },
-  },
+  restartServer: (brainPath?: string) => invoke('ok:brain:restart-server', brainPath),
 
   signalThemeApplied: (opts?: { reducedTransparency?: boolean; chrome?: OkChromeColors }) => {
     invoke('ok:theme:applied', opts).catch((err: unknown) => {
@@ -547,16 +532,16 @@ const bridge: OkDesktopBridge = {
   },
 
   shell: {
-    openExternal: (url: string) => invoke('ok:shell:open-external', url),
+    openExternal: (url, options) => invoke('ok:shell:open-external', url, options),
     detectProtocol: (scheme: string) => invoke('ok:shell:detect-protocol', scheme),
-    spawnCursor: (path: string) => invoke('ok:shell:spawn-cursor', path),
     recordHandoff: (line) => invoke('ok:shell:record-handoff', line),
-    openAsset: (relPath: string) => invoke('ok:shell:open-asset', relPath),
+    openAsset: (relPath, options) => invoke('ok:shell:open-asset', relPath, options),
+    openFileLink: (url: string) => invoke('ok:shell:open-file-link', url),
+    saveFile: (request) => invoke('ok:shell:save-file', request),
     revealAsset: (relPath: string) => invoke('ok:shell:reveal-asset', relPath),
     revealExternal: (absPath: string) => invoke('ok:shell:reveal-external', absPath),
     showAssetMenu: (params) => invoke('ok:shell:show-asset-menu', params),
     showItemInFolder: (path: string) => invoke('ok:shell:show-item-in-folder', path),
-    trashItem: (absPath: string) => invoke('ok:shell:trash-item', absPath),
   },
 
   clipboard: {
@@ -565,63 +550,786 @@ const bridge: OkDesktopBridge = {
   },
 
   project: {
-    listRecent: () => invoke('ok:project:list-recent'),
-    removeRecent: (path: string) => invoke('ok:project:remove-recent', path),
-    getSessionState: () => invoke('ok:project:get-session-state'),
-    setSessionState: (state) => invoke('ok:project:set-session-state', state),
-    open: (request) => invoke('ok:project:open', request),
-    openFile: () => invoke('ok:project:open-file-picker'),
-    createNew: (args) => invoke('ok:project:create-new', args),
+    openFile: () => invoke('ok:brain:open-file-picker'),
     recordCreateNewBannerShown: (banner) =>
-      invoke('ok:project:record-create-new-banner-shown', banner),
-    checkTargetExists: (request) => invoke('ok:project:check-target-exists', request),
-    readHeadBranch: (projectPath: string) => invoke('ok:project:read-head-branch', projectPath),
-    fetchBranchInfo: (request) => invoke('ok:project:fetch-branch-info', request),
-    runCheckout: (request) => invoke('ok:project:run-checkout', request),
-    fetchTargetStatus: (request) => invoke('ok:project:fetch-target-status', request),
-    awaitBranchSwitched: (request) => invoke('ok:project:await-branch-switched', request),
-    okInit: (request) => invoke('ok:project:ok-init', request),
-    close: () => invoke('ok:project:close'),
+      invoke('ok:brain:record-create-new-banner-shown', banner),
+    checkTargetExists: ({ projectPath, ...request }) =>
+      invoke(
+        'ok:brain:check-target-exists',
+        projectPath === undefined ? request : { ...request, brainPath: projectPath },
+      ),
   },
 
-  worktree: {
-    list: () => invoke('ok:worktree:dispatch', { kind: 'list' }) as Promise<WorktreeListResult>,
-    inventory: (request) =>
-      invoke('ok:worktree:dispatch', {
-        kind: 'inventory',
-        ...request,
-      }) as ReturnType<OkDesktopBridge['worktree']['inventory']>,
-    openInventory: (request) =>
-      invoke('ok:worktree:dispatch', {
-        kind: 'open-inventory',
-        ...request,
-      }) as ReturnType<OkDesktopBridge['worktree']['openInventory']>,
-    create: (request: WorktreeCreateRequest) =>
-      invoke('ok:worktree:dispatch', {
-        kind: 'create',
-        ...request,
-      }) as Promise<WorktreeCreateResult>,
-    checkout: (request: { branch: string }) =>
-      invoke('ok:worktree:dispatch', {
-        kind: 'checkout',
-        branch: request.branch,
-      }) as Promise<WorktreeCreateResult>,
-  },
+  chatAttachments: createChatAttachmentBridge(invoke),
 
-  sharing: {
-    status: async () => {
-      const result = await invoke('ok:sharing:dispatch', { kind: 'status' });
-      if (result.kind !== 'status') {
-        throw new Error(`ok:sharing:dispatch: expected status, got ${result.kind}`);
+  agents: {
+    endpoint: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'agents-endpoint' });
+      if (result.kind !== 'agents-endpoint') {
+        throw new Error(`ok:cloud:dispatch: expected agents-endpoint, got ${result.kind}`);
       }
-      return result;
+      return result.result;
     },
-    setMode: async (mode: 'shared' | 'local-only') => {
-      const result = await invoke('ok:sharing:dispatch', { kind: 'set-mode', mode });
-      if (result.kind === 'status') {
-        throw new Error('ok:sharing:dispatch: expected set-mode result, got status');
+    catalog: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'agents-catalog' });
+      if (result.kind !== 'agents-catalog') {
+        throw new Error(`ok:cloud:dispatch: expected agents-catalog, got ${result.kind}`);
       }
-      return result;
+      return result.result;
+    },
+  },
+
+  cloud: {
+    convertPreview: async (input: { interactive: boolean }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'convert-preview',
+        interactive: input.interactive,
+      });
+      if (result.kind !== 'convert-preview') {
+        throw new Error(`ok:cloud:dispatch: expected convert-preview, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    convertAliasPreview: async (input: CloudConvertAliasPreviewInput) => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'convert-alias-preview', input });
+      if (result.kind !== 'convert-alias-preview') {
+        throw new Error(`ok:cloud:dispatch: expected convert-alias-preview, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    convertStart: async (input: CloudConvertStartInput) => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'convert-start', input });
+      if (result.kind !== 'convert-start') {
+        throw new Error(`ok:cloud:dispatch: expected convert-start, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    convertStatus: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'convert-status' });
+      if (result.kind !== 'convert-status') {
+        throw new Error(`ok:cloud:dispatch: expected convert-status, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    convertStop: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'convert-stop' });
+      if (result.kind !== 'convert-stop') {
+        throw new Error(`ok:cloud:dispatch: expected convert-stop, got ${result.kind}`);
+      }
+    },
+    convertDismiss: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'convert-dismiss' });
+      if (result.kind !== 'convert-dismiss') {
+        throw new Error(`ok:cloud:dispatch: expected convert-dismiss, got ${result.kind}`);
+      }
+    },
+    convertResume: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'convert-resume' });
+      if (result.kind !== 'convert-resume') {
+        throw new Error(`ok:cloud:dispatch: expected convert-resume, got ${result.kind}`);
+      }
+    },
+    convertRelease: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'convert-release',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'convert-release') {
+        throw new Error(`ok:cloud:dispatch: expected convert-release, got ${result.kind}`);
+      }
+      return result.result;
+    },
+
+    account: {
+      state: async () => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'account-state' });
+        if (result.kind !== 'account-state') {
+          throw new Error(`ok:cloud:dispatch: expected account-state, got ${result.kind}`);
+        }
+        return result.result;
+      },
+      signOut: async (input?: { pending?: CloudSignOutPendingChoice }) => {
+        const result = await invoke('ok:cloud:dispatch', {
+          kind: 'account-sign-out',
+          ...(input?.pending === undefined ? {} : { pending: input.pending }),
+        });
+        if (result.kind !== 'account-sign-out') {
+          throw new Error(`ok:cloud:dispatch: expected account-sign-out, got ${result.kind}`);
+        }
+        return result.result;
+      },
+      signOutPending: async () => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'account-sign-out-pending' });
+        if (result.kind !== 'account-sign-out-pending') {
+          throw new Error(
+            `ok:cloud:dispatch: expected account-sign-out-pending, got ${result.kind}`,
+          );
+        }
+        return result.result;
+      },
+    },
+    suggestFolder: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'suggest-folder',
+        brainUrl: input.projectUrl,
+      });
+      if (result?.kind !== 'suggest-folder') {
+        throw new Error(`ok:cloud:dispatch: expected suggest-folder, got ${result?.kind}`);
+      }
+      return result.result;
+    },
+    bindFolder: async (input: { projectUrl: string; folder?: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'bind-folder',
+        brainUrl: input.projectUrl,
+        ...(input.folder === undefined ? {} : { folder: input.folder }),
+      });
+      if (result.kind !== 'bind-folder') {
+        throw new Error(`ok:cloud:dispatch: expected bind-folder, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    removeFolder: async (input: { projectUrl: string; confirmedFolder: string }) => {
+      try {
+        const result = await invoke('ok:cloud:dispatch', {
+          kind: 'folder-remove',
+          brainUrl: input.projectUrl,
+          confirmedFolder: input.confirmedFolder,
+        });
+        if (result.kind !== 'folder-remove')
+          throw new Error(`ok:cloud:dispatch: expected folder-remove, got ${result.kind}`);
+        return result.result;
+      } catch (error) {
+        return {
+          ok: false as const,
+          reason: 'error' as const,
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    unbindFolder: async (input: { projectUrl: string }) => {
+      try {
+        const result = await invoke('ok:cloud:dispatch', {
+          kind: 'unbind-folder',
+          brainUrl: input.projectUrl,
+        });
+        if (result.kind !== 'unbind-folder')
+          throw new Error(`ok:cloud:dispatch: expected unbind-folder, got ${result.kind}`);
+        return result.result;
+      } catch (error) {
+        return {
+          ok: false as const,
+          reason: 'error' as const,
+          message: error instanceof Error ? error.message : String(error),
+        };
+      }
+    },
+    openFolder: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'open-folder',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'open-folder') {
+        throw new Error(`ok:cloud:dispatch: expected open-folder, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    getFolderState: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'get-folder-state',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'get-folder-state') {
+        throw new Error(`ok:cloud:dispatch: expected get-folder-state, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    onFolderState(listener: (event: CloudFolderStateEvent) => void) {
+      const wrapped = (_event: IpcRendererEvent, payload: CloudFolderStateEvent) =>
+        listener(payload);
+      ipcRenderer.on('ok:cloud:folder-state', wrapped);
+      return () => ipcRenderer.removeListener('ok:cloud:folder-state', wrapped);
+    },
+    retryFolderDoc: async (input: { projectUrl: string; docName: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-retry-doc',
+        brainUrl: input.projectUrl,
+        docName: input.docName,
+      });
+      if (result.kind !== 'folder-retry-doc') {
+        throw new Error(`ok:cloud:dispatch: expected folder-retry-doc, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    repairFolderDoc: async (input: { projectUrl: string; docName: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-repair-doc',
+        brainUrl: input.projectUrl,
+        docName: input.docName,
+      });
+      if (result.kind !== 'folder-repair-doc') {
+        throw new Error(`ok:cloud:dispatch: expected folder-repair-doc, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    resolveFolderDoc: async (input: {
+      projectUrl: string;
+      docName: string;
+      resolution: CloudFolderResolution;
+      revision?: string;
+    }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-resolve-doc',
+        brainUrl: input.projectUrl,
+        docName: input.docName,
+        resolution: input.resolution,
+        revision: input.revision,
+      });
+      if (result.kind !== 'folder-resolve-doc') {
+        throw new Error(`ok:cloud:dispatch: expected folder-resolve-doc, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderConflictContent: async (input: { projectUrl: string; docName: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-conflict-content',
+        brainUrl: input.projectUrl,
+        docName: input.docName,
+      });
+      if (result.kind !== 'folder-conflict-content') {
+        throw new Error(`ok:cloud:dispatch: expected folder-conflict-content, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderHistory: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-history',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-history') {
+        throw new Error(`ok:cloud:dispatch: expected folder-history, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    repairFolder: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-repair',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-repair') {
+        throw new Error(`ok:cloud:dispatch: expected folder-repair, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    retryFolder: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-retry',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-retry') {
+        throw new Error(`ok:cloud:dispatch: expected folder-retry, got ${result.kind}`);
+      }
+    },
+    changeFolder: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-change',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-change') {
+        throw new Error(`ok:cloud:dispatch: expected folder-change, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    markFolderSeen: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-mark-seen',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-mark-seen') {
+        throw new Error(`ok:cloud:dispatch: expected folder-mark-seen, got ${result.kind}`);
+      }
+    },
+    dismissFolderActivity: async (input: { projectUrl: string; rowId: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-dismiss-activity',
+        brainUrl: input.projectUrl,
+        rowId: input.rowId,
+      });
+      if (result.kind !== 'folder-dismiss-activity') {
+        throw new Error(`ok:cloud:dispatch: expected folder-dismiss-activity, got ${result.kind}`);
+      }
+    },
+    folderSafetyStatus: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-safety-status',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-safety-status') {
+        throw new Error(`ok:cloud:dispatch: expected folder-safety-status, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    reconnectFolder: async (input: { projectUrl: string } & CloudFolderSafetyExpectation) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-reconnect',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+      });
+      if (result.kind !== 'folder-reconnect') {
+        throw new Error(`ok:cloud:dispatch: expected folder-reconnect, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    confirmFolderReplacement: async (
+      input: { projectUrl: string } & CloudFolderSafetyExpectation,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-confirm-replacement',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+      });
+      if (result.kind !== 'folder-confirm-replacement') {
+        throw new Error(
+          `ok:cloud:dispatch: expected folder-confirm-replacement, got ${result.kind}`,
+        );
+      }
+      return result.result;
+    },
+    reenableFolder: async (input: { projectUrl: string } & CloudFolderSafetyExpectation) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-reenable',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+      });
+      if (result.kind !== 'folder-reenable') {
+        throw new Error(`ok:cloud:dispatch: expected folder-reenable, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    retiredFolders: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-retired',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-retired') {
+        throw new Error(`ok:cloud:dispatch: expected folder-retired, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderGitCoverage: async (input: { projectUrl: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-git-coverage',
+        brainUrl: input.projectUrl,
+      });
+      if (result.kind !== 'folder-git-coverage') {
+        throw new Error(`ok:cloud:dispatch: expected folder-git-coverage, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    confirmFolderBranches: async (
+      input: { projectUrl: string } & CloudFolderConfirmBranchesRequest,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-confirm-branches',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        coverageRevision: input.coverageRevision,
+        selections: input.selections.map(({ coverageRoot, branchRef }) => ({
+          coverageRoot,
+          branchRef,
+        })),
+      });
+      if (result.kind !== 'folder-confirm-branches') {
+        throw new Error(`ok:cloud:dispatch: expected folder-confirm-branches, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    onFolderBranchRequest(listener: (request: CloudFolderBranchRequest) => void) {
+      const wrapped = (_event: IpcRendererEvent, payload: CloudFolderBranchRequest) =>
+        listener(payload);
+      ipcRenderer.on('ok:cloud:folder-branch-request', wrapped);
+      return () => ipcRenderer.removeListener('ok:cloud:folder-branch-request', wrapped);
+    },
+    answerFolderBranchRequest: async (input: CloudFolderBranchAnswer) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-branch-answer',
+        requestId: input.requestId,
+        selections:
+          input.selections === null
+            ? null
+            : input.selections.map(({ coverageRoot, branchRef }) => ({
+                coverageRoot,
+                branchRef,
+              })),
+      });
+      if (result.kind !== 'folder-branch-answer') {
+        throw new Error(`ok:cloud:dispatch: expected folder-branch-answer, got ${result.kind}`);
+      }
+    },
+    folderReviewStatus: async (input: { projectUrl: string } & CloudFolderSafetyExpectation) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-status',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+      });
+      if (result.kind !== 'folder-review-status') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-status, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderReviewPage: async (input: { projectUrl: string } & CloudFolderReviewPageRequest) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-page',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        ...(input.revision === undefined ? {} : { revision: input.revision }),
+        ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
+      });
+      if (result.kind !== 'folder-review-page') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-page, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderReviewRefresh: async (input: { projectUrl: string } & CloudFolderSafetyExpectation) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-refresh',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+      });
+      if (result.kind !== 'folder-review-refresh') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-refresh, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderReviewKeepPaused: async (
+      input: { projectUrl: string } & CloudFolderSafetyExpectation,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-keep-paused',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+      });
+      if (result.kind !== 'folder-review-keep-paused') {
+        throw new Error(
+          `ok:cloud:dispatch: expected folder-review-keep-paused, got ${result.kind}`,
+        );
+      }
+      return result.result;
+    },
+    folderReviewResume: async (
+      input: { projectUrl: string } & CloudFolderReviewRevisionExpectation,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-resume',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        reviewId: input.reviewId,
+        revision: input.revision,
+      });
+      if (result.kind !== 'folder-review-resume') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-resume, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderReviewApprove: async (
+      input: { projectUrl: string } & CloudFolderReviewRevisionExpectation,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-approve',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        reviewId: input.reviewId,
+        revision: input.revision,
+      });
+      if (result.kind !== 'folder-review-approve') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-approve, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderReviewReject: async (
+      input: { projectUrl: string } & CloudFolderReviewRevisionExpectation,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-reject',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        reviewId: input.reviewId,
+        revision: input.revision,
+      });
+      if (result.kind !== 'folder-review-reject') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-reject, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    folderReviewItemContent: async (
+      input: { projectUrl: string } & CloudFolderReviewItemRequest,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-review-item',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        reviewId: input.reviewId,
+        revision: input.revision,
+        itemKey: input.itemKey,
+      });
+      if (result.kind !== 'folder-review-item') {
+        throw new Error(`ok:cloud:dispatch: expected folder-review-item, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    stageFolderConflictChoice: async (
+      input: { projectUrl: string } & CloudFolderStageChoiceRequest,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-stage-choice',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        conflictId: input.conflictId,
+        conflictRevision: input.conflictRevision,
+        strategy: input.strategy,
+        ...(input.manualContent === undefined ? {} : { manualContent: input.manualContent }),
+      });
+      if (result.kind !== 'folder-stage-choice') {
+        throw new Error(`ok:cloud:dispatch: expected folder-stage-choice, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    unstageFolderConflictChoice: async (
+      input: { projectUrl: string } & CloudFolderUnstageChoiceRequest,
+    ) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'folder-unstage-choice',
+        brainUrl: input.projectUrl,
+        bindingId: input.bindingId,
+        generation: input.generation,
+        conflictId: input.conflictId,
+      });
+      if (result.kind !== 'folder-unstage-choice') {
+        throw new Error(`ok:cloud:dispatch: expected folder-unstage-choice, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    writeAsset: async (
+      file: File,
+      target: CloudAssetWriteTarget,
+    ): Promise<CloudAssetWriteResult> => {
+      const path = webUtils.getPathForFile(file);
+      if (path === '' && file.size > CLOUD_ASSET_WRITE_BYTES_MAX) {
+        return { ok: false, reason: 'too-large', maxSize: CLOUD_ASSET_WRITE_BYTES_MAX };
+      }
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'asset-write',
+        name: file.name,
+        source:
+          path === ''
+            ? { kind: 'bytes', bytes: new Uint8Array(await file.arrayBuffer()) }
+            : { kind: 'path', path },
+        target: {
+          projectUrl: target.projectUrl,
+          parentDocName: target.parentDocName,
+          linksPage: target.linksPage,
+          ...(target.intake === undefined ? {} : { intake: target.intake }),
+          ...(target.pageId === undefined ? {} : { pageId: target.pageId }),
+          ...(target.placement === undefined ? {} : { placement: target.placement }),
+          ...(target.folder === undefined ? {} : { folder: target.folder }),
+          ...(target.linkedAssetPaths === undefined
+            ? {}
+            : { linkedAssetPaths: target.linkedAssetPaths }),
+          ...(target.listedAssets === undefined
+            ? {}
+            : {
+                listedAssets: target.listedAssets.map((entry) =>
+                  entry.sha256 === undefined
+                    ? { path: entry.path }
+                    : { path: entry.path, sha256: entry.sha256 },
+                ),
+              }),
+          uploadLimits: target.uploadLimits,
+          ...(target.attachmentFolder === undefined
+            ? {}
+            : { attachmentFolder: target.attachmentFolder }),
+        },
+      });
+      if (result.kind !== 'asset-write') {
+        throw new Error(`ok:cloud:dispatch: expected asset-write, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    removeAsset: async (input: { relPath: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'asset-remove',
+        relPath: input.relPath,
+      });
+      if (result.kind !== 'asset-remove') {
+        throw new Error(`ok:cloud:dispatch: expected asset-remove, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    revealAsset: async (input: { relPath: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'asset-reveal',
+        relPath: input.relPath,
+      });
+      if (result.kind !== 'asset-reveal') {
+        throw new Error(`ok:cloud:dispatch: expected asset-reveal, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    ...createSyncedFilesBridge(invoke),
+    listLocalOnly: async (request: CloudLocalOnlyListRequest) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'local-only-list',
+        path: request.path,
+        limit: request.limit,
+        ...(request.cursor === undefined ? {} : { cursor: request.cursor }),
+      });
+      if (result.kind !== 'local-only-list') {
+        throw new Error(`ok:cloud:dispatch: expected local-only-list, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    openLocalOnly: async (input: { relPath: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'local-only-open',
+        relPath: input.relPath,
+      });
+      if (result.kind !== 'local-only-open') {
+        throw new Error(`ok:cloud:dispatch: expected local-only-open, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    retryAsset: async (input: { relPath: string }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'asset-retry',
+        relPath: input.relPath,
+      });
+      if (result.kind !== 'asset-retry') {
+        throw new Error(`ok:cloud:dispatch: expected asset-retry, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    leaseAssetLink: async (input: CloudAssetLinkLease) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'asset-link-lease',
+        projectUrl: input.projectUrl,
+        action: input.action,
+        relPath: input.relPath,
+        parentDocName: input.parentDocName,
+      });
+      if (result.kind !== 'asset-link-lease') {
+        throw new Error(`ok:cloud:dispatch: expected asset-link-lease, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    assetStatusSeed: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'asset-status-seed' });
+      if (result.kind !== 'asset-status-seed') {
+        throw new Error(`ok:cloud:dispatch: expected asset-status-seed, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    localRender: async () => {
+      const result = await invoke('ok:cloud:dispatch', { kind: 'local-render' });
+      if (result.kind !== 'local-render') {
+        throw new Error(`ok:cloud:dispatch: expected local-render, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    onLocalFilesChanged(listener: () => void) {
+      const wrapped = () => listener();
+      ipcRenderer.on('ok:cloud:local-files-changed', wrapped);
+      return () => ipcRenderer.removeListener('ok:cloud:local-files-changed', wrapped);
+    },
+    onAssetStatus(listener: (event: CloudAssetStatusEvent) => void) {
+      const wrapped = (_event: IpcRendererEvent, payload: CloudAssetStatusEvent) =>
+        listener(payload);
+      ipcRenderer.on('ok:cloud:asset-status', wrapped);
+      return () => ipcRenderer.removeListener('ok:cloud:asset-status', wrapped);
+    },
+    backgroundHost: {
+      status: async () => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'background-host-status' });
+        if (result.kind !== 'background-host-status')
+          throw new Error(`ok:cloud:dispatch: expected background-host-status, got ${result.kind}`);
+        return result.result;
+      },
+      start: async () => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'background-host-start' });
+        if (result.kind !== 'background-host-start')
+          throw new Error(`ok:cloud:dispatch: expected background-host-start, got ${result.kind}`);
+        if ('failed' in result) throw new Error(result.failed);
+        return result.result;
+      },
+      addresses: async (): Promise<BackgroundHostAddresses | null> => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'background-host-addresses' });
+        if (result.kind !== 'background-host-addresses')
+          throw new Error(
+            `ok:cloud:dispatch: expected background-host-addresses, got ${result.kind}`,
+          );
+        return result.result;
+      },
+      showLog: async () => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'background-host-show-log' });
+        if (result.kind !== 'background-host-show-log')
+          throw new Error(
+            `ok:cloud:dispatch: expected background-host-show-log, got ${result.kind}`,
+          );
+      },
+      iconPlace: async () => {
+        const result = await invoke('ok:cloud:dispatch', { kind: 'background-host-icon-place' });
+        if (result.kind !== 'background-host-icon-place')
+          throw new Error(
+            `ok:cloud:dispatch: expected background-host-icon-place, got ${result.kind}`,
+          );
+        return result.result;
+      },
+      onStatus(listener: (status: BackgroundHostStatus) => void) {
+        const wrapped = (_event: IpcRendererEvent, payload: BackgroundHostStatus) =>
+          listener(payload);
+        ipcRenderer.on('ok:cloud:background-host-status', wrapped);
+        return () => ipcRenderer.removeListener('ok:cloud:background-host-status', wrapped);
+      },
+      ...(process.platform === 'darwin'
+        ? {
+            openLoginItemsSettings: async () => {
+              const result = await invoke('ok:cloud:dispatch', {
+                kind: 'background-host-open-login-items',
+              });
+              if (result.kind !== 'background-host-open-login-items')
+                throw new Error(
+                  `ok:cloud:dispatch: expected background-host-open-login-items, got ${result.kind}`,
+                );
+            },
+          }
+        : {}),
+    },
+    decideClose: async (input: { decision: CloudCloseDecision }) => {
+      const result = await invoke('ok:cloud:dispatch', {
+        kind: 'close-decision',
+        decision: input.decision,
+      });
+      if (result.kind !== 'close-decision') {
+        throw new Error(`ok:cloud:dispatch: expected close-decision, got ${result.kind}`);
+      }
+      return result.result;
+    },
+    onCloseBlocked(listener: (event: CloudCloseBlocked) => void) {
+      const wrapped = (_event: IpcRendererEvent, payload: CloudCloseBlocked) => listener(payload);
+      ipcRenderer.on('ok:cloud:close-blocked', wrapped);
+      return () => ipcRenderer.removeListener('ok:cloud:close-blocked', wrapped);
     },
   },
 
@@ -636,6 +1344,8 @@ const bridge: OkDesktopBridge = {
         includeCrashDump: request.includeCrashDump,
         includeScreenshot: request.includeScreenshot,
         attachments: request.attachments,
+        recording: request.recording,
+        localDiagnostics: request.localDiagnostics,
         agentChatThreadId: request.agentChatThreadId,
         crashEventId: request.crashEventId,
       }) as Promise<OkBugReportCreateResult>,
@@ -664,7 +1374,6 @@ const bridge: OkDesktopBridge = {
     onCrashDetected(cb: (event: OkBugReportCrashDetectedEvent) => void) {
       const listener = (_event: IpcRendererEvent, event: OkBugReportCrashDetectedEvent) =>
         cb(event);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:bug-report:crash-detected', listener);
       return () => ipcRenderer.removeListener('ok:bug-report:crash-detected', listener);
     },
@@ -681,20 +1390,14 @@ const bridge: OkDesktopBridge = {
   },
 
   fs: {
-    defaultProjectsRoot: () => invoke('ok:fs:default-projects-root'),
+    defaultProjectsRoot: () => invoke('ok:fs:default-brains-root'),
     folderState: (path: string) => invoke('ok:fs:folder-state', path),
-    findEnclosingProjectRoot: (path: string) => invoke('ok:fs:find-enclosing-project-root', path),
-    findEnclosingGitRoot: (path: string) => invoke('ok:fs:find-enclosing-git-root', path),
-    removeGitFolder: (gitRoot: string) => invoke('ok:fs:remove-git-folder', gitRoot),
-  },
-
-  navigator: {
-    open: () => invoke('ok:navigator:open'),
+    findEnclosingProjectRoot: (path: string) => invoke('ok:fs:find-enclosing-brain-root', path),
   },
 
   noteWindow: {
-    open: async (docName: string, entryPoint: 'tab-menu' | 'palette') => {
-      const result = await invoke('ok:window:open-note', { kind: 'open', docName, entryPoint });
+    open: async (path: string, entryPoint: NoteWindowEntryPoint) => {
+      const result = await invoke('ok:window:open-note', { kind: 'open', path, entryPoint });
       if (result.ok && !('outcome' in result)) {
         throw new Error('ok:window:open-note returned a non-open result for an open request');
       }
@@ -707,26 +1410,16 @@ const bridge: OkDesktopBridge = {
       }) as Promise<OkNoteWindowMainActionResult>,
     onMainAction(cb: (action: OkNoteWindowMainAction) => void) {
       const listener = (_event: IpcRendererEvent, action: OkNoteWindowMainAction) => cb(action);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:note-window:main-action', listener);
       return () => ipcRenderer.removeListener('ok:note-window:main-action', listener);
     },
   },
 
-  seed: {
-    plan: (options) => invoke('ok:seed:plan', options),
-    apply: (plan, options) => invoke('ok:seed:apply', plan, options),
-    listPacks: () => invoke('ok:seed:list-packs'),
-  },
-
-  skill: {
-    detectClaudeDesktop: () => invoke('ok:skill:detect-claude-desktop'),
-    buildAndOpen: (opts) => invoke('ok:skill:build-and-open', opts),
-  },
-
   update: {
     relaunchNow: async () => {
-      await dispatchUpdate({ kind: 'relaunch-now' });
+      const result = await dispatchUpdate({ kind: 'relaunch-now' });
+      const { kind: _kind, ...outcome } = result;
+      return outcome;
     },
     checkNow: async () => {
       await dispatchUpdate({ kind: 'check-now' });
@@ -736,22 +1429,6 @@ const bridge: OkDesktopBridge = {
     },
     dismissDownloaded: async (version: string) => {
       await dispatchUpdate({ kind: 'downloaded-dismiss', version });
-    },
-    setMode: async (mode) => {
-      const result = await dispatchUpdate({ kind: 'set-mode', mode });
-      if (result.kind === 'set-mode' && !result.ok) {
-        throw new Error(`ok:update:dispatch: set-mode refused (${result.reason})`);
-      }
-    },
-    dismissV1Toast: async () => {
-      await dispatchUpdate({ kind: 'dismiss-v1-toast' });
-    },
-    optInV1Upgrade: async () => {
-      const result = await dispatchUpdate({ kind: 'opt-in-v1-upgrade' });
-      if (result.kind !== 'opt-in-v1-upgrade') {
-        throw new Error(`ok:update:dispatch: expected opt-in-v1-upgrade, got ${result.kind}`);
-      }
-      return result.ok ? { ok: true } : { ok: false, reason: result.reason };
     },
   },
 
@@ -763,7 +1440,6 @@ const bridge: OkDesktopBridge = {
   mcpWiring: {
     onShow(cb: (payload: OkMcpWiringShowPayload) => void) {
       const listener = (_event: IpcRendererEvent, payload: OkMcpWiringShowPayload) => cb(payload);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:mcp-wiring:show', listener);
       return () => ipcRenderer.removeListener('ok:mcp-wiring:show', listener);
     },
@@ -775,27 +1451,35 @@ const bridge: OkDesktopBridge = {
         editorIds: request.editorIds,
         pathInstall: request.pathInstall,
         skills: request.skills,
+        ...(request.showIconAndStartAtLogin === true ? { showIconAndStartAtLogin: true } : {}),
       }),
     skip: () => invoke('ok:mcp-wiring:skip'),
     reconfigure: () => invoke('ok:mcp-wiring:reconfigure'),
   },
 
   spellcheck: {
-    toggle: () => invoke('ok:spellcheck:toggle'),
+    toggle: async () => {
+      const result = await invoke('ok:spellcheck:toggle');
+      if (result.status === 'applied') return result.enabled;
+      throw new Error(result.message);
+    },
+    onChangeProblem(listener) {
+      const problem = (_event: IpcRendererEvent, message: string) => listener(message);
+      ipcRenderer.on('ok:spellcheck:problem', problem);
+      return () => {
+        ipcRenderer.removeListener('ok:spellcheck:problem', problem);
+      };
+    },
+    onChanged(listener) {
+      const changed = () => listener();
+      ipcRenderer.on('ok:spellcheck:changed', changed);
+      return () => {
+        ipcRenderer.removeListener('ok:spellcheck:changed', changed);
+      };
+    },
     languages: async () =>
       asSpellingLanguagesQueryResult(
         await invoke('ok:menu:dispatch', { kind: 'spelling-languages-query' }),
-      ),
-    setLanguages: async (languages: readonly string[]) =>
-      asSpellingLanguagesSetResult(
-        await invoke('ok:menu:dispatch', {
-          kind: 'spelling-languages-set',
-          languages: [...languages],
-        }),
-      ),
-    setEnabled: async (enabled: boolean) =>
-      asSpellcheckEnabledSetResult(
-        await invoke('ok:menu:dispatch', { kind: 'spellcheck-enabled-set', enabled }),
       ),
   },
 
@@ -812,15 +1496,15 @@ const bridge: OkDesktopBridge = {
 
   projectIntegrations: {
     status: () =>
-      invoke('ok:project-integrations:dispatch', {
+      invoke('ok:brain-integrations:dispatch', {
         kind: 'status',
-      }) as Promise<ProjectIntegrationsStatus>,
+      }) as Promise<BrainIntegrationsStatus>,
     setComponent: (request) =>
-      invoke('ok:project-integrations:dispatch', {
+      invoke('ok:brain-integrations:dispatch', {
         kind: 'set',
         component: request.component,
         enabled: request.enabled,
-      }) as Promise<ProjectIntegrationsSetResult>,
+      }) as Promise<BrainIntegrationsSetResult>,
   },
 
   agentIntegrations: {
@@ -831,45 +1515,12 @@ const bridge: OkDesktopBridge = {
       }) as Promise<AgentIntegrationsApplyResult>,
   },
 
-  remoteAccess: {
-    probePort: (port) =>
-      invoke('ok:remote-access:dispatch', { kind: 'probe-port', port }) as Promise<boolean>,
-  },
-
   onboarding: {
-    onShow(cb: (payload: OkOnboardingShowPayload) => void) {
-      const listener = (_event: IpcRendererEvent, payload: OkOnboardingShowPayload) => cb(payload);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
-      ipcRenderer.on('ok:onboarding:show', listener);
-      return () => ipcRenderer.removeListener('ok:onboarding:show', listener);
-    },
-    signalReady: () => {
-      invoke('ok:onboarding:renderer-ready').catch(() => {});
-    },
-    confirm: (request) => invoke('ok:onboarding:confirm', request),
-    cancel: () => invoke('ok:onboarding:cancel'),
-    probeContent: (request) => invoke('ok:onboarding:probe-content', request),
     onToast(cb: (payload: OkOnboardingToastPayload) => void) {
       const listener = (_event: IpcRendererEvent, payload: OkOnboardingToastPayload) => cb(payload);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:onboarding:toast', listener);
       return () => ipcRenderer.removeListener('ok:onboarding:toast', listener);
     },
-  },
-
-  localOp: {
-    auth: {
-      start: () => createLocalOpAuthStream(),
-    },
-    clone: {
-      start: (request) => createLocalOpCloneStream(request),
-    },
-    authStatus: (request) => invoke('ok:local-op:auth:status', request),
-    authRepos: (request) => invoke('ok:local-op:auth:repos', request),
-  },
-
-  share: {
-    validateLocalFolder: (args) => invoke('ok:share:validate-folder', args),
   },
 
   editor: {
@@ -879,7 +1530,10 @@ const bridge: OkDesktopBridge = {
     notifyViewMenuStateChanged: (state: OkEditorViewMenuStateChange) => {
       invoke('ok:editor:view-menu-state-changed', state).catch(() => {});
     },
-    notifyBackgroundThrottle: (signal: { hasPendingWork: boolean; enabled: boolean }) => {
+    notifyServerCapabilitiesChanged: (capabilities: OkEditorServerCapabilitiesSnapshot) => {
+      invoke('ok:editor:server-capabilities-changed', capabilities).catch(() => {});
+    },
+    notifyBackgroundThrottle: (signal: { hasPendingWork: boolean }) => {
       invoke('ok:editor:background-throttle', signal).catch(() => {});
     },
   },
@@ -887,6 +1541,15 @@ const bridge: OkDesktopBridge = {
   menu: {
     dispatch: async (request: OkMenuUiDispatchRequest) =>
       asMenuRendererSnapshot(await invoke('ok:menu:dispatch', request)),
+  },
+
+  notifications: {
+    show: async (request: OkDesktopNotificationShowRequest) => {
+      await invoke('ok:menu:dispatch', { kind: 'notification-show', request });
+    },
+    withdraw: async (subject: string) => {
+      await invoke('ok:menu:dispatch', { kind: 'notification-withdraw', subject });
+    },
   },
 
   startup: {
@@ -898,13 +1561,11 @@ const bridge: OkDesktopBridge = {
   sidebar: {
     expandAll(cb: () => void) {
       const listener = (_event: IpcRendererEvent) => cb();
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:sidebar:expand-all', listener);
       return () => ipcRenderer.removeListener('ok:sidebar:expand-all', listener);
     },
     collapseAll(cb: () => void) {
       const listener = (_event: IpcRendererEvent) => cb();
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:sidebar:collapse-all', listener);
       return () => ipcRenderer.removeListener('ok:sidebar:collapse-all', listener);
     },
@@ -948,6 +1609,9 @@ const bridge: OkDesktopBridge = {
               surface: state.surface,
               order: [...state.order],
               activeKey: state.activeKey,
+              ...(state.split === undefined
+                ? {}
+                : { split: { first: state.split.first, second: state.split.second } }),
             };
       try {
         return await invoke('ok:terminal:set-dock-state', request);
@@ -956,27 +1620,40 @@ const bridge: OkDesktopBridge = {
         throw error;
       }
     },
+    setLayout: async ({ intent, layout }) => {
+      const request = {
+        intent,
+        layout: {
+          ...(layout.placement === undefined ? {} : { placement: layout.placement }),
+          ...(layout.rightWidth === undefined ? {} : { rightWidth: layout.rightWidth }),
+        },
+      };
+      try {
+        return await invoke('ok:terminal:set-layout', request);
+      } catch (error) {
+        if (isDockStateIpcTeardown(error)) return { ok: false, reason: 'ipc-unavailable' };
+        throw error;
+      }
+    },
     onData(cb) {
       const listener = (_event: IpcRendererEvent, msg: OkPtyData) => cb(msg);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:pty:data', listener);
       return () => ipcRenderer.removeListener('ok:pty:data', listener);
     },
     onExit(cb) {
       const listener = (_event: IpcRendererEvent, msg: OkPtyExit) => cb(msg);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:pty:exit', listener);
       return () => ipcRenderer.removeListener('ok:pty:exit', listener);
     },
     onNotice(cb) {
       const listener = (_event: IpcRendererEvent, msg: OkPtyNotice) => cb(msg);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:pty:notice', listener);
       return () => ipcRenderer.removeListener('ok:pty:notice', listener);
     },
     claudePreflight: () => invoke('ok:terminal:claude-assist', { action: 'preflight' }),
     cliPreflight: (cli) => invoke('ok:terminal:cli-preflight', { cli }),
     cliInstalledMap: () => invoke('ok:terminal:cli-installed-map'),
+    windowsShells: () => invoke('ok:terminal:windows-shells'),
   },
 
   accessibility: {
@@ -984,7 +1661,6 @@ const bridge: OkDesktopBridge = {
     onScreenReaderChanged(cb) {
       const listener = (_event: IpcRendererEvent, info: { screenReaderActive: boolean }) =>
         cb(info.screenReaderActive === true);
-      // oxlint-disable-next-line ok/no-loosely-typed-webcontents-ipc -- preload-side subscription wrapper (precedent #14)
       ipcRenderer.on('ok:accessibility:changed', listener);
       return () => ipcRenderer.removeListener('ok:accessibility:changed', listener);
     },
@@ -992,6 +1668,7 @@ const bridge: OkDesktopBridge = {
 
   platform: process.platform as HandoffHostPlatform,
   appVersion: parseArg('app-version') ?? '0.0.0',
+  usesLegacyBetaInstallers: usesLegacyBetaInstallersOf(process.argv),
   instanceLabel: parseArg('instance-label') ?? null,
   mcpServerName: parseArg(MCP_SERVER_NAME_ARG_NAME) ?? null,
   cliCommandName: parseArg(CLI_COMMAND_NAME_ARG_NAME) ?? null,
@@ -1007,14 +1684,9 @@ const bridge: OkDesktopBridge = {
   },
 };
 
-if (parseArg('debug-keyring-smoke') === '1') {
-  bridge.debug = {
-    keyringSmoke: () => invoke('ok:debug:keyring-smoke'),
-  };
-}
-
 if (isUninstallPreload(process.argv)) {
   contextBridge.exposeInMainWorld('okUninstall', createUninstallBridge(invoke));
-} else {
-  contextBridge.exposeInMainWorld('okDesktop', bridge);
+} else if (windowKind !== undefined) {
+  const desktopBridge: OkDesktopBridge = Object.assign(bridge, { windowKind });
+  contextBridge.exposeInMainWorld('okDesktop', desktopBridge);
 }

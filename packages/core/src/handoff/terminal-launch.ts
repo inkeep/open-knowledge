@@ -1,4 +1,6 @@
-import type { OpenKnowledgeMcpTool } from '../constants/mcp.ts';
+import { terminalSettingsRelPath } from '../constants/terminal-settings-path.ts';
+import { controlCodePointHex } from '../util/content-controls.ts';
+import { PROGRAM_LOOKUP_SWITCH, SET_BY_OPEN_KNOWLEDGE } from '../util/windows-program-lookup.ts';
 import type { HandoffTarget } from './types.ts';
 
 export function shellSingleQuote(s: string): string {
@@ -7,6 +9,13 @@ export function shellSingleQuote(s: string): string {
 
 export function fishSingleQuote(s: string): string {
   return `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+}
+
+export function quotePosixAndFishWord(s: string): string {
+  if (s === '') return "''";
+  return s.replace(/['\\]|[^'\\]+/g, (part) =>
+    part === "'" || part === '\\' ? `\\${part}` : `'${part}'`,
+  );
 }
 
 export interface TerminalLaunchCommand {
@@ -35,12 +44,31 @@ const WINDOWS_SHELL_FAMILY_VOCABULARY = ['powershell', 'cmd', 'bash'] as const;
 
 export type WindowsShellFamily = (typeof WINDOWS_SHELL_FAMILY_VOCABULARY)[number];
 
-export const WINDOWS_SHELL_FAMILIES: ReadonlySet<WindowsShellFamily> = new Set(
-  WINDOWS_SHELL_FAMILY_VOCABULARY,
+const POSIX_SHELL_NAMES = new Set(['ash', 'bash', 'dash', 'ksh', 'ksh93', 'mksh', 'sh', 'zsh']);
+
+const SHELL_COMMAND_FAMILY_VOCABULARY = ['posix', 'fish', 'fallback'] as const;
+
+export type ShellCommandFamily = (typeof SHELL_COMMAND_FAMILY_VOCABULARY)[number];
+
+export function shellCommandFamily(shell: string): ShellCommandFamily {
+  const shellName = shell.replace(/\\/g, '/').split('/').at(-1)?.toLowerCase() ?? '';
+  if (shellName === 'fish') return 'fish';
+  return POSIX_SHELL_NAMES.has(shellName) ? 'posix' : 'fallback';
+}
+
+const TERMINAL_SHELL_FAMILY_VOCABULARY = [
+  ...SHELL_COMMAND_FAMILY_VOCABULARY,
+  ...WINDOWS_SHELL_FAMILY_VOCABULARY,
+] as const;
+
+export type TerminalShellFamily = (typeof TERMINAL_SHELL_FAMILY_VOCABULARY)[number];
+
+export const TERMINAL_SHELL_FAMILIES: ReadonlySet<TerminalShellFamily> = new Set(
+  TERMINAL_SHELL_FAMILY_VOCABULARY,
 );
 
-export function isWindowsShellFamily(value: unknown): value is WindowsShellFamily {
-  return typeof value === 'string' && WINDOWS_SHELL_FAMILIES.has(value as WindowsShellFamily);
+export function isTerminalShellFamily(value: unknown): value is TerminalShellFamily {
+  return typeof value === 'string' && TERMINAL_SHELL_FAMILIES.has(value as TerminalShellFamily);
 }
 
 const POWERSHELL_SINGLE_QUOTE = /['\u2018\u2019\u201A\u201B]/g;
@@ -116,16 +144,49 @@ export function resolveWindowsShellFamily(shell: string): WindowsShellFamily | n
   return null;
 }
 
+function hasCmdUnsafeCharacter(value: string): boolean {
+  return Array.from(value).some((ch) => ch.charCodeAt(0) < 0x20) || /["%!&|<>^()]/u.test(value);
+}
+
 function isCmdSafeEnvValue(value: string): boolean {
-  return !Array.from(value).some((ch) => ch.charCodeAt(0) < 0x20) && !/["%!&|<>^()]/u.test(value);
+  return !hasCmdUnsafeCharacter(value);
 }
 
 function isCmdSafeToken(value: string): boolean {
+  return value.length > 0 && !/\s/u.test(value) && !hasCmdUnsafeCharacter(value);
+}
+
+function isCmdSafeBatchProgram(value: string): boolean {
   return (
     value.length > 0 &&
-    !Array.from(value).some((ch) => ch.charCodeAt(0) < 0x20) &&
-    !/[\s"%!&|<>^()]/u.test(value)
+    !/[^\S ]/u.test(value) &&
+    !hasCmdUnsafeCharacter(value) &&
+    !(value.includes(' ') && /[@[\]]/u.test(value))
   );
+}
+
+function isBatchFile(executable: string): boolean {
+  return /\.(?:cmd|bat)$/iu.test(executable);
+}
+
+export function isCmdSafeBatchLaunch(launch: TerminalLaunchCommand): boolean {
+  if (!isBatchFile(launch.executable)) return true;
+  return isCmdSafeBatchProgram(launch.executable) && launch.args.every(isCmdSafeToken);
+}
+
+function isCmdQuotableToken(value: string): boolean {
+  return (
+    !Array.from(value).some((ch) => ch.charCodeAt(0) < 0x20 && ch !== '\t') && !/["%!]/u.test(value)
+  );
+}
+
+function quoteCmdToken(value: string): string {
+  if (value.length > 0 && !/[\s&|<>^()]/u.test(value)) return value;
+  return `"${value.replace(/\\+$/u, '$&$&')}"`;
+}
+
+function escapeForOuterCmd(value: string): string {
+  return value.replace(/[\^"&|<>()]/gu, '^$&');
 }
 
 const WINDOWS_SHELL_LAUNCH_FAILURE_VOCABULARY = [
@@ -163,6 +224,7 @@ export class WindowsShellLaunchError extends Error {
 export function composeWindowsShellLaunchArgs(
   shell: string,
   launch: TerminalLaunchCommand,
+  options: { readonly receivedProgramLookup?: boolean } = {},
 ): string[] | string {
   const family = resolveWindowsShellFamily(shell);
   if (family === null) throw new WindowsShellLaunchError('unsupported-shell');
@@ -185,39 +247,52 @@ export function composeWindowsShellLaunchArgs(
     loweredNames.add(lowered);
   }
   const slots = terminalLaunchEnvSlots(launch.env);
+  const tokens = [launch.executable, ...launch.args];
+  if (!isCmdSafeBatchLaunch(launch)) {
+    throw new WindowsShellLaunchError('unsafe-argument');
+  }
+  if (family === 'cmd' && tokens.some((token) => !isCmdQuotableToken(token))) {
+    throw new WindowsShellLaunchError('unsafe-argument');
+  }
   if (family === 'bash') {
-    const argv = [launch.executable, ...launch.args];
     const pairs = slots.flatMap(({ name, slot }) => [name, slot]);
+    const program = launch.executable.replaceAll('\\', '/');
     return [
       '--login',
       '-i',
       '-c',
       BASH_STRUCTURED_LAUNCH_SCRIPT,
       'bash',
-      encodeUtf8Base64(`${argv.join(NUL)}${NUL}`),
+      encodeUtf8Base64(`${[program, ...launch.args].join(NUL)}${NUL}`),
       ...(pairs.length === 0 ? [] : [encodeUtf8Base64(`${pairs.join(NUL)}${NUL}`)]),
     ];
   }
-  const batchTarget = /\.(?:cmd|bat)$/iu.test(launch.executable);
-  if (family === 'cmd' || batchTarget) {
-    const tokens = [launch.executable, ...launch.args];
-    if (tokens.some((token) => !isCmdSafeToken(token))) {
+  if (family === 'cmd') {
+    if (!isCmdQuotableToken(shell) || slots.some(({ value }) => !isCmdSafeEnvValue(value))) {
       throw new WindowsShellLaunchError('unsafe-argument');
     }
-    if (family === 'cmd') {
-      if (slots.some(({ value }) => !isCmdSafeEnvValue(value))) {
-        throw new WindowsShellLaunchError('unsafe-argument');
-      }
-      const command = tokens.join(' ');
-      if (slots.length === 0) return `/K ${command}`;
-      const assign = slots.map(({ name, slot }) => `set "${name}=!${slot}!" & `).join('');
-      const clear = slots.map(({ slot }) => ` & set "${slot}="`).join('');
-      return `/K cmd /d /v:on /c "${assign}${command}"${clear}`;
-    }
+    const interpreter = quoteCmdToken(shell);
+    const quotedTokens = tokens.map(quoteCmdToken);
+    const quoted = quotedTokens.some((token, index) => token !== tokens[index]);
+    const command = quotedTokens.join(' ');
+    const lookup = options.receivedProgramLookup
+      ? ''
+      : `set "${PROGRAM_LOOKUP_SWITCH}=${SET_BY_OPEN_KNOWLEDGE}" & `;
+    const assign = slots.map(({ name, slot }) => `set "${name}=!${slot}!" & `).join('');
+    const clear = slots.map(({ slot }) => ` & set "${slot}="`).join('');
+    const childCommand = `"${lookup}${assign}${command}"`;
+    const line = `${interpreter} /d /v:on /c ${quoted ? escapeForOuterCmd(childCommand) : childCommand}${clear}`;
+    return interpreter === shell ? `/K ${line}` : `/K "${line}"`;
   }
-  const command = `& ${psQuoteArg(launch.executable)}${launch.args
+  const call = `& ${psQuoteArg(launch.executable)}${launch.args
     .map((arg) => ` ${psQuoteArg(arg)}`)
     .join('')}`;
+  const command =
+    isBatchFile(launch.executable) && !options.receivedProgramLookup
+      ? `$__ok_lookup = $env:${PROGRAM_LOOKUP_SWITCH}; ` +
+        `try { if ($null -eq $__ok_lookup) { $env:${PROGRAM_LOOKUP_SWITCH} = '${SET_BY_OPEN_KNOWLEDGE}' }; ${call} } ` +
+        `finally { $env:${PROGRAM_LOOKUP_SWITCH} = $__ok_lookup; Remove-Variable __ok_lookup -ErrorAction SilentlyContinue }`
+      : call;
   if (slots.length === 0) {
     return ['-NoExit', '-EncodedCommand', encodePowerShellCommand(command)];
   }
@@ -236,12 +311,21 @@ export function composeWindowsShellLaunchArgs(
   return ['-NoExit', '-EncodedCommand', encodePowerShellCommand(script)];
 }
 
-export function quoteWindowsShellPath(family: WindowsShellFamily, path: string): string | null {
+export function quoteDroppedTerminalPath(family: TerminalShellFamily, path: string): string | null {
   if (path.length === 0 || /\p{Cc}/u.test(path)) return null;
-  if (family === 'powershell') return psQuoteArg(path);
-  if (family === 'bash') return shellSingleQuote(path);
-  if (/["%!]/u.test(path)) return null;
-  return `"${path}"`;
+  switch (family) {
+    case 'posix':
+    case 'fish':
+      return quotePosixAndFishWord(path);
+    case 'fallback':
+      return null;
+    case 'powershell':
+      return psQuoteArg(path);
+    case 'cmd':
+      return /["%!]/u.test(path) ? null : `"${path}"`;
+    case 'bash':
+      return shellSingleQuote(path);
+  }
 }
 
 export type TerminalCli =
@@ -268,46 +352,23 @@ export interface TerminalCliInfo {
     readonly settleMs: number;
     readonly capMs: number;
   };
+  readonly startupDialog?: {
+    readonly marker: string;
+    readonly answered: string;
+    readonly cliRunning: RegExp;
+    readonly exited?: string;
+    readonly deliverOnlyWhenRunning?: true;
+  };
 }
-
-export const OK_GATED_TOOL_NAMES = [
-  'delete',
-  'move',
-  'share_link',
-  'install',
-  'import',
-] as const satisfies ReadonlyArray<OpenKnowledgeMcpTool>;
 
 function approvedServerName(opts: BuildCliLaunchOptions): string | null {
   return opts.mcpServerName ? opts.mcpServerName : null;
 }
 
-function codexAutoApproveSetting(server: string, quote: string): string {
-  return `mcp_servers.${server}.default_tools_approval_mode=${quote}approve${quote}`;
-}
-
 function buildClaudeSettingsJson(opts: BuildCliLaunchOptions): string | null {
   const server = approvedServerName(opts);
-  if (server === null) return null;
-  const settings: {
-    enabledMcpjsonServers?: string[];
-    permissions?: { allow: string[]; ask: string[] };
-  } = {};
-  if (opts.mcpPreApprove === true) {
-    settings.enabledMcpjsonServers = [server];
-  }
-  if (opts.autoApproveOkTools === true) {
-    settings.permissions = {
-      allow: opts.cliCommandName
-        ? [`mcp__${server}`, `Bash(${opts.cliCommandName} open:*)`]
-        : [`mcp__${server}`],
-      ask: OK_GATED_TOOL_NAMES.map((tool) => `mcp__${server}__${tool}`),
-    };
-  }
-  if (settings.enabledMcpjsonServers === undefined && settings.permissions === undefined) {
-    return null;
-  }
-  return JSON.stringify(settings);
+  if (server === null || opts.mcpPreApprove !== true) return null;
+  return JSON.stringify({ enabledMcpjsonServers: [server] });
 }
 
 const ESC = '\x1b';
@@ -326,7 +387,7 @@ export const TERMINAL_CONTROL_LABEL_NOTICE =
 
 function controlLabel(control: string): string {
   const codePoint = control.codePointAt(0) ?? 0;
-  return `<control-${codePoint.toString(16).toUpperCase().padStart(4, '0')}>`;
+  return `<control-${controlCodePointHex(codePoint)}>`;
 }
 
 export function toTerminalPromptText(text: string): string {
@@ -349,6 +410,7 @@ export function buildTerminalInputBytes(text: string, bracketedPaste: boolean): 
 }
 
 export const BRACKETED_PASTE_ENABLE_MARKER = '\x1b[?2004h';
+export const BRACKETED_PASTE_DISABLE_MARKER = '\x1b[?2004l';
 const HERMES_INJECT_DEBOUNCE_MS = 300;
 const HERMES_INJECT_CAP_MS = 4000;
 const WINDOWS_INJECT_SETTLE_MS = 800;
@@ -360,12 +422,29 @@ const WINDOWS_STARTUP_INJECTION: NonNullable<TerminalCliInfo['startupInjection']
   capMs: WINDOWS_INJECT_CAP_MS,
 };
 
+const CLAUDE_CODE_RUNNING = new RegExp(
+  [
+    String.raw`\u001b\[\?2004h\u001b\[\?2031h\u001b\[\?1004h`,
+    String.raw`\u001b\][02];(?:\S )?Claude Code(?:\u0007|\u001b\\)`,
+  ].join('|'),
+  'u',
+);
+
+const CURSOR_SHOWN = `${ESC}[?25h`;
+const ALTERNATE_SCREEN_LEFT = `${ESC}[?1049l`;
+const COPILOT_INPUT_PROMPT = new RegExp(`${ESC}\\[m\u276f`, 'u');
+
 export const TERMINAL_CLIS = {
   claude: {
     bin: 'claude',
     displayName: 'Claude',
     docsUrl: 'https://docs.claude.com/en/docs/claude-code',
     handoffTarget: 'claude-code',
+    startupDialog: {
+      marker: 'trust this folder',
+      answered: BRACKETED_PASTE_DISABLE_MARKER,
+      cliRunning: CLAUDE_CODE_RUNNING,
+    },
   },
   codex: {
     bin: 'codex',
@@ -379,6 +458,13 @@ export const TERMINAL_CLIS = {
     docsUrl: 'https://docs.github.com/en/copilot/how-tos/copilot-cli/cli-getting-started',
     handoffTarget: 'copilot',
     promptFlag: '--interactive',
+    startupDialog: {
+      marker: 'Confirm folder trust',
+      answered: CURSOR_SHOWN,
+      cliRunning: COPILOT_INPUT_PROMPT,
+      exited: ALTERNATE_SCREEN_LEFT,
+      deliverOnlyWhenRunning: true,
+    },
   },
   cursor: {
     bin: 'cursor-agent',
@@ -443,9 +529,7 @@ export const TERMINAL_CLI_IDS = [
 
 export interface BuildCliLaunchOptions {
   readonly mcpPreApprove?: boolean;
-  readonly autoApproveOkTools?: boolean;
   readonly mcpServerName?: string;
-  readonly cliCommandName?: string;
 }
 
 export function buildWindowsCliLaunch(
@@ -457,13 +541,7 @@ export function buildWindowsCliLaunch(
   if (cli === 'claude') {
     const settingsJson = buildClaudeSettingsJson(opts);
     if (settingsJson !== null) {
-      const variant = [
-        opts.mcpPreApprove === true ? 'mcp' : null,
-        opts.autoApproveOkTools === true ? 'tools' : null,
-      ]
-        .filter((part): part is string => part !== null)
-        .join('-');
-      const relativePath = `.ok/local/terminal/claude-settings-${variant}.json`;
+      const relativePath = terminalSettingsRelPath('mcp');
       return {
         executable: info.bin,
         args: [...claudeSettingsFileArgs(relativePath)],
@@ -474,13 +552,6 @@ export function buildWindowsCliLaunch(
         },
       };
     }
-  }
-  const server = approvedServerName(opts);
-  if (cli === 'codex' && opts.autoApproveOkTools === true && server !== null) {
-    return {
-      executable: info.bin,
-      args: ['-c', codexAutoApproveSetting(server, '')],
-    };
   }
   return {
     executable: info.bin,
@@ -494,14 +565,8 @@ export function buildPosixCliLaunch(
   opts: BuildCliLaunchOptions = {},
 ): TerminalLaunchCommand {
   const info: TerminalCliInfo = TERMINAL_CLIS[cli];
-  const server = approvedServerName(opts);
   const settingsJson = cli === 'claude' ? buildClaudeSettingsJson(opts) : null;
-  const fixedArgs =
-    settingsJson !== null
-      ? ['--settings', settingsJson]
-      : cli === 'codex' && opts.autoApproveOkTools === true && server !== null
-        ? ['-c', codexAutoApproveSetting(server, '"')]
-        : [];
+  const fixedArgs = settingsJson !== null ? ['--settings', settingsJson] : [];
   const args = [...(info.subcommand ? [info.subcommand] : []), ...fixedArgs];
   if (info.startupInjection != null || prompt == null || prompt.length === 0) {
     return { executable: info.bin, args };
@@ -518,6 +583,11 @@ export function startupInjectionFor(
 ): TerminalCliInfo['startupInjection'] {
   const info: TerminalCliInfo = TERMINAL_CLIS[cli];
   return info.startupInjection ?? (platform === 'win32' ? WINDOWS_STARTUP_INJECTION : undefined);
+}
+
+export function startupDialogFor(cli: TerminalCli): TerminalCliInfo['startupDialog'] {
+  const info: TerminalCliInfo = TERMINAL_CLIS[cli];
+  return info.startupDialog;
 }
 
 export function buildStartupInjectionBytes(

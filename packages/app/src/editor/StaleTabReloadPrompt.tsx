@@ -4,24 +4,24 @@ import {
   waitForSavedWork,
   watchForSavedWork,
 } from '@/lib/install-stale-tab-reload-prompt';
-import { getPool, useDocumentContext } from './DocumentContext';
+import { useDocumentContext } from './DocumentContext';
 
 const SAVE_BEFORE_RELOAD_TIMEOUT_MS = 10_000;
 
 export function StaleTabReloadPrompt(): null {
-  const { collabUrl } = useDocumentContext();
+  const { providerPool: pool } = useDocumentContext();
 
   useEffect(() => {
-    if (collabUrl === null) return;
-    const pool = getPool(collabUrl);
+    if (pool === null) return;
     return installStaleTabReloadPrompt({
       bridge: window.okDesktop,
       waitForSavedWork: () => waitForSavedWork(pool, SAVE_BEFORE_RELOAD_TIMEOUT_MS),
       watchForSavedWork: (onSaved) => watchForSavedWork(pool, onSaved),
       docNamesToOpen: () => pool.docNamesToOpenForReplay(),
+      unsavedWorkReport: () => pool.unsavedWorkReport(),
       reload: () => window.location.reload(),
     });
-  }, [collabUrl]);
+  }, [pool]);
 
   return null;
 }

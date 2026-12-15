@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
-import { appVitestConfig } from './vitest.config';
+import { appVitestConfig } from './vitest.config.ts';
 
 // Tier-3 DOM project: the `*.dom.test.ts?(x)` suite — `.tsx` mounts React,
 // `.ts` is the same jsdom tier for DOM-only tests. A dedicated

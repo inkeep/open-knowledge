@@ -5,7 +5,7 @@ import type {
   ThreadInfo,
   ThreadServerFrame,
   ThreadStatus,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
 import type { AgentThreadClient, ThreadState } from './thread-client';
 
 interface DevThreadOptions {

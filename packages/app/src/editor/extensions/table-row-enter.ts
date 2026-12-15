@@ -1,7 +1,7 @@
 import { Extension } from '@tiptap/core';
 import type { EditorState, Transaction } from '@tiptap/pm/state';
 import { TextSelection } from '@tiptap/pm/state';
-import { addRow, cellAround, TableMap } from '@tiptap/pm/tables';
+import { addRow, cellAround, fixTables, TableMap } from '@tiptap/pm/tables';
 
 export function tableEnterDown(state: EditorState): Transaction | null {
   const { selection } = state;
@@ -30,11 +30,23 @@ export function tableEnterDown(state: EditorState): Transaction | null {
 
   const belowOffset = map.positionAt(rect.bottom, rect.left, table);
   const belowCell = table.nodeAt(belowOffset);
-  if (!belowCell) return null;
+  if (!belowCell) return squaredThenDown(state);
   const belowPos = tableStart + belowOffset;
   const tr = state.tr;
   tr.setSelection(TextSelection.near(tr.doc.resolve(belowPos + belowCell.nodeSize - 1), -1));
   return tr.scrollIntoView();
+}
+
+function squaredThenDown(state: EditorState): Transaction | null {
+  const squared = fixTables(state);
+  if (!squared) return null;
+  const moved = tableEnterDown(state.apply(squared));
+  if (!moved) return squared;
+  for (const step of moved.steps) squared.step(step);
+  squared.setSelection(
+    TextSelection.create(squared.doc, moved.selection.anchor, moved.selection.head),
+  );
+  return squared.scrollIntoView();
 }
 
 export const TableRowEnter = Extension.create({

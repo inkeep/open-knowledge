@@ -1,17 +1,17 @@
 import { chmodSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ASSET_EXTENSIONS, type DocumentListEntry } from '@inkeep/open-knowledge-core';
+import { ASSET_EXTENSIONS, type DocumentListEntry } from '@inkeep/openknowledge-core';
 import { afterAll, afterEach, describe, expect, test, vi } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
+import { createContentFilter, createContentFilterAsync } from './content-filter.ts';
+import { getLogger } from './logger.ts';
 import {
   __getShowAllWalkStatsForTesting,
   __resetShowAllWalkStatsForTesting,
   type StreamShowAllOpts,
   streamShowAllEntries,
   walkContentDirForShowAll,
-} from './api-extension.ts';
-import { createContentFilter, createContentFilterAsync } from './content-filter.ts';
-import { getLogger } from './logger.ts';
+} from './show-all-walk.ts';
 
 const makeTempDir = createTempDirFactory(afterAll);
 
@@ -153,14 +153,11 @@ function entryPath(e: DocumentListEntry): string {
   return e.kind === 'document' ? e.docName : e.path;
 }
 
-describe('streamShowAllEntries — .okignore', () => {
-  test('root patterns hide matching folders from the all-files sidebar', async () => {
-    const dir = realpathSync(makeTempDir('ok-showall-okignore-'));
-    mkdirSync(join(dir, 'src', 'adapters'), { recursive: true });
+describe('streamShowAllEntries — ignore rules', () => {
+  test('the all-files sidebar lists .gitignored folders and built-in skip folders', async () => {
+    const dir = realpathSync(makeTempDir('ok-showall-ignore-file-'));
+    mkdirSync(join(dir, 'src'));
     writeFileSync(join(dir, 'src', 'main.rs'), 'fn main() {}\n');
-    writeFileSync(join(dir, 'src', 'adapters', 'mod.rs'), 'pub mod adapter;\n');
-    mkdirSync(join(dir, 'example'));
-    writeFileSync(join(dir, 'example', 'demo.rs'), 'fn demo() {}\n');
     mkdirSync(join(dir, 'target'));
     writeFileSync(join(dir, 'target', 'debug.bin'), 'build output\n');
     mkdirSync(join(dir, 'generated'));
@@ -168,78 +165,27 @@ describe('streamShowAllEntries — .okignore', () => {
     writeFileSync(join(dir, 'Cargo.toml'), '[package]\nname = "demo"\n');
     writeFileSync(join(dir, '.gitignore'), '/generated/\n');
 
-    const contentFilter = createContentFilter({ projectDir: dir, contentDir: dir });
-    writeFileSync(join(dir, '.okignore'), '/src/\n/example/\n');
-    expect((await contentFilter.rebuildIgnorePatterns()).ok).toBe(true);
+    for (const contentFilter of [
+      createContentFilter({ projectDir: dir, contentDir: dir }),
+      await createContentFilterAsync({ projectDir: dir, contentDir: dir }),
+    ]) {
+      expect(contentFilter.isDirExcluded('generated')).toBe(true);
+      const { entries } = await drain(
+        streamShowAllEntries({
+          contentDir: dir,
+          contentFilter,
+          dirFilter: null,
+          maxEntries: 50_000,
+          maxDepth: 1,
+        }),
+      );
+      const paths = entries.map(entryPath);
 
-    const { entries } = await drain(
-      streamShowAllEntries({
-        contentDir: dir,
-        contentFilter,
-        dirFilter: null,
-        maxEntries: 50_000,
-        maxDepth: 1,
-      }),
-    );
-    const paths = entries.map(entryPath);
-
-    expect(paths).not.toContain('src');
-    expect(paths).not.toContain('example');
-    expect(paths).toContain('target');
-    expect(paths).toContain('generated');
-    expect(paths).toContain('Cargo.toml');
-  });
-
-  test('async content filters apply the same all-files hide rules', async () => {
-    const dir = realpathSync(makeTempDir('ok-showall-okignore-async-'));
-    mkdirSync(join(dir, 'src'));
-    writeFileSync(join(dir, 'src', 'main.rs'), 'fn main() {}\n');
-    mkdirSync(join(dir, 'target'));
-    writeFileSync(join(dir, 'target', 'debug.bin'), 'build output\n');
-    writeFileSync(join(dir, '.okignore'), '/src/\n');
-
-    const contentFilter = await createContentFilterAsync({
-      projectDir: dir,
-      contentDir: dir,
-    });
-    const { entries } = await drain(
-      streamShowAllEntries({
-        contentDir: dir,
-        contentFilter,
-        dirFilter: null,
-        maxEntries: 50_000,
-        maxDepth: 1,
-      }),
-    );
-    const paths = entries.map(entryPath);
-
-    expect(paths).not.toContain('src');
-    expect(paths).toContain('target');
-  });
-
-  test('nested .okignore patterns hide matching folders from the all-files sidebar', async () => {
-    const dir = realpathSync(makeTempDir('ok-showall-okignore-nested-'));
-    mkdirSync(join(dir, 'docs', 'drafts'), { recursive: true });
-    writeFileSync(join(dir, 'docs', 'drafts', 'wip.md'), '# Draft\n');
-    writeFileSync(join(dir, 'docs', 'guide.md'), '# Guide\n');
-    writeFileSync(join(dir, 'docs', '.okignore'), 'drafts/\n');
-
-    const contentFilter = createContentFilter({ projectDir: dir, contentDir: dir });
-    const { entries } = await drain(
-      streamShowAllEntries({
-        contentDir: dir,
-        contentFilter,
-        dirFilter: null,
-        maxEntries: 50_000,
-        maxDepth: 2,
-      }),
-    );
-    const paths = entries.map(entryPath);
-
-    expect(paths).toContain('docs');
-    expect(paths).toContain('docs/guide');
-    expect(paths).not.toContain('docs/drafts');
-    expect(paths).not.toContain('docs/drafts/wip');
+      expect(paths).toContain('src');
+      expect(paths).toContain('target');
+      expect(paths).toContain('generated');
+      expect(paths).toContain('Cargo.toml');
+    }
   });
 });
 
@@ -549,24 +495,27 @@ describe('streamShowAllEntries — showOk reveal', () => {
   function makeOkFixture(): string {
     const dir = realpathSync(makeTempDir('ok-showall-showok-'));
     writeFileSync(join(dir, 'note.md'), '# note\n');
-    mkdirSync(join(dir, '.ok', 'templates'), { recursive: true });
-    writeFileSync(join(dir, '.ok', 'config.yml'), 'content:\n  dir: .\n');
-    writeFileSync(join(dir, '.ok', 'templates', 'daily.md'), '# Daily\n');
-    mkdirSync(join(dir, '.ok', 'skills', 'demo'), { recursive: true });
-    writeFileSync(join(dir, '.ok', 'skills', 'demo', 'SKILL.md'), '# Demo skill\n');
-    mkdirSync(join(dir, '.ok', 'worktrees', 'checkout'), { recursive: true });
-    writeFileSync(join(dir, '.ok', 'worktrees', 'checkout', 'README.md'), '# checkout\n');
-    mkdirSync(join(dir, '.ok', 'local'), { recursive: true });
-    writeFileSync(join(dir, '.ok', 'local', 'server.lock'), '{}\n');
-    mkdirSync(join(dir, 'notes', '.ok'), { recursive: true });
+    mkdirSync(join(dir, '.openknowledge', 'templates'), { recursive: true });
+    writeFileSync(join(dir, '.openknowledge', 'config.yml'), '');
+    writeFileSync(join(dir, '.openknowledge', 'templates', 'daily.md'), '# Daily\n');
+    mkdirSync(join(dir, '.openknowledge', 'skills', 'demo'), { recursive: true });
+    writeFileSync(join(dir, '.openknowledge', 'skills', 'demo', 'SKILL.md'), '# Demo skill\n');
+    mkdirSync(join(dir, '.openknowledge', 'worktrees', 'checkout'), { recursive: true });
+    writeFileSync(
+      join(dir, '.openknowledge', 'worktrees', 'checkout', 'README.md'),
+      '# checkout\n',
+    );
+    mkdirSync(join(dir, '.openknowledge', 'local'), { recursive: true });
+    writeFileSync(join(dir, '.openknowledge', 'local', 'server.lock'), '{}\n');
+    mkdirSync(join(dir, 'notes', '.openknowledge'), { recursive: true });
     writeFileSync(join(dir, 'notes', 'page.md'), '# page\n');
-    writeFileSync(join(dir, 'notes', '.ok', 'frontmatter.yml'), 'title: Notes\n');
+    writeFileSync(join(dir, 'notes', '.openknowledge', 'frontmatter.yml'), 'title: Notes\n');
     mkdirSync(join(dir, 'node_modules', 'pkg'), { recursive: true });
     writeFileSync(join(dir, 'node_modules', 'pkg', 'x.md'), '# x\n');
     return dir;
   }
 
-  test('showOk surfaces .ok rows in place, excluding worktrees and local at every depth', async () => {
+  test('showOk surfaces .openknowledge rows in place, excluding worktrees and local at every depth', async () => {
     const dir = makeOkFixture();
     const { entries, truncated } = await drain(
       streamShowAllEntries({ ...streamOptsFor(dir, 50_000), showOk: true }),
@@ -575,58 +524,69 @@ describe('streamShowAllEntries — showOk reveal', () => {
 
     const paths = entries.map(entryPath);
     expect(paths).toContain('note');
-    expect(paths).toContain('.ok');
-    expect(paths).toContain('.ok/config.yml');
-    expect(paths).toContain('.ok/templates');
-    expect(paths).toContain('.ok/templates/daily');
-    expect(paths).toContain('.ok/skills/demo/SKILL');
-    expect(paths).toContain('notes/.ok');
-    expect(paths).toContain('notes/.ok/frontmatter.yml');
-    expect(paths.some((p) => p.startsWith('.ok/worktrees'))).toBe(false);
-    expect(paths.some((p) => p.startsWith('.ok/local'))).toBe(false);
+    expect(paths).toContain('.openknowledge');
+    expect(paths).toContain('.openknowledge/config.yml');
+    expect(paths).toContain('.openknowledge/templates');
+    expect(paths).toContain('.openknowledge/templates/daily');
+    expect(paths).toContain('.openknowledge/skills/demo/SKILL');
+    expect(paths).toContain('notes/.openknowledge');
+    expect(paths).toContain('notes/.openknowledge/frontmatter.yml');
+    expect(paths.some((p) => p.startsWith('.openknowledge/worktrees'))).toBe(false);
+    expect(paths.some((p) => p.startsWith('.openknowledge/local'))).toBe(false);
     expect(paths.some((p) => p.startsWith('node_modules'))).toBe(false);
 
-    const daily = entries.find((e) => e.kind === 'document' && e.docName === '.ok/templates/daily');
+    const daily = entries.find(
+      (e) => e.kind === 'document' && e.docName === '.openknowledge/templates/daily',
+    );
     expect(daily).toBeDefined();
-    const config = entries.find((e) => e.kind === 'asset' && e.path === '.ok/config.yml');
+    const config = entries.find(
+      (e) => e.kind === 'asset' && e.path === '.openknowledge/config.yml',
+    );
     expect(config).toBeDefined();
   });
 
-  test('without showOk the same fixture yields no .ok rows (default unchanged)', async () => {
+  test('without showOk the same fixture yields no .openknowledge rows (default unchanged)', async () => {
     const dir = makeOkFixture();
     const { entries } = await drain(streamShowAllEntries(streamOptsFor(dir, 50_000)));
     const paths = entries.map(entryPath);
-    expect(paths.some((p) => p === '.ok' || p.includes('.ok/') || p.endsWith('/.ok'))).toBe(false);
+    expect(
+      paths.some(
+        (p) =>
+          p === '.openknowledge' || p.includes('.openknowledge/') || p.endsWith('/.openknowledge'),
+      ),
+    ).toBe(false);
     expect(paths).toContain('note');
     expect(paths).toContain('notes/page');
   });
 
-  test('maxDepth=1 with showOk yields the .ok folder and its probe sees admitted children', async () => {
+  test('maxDepth=1 with showOk yields the .openknowledge folder and its probe sees admitted children', async () => {
     const dir = makeOkFixture();
     const { entries } = await drain(
       streamShowAllEntries({ ...streamOptsFor(dir, 50_000), showOk: true, maxDepth: 1 }),
     );
-    expect(entries.map(entryPath).toSorted()).toEqual(['.ok', 'note', 'notes']);
-    const okFolder = entries.find((e) => e.kind === 'folder' && e.path === '.ok');
+    expect(entries.map(entryPath).toSorted()).toEqual(['.openknowledge', 'note', 'notes']);
+    const okFolder = entries.find((e) => e.kind === 'folder' && e.path === '.openknowledge');
     expect(okFolder?.kind === 'folder' && okFolder.hasChildren).toBe(true);
   });
 
-  test('dirFilter=.ok with showOk lists the .ok children lazily, minus the excluded pair', async () => {
+  test('dirFilter=.openknowledge with showOk lists the .openknowledge children lazily, minus the excluded pair', async () => {
     const dir = makeOkFixture();
     const { entries } = await drain(
       streamShowAllEntries({
         ...streamOptsFor(dir, 50_000),
         showOk: true,
-        dirFilter: '.ok',
+        dirFilter: '.openknowledge',
         maxDepth: 1,
       }),
     );
     expect(entries.map(entryPath).toSorted()).toEqual([
-      '.ok/config.yml',
-      '.ok/skills',
-      '.ok/templates',
+      '.openknowledge/config.yml',
+      '.openknowledge/skills',
+      '.openknowledge/templates',
     ]);
-    const templates = entries.find((e) => e.kind === 'folder' && e.path === '.ok/templates');
+    const templates = entries.find(
+      (e) => e.kind === 'folder' && e.path === '.openknowledge/templates',
+    );
     expect(templates?.kind === 'folder' && templates.hasChildren).toBe(true);
   });
 });

@@ -3,8 +3,9 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { UNKNOWN_BRANCH_SENTINEL } from './client-persistence';
-import { ProviderPool } from './provider-pool';
+import { ProviderPool } from './provider-pool.test-helper';
 import { readReplayOutboxEntry, writeReplayOutboxEntry } from './replay-outbox';
+import { localBrainScope } from './stored-names.test-helper';
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 
@@ -50,7 +51,7 @@ describe('ProviderPool cross-tab replay claim', () => {
 
     expect(
       await writeReplayOutboxEntry(
-        { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+        { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
         { delta, fullState },
       ),
     ).toBe(true);
@@ -76,7 +77,7 @@ describe('ProviderPool cross-tab replay claim', () => {
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
 
@@ -92,7 +93,7 @@ describe('ProviderPool cross-tab replay claim', () => {
     const marker = `race-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -123,7 +124,7 @@ describe('ProviderPool cross-tab replay claim', () => {
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });

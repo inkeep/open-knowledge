@@ -3,17 +3,17 @@ import { constants } from 'node:fs';
 import { type FileHandle, lstat, open, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { BundleExtraFile } from '@inkeep/open-knowledge';
-import { BUG_REPORT_AGENT_CHAT_ZIP_DIR, redactSecrets } from '@inkeep/open-knowledge-core';
-import type { CodexLegacyAgentIdentity } from '@inkeep/open-knowledge-core/acp/codex-legacy-notice';
-import { okUserHomeDir } from '@inkeep/open-knowledge-core/server';
+import type { BundleExtraFile } from '@inkeep/openknowledge';
+import { BUG_REPORT_AGENT_CHAT_ZIP_DIR, redactSecrets } from '@inkeep/openknowledge-core';
+import type { CodexLegacyAgentIdentity } from '@inkeep/openknowledge-core/acp/codex-legacy-notice';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import {
   acpThreadStoreRoots,
   acpThreadsDir,
   getLocalDir,
   isMintedThreadId,
   streamedChunkOf,
-} from '@inkeep/open-knowledge-server';
+} from '@inkeep/openknowledge-server';
 
 const AGENT_CHAT_TRANSCRIPT_MAX_BYTES = 4 * 1024 * 1024;
 
@@ -60,12 +60,12 @@ export function isAgentChatThreadId(value: unknown): value is string {
 }
 
 export function defaultAgentChatThreadDirs(
-  projectDir: string | null,
+  brainDir: string | null,
   home: string = homedir(),
 ): string[] {
   return acpThreadStoreRoots(
-    okUserHomeDir(home),
-    projectDir === null ? null : getLocalDir(projectDir),
+    openKnowledgeUserHomeDir(home),
+    brainDir === null ? null : getLocalDir(brainDir),
   ).map((root) => acpThreadsDir(root));
 }
 

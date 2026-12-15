@@ -1,9 +1,9 @@
-import type { SupportedLocale } from '@inkeep/open-knowledge-core/i18n/locales';
+import type { SupportedLocale } from '@inkeep/openknowledge-core/i18n/locales';
 import { t } from '@lingui/core/macro';
-import { toast } from 'sonner';
+import { toast, toastId } from '@/lib/toast';
 import { i18n } from './i18n';
 
-const NOTICE_ID = 'ok-locale-load-failed';
+const NOTICE_ID = toastId('ok-locale-load-failed');
 
 export interface LocaleLoadFailureNotice {
   locale: SupportedLocale;
@@ -20,14 +20,15 @@ export function showLocaleLoadFailureNotice({
 }: LocaleLoadFailureNotice): void {
   const language = new Intl.DisplayNames([i18n.locale], { type: 'language' }).of(locale) ?? locale;
 
-  toast.error(t`Couldn't switch to ${language}.`, {
+  toast.show({
+    title: t`Couldn't switch to ${language}.`,
+    tone: 'error',
     id: NOTICE_ID,
     description: t`The interface is still in the language you were reading. Check your connection, then reload to try again.`,
-    duration: Number.POSITIVE_INFINITY,
-    action: { label: t`Reload`, onClick: reload },
+    actions: { main: { kind: 'act', label: t`Reload`, onSelect: reload } },
   });
 }
 
 export function dismissLocaleLoadFailureNotice(): void {
-  toast.dismiss(NOTICE_ID);
+  toast.clear(NOTICE_ID);
 }

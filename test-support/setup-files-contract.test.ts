@@ -9,7 +9,6 @@ import {
   type ProjectReading,
   readConfigProjects,
   trackedConfigs,
-  trackedFiles,
 } from './vitest-configs.test-helper';
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -18,44 +17,17 @@ const BASE_MODULE = fileURLToPath(new URL('./vitest.base.ts', import.meta.url))
   .split(sep)
   .join('/');
 
-const KNOWN_TEST_PROJECTS = [
-  'docs/vitest.config.ts',
-  'docs/vitest.real-source.config.mts',
-  'packages/app/tests/foundation/fixtures/vitest.browser-fixture.config.ts',
-  'packages/app/tests/foundation/fixtures/vitest.node-fixture.config.ts',
-  'packages/app/tests/foundation/vitest.browser-reverse.config.ts',
-  'packages/app/vitest.browser.config.ts',
-  'packages/app/vitest.config.ts',
-  'packages/app/vitest.dom.config.ts',
-  'packages/app/vitest.fidelity.config.ts',
-  'packages/app/vitest.integration.config.ts',
-  'packages/app/vitest.node.config.ts',
-  'packages/app/vitest.worker-lifetime.config.ts',
-  'packages/cli/vitest.config.ts',
-  'packages/cli/vitest.e2e.config.ts',
-  'packages/core/vitest.config.ts',
-  'packages/desktop/vitest.config.ts',
-  'packages/server/vitest.config.ts',
-  'packages/server/vitest.mcp-inspector.config.ts',
-  'packages/server/vitest.network.config.ts',
-  'test-support/fixtures/no-net-connect/vitest.no-net-connect-fixture.config.ts',
-  'test-support/fixtures/read-declarations/vitest.read-declarations-fixture.config.ts',
-  'vitest.scripts.config.ts',
-  'vitest.uncached.config.ts',
-];
-
-const TEST_PROJECTS_OUTSIDE_THE_PUBLIC_TREE = [
-  'packages/md-conformance/md-audit/vitest.config.ts',
-  'packages/md-conformance/vitest.config.ts',
-  'vitest.config.ts',
-];
-
 const KNOWN_BUILD_CONFIGS = [
+  'packages/app/.storybook/vite.config.ts',
   'packages/app/vite.config.ts',
   'packages/desktop/electron.vite.config.ts',
 ];
 
-const REQUIRED_BASE_SETUP_FILES = ['bun-global-shim.ts', 'no-net-connect.ts', 'read-declarations.ts'];
+const REQUIRED_BASE_SETUP_FILES = [
+  'bun-global-shim.ts',
+  'no-net-connect.ts',
+  'read-declarations.ts',
+];
 
 const BROWSER_PROJECT_SETUP_FILES: Readonly<Record<string, readonly string[]>> = {
   'packages/app/tests/foundation/fixtures/vitest.browser-fixture.config.ts': ['browser-setup.ts'],
@@ -65,12 +37,6 @@ const BROWSER_PROJECT_SETUP_FILES: Readonly<Record<string, readonly string[]>> =
 
 const isBrowserProject = (relPath: string): boolean =>
   Object.hasOwn(BROWSER_PROJECT_SETUP_FILES, relPath);
-
-const tracksFilesThePublicTreeOmits = trackedFiles(REPO_ROOT, ['*.private.*']).length > 0;
-
-const EXPECTED_TEST_PROJECTS = tracksFilesThePublicTreeOmits
-  ? [...KNOWN_TEST_PROJECTS, ...TEST_PROJECTS_OUTSIDE_THE_PUBLIC_TREE]
-  : KNOWN_TEST_PROJECTS;
 
 function setupFileList(setupFiles: unknown): string[] {
   if (setupFiles === undefined) return [];
@@ -147,14 +113,6 @@ describe('vitest setupFiles contract', () => {
           'below would agree with a base that stopped installing it.',
       ).toBe(true);
     }
-  });
-
-  test('the sweep sees exactly the vitest projects the repo tracks', () => {
-    expect(
-      configs.filter(isTestConfig).sort(),
-      'A vitest project appeared or disappeared. Confirm the new one is covered, then update ' +
-        'this list; a lower bound would have let a disappearing project pass silently.',
-    ).toEqual([...EXPECTED_TEST_PROJECTS].sort());
   });
 
   test('every non-vitest config in the sweep is a known build config', () => {

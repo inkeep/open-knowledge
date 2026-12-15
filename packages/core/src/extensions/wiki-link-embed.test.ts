@@ -1,5 +1,5 @@
 /**
- * Tests also guard the schema-add-only invariant (precedent #9): if a future change narrows the
+ * Tests also guard the schema-add-only invariant (precedent #schema-is-add-only): if a future change narrows the
  * parseHTML matchers or drops an attr, round-trip regresses silently for every existing embed in
  * every vault.
  */
@@ -164,7 +164,7 @@ describe('WikiLinkEmbed.parseHTML — clipboard round-trip', () => {
   });
 });
 
-describe('WikiLinkEmbed schema invariants (precedent #9)', () => {
+describe('WikiLinkEmbed schema invariants (precedent #schema-is-add-only)', () => {
   test('wikiLinkEmbed node exists in schema', () => {
     expect(nodeType).toBeDefined();
   });

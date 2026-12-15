@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import type { PageItem } from '../extensions/wiki-link-suggestion';
 import { createMentionCorpus, pageItemToPath } from './composer-mention';
+
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
 describe('pageItemToPath', () => {
   test('a page docName gains the .md suffix', () => {
@@ -31,38 +38,25 @@ describe('pageItemToPath', () => {
 });
 
 describe('createMentionCorpus — default corpus', () => {
-  const realFetch = globalThis.fetch;
-
   afterEach(() => {
-    globalThis.fetch = realFetch;
+    listBrainEntries.mockReset();
     __resetDocumentListInflightForTests();
   });
 
   test('the default fetch opts into folders — the composer is the one folder consumer', async () => {
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      const body = url.startsWith('/api/pages')
-        ? {
-            pages: [
-              {
-                docName: 'notes',
-                title: 'Notes',
-                docExt: '.md',
-                size: 1,
-                modified: '2026-06-24T00:00:00.000Z',
-              },
-            ],
-          }
-        : {
-            documents: [
-              { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
-            ],
-          };
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-    }) as typeof globalThis.fetch;
+    listBrainEntries.mockResolvedValue(
+      listingOf([
+        {
+          kind: 'document',
+          docName: 'notes',
+          title: 'Notes',
+          docExt: '.md',
+          size: 1,
+          modified: '2026-06-24T00:00:00.000Z',
+        },
+        { kind: 'folder', path: 'specs/foo', size: 0, modified: '2026-06-24T00:00:00.000Z' },
+      ]),
+    );
 
     const corpus = createMentionCorpus();
     const items = await corpus.getItems('');

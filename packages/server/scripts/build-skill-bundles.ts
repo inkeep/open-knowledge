@@ -1,32 +1,4 @@
 #!/usr/bin/env -S npx tsx
-/**
- * Shared-content composer for the two OK skill bundles
- *
- * Source of truth (git-tracked):
- *   packages/server/assets/skills/discovery/SKILL.md
- *   packages/server/assets/skills/project/SKILL.md
- *   packages/server/assets/skills/_shared/<name>.md   — prose used by ≥2 bundles
- *
- * Source SKILL.md files MAY contain `{{> _shared/<name>.md }}` placeholders.
- * This build step resolves each placeholder against `_shared/` and writes the
- * composed result to a gitignored dist location:
- *
- *   packages/server/dist/assets/skills/<bundle>/SKILL.md
- *
- * A built `resolveBundledSkillDir()` (the CLI bundle, the server build the
- * desktop app loads) probes that dist path before the source path, so built
- * artifacts install the composed (placeholder-free) bundle; run from source it
- * reads the uncomposed source directly, which the source-fallback tripwire in
- * build-skill-bundles.test.ts keeps safe. At v1
- * `_shared/` carries no shared prose yet — neither bundle references a
- * placeholder, so composition is an identity transform — but the mechanism +
- * the byte-equality guard exist now so shared prose can land without drift
- * the moment two bundles overlap.
- *
- * Build-time, NOT runtime: composing at runtime would add install-time
- * complexity; this matches the standard build-step include pattern.
- */
-
 import {
   cpSync,
   existsSync,
@@ -39,10 +11,15 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import {
+  CLOUD_SKILL_CHANNEL,
+  openKnowledgeSkillTextFor,
+  SKILL_CHANNEL_KEY,
+} from '@inkeep/openknowledge-core/skills-catalog/builtin-skill';
 import { BUNDLE_IDS, BUNDLE_SKILL_NAME, type BundleId } from '../src/skill-bundles.ts';
-import { enumeratePackSkills } from '../src/skill-pack-sources.ts';
 
 // Re-export the canonical bundle-id list (single source: `skill-bundles.ts`) so
 // existing consumers that import `BUNDLE_IDS` from this script keep working. The
@@ -50,6 +27,11 @@ import { enumeratePackSkills } from '../src/skill-pack-sources.ts';
 // now flows into the dist composition automatically, instead of the old
 // hand-maintained literal here that silently omitted `write-skill`.
 export { BUNDLE_IDS };
+
+export const AGENT_PLUGIN_BUNDLE_IDS = [
+  'discovery',
+  'write-skill',
+] as const satisfies readonly BundleId[];
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = join(SCRIPT_DIR, '..');
@@ -325,22 +307,36 @@ function publishTree(stagingRoot: string, staged: string, dest: string): void {
   }
 }
 
+const CLOUD_CHANNEL_STAMP_LINE = `  ${SKILL_CHANNEL_KEY}: ${CLOUD_SKILL_CHANNEL}\n`;
+
+function publicSkillText(text: string): string {
+  return openKnowledgeSkillTextFor(text, DESKTOP_PRODUCTS.stable).replace(
+    CLOUD_CHANNEL_STAMP_LINE,
+    '',
+  );
+}
+
 function stageComposedBundle(
   sourceDir: string,
   stageDir: string,
   resolve: (name: string) => string,
+  render: (text: string) => string = (text) => text,
 ): { composed: string; placeholders: string[] } {
   const source = readFileSync(join(sourceDir, 'SKILL.md'), 'utf-8');
   const { composed, placeholders } = composeSkill(source, resolve);
-  cpSync(sourceDir, stageDir, { recursive: true });
-  writeFileSync(join(stageDir, 'SKILL.md'), composed, 'utf-8');
+  cpSync(sourceDir, stageDir, {
+    recursive: true,
+    filter: (sourcePath) => {
+      const name = basename(sourcePath);
+      return name !== '_changelog.md' && !name.includes('.private.');
+    },
+  });
+  writeFileSync(join(stageDir, 'SKILL.md'), render(composed), 'utf-8');
   return { composed, placeholders };
 }
 
 /*
- * WARN: `packages/cli/scripts/build-skill-assets.ts` calls `buildSkillBundles`
- * and `buildPackSkills` by relative path and depends on both signatures, so a
- * change to either one has to land in that consumer in the same edit.
+ * WARN: The CLI asset build depends on the signature of `buildSkillBundles` in this file.
  */
 /**
  * Compose every bundle and write the result to `distDir/<bundle>/SKILL.md`.
@@ -369,52 +365,6 @@ export function buildSkillBundles(paths: SkillBundlePaths = defaultPaths()): Com
 }
 
 /**
- * Compose every per-pack skill into the dist tree the same way the named bundles
- * are composed. Pack skills carry no `_shared` placeholders today, so composition
- * is an identity transform — but routing them through `composeSkill` keeps them
- * on the same mechanism, and (critically) gets them INTO
- * `dist/assets/skills/packs/<id>/` so the published CLI + desktop bundles actually
- * ship them. Without this, `resolveBundledSkillDir('packs/<id>')` only resolves
- * against the source tree (dev), and `ok seed`'s pack-skill install silently
- * no-ops in any built artifact.
- *
- * A decomposed pack holds several `SKILL.md` files (root + one per member
- * scenario dir); the dist tree keeps that nested layout verbatim, since the
- * installer and the mirror both enumerate it. Returns the skill names built.
- */
-export function buildPackSkills(paths: SkillBundlePaths = defaultPaths()): string[] {
-  const packsSrc = join(paths.skillsDir, 'packs');
-  if (!existsSync(packsSrc)) return [];
-  const resolve = sharedResolver(paths.skillsDir);
-  const built: string[] = [];
-  const stagingRoot = openStagingRoot(paths.distDir);
-  try {
-    for (const entry of readdirSync(packsSrc, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const sourceDir = join(packsSrc, entry.name);
-      const skills = enumeratePackSkills(sourceDir);
-      if (skills.length === 0) continue;
-      const composedSkills = skills.map((skill) => ({
-        name: skill.name,
-        rel: relative(sourceDir, skill.sourceDir),
-        composed: composeSkill(readFileSync(join(skill.sourceDir, 'SKILL.md'), 'utf-8'), resolve)
-          .composed,
-      }));
-      const stageDir = join(stagingRoot, 'packs', entry.name);
-      cpSync(sourceDir, stageDir, { recursive: true });
-      for (const skill of composedSkills) {
-        writeFileSync(join(stageDir, skill.rel, 'SKILL.md'), skill.composed, 'utf-8');
-        built.push(skill.name);
-      }
-      publishTree(stagingRoot, stageDir, join(paths.distDir, 'packs', entry.name));
-    }
-  } finally {
-    discardTree(stagingRoot);
-  }
-  return built;
-}
-
-/**
  * Compose the Agent Plugins (agent-plugins.org) view of the built-ins: a
  * conformant plugin directory —
  * `dist/assets/agent-plugin/{plugin.json, skills/<real skill name>/…}`.
@@ -431,20 +381,20 @@ export function buildAgentPluginArtifact(paths: SkillBundlePaths = defaultPaths(
   const stagingRoot = openStagingRoot(paths.distDir);
   const stageRoot = join(stagingRoot, 'agent-plugin');
   try {
-    for (const bundle of BUNDLE_IDS) {
+    for (const bundle of AGENT_PLUGIN_BUNDLE_IDS) {
       stageComposedBundle(
         join(paths.skillsDir, bundle),
         join(stageRoot, 'skills', BUNDLE_SKILL_NAME[bundle]),
         resolve,
+        publicSkillText,
       );
     }
     const manifest = {
       $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
-      name: 'open-knowledge',
-      description:
-        'OpenKnowledge built-in skills: project workflow, discovery, and skill authoring',
+      name: 'openknowledge',
+      description: 'OpenKnowledge built-in skills: routing to your brains, and skill authoring',
       author: { name: 'Inkeep' },
-      repository: 'https://github.com/inkeep/open-knowledge',
+      repository: 'https://github.com/inkeep/openknowledge',
       keywords: ['openknowledge', 'knowledge-base'],
     };
     writeFileSync(
@@ -549,13 +499,6 @@ if (import.meta.main) {
             ? ` (resolved ${b.placeholders.length} placeholder(s): ${b.placeholders.join(', ')})`
             : ' (no placeholders)';
         console.log(`[build-skill-bundles] composed ${b.bundle} → ${b.outputPath}${note}`);
-      }
-      stage = 'composing the pack skills';
-      const packs = buildPackSkills();
-      if (packs.length > 0) {
-        console.log(
-          `[build-skill-bundles] composed ${packs.length} pack skill(s): ${packs.join(', ')}`,
-        );
       }
       stage = 'composing the Agent Plugins artifact';
       const pluginRoot = buildAgentPluginArtifact();

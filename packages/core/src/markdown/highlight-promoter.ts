@@ -1,8 +1,8 @@
 import type { Nodes, Parent, PhrasingContent, Root, Text } from 'mdast';
 import type { MdxJsxTextElement } from 'mdast-util-mdx';
-import { SKIP, visit } from 'unist-util-visit';
 import type { VFile } from 'vfile';
 import type { MarkMdast } from './mdast-augmentation.ts';
+import { SKIP, visitMdast } from './mdast-visit.ts';
 import {
   deriveFragmentPosition,
   escapedValueOffsets,
@@ -48,6 +48,7 @@ function getLastChar(node: PhrasingContent): string | null {
 
 function promoteCrossChildren(parent: Parent, source: string): void {
   const children = parent.children as PhrasingContent[];
+  if (!children.some((child) => child.type === 'text' && child.value.includes('=='))) return;
   const escapeSets = new Map<Text, ReadonlySet<number> | null>();
   const escapesOf = (node: Text): ReadonlySet<number> | null => {
     const cached = escapeSets.get(node);
@@ -208,7 +209,7 @@ function walkPromote(node: Nodes, source: string): void {
 export function highlightPromoterPlugin() {
   return (tree: Root, file: VFile) => {
     const source = typeof file.value === 'string' ? file.value : '';
-    visit(tree, 'text', (node: Text, index, parent) => {
+    visitMdast(tree, 'text', (node: Text, index, parent) => {
       if (parent === undefined || index === undefined || index === null) return;
 
       const value = node.value;
@@ -259,7 +260,7 @@ export function highlightPromoterPlugin() {
 
     walkPromote(tree, source);
 
-    visit(tree, 'mdxJsxTextElement', (node: MdxJsxTextElement, index, parent) => {
+    visitMdast(tree, 'mdxJsxTextElement', (node: MdxJsxTextElement, index, parent) => {
       if (parent === undefined || index === undefined || index === null) return;
       if (node.name !== 'mark') return;
 

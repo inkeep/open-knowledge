@@ -17,15 +17,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
 import { getFindReplaceState } from '../find-replace/tiptap-find-replace-extension';
+import { isRenderedElement } from '../utils/rendered-element.ts';
 import { handleAnchorCellPos, selectTableAxis } from './table-axis-selection';
 import { useTableDragReorder } from './useTableDragReorder';
 
@@ -194,7 +195,15 @@ function CellHandle({
     if (!el) return;
     const placement = axis === 'column' ? 'top' : 'left';
     const overlap = axis === 'column' ? -14 : -6;
+    const disclosures: HTMLDetailsElement[] = [];
+    for (let ancestor: Element | null = anchor; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor instanceof HTMLDetailsElement) disclosures.push(ancestor);
+    }
+    const updateVisibility = () => {
+      el.style.visibility = isRenderedElement(anchor) ? '' : 'hidden';
+    };
     const update = () => {
+      updateVisibility();
       void computePosition(anchor, el, {
         strategy: 'absolute',
         placement,
@@ -207,7 +216,16 @@ function CellHandle({
         })
         .catch(() => {});
     };
-    return autoUpdate(anchor, el, update);
+    const cleanupAutoUpdate = autoUpdate(anchor, el, update);
+    disclosures.forEach((disclosure) => {
+      disclosure.addEventListener('toggle', update);
+    });
+    return () => {
+      cleanupAutoUpdate();
+      disclosures.forEach((disclosure) => {
+        disclosure.removeEventListener('toggle', update);
+      });
+    };
   }, [anchor, axis]);
 
   const HandleIcon = axis === 'column' ? Ellipsis : EllipsisVertical;
@@ -225,19 +243,21 @@ function CellHandle({
             if (drag.shouldAllowOpen(next)) setOpen(next);
           }}
         >
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="secondary"
-              onPointerDown={drag.onPointerDown}
-              className={
-                axis === 'column'
-                  ? 'h-3 w-7 rounded-full p-0 text-foreground/70 dark:text-foreground/90 bg-foreground/10 dark:bg-foreground/20 hover:bg-foreground/15 hover:text-foreground dark:hover:bg-foreground/25 dark:hover:text-foreground relative cursor-grab before:absolute before:-inset-[6px] before:content-[""]'
-                  : 'h-7 w-3 rounded-full p-0 text-foreground/70 dark:text-foreground/90 bg-foreground/10 dark:bg-foreground/20 hover:bg-foreground/15 hover:text-foreground dark:hover:bg-foreground/25 dark:hover:text-foreground relative cursor-grab before:absolute before:-inset-[6px] before:content-[""]'
-              }
-              aria-label={axis === 'column' ? t`Column options` : t`Row options`}
-            >
-              <HandleIcon className="size-3.5" aria-hidden />
-            </Button>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="secondary"
+                onPointerDown={drag.onPointerDown}
+                className={
+                  axis === 'column'
+                    ? 'h-3 w-7 rounded-full p-0 text-foreground/70 dark:text-foreground/90 bg-foreground/10 dark:bg-foreground/20 hover:bg-foreground/15 hover:text-foreground dark:hover:bg-foreground/25 dark:hover:text-foreground relative cursor-grab before:absolute before:-inset-[6px] before:content-[""]'
+                    : 'h-7 w-3 rounded-full p-0 text-foreground/70 dark:text-foreground/90 bg-foreground/10 dark:bg-foreground/20 hover:bg-foreground/15 hover:text-foreground dark:hover:bg-foreground/25 dark:hover:text-foreground relative cursor-grab before:absolute before:-inset-[6px] before:content-[""]'
+                }
+                aria-label={axis === 'column' ? t`Column options` : t`Row options`}
+              />
+            }
+          >
+            <HandleIcon className="size-3.5" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align={axis === 'column' ? 'center' : 'start'}
@@ -247,7 +267,7 @@ function CellHandle({
             {items.map((item) => (
               <Fragment key={item.id}>
                 {item.separatorBefore && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={() => item.run(editor)}>
+                <DropdownMenuItem onClick={() => item.run(editor)}>
                   <item.icon aria-hidden />
                   {t(item.label)}
                 </DropdownMenuItem>

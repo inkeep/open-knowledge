@@ -1,9 +1,11 @@
-export const SUPPORTED_EXTENSIONS = ['.md', '.mdx'] as const;
-export type DocExtension = (typeof SUPPORTED_EXTENSIONS)[number];
+import type { DocExtension } from '@inkeep/openknowledge-core/constants/doc-extensions';
 
-export function isDocExtension(value: string): value is DocExtension {
-  return (SUPPORTED_EXTENSIONS as readonly string[]).includes(value);
-}
+export {
+  type DocExtension,
+  isDocExtension,
+} from '@inkeep/openknowledge-core/constants/doc-extensions';
+
+export const SUPPORTED_EXTENSIONS = ['.md', '.mdx'] as const satisfies readonly DocExtension[];
 
 export function detectExtension(path: string): DocExtension | null {
   const lower = path.toLowerCase();

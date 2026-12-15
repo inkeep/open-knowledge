@@ -1,11 +1,9 @@
 import { cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
-import {
-  countRenderedDiffAnchors,
-  RENDERED_DIFF_CHANGE_SELECTOR,
-} from '@/lib/rendered-diff/diff-decorations';
-import { computeRenderedDiff, RenderedDiffView } from './RenderedDiffView';
+import { RENDERED_DIFF_CHANGE_SELECTOR } from '@/lib/rendered-diff/diff-decorations';
+import { computeRenderedDiff } from '@/test-utils/rendered-diff.test-helper';
+import { RenderedDiffView } from './RenderedDiffView';
 
 afterEach(() => {
   cleanup();
@@ -181,6 +179,35 @@ describe('RenderedDiffView', () => {
     },
   );
 
+  test.each([
+    [
+      'fenced',
+      '```mermaid\nflowchart LR\n  A --> Old\n```',
+      '```mermaid\nflowchart LR\n  A --> New\n```',
+    ],
+    [
+      'JSX',
+      '<MermaidFence chart="flowchart LR; A --> Old" />',
+      '<MermaidFence chart="flowchart LR; A --> New" />',
+    ],
+  ])(
+    'a changed %s diagram shows both sources without a live preview',
+    async (_kind, before, after) => {
+      const pane = await mountDiff(before, after);
+
+      await waitFor(() => {
+        expect(
+          pane.querySelector('.ok-diff-ins-block [data-diff-jsx-source] code')?.textContent,
+        ).toBe(after);
+        expect(
+          pane.querySelector('[data-diff-deleted] [data-diff-jsx-source] code')?.textContent,
+        ).toBe(before);
+      });
+      expect(pane.querySelector('.ok-mermaid')).toBeNull();
+      expect(pane.querySelector('svg')).toBeNull();
+    },
+  );
+
   test('an unregistered component renders its source', async () => {
     const pane = await mountDiff('Intro.', 'Intro.\n\n<Widget size="2" />');
 
@@ -213,11 +240,6 @@ describe('RenderedDiffView', () => {
     );
     expect(pane.querySelector('[data-diff-deleted] [data-diff-jsx-source] code')?.textContent).toBe(
       '<Widget tone="calm">',
-    );
-    const diff = computeRenderedDiff(before, after);
-    if (!diff.ok) throw new Error(`engine not-ok: ${diff.reason}`);
-    expect(pane.querySelectorAll(RENDERED_DIFF_CHANGE_SELECTOR).length).toBe(
-      countRenderedDiffAnchors(diff),
     );
   });
 
@@ -280,25 +302,5 @@ describe('RenderedDiffView', () => {
     const pane = await mountDiff('one **two three** four', 'one two three four');
     expect(pane.querySelector('.ProseMirror')).toBeTruthy();
     expect(pane.querySelector('.ok-diff-ins-block')).toBeNull();
-  });
-
-  test('countRenderedDiffAnchors matches the real DOM anchor count (incl. mark changes)', async () => {
-    for (const [before, after] of [
-      ['one **two three** four', 'one two three four'],
-      ['Kept paragraph.', 'Kept paragraph.\n\nAdded paragraph.'],
-      ['Old bullet only.', 'Reworded bullet only.'],
-    ] as const) {
-      const diff = computeRenderedDiff(before, after);
-      if (!diff.ok) throw new Error(`engine not-ok: ${diff.reason}`);
-      cleanup();
-      render(<RenderedDiffView diff={diff} docName="notes" />);
-      const pane = await waitFor(() => {
-        const el = document.querySelector<HTMLElement>('[data-testid="rendered-diff-view"]');
-        if (!el?.querySelector('.ProseMirror')) throw new Error('not mounted');
-        return el;
-      });
-      const domAnchors = pane.querySelectorAll(RENDERED_DIFF_CHANGE_SELECTOR).length;
-      expect(countRenderedDiffAnchors(diff)).toBe(domAnchors);
-    }
   });
 });

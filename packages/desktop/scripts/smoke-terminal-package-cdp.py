@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from collections import Counter
 from typing import Dict, List, Optional, Tuple
@@ -119,6 +120,20 @@ def debug_targets_url() -> str:
     return os.environ.get("OK_SMOKE_CDP_LIST_URL") or DEFAULT_DEBUG_TARGETS_URL
 
 
+def required(name: str, value: Optional[str]) -> str:
+    if not value:
+        raise ValueError(f"{name} is not set; the packaged smoke harness passes it to this driver")
+    return value
+
+
+def brain_page_inputs() -> Tuple[str, str, str]:
+    return (
+        required("OK_SMOKE_APP_ORIGIN", os.environ.get("OK_SMOKE_APP_ORIGIN")),
+        required("OK_SMOKE_BRAIN_DOC_HASH", os.environ.get("OK_SMOKE_BRAIN_DOC_HASH")),
+        required("OK_SMOKE_BRAIN_HEADING", os.environ.get("OK_SMOKE_BRAIN_HEADING")),
+    )
+
+
 def describe_discovery_phase(
     budget_ms: int,
     elapsed: float,
@@ -142,7 +157,7 @@ def describe_discovery_phase(
         reached = (
             f"the debug endpoint answered at {listed_at:.1f}s, a page target appeared at "
             f"{paged_at:.1f}s, and {probes} probe(s) across {targets_seen} page target(s) "
-            f"never reported an editor"
+            f"never reported a main window"
         )
     return (
         f"{reached}; gave up after {elapsed:.1f}s of a {budget_ms / 1000:.0f}s budget; "
@@ -150,10 +165,8 @@ def describe_discovery_phase(
     )
 
 
-def find_editor_websocket() -> str:
+def find_main_window_websocket(started: float, deadline: float) -> str:
     budget_ms = discovery_deadline_ms()
-    started = time.monotonic()
-    deadline = started + budget_ms / 1000
     observed_targets: List[Tuple[str, str, str, str]] = []
     listed_at: Optional[float] = None
     paged_at: Optional[float] = None
@@ -178,18 +191,17 @@ def find_editor_websocket() -> str:
                 probes += 1
                 probed_targets.add(summarize_target(target, "")[:3])
                 try:
-                    is_project_editor = evaluate_value(
+                    is_main_window = evaluate_value(
                         str(socket_url),
-                        "window.okDesktop?.config?.mode === 'editor'"
-                        " && window.okDesktop.config.projectPath.length > 0",
+                        "window.okDesktop?.windowKind === 'main'",
                         timeout=2,
                     )
                     record_observed_target(
                         observed_targets,
                         target,
-                        "editor" if is_project_editor is True else "not-editor",
+                        "main-window" if is_main_window is True else "not-main-window",
                     )
-                    if is_project_editor is True:
+                    if is_main_window is True:
                         return str(socket_url)
                 except RuntimeError as error:
                     record_observed_target(observed_targets, target, "answered-with-error")
@@ -204,7 +216,7 @@ def find_editor_websocket() -> str:
             list_failures[type(error).__name__] += 1
         time.sleep(0.25)
     raise RuntimeError(
-        "no project editor debug target appeared; "
+        "no main window debug target appeared; "
         + describe_discovery_phase(
             budget_ms,
             time.monotonic() - started,
@@ -216,6 +228,74 @@ def find_editor_websocket() -> str:
             probe_failures,
         )
         + f"; observed_targets={observed_targets!r}"
+    )
+
+
+OPEN_PICKED_BRAIN = """
+  (async () => {
+    const brains = window.okDesktop?.localBrains;
+    if (brains === undefined) throw new Error('the main window has no local brains bridge');
+    const picked = await brains.openFolder({ waiterId: crypto.randomUUID() });
+    const opened =
+      picked.kind === 'selected'
+        ? await brains.openFolder({ waiterId: crypto.randomUUID(), selection: { id: picked.id } })
+        : picked;
+    if (opened.kind === 'ready') return opened.brainId;
+    if (opened.kind === 'brain' && opened.brain.host === 'device') {
+      const reopened = await brains.open({
+        waiterId: crypto.randomUUID(),
+        brainId: opened.brain.brainId,
+      });
+      if (reopened.kind === 'ready') return opened.brain.brainId;
+      throw new Error(`opening the picked brain by id answered ${JSON.stringify(reopened)}`);
+    }
+    throw new Error(`opening the picked folder answered ${JSON.stringify(opened)}`);
+  })()
+"""
+
+
+def remaining_seconds(deadline: float, phase: str) -> float:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError(f"the discovery budget was spent before {phase}")
+    return remaining
+
+
+def open_picked_brain(socket_url: str, deadline: float) -> str:
+    brain_id = evaluate_value(
+        socket_url, OPEN_PICKED_BRAIN, timeout=remaining_seconds(deadline, "the folder opened")
+    )
+    if not isinstance(brain_id, str) or brain_id == "":
+        raise RuntimeError(f"opening the picked folder named no brain: {brain_id!r}")
+    return brain_id
+
+
+def show_brain(socket_url: str, brain_id: str, deadline: float) -> None:
+    origin, doc_hash, heading = brain_page_inputs()
+    path = f"/this-device/{urllib.parse.quote(brain_id, safe='')}/"
+    evaluate_value(
+        socket_url,
+        f"(location.assign({json.dumps(origin + path + doc_hash)}), true)",
+        timeout=remaining_seconds(deadline, f"the window went to {path}"),
+    )
+    shows_brain = (
+        f"location.pathname === {json.dumps(path)}"
+        f" && document.body.innerText.includes({json.dumps(heading)})"
+    )
+    last: object = None
+    while time.monotonic() < deadline:
+        try:
+            last = evaluate_value(
+                socket_url, shows_brain, timeout=min(2, remaining_seconds(deadline, "the brain showed"))
+            )
+            if last is True:
+                return
+        except Exception as error:
+            last = f"{type(error).__name__}: {error}"
+        time.sleep(0.25)
+    raise RuntimeError(
+        f"the main window did not show brain {brain_id} at {path} with {heading!r} before the "
+        f"discovery budget ran out; last probe answered {last!r}"
     )
 
 
@@ -381,7 +461,7 @@ def evaluate_pty_echo(socket_url: str) -> Dict[str, object]:
         value = evaluate_value(socket_url, expression, timeout=budget_ms / 1000)
     except Exception as error:
         raise RuntimeError(
-            f"the editor target did not report a PTY echo; "
+            f"the main window did not report a PTY echo; "
             f"gave up after {time.monotonic() - started:.1f}s of a {budget_ms / 1000:.0f}s budget; "
             f"renderer_timer={renderer_echo_timeout_ms() / 1000:.0f}s; "
             f"error={type(error).__name__}: {error}"
@@ -414,11 +494,16 @@ def main() -> int:
     try:
         discovery_deadline_ms()
         renderer_echo_timeout_ms()
+        brain_page_inputs()
     except ValueError as error:
         print(f"ERROR: packaged PTY smoke misconfigured: {error}", file=sys.stderr)
         return 1
     try:
-        result = evaluate_pty_echo(find_editor_websocket())
+        started = time.monotonic()
+        deadline = started + discovery_deadline_ms() / 1000
+        socket_url = find_main_window_websocket(started, deadline)
+        show_brain(socket_url, open_picked_brain(socket_url, deadline), deadline)
+        result = evaluate_pty_echo(socket_url)
     except Exception as error:
         print(f"ERROR: packaged PTY echo failed: {error}", file=sys.stderr)
         return 1

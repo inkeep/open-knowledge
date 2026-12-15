@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import type { Browser, BrowserContext, CDPSession, Page } from '@playwright/test';
 import { type BootstrapConfidenceInterval, bcaConfidenceInterval } from '../lib/bootstrap.ts';
 import { findKnee } from '../lib/kneedle.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario, type ScenarioCtx } from '../lib/scenario.ts';
 import { queryTempoByMountId, type TempoQueryResult } from '../lib/tempo-client.ts';
 import { withCheckpoint } from '../lib/with-checkpoint.ts';
@@ -279,13 +280,13 @@ interface ColdSyncMeasurementOptions {
 }
 
 async function measureSingleColdSync(opts: ColdSyncMeasurementOptions): Promise<number> {
-  const docName = `sweep-${opts.profile.name}-${opts.method}-${opts.sampleIndex}-${randomUUID()}.md`;
+  const docPath = `sweep-${opts.profile.name}-${opts.method}-${opts.sampleIndex}-${randomUUID()}.md`;
   const outcome = await driveSweepCycle({
     browser: opts.browser,
     baseTarget: opts.baseTarget,
     profile: opts.profile,
     method: opts.method,
-    docName,
+    docPath,
     mountId: `${opts.profile.name}-${opts.method}-${opts.sampleIndex}-${randomUUID()}`,
     timeoutMs: opts.timeoutMs,
   });
@@ -297,7 +298,7 @@ interface SweepCycleOptions {
   readonly baseTarget: string;
   readonly profile: LatencyProfile;
   readonly method: 'cdp' | 'routeWebSocket';
-  readonly docName: string;
+  readonly docPath: string;
   readonly mountId: string;
   readonly timeoutMs: number;
 }
@@ -335,7 +336,7 @@ export async function driveSweepCycle(opts: SweepCycleOptions): Promise<CycleOut
         w.__ok_test_mountId = mountId;
         w.__ok_test_docName = docName;
       },
-      { docName: opts.docName, mountId: opts.mountId },
+      { docName: pageNameOf(opts.docPath), mountId: opts.mountId },
     );
 
     try {
@@ -345,18 +346,21 @@ export async function driveSweepCycle(opts: SweepCycleOptions): Promise<CycleOut
           try {
             await fetch(url, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'openknowledge-connection-type': 'browser',
+                'Content-Type': 'application/json',
+              },
               body: JSON.stringify({ path }),
             });
           } catch {}
         },
-        { url: createUrl, path: `${opts.docName}.md` },
+        { url: createUrl, path: opts.docPath },
       );
     } catch {
       return { kind: 'rejected', mountId: opts.mountId, reason: 'pre-sync-disconnect' };
     }
 
-    const target = buildSweepDocUrl(opts.baseTarget, opts.docName);
+    const target = buildSweepDocUrl(opts.baseTarget, opts.docPath);
     try {
       await page.goto(target, { waitUntil: 'domcontentloaded', timeout: opts.timeoutMs });
     } catch {
@@ -449,13 +453,8 @@ export async function driveSweepCycle(opts: SweepCycleOptions): Promise<CycleOut
   }
 }
 
-export function buildSweepDocUrl(baseTarget: string, docName: string): string {
-  const trimmed = baseTarget.replace(/\/+$/, '');
-  const encoded = docName
-    .split('/')
-    .map((seg) => encodeURIComponent(seg))
-    .join('/');
-  return `${trimmed}/#/${encoded}`;
+export function buildSweepDocUrl(baseTarget: string, docPath: string): string {
+  return `${baseTarget.replace(/\/+$/, '')}/${pageHash(docPath)}`;
 }
 
 export interface Slow3gWarmPathSamples {
@@ -477,16 +476,16 @@ export async function runSlow3gWarmPathSpotCheck(opts: {
   const warmMs: number[] = [];
 
   for (let i = 0; i < cycleCount; i++) {
-    const docName = `sweep-slow-3g-warm-spotcheck-${i}-${randomUUID()}.md`;
-    const altDocName = `sweep-slow-3g-warm-spotcheck-${i}-${randomUUID()}-alt.md`;
+    const docPath = `sweep-slow-3g-warm-spotcheck-${i}-${randomUUID()}.md`;
+    const altDocPath = `sweep-slow-3g-warm-spotcheck-${i}-${randomUUID()}-alt.md`;
     let captured: { cold: number; warm: number } | null = null;
     try {
       captured = await captureColdThenWarmInOneContext({
         browser: opts.browser,
         baseTarget: opts.baseTarget,
         profile: slow3g,
-        docName,
-        altDocName,
+        docPath,
+        altDocPath,
       });
     } catch (err) {
       console.warn(
@@ -508,8 +507,8 @@ async function captureColdThenWarmInOneContext(input: {
   browser: Browser;
   baseTarget: string;
   profile: LatencyProfile;
-  docName: string;
-  altDocName: string;
+  docPath: string;
+  altDocPath: string;
 }): Promise<{ cold: number; warm: number } | null> {
   const context: BrowserContext = await input.browser.newContext({
     viewport: { width: 1440, height: 900 },
@@ -520,8 +519,8 @@ async function captureColdThenWarmInOneContext(input: {
     const cdp = await context.newCDPSession(page);
     await applyCdpProfile(cdp, input.profile);
 
-    const targetCold = buildSweepDocUrl(input.baseTarget, input.docName);
-    const _targetAlt = buildSweepDocUrl(input.baseTarget, input.altDocName);
+    const targetCold = buildSweepDocUrl(input.baseTarget, input.docPath);
+    const _targetAlt = buildSweepDocUrl(input.baseTarget, input.altDocPath);
 
     try {
       const createUrl = `${input.baseTarget.replace(/\/+$/, '')}/api/create-page`;
@@ -531,13 +530,16 @@ async function captureColdThenWarmInOneContext(input: {
             try {
               await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'openknowledge-connection-type': 'browser',
+                  'Content-Type': 'application/json',
+                },
                 body: JSON.stringify({ path }),
               });
             } catch {}
           }
         },
-        { url: createUrl, paths: [`${input.docName}.md`, `${input.altDocName}.md`] },
+        { url: createUrl, paths: [input.docPath, input.altDocPath] },
       );
     } catch {
       return null;
@@ -560,20 +562,14 @@ async function captureColdThenWarmInOneContext(input: {
     );
     if (coldElapsed === null) return null;
 
-    await page.evaluate(
-      (hash: string) => {
-        window.location.hash = hash;
-      },
-      `#/${encodeURIComponent(input.altDocName).replace(/%2F/g, '/')}`,
-    );
+    await page.evaluate((hash: string) => {
+      window.location.hash = hash;
+    }, pageHash(input.altDocPath));
     await page.waitForTimeout(200);
 
-    await page.evaluate(
-      (hash: string) => {
-        window.location.hash = hash;
-      },
-      `#/${encodeURIComponent(input.docName).replace(/%2F/g, '/')}`,
-    );
+    await page.evaluate((hash: string) => {
+      window.location.hash = hash;
+    }, pageHash(input.docPath));
 
     const warmElapsed = await drainElapsedForMark(
       page,
@@ -667,7 +663,6 @@ export interface PerCycleRow {
   readonly retryAfterRejectionMs: number | null;
   readonly serverSpanTimings: {
     readonly syncHandshakeMs: number | null;
-    readonly persistenceLoadMs: number | null;
   } | null;
   readonly clientSpanTimings: {
     readonly coldMountMs: number | null;
@@ -1147,7 +1142,7 @@ function clampToCeiling(valueMs: number | null, ceilingMs: number): number | nul
   return Math.min(valueMs, ceilingMs);
 }
 
-export function projectRejectRateAtCap(syncSamples: ReadonlyArray<number>, capMs: number): number {
+export function brainRejectRateAtCap(syncSamples: ReadonlyArray<number>, capMs: number): number {
   if (syncSamples.length === 0) return 0;
   const above = syncSamples.filter((s) => s > capMs).length;
   return above / syncSamples.length;
@@ -1208,7 +1203,7 @@ export function computeSyncMethodology(opts: {
     );
     const projectedRejectRate =
       multiplierRecommendation !== null
-        ? projectRejectRateAtCap(nonRejected, multiplierRecommendation)
+        ? brainRejectRateAtCap(nonRejected, multiplierRecommendation)
         : 0;
 
     const tier1Exceeded = preSyncDisconnectRate > SYNC_REJECT_RATE_TIER_1_THRESHOLD;
@@ -1476,13 +1471,13 @@ export async function checkOtelCollectorReachable(opts: {
     return {
       kind: 'unreachable',
       reason: 'otel-collector-unreachable',
-      detail: `OTLP/HTTP probe to ${opts.otelBaseUrl}/v1/traces returned HTTP ${res.status}. Expected 4xx (collector bound). Verify VITE_OTEL_COLLECTOR_URL matches the docker-compose port mapping (default canonical: http://localhost:14318).`,
+      detail: `OTLP/HTTP probe to ${opts.otelBaseUrl}/v1/traces returned HTTP ${res.status}. Expected 4xx (collector bound). Verify the dev server's OTEL_EXPORTER_OTLP_ENDPOINT matches the docker-compose port mapping (default canonical: http://localhost:14318).`,
     };
   } catch (err) {
     return {
       kind: 'unreachable',
       reason: 'otel-collector-unreachable',
-      detail: `OTLP/HTTP probe to ${opts.otelBaseUrl}/v1/traces failed: ${err instanceof Error ? err.message : String(err)}. The collector container may be up (docker ps reports healthy) but the host port is not bound. Verify VITE_OTEL_COLLECTOR_URL matches docker/otel-dev/docker-compose.yml's port mapping (canonical: http://localhost:14318).`,
+      detail: `OTLP/HTTP probe to ${opts.otelBaseUrl}/v1/traces failed: ${err instanceof Error ? err.message : String(err)}. The collector container may be up (docker ps reports healthy) but the host port is not bound. Verify the dev server's OTEL_EXPORTER_OTLP_ENDPOINT matches docker/otel-dev/docker-compose.yml's port mapping (canonical: http://localhost:14318).`,
     };
   } finally {
     clearTimeout(timer);
@@ -1722,19 +1717,19 @@ export function buildProductionCycleDriver(opts: {
 }): CycleDriver {
   return async (input) => {
     const mountId = `${input.profile.name}-cycle-${input.cycleIndex}-${randomUUID()}`;
-    const docName = `sweep-${input.profile.name}-${input.cycleIndex}-${randomUUID()}.md`;
+    const docPath = `sweep-${input.profile.name}-${input.cycleIndex}-${randomUUID()}.md`;
     const firstAttempt = await driveSweepCycle({
       browser: opts.browser,
       baseTarget: opts.baseTarget,
       profile: input.profile,
       method: 'cdp',
-      docName,
+      docPath,
       mountId,
       timeoutMs: PRODUCTION_CYCLE_TIMEOUT_MS,
     });
 
     if (firstAttempt.kind === 'rejected' && firstAttempt.reason === 'sync-timeout') {
-      const retryDocName = `sweep-${input.profile.name}-${input.cycleIndex}-retry-${randomUUID()}.md`;
+      const retryDocPath = `sweep-${input.profile.name}-${input.cycleIndex}-retry-${randomUUID()}.md`;
       const retryMountId = `${mountId}-retry`;
       const retryStart = performance.now();
       const retryAttempt = await driveSweepCycle({
@@ -1742,7 +1737,7 @@ export function buildProductionCycleDriver(opts: {
         baseTarget: opts.baseTarget,
         profile: input.profile,
         method: 'cdp',
-        docName: retryDocName,
+        docPath: retryDocPath,
         mountId: retryMountId,
         timeoutMs: PRODUCTION_RETRY_TIMEOUT_MS,
       });

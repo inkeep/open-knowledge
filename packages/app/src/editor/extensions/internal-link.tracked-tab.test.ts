@@ -1,10 +1,13 @@
-import { createTargetNamespace } from '@inkeep/open-knowledge-core';
+import { createTargetNamespace } from '@inkeep/openknowledge-core';
 import { describe, expect, test } from 'vitest';
 import { assetPathFromHash, hashFromAssetPath } from '@/lib/doc-hash';
-import { assetTabId, filterOpenTabsForKnownTargets } from '../editor-tabs';
+import { assetTabId, reconcileTabWithKnownTargets } from '../editor-tabs';
 import { activateAssetLink } from '../internal-link-helpers';
+import {
+  resolveStoredAssetActivation,
+  resolveTrackedFileActivation,
+} from '../markdown-link-destination';
 import type { PageListCacheSnapshot } from '../page-list-cache';
-import { resolveStoredAssetActivation, resolveTrackedFileActivation } from './internal-link';
 
 const DOC = 'notes/readme';
 const CAFE_NFC = 'Café'.normalize('NFC');
@@ -25,7 +28,7 @@ function snapshot(
 
 function tabOpenedBy(activation: {
   url: string;
-  projectRelPath: string;
+  brainRelPath: string;
   ext: string;
   title: string;
 }) {
@@ -44,12 +47,12 @@ function tabOpenedBy(activation: {
 
 function survivesRefresh(tabId: string, cache: PageListCacheSnapshot): boolean {
   return (
-    filterOpenTabsForKnownTargets([tabId], {
+    reconcileTabWithKnownTargets(tabId, {
       pages: cache.pages,
       folderPaths: cache.folderPaths,
       assetPaths: cache.assetPaths ?? new Set(),
       filePaths: cache.filePaths,
-    }).length === 1
+    }) === tabId
   );
 }
 
@@ -62,7 +65,7 @@ describe('a tab opened from a differently spelled link to a tracked file', () =>
     (_label, href, stored) => {
       const cache = snapshot([], [stored]);
       const activation = resolveTrackedFileActivation(href, DOC, cache);
-      expect(activation?.projectRelPath).toBe(stored);
+      expect(activation?.brainRelPath).toBe(stored);
       expect(activation?.title).toBe(stored.split('/').pop());
       const tabId = activation === null ? null : tabOpenedBy(activation);
       expect(tabId).toBe(assetTabId(stored));
@@ -80,11 +83,12 @@ describe('a tab opened from a differently spelled asset link', () => {
     (_label, href, stored) => {
       const cache = snapshot([stored], []);
       const activation = resolveStoredAssetActivation(
-        { url: href, ext: 'png', literal: false, projectRelPath: `notes/${href.slice(2)}` },
+        { url: href, ext: 'png', literal: false, brainRelPath: `notes/${href.slice(2)}` },
         DOC,
         cache,
       );
-      expect(activation?.projectRelPath).toBe(stored);
+      expect(activation?.brainRelPath).toBe(stored);
+      expect(activation?.title).toBe(stored.split('/').pop());
       const tabId = activation === null ? null : tabOpenedBy(activation);
       expect(tabId).toBe(assetTabId(stored));
       expect(tabId !== null && survivesRefresh(tabId, cache)).toBe(true);
@@ -94,7 +98,7 @@ describe('a tab opened from a differently spelled asset link', () => {
   test('a link naming no tracked file opens nothing', () => {
     expect(
       resolveStoredAssetActivation(
-        { url: './ghost.png', ext: 'png', literal: false, projectRelPath: 'notes/ghost.png' },
+        { url: './ghost.png', ext: 'png', literal: false, brainRelPath: 'notes/ghost.png' },
         DOC,
         snapshot(['notes/photo.png'], []),
       ),

@@ -1,18 +1,12 @@
-import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { parseExternalSkillDocName } from '@inkeep/open-knowledge-core/constants/cc1';
-import { detectEmbeddedHostFromBrowser } from '@inkeep/open-knowledge-core/constants/embedded-host';
-import {
-  isFrontmatterSchemaAsset,
-  isMarkdownlintJsonConfig,
-} from '@inkeep/open-knowledge-core/markdown/lint';
+import { parseExternalSkillDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { detectEmbeddedHostFromBrowser } from '@inkeep/openknowledge-core/constants/embedded-host';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { ChevronLeft, PanelRightClose } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { ChevronLeft } from 'lucide-react';
 import {
-  lazy,
   type ReactNode,
   type Ref,
   Suspense,
+  use,
   useDeferredValue,
   useEffect,
   useEffectEvent,
@@ -24,8 +18,11 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { useGroupRef, usePanelRef } from 'react-resizable-panels';
-import { toast } from 'sonner';
+import { CommentOutboxCoordinator } from '@/comments/CommentOutboxCoordinator';
+import { CommentsAwaitingDocumentSender } from '@/comments/CommentsAwaitingDocumentSender';
 import { AssetPreview } from '@/components/AssetPreview';
+import { BrainOpenStatus } from '@/components/BrainOpenStatus';
+import { OkBlobRunnerPage } from '@/components/blob-run/OkBlobRunnerPage';
 import { DocChangeNotice } from '@/components/DocChangeNotice';
 import { DockWorkspace } from '@/components/DockWorkspace';
 import { DocPanel, type PanelTab } from '@/components/DocPanel';
@@ -35,59 +32,78 @@ import {
   subscribeToDocPanelTabRequests,
 } from '@/components/doc-panel-events';
 import { EditorSkeleton } from '@/components/EditorSkeleton';
+import { EditorToolbar } from '@/components/EditorToolbar';
 import { EmptyEditorState } from '@/components/EmptyEditorState';
 import { useAttachFileListHost, useFileListHost } from '@/components/FileListHost';
+import { FilePanel } from '@/components/FilePanel';
+import { useFileSidebar } from '@/components/FileSidebarProvider';
+import { FileVersionPreviewHost } from '@/components/FileVersionPreviewHost';
 import { FolderOverview } from '@/components/FolderOverview';
-import { LargeFileEditorState } from '@/components/LargeFileEditorState';
+import { LargeFileView } from '@/components/LargeFileEditorState';
+import { LazyPanel } from '@/components/LazySurface';
 import { MountStalledAffordance } from '@/components/MountStalledAffordance';
-import { NothingOpen } from '@/components/NothingOpen';
-import { OkBlobRunnerPage } from '@/components/OkBlobRunnerPage';
-import { PropertyProvider, useProperties } from '@/components/PropertyContext';
+import type { SkillFileView } from '@/components/navigation-targets';
+import { PageAddressAwaitingListing } from '@/components/PageAddressAwaitingListing';
+import { PageAddressNotFound } from '@/components/PageAddressNotFound';
+import { PropertyProvider } from '@/components/PropertyContext';
 import { PANE_LABEL } from '@/components/pane-icons';
 import { ShareReceiveMissPanel } from '@/components/ShareReceiveMissPanel';
-import { SkillFileViewer } from '@/components/SkillFileViewer';
-import { SkillPreviewTab } from '@/components/SkillPreviewTab';
-import { SettingsDialogShell } from '@/components/settings/SettingsDialogShell';
-import { Button } from '@/components/ui/button';
+import type { SkillFileDraft } from '@/components/SkillFileViewer';
+import { Button } from '@/components/ui/base-button';
 import {
   PANE_CARD_GAP_PX,
   PaneCard,
   SECONDARY_PANEL_SURFACE_CLASS,
 } from '@/components/ui/pane-card';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
-import { SidebarInset, useSidebar } from '@/components/ui/sidebar';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useDocumentEditorKind } from '@/components/use-document-editor-kind';
 import {
   isBlobRunnerNewTabId,
   useDocumentContext,
   useDocumentTransition,
 } from '@/editor/DocumentContext';
-import { FindReplaceController } from '@/editor/find-replace/FindReplaceController';
-import { useDocLintConfig } from '@/editor/lint-config-client';
-import { mountPromiseHasResolved } from '@/editor/mount-promise';
-import { editingSurfaceFor } from '@/editor/selection-stats';
-import { syncPromiseHasResolved } from '@/editor/sync-promise';
+import { savedSessionOpensDocument } from '@/editor/editor-tabs';
 import {
-  partitionFrontmatterProblems,
-  useFrontmatterDiagnostics,
-} from '@/editor/useFrontmatterDiagnostics';
+  FindReplaceController,
+  type FindReplaceHandle,
+} from '@/editor/find-replace/FindReplaceController';
+import { InitialDocumentSelectionPendingContext } from '@/editor/initial-document-selection';
+import { mountPromiseHasResolved } from '@/editor/mount-promise';
+import { PendingBrainPresence } from '@/editor/PendingBrainPresence';
+import { currentDocumentIndex } from '@/editor/page-list-cache';
+import { syncPromiseHasResolved } from '@/editor/sync-promise';
+import { useEditingSurface } from '@/editor/use-editing-surface';
 import { useDocConflict } from '@/hooks/use-conflicts';
 import { useDocumentStats } from '@/hooks/use-document-stats';
+import { useNarrowViewport } from '@/hooks/use-narrow-viewport';
+import { usePhoneLayout } from '@/hooks/use-phone-layout';
 import { useSelectionStats } from '@/hooks/use-selection-stats';
-import { closeAgentDiff, useAgentDiffView } from '@/lib/agent-diff-store';
+import { useHostsAgentChats } from '@/lib/acp/agent-host';
+import { useOffersAgentSetup } from '@/lib/acp/agent-setup';
+import { currentRoute, pushRoute, useCurrentRoute } from '@/lib/app-route';
+import { isCloudHost } from '@/lib/brain-capabilities';
+import { DOCUMENT_MIN_WIDTH_PX, fileSidebarWidthPx, readSidePanelOpen } from '@/lib/brain-layout';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
-import { docNameFromHash, hashFromDocName, isSameHash } from '@/lib/doc-hash';
+import {
+  docNameFromHash,
+  hashFromListedDoc,
+  hashNamesDocumentOrFolder,
+  isSameHash,
+} from '@/lib/doc-hash';
 import { getInitialDocPanelWidth, writeDocPanelWidth } from '@/lib/doc-panel-width-store';
 import { dockTerminalPlacement } from '@/lib/dock-arrangement-store';
 import { type DockLayout, dockPaneMinExtent, EMPTY_DOCK_LAYOUT } from '@/lib/dock-layout';
 import type { DockNode } from '@/lib/dock-tree';
+import { EMPTY_STATS } from '@/lib/document-stats';
 import { focusAwayFromHiddenEditor, focusWaitsForEditor } from '@/lib/editor-hidden-focus';
 import { type EditorSidebar, resolveEditorSidebarFit } from '@/lib/editor-sidebar-fit';
 import { matchesKeyboardShortcut } from '@/lib/keyboard-shortcuts';
+import { lazyWithPreload } from '@/lib/lazy-with-preload';
 import { subscribeLocalMenuAction } from '@/lib/local-menu-action-bus';
 import { isNoteWindow } from '@/lib/note-window-mode';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import type { PaneId } from '@/lib/pane-visibility-store';
+import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import { ProfilerBoundary } from '@/lib/perf';
 import { moveHostPreservingScroll, observeHostScrollRestore } from '@/lib/preserve-subtree-scroll';
 import { revealEditor, revealEditorBeforeActing } from '@/lib/reveal-editor';
@@ -100,22 +116,24 @@ import {
   applyToggleAtEveryWidth,
   openIntentAfterPartitionChange,
   readPins,
-  resolveEffectiveState,
 } from '@/lib/sidebar-pin-store';
 import { documentPanelSide, useFileSidebarSide } from '@/lib/sidebar-side-store';
+import { useSingleFileMode } from '@/lib/single-file-mode';
+import { brainStorageScope } from '@/lib/storage-scope';
 import { closeTimelineDiff, useTimelineDiffView } from '@/lib/timeline-diff-store';
+import { toast } from '@/lib/toast';
+import { useUnresolvedPageAddress } from '@/lib/unresolved-page-address';
 import { EditorContentOnScreenContext } from '@/lib/use-editor-pane-on-screen';
-import { useSettingsRoute } from '@/lib/use-settings-route';
 import { cn } from '@/lib/utils';
 import { setViewMenuState } from '@/lib/view-menu-state-store';
 import { withViewTransition } from '@/lib/view-transition';
-import { useSyncStatus } from '@/presence/use-sync-status';
+import { FollowFrame } from '@/presence/FollowFrame';
+import { AgentSetupCard } from './AgentSetupCard';
+import { AgentsPanelMount } from './AgentsPanel';
 import { BottomComposer } from './BottomComposer';
-import { shouldShowBottomComposer, shouldShowFolderComposer } from './bottom-composer-gate';
 import { EditorActivityPool } from './EditorActivityPool';
 import { EditorFooter } from './EditorFooter';
 import type { EditorMode } from './EditorPane';
-import { EditorToolbar } from './EditorToolbar';
 import {
   EditorWorkspace,
   type EditorWorkspaceActivityBindings,
@@ -130,16 +148,11 @@ import {
 } from './editor-area-panel-space';
 import { DOC_PANEL_ID, findResidualPanelId } from './editor-area-rail-registry';
 import { computeStickyRepinLayout } from './editor-area-sticky-repin';
-import { isSlidesHost } from './slides-host-gate';
-import { useLiveXtermTheme } from './use-live-xterm-theme';
-
-const LazyActivityModeContent = lazy(async () => {
-  const mod = await import('@/components/ActivityModeContent');
-  return { default: mod.ActivityModeContent };
-});
+import { focusDestinationEditor, onDestinationFocusAbandoned } from './editor-destination-focus';
+import { BeginPageActionContext, usePageActionLayout } from './page-action-interaction';
+import { TerminalPaneMount } from './TerminalPaneMount';
 
 const BLOCKED_RAIL_LAYOUT_RETRY_DEADLINE_MS = 60_000;
-const DESTINATION_FOCUS_DEADLINE_MS = 10_000;
 
 function measureSidebarUnitWidth(element: HTMLElement | null, fallbackWidthPx: number | null) {
   const width = element?.getBoundingClientRect().width;
@@ -156,16 +169,9 @@ type SidebarFitContext = {
   preferredSidebar: EditorSidebar | null;
 };
 
-function resolveFilesDockWidthPx(filesDockWidth: string): number {
-  const filesWidth = Number.parseFloat(filesDockWidth);
-  return filesDockWidth.endsWith('rem')
-    ? filesWidth * Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-    : filesWidth;
-}
-
 function sidebarFitWidthBucket(context: SidebarFitContext, widthPx: number | null): string {
-  const availablePx = widthPx == null ? Infinity : widthPx - DOC_USABLE_MIN_WIDTH_PX;
-  const filesPx = context.filesPresent ? resolveFilesDockWidthPx(context.filesDockWidth) : 0;
+  const availablePx = widthPx == null ? Infinity : widthPx - DOCUMENT_MIN_WIDTH_PX;
+  const filesPx = context.filesPresent ? fileSidebarWidthPx(context.filesDockWidth) : 0;
   const informationPx = context.informationWidthPx + 1;
   return [0, filesPx, informationPx, filesPx + informationPx]
     .map((thresholdPx) => (availablePx >= thresholdPx ? '1' : '0'))
@@ -173,7 +179,7 @@ function sidebarFitWidthBucket(context: SidebarFitContext, widthPx: number | nul
 }
 
 function docPanelDockReadyFor(innerWidthPx: number | null, docPanelWidthPx: number): boolean {
-  return innerWidthPx == null || innerWidthPx >= docPanelWidthPx + DOC_USABLE_MIN_WIDTH_PX + 1;
+  return innerWidthPx == null || innerWidthPx >= docPanelWidthPx + DOCUMENT_MIN_WIDTH_PX + 1;
 }
 
 function resolveCurrentEditorSidebarFit(
@@ -184,12 +190,12 @@ function resolveCurrentEditorSidebarFit(
   preferred = context.preferredSidebar,
   widthPx = context.widthPx,
 ) {
-  const filesWidthPx = resolveFilesDockWidthPx(context.filesDockWidth);
+  const filesWidthPx = fileSidebarWidthPx(context.filesDockWidth);
   return resolveEditorSidebarFit({
     widthPx,
     filesWidthPx: context.filesPresent ? filesWidthPx : null,
     informationWidthPx: informationPresent ? context.informationWidthPx : null,
-    documentMinimumPx: DOC_USABLE_MIN_WIDTH_PX,
+    documentMinimumPx: DOCUMENT_MIN_WIDTH_PX,
     filesOpen,
     informationOpen,
     preferred,
@@ -338,19 +344,18 @@ function runRailLayoutRetry({
   retry(30);
 }
 
-const SkillEditBanner = lazy(async () => ({
+const SkillPreviewTab = lazyWithPreload(
+  async () => ({ default: (await import('@/components/SkillPreviewTab')).SkillPreviewTab }),
+  { savedForOffline: true },
+);
+
+const SkillEditBanner = lazyWithPreload(async () => ({
   default: (await import('@/components/SkillEditBanner')).SkillEditBanner,
 }));
 
-const LazyLintConfigEditor = lazy(async () => {
-  const mod = await import('@/components/LintConfigEditor');
-  return { default: mod.LintConfigEditor };
-});
-
-const LazySchemaConfigEditor = lazy(async () => {
-  const mod = await import('@/components/SchemaConfigEditor');
-  return { default: mod.SchemaConfigEditor };
-});
+const SkillFileViewer = lazyWithPreload(async () => ({
+  default: (await import('@/components/SkillFileViewer')).SkillFileViewer,
+}));
 
 function ConfigEditorFallback() {
   return (
@@ -364,54 +369,12 @@ function ConfigEditorFallback() {
   );
 }
 
-function PaneDocumentToolbar({
-  docName,
-  provider,
-  isSourceMode,
-  onModeChange,
-}: {
-  docName: string;
-  provider: HocuspocusProvider;
-  isSourceMode: boolean;
-  onModeChange: (mode: EditorMode) => void;
-}) {
-  const { requestAddProperty } = useProperties();
-  const syncStatus = useSyncStatus(provider);
-  const { data: frontmatterLintConfig } = useDocLintConfig(docName);
-  const { missing: missingProperties } = partitionFrontmatterProblems(
-    useFrontmatterDiagnostics(
-      isSourceMode ? null : provider,
-      frontmatterLintConfig?.effective ?? null,
-    ),
-  );
-  const conflict = useDocConflict(docName);
-  if (conflict !== null) return null;
-
-  return (
-    <EditorToolbar
-      activeDocName={docName}
-      activeProvider={isSlidesHost() ? provider : null}
-      isSourceMode={isSourceMode}
-      sourceDisabled={syncStatus !== 'connected' && syncStatus !== 'synced'}
-      onModeChange={onModeChange}
-      showAddPropertyButton={!isSourceMode}
-      onAddProperty={() => requestAddProperty(docName)}
-      frontmatterProblems={missingProperties}
-    />
-  );
-}
-
-const LazyTimelineDiffPane = lazy(async () => {
+const LazyTimelineDiffPane = lazyWithPreload(async () => {
   const mod = await import('@/components/TimelineDiffPane');
   return { default: mod.TimelineDiffPane };
 });
-const LazyAgentDiffPane = lazy(async () => {
-  const mod = await import('@/components/AgentDiffPane');
-  return { default: mod.AgentDiffPane };
-});
 
 const DOC_PANEL_MIN_WIDTH_PX = 300;
-const DOC_USABLE_MIN_WIDTH_PX = 300;
 const DOC_PANEL_MIN_SIZE = `${DOC_PANEL_MIN_WIDTH_PX}px`;
 const DOC_PANEL_MAX_SIZE = '600px';
 interface SessionPanelPlacement {
@@ -441,6 +404,7 @@ export interface WorkspaceHeaderChrome {
   readonly leading: ReactNode;
   readonly trailing: ReactNode;
   readonly sidebarSwap: boolean;
+  readonly fileActionsRef?: (host: HTMLDivElement | null) => void;
 }
 
 interface EditorAreaProps {
@@ -454,6 +418,7 @@ interface EditorAreaProps {
   editorVisible?: boolean;
   terminalVisible?: boolean;
   agentsVisible?: boolean;
+  agentsFocusRevealNonce?: number;
   dockTree: DockNode;
   onDockTreeChange: (update: (tree: DockNode) => DockNode) => void;
   onSessionPlacements?: (placements: SessionPlacements) => void;
@@ -475,22 +440,8 @@ export function EditorArea(props: EditorAreaProps) {
     <ProfilerBoundary name="editor-area">
       <PropertyProvider>
         <EditorAreaInner {...props} />
-        <SettingsDialogPortal />
       </PropertyProvider>
     </ProfilerBoundary>
-  );
-}
-
-function SettingsDialogPortal() {
-  const settingsRoute = useSettingsRoute();
-  return (
-    <SettingsDialogShell
-      open={settingsRoute.open}
-      initialSection={settingsRoute.section}
-      onOpenChange={(next) => {
-        if (!next) settingsRoute.close();
-      }}
-    />
   );
 }
 
@@ -527,16 +478,6 @@ function useDocPanelHost() {
   return { host, dockRef, coverRef };
 }
 
-function useFileListSlot() {
-  const [node, setNode] = useState<HTMLDivElement | null>(null);
-  const nodeRef = useRef<HTMLDivElement | null>(null);
-  const [slotRef] = useState(() => (target: HTMLDivElement | null) => {
-    setNode(target);
-    nodeRef.current = target;
-  });
-  return { node, nodeRef, slotRef };
-}
-
 function escapeBelongsToCover(
   event: KeyboardEvent,
   coverSelector: string,
@@ -556,25 +497,51 @@ function useDocPanelDestinationCompletion(
   setDestinationFocusDocName: (docName: string) => void,
 ) {
   const coverOpenRef = useRef(coverOpen);
+  const destinationFocusTargetRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     coverOpenRef.current = coverOpen;
+    if (coverOpen) {
+      destinationFocusTargetRef.current = null;
+      return;
+    }
+    const target = destinationFocusTargetRef.current;
+    if (target === null) return;
+    const abandon = () => {
+      destinationFocusTargetRef.current = null;
+      observer.disconnect();
+      stopWaiting();
+    };
+    const focusDestination = () => {
+      if (!target.isConnected) {
+        abandon();
+        return;
+      }
+      if (target.closest('[inert]') !== null || target.getClientRects().length === 0) return;
+      target.focus({ preventScroll: true });
+      if (target.ownerDocument.activeElement === target) abandon();
+    };
+    const observer = new MutationObserver(focusDestination);
+    const stopWaiting = onDestinationFocusAbandoned(abandon);
+    observer.observe(target.ownerDocument.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['inert', 'style', 'class', 'hidden', 'disabled'],
+    });
+    focusDestination();
+    return abandon;
   }, [coverOpen]);
   const [complete] = useState(() => (target?: HTMLElement) => {
     if (!coverOpenRef.current) return;
+    const editorDocName = target?.matches('.ProseMirror, .cm-content')
+      ? target.closest<HTMLElement>('[data-ok-activity-host]')?.dataset.okActivityHost
+      : undefined;
+    destinationFocusTargetRef.current = editorDocName === undefined ? (target ?? null) : null;
     setPendingDestination(null);
     setCoverOpen(false);
-    const editorDocName = target?.matches('.ProseMirror, .cm-content')
-      ? target.closest<HTMLElement>('[data-editor-activity-mount]')?.dataset.docName
-      : undefined;
     if (editorDocName !== undefined) {
       setDestinationFocusDocName(editorDocName);
-      return;
     }
-    requestAnimationFrame(() => {
-      if (target?.isConnected && target.getClientRects().length > 0) {
-        target.focus({ preventScroll: true });
-      }
-    });
   });
   return { complete, coverOpenRef };
 }
@@ -590,73 +557,59 @@ function EditorAreaInner({
   editorVisible = true,
   terminalVisible = false,
   agentsVisible = false,
+  agentsFocusRevealNonce = 0,
   dockTree,
   onDockTreeChange,
   onSessionPlacements,
   renderWorkspaceHeader = renderTabsWithoutHeader,
 }: EditorAreaProps) {
+  const offersAgentSetup = useOffersAgentSetup();
   const { t } = useLingui();
   const noteWindow = isNoteWindow();
+  const singleFile = useSingleFileMode();
+  const narrowViewport = useNarrowViewport();
+  const stackedActions = narrowViewport && !singleFile && !noteWindow;
+  const phone = usePhoneLayout();
+  const phoneActions = phone && !singleFile && !noteWindow;
+  const [fileActionsHost, setFileActionsHost] = useState<HTMLDivElement | null>(null);
   const cardLook = !noteWindow;
   const cardVariant = cardLook ? 'card' : 'flat';
   const terminalAvailable = terminalBridge != null;
+  const initialSelectionPending = use(InitialDocumentSelectionPendingContext);
+  const route = useCurrentRoute();
   const {
     activeDocName,
     activeProvider,
     activeTarget,
     activeNewTabId,
+    focusedPaneId,
     recycleDocument,
-    docPanelMode,
-    docPanelAgentId,
-    docPanelExpandSignal,
-    closeActivityPanel,
   } = useDocumentContext();
   const { openDocumentTransition } = useDocumentTransition();
   const stats = useDocumentStats(activeProvider, activeDocName);
-  const editingSurface = editingSurfaceFor(activeDocName, editorMode);
+  const editingSurface = useEditingSurface(activeDocName, activeProvider, editorMode);
+  const activeDocumentShowsSource = editingSurface === 'source';
+  const findRef = useRef<FindReplaceHandle>(null);
   const selectionStats = useSelectionStats(activeDocName, editingSurface);
   const [everHadProvider, setEverHadProvider] = useState(false);
+  const [skillDrafts, setSkillDrafts] = useState<
+    Record<string, { draft: SkillFileDraft; views: Record<string, SkillFileView> }>
+  >({});
   useEffect(() => {
     if (activeProvider != null && !everHadProvider) setEverHadProvider(true);
   }, [activeProvider, everHadProvider]);
   const deferredActiveDocName = useDeferredValue(activeDocName);
   const isSourceMode = editorMode === 'source';
   const isNewDoc = activeTarget?.kind === 'missing';
-  const showStats = !!activeDocName && activeTarget?.kind !== 'folder';
+  const activeEditorKind = useDocumentEditorKind(activeDocName);
+  const showStats =
+    !!activeDocName && activeTarget?.kind !== 'folder' && activeEditorKind !== 'excalidraw';
+  const pendingBrain = usePresentedPendingBrain();
   const editorPlaceholder = isNewDoc ? t`Start writing to create this page` : undefined;
   const timelineDiff = useTimelineDiffView();
   useEffect(() => {
     if (timelineDiff && timelineDiff.docName !== activeDocName) closeTimelineDiff();
   }, [activeDocName, timelineDiff]);
-  const agentDiff = useAgentDiffView();
-  const agentDiffDoc = agentDiff?.docName ?? null;
-  const agentDiffNavTargetRef = useRef<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally keyed only on the target doc; activeDocName/openDocumentTransition are read fresh, not tracked, so this fires only when the current edit's doc changes and never fights a manual nav-away
-  useEffect(() => {
-    if (agentDiffDoc == null) {
-      agentDiffNavTargetRef.current = null;
-      return;
-    }
-    agentDiffNavTargetRef.current = agentDiffDoc;
-    if (agentDiffDoc !== activeDocName) {
-      const nextHash = hashFromDocName(agentDiffDoc);
-      if (isSameHash(window.location.hash, nextHash)) openDocumentTransition(agentDiffDoc);
-      else window.location.hash = nextHash;
-    }
-  }, [agentDiffDoc]);
-  useEffect(() => {
-    if (agentDiffDoc == null) return;
-    if (agentDiffDoc === activeDocName) {
-      agentDiffNavTargetRef.current = null;
-      return;
-    }
-    if (agentDiffNavTargetRef.current === agentDiffDoc) return;
-    closeAgentDiff();
-  }, [activeDocName, agentDiffDoc]);
-  useEffect(() => {
-    const agentPanelOpen = docPanelMode === 'agent' && docPanelAgentId !== null;
-    if (!agentPanelOpen) closeAgentDiff();
-  }, [docPanelMode, docPanelAgentId]);
   const activeDocConflict = useDocConflict(activeDocName);
   const pendingReceiveNav = useSyncExternalStore(
     pendingReceiveNavStore.subscribe,
@@ -664,19 +617,19 @@ function EditorAreaInner({
     pendingReceiveNavStore.getSnapshot,
   );
   const shareReceiveMiss = matchesShareReceiveMiss(activeTarget, pendingReceiveNav);
+  const unresolvedAddress = useUnresolvedPageAddress();
 
   const [embeddedHost] = useState(() => detectEmbeddedHostFromBrowser());
   const isEmbedded = embeddedHost !== null;
-  const [initialRightPartition] = useState(() =>
-    resolvePartition(embeddedHost, window.innerWidth, 'right'),
-  );
+  const composerAllowed = useHostsAgentChats() && !isEmbedded;
   const panelRef = usePanelRef();
-  const [initialRightCollapsed] = useState(() => {
-    const pins = readPins();
-    return resolveEffectiveState('right', initialRightPartition, pins) === 'collapsed';
-  });
+  const [initialRightCollapsed] = useState(
+    () => !readSidePanelOpen('right', embeddedHost, window.innerWidth),
+  );
+  const [sessionOpensDocument] = useState(() => savedSessionOpensDocument(brainStorageScope()));
   const [isCollapsed, setIsCollapsed] = useState(initialRightCollapsed);
   const isCollapsedRef = useRef(isCollapsed);
+  const decidedDocCollapsedRef = useRef(initialRightCollapsed);
   const [docPanelIntentOpen, setDocPanelIntentOpen] = useState(!initialRightCollapsed);
   useEffect(() => {
     const mql = window.matchMedia(`(min-width: ${RIGHT_COLLAPSE_THRESHOLD}px)`);
@@ -691,11 +644,11 @@ function EditorAreaInner({
   const [docPanelCover, setDocPanelCover] = useState(false);
   const [pendingDocPanelDestination, setPendingDocPanelDestination] = useState<{
     docName: string;
-    allowMissing: boolean;
     onReady?: () => void;
     completion: 'synced' | 'navigated';
   } | null>(null);
   const [destinationFocusDocName, setDestinationFocusDocName] = useState<string | null>(null);
+  const [focusPageAfterAddressWait, setFocusPageAfterAddressWait] = useState(false);
   const pendingDocPanelDestinationRef = useRef(pendingDocPanelDestination);
   useLayoutEffect(() => {
     pendingDocPanelDestinationRef.current = pendingDocPanelDestination;
@@ -708,7 +661,7 @@ function EditorAreaInner({
       setDestinationFocusDocName,
     );
   function reportCoveredDiffFailure() {
-    if (docPanelCoverOpenRef.current) toast.error(t`Diff unavailable`);
+    if (docPanelCoverOpenRef.current) toast.show({ title: t`Diff unavailable`, tone: 'error' });
   }
   const [editorCardWidthPx, setEditorCardWidthPx] = useState<number | null>(null);
   const [innerWidthPx, setInnerWidthPx] = useState<number | null>(null);
@@ -718,6 +671,18 @@ function EditorAreaInner({
   const docPanelBackRef = useRef<HTMLButtonElement | null>(null);
   const docPanelDockFocusRef = useRef<HTMLElement | null>(null);
   const docPanelCoverOpenerRef = useRef<HTMLElement | null>(null);
+  const [docPanelCoverFindHost, setDocPanelCoverFindHost] = useState<HTMLElement | null>(null);
+  const [docPanelCoverFindRef] = useState(() => {
+    const host = document.createElement('div');
+    return (target: HTMLDivElement) => {
+      target.appendChild(host);
+      setDocPanelCoverFindHost(host);
+      return () => {
+        host.remove();
+        setDocPanelCoverFindHost(null);
+      };
+    };
+  });
   const {
     host: docPanelHost,
     dockRef: docPanelDockRef,
@@ -742,7 +707,9 @@ function EditorAreaInner({
     registerCoverSelectionHandler: registerFilesCoverSelectionHandler,
     open: filesIntentOpen,
     width: filesDockWidth,
-  } = useSidebar();
+    showPushPulse,
+    setShowPushPulse,
+  } = useFileSidebar();
   const fileListHost = useFileListHost();
   const fileSidebarSide = useFileSidebarSide();
   const docPanelSide = fileListHost != null ? documentPanelSide(fileSidebarSide) : 'end';
@@ -755,26 +722,25 @@ function EditorAreaInner({
   );
   const [workspaceColumnEl, setWorkspaceColumnEl] = useState<HTMLElement | null>(null);
   const [terminalEditorRegion, setTerminalEditorRegion] = useState<HTMLDivElement | null>(null);
-  const { resolvedTheme } = useTheme();
-  const xtermBackground = useLiveXtermTheme(resolvedTheme).background;
 
   const agentsUnitShown = !noteWindow && agentsVisible;
+  const agentSetupHeadingRef = useRef<HTMLHeadingElement>(null);
+  const agentSetupShown = offersAgentSetup && agentsUnitShown;
+  const agentSetupWasShownRef = useRef(false);
+  const handledAgentsFocusNonceRef = useRef(0);
+  useEffect(() => {
+    const asked = handledAgentsFocusNonceRef.current !== agentsFocusRevealNonce;
+    const appeared = agentSetupShown && !agentSetupWasShownRef.current;
+    handledAgentsFocusNonceRef.current = agentsFocusRevealNonce;
+    agentSetupWasShownRef.current = agentSetupShown;
+    const focusLost = document.activeElement === document.body;
+    if (asked || (appeared && focusLost)) agentSetupHeadingRef.current?.focus();
+  }, [agentsFocusRevealNonce, agentSetupShown]);
   const terminalUnitShown = !noteWindow && terminalAvailable && terminalVisible;
   const terminalPlacement = dockTerminalPlacement(dockTree);
   const [dockLayout, setDockLayout] = useState<DockLayout>(EMPTY_DOCK_LAYOUT);
   const editorVisibleRef = useRef(editorVisible);
   const editorCardRef = useRef<HTMLDivElement | null>(null);
-  const [paneVisibilityWhileEditorShown, setPaneVisibilityWhileEditorShown] = useState({
-    terminalVisible,
-    agentsVisible,
-  });
-  if (
-    editorVisible &&
-    (paneVisibilityWhileEditorShown.terminalVisible !== terminalVisible ||
-      paneVisibilityWhileEditorShown.agentsVisible !== agentsVisible)
-  ) {
-    setPaneVisibilityWhileEditorShown({ terminalVisible, agentsVisible });
-  }
   const editorVisibleBeforeRef = useRef(editorVisible);
   useLayoutEffect(() => {
     const wasVisible = editorVisibleBeforeRef.current;
@@ -870,7 +836,7 @@ function EditorAreaInner({
 
   const [innerContainerEl, setInnerContainerEl] = useState<HTMLDivElement | null>(null);
   const innerContainerElRef = useRef<HTMLDivElement | null>(null);
-  const { node: fileListSlotEl, slotRef: fileListSlotRef } = useFileListSlot();
+  const [fileListSlotEl, setFileListSlotEl] = useState<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     if (docPanelCover || isCollapsed) return;
     const focusedPanelControl = docPanelDockFocusRef.current;
@@ -890,7 +856,24 @@ function EditorAreaInner({
     });
     return () => cancelAnimationFrame(frame);
   }, [docPanelCover, isCollapsed, docPanelHost]);
-  useAttachFileListHost(fileListHost, filesCover ? filesCoverTarget : fileListSlotEl);
+  const prepareFileListMove = useAttachFileListHost(
+    fileListHost,
+    filesCover ? filesCoverTarget : fileListSlotEl,
+  );
+  const [fileListSlotRef] = useState(() => (target: HTMLDivElement) => {
+    setFileListSlotEl(target);
+    return () => {
+      prepareFileListMove(target);
+      setFileListSlotEl(null);
+    };
+  });
+  const [filesCoverRef] = useState(() => (target: HTMLDivElement) => {
+    setFilesCoverTarget(target);
+    return () => {
+      prepareFileListMove(target);
+      setFilesCoverTarget(null);
+    };
+  });
 
   useLayoutEffect(() => {
     if (workspaceHeaderContainer == null || workspaceColumnEl == null) return;
@@ -932,6 +915,7 @@ function EditorAreaInner({
       return outcome;
     };
     isCollapsedRef.current = docCollapsed;
+    decidedDocCollapsedRef.current = docCollapsed;
     if (!editorVisibleRef.current) return 'applied';
     if (isDraggingDocHandleRef.current) return missDocPanelPin({ cause: 'dragging' }, 'blocked');
     const group = innerGroupRef.current;
@@ -1096,6 +1080,8 @@ function EditorAreaInner({
   function returnFocusFromDocPanelCover() {
     const opener = docPanelCoverOpenerRef.current;
     requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (focused !== null && focused !== document.body && focused.isConnected) return;
       const candidates = [
         opener,
         document.querySelector<HTMLElement>('[data-doc-panel-toggle]'),
@@ -1119,6 +1105,11 @@ function EditorAreaInner({
     });
   }
 
+  function closeDocPanelCover() {
+    if (phone) togglePanel();
+    else dismissDocPanelCover();
+  }
+
   function dismissDocPanelCover() {
     setPendingDocPanelDestination(null);
     setDocPanelCover(false);
@@ -1127,12 +1118,10 @@ function EditorAreaInner({
 
   function requestDocPanelDestination(
     docName: string,
-    allowMissing = false,
     onReady?: () => void,
     completion: 'synced' | 'navigated' = 'synced',
   ) {
-    if (docPanelCover)
-      setPendingDocPanelDestination({ docName, allowMissing, onReady, completion });
+    if (docPanelCover) setPendingDocPanelDestination({ docName, onReady, completion });
     else onReady?.();
   }
 
@@ -1251,7 +1240,7 @@ function EditorAreaInner({
       !docPanelIntentOpen ||
       !resolveCurrentEditorSidebarFit(sidebarFitContext, docSlotPresentRef.current)
         .informationDocked ||
-      innerPx < docPanelWidthPxRef.current + DOC_USABLE_MIN_WIDTH_PX;
+      innerPx < docPanelWidthPxRef.current + DOCUMENT_MIN_WIDTH_PX;
     const expectedDocWidth = collapsed ? 0 : docPanelWidthPxRef.current;
     const actualDocWidth = innerContainerElRef.current
       ?.querySelector<HTMLElement>(`#${DOC_PANEL_ID}`)
@@ -1265,6 +1254,7 @@ function EditorAreaInner({
       const residualId = findResidualPanelId(Object.keys(layout));
       if (residualId == null || !(DOC_PANEL_ID in layout)) return 'blocked';
       isCollapsedRef.current = collapsed;
+      decidedDocCollapsedRef.current = collapsed;
       group.setLayout(
         computeStickyRepinLayout({
           currentLayout: layout,
@@ -1321,7 +1311,6 @@ function EditorAreaInner({
 
   const openRequestedDocPanelTab = useEffectEvent((tab: PanelTab) => {
     revealEditor();
-    if (docPanelMode === 'agent') closeActivityPanel();
     onActiveTabChange(tab);
     expandDocPanel();
   });
@@ -1338,13 +1327,6 @@ function EditorAreaInner({
     });
   }, []);
 
-  const expandDocPanelEvent = useEffectEvent(() => expandDocPanel());
-  useEffect(() => {
-    if (docPanelExpandSignal === 0) return;
-    revealEditor();
-    expandDocPanelEvent();
-  }, [docPanelExpandSignal]);
-
   useLayoutEffect(() => {
     if (!isCollapsed || docPanelCover) return;
     const panelEl = document.getElementById(DOC_PANEL_ID);
@@ -1359,17 +1341,14 @@ function EditorAreaInner({
 
   useEffect(() => {
     setViewMenuState({ docPanelVisible: !isCollapsed || docPanelCover });
-    if (window.okDesktop == null) return;
-    window.okDesktop.editor.notifyViewMenuStateChanged({
+    window.okDesktop?.editor?.notifyViewMenuStateChanged?.({
       docPanelVisible: !isCollapsed || docPanelCover,
     });
   }, [isCollapsed, docPanelCover]);
 
   useEffect(() => {
-    return subscribeLocalMenuAction((action) => {
-      if (action === 'toggle-doc-panel') {
-        togglePanel();
-      }
+    return subscribeLocalMenuAction(['toggle-doc-panel'], () => {
+      togglePanel();
     });
   }, [
     // biome-ignore lint/correctness/useExhaustiveDependencies: togglePanel is render-bound; re-subscribing keeps the handler fresh (mirrors sidebar.tsx ⌥⌘S effect)
@@ -1406,23 +1385,87 @@ function EditorAreaInner({
   }, [activeDocumentHistoryName]);
 
   function navigateBackToDoc(prev: string) {
-    const nextHash = hashFromDocName(prev);
-    if (isSameHash(window.location.hash, nextHash)) {
+    const nextHash = hashFromListedDoc(currentDocumentIndex(), prev);
+    if (nextHash === null || isSameHash(currentRoute(), nextHash)) {
       openDocumentTransition(prev);
     } else {
-      window.location.hash = nextHash;
+      pushRoute(nextHash);
     }
   }
 
+  function renderSkillFile(
+    target: Extract<
+      NonNullable<EditorWorkspacePaneRenderContext['pane']['activeTarget']>,
+      { kind: 'skill-file' }
+    >,
+    paneId: string,
+  ): ReactNode {
+    const draftKey = JSON.stringify([target.scope, target.name, target.host ?? '', target.path]);
+    return (
+      <Suspense key={draftKey} fallback={<ConfigEditorFallback />}>
+        <SkillFileViewer
+          scope={target.scope}
+          name={target.name}
+          path={target.path}
+          host={target.host}
+          savedDraft={skillDrafts[draftKey]?.draft ?? null}
+          initialView={skillDrafts[draftKey]?.views[paneId] ?? target.initialView}
+          onViewChange={(view) =>
+            setSkillDrafts((current) => {
+              const work = current[draftKey];
+              if (work === undefined || work.views[paneId] === view) return current;
+              return {
+                ...current,
+                [draftKey]: { ...work, views: { ...work.views, [paneId]: view } },
+              };
+            })
+          }
+          onDraftChange={(value, view) =>
+            setSkillDrafts((current) => {
+              const previous = current[draftKey]?.draft ?? null;
+              const next = typeof value === 'function' ? value(previous) : value;
+              if (next === previous) return current;
+              if (next === null) {
+                const updated = { ...current };
+                delete updated[draftKey];
+                return updated;
+              }
+              return {
+                ...current,
+                [draftKey]: { draft: next, views: { ...current[draftKey]?.views, [paneId]: view } },
+              };
+            })
+          }
+        />
+      </Suspense>
+    );
+  }
+
+  const fileHistoryServed = isCloudHost();
+  let fileHistoryShown = false;
+  const renderFileHistorySlot = (path: string) => (
+    <FilePanel
+      key={path}
+      path={path}
+      isCollapsed={isCollapsed && !docPanelCover}
+      onDestinationComplete={completeDocPanelDestination}
+    />
+  );
   let viewContent: ReactNode;
   let docSlotContent: ReactNode = null;
-  let renderFocusedDocument: ((activityMount: ReactNode) => ReactNode) | null = null;
+  let renderFocusedDocument: ((context: EditorWorkspacePaneRenderContext) => ReactNode) | null =
+    null;
+  let coveredDocName: string | null = null;
   let docSlotHeldForLoad = false;
   let skeletonReplacesWorkspace = false;
 
-  if (activeTarget?.kind === 'large-file') {
+  if (unresolvedAddress === 'not-found') {
+    viewContent = <PageAddressNotFound />;
+  } else if (unresolvedAddress === 'awaiting-listing') {
+    viewContent = <PageAddressAwaitingListing onLeaveFailure={setFocusPageAfterAddressWait} />;
+  } else if (activeTarget?.kind === 'large-file') {
     viewContent = (
-      <LargeFileEditorState
+      <LargeFileView
         docName={activeTarget.docName}
         size={activeTarget.size}
         limit={activeTarget.limit}
@@ -1432,102 +1475,77 @@ function EditorAreaInner({
       />
     );
   } else if (activeTarget?.kind === 'folder') {
-    const showFolderComposer = shouldShowFolderComposer({
-      terminalVisible,
-      agentsVisible,
-      isEmbedded,
-    });
     viewContent = (
       <div className="relative flex h-full min-h-0 flex-col">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <FolderOverview folderPath={activeTarget.folderPath} />
-          {showFolderComposer ? (
+          {composerAllowed ? (
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 bottom-0 h-2 bg-linear-to-t from-background to-transparent"
             />
           ) : null}
         </div>
-        {showFolderComposer ? (
+        {composerAllowed ? (
           <BottomComposer folderPath={activeTarget.folderPath} editorVisible={editorVisible} />
         ) : null}
       </div>
     );
-    const showAgentActivity = docPanelMode === 'agent' && docPanelAgentId !== null;
-    if (showAgentActivity) {
-      docSlotContent = (
-        <Suspense
-          fallback={
-            <div
-              role="status"
-              aria-busy="true"
-              className="flex h-full items-center justify-center text-sm text-muted-foreground"
-            >
-              <Trans>Loading agent activity</Trans>
-            </div>
-          }
-        >
-          <LazyActivityModeContent
-            showBackButton={false}
-            onDestinationRequested={requestDocPanelDestination}
-          />
-        </Suspense>
-      );
-    }
-  } else if (
-    activeTarget?.kind === 'asset' &&
-    isMarkdownlintJsonConfig(activeTarget.assetPath.split('/').pop() ?? activeTarget.assetPath)
-  ) {
-    viewContent = (
-      <Suspense fallback={<ConfigEditorFallback />}>
-        <LazyLintConfigEditor key={activeTarget.assetPath} assetPath={activeTarget.assetPath} />
-      </Suspense>
-    );
-  } else if (activeTarget?.kind === 'asset' && isFrontmatterSchemaAsset(activeTarget.assetPath)) {
-    viewContent = (
-      <Suspense fallback={<ConfigEditorFallback />}>
-        <LazySchemaConfigEditor key={activeTarget.assetPath} assetPath={activeTarget.assetPath} />
-      </Suspense>
-    );
   } else if (activeTarget?.kind === 'asset') {
-    viewContent = (
+    const assetPreview = (
       <AssetPreview
         key={activeTarget.assetPath}
         assetPath={activeTarget.assetPath}
         mediaKind={activeTarget.mediaKind}
       />
     );
-  } else if (activeTarget?.kind === 'skill-file') {
-    viewContent = (
-      <SkillFileViewer
-        key={`${activeTarget.scope}/${activeTarget.name}/${activeTarget.host ?? ''}/${activeTarget.path}`}
-        scope={activeTarget.scope}
-        name={activeTarget.name}
-        path={activeTarget.path}
-        host={activeTarget.host}
-      />
+    viewContent = fileHistoryServed ? (
+      <FileVersionPreviewHost key={activeTarget.assetPath} path={activeTarget.assetPath}>
+        {assetPreview}
+      </FileVersionPreviewHost>
+    ) : (
+      assetPreview
     );
+    if (fileHistoryServed) {
+      docSlotContent = renderFileHistorySlot(activeTarget.assetPath);
+      fileHistoryShown = true;
+    }
+  } else if (activeTarget?.kind === 'skill-file') {
+    viewContent = renderSkillFile(activeTarget, focusedPaneId);
   } else if (activeTarget?.kind === 'skill-preview') {
     viewContent = (
-      <SkillPreviewTab
-        key={`${activeTarget.flavor}:${activeTarget.source}:${activeTarget.name}:${activeTarget.level ?? ''}`}
-        flavor={activeTarget.flavor}
-        source={activeTarget.source}
-        name={activeTarget.name}
-        subtitle={activeTarget.subtitle}
-        level={activeTarget.level}
-        path={activeTarget.path}
-      />
+      <LazyPanel>
+        <SkillPreviewTab
+          key={`${activeTarget.flavor}:${activeTarget.source}:${activeTarget.name}:${activeTarget.level ?? ''}`}
+          flavor={activeTarget.flavor}
+          source={activeTarget.source}
+          name={activeTarget.name}
+          subtitle={activeTarget.subtitle}
+          level={activeTarget.level}
+          path={activeTarget.path}
+        />
+      </LazyPanel>
     );
   } else if (shareReceiveMiss) {
     viewContent = <ShareReceiveMissPanel key={shareReceiveMiss.path} nav={shareReceiveMiss} />;
   } else if (!activeProvider || !activeDocName) {
-    const hashDoc = typeof window !== 'undefined' ? docNameFromHash(window.location.hash) : null;
-    if (hashDoc !== null) {
-      viewContent = <EditorSkeleton />;
-      docSlotContent = <div className="min-h-0 flex-1" />;
-      docSlotHeldForLoad = true;
-      skeletonReplacesWorkspace = terminalBridge == null || !everHadProvider;
+    const routeNamesDocument = hashNamesDocumentOrFolder(route);
+    if (
+      routeNamesDocument ||
+      (initialSelectionPending && route === '' && activeNewTabId === null && activeTarget === null)
+    ) {
+      viewContent = (
+        <>
+          <PendingBrainPresence />
+          <EditorSkeleton />
+        </>
+      );
+      if (routeNamesDocument || sessionOpensDocument) {
+        docSlotContent = <div className="min-h-0 flex-1" />;
+        docSlotHeldForLoad = true;
+      }
+      skeletonReplacesWorkspace =
+        routeNamesDocument && (terminalBridge == null || !everHadProvider);
     } else if (isBlobRunnerNewTabId(activeNewTabId)) {
       viewContent = <OkBlobRunnerPage />;
     } else {
@@ -1536,8 +1554,6 @@ function EditorAreaInner({
           <OkBlobRunnerPage autoStart />
         ) : (
           <EmptyEditorState
-            terminalOpen={terminalVisible}
-            bottomDockOpen={terminalVisible && terminalPlacement === 'bottom'}
             agentsOpen={agentsVisible}
             onRageStreak={
               activeNewTabId
@@ -1548,95 +1564,102 @@ function EditorAreaInner({
         );
     }
   } else {
-    const showBottomComposer =
-      shouldShowBottomComposer({
-        ...(editorVisible ? { terminalVisible, agentsVisible } : paneVisibilityWhileEditorShown),
-        isEmbedded,
-        activeDocName,
-      }) &&
-      !(timelineDiff && timelineDiff.docName === activeDocName) &&
-      !(agentDiff && agentDiffDoc === activeDocName);
+    const showTimelineDiff = timelineDiff && timelineDiff.docName === activeDocName;
+    if (showTimelineDiff) coveredDocName = activeDocName;
+    const showBottomComposer = composerAllowed && !showTimelineDiff;
     const externalSkillEdit = activeDocName ? parseExternalSkillDocName(activeDocName) : null;
-    const renderEditorContent = (activityMount: ReactNode) => (
-      <div className="relative flex h-full flex-col">
-        {externalSkillEdit ? (
-          <Suspense fallback={null}>
-            <SkillEditBanner name={externalSkillEdit.name} />
-          </Suspense>
-        ) : null}
-        <DocChangeNotice docName={activeDocName} timelineAvailable={!noteWindow} />
-        <div className="relative min-h-0 flex-1">
-          <div className="relative h-full">
-            {activityMount}
-            <FindReplaceController activeDocName={activeDocName} isSourceMode={isSourceMode} />
-            {shouldPaintOverlay({
-              activeDocName,
-              deferredActiveDocName,
-              mountResolved: activeDocName !== null && mountPromiseHasResolved(activeDocName),
-              syncResolved: activeDocName !== null && syncPromiseHasResolved(activeDocName),
-            }) ? (
-              <div className="absolute inset-0 z-10 bg-background">
-                <EditorSkeleton />
-                {activeDocName !== null ? <MountStalledAffordance docName={activeDocName} /> : null}
-              </div>
-            ) : null}
-            {timelineDiff && timelineDiff.docName === activeDocName ? (
-              <Suspense fallback={null}>
-                <LazyTimelineDiffPane
-                  view={timelineDiff}
-                  isPanelCollapsed={isCollapsed && !docPanelCover}
-                  onTogglePanel={togglePanel}
-                  onDestinationComplete={completeDocPanelDestination}
-                  onDestinationFailed={reportCoveredDiffFailure}
-                />
-              </Suspense>
-            ) : null}
-            {agentDiff && agentDiffDoc === activeDocName ? (
-              <Suspense fallback={null}>
-                <LazyAgentDiffPane
-                  view={agentDiff}
-                  isPanelCollapsed={isCollapsed && !docPanelCover}
-                  onTogglePanel={togglePanel}
-                  onDestinationComplete={completeDocPanelDestination}
-                  onDestinationFailed={reportCoveredDiffFailure}
-                />
-              </Suspense>
+    renderFocusedDocument = ({ activityMount, hostsPreviousDocument }) => {
+      const showLoadOverlay = shouldPaintOverlay({
+        activeDocName,
+        deferredActiveDocName,
+        mountResolved: mountPromiseHasResolved(activeDocName),
+        syncResolved: syncPromiseHasResolved(activeDocName),
+      });
+      return (
+        <div className="relative flex h-full flex-col">
+          {externalSkillEdit ? (
+            <Suspense fallback={null}>
+              <SkillEditBanner name={externalSkillEdit.name} />
+            </Suspense>
+          ) : null}
+          <DocChangeNotice docName={activeDocName} />
+          <FindReplaceController
+            ref={findRef}
+            activeDocName={activeDocName}
+            isSourceMode={activeDocumentShowsSource}
+            cover={
+              docPanelCover && docPanelCoverFindHost !== null
+                ? {
+                    host: docPanelCoverFindHost,
+                    onPageMatch: closeDocPanelCover,
+                    onFindClose: () => docPanelBackRef.current?.focus(),
+                  }
+                : null
+            }
+          />
+          <div className="relative min-h-0 flex-1">
+            <div className="relative h-full">
+              {activityMount}
+              {showLoadOverlay ? (
+                <div className="absolute inset-0 z-10 bg-background">
+                  <EditorSkeleton />
+                  <MountStalledAffordance docName={activeDocName} />
+                </div>
+              ) : null}
+              {showTimelineDiff ? (
+                <Suspense fallback={null}>
+                  <LazyTimelineDiffPane
+                    view={timelineDiff}
+                    onDestinationComplete={completeDocPanelDestination}
+                    onDestinationFailed={reportCoveredDiffFailure}
+                  />
+                </Suspense>
+              ) : null}
+            </div>
+            {showBottomComposer ? (
+              <BottomComposer
+                docName={activeDocName}
+                surface={editingSurface}
+                editorVisible={editorVisible}
+                dismissed={composerDismissed}
+                onDismiss={() => setComposerDismissed(true)}
+                onReopen={() => setComposerDismissed(false)}
+              />
             ) : null}
           </div>
-          {showBottomComposer ? (
-            <BottomComposer
-              docName={activeDocName}
-              surface={editingSurface}
-              editorVisible={editorVisible}
-              dismissed={composerDismissed}
-              onDismiss={() => setComposerDismissed(true)}
-              onReopen={() => setComposerDismissed(false)}
-            />
-          ) : null}
+          <EditorFooter
+            stats={stats === 'pending' ? EMPTY_STATS : stats}
+            selectionStats={selectionStats}
+            showStats={showStats}
+            noticeDocName={
+              !noteWindow && activeDocConflict === null && !showTimelineDiff
+                ? activeDocName
+                : undefined
+            }
+            statsWithheld={
+              (stats === 'pending' && selectionStats === null) ||
+              pendingBrain !== null ||
+              (hostsPreviousDocument && !showLoadOverlay && !showTimelineDiff)
+            }
+            composerBadge={
+              showBottomComposer && composerDismissed
+                ? { onReopen: () => setComposerDismissed(false) }
+                : null
+            }
+          />
         </div>
-        <EditorFooter
-          stats={stats}
-          selectionStats={selectionStats}
-          showStats={showStats}
-          composerBadge={
-            showBottomComposer && composerDismissed
-              ? { onReopen: () => setComposerDismissed(false) }
-              : null
-          }
-        />
-      </div>
-    );
+      );
+    };
 
     viewContent = null;
-    renderFocusedDocument = renderEditorContent;
     docSlotContent = (
       <DocPanel
         docName={activeDocName}
-        isSourceMode={isSourceMode}
+        isSourceMode={activeDocumentShowsSource}
         activeTab={activeTab}
         onActiveTabChange={onActiveTabChange}
-        mode={docPanelMode}
         isCollapsed={isCollapsed && !docPanelCover}
+        inCover={docPanelCover}
         onDestinationComplete={completeDocPanelDestination}
         onDestinationRequested={requestDocPanelDestination}
       />
@@ -1645,7 +1668,12 @@ function EditorAreaInner({
 
   if (noteWindow) docSlotContent = null;
 
-  const docSlotPresent = docSlotContent != null;
+  const eligiblePanelToggle =
+    !noteWindow &&
+    (renderFocusedDocument != null || fileHistoryShown) &&
+    activeDocConflict === null;
+  const actionLayout = usePageActionLayout(docSlotContent != null, eligiblePanelToggle);
+  const docSlotPresent = docSlotContent != null && (actionLayout.held?.panelPresent ?? true);
   const sidebarFit = resolveCurrentEditorSidebarFit(sidebarFitContext, docSlotPresent);
   const docPanelCanDock = sidebarFit.informationDocked;
   const docPanelDockReady = docPanelDockReadyFor(innerWidthPx, preferredDocPanelWidthPx);
@@ -1667,8 +1695,7 @@ function EditorAreaInner({
   useLayoutEffect(() => {
     if (sidebarFit.mode === 'both' && preferredSidebar != null) setPreferredSidebar(null);
   }, [sidebarFit.mode, preferredSidebar]);
-  const showDocPanelToggle =
-    !noteWindow && renderFocusedDocument != null && activeDocConflict === null;
+  const showDocPanelToggle = eligiblePanelToggle && (actionLayout.held?.togglePresent ?? true);
   const docPanelToggle = showDocPanelToggle ? (
     <DocPanelToggle
       isPanelCollapsed={!docPanelOnScreen}
@@ -1678,9 +1705,10 @@ function EditorAreaInner({
     />
   ) : null;
   const workspaceHeaderChrome: WorkspaceHeaderChrome = {
-    leading: docPanelSide === 'start' ? docPanelToggle : null,
-    trailing: docPanelSide === 'end' ? docPanelToggle : null,
+    leading: !stackedActions && docPanelSide === 'start' ? docPanelToggle : null,
+    trailing: !stackedActions && docPanelSide === 'end' ? docPanelToggle : null,
     sidebarSwap: fileListHost != null,
+    fileActionsRef: singleFile && !noteWindow ? setFileActionsHost : undefined,
   };
 
   const returnFocusFromDocPanelCoverEvent = useEffectEvent(returnFocusFromDocPanelCover);
@@ -1752,21 +1780,19 @@ function EditorAreaInner({
   ]);
 
   useLayoutEffect(() => {
-    if (docPanelCover) docPanelBackRef.current?.focus();
+    if (!docPanelCover) return;
+    if (docPanelCoverOpenerRef.current?.closest('[data-find-overlay]')) return;
+    docPanelBackRef.current?.focus();
   }, [docPanelCover]);
 
-  const dismissDocPanelCoverEvent = useEffectEvent(dismissDocPanelCover);
+  const closeDocPanelCoverEvent = useEffectEvent(closeDocPanelCover);
   useEffect(() => {
     if (!docPanelCover) setPendingDocPanelDestination(null);
   }, [docPanelCover]);
   useEffect(() => {
     if (!docPanelCover || pendingDocPanelDestination?.docName !== activeDocName) return;
     const completeWhenSynced = () => {
-      if (
-        !activeProvider?.isSynced &&
-        !(pendingDocPanelDestination.allowMissing && activeTarget?.kind === 'missing')
-      )
-        return;
+      if (!activeProvider?.isSynced) return;
       pendingDocPanelDestination.onReady?.();
       setPendingDocPanelDestination(null);
       if (pendingDocPanelDestination.completion === 'navigated') return;
@@ -1778,22 +1804,34 @@ function EditorAreaInner({
     return () => {
       activeProvider?.off('synced', completeWhenSynced);
     };
-  }, [docPanelCover, pendingDocPanelDestination, activeDocName, activeProvider, activeTarget]);
+  }, [docPanelCover, pendingDocPanelDestination, activeDocName, activeProvider]);
   useEffect(() => {
     if (filesCover || docPanelCover) setDestinationFocusDocName(null);
   }, [filesCover, docPanelCover]);
   useEffect(() => {
     if (destinationFocusDocName === null) return;
-    const abandon = () => setDestinationFocusDocName(null);
-    const deadline = window.setTimeout(abandon, DESTINATION_FOCUS_DEADLINE_MS);
-    window.addEventListener('pointerdown', abandon, true);
-    window.addEventListener('keydown', abandon, true);
-    return () => {
-      window.clearTimeout(deadline);
-      window.removeEventListener('pointerdown', abandon, true);
-      window.removeEventListener('keydown', abandon, true);
-    };
+    return onDestinationFocusAbandoned(() => setDestinationFocusDocName(null));
   }, [destinationFocusDocName]);
+  useEffect(() => {
+    if (!focusPageAfterAddressWait) return;
+    return onDestinationFocusAbandoned(() => setFocusPageAfterAddressWait(false));
+  }, [focusPageAfterAddressWait]);
+  useEffect(() => {
+    if (!focusPageAfterAddressWait || unresolvedAddress === 'awaiting-listing') return;
+    if (unresolvedAddress === 'not-found') {
+      setFocusPageAfterAddressWait(false);
+      return;
+    }
+    if (
+      terminalEditorRegion === null ||
+      activeDocName === null ||
+      activeDocName !== docNameFromHash(currentRoute(), currentDocumentIndex())
+    )
+      return;
+    setFocusPageAfterAddressWait(false);
+    terminalEditorRegion.focus({ preventScroll: true });
+    setDestinationFocusDocName(activeDocName);
+  }, [focusPageAfterAddressWait, unresolvedAddress, terminalEditorRegion, activeDocName]);
   useEffect(() => {
     if (
       filesCover ||
@@ -1807,16 +1845,21 @@ function EditorAreaInner({
         document.querySelectorAll<HTMLElement>('[data-editor-activity-mount]'),
       ).find(
         (element) =>
+          element.dataset.editorActivityMount === focusedPaneId &&
           element.dataset.docName === destinationFocusDocName &&
           element.closest('[inert]') === null &&
           element.getClientRects().length > 0,
       );
-      const editor = mount?.querySelector<HTMLElement>(
-        '.ProseMirror[contenteditable="true"], .cm-content[contenteditable="true"]',
-      );
-      if (!editor || editor.getClientRects().length === 0) return;
-      editor.focus({ preventScroll: true });
-      if (document.activeElement === editor) setDestinationFocusDocName(null);
+      if (
+        mount !== undefined &&
+        focusDestinationEditor(
+          mount,
+          (editor) =>
+            editor.closest('[data-ok-activity-host]')?.getAttribute('data-ok-activity-host') ===
+            destinationFocusDocName,
+        )
+      )
+        setDestinationFocusDocName(null);
     };
     const observer = new MutationObserver(focusDestination);
     observer.observe(document.getElementById('root') ?? document.body, {
@@ -1827,7 +1870,7 @@ function EditorAreaInner({
     });
     focusDestination();
     return () => observer.disconnect();
-  }, [filesCover, docPanelCover, destinationFocusDocName, activeDocName]);
+  }, [filesCover, docPanelCover, destinationFocusDocName, activeDocName, focusedPaneId]);
   useEffect(() => {
     if (!docPanelCover) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1840,7 +1883,7 @@ function EditorAreaInner({
       )
         return;
       event.preventDefault();
-      dismissDocPanelCoverEvent();
+      closeDocPanelCoverEvent();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -1854,7 +1897,7 @@ function EditorAreaInner({
     docSlotHeldForLoadRef.current = docSlotHeldForLoad;
     editorVisibleAtPinRef.current = editorVisible;
     if (!docSlotPresenceChanged && !editorShown) return;
-    const docCollapsed = isCollapsedRef.current;
+    const docCollapsed = docSlotPresent ? decidedDocCollapsedRef.current : isCollapsedRef.current;
     let lastMiss: DocPanelPinMiss | null = null;
     runRailLayoutRetry({
       retryRef: presenceRepinRetryRef,
@@ -1880,29 +1923,10 @@ function EditorAreaInner({
     const target = pane.activeTarget;
     if (activityMount) return activityMount;
     if (target?.kind === 'large-file') {
-      return (
-        <LargeFileEditorState docName={target.docName} size={target.size} limit={target.limit} />
-      );
+      return <LargeFileView docName={target.docName} size={target.size} limit={target.limit} />;
     }
     if (target?.kind === 'folder') {
       return <FolderOverview folderPath={target.folderPath} />;
-    }
-    if (
-      target?.kind === 'asset' &&
-      isMarkdownlintJsonConfig(target.assetPath.split('/').pop() ?? target.assetPath)
-    ) {
-      return (
-        <Suspense fallback={<ConfigEditorFallback />}>
-          <LazyLintConfigEditor key={target.assetPath} assetPath={target.assetPath} />
-        </Suspense>
-      );
-    }
-    if (target?.kind === 'asset' && isFrontmatterSchemaAsset(target.assetPath)) {
-      return (
-        <Suspense fallback={<ConfigEditorFallback />}>
-          <LazySchemaConfigEditor key={target.assetPath} assetPath={target.assetPath} />
-        </Suspense>
-      );
     }
     if (target?.kind === 'asset') {
       return (
@@ -1914,27 +1938,21 @@ function EditorAreaInner({
       );
     }
     if (target?.kind === 'skill-file') {
-      return (
-        <SkillFileViewer
-          key={`${target.scope}/${target.name}/${target.host ?? ''}/${target.path}`}
-          scope={target.scope}
-          name={target.name}
-          path={target.path}
-          host={target.host}
-        />
-      );
+      return renderSkillFile(target, pane.id);
     }
     if (target?.kind === 'skill-preview') {
       return (
-        <SkillPreviewTab
-          key={`${target.flavor}:${target.source}:${target.name}:${target.level ?? ''}`}
-          flavor={target.flavor}
-          source={target.source}
-          name={target.name}
-          subtitle={target.subtitle}
-          level={target.level}
-          path={target.path}
-        />
+        <LazyPanel>
+          <SkillPreviewTab
+            key={`${target.flavor}:${target.source}:${target.name}:${target.level ?? ''}`}
+            flavor={target.flavor}
+            source={target.source}
+            name={target.name}
+            subtitle={target.subtitle}
+            level={target.level}
+            path={target.path}
+          />
+        </LazyPanel>
       );
     }
     return <EmptyEditorState />;
@@ -1942,17 +1960,21 @@ function EditorAreaInner({
 
   function renderWorkspacePane(context: EditorWorkspacePaneRenderContext): ReactNode {
     if (!context.isFocused) return renderUnfocusedPane(context);
-    return renderFocusedDocument ? renderFocusedDocument(context.activityMount) : viewContent;
+    return renderFocusedDocument ? renderFocusedDocument(context) : viewContent;
   }
 
   function renderWorkspaceActivityPool({
     activityHosts,
     parkingHost,
     visibleDocNames,
+    presentedDocNames,
+    actionHosts,
   }: EditorWorkspaceActivityBindings): ReactNode {
-    const renderableVisibleDocNames = shareReceiveMiss
-      ? new Set([...visibleDocNames].filter((docName) => docName !== activeDocName))
-      : visibleDocNames;
+    const showsFocusedDocument = renderFocusedDocument !== null;
+    const renderableVisibleDocNames =
+      !showsFocusedDocument && activeDocName
+        ? new Set([...visibleDocNames].filter((docName) => docName !== activeDocName))
+        : visibleDocNames;
     const focusedDocName =
       activeDocName && renderableVisibleDocNames.has(activeDocName) ? activeDocName : undefined;
     const deferredDocName =
@@ -1962,55 +1984,85 @@ function EditorAreaInner({
     const poolActiveDocName = focusedDocName
       ? (deferredDocName ?? focusedDocName)
       : renderableVisibleDocNames.values().next().value;
-    if (!poolActiveDocName) return null;
+    const focusedDocumentPending = showsFocusedDocument && focusedDocName === undefined;
     return (
-      <EditorActivityPool
-        activeDocName={poolActiveDocName}
-        visibleDocNames={renderableVisibleDocNames}
-        activityHosts={activityHosts}
-        parkingHost={parkingHost}
-        renderToolbar={(docName, provider) =>
-          noteWindow ? null : (
-            <PaneDocumentToolbar
-              docName={docName}
-              provider={provider}
-              isSourceMode={isSourceMode}
-              onModeChange={onModeChange}
-            />
-          )
-        }
-        isSourceMode={isSourceMode}
-        editorPlaceholder={poolActiveDocName === activeDocName ? editorPlaceholder : undefined}
-        previousDocName={previousDocName ?? undefined}
-        onNavigateBack={navigateBackToDoc}
-        onRecycle={recycleDocument}
-      />
+      <>
+        {focusedDocumentPending && <PendingBrainPresence />}
+        {poolActiveDocName && (
+          <EditorActivityPool
+            activeDocName={poolActiveDocName}
+            focusedDocName={focusedDocName}
+            visibleDocNames={renderableVisibleDocNames}
+            presentedDocNames={presentedDocNames}
+            activityHosts={activityHosts}
+            parkingHost={parkingHost}
+            renderToolbar={(docName, provider) => {
+              if (noteWindow || docName === coveredDocName) return null;
+              const host = actionHosts.get(docName);
+              if (!host) return null;
+              const actions = (
+                <EditorToolbar
+                  docName={docName}
+                  provider={provider}
+                  isSourceMode={isSourceMode}
+                  onModeChange={onModeChange}
+                  host={host}
+                  held={actionLayout.held?.hosts.has(host.element) ?? false}
+                  onFind={() => findRef.current?.openFind(docName)}
+                  phone={phoneActions}
+                  panelToggle={phoneActions ? docPanelToggle : null}
+                />
+              );
+              return createPortal(actions, host.element);
+            }}
+            isSourceMode={isSourceMode}
+            editorPlaceholder={poolActiveDocName === activeDocName ? editorPlaceholder : undefined}
+            previousDocName={previousDocName ?? undefined}
+            onNavigateBack={navigateBackToDoc}
+            onRecycle={recycleDocument}
+          />
+        )}
+      </>
     );
   }
 
-  const documentArea = skeletonReplacesWorkspace ? (
-    <EditorSkeleton />
-  ) : (
+  const documentArea = (
     <div
       ref={setTerminalEditorRegion}
       tabIndex={-1}
       data-editor-region=""
       className="relative flex min-h-0 flex-1 flex-col outline-none"
     >
-      <EditorContentOnScreenContext value={!docPanelCover && !filesCover}>
-        <EditorWorkspace
-          renderHeader={(tabs) =>
-            workspaceHeaderContainer == null
-              ? null
-              : createPortal(
-                  renderWorkspaceHeader(tabs, workspaceHeaderChrome),
-                  workspaceHeaderContainer,
-                )
-          }
-          renderPane={renderWorkspacePane}
-          renderActivityPool={renderWorkspaceActivityPool}
-        />
-      </EditorContentOnScreenContext>
+      {skeletonReplacesWorkspace ? (
+        viewContent
+      ) : (
+        <EditorContentOnScreenContext value={!docPanelCover && !filesCover}>
+          <BeginPageActionContext value={actionLayout.begin}>
+            <EditorWorkspace
+              stackedPanel={
+                stackedActions
+                  ? {
+                      side: docPanelSide,
+                      toggle: phoneActions ? null : docPanelToggle,
+                      tabless: phoneActions,
+                    }
+                  : undefined
+              }
+              fileActionsHost={fileActionsHost}
+              renderHeader={(tabs) =>
+                workspaceHeaderContainer == null
+                  ? null
+                  : createPortal(
+                      renderWorkspaceHeader(tabs, workspaceHeaderChrome),
+                      workspaceHeaderContainer,
+                    )
+              }
+              renderPane={renderWorkspacePane}
+              renderActivityPool={renderWorkspaceActivityPool}
+            />
+          </BeginPageActionContext>
+        </EditorContentOnScreenContext>
+      )}
     </div>
   );
 
@@ -2070,8 +2122,6 @@ function EditorAreaInner({
       </>
     );
 
-  const chatAlone = !editorVisible && agentsShowing && !terminalShowing;
-  const nothingOpen = !editorVisible && !agentsVisible && !terminalVisible;
   const workspaceAbsorbsResidual = docSlotPresent && !initialRightCollapsed;
   const workspaceHeaderTarget = (
     <div
@@ -2101,11 +2151,20 @@ function EditorAreaInner({
       inert={!editorVisible}
       data-editor-hidden={editorVisible ? undefined : ''}
     >
+      <FollowFrame />
       {fileSidebarSide === 'start' ? fileListSlot : null}
-      <SidebarInset inert={docPanelCover || filesCover} className="min-w-0 overflow-hidden">
+      <div
+        data-files-inset=""
+        inert={docPanelCover || filesCover}
+        data-push-pulse={showPushPulse ? '' : undefined}
+        onAnimationEnd={(event) => {
+          if (event.animationName === 'sidebar-push-pulse') setShowPushPulse(false);
+        }}
+        className="relative flex w-full min-w-0 flex-1 flex-col overflow-hidden bg-background"
+      >
         <div
           data-editor-inner-panels=""
-          className="relative flex min-h-0 flex-1"
+          className="relative flex min-h-0 flex-1 overflow-x-clip"
           ref={(el) => {
             setInnerContainerEl(el);
             innerContainerElRef.current = el;
@@ -2120,7 +2179,7 @@ function EditorAreaInner({
           >
             {docPanelSide === 'start' ? docSlot : null}
             <ResizablePanel
-              minSize={docSlotPresent && !isCollapsed ? `${DOC_USABLE_MIN_WIDTH_PX}px` : '0%'}
+              minSize={docSlotPresent && !isCollapsed ? `${DOCUMENT_MIN_WIDTH_PX}px` : '0%'}
               {...(workspaceAbsorbsResidual ? {} : { defaultSize: '100%' })}
             >
               <main
@@ -2129,13 +2188,14 @@ function EditorAreaInner({
                 className="flex h-full min-w-0 flex-col"
               >
                 {noteWindow ? null : workspaceHeaderTarget}
+                <BrainOpenStatus />
                 {documentArea}
               </main>
             </ResizablePanel>
             {docPanelSide === 'end' ? docSlot : null}
           </ResizablePanelGroup>
         </div>
-      </SidebarInset>
+      </div>
       {fileSidebarSide === 'end' ? fileListSlot : null}
       {filesCover && fileListHost != null ? (
         <section
@@ -2146,7 +2206,7 @@ function EditorAreaInner({
             SECONDARY_PANEL_SURFACE_CLASS,
           )}
         >
-          <div ref={setFilesCoverTarget} className="relative min-h-0 flex-1" />
+          <div ref={filesCoverRef} className="relative min-h-0 flex-1" />
         </section>
       ) : null}
       {docPanelCover && docSlotPresent ? (
@@ -2167,11 +2227,11 @@ function EditorAreaInner({
               size="icon-sm"
               aria-label={t`Back to editor`}
               title={t`Back to editor`}
-              onClick={dismissDocPanelCover}
+              onClick={closeDocPanelCover}
               onKeyDown={(event) => {
                 if (event.key !== 'Escape' || isOverlayLayerOpen()) return;
                 event.preventDefault();
-                dismissDocPanelCover();
+                closeDocPanelCover();
               }}
             >
               <ChevronLeft aria-hidden="true" />
@@ -2179,21 +2239,17 @@ function EditorAreaInner({
             <h2 className="min-w-0 flex-1 truncate font-mono text-xs font-normal uppercase tracking-wide text-muted-foreground">
               {activeDocName ?? t`Activity`}
             </h2>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  data-doc-panel-hide=""
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t`Hide panel`}
-                  onClick={togglePanel}
-                >
-                  <PanelRightClose aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={8}>{t`Hide panel`}</TooltipContent>
-            </Tooltip>
+            {phone ? null : (
+              <DocPanelToggle
+                data-doc-panel-hide=""
+                isPanelCollapsed={false}
+                onTogglePanel={togglePanel}
+                panelId="doc-panel-cover"
+                side={docPanelSide}
+              />
+            )}
           </div>
+          <div ref={docPanelCoverFindRef} data-doc-panel-cover-find="" />
           <div ref={docPanelCoverRef} className="min-h-0 flex-1" />
         </section>
       ) : null}
@@ -2201,36 +2257,24 @@ function EditorAreaInner({
   );
 
   const agentsUnit = noteWindow ? null : (
-    <PaneCard pane="agents" variant={cardVariant}>
-      <section
-        ref={setAgentsContainer}
-        data-agents-panel-mount=""
-        data-chat-alone={chatAlone ? '' : undefined}
-        aria-label={t`Agent panel`}
-        inert={!agentsUnitShown}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      />
-    </PaneCard>
+    <AgentsPanelMount ref={setAgentsContainer} variant={cardVariant} shown={agentsUnitShown}>
+      {agentSetupShown ? <AgentSetupCard headingRef={agentSetupHeadingRef} /> : null}
+    </AgentsPanelMount>
   );
 
   const terminalUnit = terminalAvailable ? (
-    <PaneCard
-      pane="terminal"
+    <TerminalPaneMount
+      ref={setTerminalContainer}
       variant={cardVariant}
-      data-placement={terminalPlacement}
-      style={{ backgroundColor: xtermBackground }}
-    >
-      <div
-        ref={setTerminalContainer}
-        data-terminal-panel-mount=""
-        inert={!terminalUnitShown}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-      />
-    </PaneCard>
+      placement={terminalPlacement}
+      shown={terminalUnitShown}
+    />
   ) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <CommentOutboxCoordinator />
+      <CommentsAwaitingDocumentSender />
       {noteWindow ? workspaceHeaderTarget : null}
       <div data-editor-area-panels="" className="relative flex min-h-0 flex-1">
         <DockWorkspace
@@ -2244,7 +2288,6 @@ function EditorAreaInner({
           onLayoutChange={setDockLayout}
           redockable={!noteWindow}
         />
-        {nothingOpen ? <NothingOpen /> : null}
       </div>
       {createPortal(docSlotContent, docPanelHost)}
     </div>

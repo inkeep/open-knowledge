@@ -3,9 +3,22 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fnv1aDigest } from './bridge/hash-util.ts';
 import { discoverGitRepository, isMissing } from './git-repository.ts';
-import { graphemePrefix } from './utils/grapheme-clip.ts';
+import { isPrincipalWriterId } from './principal-id.ts';
+import {
+  FILE_SYSTEM_WRITER_ID,
+  GIT_AUTHOR_WRITER_PREFIX,
+  GIT_UPSTREAM_WRITER_ID,
+  OK_GENERATOR_WRITER_ID,
+  SERVICE_WRITER_ID,
+} from './utils/identity.ts';
 
-/** Writer-ID taxonomy (precedent #25). */
+export {
+  COMMIT_SUBJECT_MAX_LEN,
+  composeCommitSubject,
+  formatRenameSubject,
+} from './commit-subject.ts';
+
+/** Writer-ID taxonomy (precedent #classified-writer-ids). */
 export type WriterClassification =
   | 'agent'
   | 'principal'
@@ -16,9 +29,12 @@ export type WriterClassification =
   | 'classified-ok-generator'
   | 'unknown';
 
-export const GIT_AUTHOR_WRITER_PREFIX = 'git-author-';
-
-export const OK_GENERATOR_WRITER_ID = 'ok-generator';
+export {
+  GIT_AUTHOR_WRITER_PREFIX,
+  GIT_UPSTREAM_WRITER_ID,
+  OK_GENERATOR_WRITER_ID,
+  SERVICE_WRITER_ID,
+};
 
 export function gitAuthorWriterId(email: string): string {
   return `${GIT_AUTHOR_WRITER_PREFIX}${fnv1aDigest(email.trim().toLowerCase())}`;
@@ -31,7 +47,7 @@ export interface ParsedWriter {
 }
 
 const WRITER_ID_RE =
-  /^(agent-[^/]+|principal-[^/]+|git-author-[^/]+|file-system|git-upstream|openknowledge-service|ok-generator)$/;
+  /^(agent-[^/]+|git-author-[^/]+|file-system|git-upstream|openknowledge-service|ok-generator)$/;
 
 export type ResolvedGitDir =
   | {
@@ -49,8 +65,8 @@ export type ResolvedGitDir =
   | { kind: 'malformed-pointer'; gitPath: string; target: string; cause?: unknown }
   | { kind: 'inaccessible'; gitPath: string; cause: unknown };
 
-export function resolveGitDirDetailed(projectRoot: string): ResolvedGitDir {
-  const result = discoverGitRepository(projectRoot);
+export function resolveGitDirDetailed(brainRoot: string): ResolvedGitDir {
+  const result = discoverGitRepository(brainRoot);
   if (result.kind !== 'repository') return result;
 
   const { repository } = result;
@@ -69,14 +85,14 @@ export function resolveGitDirDetailed(projectRoot: string): ResolvedGitDir {
   };
 }
 
-export function resolveGitDir(projectRoot: string): string | null {
-  const result = resolveGitDirDetailed(projectRoot);
+export function resolveGitDir(brainRoot: string): string | null {
+  const result = resolveGitDirDetailed(brainRoot);
   if (result.kind === 'directory' || result.kind === 'linked') return result.path;
   return null;
 }
 
-export function resolveShadowDir(projectRoot: string): string {
-  const result = resolveGitDirDetailed(projectRoot);
+export function resolveShadowDir(brainRoot: string): string {
+  const result = resolveGitDirDetailed(brainRoot);
   switch (result.kind) {
     case 'directory':
       return resolve(result.path, shadowSubdirName(result.path, result.projectSubPath));
@@ -90,23 +106,23 @@ export function resolveShadowDir(projectRoot: string): string {
     case 'inaccessible':
       throw new GitDirAccessError(result.gitPath, { cause: result.cause });
     case 'absent':
-      return resolve(projectRoot, '.git/ok');
+      return resolve(brainRoot, '.git/ok');
   }
 }
 
-function shadowSubdirName(gitDir: string, projectSubPath: string): string {
-  if (projectSubPath === '') return 'ok';
-  const hashed = `ok-${hashedShadowSlug(projectSubPath)}`;
+function shadowSubdirName(gitDir: string, brainSubPath: string): string {
+  if (brainSubPath === '') return 'ok';
+  const hashed = `ok-${hashedShadowSlug(brainSubPath)}`;
   if (existsSync(resolve(gitDir, hashed))) return hashed;
-  const legacy = `ok-${legacyShadowSlug(projectSubPath)}`;
-  switch (shadowOwner(resolve(gitDir, legacy), projectSubPath)) {
+  const legacy = `ok-${legacyShadowSlug(brainSubPath)}`;
+  switch (shadowOwner(resolve(gitDir, legacy), brainSubPath)) {
     case 'ours':
     case 'unrecorded':
       return legacy;
     case 'theirs':
       return hashed;
     case 'absent':
-      return SAFE_SHADOW_SLUG_RE.test(flattenSubPath(projectSubPath)) ? legacy : hashed;
+      return SAFE_SHADOW_SLUG_RE.test(flattenSubPath(brainSubPath)) ? legacy : hashed;
   }
 }
 
@@ -152,7 +168,7 @@ function comparablePath(p: string): string {
 
 function shadowOwner(
   shadowDir: string,
-  projectSubPath: string,
+  brainSubPath: string,
 ): 'ours' | 'theirs' | 'unrecorded' | 'absent' {
   let config: string;
   try {
@@ -163,7 +179,7 @@ function shadowOwner(
   const worktree = readCoreWorktree(config);
   if (worktree === null || worktree === '') return 'unrecorded';
   const owner = comparablePath(worktree);
-  const sub = comparablePath(canonicalSubPath(projectSubPath));
+  const sub = comparablePath(canonicalSubPath(brainSubPath));
   return owner === sub || owner.endsWith(`/${sub}`) ? 'ours' : 'theirs';
 }
 
@@ -256,10 +272,10 @@ export class GitDirAccessError extends Error {
   }
 }
 
-export function getShadowRepoPath(projectRoot: string): string | null {
+export function getShadowRepoPath(brainRoot: string): string | null {
   let path: string;
   try {
-    path = resolveShadowDir(projectRoot);
+    path = resolveShadowDir(brainRoot);
   } catch (err) {
     if (err instanceof MalformedGitPointerError) return null;
     if (err instanceof GitDirAccessError) return null;
@@ -270,6 +286,10 @@ export function getShadowRepoPath(projectRoot: string): string | null {
 
 export function getWipRefPattern(branch: string): string {
   return `refs/wip/${branch}/`;
+}
+
+export function getCheckpointRefPattern(branch: string): string {
+  return `refs/checkpoints/${branch}/`;
 }
 
 export interface ShadowContributor {
@@ -320,24 +340,6 @@ export function parseContributors(body: string): ShadowContributor[] {
   return contributors;
 }
 
-export type {
-  AutoConsolidationTrigger,
-  CheckpointBundleExposure,
-  CheckpointKind,
-  CheckpointKindAttributes,
-  CheckpointVisibility,
-  ParsedCheckpoint,
-} from './checkpoint-kinds.ts';
-export {
-  CHECKPOINT_KIND_REGISTRY,
-  CHECKPOINT_KINDS,
-  CHECKPOINT_SAMPLE_BY_KIND,
-  formatCheckpointBodyLine,
-  isChainAnchorCheckpointKind,
-  isSurfacedCheckpointKind,
-  parseCheckpoint,
-} from './checkpoint-kinds.ts';
-
 export interface OkActorEntry {
   v: 1;
   writer_id: string;
@@ -380,13 +382,13 @@ function parseOkActorObject(obj: Record<string, unknown>): OkActorEntry | null {
   } else {
     switch (obj.display_name) {
       case 'File System':
-        writer_id = 'file-system';
+        writer_id = FILE_SYSTEM_WRITER_ID;
         break;
       case 'Git (upstream)':
-        writer_id = 'git-upstream';
+        writer_id = GIT_UPSTREAM_WRITER_ID;
         break;
       default:
-        writer_id = 'openknowledge-service';
+        writer_id = SERVICE_WRITER_ID;
     }
   }
   const summaries =
@@ -445,43 +447,6 @@ export function parseOkActor(body: string): OkActorEntry | null {
   return null;
 }
 
-export function parseOkActors(body: string): OkActorEntry[] {
-  if (!body) return [];
-  const out: OkActorEntry[] = [];
-  for (const line of body.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith(OK_ACTOR_PREFIX)) continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(trimmed.slice(OK_ACTOR_PREFIX.length));
-    } catch {
-      continue;
-    }
-    if (parsed === null || typeof parsed !== 'object') continue;
-    const entry = parseOkActorObject(parsed as Record<string, unknown>);
-    if (entry) out.push(entry);
-  }
-  return out;
-}
-
-export function okActorToShadowContributor(a: OkActorEntry): ShadowContributor {
-  const shadow: ShadowContributor = {
-    v: 1,
-    id: a.writer_id,
-    name: a.display_name,
-    colorSeed: a.color_seed,
-    docs: a.docs,
-  };
-  if (a.summaries && a.summaries.length > 0) shadow.summaries = a.summaries;
-  return shadow;
-}
-
-export function readContributors(body: string): ShadowContributor[] {
-  const actors = parseOkActors(body);
-  if (actors.length > 0) return actors.map(okActorToShadowContributor);
-  return parseContributors(body);
-}
-
 export function formatWipSubject(docs: string[]): string {
   if (docs.length === 0) return 'wip: auto-save';
   if (docs.length === 1) return `wip: ${docs[0]}`;
@@ -500,12 +465,12 @@ export function formatParkSubject(oldBranch: string, newBranch: string): string 
   return `park: ${oldBranch} -> ${newBranch}`;
 }
 
-export function formatRenameSubject(oldName: string, newName: string): string {
-  return `rename: ${oldName} -> ${newName}`;
-}
-
 export function formatCheckpointSubject(message: string): string {
   return `checkpoint: ${message}`;
+}
+
+export function parseCheckpointSubject(subject: string): string {
+  return subject.replace(/^checkpoint:\s*/, '');
 }
 
 export function formatImportSubject(oldHead: string | null, newHead: string): string {
@@ -514,57 +479,34 @@ export function formatImportSubject(oldHead: string | null, newHead: string): st
     : `import: initial at ${newHead.slice(0, 8)}`;
 }
 
-export const COMMIT_SUBJECT_MAX_LEN = 72;
-
-// biome-ignore lint/complexity/useRegexLiterals: see docblock above for the constraint that forces `new RegExp`.
-const SUBJECT_LINE_BREAK_RE = new RegExp('[\\r\\n\\v\\f\\u0085\\u2028\\u2029]', 'g');
-
-function stripLineBreaks(s: string): string {
-  return s.replace(SUBJECT_LINE_BREAK_RE, ' ');
-}
-
-export function composeCommitSubject(base: string, summaries: readonly string[]): string {
-  const safeBase = stripLineBreaks(base);
-  if (summaries.length === 0) return safeBase;
-  if (summaries.length >= 2) return `${safeBase} (${summaries.length} edits)`;
-  const [rawSummary] = summaries;
-  if (rawSummary === undefined) return safeBase;
-  const summary = stripLineBreaks(rawSummary);
-  const full = `${safeBase} — ${summary}`;
-  if (full.length <= COMMIT_SUBJECT_MAX_LEN) return full;
-  const prefix = `${safeBase} — `;
-  const budget = COMMIT_SUBJECT_MAX_LEN - prefix.length - 1;
-  if (budget <= 0) return graphemePrefix(full, COMMIT_SUBJECT_MAX_LEN);
-  return `${prefix}${graphemePrefix(summary, budget)}…`;
-}
-
 export function parseWriterId(id: string): ParsedWriter {
+  if (isPrincipalWriterId(id)) return { id, classification: 'principal', isAgent: false };
   if (!WRITER_ID_RE.test(id)) {
     return { id, classification: 'unknown', isAgent: null };
   }
   if (id.startsWith('agent-')) return { id, classification: 'agent', isAgent: true };
-  if (id.startsWith('principal-')) return { id, classification: 'principal', isAgent: false };
   if (id.startsWith(GIT_AUTHOR_WRITER_PREFIX))
     return { id, classification: 'classified-git-author', isAgent: null };
-  if (id === 'file-system') return { id, classification: 'classified-file-system', isAgent: null };
-  if (id === 'git-upstream')
+  if (id === FILE_SYSTEM_WRITER_ID)
+    return { id, classification: 'classified-file-system', isAgent: null };
+  if (id === GIT_UPSTREAM_WRITER_ID)
     return { id, classification: 'classified-git-upstream', isAgent: null };
-  if (id === 'openknowledge-service')
+  if (id === SERVICE_WRITER_ID)
     return { id, classification: 'classified-openknowledge-service', isAgent: null };
   if (id === OK_GENERATOR_WRITER_ID)
     return { id, classification: 'classified-ok-generator', isAgent: null };
   return { id, classification: 'unknown', isAgent: null };
 }
 
-export function resolveProjectIdentity(projectDir: string): string {
-  const detail = resolveGitDirDetailed(projectDir);
-  if (detail.kind !== 'linked') return resolve(projectDir);
+export function resolveBrainIdentity(brainDir: string): string {
+  const detail = resolveGitDirDetailed(brainDir);
+  if (detail.kind !== 'linked') return resolve(brainDir);
   try {
     const commondir = readFileSync(join(detail.path, 'commondir'), 'utf-8').trim();
-    if (commondir === '') return resolve(projectDir);
+    if (commondir === '') return resolve(brainDir);
     const mainRoot = dirname(resolve(detail.path, commondir));
     return resolve(mainRoot, detail.projectSubPath);
   } catch {
-    return resolve(projectDir);
+    return resolve(brainDir);
   }
 }

@@ -71,12 +71,6 @@ describe('renderer bug-report send span', () => {
     expect(byOutcome.get('failed')?.spanContext().spanId).toBe(headerB.spanId);
   });
 
-  test('the traceparent is stable across reads for one operation', () => {
-    const span = beginBugReportSendSpan();
-    expect(span.traceparent()).toBe(span.traceparent());
-    span.end('joined');
-  });
-
   test('a joined duplicate is recorded, since main never sees it', () => {
     const span = beginBugReportSendSpan();
     span.end('joined');

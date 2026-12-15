@@ -1,12 +1,19 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DocumentListSuccessSchema } from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { readBrainListing } from '../brain-listing.test-helper';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import { awaitFileWatcherIndexed, createTestServer, type TestServer } from './test-harness';
 
 let server: TestServer;
+
+const PNG = Buffer.from(
+  '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000000000200015e2f93a40000000049454e44ae426082',
+  'hex',
+);
+const JPG = Buffer.from('ffd8ffe000104a46494600010100000100010000ffd9', 'hex');
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
 beforeAll(async () => {
   const contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-sidebar-assets-')));
@@ -29,13 +36,13 @@ beforeAll(async () => {
     ].join('\n'),
     'utf-8',
   );
-  writeFileSync(join(contentDir, 'docs', 'media', 'diagram.png'), 'png bytes');
-  writeFileSync(join(contentDir, 'docs', 'media', 'root.png'), 'root png bytes');
-  writeFileSync(join(contentDir, 'docs', 'media', 'wiki-embed.jpg'), 'jpg bytes');
-  writeFileSync(join(contentDir, 'docs', 'media', 'spec.pdf'), 'pdf bytes');
+  writeFileSync(join(contentDir, 'docs', 'media', 'diagram.png'), PNG);
+  writeFileSync(join(contentDir, 'docs', 'media', 'root.png'), PNG);
+  writeFileSync(join(contentDir, 'docs', 'media', 'wiki-embed.jpg'), JPG);
+  writeFileSync(join(contentDir, 'docs', 'media', 'spec.pdf'), PDF);
   writeFileSync(join(contentDir, 'docs', 'media', 'data.csv'), 'csv bytes');
-  writeFileSync(join(contentDir, 'docs', 'media', 'wiki-file.pdf'), 'wiki pdf bytes');
-  writeFileSync(join(contentDir, 'docs', 'media', 'unreferenced.png'), 'unused bytes');
+  writeFileSync(join(contentDir, 'docs', 'media', 'wiki-file.pdf'), PDF);
+  writeFileSync(join(contentDir, 'docs', 'media', 'unreferenced.png'), PNG);
 
   server = await createTestServer({ contentDir, keepContentDir: false });
   await awaitFileWatcherIndexed(server, 'docs/guide');
@@ -45,82 +52,70 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('/api/documents sidebar asset rows', () => {
-  test('returns referenced local assets as non-document rows', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/documents`);
-    expect(res.ok).toBe(true);
-    const body = DocumentListSuccessSchema.parse(await res.json());
+describe('brain tree listing asset rows', () => {
+  test('lists each linked local asset with its media kind and an empty referencedBy', async () => {
+    const body = await readBrainListing(server.port, {});
+    const rowAt = (path: string) => body.items.find((entry) => entry.path === path);
 
-    const doc = body.documents.find((entry) => entry.docName === 'docs/guide');
+    for (const [path, mediaKind] of [
+      ['docs/media/diagram.png', 'image'],
+      ['docs/media/root.png', 'image'],
+      ['docs/media/wiki-embed.jpg', 'image'],
+      ['docs/media/spec.pdf', 'pdf'],
+      ['docs/media/wiki-file.pdf', 'pdf'],
+    ] as const) {
+      expect(rowAt(path), path).toMatchObject({
+        kind: 'asset',
+        mediaKind,
+        referencedBy: [],
+      });
+    }
+    const unreferenced = rowAt('docs/media/unreferenced.png');
+    expect(unreferenced).toBeDefined();
+    expect(unreferenced?.referencedBy ?? []).toEqual([]);
+  });
+
+  test('returns referenced local assets as non-document rows', async () => {
+    const body = await readBrainListing(server.port, {});
+    const referencedAsset = (path: string, ext: string, mediaKind: string | null) => ({
+      kind: 'asset',
+      path,
+      assetExt: ext,
+      mediaKind,
+      referencedBy: [],
+    });
+
+    const doc = body.items.find((entry) => entry.docName === 'docs/guide');
     expect(doc?.kind).toBe('document');
 
-    const asset = body.documents.find((entry) => entry.path === 'docs/media/diagram.png');
-    expect(asset).toMatchObject({
-      kind: 'asset',
-      docName: 'docs/media/diagram.png',
-      assetExt: '.png',
-      mediaKind: 'image',
-      referencedBy: ['docs/guide'],
-    });
+    const asset = body.items.find((entry) => entry.path === 'docs/media/diagram.png');
+    expect(asset).toMatchObject(referencedAsset('docs/media/diagram.png', 'png', 'image'));
 
-    const rootAsset = body.documents.find((entry) => entry.path === 'docs/media/root.png');
-    expect(rootAsset).toMatchObject({
-      kind: 'asset',
-      docName: 'docs/media/root.png',
-      assetExt: '.png',
-      mediaKind: 'image',
-      referencedBy: ['docs/guide'],
-    });
+    const rootAsset = body.items.find((entry) => entry.path === 'docs/media/root.png');
+    expect(rootAsset).toMatchObject(referencedAsset('docs/media/root.png', 'png', 'image'));
 
-    const wikiEmbedAsset = body.documents.find(
-      (entry) => entry.path === 'docs/media/wiki-embed.jpg',
+    const wikiEmbedAsset = body.items.find((entry) => entry.path === 'docs/media/wiki-embed.jpg');
+    expect(wikiEmbedAsset).toMatchObject(
+      referencedAsset('docs/media/wiki-embed.jpg', 'jpg', 'image'),
     );
-    expect(wikiEmbedAsset).toMatchObject({
-      kind: 'asset',
-      docName: 'docs/media/wiki-embed.jpg',
-      assetExt: '.jpg',
-      mediaKind: 'image',
-      referencedBy: ['docs/guide'],
-    });
 
-    const htmlHrefAsset = body.documents.find((entry) => entry.path === 'docs/media/spec.pdf');
-    expect(htmlHrefAsset).toMatchObject({
-      kind: 'asset',
-      docName: 'docs/media/spec.pdf',
-      assetExt: '.pdf',
-      mediaKind: 'pdf',
-      referencedBy: ['docs/guide'],
-    });
+    const htmlHrefAsset = body.items.find((entry) => entry.path === 'docs/media/spec.pdf');
+    expect(htmlHrefAsset).toMatchObject(referencedAsset('docs/media/spec.pdf', 'pdf', 'pdf'));
 
-    const markdownLinkAsset = body.documents.find((entry) => entry.path === 'docs/media/data.csv');
-    expect(markdownLinkAsset).toMatchObject({
-      kind: 'asset',
-      docName: 'docs/media/data.csv',
-      assetExt: '.csv',
-      mediaKind: null,
-      referencedBy: ['docs/guide'],
-    });
+    const textDocument = body.items.find((entry) => entry.docName === 'docs/media/data.csv');
+    expect(textDocument).toMatchObject({ kind: 'document', docExt: '' });
 
-    const wikiLinkAsset = body.documents.find((entry) => entry.path === 'docs/media/wiki-file.pdf');
-    expect(wikiLinkAsset).toMatchObject({
-      kind: 'asset',
-      docName: 'docs/media/wiki-file.pdf',
-      assetExt: '.pdf',
-      mediaKind: 'pdf',
-      referencedBy: ['docs/guide'],
-    });
+    const wikiLinkAsset = body.items.find((entry) => entry.path === 'docs/media/wiki-file.pdf');
+    expect(wikiLinkAsset).toMatchObject(referencedAsset('docs/media/wiki-file.pdf', 'pdf', 'pdf'));
 
-    const unreferenced = body.documents.find(
-      (entry) => entry.path === 'docs/media/unreferenced.png',
-    );
+    const unreferenced = body.items.find((entry) => entry.path === 'docs/media/unreferenced.png');
     expect(unreferenced).toMatchObject({
-      kind: 'file',
-      docName: 'docs/media/unreferenced.png',
+      kind: 'asset',
       assetExt: 'png',
+      mediaKind: 'image',
+      referencedBy: [],
     });
 
-    expect(body.documents.some((entry) => entry.path === 'https://example.com/remote.png')).toBe(
-      false,
-    );
+    expect(body.items.some((entry) => entry.path === 'https://example.com/remote.png')).toBe(false);
   });
 });

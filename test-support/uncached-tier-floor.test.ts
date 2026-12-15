@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,38 +85,7 @@ function authorAttributions(
   );
 }
 
-describe('the real uncached tier fails a run in which a collected test did not execute', () => {
-  test(
-    'a name filter that matches no test skips every test, and the run fails with the counts and the rule',
-    async ({ signal }) => {
-      const run = await runRealTier(signal, ['-t', 'no uncached tier test is named this']);
-      expect(run.signal).toBeNull();
-      expect(run.status, run.output).toBe(1);
-      const { executed, collected } = refusedCounts(run);
-      expect(executed).toBe(0);
-      expect(collected).toBeGreaterThan(0);
-      expect(run.output).toContain(AUTHOR_RULE);
-    },
-    BOUNDED_BY_CHILD_SILENCE,
-  );
-
-  test(
-    'a name filter that runs some tests and skips the rest fails for the ones it skipped',
-    async ({ signal }) => {
-      const run = await runRealTier(signal, ['-t', 'rule is registered']);
-      expect(run.signal).toBeNull();
-      expect(run.status, run.output).toBe(1);
-      const { executed, collected } = refusedCounts(run);
-      expect(
-        executed,
-        'precondition: -t "rule is registered" must still select at least one tier test, the ok-rules registration tests',
-      ).toBeGreaterThan(0);
-      expect(executed).toBeLessThan(collected);
-      expect(run.output).toMatch(/-t "rule is registered" skipped tests by name/);
-    },
-    BOUNDED_BY_CHILD_SILENCE,
-  );
-
+describe('the real uncached tier carries a floor that runs', () => {
   test(
     'a run that selects no file fails, even when the caller passes --passWithNoTests',
     async ({ signal }) => {
@@ -163,6 +132,26 @@ function fixtureTier(files: Record<string, string>): string {
     ].join('\n'),
   );
   for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body);
+  return root;
+}
+
+function fixtureProjectTier(files: Record<string, string>): string {
+  const root = mkdtempSync(join(tmpdir(), 'ok-uncached-tier-floor-'));
+  roots.push(root);
+  writeFileSync(
+    join(root, 'vitest.config.mjs'),
+    [
+      "import { fileURLToPath } from 'node:url';",
+      `import { uncachedTierFloor } from ${JSON.stringify(FLOOR_MODULE.split(sep).join('/'))};`,
+      "const project = (dir) => ({ plugins: [uncachedTierFloor()], root: fileURLToPath(new URL('./' + dir + '/', import.meta.url)), test: { name: dir, globals: true, include: ['*.fixture.test.mjs'] } });",
+      "export default { test: { projects: ['first', 'second'].map(project) } };",
+      '',
+    ].join('\n'),
+  );
+  for (const [name, body] of Object.entries(files)) {
+    mkdirSync(join(root, dirname(name)), { recursive: true });
+    writeFileSync(join(root, name), body);
+  }
   return root;
 }
 
@@ -257,6 +246,42 @@ describe('the floor, run by Vitest itself over fixture files', () => {
       expect(run.output).toContain('focused.fixture.test.mjs: 1 skipped');
       expect(run.output).not.toMatch(/control\.fixture\.test\.mjs: /);
       expect(run.output).toContain(AUTHOR_RULE);
+    },
+    BOUNDED_BY_CHILD_SILENCE,
+  );
+
+  test(
+    'a name filter that matches no test skips every test, and the run fails with the counts, the rule and the filter it names',
+    async ({ signal }) => {
+      const root = fixtureTier({
+        'control.fixture.test.mjs': CONTROL,
+        'second.fixture.test.mjs': CONTROL,
+      });
+      const run = await runFixtureTier(signal, root, ['-t', 'no fixture test is named this']);
+      expect(run.status, run.output).toBe(1);
+      expect(refusedCounts(run)).toEqual({ executed: 0, collected: 2 });
+      expect(run.output).toContain('-t "no fixture test is named this" skipped tests by name');
+      expect(run.output).toContain(AUTHOR_RULE);
+    },
+    BOUNDED_BY_CHILD_SILENCE,
+  );
+
+  test(
+    'a name filter that runs some tests and skips the rest fails for the ones it skipped, under one floor though each project carries it',
+    async ({ signal }) => {
+      const root = fixtureProjectTier({
+        'first/selected.fixture.test.mjs':
+          "test('selected by the filter', () => { expect(1).toBe(1); });\n",
+        'second/other.fixture.test.mjs':
+          "test('left out by the filter', () => { expect(1).toBe(1); });\n",
+      });
+      const run = await runFixtureTier(signal, root, ['-t', 'selected by']);
+      expect(run.status, run.output).toBe(1);
+      expect(refusedCounts(run)).toEqual({ executed: 1, collected: 2 });
+      expect(run.output).toContain('second/other.fixture.test.mjs: no test executed; 1 skipped');
+      expect(run.output).not.toMatch(/first\/selected\.fixture\.test\.mjs: /);
+      expect(run.output).toContain('-t "selected by" skipped tests by name');
+      expect(run.output.split(REFUSAL_HEAD)).toHaveLength(2);
     },
     BOUNDED_BY_CHILD_SILENCE,
   );

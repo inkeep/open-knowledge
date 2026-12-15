@@ -60,9 +60,9 @@ describe('logIpcError — cause boundary normalization', () => {
     const captured = captureWarn(() => {
       logIpcError({
         event: 'ipc.error',
-        channel: 'ok:shell:spawn-cursor',
+        channel: 'ok:pty:create',
         reason: 'invalid-path',
-        handler: 'spawnCursor',
+        handler: 'createPty',
         cause: { capturedSenderId: 1, gotSenderId: 2 },
       });
     });
@@ -148,9 +148,9 @@ describe('logIpcError — cause boundary normalization', () => {
     const captured = captureWarn(() => {
       logIpcError({
         event: 'ipc.error',
-        channel: 'ok:shell:spawn-cursor',
+        channel: 'ok:pty:create',
         reason: 'spawn-error',
-        handler: 'spawnCursor',
+        handler: 'createPty',
       });
     });
     expect(captured).toHaveLength(1);
@@ -370,17 +370,17 @@ describe('logIpcError — the pino leg (the surface that ships in diagnostic bun
     const fields = pinoFields(() => {
       logIpcError({
         event: 'ipc.error',
-        channel: 'ok:shell:spawn-cursor',
+        channel: 'ok:pty:create',
         reason: 'spawn-failed',
-        handler: 'spawnCursor',
+        handler: 'createPty',
         cause: hostile,
       });
     });
 
     expect(fields).toMatchObject({
-      channel: 'ok:shell:spawn-cursor',
+      channel: 'ok:pty:create',
       reason: 'spawn-failed',
-      handler: 'spawnCursor',
+      handler: 'createPty',
     });
   });
 });

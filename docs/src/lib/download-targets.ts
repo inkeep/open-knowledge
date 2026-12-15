@@ -106,7 +106,7 @@ const DOWNLOAD_PAGE_ORIGIN = 'https://openknowledge.ai';
 
 export const DOWNLOAD_PAGE_HREF = `${DOWNLOAD_PAGE_ORIGIN}/download`;
 
-export function downloadPageHrefForCta(cta: DownloadCta): string {
+function downloadPageHrefForCta(cta: DownloadCta): string {
   return `${DOWNLOAD_PAGE_HREF}?utm_content=${encodeURIComponent(cta)}`;
 }
 

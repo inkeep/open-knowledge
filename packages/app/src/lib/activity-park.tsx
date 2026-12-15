@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { type BoundedPark, createBoundedPark } from './bounded-park';
 
 interface ParkScope {
@@ -22,6 +23,12 @@ interface ParkScopeOwner extends ParkScope {
 }
 
 const ParkScopeContext = createContext<ParkScope | null>(null);
+
+const ParkedOverlayContainerContext = createContext<HTMLElement | null | undefined>(undefined);
+
+export function useParkedOverlayContainer(): HTMLElement | null | undefined {
+  return use(ParkedOverlayContainerContext);
+}
 
 function createParkScope(): ParkScopeOwner {
   const sweeps: Array<() => void> = [];
@@ -69,9 +76,13 @@ export function ParkingActivity({
   children: ReactNode;
 }) {
   const [scope] = useState(createParkScope);
+  const [overlayContainer, setOverlayContainer] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     scope.setHidden(!visible);
   }, [scope, visible]);
+  useLayoutEffect(() => {
+    overlayContainer?.toggleAttribute('data-ok-parked', !visible);
+  }, [overlayContainer, visible]);
   useEffect(() => {
     if (visible) scope.sweep();
   }, [scope, visible]);
@@ -82,7 +93,18 @@ export function ParkingActivity({
   return (
     <ParkScopeContext value={scope}>
       <Activity mode={visible ? 'visible' : 'hidden'} name={name}>
-        {children}
+        {createPortal(
+          <div
+            data-ok-parked-overlays=""
+            ref={(element) => {
+              if (element) setOverlayContainer(element);
+            }}
+          />,
+          document.body,
+        )}
+        <ParkedOverlayContainerContext value={overlayContainer}>
+          {children}
+        </ParkedOverlayContainerContext>
       </Activity>
     </ParkScopeContext>
   );

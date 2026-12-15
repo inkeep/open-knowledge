@@ -1,11 +1,24 @@
-import { THEME_PLUGINS } from '@inkeep/open-knowledge-core/theme/theme-plugins';
 import { cleanup, screen } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
-import { commands } from 'vitest/browser';
+import { useEffect, useRef, useState } from 'react';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { Button } from '@/components/ui/base-button';
 import { captureBugReport } from '@/lib/bug-report-capture';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
+import {
+  applyTheme,
+  THEME_CASES,
+  withAppStylesheet,
+} from '../../../tests/foundation/theme-cases.test-helper';
 import { textMeasurement } from '../../../tests/foundation/theme-contrast.test-helper';
-import { Command, CommandDialog, CommandItem, CommandList, CommandShortcut } from './command';
+import {
+  Command,
+  CommandDialog,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from './command';
 
 type Visibility = { content: string; overlay: string };
 
@@ -68,32 +81,176 @@ describe('CommandDialog marked as a bug-report launcher', () => {
   });
 });
 
-const HIGHLIGHT_THEMES = [
-  { id: 'default', kind: 'light' },
-  { id: 'default', kind: 'dark' },
-  ...THEME_PLUGINS.filter((theme) => theme.toTokens).map(({ id, kind }) => ({ id, kind })),
-];
+function deepActiveElement(): Element | null {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
+}
+
+function treeRow(path: string): HTMLButtonElement {
+  const row = document.createElement('button');
+  row.setAttribute('role', 'treeitem');
+  row.setAttribute('data-item-path', path);
+  row.textContent = path;
+  return row;
+}
+
+function showHiddenRows(host: HTMLElement | null): void {
+  const root = host?.shadowRoot;
+  if (!root) return;
+  const [first] = root.querySelectorAll('button');
+  if (first === undefined) return;
+  first.setAttribute('data-item-path', '.editorconfig');
+  first.textContent = '.editorconfig';
+  root.append(treeRow('visible.ts'));
+}
+
+function PaletteBesideShadowRow({
+  commandRerendersTree = false,
+}: {
+  commandRerendersTree?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (host === null || host.shadowRoot !== null) return;
+    host.attachShadow({ mode: 'open' }).append(treeRow('visible.ts'));
+  }, []);
+  useEffect(() => {
+    const openOnShortcut = (event: KeyboardEvent) => {
+      if (event.key === 'k' && event.ctrlKey) setOpen(true);
+    };
+    document.addEventListener('keydown', openOnShortcut);
+    return () => document.removeEventListener('keydown', openOnShortcut);
+  }, []);
+  return (
+    <>
+      <Button>Search</Button>
+      <div ref={hostRef} data-testid="tree-host" />
+      <CommandDialog open={open} onOpenChange={setOpen} title="Palette">
+        <CommandInput placeholder="Type a command" />
+        <CommandList>
+          <CommandItem
+            onSelect={() => {
+              if (commandRerendersTree) showHiddenRows(hostRef.current);
+              setOpen(false);
+            }}
+          >
+            Show hidden files
+          </CommandItem>
+        </CommandList>
+      </CommandDialog>
+    </>
+  );
+}
+
+function shadowRow(path = 'visible.ts'): HTMLElement {
+  const rows = screen.getByTestId('tree-host').shadowRoot?.querySelectorAll('button') ?? [];
+  const row = [...rows].find((candidate) => candidate.getAttribute('data-item-path') === path);
+  if (row === undefined) throw new Error(`no shadow row shows ${path}`);
+  return row;
+}
+
+async function openPalette(): Promise<void> {
+  await userEvent.keyboard('{Control>}k{/Control}');
+  await vi.waitFor(() => expect(screen.getByRole('dialog', { name: 'Palette' })).toBeTruthy());
+}
+
+async function paletteClosed(): Promise<void> {
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Palette' })).toBeNull());
+}
+
+function holdClosingDialogs(): () => void {
+  const style = document.createElement('style');
+  style.textContent = `
+    @keyframes held-dialog-exit { to { opacity: 0; } }
+    [data-slot="dialog-content"][data-closed] { animation: held-dialog-exit 1s paused; }
+  `;
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+  return () => style.remove();
+}
+
+describe('CommandDialog returns focus to where the keyboard was', () => {
+  test('a row inside a shadow root gets focus back after Escape', async () => {
+    renderWithI18n(<PaletteBesideShadowRow />);
+    const row = shadowRow();
+    row.focus();
+    expect(deepActiveElement()).toBe(row);
+
+    await openPalette();
+    await userEvent.keyboard('{Escape}');
+    await paletteClosed();
+
+    await vi.waitFor(() => expect(deepActiveElement()).toBe(row));
+  });
+
+  test('a row inside a shadow root gets focus back after a command runs', async () => {
+    renderWithI18n(<PaletteBesideShadowRow />);
+    const row = shadowRow();
+    row.focus();
+
+    await openPalette();
+    await userEvent.keyboard('hidden{Enter}');
+    await paletteClosed();
+
+    await vi.waitFor(() => expect(deepActiveElement()).toBe(row));
+  });
+
+  test('a command that redraws the tree returns focus to the same row, not the recycled element', async () => {
+    renderWithI18n(<PaletteBesideShadowRow commandRerendersTree />);
+    shadowRow().focus();
+
+    await openPalette();
+    await userEvent.keyboard('hidden{Enter}');
+    await paletteClosed();
+
+    await vi.waitFor(() => expect(deepActiveElement()).toBe(shadowRow('visible.ts')));
+    expect(deepActiveElement()?.getAttribute('data-item-path')).toBe('visible.ts');
+  });
+
+  test('a palette reopened while it is still closing gives focus back to where the keyboard was', async () => {
+    renderWithI18n(<PaletteBesideShadowRow />);
+    const search = screen.getByRole('button', { name: 'Search' });
+    search.focus();
+    await openPalette();
+    const palette = screen.getByRole('dialog', { name: 'Palette' });
+    const releaseExit = holdClosingDialogs();
+
+    await userEvent.keyboard('{Escape}');
+    await vi.waitFor(() => expect(palette).toHaveAttribute('data-closed'));
+    await userEvent.keyboard('{Control>}k{/Control}');
+    await vi.waitFor(() => expect(palette).toHaveAttribute('data-open'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByPlaceholderText('Type a command')),
+    );
+    releaseExit();
+    await userEvent.keyboard('{Escape}');
+    await paletteClosed();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(search));
+  });
+
+  test('an ordinary button still gets focus back', async () => {
+    renderWithI18n(<PaletteBesideShadowRow />);
+    const search = screen.getByRole('button', { name: 'Search' });
+    search.focus();
+
+    await openPalette();
+    await userEvent.keyboard('{Escape}');
+    await paletteClosed();
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(search));
+  });
+});
 
 describe('the highlighted command row', () => {
-  let stylesheet: HTMLStyleElement | undefined;
+  withAppStylesheet();
 
-  beforeAll(async () => {
-    stylesheet = document.createElement('style');
-    stylesheet.textContent = await commands.buildAppStylesheet();
-    document.head.append(stylesheet);
-  });
-
-  afterAll(() => stylesheet?.remove());
-
-  afterEach(() => {
-    delete document.documentElement.dataset.colorTheme;
-    document.documentElement.classList.remove('dark');
-  });
-
-  for (const theme of HIGHLIGHT_THEMES) {
+  for (const theme of THEME_CASES) {
     test(`keeps its label readable and above its secondary text in ${theme.id} ${theme.kind}`, async () => {
-      if (theme.id !== 'default') document.documentElement.dataset.colorTheme = theme.id;
-      document.documentElement.classList.toggle('dark', theme.kind === 'dark');
+      applyTheme(theme);
       renderWithI18n(
         <Command>
           <CommandList>

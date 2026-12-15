@@ -3,8 +3,8 @@ import type { Root, Text } from 'mdast';
 import type { CompileContext, Extension } from 'mdast-util-from-markdown';
 import { decodeNumericCharacterReference } from 'micromark-util-decode-numeric-character-reference';
 import type { Parser, Plugin, Processor } from 'unified';
-import { visit } from 'unist-util-visit';
 import type { EscapeProvenanceEntry } from './mdast-augmentation.ts';
+import { visitMdastNodes } from './mdast-visit.ts';
 
 const MARKER_RANGE_START = 0xe200;
 const MARKER_RANGE_END = 0xf8ff;
@@ -63,9 +63,11 @@ export function selectEscapeProvenanceMarker(source: string): string {
 }
 
 function createEscapeExtension(marker: string): Extension {
+  let markerInserted = false;
   return {
     exit: {
       characterEscapeValue(this: CompileContext, token): void {
+        markerInserted = true;
         const tail = this.stack.pop() as Text;
         tail.value += marker + this.sliceSerialize(token);
         if (tail.position) {
@@ -79,7 +81,7 @@ function createEscapeExtension(marker: string): Extension {
     },
     transforms: [
       (tree) => {
-        visit(tree, (node) => {
+        visitMdastNodes(tree, (node) => {
           if (node.type === 'text') {
             const entries: EscapeProvenanceEntry[] = [];
             let value = '';
@@ -101,6 +103,7 @@ function createEscapeExtension(marker: string): Extension {
             node.data.escapedChars = entries;
             return;
           }
+          if (!markerInserted) return;
           const record = node as unknown as Record<string, unknown>;
           for (const [key, field] of Object.entries(record)) {
             if (typeof field === 'string') record[key] = field.replaceAll(marker, '');

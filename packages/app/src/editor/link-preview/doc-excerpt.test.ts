@@ -8,6 +8,10 @@ describe('extractDocExcerpt', () => {
     expect(excerpt).toBe('This has bold, italic, code, and a link inside.');
   });
 
+  test('decodes character references in the preview', () => {
+    expect(extractDocExcerpt('&#x20; hi &amp; bye')).toBe('hi & bye');
+  });
+
   test('skips a leading title heading and previews the opening body', () => {
     const md = '# Project Phoenix\n\nThe rollout plan for the new billing service.';
     const excerpt = extractDocExcerpt(md);
@@ -116,6 +120,52 @@ describe('extractDocExcerpt', () => {
     expect(excerpt).not.toContain('[[');
     expect(excerpt).not.toContain('](');
     expect(excerpt.startsWith('-')).toBe(false);
+  });
+
+  test('previews the first paragraph of a document that opens with an image', () => {
+    const md = [
+      '# Handbook',
+      '',
+      '![Team photo at the offsite](./team.png)',
+      '',
+      'How we work together.',
+    ].join('\n');
+    expect(extractDocExcerpt(md)).toBe('How we work together.');
+  });
+
+  test('skips a line of several images, one of them titled', () => {
+    const md = [
+      '![Logo](./logo.png) ![Banner](./banner.png "Spring banner")',
+      '',
+      'How we work together.',
+    ].join('\n');
+    expect(extractDocExcerpt(md)).toBe('How we work together.');
+  });
+
+  test('skips a line that holds only a linked image', () => {
+    const md = [
+      '[![Build status](https://ci.example/badge.svg)](https://ci.example)',
+      '',
+      'How we work together.',
+    ].join('\n');
+    expect(extractDocExcerpt(md)).toBe('How we work together.');
+  });
+
+  test('skips an image-only line inside an anchored section', () => {
+    const md = [
+      '# Handbook',
+      '',
+      '## Setup',
+      '',
+      '![Setup diagram](./setup.png)',
+      '',
+      'Install the CLI.',
+    ].join('\n');
+    expect(extractDocExcerpt(md, { anchor: 'setup' })).toBe('Setup Install the CLI.');
+  });
+
+  test('previews a document made only of images as nothing', () => {
+    expect(extractDocExcerpt('![Hero](./hero.png)\n\n![Second](./second.png)\n')).toBe('');
   });
 
   test('skips thematic breaks between paragraphs', () => {

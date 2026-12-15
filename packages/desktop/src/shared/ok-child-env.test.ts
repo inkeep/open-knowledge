@@ -1,4 +1,8 @@
-import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { OK_DESKTOP_TERMINAL_ENV, OK_HOSTED_AGENT_ENV } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
 import { buildShellEnv } from '../utility/pty-host.ts';
 import {
@@ -38,8 +42,8 @@ describe('okPackagedCliBinDir', () => {
 
 describe('okManagedBinDirs', () => {
   test.each([
-    ['darwin' as const, { home: '/Users/alice' }, ['/Users/alice/.ok/bin']],
-    ['linux' as const, { home: '/home/alice' }, ['/home/alice/.ok/bin']],
+    ['darwin' as const, { home: '/Users/alice' }, ['/Users/alice/.openknowledge/bin']],
+    ['linux' as const, { home: '/home/alice' }, ['/home/alice/.openknowledge/bin']],
     ['darwin' as const, {}, []],
     ['win32' as const, { cliBinDir: WIN_CLI_BIN }, [WIN_CLI_BIN]],
     ['win32' as const, { home: 'C:\\Users\\alice' }, []],
@@ -54,15 +58,15 @@ describe('composeOkChildEnv PATH grant', () => {
       { PATH: '/usr/bin:/bin' },
       { platform: 'darwin', home: '/Users/alice' },
     );
-    expect(env.PATH).toBe('/Users/alice/.ok/bin:/usr/bin:/bin');
+    expect(env.PATH).toBe('/Users/alice/.openknowledge/bin:/usr/bin:/bin');
   });
 
-  test('leaves an already-present entry where it is rather than moving it to the front', () => {
+  test('moves an already-present managed entry to the front', () => {
     const env = composeOkChildEnv(
-      { PATH: '/opt/x:/Users/alice/.ok/bin:/usr/bin' },
+      { PATH: '/opt/x:/Users/alice/.openknowledge/bin:/usr/bin' },
       { platform: 'darwin', home: '/Users/alice' },
     );
-    expect(env.PATH).toBe('/opt/x:/Users/alice/.ok/bin:/usr/bin');
+    expect(env.PATH).toBe('/Users/alice/.openknowledge/bin:/opt/x:/usr/bin');
   });
 
   test('leaves PATH untouched when there is no home to resolve against', () => {
@@ -77,7 +81,7 @@ describe('composeOkChildEnv PATH grant', () => {
     );
     expect(env.Path).toBe(`${WIN_CLI_BIN};C:\\Windows\\System32;C:\\Tools`);
     expect(env.PATH).toBeUndefined();
-    expect(env.Path).not.toContain('.ok');
+    expect(env.Path).not.toContain('.openknowledge');
   });
 
   test('dedupes case-insensitively on win32', () => {
@@ -85,22 +89,22 @@ describe('composeOkChildEnv PATH grant', () => {
       { Path: `C:\\Windows;${WIN_CLI_BIN.toUpperCase()}` },
       { platform: 'win32', cliBinDir: WIN_CLI_BIN },
     );
-    expect(env.Path).toBe(`C:\\Windows;${WIN_CLI_BIN.toUpperCase()}`);
+    expect(env.Path).toBe(`${WIN_CLI_BIN};C:\\Windows`);
   });
 
   test('seeds PATH when the parent carries none', () => {
     const env = composeOkChildEnv({}, { platform: 'darwin', home: '/Users/alice' });
-    expect(env.PATH).toBe('/Users/alice/.ok/bin');
+    expect(env.PATH).toBe('/Users/alice/.openknowledge/bin');
   });
 });
 
 describe('composeOkChildEnv', () => {
   test('keeps the dev channel away from a terminal, whose ok on PATH may predate it', () => {
     const env = composeOkChildEnv(
-      { PATH: '/usr/bin', OK_CHANNEL: 'dev' },
+      { PATH: '/usr/bin', OPENKNOWLEDGE_CHANNEL: 'dev' },
       { platform: 'darwin', home: '/Users/alice' },
     );
-    expect(env.OK_CHANNEL).toBeUndefined();
+    expect(env.OPENKNOWLEDGE_CHANNEL).toBeUndefined();
   });
 
   test('drops the dev channel under the differently cased key a Windows environment can carry', () => {
@@ -108,15 +112,17 @@ describe('composeOkChildEnv', () => {
       { Path: 'C:\\Windows', Ok_Channel: 'dev' },
       { platform: 'win32', cliBinDir: 'C:\\ok\\bin' },
     );
-    expect(Object.keys(env).filter((key) => key.toUpperCase() === 'OK_CHANNEL')).toEqual([]);
+    expect(Object.keys(env).filter((key) => key.toUpperCase() === 'OPENKNOWLEDGE_CHANNEL')).toEqual(
+      [],
+    );
   });
 
   test('passes a shipped channel through, since every released CLI knows it', () => {
     const env = composeOkChildEnv(
-      { PATH: '/usr/bin', OK_CHANNEL: 'beta' },
+      { PATH: '/usr/bin', OPENKNOWLEDGE_CHANNEL: 'beta' },
       { platform: 'darwin', home: '/Users/alice' },
     );
-    expect(env.OK_CHANNEL).toBe('beta');
+    expect(env.OPENKNOWLEDGE_CHANNEL).toBe('beta');
   });
 
   test('strips OK and Electron markers, drops undefined, and grants the OK-managed bin dir', () => {
@@ -127,8 +133,8 @@ describe('composeOkChildEnv', () => {
         OK_ELECTRON_PROTOCOL_HOST: '1',
         OK_LOCK_KIND: 'interactive',
         ELECTRON_RUN_AS_NODE: '1',
-        OK_DESKTOP_TERMINAL: '1',
-        OK_HOSTED_AGENT: '1',
+        [OK_DESKTOP_TERMINAL_ENV]: '1',
+        [OK_HOSTED_AGENT_ENV]: '1',
         GDK_PIXBUF_MODULEDIR: '/app/lib/gdk-pixbuf',
         GDK_PIXBUF_MODULE_FILE: '/app/lib/loaders.cache',
         ELECTRON_TRASH: 'gio',
@@ -138,7 +144,7 @@ describe('composeOkChildEnv', () => {
       { platform: 'darwin', home: '/Users/x' },
     );
     expect(env).toEqual({
-      PATH: '/Users/x/.ok/bin:/usr/bin',
+      PATH: '/Users/x/.openknowledge/bin:/usr/bin',
       HOME: '/Users/x',
       ELECTRON_TRASH: 'gio',
       GDK_THEME: 'Adwaita',
@@ -150,16 +156,21 @@ describe('composeOkChildEnv', () => {
       { PATH: '/usr/bin', HOME: '/Users/x' },
       { platform: 'darwin', home: '/Users/x' },
     );
-    expect(Object.keys(env).some((key) => key.startsWith('OK_DESKTOP_TERMINAL'))).toBe(false);
+    expect(Object.keys(env).some((key) => key.startsWith(OK_DESKTOP_TERMINAL_ENV))).toBe(false);
   });
 
   test('drops an inherited hosted-agent marker instead of passing it to the child', () => {
     const env = composeOkChildEnv(
-      { PATH: '/usr/bin', HOME: '/Users/x', OK_DESKTOP_TERMINAL: '1', OK_HOSTED_AGENT: '1' },
+      {
+        PATH: '/usr/bin',
+        HOME: '/Users/x',
+        [OK_DESKTOP_TERMINAL_ENV]: '1',
+        [OK_HOSTED_AGENT_ENV]: '1',
+      },
       { platform: 'darwin', home: '/Users/x' },
     );
-    expect(env.OK_DESKTOP_TERMINAL).toBeUndefined();
-    expect(env.OK_HOSTED_AGENT).toBeUndefined();
+    expect(env[OK_DESKTOP_TERMINAL_ENV]).toBeUndefined();
+    expect(env[OK_HOSTED_AGENT_ENV]).toBeUndefined();
   });
 });
 
@@ -207,3 +218,60 @@ describe('the terminal producer and the probe consumers derive the same home', (
     expect((producer.PATH ?? '').split(':')[0]).toBe((consumer.PATH ?? '').split(':')[0]);
   });
 });
+
+describe('variant terminal identity', () => {
+  test.each([
+    ['stable', '/Users/alice/.openknowledge/bin'],
+    ['beta', '/Users/alice/.openknowledge-beta/bin'],
+    ['cloud', '/Users/alice/.openknowledge-cloud/bin'],
+  ] as const)('%s puts its installed command directory first', (variant, bin) => {
+    const result = buildShellEnv(
+      { HOME: '/Users/alice', PATH: `/usr/bin:${bin}:/bin:${bin}` },
+      { platform: 'darwin', variant },
+    );
+    expect(result.managedBinDirs).toEqual([bin]);
+    expect(result.env.PATH).toBe(`${bin}:/usr/bin:/bin`);
+  });
+
+  test('preserves brain and attribution contracts in the child environment', () => {
+    const identity = {
+      OK_BRAIN: 'acme/wiki',
+      OK_BRAIN_ID: 'brain-id',
+      OK_AGENT_NAME: 'codex',
+      OK_CONNECTION_ID: 'connection-id',
+    };
+    expect(buildShellEnv(identity, { platform: 'darwin', variant: 'cloud' }).env).toMatchObject(
+      identity,
+    );
+  });
+});
+
+test.skipIf(process.platform === 'win32')(
+  'a POSIX shell resolves each variant ahead of a competing command',
+  () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-cli-identity-'));
+    try {
+      for (const [variant, prefix, command] of [
+        ['stable', '.openknowledge', 'open-knowledge'],
+        ['beta', '.openknowledge-beta', 'open-knowledge-beta'],
+        ['cloud', '.openknowledge-cloud', 'open-knowledge-cloud'],
+      ] as const) {
+        const bin = join(home, prefix, 'bin');
+        const foreign = join(home, 'foreign');
+        mkdirSync(bin, { recursive: true });
+        mkdirSync(foreign, { recursive: true });
+        writeFileSync(join(bin, command), `#!/bin/sh\nprintf '%s' '${variant}'\n`, { mode: 0o755 });
+        writeFileSync(join(foreign, command), "#!/bin/sh\nprintf '%s' 'foreign'\n", {
+          mode: 0o755,
+        });
+        const { env } = buildShellEnv(
+          { HOME: home, PATH: `${foreign}:${bin}:/usr/bin` },
+          { platform: 'darwin', variant },
+        );
+        expect(execFileSync('/bin/sh', ['-c', command], { env, encoding: 'utf8' })).toBe(variant);
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  },
+);

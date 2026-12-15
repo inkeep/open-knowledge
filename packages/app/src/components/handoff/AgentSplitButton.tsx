@@ -1,13 +1,19 @@
-import type { HandoffTarget, TargetData, TerminalCli } from '@inkeep/open-knowledge-core/handoff';
+import {
+  type HandoffTarget,
+  type TargetData,
+  TERMINAL_CLIS,
+  type TerminalCli,
+} from '@inkeep/openknowledge-core/handoff';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ArrowUpRight, Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { RegisteredAgentIcon } from '@/components/acp/RegisteredAgentIcon';
 import { DesktopAppName } from '@/components/handoff/agent-launcher-labels';
+import type { UnavailableTerminals } from '@/components/handoff/launcher/use-clis-without-terminal';
 import { TargetIcon } from '@/components/handoff/OpenInAgentMenuItem';
 import { cliIconTargetId } from '@/components/handoff/terminal-cli-display';
-import { Button } from '@/components/ui/button';
-import { ButtonGroup } from '@/components/ui/button-group';
+import { Button } from '@/components/ui/base-button';
+import { ButtonGroup } from '@/components/ui/base-button-group';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +22,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
 import { cn } from '@/lib/utils';
 
 export interface TerminalCliRow {
@@ -33,7 +39,6 @@ export interface ThreadAgentRow {
   readonly name: string;
   readonly iconUrl?: string;
   readonly selected: boolean;
-  readonly disabled?: boolean;
   readonly onSelect: () => void;
 }
 
@@ -52,58 +57,50 @@ export function AgentSplitButton({
   primary,
   onPrimary,
   primaryDisabled = false,
+  primaryBusy = false,
   enabledTargets,
   selectedTargetId,
   onSelectTarget,
   threadAgents,
   onOpenSettings,
-  terminal,
   terminals,
+  unavailableTerminals,
   menuEmptyState,
-  menuLeading,
   onMenuOpenChange,
-  menuAlign = 'end',
   menuAttributes,
   className,
   primaryClassName,
-  primaryAriaLabel,
-  threadAgentsFooter,
   triggerAriaLabel,
   testIds,
 }: {
   primary: ReactNode;
   onPrimary: () => void;
   primaryDisabled?: boolean;
+  primaryBusy?: boolean;
   enabledTargets: readonly TargetData[];
   selectedTargetId: HandoffTarget | null;
   onSelectTarget: (target: TargetData) => void;
-  terminal?: {
-    selected: boolean;
-    onSelect: () => void;
-    label?: ReactNode;
-    icon?: ReactNode;
-    ariaLabel?: string;
-    testId?: string;
-  };
   terminals?: readonly TerminalCliRow[];
+  unavailableTerminals?: UnavailableTerminals;
   threadAgents?: readonly ThreadAgentRow[];
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
   menuEmptyState?: ReactNode;
-  menuLeading?: ReactNode;
   onMenuOpenChange?: (open: boolean) => void;
-  menuAlign?: 'start' | 'end';
   menuAttributes?: Readonly<{ 'data-composer-portal'?: string }>;
   className?: string;
   primaryClassName?: string;
-  primaryAriaLabel?: string;
-  threadAgentsFooter?: ReactNode;
   triggerAriaLabel: string;
   testIds: AgentSplitButtonTestIds;
 }) {
   const { t } = useLingui();
   const showDesktop = enabledTargets.length > 0;
   const cliRows = terminals && terminals.length > 0 ? terminals : null;
-  const showTerminal = cliRows != null || terminal != null;
+  const unavailableClis = unavailableTerminals?.clis ?? [];
+  const showTerminal = cliRows != null || unavailableClis.length > 0;
+  const unavailableRowName = (cli: TerminalCli): string =>
+    unavailableTerminals?.reason === 'no-terminal-on-computer'
+      ? t`${TERMINAL_CLIS[cli].displayName} CLI, terminal unavailable on this computer`
+      : t`${TERMINAL_CLIS[cli].displayName} CLI, needs a synced folder`;
   const hasOptions = showDesktop || showTerminal;
   const showThreadAgents = threadAgents !== undefined && threadAgents.length > 0;
   const terminalTestId = (cli: TerminalCli): string =>
@@ -114,38 +111,36 @@ export function AgentSplitButton({
       <Button
         type="button"
         variant="outline"
-        className={cn('gap-1.5', primaryClassName)}
+        size="sm"
+        className={cn('gap-1.5 text-[13.5px]', primaryClassName)}
         disabled={primaryDisabled}
-        aria-label={primaryAriaLabel}
+        aria-busy={primaryBusy || undefined}
+        aria-disabled={primaryBusy || undefined}
         onClick={onPrimary}
         data-testid={testIds.primary}
       >
         {primary}
       </Button>
       <DropdownMenu modal={false} onOpenChange={onMenuOpenChange}>
-        <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            aria-label={triggerAriaLabel}
-            data-testid={testIds.trigger}
-          >
-            <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
-          </Button>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              aria-label={triggerAriaLabel}
+              data-testid={testIds.trigger}
+            />
+          }
+        >
+          <ChevronDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          align={menuAlign}
-          className="max-h-80 min-w-[200px]"
+          align="end"
+          className="max-h-80 w-max min-w-[200px] max-w-96"
           data-testid={testIds.menu}
           {...menuAttributes}
         >
-          {menuLeading ? (
-            <>
-              {menuLeading}
-              {showThreadAgents || hasOptions ? <DropdownMenuSeparator /> : null}
-            </>
-          ) : null}
           {showThreadAgents ? (
             <>
               <DropdownMenuGroup aria-label={t`In app`}>
@@ -155,8 +150,7 @@ export function AgentSplitButton({
                 {threadAgents?.map((row) => (
                   <DropdownMenuItem
                     key={row.key}
-                    onSelect={row.onSelect}
-                    disabled={row.disabled}
+                    onClick={row.onSelect}
                     data-testid={testIds.threadAgent?.(row.key)}
                     aria-current={row.selected ? 'true' : undefined}
                   >
@@ -171,7 +165,6 @@ export function AgentSplitButton({
                     ) : null}
                   </DropdownMenuItem>
                 ))}
-                {threadAgentsFooter}
               </DropdownMenuGroup>
               {hasOptions ? <DropdownMenuSeparator /> : null}
             </>
@@ -186,7 +179,7 @@ export function AgentSplitButton({
                   {cliRows?.map((row) => (
                     <DropdownMenuItem
                       key={row.cli}
-                      onSelect={row.onSelect}
+                      onClick={row.onSelect}
                       data-testid={terminalTestId(row.cli)}
                       aria-label={row.ariaLabel}
                     >
@@ -201,25 +194,30 @@ export function AgentSplitButton({
                       ) : null}
                     </DropdownMenuItem>
                   ))}
-                  {terminal ? (
+                  {unavailableClis.map((cli) => (
                     <DropdownMenuItem
-                      onSelect={terminal.onSelect}
-                      data-testid={terminal.testId ?? terminalTestId('claude')}
-                      aria-label={terminal.ariaLabel ?? t`Claude CLI`}
+                      key={cli}
+                      aria-disabled="true"
+                      closeOnClick={false}
+                      className="aria-disabled:opacity-100"
+                      data-testid={terminalTestId(cli)}
+                      aria-label={unavailableRowName(cli)}
                     >
-                      {terminal.icon ?? (
-                        <TargetIcon
-                          id={cliIconTargetId('claude')}
-                          className="size-4"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="flex-1">{terminal.label ?? <Trans>Claude</Trans>}</span>
-                      {terminal.selected ? (
-                        <Check aria-hidden="true" className="size-4 text-muted-foreground" />
-                      ) : null}
+                      <TargetIcon
+                        id={cliIconTargetId(cli)}
+                        className="size-4 opacity-50"
+                        aria-hidden="true"
+                      />
+                      <span className="flex-1 opacity-50">{TERMINAL_CLIS[cli].displayName}</span>
+                      <span className="whitespace-nowrap text-muted-foreground text-xs">
+                        {unavailableTerminals?.reason === 'no-terminal-on-computer' ? (
+                          <Trans>Unavailable on this computer</Trans>
+                        ) : (
+                          <Trans>Needs a synced folder</Trans>
+                        )}
+                      </span>
                     </DropdownMenuItem>
-                  ) : null}
+                  ))}
                 </DropdownMenuGroup>
               ) : null}
               {showDesktop ? (
@@ -233,7 +231,7 @@ export function AgentSplitButton({
                     {enabledTargets.map((target) => (
                       <DropdownMenuItem
                         key={target.id}
-                        onSelect={() => onSelectTarget(target)}
+                        onClick={() => onSelectTarget(target)}
                         data-testid={testIds.option(target.id)}
                       >
                         <TargetIcon id={target.id} aria-hidden="true" className="size-4" />
@@ -251,13 +249,17 @@ export function AgentSplitButton({
             </>
           ) : null}
           {!showThreadAgents && !hasOptions ? menuEmptyState : null}
-          {showThreadAgents || hasOptions ? <DropdownMenuSeparator /> : null}
-          <DropdownMenuItem onSelect={onOpenSettings} data-testid={testIds.settings}>
-            <SlidersHorizontal aria-hidden="true" className="size-4 text-muted-foreground" />
-            <span className="flex-1">
-              <Trans>Configure agents</Trans>
-            </span>
-          </DropdownMenuItem>
+          {onOpenSettings === undefined ? null : (
+            <>
+              {showThreadAgents || hasOptions ? <DropdownMenuSeparator /> : null}
+              <DropdownMenuItem onClick={onOpenSettings} data-testid={testIds.settings}>
+                <SlidersHorizontal aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span className="flex-1">
+                  <Trans>Configure agents</Trans>
+                </span>
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </ButtonGroup>

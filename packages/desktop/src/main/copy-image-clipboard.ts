@@ -7,9 +7,9 @@ import type {
   CopyImageFailureReason,
   CopyImageRequest,
   CopyImageResult,
-} from '@inkeep/open-knowledge-core/desktop-bridge';
+} from '@inkeep/openknowledge-core/desktop-bridge';
 import type { Clipboard, ClipboardItem, NativeImage } from 'electron';
-import { isPathWithinProject } from './ipc-handlers.ts';
+import { isPathWithinBrain } from './ipc-handlers.ts';
 
 const CLIPBOARD_IMAGE_EXTS: ReadonlySet<string> = new Set(['png', 'jpg', 'jpeg']);
 
@@ -90,7 +90,7 @@ async function loadImageBytes(
         detail: `realpath: ${(err as Error)?.message ?? 'unknown'}`,
       };
     }
-    if (!isPathWithinProject(canonical, deps.projectPath, deps.platform)) {
+    if (!isPathWithinBrain(canonical, deps.projectPath, deps.platform)) {
       return { ok: false, reason: 'path-escape', detail: `outside project: ${relPath}` };
     }
     const rawExt = rawExtension(canonical);

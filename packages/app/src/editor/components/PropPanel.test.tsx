@@ -1,4 +1,4 @@
-import { builtInComponents, type PropDef } from '@inkeep/open-knowledge-core';
+import { builtInComponents, type PropDef } from '@inkeep/openknowledge-core';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import type { JsxComponentDescriptor } from '../registry/types.ts';
@@ -174,7 +174,7 @@ describe('PropPanel — Advanced collapsible section', () => {
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
     );
     expect(html).toContain('data-prop-panel-advanced-trigger');
-    expect(html).toContain('data-state="closed"');
+    expect(html).toMatch(/ data-closed=""/);
     expect(html).toContain('Advanced');
   });
 
@@ -219,7 +219,7 @@ describe('PropPanel — Advanced collapsible section', () => {
       persistAdvancedOpenState('Img', true);
       return renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />);
     });
-    expect(html).toContain('data-state="open"');
+    expect(html).toMatch(/ data-open=""/);
   });
 });
 
@@ -311,7 +311,7 @@ describe('PropPanel — upload button affordance', () => {
     const html = withFakeStorage(() =>
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
     );
-    expect(html).toMatch(/data-prop-upload-trigger="">.*Upload from computer/);
+    expect(html).toMatch(/data-prop-upload-trigger=""[^>]*>.*Upload from computer/);
   });
 });
 
@@ -351,11 +351,12 @@ function findBuiltIn(name: string): JsxComponentDescriptor {
 }
 
 describe('PropPanel — descriptor.props narrowing (real registry)', () => {
-  test('WikiEmbedImage renders only the alias control', () => {
+  test('WikiEmbedImage renders only the target and alias controls', () => {
     const d = findBuiltIn('WikiEmbedImage');
     const html = withFakeStorage(() =>
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
     );
+    expect(html).toContain('id="prop-target"');
     expect(html).toContain('id="prop-alias"');
     expect(html).not.toContain('id="prop-src"');
     expect(html).not.toContain('id="prop-alt"');
@@ -367,34 +368,36 @@ describe('PropPanel — descriptor.props narrowing (real registry)', () => {
     expect(html).not.toContain('id="prop-title"');
     expect(html).not.toContain('data-prop-panel-advanced-trigger');
     const propIds = html.match(/id="prop-[^"]+"/g) ?? [];
-    expect(propIds.length).toBe(1);
+    expect(propIds.length).toBe(2);
   });
 
-  test('WikiEmbedVideo renders only the alias control', () => {
+  test('WikiEmbedVideo renders only the target and alias controls', () => {
     const d = findBuiltIn('WikiEmbedVideo');
     const html = withFakeStorage(() =>
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
     );
+    expect(html).toContain('id="prop-target"');
     expect(html).toContain('id="prop-alias"');
     expect(html).not.toContain('id="prop-src"');
     expect(html).not.toContain('id="prop-controls"');
     expect(html).not.toContain('id="prop-poster"');
     expect(html).not.toContain('data-prop-panel-advanced-trigger');
     const propIds = html.match(/id="prop-[^"]+"/g) ?? [];
-    expect(propIds.length).toBe(1);
+    expect(propIds.length).toBe(2);
   });
 
-  test('WikiEmbedAudio renders only the alias control', () => {
+  test('WikiEmbedAudio renders only the target and alias controls', () => {
     const d = findBuiltIn('WikiEmbedAudio');
     const html = withFakeStorage(() =>
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
     );
+    expect(html).toContain('id="prop-target"');
     expect(html).toContain('id="prop-alias"');
     expect(html).not.toContain('id="prop-src"');
     expect(html).not.toContain('id="prop-controls"');
     expect(html).not.toContain('data-prop-panel-advanced-trigger');
     const propIds = html.match(/id="prop-[^"]+"/g) ?? [];
-    expect(propIds.length).toBe(1);
+    expect(propIds.length).toBe(2);
   });
 
   test('canonical img descriptor renders the full htmlImgProps surface', () => {
@@ -445,7 +448,7 @@ describe('PropPanel — descriptor.props narrowing (real registry)', () => {
 });
 
 describe('PropPanel — CodeMirror branch (string props with `language`)', () => {
-  test('Math.formula renders the CodeMirror wrapper with `data-prop-language="latex"`', () => {
+  test('Math.formula routes to the code input for latex, labelled by its prop id', () => {
     const d = findBuiltIn('Math');
     const html = withFakeStorage(() =>
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
@@ -463,46 +466,6 @@ describe('PropPanel — CodeMirror branch (string props with `language`)', () =>
     expect(html).toBe('');
     expect(html).not.toContain('id="prop-chart"');
     expect(html).not.toContain('data-prop-language="mermaid"');
-  });
-});
-
-function renderEmbedWithAdvancedOpen(values: Record<string, unknown>): string {
-  const d = findBuiltIn('Embed');
-  return withFakeStorage(() => {
-    persistAdvancedOpenState('Embed', true);
-    return renderToString(<PropPanel descriptor={d} values={values} onChange={() => {}} />);
-  });
-}
-
-describe('PropPanel — CSS-length input', () => {
-  test('valid CSS length (100px) renders the wrapper marker and no error', () => {
-    const html = renderEmbedWithAdvancedOpen({ src: 'https://example.com', width: '100px' });
-    expect(html).toContain('data-prop-css-length-input=""');
-    expect(html).not.toContain('data-prop-css-length-error');
-    expect(html).not.toContain('aria-invalid="true"');
-  });
-
-  test('invalid CSS length (abc) surfaces inline error + aria-invalid + polite live region', () => {
-    const html = renderEmbedWithAdvancedOpen({ src: 'https://example.com', width: 'abc' });
-    expect(html).toContain('data-prop-css-length-input=""');
-    expect(html).toContain('data-prop-css-length-error');
-    expect(html).toContain('aria-invalid="true"');
-    expect(html).toContain('aria-live="polite"');
-    expect(html).not.toContain('role="alert"');
-  });
-
-  test('empty CSS length renders the wrapper but suppresses the error chrome', () => {
-    const html = renderEmbedWithAdvancedOpen({ src: 'https://example.com' });
-    expect(html).toContain('data-prop-css-length-input=""');
-    expect(html).not.toContain('data-prop-css-length-error');
-    expect(html).not.toContain('aria-invalid="true"');
-  });
-
-  test('keyword value (auto) is accepted — no error chrome', () => {
-    const html = renderEmbedWithAdvancedOpen({ src: 'https://example.com', height: 'auto' });
-    expect(html).toContain('data-prop-css-length-input=""');
-    expect(html).not.toContain('data-prop-css-length-error');
-    expect(html).not.toContain('aria-invalid="true"');
   });
 });
 
@@ -758,15 +721,6 @@ describe('PropPanel — media URL validation', () => {
       renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
     );
     expect(html).not.toContain('data-prop-media-error');
-  });
-
-  test('video src input has placeholder describing accepted URL shapes', () => {
-    const d = findBuiltIn('video');
-    const html = withFakeStorage(() =>
-      renderToString(<PropPanel descriptor={d} values={{}} onChange={() => {}} />),
-    );
-    expect(html).toContain('placeholder=');
-    expect(html.toLowerCase()).toContain('.mp4');
   });
 
   test('img src with YouTube URL renders inline error (image command shares the input)', () => {

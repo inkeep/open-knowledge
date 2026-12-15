@@ -2,11 +2,11 @@ import { existsSync, mkdtempDisposableSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { npmOutputs } from './npm-json.test-helper.ts';
 import {
   acquisitionDescriptors,
   isolateNpmHome,
   native,
-  npmOutputs,
   npmPackedVersion,
   npmPublicationTimes,
   registryPackage,

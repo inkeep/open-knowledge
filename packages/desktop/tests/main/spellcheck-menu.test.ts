@@ -43,7 +43,13 @@ function build(
   actions: BuildSpellcheckMenuTemplateParams['actions'],
   canViewInSource = true,
 ): MenuItemConstructorOptions[] {
-  return buildSpellcheckMenuTemplate({ params, spellCheckEnabled, canViewInSource, actions });
+  return buildSpellcheckMenuTemplate({
+    params,
+    spellCheckEnabled,
+    canChangeSpellCheck: true,
+    canViewInSource,
+    actions,
+  });
 }
 
 function shapeOf(template: MenuItemConstructorOptions[]): string[] {
@@ -115,7 +121,14 @@ describe('buildSpellcheckMenuTemplate — section composition', () => {
   });
 
   test('checking off → Enable spell check replaces the disable block', () => {
-    const template = build(makeParams(), false, makeActions());
+    const template = buildSpellcheckMenuTemplate({
+      params: makeParams(),
+      spellCheckEnabled: false,
+      canChangeSpellCheck: false,
+      canViewInSource: true,
+      actions: makeActions(),
+    });
+    expect(template.find((item) => item.label === 'Enable Spell Check')?.enabled).toBe(false);
     expect(shapeOf(template)).toEqual([
       'cut',
       'copy',
@@ -126,6 +139,18 @@ describe('buildSpellcheckMenuTemplate — section composition', () => {
       '[separator]',
       VIEW_ROW,
     ]);
+  });
+
+  test('flagged word with checking on while the setting cannot change → Disable is unavailable', () => {
+    const template = buildSpellcheckMenuTemplate({
+      params: makeParams({ misspelledWord: 'teh', dictionarySuggestions: ['the'] }),
+      spellCheckEnabled: true,
+      canChangeSpellCheck: false,
+      canViewInSource: true,
+      actions: makeActions(),
+    });
+    expect(template.find((item) => item.label === 'Disable Spell Check')?.enabled).toBe(false);
+    expect(template.find((item) => item.label === 'Add to Dictionary')?.enabled).not.toBe(false);
   });
 
   test('flagged word with checking off → Enable row only, no suggestion rows', () => {
@@ -361,6 +386,7 @@ describe('popSpellcheckMenu', () => {
       { Menu: { buildFromTemplate }, window: fakeWindow },
       {
         params: makeParams(),
+        canChangeSpellCheck: true,
         spellCheckEnabled: true,
         canViewInSource: true,
         actions: makeActions(),
@@ -388,6 +414,7 @@ describe('popSpellcheckMenu', () => {
       { Menu: { buildFromTemplate }, window: fakeWindow },
       {
         params: makeParams(),
+        canChangeSpellCheck: true,
         spellCheckEnabled: true,
         canViewInSource: true,
         actions: makeActions(),

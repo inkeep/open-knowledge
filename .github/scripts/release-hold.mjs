@@ -1,4 +1,3 @@
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint directly, outside Turbo. */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +41,10 @@ export function gitReader(cwd = process.cwd()) {
       throw new Error(`${ref} does not resolve to a commit in this checkout`);
     },
     objectType(sha) {
-      const line = read(['cat-file', '--batch-check=%(objectname) %(objecttype)'], `${sha}\n`).trim();
+      const line = read(
+        ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+        `${sha}\n`,
+      ).trim();
       const [, type = 'missing'] = line.split(' ');
       return type === 'missing' ? null : type;
     },

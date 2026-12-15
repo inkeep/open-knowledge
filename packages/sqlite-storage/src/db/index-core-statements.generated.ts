@@ -1,0 +1,5 @@
+export const indexCoreStatements: readonly string[] = [
+  'CREATE TABLE `brain_index_state` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`name` text NOT NULL,\n\t`brain_id` text NOT NULL,\n\t`role` text NOT NULL,\n\t`gen` integer NOT NULL,\n\t`role_revision` integer NOT NULL,\n\t`feed_id` text,\n\t`cursor` integer DEFAULT 0 NOT NULL,\n\t`head` integer DEFAULT 0 NOT NULL,\n\t`built` integer DEFAULT 0 NOT NULL,\n\t`resyncs` integer DEFAULT 0 NOT NULL,\n\t`last_pull_at` integer,\n\t`last_resync_reason` text,\n\t`waiting_reason` text,\n\t`reconcile_kind` text DEFAULT \'asset\' NOT NULL,\n\t`reconcile_id` text DEFAULT \'\' NOT NULL,\n\t`reconciled_at` integer,\n\t`failed_passes` integer DEFAULT 0 NOT NULL,\n\tCONSTRAINT "project_index_state_singleton" CHECK("brain_index_state"."id" = 1)\n);',
+  'CREATE TABLE `brain_index_target` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`revision` integer DEFAULT 0 NOT NULL,\n\t`feed_id` text,\n\t`through_pos` integer,\n\t`due_at` integer,\n\tCONSTRAINT "project_index_target_singleton" CHECK("brain_index_target"."id" = 1)\n);',
+  'INSERT INTO brain_index_target (id) VALUES (1);',
+];

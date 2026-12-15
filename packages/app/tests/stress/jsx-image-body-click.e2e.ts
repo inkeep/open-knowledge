@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
@@ -20,11 +20,17 @@ async function setupDoc(
   const docName = `imgclick-${randomUUID().slice(0, 8)}`;
   await api.seedDocs([{ name: docName, markdown }]);
   writeAsset();
-  await page.goto(`/#/${docName}`);
+  await page.goto(`/#/${docName}.md`);
   await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
   await page.waitForFunction(() => Boolean(window.__activeEditor), null, { timeout: 5_000 });
   return docName;
 }
+
+const ownedContentPaths: string[] = [];
+
+test.afterEach(() => {
+  for (const path of ownedContentPaths.splice(0)) rmSync(path, { force: true });
+});
 
 test('AC21/F4: img body-click does NOT NodeSelect (Zoom interception pin)', async ({
   page,
@@ -32,6 +38,7 @@ test('AC21/F4: img body-click does NOT NodeSelect (Zoom interception pin)', asyn
   workerServer,
 }) => {
   const name = `img-click-${randomUUID().slice(0, 8)}.png`;
+  ownedContentPaths.push(join(workerServer.contentDir, name));
   await setupDoc(page, api, `<img src="/${name}" alt="real loaded asset" />\n\nafter\n`, () => {
     writeFileSync(
       join(workerServer.contentDir, name),

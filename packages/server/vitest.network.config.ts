@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
-import { okVitestBase } from '../../test-support/vitest.base';
+import { okVitestBase } from '../../test-support/vitest.base.ts';
 
 export default defineConfig({
   ...okVitestBase,

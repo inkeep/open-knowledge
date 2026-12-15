@@ -10,12 +10,19 @@ vi.mock('@/editor/DocumentContext', () => ({
 }));
 
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { resetHistoryRestoresForTests } from '@/lib/history-restore';
 import {
   closeTimelineDiff,
   openTimelineDiff,
   type TimelineDiffView,
   useTimelineDiffView,
 } from '@/lib/timeline-diff-store';
+import {
+  documentMetadataAnswer,
+  readsDocumentVersion,
+} from '@/test-utils/document-versions-fetch.test-helper';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
+import { SourceDiffWorker } from '@/test-utils/source-diff-worker.test-helper';
 
 const { TimelineDiffPane } = await import('./TimelineDiffPane');
 
@@ -27,12 +34,11 @@ const VERSION_BODY = 'first line\nsecond line rewritten\n';
 function viewFor(laterEdits: number): TimelineDiffView {
   return {
     docName: 'notes',
-    sha: VERSION_SHA,
-    parentSha: PARENT_SHA,
+    version: VERSION_SHA,
+    parentVersion: PARENT_SHA,
     laterEdits,
-    authorName: 'Alice',
-    relativeTime: '2 hours ago',
-    absoluteTime: '2026-04-17 00:00',
+    authorLabel: 'Alice',
+    timestamp: '2026-04-17T00:00:00.000Z',
   };
 }
 
@@ -52,20 +58,36 @@ function mockDiffFetch({ holdRollback = false }: { holdRollback?: boolean } = {}
 
   globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (url.includes(`/api/history/${VERSION_SHA}`)) {
+    const metadata = documentMetadataAnswer(input);
+    if (metadata !== null) return Promise.resolve(metadata);
+    if (readsDocumentVersion(input) === VERSION_SHA) {
       return Promise.resolve(
-        new Response(JSON.stringify({ content: VERSION_BODY }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify({
+            version: VERSION_SHA,
+            content: VERSION_BODY,
+            createdAt: '2026-04-17T00:00:00.000Z',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
       );
     }
-    if (url.includes(`/api/history/${PARENT_SHA}`)) {
+    if (readsDocumentVersion(input) === PARENT_SHA) {
       return Promise.resolve(
-        new Response(JSON.stringify({ content: PARENT_BODY }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify({
+            version: PARENT_SHA,
+            content: PARENT_BODY,
+            createdAt: '2026-04-16T00:00:00.000Z',
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
       );
     }
     if (url.includes('/api/rollback')) {
@@ -100,7 +122,7 @@ function renderPane(laterEdits: number) {
   return render(
     <TooltipProvider>
       <DiffStoreProbe />
-      <TimelineDiffPane view={view} isPanelCollapsed={false} onTogglePanel={() => {}} />
+      <TimelineDiffPane view={view} />
     </TooltipProvider>,
   );
 }
@@ -121,12 +143,16 @@ let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
+  vi.stubGlobal('Worker', SourceDiffWorker);
+  publishListedDocuments({ notes: 'notes.md' });
 });
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
   closeTimelineDiff();
   cleanup();
+  resetHistoryRestoresForTests();
+  vi.unstubAllGlobals();
 });
 
 describe('TimelineDiffPane — its own Restore reaches the rollback', () => {
@@ -144,7 +170,7 @@ describe('TimelineDiffPane — its own Restore reaches the rollback', () => {
     fireEvent.click(confirm);
 
     await waitFor(() => expect(rollbacks).toHaveLength(1));
-    expect(rollbacks[0].body).toEqual({ docName: 'notes', commitSha: VERSION_SHA });
+    expect(rollbacks[0].body).toEqual({ docName: 'notes', version: VERSION_SHA });
     await waitFor(() => expect(storeState()).toBe('closed'));
   });
 
@@ -155,7 +181,7 @@ describe('TimelineDiffPane — its own Restore reaches the rollback', () => {
 
     fireEvent.click(restoreButton());
     expect(zeroLater.rollbacks).toHaveLength(1);
-    expect(zeroLater.rollbacks[0].body).toEqual({ docName: 'notes', commitSha: VERSION_SHA });
+    expect(zeroLater.rollbacks[0].body).toEqual({ docName: 'notes', version: VERSION_SHA });
     expect(screen.queryByTestId('timeline-diff-restore-confirm')).toBeNull();
 
     zeroLater.release();
@@ -186,7 +212,7 @@ describe('TimelineDiffPane — dismissing its confirm leaves the document untouc
     await waitFor(() => expect(screen.queryByTestId('timeline-diff-restore-confirm')).toBeNull());
     expect(rollbacks).toHaveLength(0);
     expect(storeState()).toBe('open');
-    expect(restoreButton().disabled).toBe(false);
+    expect(restoreButton().getAttribute('aria-disabled')).toBeNull();
   });
 
   test('Escape closes the dialog only — the pane keeps its place, and nothing rolls back', async () => {
@@ -203,7 +229,7 @@ describe('TimelineDiffPane — dismissing its confirm leaves the document untouc
     expect(rollbacks).toHaveLength(0);
     expect(storeState()).toBe('open');
     expect(screen.getByTestId('timeline-diff-pane')).toBeTruthy();
-    expect(restoreButton().disabled).toBe(false);
+    expect(restoreButton().getAttribute('aria-disabled')).toBeNull();
   });
 });
 
@@ -225,8 +251,8 @@ describe('TimelineDiffPane — an unresolved restore leaves no half-applied UI',
     expect(screen.getByText('notes')).toBeTruthy();
     expect(storeState()).toBe('open');
 
-    expect(confirm.disabled).toBe(true);
-    expect(restoreButton().disabled).toBe(true);
+    expect(confirm.getAttribute('aria-disabled')).toBe('true');
+    expect(restoreButton().getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(confirm);
     fireEvent.click(restoreButton());
     expect(rollbacks).toHaveLength(1);

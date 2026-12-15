@@ -1,4 +1,3 @@
-// biome-ignore-all lint/suspicious/noTemplateCurlyInString: shell and GitHub expression fixtures must remain literal.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,14 +13,17 @@ import { RELEASE_HOLD_SENTINEL } from './release-hold.mjs';
 const SCRIPTS = dirname(fileURLToPath(import.meta.url));
 const OK_ROOT = join(SCRIPTS, '..', '..');
 const GUARD = '.github/scripts/release-hold.mjs';
-const PUBLISHES = /gh release (create|edit|upload) |--draft=false|\/dispatches|npm publish |git tag "|push origin "/;
+const PUBLISHES =
+  /gh release (create|edit|upload) |--draft=false|\/dispatches|npm publish |git tag "|push origin "/;
 const workflow = (name) => parse(readFileSync(join(OK_ROOT, '.github', 'workflows', name), 'utf8'));
 const stepsOf = (file, job) => {
   const steps = workflow(file).jobs?.[job]?.steps;
-  if (!Array.isArray(steps) || steps.length < 3) throw new Error(`${file} job ${job} has no step list to inspect`);
+  if (!Array.isArray(steps) || steps.length < 3)
+    throw new Error(`${file} job ${job} has no step list to inspect`);
   return steps;
 };
-const holdSteps = (steps) => steps.filter((step) => String(step.run ?? '').includes('release-hold.mjs'));
+const holdSteps = (steps) =>
+  steps.filter((step) => String(step.run ?? '').includes('release-hold.mjs'));
 const onlyHoldStep = (steps) => {
   const found = holdSteps(steps);
   expect(found).toHaveLength(1);
@@ -38,7 +40,8 @@ const publishingJobs = (file) =>
     .filter(([, job]) => (job.steps ?? []).some((step) => PUBLISHES.test(String(step.run ?? ''))))
     .map(([name]) => name)
     .sort();
-const archivedModules = (run) => /git archive "\$GITHUB_SHA" ([^|]+)\|/.exec(run)[1].trim().split(/\s+/);
+const archivedModules = (run) =>
+  /git archive "\$GITHUB_SHA" ([^|]+)\|/.exec(run)[1].trim().split(/\s+/);
 const importClosure = (entry) => {
   const pending = [entry];
   const needed = new Set();
@@ -64,12 +67,24 @@ function mirrorFixture() {
   scratch.push(root);
   const env = gitCleanEnv();
   const git = (...args) =>
-    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], {
-      cwd: root,
-      env,
-      encoding: 'utf8',
-      stdio: 'pipe',
-    }).trim();
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      {
+        cwd: root,
+        env,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      },
+    ).trim();
   const write = (path, content) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), content);
@@ -85,7 +100,12 @@ function mirrorFixture() {
   configureTestGitRepository(root, (args) => git(...args));
   commit('chore: the shipped change (#100)', { 'README.md': 'stable\n' });
   git('tag', 'v1.0.0');
-  commit('ci: add the release hold guard (#150)', Object.fromEntries(importClosure(GUARD).map((file) => [file, readFileSync(join(OK_ROOT, file))])));
+  commit(
+    'ci: add the release hold guard (#150)',
+    Object.fromEntries(
+      importClosure(GUARD).map((file) => [file, readFileSync(join(OK_ROOT, file))]),
+    ),
+  );
   git('tag', 'v1.0.1-beta.0');
   commit('feat: boot only the converged host (#200)', { [RELEASE_HOLD_SENTINEL]: 'held\n' });
   git('tag', 'v1.1.0-beta.0');
@@ -146,38 +166,59 @@ describe('desktop-release refuses a held stable tag in prepare and again in fina
 
   test('prepare checks the stable channel only, against the release tag, after the channel is known', () => {
     expect(prepareHold.if).toBe("steps.channel.outputs.channel == 'latest'");
-    expect(prepareHold.env.RELEASE_TAG).toBe('${{ github.event.client_payload.release_tag || inputs.release_tag }}');
+    expect(prepareHold.env.RELEASE_TAG).toBe(
+      '${{ github.event.client_payload.release_tag || inputs.release_tag }}',
+    );
     expect(prepareHold.run).toContain('--candidate "refs/tags/${RELEASE_TAG}"');
-    expect(prepare.indexOf(prepareHold)).toBeGreaterThan(indexWhere(prepare, (step) => step.id === 'channel', 'with id channel'));
+    expect(prepare.indexOf(prepareHold)).toBeGreaterThan(
+      indexWhere(prepare, (step) => step.id === 'channel', 'with id channel'),
+    );
   });
 
   test('prepare loads the guard from the workflow revision, with every module it imports', () => {
-    expect(prepareHold.run).toMatch(/git archive "\$GITHUB_SHA" [^\n]*\.github\/scripts\/release-hold\.mjs/);
+    expect(prepareHold.run).toMatch(
+      /git archive "\$GITHUB_SHA" [^\n]*\.github\/scripts\/release-hold\.mjs/,
+    );
     expect(prepareHold.run).toMatch(/node "\$hold\/\.github\/scripts\/release-hold\.mjs"/);
     expect(archivedModules(prepareHold.run).sort()).toEqual(importClosure(GUARD));
   });
 
   test('finalize checks again, from the workflow revision with every tag, before it publishes anything', () => {
     expect(finalizeHold.if).toBe("success() && needs.prepare.outputs.channel == 'latest'");
-    expect(finalizeHold.run).toBe('node .github/scripts/release-hold.mjs --candidate "refs/tags/${RELEASE_TAG}" --label "$RELEASE_TAG"');
-    expect(release.jobs.finalize.env.RELEASE_TAG).toBe('${{ github.event.client_payload.release_tag || inputs.release_tag }}');
+    expect(finalizeHold.run).toBe(
+      'node .github/scripts/release-hold.mjs --candidate "refs/tags/${RELEASE_TAG}" --label "$RELEASE_TAG"',
+    );
+    expect(release.jobs.finalize.env.RELEASE_TAG).toBe(
+      '${{ github.event.client_payload.release_tag || inputs.release_tag }}',
+    );
     const [checkout] = finalize.filter((step) => step.uses?.startsWith('actions/checkout@'));
     expect(checkout.with?.['fetch-depth']).toBe(0);
     expect(checkout.with?.ref).toBeUndefined();
     expect(finalize.indexOf(checkout)).toBeLessThan(finalize.indexOf(finalizeHold));
-    const shipping = finalize.filter((step) => /--draft=false|\/dispatches|curl /.test(String(step.run ?? '')));
+    const shipping = finalize.filter((step) =>
+      /--draft=false|\/dispatches|curl /.test(String(step.run ?? '')),
+    );
     expect(shipping.length).toBeGreaterThanOrEqual(4);
-    for (const step of shipping) expect(finalize.indexOf(step)).toBeGreaterThan(finalize.indexOf(finalizeHold));
+    for (const step of shipping)
+      expect(finalize.indexOf(step)).toBeGreaterThan(finalize.indexOf(finalizeHold));
   });
 
   test('every job that uploads, publishes or dispatches runs only after prepare succeeded', () => {
-    expect(publishingJobs('desktop-release.yml')).toEqual(['finalize', 'publish-assets', 'release-consumers']);
+    expect(publishingJobs('desktop-release.yml')).toEqual([
+      'finalize',
+      'publish-assets',
+      'release-consumers',
+    ]);
     expect(release.jobs['publish-assets'].needs).toContain('prepare');
     expect(release.jobs['publish-assets'].if).toContain("needs.prepare.result == 'success'");
-    expect(release.jobs.finalize.needs).toEqual(expect.arrayContaining(['prepare', 'publish-assets']));
+    expect(release.jobs.finalize.needs).toEqual(
+      expect.arrayContaining(['prepare', 'publish-assets']),
+    );
     expect(release.jobs.finalize.if).toContain("needs.publish-assets.result == 'success'");
     expect(release.jobs['release-consumers'].needs).toBe('finalize');
-    expect(release.jobs['release-consumers'].if).toContain("needs.finalize.outputs.published == 'true'");
+    expect(release.jobs['release-consumers'].if).toContain(
+      "needs.finalize.outputs.published == 'true'",
+    );
   });
 });
 
@@ -206,7 +247,9 @@ describe('release.yml refuses to publish a held stable to npm', () => {
 
 describe('the selector, the point release and the bug lane run the guard inside their scripts', () => {
   test('the selector step and the planner step are the scripts that hold the guard', () => {
-    const select = stepsOf('select-beta-to-promote.yml', 'evaluate').find((step) => step.id === 'select');
+    const select = stepsOf('select-beta-to-promote.yml', 'evaluate').find(
+      (step) => step.id === 'select',
+    );
     expect(select.run).toBe('node .github/scripts/select-beta-to-promote.mjs');
     const plan = stepsOf('point-release.yml', 'point-release').find((step) => step.id === 'plan');
     expect(plan.run).toBe('node .github/scripts/point-release-plan.mjs');
@@ -222,12 +265,14 @@ describe('the selector, the point release and the bug lane run the guard inside 
     expect(checkouts).toHaveLength(1);
     expect(checkouts[0].with?.['fetch-depth']).toBe(0);
     expect(steps.indexOf(checkouts[0])).toBeLessThan(steps.indexOf(evaluate));
-    const handoff = steps.find((step) => String(step.run ?? '').includes('gh workflow run bug-lane-verify.yml'));
+    const handoff = steps.find((step) =>
+      String(step.run ?? '').includes('gh workflow run bug-lane-verify.yml'),
+    );
     expect(handoff.if).toContain("steps.evaluate.outputs.fix_refs != ''");
   });
 });
 
-describe('each workflow step runs the guard against a repository laid out like inkeep/open-knowledge', () => {
+describe('each workflow step runs the guard against a repository laid out like inkeep/openknowledge', () => {
   const fixture = mirrorFixture();
   const promoteHold = onlyHoldStep(stepsOf('promote-stable.yml', 'promote'));
   const prepareHold = onlyHoldStep(stepsOf('desktop-release.yml', 'prepare'));
@@ -245,8 +290,12 @@ describe('each workflow step runs the guard against a repository laid out like i
     const env = { BETA_TAG: 'v1.0.1-beta.0', BETA_SHA: at('v1.0.1-beta.0'), STABLE_TAG: 'v1.0.1' };
     const admitted = runStep(promoteHold, { cwd: fixture.root, env });
     expect(admitted.status, admitted.stdout + admitted.stderr).toBe(0);
-    expect(admitted.stdout).toContain(`v1.0.1 from v1.0.1-beta.0 (${env.BETA_SHA.slice(0, 12)}) does not carry ${RELEASE_HOLD_SENTINEL}`);
-    expect(admitted.stdout).toContain(`::notice::Release hold in force: HEAD carries ${RELEASE_HOLD_SENTINEL}`);
+    expect(admitted.stdout).toContain(
+      `v1.0.1 from v1.0.1-beta.0 (${env.BETA_SHA.slice(0, 12)}) does not carry ${RELEASE_HOLD_SENTINEL}`,
+    );
+    expect(admitted.stdout).toContain(
+      `::notice::Release hold in force: HEAD carries ${RELEASE_HOLD_SENTINEL}`,
+    );
     const held = runStep(promoteHold, {
       cwd: fixture.root,
       env: { BETA_TAG: 'v1.1.0-beta.0', BETA_SHA: at('v1.1.0-beta.0'), STABLE_TAG: 'v1.1.0' },
@@ -259,7 +308,10 @@ describe('each workflow step runs the guard against a repository laid out like i
     const channel = stepsOf('desktop-release.yml', 'prepare').find((step) => step.id === 'channel');
     const output = join(fixture.root, '.git', 'channel-output');
     writeFileSync(output, '');
-    const res = runStep(channel, { cwd: fixture.root, env: { RELEASE_TAG: 'v1.1.0-beta.0', GITHUB_OUTPUT: output } });
+    const res = runStep(channel, {
+      cwd: fixture.root,
+      env: { RELEASE_TAG: 'v1.1.0-beta.0', GITHUB_OUTPUT: output },
+    });
     expect(res.status, res.stderr).toBe(0);
     expect(readFileSync(output, 'utf8')).toContain('channel=beta\n');
     expect(prepareHold.if).toBe("steps.channel.outputs.channel == 'latest'");
@@ -269,17 +321,25 @@ describe('each workflow step runs the guard against a repository laid out like i
     ['the pre-flip stable', 'v1.0.0', 0],
     ['a hotfix stable over it carrying a post-flip fix', 'v1.0.1', 0],
     ['a stable tagged on the flip', 'v1.1.0', 2],
-  ])('prepare, from a checkout of the tag, and finalize, from the workflow revision: %s', (_what, tag, status) => {
-    checkout(tag);
-    const prepared = runStep(prepareHold, { cwd: fixture.root, env: { RELEASE_TAG: tag, GITHUB_SHA: fixture.workflowSha } });
-    expect(prepared.status, prepared.stdout + prepared.stderr).toBe(status);
-    checkout('main');
-    const finalized = runStep(finalizeHold, { cwd: fixture.root, env: { RELEASE_TAG: tag } });
-    expect(finalized.status, finalized.stdout + finalized.stderr).toBe(status);
-    for (const res of [prepared, finalized]) {
-      expect(res.stdout).toContain(status === 0 ? 'so the release hold does not apply.' : `::error::${tag} (`);
-    }
-  });
+  ])(
+    'prepare, from a checkout of the tag, and finalize, from the workflow revision: %s',
+    (_what, tag, status) => {
+      checkout(tag);
+      const prepared = runStep(prepareHold, {
+        cwd: fixture.root,
+        env: { RELEASE_TAG: tag, GITHUB_SHA: fixture.workflowSha },
+      });
+      expect(prepared.status, prepared.stdout + prepared.stderr).toBe(status);
+      checkout('main');
+      const finalized = runStep(finalizeHold, { cwd: fixture.root, env: { RELEASE_TAG: tag } });
+      expect(finalized.status, finalized.stdout + finalized.stderr).toBe(status);
+      for (const res of [prepared, finalized]) {
+        expect(res.stdout).toContain(
+          status === 0 ? 'so the release hold does not apply.' : `::error::${tag} (`,
+        );
+      }
+    },
+  );
 
   test.each([
     ['v1.0.0', 0],
@@ -287,9 +347,14 @@ describe('each workflow step runs the guard against a repository laid out like i
     ['v1.1.0', 2],
   ])('the npm publish-stable build of %s, from a checkout of the tag', (tag, status) => {
     checkout(tag);
-    const res = runStep(publishHold, { cwd: fixture.root, env: { STABLE_REF: tag, GITHUB_SHA: fixture.workflowSha } });
+    const res = runStep(publishHold, {
+      cwd: fixture.root,
+      env: { STABLE_REF: tag, GITHUB_SHA: fixture.workflowSha },
+    });
     expect(res.status, res.stdout + res.stderr).toBe(status);
-    expect(res.stdout).toContain(status === 0 ? `${tag} (${at(tag).slice(0, 12)}) does not carry` : `::error::${tag} (`);
+    expect(res.stdout).toContain(
+      status === 0 ? `${tag} (${at(tag).slice(0, 12)}) does not carry` : `::error::${tag} (`,
+    );
     checkout('main');
   });
 });

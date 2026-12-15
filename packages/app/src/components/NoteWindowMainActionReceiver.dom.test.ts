@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  consumePendingDocPanelRequest,
   consumePendingDocPanelTabRequest,
-  requestDocPanelTab,
   subscribeToDocPanelTabRequests,
 } from '@/components/doc-panel-events';
 import { subscribeToActiveTerminalInput } from '@/components/handoff/terminal-input-events';
@@ -47,12 +45,12 @@ describe('dispatchNoteWindowMainAction', () => {
     expect(received).toEqual([
       { text: 'Explain', newTab: true, submit: true },
       {
-        agentSource: 'custom',
-        agentId: 'reviewer',
+        agent: { source: 'custom', id: 'reviewer' },
         prompt: 'Review',
         docName: 'notes/alpha',
         titleHint: 'Review',
         attachments: null,
+        entryPoint: 'note-window',
       },
       { prompt: 'Review', cli: 'codex', stage: false },
     ]);
@@ -72,12 +70,5 @@ describe('dispatchNoteWindowMainAction', () => {
     expect(received).toEqual(['comments']);
     expect(consumePendingDocPanelTabRequest()).toBeNull();
     unsubscribe();
-  });
-
-  test('does not latch detailed requests addressed to a foreign renderer target', () => {
-    requestDocPanelTab('problems', { scope: 'doc', focus: 'panel' }, new EventTarget());
-
-    expect(consumePendingDocPanelRequest('problems')).toBeNull();
-    expect(consumePendingDocPanelTabRequest()).toBeNull();
   });
 });

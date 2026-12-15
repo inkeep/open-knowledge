@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  extractDeclaredPageTitle,
   extractFirstHeading,
   extractPageAliases,
   extractPageIcon,
@@ -209,6 +210,91 @@ describe('extractPageTitle', () => {
 
   test('falls through to the filename when there is no title or heading', () => {
     expect(extractPageTitle('Plain body text.', 'project-alpha')).toBe('project-alpha');
+  });
+
+  test('returns the frontmatter title when present', () => {
+    const content = '---\ntitle: My Great Page\nauthor: Alice\n---\n\n# Different Heading\n\nBody.';
+    expect(extractPageTitle(content, 'my-great-page')).toBe('My Great Page');
+  });
+
+  test('trims whitespace from the frontmatter title', () => {
+    const content = '---\ntitle:   Trimmed Title   \n---\n\nBody.';
+    expect(extractPageTitle(content, 'filename')).toBe('Trimmed Title');
+  });
+
+  test('falls through to the heading when there is no frontmatter', () => {
+    expect(extractPageTitle('# Just a Heading\n\nBody text here.', 'filename')).toBe(
+      'Just a Heading',
+    );
+  });
+
+  test('falls through to the filename for an empty file', () => {
+    expect(extractPageTitle('', 'empty-doc')).toBe('empty-doc');
+  });
+
+  test('does not pick up title: in the body outside frontmatter', () => {
+    const content = 'No frontmatter here.\n\ntitle: This is in the body.\n\n# Real Heading\n';
+    expect(extractPageTitle(content, 'filename')).toBe('Real Heading');
+  });
+
+  test('frontmatter with no closing delimiter falls through to the heading', () => {
+    const content = '---\ntitle: Orphaned\n\n# Heading\n\nBody.';
+    expect(extractPageTitle(content, 'filename')).toBe('Heading');
+  });
+
+  test('only a level-one heading is used as the title', () => {
+    const content = '## Second Level\n\n### Third Level\n\nBody.';
+    expect(extractPageTitle(content, 'filename')).toBe('filename');
+  });
+
+  test('picks up a level-one heading that follows frontmatter', () => {
+    const content = '---\ndate: 2026-01-01\n---\n\n# Actual Title\n\nContent.';
+    expect(extractPageTitle(content, 'filename')).toBe('Actual Title');
+  });
+
+  test('strips double quotes from the frontmatter title', () => {
+    const content = '---\ntitle: "Quoted: Title"\n---\n\nBody.';
+    expect(extractPageTitle(content, 'filename')).toBe('Quoted: Title');
+  });
+
+  test('strips single quotes from the frontmatter title', () => {
+    const content = "---\ntitle: 'Single Quoted'\n---\n\nBody.";
+    expect(extractPageTitle(content, 'filename')).toBe('Single Quoted');
+  });
+
+  test('does not strip mismatched quotes from the frontmatter title', () => {
+    const content = '---\ntitle: "Mismatched\'\n---\n\nBody.';
+    expect(extractPageTitle(content, 'filename')).toBe('"Mismatched\'');
+  });
+});
+
+describe('extractDeclaredPageTitle', () => {
+  test('returns the frontmatter title over the first heading', () => {
+    expect(extractDeclaredPageTitle('---\ntitle: "Declared"\n---\n\n# Heading\n')).toBe('Declared');
+  });
+
+  test('returns the first level-one heading when frontmatter declares no title', () => {
+    expect(extractDeclaredPageTitle('---\nicon: x\n---\n\n## Sub\n\n# Heading\n')).toBe('Heading');
+  });
+
+  test('declares nothing when there is neither a frontmatter title nor a level-one heading', () => {
+    expect(extractDeclaredPageTitle('## Only a subheading\n\nBody.')).toBeUndefined();
+    expect(extractDeclaredPageTitle('')).toBeUndefined();
+    expect(extractDeclaredPageTitle('---\ntitle: ""\n---\n\nBody.')).toBeUndefined();
+  });
+
+  test('declares an empty title for a whitespace-only level-one heading, as extractPageTitle does', () => {
+    expect(extractDeclaredPageTitle('#   \n\nBody.')).toBe('');
+    expect(extractPageTitle('#   \n\nBody.', 'filename')).toBe('');
+  });
+
+  test('truncates a long declared title to the document title limit', () => {
+    const title = extractDeclaredPageTitle(`# ${'a'.repeat(5000)}\n`);
+    expect(title).toBe('a'.repeat(4096));
+  });
+
+  test('truncates the filename fallback of extractPageTitle to the same limit', () => {
+    expect(extractPageTitle('Body.', 'n'.repeat(5000))).toBe('n'.repeat(4096));
   });
 });
 

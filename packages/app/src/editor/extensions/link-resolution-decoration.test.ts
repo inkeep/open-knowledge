@@ -1,4 +1,6 @@
-import { type Mark, Schema } from '@tiptap/pm/model';
+import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
+import { getSchema } from '@tiptap/core';
+import { type Mark, type Node as PmNode, Schema } from '@tiptap/pm/model';
 import { EditorState, type Transaction } from '@tiptap/pm/state';
 import type { DecorationSet, EditorView } from '@tiptap/pm/view';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -7,6 +9,7 @@ import {
   type PageListCacheSnapshot,
   setPageListCache,
 } from '../page-list-cache';
+import { makeLinkResolutionAttrsComputer } from './link-resolution';
 import {
   computeLinkResolutionDecorations,
   type LinkResolutionAttrsComputer,
@@ -429,4 +432,103 @@ describe('linkResolutionDecorationPlugin — view subscription lifecycle', () =>
     seedCache(['page', 'another']);
     expect(bag.dispatched.length).toBe(1);
   });
+});
+
+describe('external link arrow eligibility over parsed Markdown', () => {
+  const mdManager = new MarkdownManager({ extensions: sharedExtensions });
+  const editorSchema = getSchema(sharedExtensions);
+
+  function parsedState(markdown: string) {
+    const plugin = linkResolutionDecorationPlugin({
+      markTypes: ['link'],
+      computeAttrs: makeLinkResolutionAttrsComputer('notes'),
+    });
+    const doc = editorSchema.nodeFromJSON(mdManager.parse(markdown));
+    const state = EditorState.create({
+      doc,
+      plugins: [markIdentityPlugin({ markTypes: ['link'] }), plugin],
+    });
+    return { doc, decorations: plugin.props.decorations?.call(plugin, state) };
+  }
+
+  function inlineLabel(node: PmNode): string {
+    return node.isText ? (node.text ?? '') : `<${node.type.name}>`;
+  }
+
+  function linkedInlineLabels(doc: PmNode): string[] {
+    const labels: string[] = [];
+    doc.descendants((node) => {
+      if (node.isInline && node.marks.some((m) => m.type.name === 'link')) {
+        labels.push(inlineLabel(node));
+      }
+    });
+    return labels;
+  }
+
+  function arrowEligibleText(markdown: string) {
+    const { doc, decorations } = parsedState(markdown);
+    expect(decorations, 'decorations emitted for the parsed link').toBeTruthy();
+    const found = (decorations as DecorationSet).find() as unknown as Array<{
+      from: number;
+      to: number;
+      type: { attrs?: Record<string, string> };
+    }>;
+    const eligible = found
+      .filter(
+        (d) =>
+          d.type.attrs?.['data-resolution-state'] === 'external' &&
+          d.type.attrs?.['data-link-continues'] !== 'true' &&
+          doc.nodeAt(d.from)?.isText === true,
+      )
+      .sort((a, b) => a.from - b.from)
+      .map((d) => doc.textBetween(d.from, d.to));
+    return { linked: linkedInlineLabels(doc), eligible };
+  }
+
+  const cases = [
+    {
+      name: 'a bold label ending in a hard break leaves its text eligible for the arrow',
+      markdown: '[**Read more**<br />](https://example.org)',
+      fragments: ['Read more', '<hardBreak>'],
+      eligible: ['Read more'],
+    },
+    {
+      name: 'a plain label ending in a hard break leaves its text eligible for the arrow',
+      markdown: '[Read more<br />](https://example.org)',
+      fragments: ['Read more', '<hardBreak>'],
+      eligible: ['Read more'],
+    },
+    {
+      name: 'a hard break inside a label keeps the arrow on the text after it',
+      markdown: '[Read<br />more](https://example.org)',
+      fragments: ['Read', '<hardBreak>', 'more'],
+      eligible: ['more'],
+    },
+    {
+      name: 'a mixed-format label keeps one eligible fragment at its end',
+      markdown: '[Orchard **sample** sheet](https://example.org/mixed)',
+      fragments: ['Orchard ', 'sample', ' sheet'],
+      eligible: [' sheet'],
+    },
+    {
+      name: 'touching links with equal link marks share one eligible fragment',
+      markdown: '[Red](https://example.org/p "shared")[**Blue**](https://example.org/p "shared")',
+      fragments: ['Red', 'Blue'],
+      eligible: ['Blue'],
+    },
+    {
+      name: 'touching links that differ only in title each keep an eligible fragment',
+      markdown: '[Red](https://example.org/p "shared")[**Blue**](https://example.org/p "other")',
+      fragments: ['Red', 'Blue'],
+      eligible: ['Red', 'Blue'],
+    },
+  ];
+
+  for (const { name, markdown, fragments, eligible } of cases) {
+    test(name, () => {
+      const result = arrowEligibleText(markdown);
+      expect(result.linked, 'parsed link-marked inline nodes').toEqual(fragments);
+      expect(result.eligible, 'text fragments left eligible for the arrow').toEqual(eligible);
+    });
+  }
 });

@@ -15,13 +15,7 @@ const fakePool = {
 };
 
 vi.doMock('./DocumentContext', () => ({
-  getPool: () => fakePool,
-  useDocumentContext: () => ({ collabUrl: 'ws://localhost:1/collab' }),
-}));
-
-let projectConfig: unknown = { bridge: { backgroundThrottle: { enabled: true } } };
-vi.doMock('@/lib/config-context', () => ({
-  useConfigContext: () => ({ projectConfig }),
+  useDocumentContext: () => ({ providerPool: fakePool }),
 }));
 
 const { BackgroundThrottleReporter } = await import('./BackgroundThrottleReporter');
@@ -39,7 +33,6 @@ describe('BackgroundThrottleReporter', () => {
     cleanup();
     pendingListener = null;
     poolPending = false;
-    projectConfig = { bridge: { backgroundThrottle: { enabled: true } } };
     (window as unknown as { okDesktop?: OkDesktopBridge }).okDesktop = undefined;
   });
 
@@ -47,18 +40,11 @@ describe('BackgroundThrottleReporter', () => {
     const notify = installFakeBridge();
     render(<BackgroundThrottleReporter />);
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify).toHaveBeenLastCalledWith({ hasPendingWork: false, enabled: true });
+    expect(notify).toHaveBeenLastCalledWith({ hasPendingWork: false });
 
     poolPending = true;
     pendingListener?.();
-    expect(notify).toHaveBeenLastCalledWith({ hasPendingWork: true, enabled: true });
-  });
-
-  test('carries a disabled kill-switch so main resolves the OS default', () => {
-    projectConfig = { bridge: { backgroundThrottle: { enabled: false } } };
-    const notify = installFakeBridge();
-    render(<BackgroundThrottleReporter />);
-    expect(notify).toHaveBeenLastCalledWith({ hasPendingWork: false, enabled: false });
+    expect(notify).toHaveBeenLastCalledWith({ hasPendingWork: true });
   });
 
   test('is inert outside the Electron host (no window.okDesktop)', () => {

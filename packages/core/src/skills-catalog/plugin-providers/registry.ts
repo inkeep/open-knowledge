@@ -1,3 +1,4 @@
+import type { SkillScope } from '../../schemas/api/tags-search.ts';
 import type { SkillBundle } from '../adapters/shared.ts';
 import { enumerateBundledSkills, inspectBundleCapabilities } from './bundle-inspect.ts';
 import { claudePluginProvider } from './claude.ts';
@@ -46,10 +47,11 @@ export function enumeratePluginProvider(
   home: string,
   harness: string = provider,
   projectDir?: string,
+  scope?: SkillScope,
 ): SkillBundle[] {
   const adapter = providerById(provider);
   if (!adapter) throw new Error(`unknown plugin provider: ${provider}`);
-  return adapter.enumerate(home, harness, projectDir).map((bundle) => ({
+  return adapter.enumerate(home, harness, projectDir, scope).map((bundle) => ({
     ...bundle,
     skills: bundle.skills.map((skill) => ({
       ...skill,
@@ -68,8 +70,10 @@ export function inspectPluginSource(
     const repositoryUrl = provider.repositoryUrl(source);
     return {
       provider: provider.id,
-      ...inspection,
-      ...(repositoryUrl ? { repositoryUrl } : {}),
+      plugin: inspection.plugin,
+      version: inspection.version ?? null,
+      marketplace: inspection.marketplace ?? null,
+      repositoryUrl: repositoryUrl || null,
     };
   }
   return null;
@@ -84,8 +88,9 @@ export function inspectPluginBundleDir(dir: string): PluginBundleInspection | nu
     return {
       provider: provider.id,
       plugin: detected.plugin,
-      ...(detected.version ? { version: detected.version } : {}),
-      ...(detected.description ? { description: detected.description } : {}),
+      version: detected.version || null,
+      description: detected.description || null,
+      repositoryUrl: null,
       bundledSkills,
       capabilities: inspectBundleCapabilities(dir),
       setupSupported: detected.setupSupported,

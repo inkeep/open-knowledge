@@ -1,12 +1,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
-  createSlidesDeckRegistry,
-  type RunningSlidesDeck,
-  type SlidesDeckWindow,
-} from './slides-registry.ts';
-import {
-  createSlidesWindow,
-  SLIDEV_RENDERED_CHECK,
+  type ContainedDeckWindow,
+  containToDeckOrigin,
   slidesWindowChrome,
   waitForSlidevRenderer,
 } from './slides-window.ts';
@@ -35,12 +30,7 @@ describe('slidesWindowChrome', () => {
   });
 });
 
-function makeFakeWindow(
-  id: number,
-  opts: { closeEmitsClosed?: boolean; destroyEmitsClosed?: boolean; rendererReady?: boolean } = {},
-) {
-  const closedHandlers: Array<() => void> = [];
-  const readyHandlers: Array<() => void> = [];
+function containedWindow() {
   let windowOpenHandler: ((details: { url: string }) => { action: 'allow' | 'deny' }) | undefined;
   let willNavigateHandler:
     | ((event: { preventDefault: () => void }, url: string) => void)
@@ -48,27 +38,14 @@ function makeFakeWindow(
   let willRedirectHandler:
     | ((event: { preventDefault: () => void }, url: string) => void)
     | undefined;
-  const show = vi.fn(() => {});
-  const close = vi.fn(() => {
-    if (opts.closeEmitsClosed !== false) for (const cb of closedHandlers) cb();
-  });
-  const destroy = vi.fn(() => {
-    if (opts.destroyEmitsClosed !== false) for (const cb of closedHandlers) cb();
-  });
-  const executeJavaScript = vi.fn(async () => opts.rendererReady ?? true);
+  let permissionHandler:
+    | ((contents: unknown, permission: string, callback: (granted: boolean) => void) => void)
+    | undefined;
+  let permissionCheckHandler: ((contents: unknown, permission: string) => boolean) | undefined;
   const window = {
-    id,
-    show,
-    close,
-    destroy,
-    once: (event: string, cb: () => void) => {
-      if (event === 'ready-to-show') readyHandlers.push(cb);
-    },
-    on: (event: string, cb: () => void) => {
-      if (event === 'closed') closedHandlers.push(cb);
-    },
+    id: 80_001,
+    on: () => {},
     webContents: {
-      executeJavaScript,
       setWindowOpenHandler: (
         handler: (details: { url: string }) => { action: 'allow' | 'deny' },
       ) => {
@@ -81,22 +58,26 @@ function makeFakeWindow(
         if (event === 'will-navigate') willNavigateHandler = handler;
         if (event === 'will-redirect') willRedirectHandler = handler;
       },
+      session: {
+        setPermissionRequestHandler: (
+          handler: (
+            contents: unknown,
+            permission: string,
+            callback: (granted: boolean) => void,
+          ) => void,
+        ) => {
+          permissionHandler = handler;
+        },
+        setPermissionCheckHandler: (
+          handler: (contents: unknown, permission: string) => boolean,
+        ) => {
+          permissionCheckHandler = handler;
+        },
+      },
     },
-    loadFile: vi.fn(async () => {}),
-    loadURL: vi.fn(async () => {}),
-  } as unknown as SlidesDeckWindow;
+  } as unknown as ContainedDeckWindow;
+  containToDeckOrigin(window, () => 'http://localhost:4300');
   return {
-    window,
-    show,
-    close,
-    destroy,
-    executeJavaScript,
-    fireReadyToShow: () => {
-      for (const cb of readyHandlers) cb();
-    },
-    fireClosed: () => {
-      for (const cb of closedHandlers) cb();
-    },
     requestNewWindow: (url: string) => windowOpenHandler?.({ url }),
     navigateTo: (url: string) => {
       let prevented = false;
@@ -108,299 +89,125 @@ function makeFakeWindow(
       willRedirectHandler?.({ preventDefault: () => (prevented = true) }, url);
       return prevented;
     },
-  };
-}
-
-function fakeProcess(opts: { alive?: boolean; diesOnSigterm?: boolean } = {}) {
-  const signals: Array<'SIGTERM' | 'SIGKILL'> = [];
-  let alive = opts.alive ?? true;
-  return {
-    process: {
-      onExit: () => {},
-      signal: (sig: 'SIGTERM' | 'SIGKILL') => {
-        signals.push(sig);
-        if (sig === 'SIGTERM' && opts.diesOnSigterm !== false) alive = false;
-        if (sig === 'SIGKILL') alive = false;
-        return Promise.resolve();
-      },
-      isAlive: () => alive,
-      pid: 4321,
+    decidePermission: (permission: string) => {
+      const decisions: boolean[] = [];
+      permissionHandler?.({}, permission, (granted) => decisions.push(granted));
+      return decisions;
     },
-    signals: () => signals,
+    checkPermission: (permission: string) => permissionCheckHandler?.({}, permission),
   };
 }
 
-function makeDeck(
-  docPath: string,
-  port: number,
-  opts: { alive?: boolean; diesOnSigterm?: boolean } = {},
-): Omit<RunningSlidesDeck, 'window'> & {
-  signals: () => Array<'SIGTERM' | 'SIGKILL'>;
-} {
-  const { process, signals } = fakeProcess(opts);
-  return { docPath, port, process, signals };
-}
+const ELECTRON_PERMISSION_REQUESTS = [
+  'clipboard-read',
+  'clipboard-sanitized-write',
+  'display-capture',
+  'fileSystem',
+  'fullscreen',
+  'geolocation',
+  'idle-detection',
+  'keyboardLock',
+  'media',
+  'mediaKeySystem',
+  'midi',
+  'midiSysex',
+  'notifications',
+  'openExternal',
+  'pointerLock',
+  'screen-wake-lock',
+  'speaker-selection',
+  'storage-access',
+  'system-wake-lock',
+  'top-level-storage-access',
+  'unknown',
+  'window-management',
+] as const;
 
-function virtualTerminateClock() {
-  let clock = 0;
-  return {
-    now: () => clock,
-    sleep: (ms: number) => {
-      clock += ms;
-      return Promise.resolve();
-    },
-    graceMs: 1,
-    pollMs: 1,
-  };
-}
+const ELECTRON_PERMISSION_CHECKS = [
+  'automatic-fullscreen',
+  'clipboard-read',
+  'clipboard-sanitized-write',
+  'fullscreen',
+  'geolocation',
+  'hid',
+  'idle-detection',
+  'media',
+  'midi',
+  'midiSysex',
+  'notifications',
+  'openExternal',
+  'screen-wake-lock',
+  'serial',
+  'storage-access',
+  'usb',
+  'window-management',
+] as const;
 
-async function flushTeardown() {
-  for (let i = 0; i < 5; i += 1) await Promise.resolve();
-}
+const SLIDEV_PRESENTATION_NEEDS: readonly string[] = ['fullscreen', 'clipboard-sanitized-write'];
 
-describe('createSlidesWindow', () => {
-  test('loads the embedded loopback URL — never OK content over file://', async () => {
-    const fake = makeFakeWindow(80_001);
-    const registry = createSlidesDeckRegistry();
-    await createSlidesWindow({
-      createWindow: () => fake.window,
-      registry,
-      deck: makeDeck('/decks/talk.md', 4300),
+describe('containToDeckOrigin', () => {
+  test('denies every new-window request the deck makes — no window.open to any origin', () => {
+    const contained = containedWindow();
+
+    expect(contained.requestNewWindow('https://evil.example/phish')).toEqual({ action: 'deny' });
+    expect(contained.requestNewWindow('http://localhost:4300/presenter')).toEqual({
+      action: 'deny',
     });
-
-    expect(fake.window.loadURL).toHaveBeenCalledWith('http://localhost:4300/?embedded=true');
-    expect(fake.window.loadFile).not.toHaveBeenCalled();
   });
 
-  test('denies every new-window request the deck makes — no window.open to any origin', async () => {
-    const fake = makeFakeWindow(80_001);
-    await createSlidesWindow({
-      createWindow: () => fake.window,
-      registry: createSlidesDeckRegistry(),
-      deck: makeDeck('/decks/talk.md', 4300),
-    });
+  test('blocks a top-level navigation off the deck origin but allows in-deck routing', () => {
+    const contained = containedWindow();
 
-    expect(fake.requestNewWindow('https://evil.example/phish')).toEqual({ action: 'deny' });
-    expect(fake.requestNewWindow('http://localhost:4300/presenter')).toEqual({ action: 'deny' });
+    expect(contained.navigateTo('https://evil.example/phish')).toBe(true);
+    expect(contained.navigateTo('http://localhost:4300/presenter')).toBe(false);
+    expect(contained.navigateTo('not a url')).toBe(true);
   });
 
-  test('blocks a top-level navigation off the deck origin but allows in-deck routing', async () => {
-    const fake = makeFakeWindow(80_001);
-    await createSlidesWindow({
-      createWindow: () => fake.window,
-      registry: createSlidesDeckRegistry(),
-      deck: makeDeck('/decks/talk.md', 4300),
-    });
+  test('refuses a cross-origin redirect that a same-origin navigation lands on', () => {
+    const contained = containedWindow();
 
-    expect(fake.navigateTo('https://evil.example/phish')).toBe(true);
-    expect(fake.navigateTo('http://localhost:4300/presenter')).toBe(false);
-    expect(fake.navigateTo('not a url')).toBe(true);
+    expect(contained.redirectTo('https://evil.example/phish')).toBe(true);
+    expect(contained.redirectTo('http://localhost:4300/1')).toBe(false);
   });
 
-  test('refuses a cross-origin redirect that a same-origin navigation lands on', async () => {
-    const fake = makeFakeWindow(80_001);
-    await createSlidesWindow({
-      createWindow: () => fake.window,
-      registry: createSlidesDeckRegistry(),
-      deck: makeDeck('/decks/talk.md', 4300),
-    });
+  test("grants a deck's permission requests only for fullscreen and sanitized clipboard writes", () => {
+    const contained = containedWindow();
 
-    expect(fake.redirectTo('https://evil.example/phish')).toBe(true);
-    expect(fake.redirectTo('http://localhost:4300/1')).toBe(false);
+    const decided = Object.fromEntries(
+      ELECTRON_PERMISSION_REQUESTS.map((permission) => [
+        permission,
+        contained.decidePermission(permission),
+      ]),
+    );
+
+    expect(decided).toEqual(
+      Object.fromEntries(
+        ELECTRON_PERMISSION_REQUESTS.map((permission) => [
+          permission,
+          [SLIDEV_PRESENTATION_NEEDS.includes(permission)],
+        ]),
+      ),
+    );
   });
 
-  test('creates the window on an isolated, non-persistent session partition', async () => {
-    const fake = makeFakeWindow(80_001);
-    const createWindow = vi.fn((_o: { partition: string; title: string }) => fake.window);
-    await createSlidesWindow({
-      createWindow,
-      registry: createSlidesDeckRegistry(),
-      deck: makeDeck('/decks/talk.md', 4300),
-    });
+  test("answers a deck's permission checks the way it answers its requests", () => {
+    const contained = containedWindow();
 
-    const opts = createWindow.mock.calls[0]?.[0];
-    expect(opts?.partition).toBeTruthy();
-    expect(opts?.partition.startsWith('persist:')).toBe(false);
-  });
+    const checked = Object.fromEntries(
+      ELECTRON_PERMISSION_CHECKS.map((permission) => [
+        permission,
+        contained.checkPermission(permission),
+      ]),
+    );
 
-  test('records the deck (with its window) in the registry after it renders', async () => {
-    const fake = makeFakeWindow(80_001);
-    const registry = createSlidesDeckRegistry();
-    const deck = makeDeck('/decks/talk.md', 4300);
-    await createSlidesWindow({ createWindow: () => fake.window, registry, deck });
-
-    const entry = registry.get('/decks/talk.md');
-    expect(entry?.port).toBe(4300);
-    expect(entry?.process).toBe(deck.process);
-    expect(entry?.window).toBe(fake.window);
-  });
-
-  test('waits for the mounted deck instead of showing on first paint', async () => {
-    const fake = makeFakeWindow(80_001);
-    let reportRendered: (() => void) | undefined;
-    const rendered = new Promise<{ kind: 'rendered' }>((resolve) => {
-      reportRendered = () => resolve({ kind: 'rendered' });
-    });
-    const opened = createSlidesWindow({
-      createWindow: () => fake.window,
-      registry: createSlidesDeckRegistry(),
-      deck: makeDeck('/decks/talk.md', 4300),
-      waitForRenderer: () => rendered,
-    });
-
-    fake.fireReadyToShow();
-    expect(fake.show).not.toHaveBeenCalled();
-    reportRendered?.();
-
-    await expect(opened).resolves.toEqual({ shown: true });
-    expect(fake.show).toHaveBeenCalledTimes(1);
-    expect(fake.close).not.toHaveBeenCalled();
-  });
-
-  test('does not show a shell-only window whose renderer never mounts', async () => {
-    const fake = makeFakeWindow(80_001, { rendererReady: false });
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const deck = makeDeck('/decks/talk.md', 4300);
-    const opened = createSlidesWindow({
-      createWindow: () => fake.window,
-      registry: createSlidesDeckRegistry(),
-      deck,
-      rendererTimeoutMs: 1,
-    });
-
-    expect(fake.show).not.toHaveBeenCalled();
-    fake.fireReadyToShow();
-    await expect(opened).resolves.toEqual({ shown: false, reason: 'renderer-failed' });
-
-    expect(fake.show).not.toHaveBeenCalled();
-    expect(fake.executeJavaScript).toHaveBeenCalledWith(SLIDEV_RENDERED_CHECK);
-    expect(fake.destroy).toHaveBeenCalledTimes(1);
-    expect(deck.signals()).toEqual(['SIGKILL']);
-    expect(JSON.parse(warnSpy.mock.calls[0]?.[0] as string)).toMatchObject({
-      event: 'slides-renderer-timed-out',
-      windowId: 80_001,
-      port: 4300,
-    });
-    warnSpy.mockRestore();
-  });
-
-  test('closing the window gracefully stops the deck: SIGTERM, then SIGKILL when it stays alive', async () => {
-    const fake = makeFakeWindow(80_001);
-    const registry = createSlidesDeckRegistry();
-    const deck = makeDeck('/decks/talk.md', 4300, { alive: true, diesOnSigterm: false });
-    await createSlidesWindow({
-      createWindow: () => fake.window,
-      registry,
-      deck,
-      terminateClock: virtualTerminateClock(),
-    });
-    expect(registry.get('/decks/talk.md')).not.toBeUndefined();
-
-    fake.fireClosed();
-    await flushTeardown();
-
-    expect(deck.signals()).toEqual(['SIGTERM', 'SIGKILL']);
-    expect(registry.get('/decks/talk.md')).toBeUndefined();
-    expect(registry.size()).toBe(0);
-  });
-
-  test('closing the window stops the deck with SIGTERM alone when it exits during grace', async () => {
-    const fake = makeFakeWindow(80_001);
-    const registry = createSlidesDeckRegistry();
-    const deck = makeDeck('/decks/talk.md', 4300);
-    await createSlidesWindow({
-      createWindow: () => fake.window,
-      registry,
-      deck,
-      terminateClock: virtualTerminateClock(),
-    });
-
-    fake.fireClosed();
-    await flushTeardown();
-
-    expect(deck.signals()).toEqual(['SIGTERM']);
-    expect(registry.get('/decks/talk.md')).toBeUndefined();
-  });
-
-  test('two decks open independent windows on their own ports', async () => {
-    const registry = createSlidesDeckRegistry();
-    const a = makeFakeWindow(80_001);
-    const b = makeFakeWindow(80_002);
-    await Promise.all([
-      createSlidesWindow({
-        createWindow: () => a.window,
-        registry,
-        deck: makeDeck('/decks/a.md', 4300),
-      }),
-      createSlidesWindow({
-        createWindow: () => b.window,
-        registry,
-        deck: makeDeck('/decks/b.md', 4301),
-      }),
-    ]);
-
-    expect(a.window.loadURL).toHaveBeenCalledWith('http://localhost:4300/?embedded=true');
-    expect(b.window.loadURL).toHaveBeenCalledWith('http://localhost:4301/?embedded=true');
-    expect(registry.size()).toBe(2);
-    expect(registry.get('/decks/a.md')?.window).toBe(a.window);
-    expect(registry.get('/decks/b.md')?.window).toBe(b.window);
-  });
-
-  test('a renderer load rejection warns, closes the broken window, and drops the deck', async () => {
-    const fake = makeFakeWindow(80_001);
-    const failing = vi.fn(async () => {
-      throw new Error('slidev boom');
-    });
-    (fake.window as unknown as { loadURL: typeof failing }).loadURL = failing;
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const registry = createSlidesDeckRegistry();
-
-    const opened = createSlidesWindow({
-      createWindow: () => fake.window,
-      registry,
-      deck: makeDeck('/decks/talk.md', 4300),
-    });
-    await expect(opened).resolves.toEqual({ shown: false, reason: 'load-failed' });
-
-    expect(warnSpy).toHaveBeenCalledTimes(1);
-    const payload = JSON.parse(warnSpy.mock.calls[0]?.[0] as string);
-    expect(payload).toMatchObject({
-      event: 'slides-load-failed',
-      windowId: 80_001,
-      port: 4300,
-      message: 'slidev boom',
-    });
-    expect(JSON.stringify(payload)).not.toContain('/decks/talk.md');
-    expect(fake.destroy).toHaveBeenCalledTimes(1);
-    expect(registry.get('/decks/talk.md')).toBeUndefined();
-
-    warnSpy.mockRestore();
-  });
-
-  test('a navigation that never settles is bounded and force-reaps the server', async () => {
-    const fake = makeFakeWindow(80_001, { destroyEmitsClosed: false });
-    const deck = makeDeck('/decks/talk.md', 4300);
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    (fake.window as unknown as { loadURL: () => Promise<void> }).loadURL = () =>
-      new Promise(() => {});
-
-    await expect(
-      createSlidesWindow({
-        createWindow: () => fake.window,
-        registry: createSlidesDeckRegistry(),
-        deck,
-        navigationTimeoutMs: 1,
-      }),
-    ).resolves.toEqual({ shown: false, reason: 'load-failed' });
-
-    expect(deck.signals()).toEqual(['SIGKILL']);
-    expect(fake.destroy).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(warnSpy.mock.calls[0]?.[0] as string)).toMatchObject({
-      event: 'slides-load-timed-out',
-      windowId: 80_001,
-      port: 4300,
-    });
-    warnSpy.mockRestore();
+    expect(checked).toEqual(
+      Object.fromEntries(
+        ELECTRON_PERMISSION_CHECKS.map((permission) => [
+          permission,
+          SLIDEV_PRESENTATION_NEEDS.includes(permission),
+        ]),
+      ),
+    );
   });
 });
 

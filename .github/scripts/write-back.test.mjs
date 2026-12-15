@@ -1,15 +1,15 @@
-/* biome-ignore-all lint/suspicious/noTemplateCurlyInString: GitHub expression fixtures must remain literal. */
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: Tests exercise the GitHub Actions environment outside Turbo. */
 import { readFileSync } from 'node:fs';
 import { Node, Project, SyntaxKind, ts } from 'ts-morph';
 import { describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
+import { preMovePath } from '../../scripts/pre-move-path.mjs';
 import { deriveChannel } from './published-release-tags.mjs';
 import {
   attachContactEmails,
   CANDIDATE_QUERY,
   CONTACT_EMAIL_QUERY,
   changesetDirFor,
+  changesetDirsFor,
   createIssueClosureReader,
   createRedactor,
   createRunOutput,
@@ -49,16 +49,16 @@ import {
 import { composeReply, planIssueClose } from './write-back-gate.mjs';
 
 const GH_ISSUE = 'https://github.com/inkeep/open-knowledge/issues/769';
-const GH_PULL = 'https://github.com/inkeep/agents-private/pull/2844';
-const SLACK_ARCHIVE = 'https://inkeep.slack.com/archives/C016VCYCL74/p1727122965001469';
+const GH_PULL = 'https://github.com/inkeep/agents-private/pull/1234';
+const SLACK_ARCHIVE = 'https://example.slack.com/archives/C0000000001/p1000000000000001';
 const LINEAR_UPLOAD = 'https://uploads.linear.app/abc/def/diagnostics.zip';
-const DISCORD_THREAD = 'https://discord.com/channels/1514363990740828223/1528881792063508610';
+const DISCORD_THREAD = 'https://discord.com/channels/1111111111111111111/2222222222222222222';
 const CHANGESET_BODY =
   'Honor backslash escapes in the markdown promoters.\n\nTyping the escape now stays literal.';
 const CHANGESET = { title: CHANGESET_BODY.split('\n')[0], body: CHANGESET_BODY };
 
-const PRIVATE_SHA = 'da71f0c698ccaac11da915169ca6c7d585d5eb97';
-const MIRRORED_SHA = 'eb52a625cd86859a8ec43ddc8f96e9b418d092a7';
+const PRIVATE_SHA = 'a1'.repeat(20);
+const MIRRORED_SHA = 'b2'.repeat(20);
 const STABLE_TAGS = ['v0.35.0', 'v0.35.2', 'v0.35.6', 'v0.36.0'];
 
 const candidate = (overrides = {}) => ({
@@ -85,7 +85,7 @@ function harness(overrides = {}) {
     readIssueClosure: async () => planIssueClose({ issueState: 'closed' }),
     closeIssue: async (origin) => writes.push({ kind: 'close', origin: origin.url }),
     classifyRelease: makeReleaseWindow({ releaseTag: 'v0.36.0', minimumVersion: '0.35.0' }),
-    selfRepo: 'inkeep/open-knowledge',
+    selfRepo: 'inkeep/openknowledge',
     log: (m) => logs.push(m),
     ...overrides,
   };
@@ -257,7 +257,7 @@ describe('version derivation', () => {
         fixReferences: [
           {
             channel: 'commit',
-            url: 'https://github.com/x/y/commit/' + PRIVATE_SHA,
+            url: `https://github.com/x/y/commit/${PRIVATE_SHA}`,
             sha: PRIVATE_SHA,
           },
         ],
@@ -332,7 +332,7 @@ describe('version derivation', () => {
           { channel: 'pull-request', url: 'https://github.com/inkeep/open-knowledge/pull/928' },
         ],
         stableTags: [...STABLE_TAGS, 'v0.37.0-beta.0'],
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: () => mirrorMain,
         readCommitMessage: () => 'subject carrying no trailer at all',
         findMirroredCommits: () => [],
@@ -351,7 +351,7 @@ describe('version derivation', () => {
           { channel: 'pull-request', url: 'https://github.com/inkeep/open-knowledge/pull/928' },
         ],
         stableTags: STABLE_TAGS,
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: () => mirrorMain,
         readCommitMessage: (sha) =>
           sha === mirrorMain ? `subject\n\nGitOrigin-RevId: ${PRIVATE_SHA}\n` : null,
@@ -376,7 +376,7 @@ describe('version derivation', () => {
           { channel: 'pull-request', url: 'https://github.com/inkeep/open-knowledge/pull/928' },
         ],
         stableTags: STABLE_TAGS,
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: ({ repo }) => (repo === 'agents-private' ? PRIVATE_SHA : mirrorEcho),
         readCommitMessage: (sha) =>
           sha === mirrorEcho ? `subject\n\nGitOrigin-RevId: ${PRIVATE_SHA}\n` : null,
@@ -397,7 +397,7 @@ describe('version derivation', () => {
           { channel: 'pull-request', url: 'https://github.com/inkeep/open-knowledge/pull/500' },
         ],
         stableTags: STABLE_TAGS,
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: () => directSha,
         readCommitMessage: () => 'subject with no trailer\n',
         findMirroredCommits: () => {
@@ -418,7 +418,7 @@ describe('version derivation', () => {
           { channel: 'pull-request', url: 'https://github.com/inkeep/open-knowledge/pull/502' },
         ],
         stableTags: STABLE_TAGS,
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: () => mergeSha,
         readCommitMessage: () => `GitOrigin-RevId: ${PRIVATE_SHA}\nGitOrigin-RevId: ${otherSha}\n`,
         findMirroredCommits: () => {
@@ -433,10 +433,12 @@ describe('version derivation', () => {
 
   test('isSelfRepoPr is repo-identity plus a not-the-origin guard', () => {
     const pr = (owner, repo) => ({ kind: 'pr', owner, repo, number: 1 });
-    expect(isSelfRepoPr(pr('inkeep', 'open-knowledge'), 'inkeep/open-knowledge')).toBe(true);
-    expect(isSelfRepoPr(pr('inkeep', 'Open-Knowledge'), 'inkeep/open-knowledge')).toBe(true);
-    expect(isSelfRepoPr(pr('inkeep', 'agents-private'), 'inkeep/open-knowledge')).toBe(false);
-    expect(isSelfRepoPr({ kind: 'sha', sha: 'a'.repeat(40) }, 'inkeep/open-knowledge')).toBe(false);
+    expect(isSelfRepoPr(pr('inkeep', 'open-knowledge'), 'inkeep/openknowledge')).toBe(true);
+    expect(isSelfRepoPr(pr('inkeep', 'Open-Knowledge'), 'inkeep/openknowledge')).toBe(true);
+    expect(isSelfRepoPr(pr('inkeep', 'openknowledge'), 'inkeep/openknowledge')).toBe(true);
+    expect(isSelfRepoPr(pr('inkeep', 'openknowledge'), 'inkeep/open-knowledge')).toBe(true);
+    expect(isSelfRepoPr(pr('inkeep', 'agents-private'), 'inkeep/openknowledge')).toBe(false);
+    expect(isSelfRepoPr({ kind: 'sha', sha: 'a'.repeat(40) }, 'inkeep/openknowledge')).toBe(false);
     expect(isSelfRepoPr(pr('inkeep', 'open-knowledge'), undefined)).toBe(false);
     expect(isSelfRepoPr(pr('inkeep', 'agents-private'), 'inkeep/agents-private')).toBe(false);
     expect(isSelfRepoPr(pr('inkeep', 'some-fork'), 'inkeep/some-fork', 'inkeep/some-fork')).toBe(
@@ -452,7 +454,7 @@ describe('version derivation', () => {
           { channel: 'pull-request', url: 'https://github.com/inkeep/open-knowledge/pull/501' },
         ],
         stableTags: STABLE_TAGS,
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: () => 'b2'.repeat(20),
         readCommitMessage: () => 'subject with no trailer\n',
         findMirroredCommits: () => [],
@@ -482,7 +484,7 @@ describe('version derivation', () => {
         fixReferences: [
           { channel: 'pull-request', url: 'https://github.com/inkeep/management/pull/272' },
         ],
-        selfRepo: 'inkeep/open-knowledge',
+        selfRepo: 'inkeep/openknowledge',
         resolvePrMergeSha: () => {
           throw new Error('must not be attempted: this repo is out of remit');
         },
@@ -501,7 +503,7 @@ describe('version derivation', () => {
       expect(
         derive({
           fixReferences: [{ channel: 'pull-request', url }],
-          selfRepo: 'inkeep/open-knowledge',
+          selfRepo: 'inkeep/openknowledge',
           resolvePrMergeSha: () => {
             attempted = true;
             return PRIVATE_SHA;
@@ -515,7 +517,7 @@ describe('version derivation', () => {
   });
 
   test('remit is decided by repo identity, and a bare commit SHA needs no repo at all', () => {
-    const at = { defaultRepo: 'inkeep/agents-private', selfRepo: 'inkeep/open-knowledge' };
+    const at = { defaultRepo: 'inkeep/agents-private', selfRepo: 'inkeep/openknowledge' };
     expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'agents-private' }, at)).toBe(
       true,
     );
@@ -525,6 +527,7 @@ describe('version derivation', () => {
     expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'open-knowledge' }, at)).toBe(
       true,
     );
+    expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'openknowledge' }, at)).toBe(true);
     expect(isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'management' }, at)).toBe(false);
     expect(
       isFixRepoInRemit({ kind: 'pr', owner: 'inkeep', repo: 'open-knowledge-legacy' }, at),
@@ -537,7 +540,7 @@ describe('version derivation', () => {
       derive({
         fixReferences: [{ channel: 'pull-request', url: GH_PULL }],
         resolvePrMergeSha: () => {
-          throw new Error('gh api pulls/2844 failed: HTTP 404');
+          throw new Error('gh api pulls/1234 failed: HTTP 404');
         },
       }),
     ).toThrow(/404/);
@@ -556,8 +559,8 @@ describe('version derivation', () => {
 
   test('parsePullRequestOutput separates merged, closed-unmerged and open pull requests', () => {
     const at = { owner: 'inkeep', repo: 'agents-private', number: 11755 };
-    const sha = '692aed1d8dbf830ada649297bcb29ca1dfc6231f';
-    const syntheticClosedSha = '0d9d46ceddcac67f5cfc6a3a9c75e5dfa993b2ae';
+    const sha = 'cd'.repeat(20);
+    const syntheticClosedSha = 'ef'.repeat(20);
 
     expect(parsePullRequestOutput(`closed\t2026-11-24T18:11:17Z\t${sha}\tmain\n`, at)).toEqual({
       state: 'merged',
@@ -984,7 +987,7 @@ describe('version derivation', () => {
     let compareCalls = 0;
 
     const resolve = createVersionFor({
-      selfRepo: 'inkeep/open-knowledge',
+      selfRepo: 'inkeep/openknowledge',
       stableTags: ['v0.78.0-beta.6', 'v0.78.0'],
       resolvePrMergeSha: () => ({ state: 'merged', sha: cloudSha, baseRef: 'feat/next' }),
       readCommitMessage: () => null,
@@ -1044,7 +1047,7 @@ describe('version derivation', () => {
       },
     ];
     const selected = selectChangesetPulls(refs, {
-      selfRepo: 'inkeep/open-knowledge',
+      selfRepo: 'inkeep/openknowledge',
       resolvePrMergeSha: ({ number }) => {
         if (number === 10933) return { state: 'closed-unmerged', sha: null, baseRef: 'feat/next' };
         if (number === 11030) return { state: 'open', sha: null, baseRef: 'main' };
@@ -1063,6 +1066,12 @@ describe('idempotency marker', () => {
     expect(a).toBe(b);
     expect(a).toContain('/releases/tag/v0.36.0');
     expect(a).toContain(encodeURIComponent(GH_ISSUE));
+  });
+
+  test('the marker links the release on the public repository under its current name', () => {
+    expect(notificationMarkerUrl({ version: '0.36.0', originUrl: GH_ISSUE })).toBe(
+      `https://github.com/inkeep/openknowledge/releases/tag/v0.36.0?notified=${encodeURIComponent(GH_ISSUE)}`,
+    );
   });
 
   test('a different origin or a different version yields a different marker', () => {
@@ -1177,7 +1186,7 @@ describe('write-back run', () => {
     expect(post.origin).toBe(GH_ISSUE);
     expect(post.text).toContain('v0.36.0');
     expect(post.text).not.toContain(CHANGESET.body);
-    expect(post.text).toContain('https://github.com/inkeep/open-knowledge/releases');
+    expect(post.text).toContain('https://github.com/inkeep/openknowledge/releases');
     expect(mark.url).toBe(notificationMarkerUrl({ version: '0.36.0', originUrl: GH_ISSUE }));
   });
 
@@ -1189,7 +1198,7 @@ describe('write-back run', () => {
     await h.run();
     const post = h.writes.find((w) => w.kind === 'post');
     expect(post.origin).toBe(DISCORD_THREAD);
-    expect(post.text).toContain('<https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0>');
+    expect(post.text).toContain('<https://github.com/inkeep/openknowledge/releases/tag/v0.36.0>');
   });
 
   test('a failure while recording the marker leaves the reporter unmessaged', async () => {
@@ -1218,6 +1227,21 @@ describe('write-back run', () => {
     });
     const result = await second.run();
     expect(second.writes).toEqual([]);
+    expect(result.skipped).toEqual([{ identifier: 'PRD-7539', reason: 'already-notified' }]);
+  });
+
+  test('a marker recorded while the public repository was inkeep/open-knowledge still counts as sent', async () => {
+    const recorded = notificationMarkerUrl({ version: '0.36.0', originUrl: GH_ISSUE }).replace(
+      'github.com/inkeep/openknowledge/',
+      'github.com/inkeep/open-knowledge/',
+    );
+    expect(recorded).toContain('github.com/inkeep/open-knowledge/releases/tag/v0.36.0');
+    const h = harness({
+      live: true,
+      listCandidates: async () => [candidate({ attachmentUrls: [GH_PULL, GH_ISSUE, recorded] })],
+    });
+    const result = await h.run();
+    expect(h.writes).toEqual([]);
     expect(result.skipped).toEqual([{ identifier: 'PRD-7539', reason: 'already-notified' }]);
   });
 
@@ -1349,8 +1373,8 @@ describe('emailing a reporter who left a contact email', () => {
     expect(mark.url).toBe(marker);
     expect(post.origin).toBe(MAILTO);
     expect(post.idempotencyKey).toBe(emailIdempotencyKey('uuid-7539', marker));
-    expect(post.subject).toBe('Your Open Knowledge report PRD-7539 is fixed in v0.36.0');
-    expect(post.text).toContain('https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0');
+    expect(post.subject).toBe('Your OpenKnowledge report PRD-7539 is fixed in v0.36.0');
+    expect(post.text).toContain('https://github.com/inkeep/openknowledge/releases/tag/v0.36.0');
     expect(result.posted).toEqual([
       expect.objectContaining({ origin: 'the contact email from PRD-7539', messageId: 'msg_123' }),
     ]);
@@ -1515,7 +1539,7 @@ describe('emailing a reporter who left a contact email', () => {
     await h.run();
     const post = h.writes.find((w) => w.kind === 'post');
     expect(post.subject).toBe(
-      'A fix for your Open Knowledge report PRD-7539 is in beta v0.36.0-beta.1',
+      'A fix for your OpenKnowledge report PRD-7539 is in beta v0.36.0-beta.1',
     );
     expect(post.text).toContain('email you again');
   });
@@ -1536,7 +1560,7 @@ describe('emailing a reporter who left a contact email', () => {
     });
     await h.run();
     expect(h.writes.find((w) => w.kind === 'post').subject).toBe(
-      'Correction: your Open Knowledge report PRD-7539 is fixed in v0.36.0',
+      'Correction: your OpenKnowledge report PRD-7539 is fixed in v0.36.0',
     );
   });
 
@@ -1630,7 +1654,7 @@ describe('emailing a reporter who left a contact email', () => {
     });
     await h.run();
     expect(h.writes.find((w) => w.kind === 'post').subject).toBe(
-      'What you told us about Open Knowledge is fixed in v0.36.0',
+      'What you told us about OpenKnowledge is fixed in v0.36.0',
     );
   });
 
@@ -1803,8 +1827,8 @@ describe('finding the contact email on a ticket', () => {
       notificationMarkerUrl({ version: '0.36.0', originUrl: 'mailto:sam@example.com' }),
     ]);
     expect(h.writes.filter((w) => w.kind === 'post').map((w) => w.subject)).toEqual([
-      'Your Open Knowledge report PRD-7539 is fixed in v0.36.0',
-      'Your Open Knowledge report PRD-9945 is fixed in v0.36.0',
+      'Your OpenKnowledge report PRD-7539 is fixed in v0.36.0',
+      'Your OpenKnowledge report PRD-9945 is fixed in v0.36.0',
     ]);
   });
 });
@@ -1917,7 +1941,7 @@ describe('changeset parsing', () => {
     const parsed = parseChangeset(
       [
         '---',
-        "'@inkeep/open-knowledge': patch",
+        "'@inkeep/openknowledge': patch",
         '---',
         '',
         'Honor backslash escapes in the promoters.',
@@ -1961,7 +1985,7 @@ describe('changeset parsing', () => {
       expect(text).not.toContain(changeset.title);
       expect(text).not.toContain(changeset.body);
       expect(text).toContain(
-        '[the release page](https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0)',
+        '[the release page](https://github.com/inkeep/openknowledge/releases/tag/v0.36.0)',
       );
     }
   });
@@ -1969,14 +1993,26 @@ describe('changeset parsing', () => {
 
 describe('locating the changeset a fix shipped with', () => {
   const MONOREPO_FILES = [
-    'public/open-knowledge/.changeset/default-theme-tile-own-colors.md',
-    'public/open-knowledge/packages/app/src/components/ThemeTile.tsx',
+    'public/openknowledge/.changeset/default-theme-tile-own-colors.md',
+    'public/openknowledge/packages/app/src/components/ThemeTile.tsx',
   ];
+  const PRIVATE_INFIX = '.private.';
+  const INTERNAL_ONLY_CHANGESET = `public/openknowledge/.changeset/cloud-workspace-sharing${PRIVATE_INFIX}md`;
 
   test('a monorepo pull request keeps its changeset under the subtree, not at the root', () => {
     expect(findChangesetPath(MONOREPO_FILES, { repo: 'agents-private' })).toBe(
-      'public/open-knowledge/.changeset/default-theme-tile-own-colors.md',
+      'public/openknowledge/.changeset/default-theme-tile-own-colors.md',
     );
+  });
+
+  test('a monorepo pull request merged before the folder move still finds its changeset', () => {
+    const earlier = preMovePath('public/openknowledge/.changeset/default-theme-tile-own-colors.md');
+    expect(
+      findChangesetPath([earlier, preMovePath('public/openknowledge/.changeset/README.md')], {
+        repo: 'agents-private',
+      }),
+    ).toBe(earlier);
+    expect(changesetDirsFor('open-knowledge')).toEqual(['.changeset/']);
   });
 
   test('a pull request against the public mirror keeps it at the root, where that repo puts it', () => {
@@ -1995,13 +2031,30 @@ describe('locating the changeset a fix shipped with', () => {
 
   test('the changeset README is never mistaken for a changeset', () => {
     expect(
-      findChangesetPath(['public/open-knowledge/.changeset/README.md'], { repo: 'agents-private' }),
+      findChangesetPath(['public/openknowledge/.changeset/README.md'], { repo: 'agents-private' }),
     ).toBeNull();
+  });
+
+  test("an internal-only changeset the public mirror withholds is not taken as the fix's changeset", () => {
+    expect(
+      findChangesetPath([INTERNAL_ONLY_CHANGESET, 'public/openknowledge/packages/app/src/x.ts'], {
+        repo: 'agents-private',
+      }),
+    ).toBeNull();
+  });
+
+  test('a pull request with both kinds of changeset is read through its public one', () => {
+    expect(
+      findChangesetPath(
+        [INTERNAL_ONLY_CHANGESET, 'public/openknowledge/.changeset/share-dialog-keeps-focus.md'],
+        { repo: 'agents-private' },
+      ),
+    ).toBe('public/openknowledge/.changeset/share-dialog-keeps-focus.md');
   });
 
   test('a pull request that added no changeset yields nothing rather than a wrong file', () => {
     expect(
-      findChangesetPath(['public/open-knowledge/packages/app/src/x.ts'], {
+      findChangesetPath(['public/openknowledge/packages/app/src/x.ts'], {
         repo: 'agents-private',
       }),
     ).toBeNull();
@@ -2010,12 +2063,13 @@ describe('locating the changeset a fix shipped with', () => {
 
   test('the directory is chosen by repo, since only the mirror has it at the root', () => {
     expect(changesetDirFor('open-knowledge')).toBe('.changeset/');
-    expect(changesetDirFor('agents-private')).toBe('public/open-knowledge/.changeset/');
+    expect(changesetDirFor('openknowledge')).toBe('.changeset/');
+    expect(changesetDirFor('agents-private')).toBe('public/openknowledge/.changeset/');
   });
 });
 
 describe('cross-repo token selection', () => {
-  const env = { CROSS_REPO_TOKEN: 'bridge-token', GITHUB_REPOSITORY: 'inkeep/open-knowledge' };
+  const env = { CROSS_REPO_TOKEN: 'bridge-token', GITHUB_REPOSITORY: 'inkeep/openknowledge' };
 
   test('a read against the private monorepo uses the bridge token', () => {
     expect(selectGhToken({ owner: 'inkeep', repo: 'agents-private', env })).toBe('bridge-token');
@@ -2024,10 +2078,11 @@ describe('cross-repo token selection', () => {
   test('a read against this repo keeps the ambient token, which the bridge token cannot replace', () => {
     expect(selectGhToken({ owner: 'inkeep', repo: 'open-knowledge', env })).toBeNull();
     expect(selectGhToken({ owner: 'InKeep', repo: 'Open-Knowledge', env })).toBeNull();
+    expect(selectGhToken({ owner: 'inkeep', repo: 'openknowledge', env })).toBeNull();
   });
 
   test('with no bridge token configured every call falls back to the ambient one', () => {
-    const bare = { GITHUB_REPOSITORY: 'inkeep/open-knowledge' };
+    const bare = { GITHUB_REPOSITORY: 'inkeep/openknowledge' };
     expect(selectGhToken({ owner: 'inkeep', repo: 'agents-private', env: bare })).toBeNull();
     expect(
       selectGhToken({
@@ -2051,7 +2106,7 @@ describe('one unreadable candidate does not silence the rest', () => {
     const h = harness({
       ...two(GH_PULL, GH_PULL),
       versionFor: async (node) => {
-        if (node.identifier === 'PRD-0001') throw new Error('gh api pulls/2844 failed: HTTP 404');
+        if (node.identifier === 'PRD-0001') throw new Error('gh api pulls/1234 failed: HTTP 404');
         return 'v0.36.0';
       },
     });
@@ -2811,11 +2866,11 @@ describe('the beta leg', () => {
     await h.run();
     const post = h.writes.find((w) => w.kind === 'post');
     expect(post.text).toContain('v0.37.0-beta.0');
-    expect(post.text).toContain('available in Open Knowledge beta');
+    expect(post.text).toContain('available in OpenKnowledge beta');
     expect(post.text).toContain('follow up here');
     expect(post.text).not.toContain('This shipped in');
     expect(post.text).not.toContain(CHANGESET.body);
-    expect(post.text).toContain('https://github.com/inkeep/open-knowledge/releases');
+    expect(post.text).toContain('https://github.com/inkeep/openknowledge/releases');
   });
 
   test('the beta marker is not the stable one, so each channel is told at most once', async () => {
@@ -2854,7 +2909,7 @@ describe('the beta leg', () => {
     const h = harness({ live: true });
     await h.run();
     const post = h.writes.find((w) => w.kind === 'post');
-    expect(post.text).toContain('This shipped in Open Knowledge v0.36.0');
+    expect(post.text).toContain('This shipped in OpenKnowledge v0.36.0');
     expect(post.text).not.toContain('beta');
   });
 
@@ -2862,9 +2917,9 @@ describe('the beta leg', () => {
     const h = harness({ live: true });
     const result = await h.run();
     const post = h.writes.find((w) => w.kind === 'post');
-    expect(post.text).toContain('This shipped in Open Knowledge v0.36.0');
+    expect(post.text).toContain('This shipped in OpenKnowledge v0.36.0');
     expect(post.text).not.toContain(CHANGESET.body);
-    expect(post.text).toContain('https://github.com/inkeep/open-knowledge/releases');
+    expect(post.text).toContain('https://github.com/inkeep/openknowledge/releases');
     expect(result.posted.map((p) => p.identifier)).toEqual(['PRD-7539']);
   });
 
@@ -2881,11 +2936,11 @@ describe('the beta leg', () => {
     const forDiscord = posts.find((p) => p.origin === DISCORD_THREAD);
     expect(forIssue.text).not.toContain(CHANGESET.body);
     expect(forIssue.text).toContain(
-      '[the release page](https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0)',
+      '[the release page](https://github.com/inkeep/openknowledge/releases/tag/v0.36.0)',
     );
     expect(forDiscord.text).not.toContain(CHANGESET.body);
     expect(forDiscord.text).toContain(
-      '<https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0>',
+      '<https://github.com/inkeep/openknowledge/releases/tag/v0.36.0>',
     );
   });
 });

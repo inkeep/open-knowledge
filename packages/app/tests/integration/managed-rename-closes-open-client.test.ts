@@ -44,7 +44,7 @@ describe('the managed rename spine closes the socket, so the tab is not stranded
   test('POST /api/rename-path disconnects the client, as the watcher path now also does', async () => {
     const before = await getHeadings(server.port, OLD_DOC);
     expect(before.status).toBe(200);
-    expect((before.body.headings as unknown[]).length).toBe(BODY_HEADING_COUNT);
+    expect((before.body.items as unknown[]).length).toBe(BODY_HEADING_COUNT);
     expect(client.provider.isSynced).toBe(true);
     expect(client.provider.isAuthenticated).toBe(true);
 

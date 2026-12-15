@@ -2,7 +2,7 @@ import {
   contrastRatio,
   MINIMUM_CONTRAST_RATIO,
   nearestReading,
-} from '@inkeep/open-knowledge-core/theme/base16';
+} from '@inkeep/openknowledge-core/theme/base16';
 import { useEffect, useState } from 'react';
 import { readDocumentColorMode } from '@/editor/components/use-app-color-mode';
 import { subscribeColorThemeEpoch } from '@/lib/color-theme-epoch';
@@ -107,6 +107,7 @@ export function graphPaletteFrom(
   };
 }
 
+// precedent #project-scope-as-one-unit app-wide: the theme tokens last reported unresolved, which depend on the active color theme, not the project.
 let reportedUnresolved = '';
 
 function readDocumentTokens(): GraphTokenReader {

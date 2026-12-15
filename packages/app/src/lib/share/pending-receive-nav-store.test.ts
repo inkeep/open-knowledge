@@ -1,3 +1,4 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 import {
@@ -6,10 +7,9 @@ import {
   matchesShareReceiveMiss,
   type PendingReceiveNav,
   type PendingReceiveNavStore,
-  pendingReceiveNavForContentPath,
 } from './pending-receive-nav-store';
 
-const DOC_NAV: PendingReceiveNav = { kind: 'doc', path: 'notes/plan', branch: 'feature' };
+const DOC_NAV: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath('notes/plan.md') };
 
 function missing(target: string): ResolvedNavigationTarget {
   return { kind: 'missing', target };
@@ -31,9 +31,13 @@ describe('matchesShareReceiveMiss', () => {
     expect(matchesShareReceiveMiss(missing('other/doc'), DOC_NAV)).toBeNull();
   });
 
-  test('an extension-bearing armed nav matches its stripped missing target', () => {
-    const mdNav: PendingReceiveNav = { kind: 'doc', path: 'docs/moved.md', branch: 'main' };
-    expect(matchesShareReceiveMiss(missing('docs/moved'), mdNav)).toEqual(mdNav);
+  test('a missing page whose new-page path is not the armed file path is not a miss', () => {
+    const mdxNav: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath('docs/moved.mdx') };
+    expect(matchesShareReceiveMiss(missing('docs/moved'), mdxNav)).toBeNull();
+  });
+
+  test('an armed folder is never a page miss', () => {
+    expect(matchesShareReceiveMiss(missing('notes'), { kind: 'folder', path: 'notes' })).toBeNull();
   });
 
   test('a present doc target is never a miss even while a nav is armed', () => {
@@ -45,66 +49,52 @@ describe('matchesShareReceiveMiss', () => {
   });
 });
 
-describe('pendingReceiveNavForContentPath', () => {
-  test('keeps a v2 content-root folder repository path canonical', () => {
-    expect(
-      pendingReceiveNavForContentPath(
-        {
-          kind: 'folder',
-          path: 'guides',
-          repositoryPath: 'wiki/guides',
-          contentRootDepth: 1,
-          branch: 'main',
-        },
-        '',
-      ),
-    ).toMatchObject({ path: '', repositoryPath: 'wiki' });
-  });
-});
-
 describe('hashSelectsPendingNav', () => {
   test('a doc hash still selects the armed doc (branch query ignored)', () => {
-    expect(hashSelectsPendingNav('#/notes/plan?branch=feature', DOC_NAV)).toBe(true);
-    expect(hashSelectsPendingNav('#/notes/plan', DOC_NAV)).toBe(true);
+    expect(hashSelectsPendingNav('#/notes/plan.md?branch=feature', DOC_NAV)).toBe(true);
+    expect(hashSelectsPendingNav('#/notes/plan.md', DOC_NAV)).toBe(true);
+  });
+
+  test('a hash naming the page without its extension does not select the armed file', () => {
+    expect(hashSelectsPendingNav('#/notes/plan', DOC_NAV)).toBe(false);
   });
 
   test('a different doc hash does not select the armed doc', () => {
-    expect(hashSelectsPendingNav('#/other', DOC_NAV)).toBe(false);
+    expect(hashSelectsPendingNav('#/other.md', DOC_NAV)).toBe(false);
   });
 
-  test('a doc hash carrying a file extension still selects the armed extension-bearing nav', () => {
-    const mdNav: PendingReceiveNav = { kind: 'doc', path: 'docs/moved.md', branch: 'main' };
-    expect(hashSelectsPendingNav('#/docs%2Fmoved.md?branch=main', mdNav)).toBe(true);
-    expect(
-      hashSelectsPendingNav('#/notes%2Fplan.mdx', { ...DOC_NAV, path: 'notes/plan.mdx' }),
-    ).toBe(true);
+  test('an mdx hash selects only the armed mdx file', () => {
+    const mdxNav: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath('notes/plan.mdx') };
+    expect(hashSelectsPendingNav('#/notes/plan.mdx?branch=main', mdxNav)).toBe(true);
+    expect(hashSelectsPendingNav('#/notes/plan.md', mdxNav)).toBe(false);
   });
 
   test('a folder hash selects the armed folder regardless of trailing slash', () => {
-    const folderNav: PendingReceiveNav = { kind: 'folder', path: 'knowledge', branch: 'main' };
+    const folderNav: PendingReceiveNav = { kind: 'folder', path: 'knowledge' };
     expect(hashSelectsPendingNav('#/knowledge/', folderNav)).toBe(true);
     expect(hashSelectsPendingNav('#/', folderNav)).toBe(false);
+    expect(hashSelectsPendingNav('#/knowledge.md', folderNav)).toBe(false);
   });
 
   test('the content-root sentinel selects an armed root-folder share', () => {
-    const rootNav: PendingReceiveNav = { kind: 'folder', path: '', branch: 'main' };
+    const rootNav: PendingReceiveNav = { kind: 'folder', path: '' };
     expect(hashSelectsPendingNav('#/', rootNav)).toBe(true);
     expect(hashSelectsPendingNav('#/somewhere', rootNav)).toBe(false);
   });
 });
 
 describe('pendingReceiveNavStore lifecycle', () => {
-  let hashHandler: (() => void) | null = null;
+  let hashHandler: ((event: { oldURL: string }) => void) | null = null;
   const stores: PendingReceiveNavStore[] = [];
 
   beforeEach(() => {
     hashHandler = null;
     const fakeWindow = {
       location: { hash: '' },
-      addEventListener: (type: string, fn: () => void) => {
+      addEventListener: (type: string, fn: (event: { oldURL: string }) => void) => {
         if (type === 'hashchange') hashHandler = fn;
       },
-      removeEventListener: (type: string, fn: () => void) => {
+      removeEventListener: (type: string, fn: (event: { oldURL: string }) => void) => {
         if (type === 'hashchange' && hashHandler === fn) hashHandler = null;
       },
     };
@@ -123,7 +113,7 @@ describe('pendingReceiveNavStore lifecycle', () => {
   }
   function navigateTo(hash: string): void {
     (window as unknown as { location: { hash: string } }).location.hash = hash;
-    hashHandler?.();
+    hashHandler?.({ oldURL: '' });
   }
 
   test('arm publishes the pending nav and notifies subscribers', () => {
@@ -139,28 +129,28 @@ describe('pendingReceiveNavStore lifecycle', () => {
 
   test('navigating away from the armed target self-clears the pending nav', () => {
     const store = freshStore();
-    navigateTo('#/notes/plan?branch=feature');
+    navigateTo('#/notes/plan.md?branch=feature');
     store.arm(DOC_NAV);
     expect(store.getSnapshot()).toEqual(DOC_NAV);
 
-    navigateTo('#/somewhere-else');
+    navigateTo('#/somewhere-else.md');
     expect(store.getSnapshot()).toBeNull();
   });
 
   test('a hashchange that stays on the armed target keeps the pending nav', () => {
     const store = freshStore();
-    navigateTo('#/notes/plan');
+    navigateTo('#/notes/plan.md');
     store.arm(DOC_NAV);
 
-    navigateTo('#/notes/plan?branch=feature');
+    navigateTo('#/notes/plan.md?branch=feature');
     expect(store.getSnapshot()).toEqual(DOC_NAV);
   });
 
   test('a share target with a file extension survives its own arming hashchange', () => {
     const store = freshStore();
-    const mdNav: PendingReceiveNav = { kind: 'doc', path: 'docs/moved.md', branch: 'main' };
+    const mdNav: PendingReceiveNav = { kind: 'doc', path: storedDocumentPath('docs/moved.md') };
     store.arm(mdNav);
-    navigateTo('#/docs%2Fmoved.md?branch=main');
+    navigateTo('#/docs/moved.md?branch=main');
     expect(store.getSnapshot()).toEqual(mdNav);
   });
 

@@ -95,7 +95,14 @@ describe('each browser test file starts with clean storage', {
     [POISON]: {
       file: POISON,
       status: 'passed',
-      tests: [['a file writes web storage and leaves an IndexedDB connection open', 'passed']],
+      tests: [
+        ['a file writes web storage and leaves an IndexedDB connection open', 'passed'],
+        ['an unstarted pending upgrade rejects its consumer', 'passed'],
+        ['an IndexedDB upgrade still pending when a test ends is cleaned up', 'passed'],
+        ['the following test starts without databases from a pending upgrade', 'passed'],
+        ['a native IndexedDB open failure preserves VersionError and cleanup completes', 'passed'],
+        ['the following test starts without databases from a failed open', 'passed'],
+      ],
     },
     [WITNESS]: {
       file: WITNESS,
@@ -137,7 +144,7 @@ describe('each browser test file starts with clean storage', {
       },
     ]);
     expect(run.files?.[0]?.tests[0]?.failureMessages.join('\n')).toContain(
-      'IndexedDB held-by-worker could not be deleted: a connection outside this test file is still open',
+      'IndexedDB held-by-worker could not be deleted: a connection the browser storage guard does not track is still open',
     );
   });
 });

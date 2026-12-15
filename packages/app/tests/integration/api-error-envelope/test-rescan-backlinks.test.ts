@@ -1,7 +1,4 @@
-import {
-  ProblemDetailsSchema,
-  TestRescanBacklinksSuccessSchema,
-} from '@inkeep/open-knowledge-core';
+import { ProblemDetailsSchema, TestRescanBacklinksSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
 import { createTestServer, type TestServer } from '../test-harness';
@@ -37,7 +34,7 @@ describe('test-rescan-backlinks envelope (RFC 9457)', () => {
     const parsed = ProblemDetailsSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
+      expect(parsed.data.type).toBe('urn:openknowledge:error:method-not-allowed');
     }
   });
 });

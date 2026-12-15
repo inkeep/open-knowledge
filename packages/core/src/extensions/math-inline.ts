@@ -25,7 +25,11 @@ export const MathInline = Node.create({
       formula: { default: '' },
       id: { default: null },
       language: { default: 'latex' },
-      sourceDelimiter: { default: null, rendered: false },
+      sourceDelimiter: {
+        default: null,
+        rendered: false,
+        parseHTML: (element) => element.getAttribute('data-source-delimiter'),
+      },
     };
   },
 

@@ -1,35 +1,34 @@
-import * as actualSonner from 'sonner';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as actualToast from '@/lib/toast';
 
-type ToastFn = { error: ReturnType<typeof vi.fn> };
-const toastMock: ToastFn = { error: vi.fn(() => {}) };
-vi.doMock('sonner', () => ({ ...actualSonner, toast: toastMock }));
+const show = vi.fn<typeof actualToast.toast.show>();
+vi.doMock('@/lib/toast', () => ({ ...actualToast, toast: { ...actualToast.toast, show } }));
 
 // biome-ignore lint/suspicious/noExplicitAny: test-scoped dynamic import
 let mod: any;
 
 beforeEach(async () => {
-  toastMock.error.mockClear();
+  show.mockClear();
   mod = await import('./paste-failure-toast.ts');
   mod.resetPasteFailureThrottle();
 });
 
 afterEach(() => {
-  toastMock.error.mockClear();
+  show.mockClear();
 });
 
 describe('notifyPasteDegraded', () => {
   test('fires a toast on first call within a scope', () => {
     const fired = mod.notifyPasteDegraded('wysiwyg');
     expect(fired).toBe(true);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   test('throttles a second call in the same scope within the window', () => {
     mod.notifyPasteDegraded('wysiwyg');
     const fired = mod.notifyPasteDegraded('wysiwyg');
     expect(fired).toBe(false);
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
   });
 
   test('separate scopes have independent throttle counters', () => {
@@ -37,27 +36,27 @@ describe('notifyPasteDegraded', () => {
     const b = mod.notifyPasteDegraded('source');
     expect(a).toBe(true);
     expect(b).toBe(true);
-    expect(toastMock.error).toHaveBeenCalledTimes(2);
+    expect(show).toHaveBeenCalledTimes(2);
   });
 
-  test('custom message is passed through to toast.error', () => {
+  test('custom message is passed through to the error notice', () => {
     mod.notifyPasteDegraded('wysiwyg', 'Paste was too large.');
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
-    const msg = toastMock.error.mock.calls[0]?.[0];
+    expect(show).toHaveBeenCalledTimes(1);
+    const msg = show.mock.calls[0]?.[0].title;
     expect(msg).toBe('Paste was too large.');
   });
 
   test('default message mentions plain-text degradation', () => {
     mod.notifyPasteDegraded('wysiwyg');
-    const msg = toastMock.error.mock.calls[0]?.[0];
+    const msg = show.mock.calls[0]?.[0].title;
     expect(msg).toContain('plain text');
   });
 
   test('reset clears the throttle so next call fires again', () => {
     mod.notifyPasteDegraded('wysiwyg');
-    expect(toastMock.error).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
     mod.resetPasteFailureThrottle();
     mod.notifyPasteDegraded('wysiwyg');
-    expect(toastMock.error).toHaveBeenCalledTimes(2);
+    expect(show).toHaveBeenCalledTimes(2);
   });
 });

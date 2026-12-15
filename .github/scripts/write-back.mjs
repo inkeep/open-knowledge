@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint outside Turbo. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { preMovePath } from '../../scripts/pre-move-path.mjs';
 import {
   deriveChannel,
   realPublishedReleaseTags,
@@ -18,6 +18,7 @@ import {
 } from './resolve-shipped-version.mjs';
 import { createTagContainment } from './tag-containment.mjs';
 import {
+  canonicalRepository,
   compareVersions,
   composeEmailSubject,
   composeReply,
@@ -25,6 +26,7 @@ import {
   evaluateFanIn,
   isInternalContactEmail,
   isOriginRepliableFrom,
+  isPublicMirrorRepository,
   markerSuffixFor,
   parseContactEmail,
   partitionAttachments,
@@ -33,7 +35,11 @@ import {
 import writeBackPolicy from './write-back-policy.json' with { type: 'json' };
 
 const LINEAR_GRAPHQL_URL = 'https://api.linear.app/graphql';
-const RELEASES_TAG_BASE = 'https://github.com/inkeep/open-knowledge/releases/tag';
+const RELEASES_TAG_BASE = 'https://github.com/inkeep/openknowledge/releases/tag';
+const RECORDED_RELEASES_TAG_BASES = [
+  RELEASES_TAG_BASE,
+  'https://github.com/inkeep/open-knowledge/releases/tag',
+];
 const DEFAULT_PRIVATE_REPO = 'inkeep/agents-private';
 const FULL_SHA_RE = /^[0-9a-f]{40}$/i;
 const PAGE_SIZE = 50;
@@ -110,12 +116,20 @@ export const ISSUE_CARRIERS_QUERY = `
 `;
 
 export function notificationMarkerUrl({ version, originUrl }) {
+  return markerUrlOn(RELEASES_TAG_BASE, { version, originUrl });
+}
+
+function recordedNotificationMarkerUrls({ version, originUrl }) {
+  return RECORDED_RELEASES_TAG_BASES.map((base) => markerUrlOn(base, { version, originUrl }));
+}
+
+function markerUrlOn(base, { version, originUrl }) {
   const v = String(version ?? '')
     .trim()
     .replace(/^v/, '');
   if (!v) throw new Error('notificationMarkerUrl needs a version');
   if (!String(originUrl ?? '').trim()) throw new Error('notificationMarkerUrl needs an origin url');
-  return `${RELEASES_TAG_BASE}/v${v}${markerSuffixFor(originUrl)}`;
+  return `${base}/v${v}${markerSuffixFor(originUrl)}`;
 }
 
 export function isFixRepoInRemit(
@@ -123,31 +137,16 @@ export function isFixRepoInRemit(
   { defaultRepo = DEFAULT_PRIVATE_REPO, selfRepo } = {},
 ) {
   if (kind === 'sha') return true;
-  const target = `${owner}/${repo}`.toLowerCase();
-  const reachable = [defaultRepo, selfRepo]
-    .map((r) =>
-      String(r ?? '')
-        .trim()
-        .toLowerCase(),
-    )
-    .filter(Boolean);
+  const target = canonicalRepository(`${owner}/${repo}`);
+  const reachable = [defaultRepo, selfRepo].map(canonicalRepository).filter(Boolean);
   return reachable.includes(target);
 }
 
 export function isSelfRepoPr({ kind, owner, repo }, selfRepo, defaultRepo = DEFAULT_PRIVATE_REPO) {
   if (kind !== 'pr') return false;
-  const self = String(selfRepo ?? '')
-    .trim()
-    .toLowerCase();
-  if (
-    !self ||
-    self ===
-      String(defaultRepo ?? '')
-        .trim()
-        .toLowerCase()
-  )
-    return false;
-  return self === `${owner}/${repo}`.toLowerCase();
+  const self = canonicalRepository(selfRepo);
+  if (!self || self === canonicalRepository(defaultRepo)) return false;
+  return self === canonicalRepository(`${owner}/${repo}`);
 }
 
 export function validateBranchLandings(raw) {
@@ -446,7 +445,7 @@ function notificationVersions({ attachmentUrls, originUrl, channel }) {
       continue;
     }
     if (url.searchParams.get('notified') !== originUrl) continue;
-    if (!url.href.startsWith(`${RELEASES_TAG_BASE}/v`)) continue;
+    if (!RECORDED_RELEASES_TAG_BASES.some((base) => url.href.startsWith(`${base}/v`))) continue;
     const version = normalizeVersion(url.pathname.split('/').at(-1));
     if (!version || (isStableVersion(version) ? 'stable' : 'beta') !== channel) continue;
     versions.add(version);
@@ -761,13 +760,17 @@ export async function runWriteBack({
       const label = originLabel(origin);
       const attachmentUrls = candidate.attachmentUrls ?? [];
       const marker = notificationMarkerUrl({ version: gate.version, originUrl: origin.url });
+      const recordedMarkers = recordedNotificationMarkerUrls({
+        version: gate.version,
+        originUrl: origin.url,
+      });
       const notifiedVersions = notificationVersions({
         attachmentUrls,
         originUrl: origin.url,
         channel,
       });
       if (
-        attachmentUrls.includes(marker) ||
+        recordedMarkers.some((recorded) => attachmentUrls.includes(recorded)) ||
         notifiedVersions.some(
           (version) =>
             isPublishedVersion(version) &&
@@ -1302,10 +1305,8 @@ function realFindMirroredCommits(privateSha) {
 export function selectGhToken({ owner, repo, env }) {
   const crossRepo = String(env.CROSS_REPO_TOKEN ?? '').trim();
   if (!crossRepo) return null;
-  const self = String(env.GITHUB_REPOSITORY ?? '')
-    .trim()
-    .toLowerCase();
-  return `${owner}/${repo}`.toLowerCase() === self ? null : crossRepo;
+  const self = canonicalRepository(env.GITHUB_REPOSITORY);
+  return canonicalRepository(`${owner}/${repo}`) === self ? null : crossRepo;
 }
 
 function gh(args, target, { timeout } = {}) {
@@ -1386,15 +1387,23 @@ export function isCommitAncestorWith(runGh, { owner, repo, base, head }) {
 }
 
 export function changesetDirFor(repo) {
-  return repo === 'open-knowledge' ? '.changeset/' : 'public/open-knowledge/.changeset/';
+  return isPublicMirrorRepository(`inkeep/${repo}`)
+    ? '.changeset/'
+    : 'public/openknowledge/.changeset/';
+}
+
+export function changesetDirsFor(repo) {
+  const dir = changesetDirFor(repo);
+  const earlier = preMovePath(dir.slice(0, -1));
+  return earlier === null ? [dir] : [dir, `${earlier}/`];
 }
 
 export function findChangesetPath(filenames, { repo } = {}) {
-  const dir = changesetDirFor(repo);
+  const dirs = changesetDirsFor(repo);
   const isChangeset = (name) =>
-    name.startsWith(dir) &&
-    /^[^/]+\.md$/.test(name.slice(dir.length)) &&
-    !name.endsWith('/README.md');
+    dirs.some((dir) => name.startsWith(dir) && /^[^/]+\.md$/.test(name.slice(dir.length))) &&
+    !name.endsWith('/README.md') &&
+    !name.includes('.private.');
   return filenames.map((name) => String(name).trim()).find(isChangeset) ?? null;
 }
 

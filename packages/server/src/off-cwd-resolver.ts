@@ -1,10 +1,14 @@
 import { realpath as fsRealpath } from 'node:fs/promises';
-import { dirname, relative, resolve, sep } from 'node:path';
-import { readConfigSafely, resolveConfigPath } from '@inkeep/open-knowledge-core/server';
+import { relative, resolve, sep } from 'node:path';
+import { isEphemeralBrainDir } from '@inkeep/openknowledge-core/brain-discovery';
+import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
+import { brainDirOfLockDir } from './config/paths.ts';
 import { isProcessAlive } from './process-alive.ts';
 import { lockBaseUrl } from './process-lock.ts';
 import { discoverLockDirs } from './process-scan.ts';
 import { lockAdvertisesUi, readServerLock } from './server-lock.ts';
+import { singleFileSessionFolder } from './single-file-open.ts';
 
 export interface OffCwdCandidate {
   readonly lockDir: string;
@@ -21,7 +25,7 @@ export interface OffCwdResolverDeps {
 
 export interface OffCwdResolution {
   readonly baseUrl: string;
-  readonly docName: string;
+  readonly path: DocumentPath;
 }
 
 function isPathInside(target: string, dir: string): boolean {
@@ -30,9 +34,15 @@ function isPathInside(target: string, dir: string): boolean {
   return target.startsWith(prefix);
 }
 
-function toDocName(contentDir: string, target: string): string {
-  const rel = relative(contentDir, target).split(sep).join('/');
-  return rel.replace(/\.(md|mdx)$/i, '');
+async function isInsideProductHome(lockDir: string): Promise<boolean> {
+  const [dir, home] = await Promise.all(
+    [lockDir, openKnowledgeUserHomeDir()].map((p) => fsRealpath(p).catch(() => p)),
+  );
+  return isPathInside(dir, home);
+}
+
+function toDocumentPath(contentDir: string, target: string): DocumentPath {
+  return storedDocumentPath(relative(contentDir, target).split(sep).join('/'));
 }
 
 export async function resolveOffCwdTarget(
@@ -50,11 +60,7 @@ export async function resolveOffCwdTarget(
     if (best === null || c.contentDir.length > best.contentDir.length) best = c;
   }
   if (best === null) return null;
-  return { baseUrl: best.baseUrl, docName: toDocName(best.contentDir, target) };
-}
-
-export function projectDirOfLockDir(lockDir: string): string {
-  return dirname(dirname(lockDir));
+  return { baseUrl: best.baseUrl, path: toDocumentPath(best.contentDir, target) };
 }
 
 export function createOffCwdResolverDeps(): OffCwdResolverDeps {
@@ -62,29 +68,18 @@ export function createOffCwdResolverDeps(): OffCwdResolverDeps {
     discover: () => discoverLockDirs(),
     realpath: (p) => fsRealpath(p).catch(() => p),
     inspect: async (lockDir) => {
-      const projectDir = projectDirOfLockDir(lockDir);
-      let contentDir: string;
-      try {
-        const config = readConfigSafely({
-          absPath: resolveConfigPath('project', projectDir),
-          sideline: false,
-          warn: () => {},
-        });
-        const contentRel = config.value.content?.dir ?? '.';
-        const abs = resolve(projectDir, contentRel);
-        contentDir = await fsRealpath(abs).catch(() => abs);
-      } catch (err) {
-        process.stderr.write(
-          `[off-cwd-resolver] skipping ${lockDir} (config unreadable): ${err instanceof Error ? err.message : String(err)}\n`,
-        );
-        return null;
-      }
       const lock = readServerLock(lockDir);
-      const resolvedBase = lock != null && lockAdvertisesUi(lock) ? lockBaseUrl(lock) : null;
-      const baseUrl = resolvedBase ?? `http://localhost:${lock?.port ?? 0}`;
-      const alive =
-        lock != null && lock.draining !== true && resolvedBase !== null && isProcessAlive(lock.pid);
-      return { lockDir, contentDir, baseUrl, alive };
+      if (!lock || lock.draining || !lockAdvertisesUi(lock)) return null;
+      const baseUrl = lockBaseUrl(lock);
+      if (!baseUrl) return null;
+      const brainDir = (await isInsideProductHome(lockDir))
+        ? lock.worktreeRoot
+        : brainDirOfLockDir(lockDir);
+      const folder = isEphemeralBrainDir(brainDir)
+        ? (singleFileSessionFolder(brainDir) ?? brainDir)
+        : brainDir;
+      const contentDir = await fsRealpath(folder).catch(() => folder);
+      return { lockDir, contentDir, baseUrl, alive: isProcessAlive(lock.pid) };
     },
   };
 }

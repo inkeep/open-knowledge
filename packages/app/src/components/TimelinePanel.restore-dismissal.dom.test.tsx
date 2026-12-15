@@ -6,46 +6,20 @@ vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 
-import type { ParsedCheckpoint, TimelineEntry } from '@inkeep/open-knowledge-core';
+import type { TimelineEntry } from '@inkeep/openknowledge-core';
+import { editEntry } from '@/components/timeline-fixtures.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { resetHistoryRestoresForTests } from '@/lib/history-restore';
+import {
+  documentMetadataAnswer,
+  listsDocumentVersions,
+} from '@/test-utils/document-versions-fetch.test-helper';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 
 const { TimelineContent } = await import('./TimelinePanel');
 
 const NEWER_SHA = 'a'.repeat(40);
-const RECOVERED_SHA = 'c'.repeat(40);
-
-const BRIDGE_MERGE_LOSS: ParsedCheckpoint = {
-  kind: 'bridge-merge-loss',
-  docName: 'notes',
-  size: 12,
-  metadata: { lostSubstrings: ['the keystroke'] },
-};
-
-function wipEntry(sha: string, author: string): TimelineEntry {
-  return {
-    sha,
-    timestamp: '2026-04-17T00:00:00Z',
-    author,
-    authorEmail: `${author}@example.test`,
-    type: 'wip',
-    message: `wip: ${author} edit`,
-    contributors: [{ id: author, name: author, docs: ['notes.md'] }],
-    checkpoint: null,
-  };
-}
-
-function recoveredCheckpointEntry(sha: string): TimelineEntry {
-  return {
-    sha,
-    timestamp: '2026-04-17T00:00:00Z',
-    author: 'openknowledge',
-    authorEmail: 'noreply@openknowledge.local',
-    type: 'checkpoint',
-    message: 'checkpoint: Before concurrent merge @ 2026-05-05T12:00:00Z',
-    contributors: [],
-    checkpoint: BRIDGE_MERGE_LOSS,
-  };
-}
+const OLDER_SHA = 'c'.repeat(40);
 
 interface RollbackCall {
   body: unknown;
@@ -66,9 +40,11 @@ function mockTimelineFetch(
 
   globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
-    if (url.includes('/api/history')) {
+    const metadata = documentMetadataAnswer(input);
+    if (metadata !== null) return Promise.resolve(metadata);
+    if (listsDocumentVersions(input)) {
       return Promise.resolve(
-        new Response(JSON.stringify({ entries }), {
+        new Response(JSON.stringify({ items: entries, nextCursor: null }), {
           status: 200,
           headers: { 'Content-Type': 'application/json' },
         }),
@@ -98,17 +74,17 @@ function mockTimelineFetch(
 function renderTimeline() {
   return render(
     <TooltipProvider>
-      <TimelineContent docName="notes" />
+      <TimelineContent docName="notes" onScreen />
     </TooltipProvider>,
   );
 }
 
 function twoRowHistory(): TimelineEntry[] {
-  return [wipEntry(NEWER_SHA, 'Alice'), recoveredCheckpointEntry(RECOVERED_SHA)];
+  return [editEntry(NEWER_SHA, 'Alice'), editEntry(OLDER_SHA, 'Bob')];
 }
 
-async function openConfirmForRecoveredRow() {
-  await waitFor(() => expect(screen.getByText('Recovered content')).toBeTruthy());
+async function openConfirmForOlderRow() {
+  await waitFor(() => expect(screen.getByText('Bob')).toBeTruthy());
   fireEvent.click(screen.getAllByTestId('timeline-entry-restore')[1]);
   await screen.findByTestId('timeline-entry-restore-confirm');
 }
@@ -121,9 +97,11 @@ let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
   originalFetch = globalThis.fetch;
+  publishListedDocuments({ notes: 'notes.md' });
 });
 
 afterEach(() => {
+  resetHistoryRestoresForTests();
   globalThis.fetch = originalFetch;
   cleanup();
 });
@@ -133,35 +111,35 @@ describe('TimelineContent — restore confirm dismissal leaves the document unto
     const { rollbacks } = mockTimelineFetch(twoRowHistory());
 
     renderTimeline();
-    await openConfirmForRecoveredRow();
+    await openConfirmForOlderRow();
     expect(rollbacks).toHaveLength(0);
 
     fireEvent.click(screen.getByTestId('timeline-entry-restore-cancel'));
 
     await waitFor(() => expect(screen.queryByTestId('timeline-entry-restore-confirm')).toBeNull());
     expect(rollbacks).toHaveLength(0);
-    expect(restoreButtons()[1].disabled).toBe(false);
+    expect(restoreButtons()[1].getAttribute('aria-disabled')).toBeNull();
   });
 
   test('Escape closes the dialog and issues no rollback', async () => {
     const { rollbacks } = mockTimelineFetch(twoRowHistory());
 
     renderTimeline();
-    await openConfirmForRecoveredRow();
+    await openConfirmForOlderRow();
     expect(rollbacks).toHaveLength(0);
 
     await userEvent.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByTestId('timeline-entry-restore-confirm')).toBeNull());
     expect(rollbacks).toHaveLength(0);
-    expect(restoreButtons()[1].disabled).toBe(false);
+    expect(restoreButtons()[1].getAttribute('aria-disabled')).toBeNull();
   });
 
   test('re-opening after a dismissal still reaches the rollback (the gate is not one-shot)', async () => {
     const { rollbacks } = mockTimelineFetch(twoRowHistory());
 
     renderTimeline();
-    await openConfirmForRecoveredRow();
+    await openConfirmForOlderRow();
     fireEvent.click(screen.getByTestId('timeline-entry-restore-cancel'));
     await waitFor(() => expect(screen.queryByTestId('timeline-entry-restore-confirm')).toBeNull());
 
@@ -169,7 +147,7 @@ describe('TimelineContent — restore confirm dismissal leaves the document unto
     fireEvent.click(await screen.findByTestId('timeline-entry-restore-confirm'));
 
     await waitFor(() => expect(rollbacks).toHaveLength(1));
-    expect(rollbacks[0].body).toEqual({ docName: 'notes', commitSha: RECOVERED_SHA });
+    expect(rollbacks[0].body).toEqual({ docName: 'notes', version: OLDER_SHA });
   });
 });
 
@@ -178,7 +156,7 @@ describe('TimelineContent — the confirm gate is decided by laterEdits', () => 
     const { rollbacks, release } = mockTimelineFetch(twoRowHistory(), { holdRollback: true });
 
     renderTimeline();
-    await waitFor(() => expect(screen.getByText('Recovered content')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Bob')).toBeTruthy());
 
     fireEvent.click(restoreButtons()[1]);
     expect(await screen.findByTestId('timeline-entry-restore-confirm')).toBeTruthy();
@@ -189,10 +167,11 @@ describe('TimelineContent — the confirm gate is decided by laterEdits', () => 
 
     fireEvent.click(restoreButtons()[0]);
     expect(rollbacks).toHaveLength(1);
-    expect(rollbacks[0].body).toEqual({ docName: 'notes', commitSha: NEWER_SHA });
+    expect(rollbacks[0].body).toEqual({ docName: 'notes', version: NEWER_SHA });
     expect(screen.queryByTestId('timeline-entry-restore-confirm')).toBeNull();
+    expect(restoreButtons()[0].getAttribute('aria-disabled')).toBe('true');
 
     release();
-    await waitFor(() => expect(restoreButtons()[0].disabled).toBe(false));
+    await waitFor(() => expect(restoreButtons()[0].getAttribute('aria-disabled')).toBeNull());
   });
 });

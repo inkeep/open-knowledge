@@ -1,4 +1,4 @@
-import { diff3Merge } from 'node-diff3';
+import { diff3Merge } from './diff3-merge.ts';
 
 const MARKER_OURS = '<<<<<<< ours';
 const MARKER_BASE = '||||||| original';

@@ -1,4 +1,5 @@
-import type { HandoffTarget, InstallState } from '@inkeep/open-knowledge-core/handoff';
+import type { HandoffTarget, InstallState } from '@inkeep/openknowledge-core/handoff';
+import { connectLocalApi } from '@/lib/local-api-client';
 import { KNOWN_TARGETS } from './targets.ts';
 
 export const UNIQUE_SCHEMES: ReadonlyArray<string> = [
@@ -66,35 +67,22 @@ const CONSERVATIVE_FALSE: SchemeStates = Object.fromEntries(
   UNIQUE_SCHEMES.map((s) => [s, { installed: false } as SchemeProbeResult]),
 );
 
-export async function probeViaFetch(deps: {
-  fetch: typeof globalThis.fetch;
-  signal?: AbortSignal;
-}): Promise<SchemeStates> {
-  let res: Response;
+export async function probeViaLocalApi(
+  deps: { readonly signal?: AbortSignal } = {},
+): Promise<SchemeStates> {
+  let installed: Readonly<Record<string, unknown>>;
   try {
-    res = await deps.fetch('/api/installed-agents', {
-      signal: deps.signal,
-      headers: { Accept: 'application/json' },
-    });
+    const api = await connectLocalApi({ validation: 'full' });
+    if (api === undefined) return CONSERVATIVE_FALSE;
+    installed = await api.agents.installed.get(undefined, { signal: deps.signal });
   } catch (err) {
-    if ((err as { name?: string }).name === 'AbortError') throw err;
+    if (deps.signal?.aborted) throw err;
     return CONSERVATIVE_FALSE;
   }
-  if (!res.ok) return CONSERVATIVE_FALSE;
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch {
-    return CONSERVATIVE_FALSE;
-  }
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
-    return CONSERVATIVE_FALSE;
-  }
-  const obj = body as Record<string, unknown>;
   const out: Record<string, SchemeProbeResult> = {};
   for (const scheme of UNIQUE_SCHEMES) {
     const key = scheme.replace(/:$/, '');
-    out[scheme] = { installed: obj[key] === true };
+    out[scheme] = { installed: installed[key] === true };
   }
   return out;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Awareness } from 'y-protocols/awareness';
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { AWARENESS_RENEW_INTERVAL_MS } from './awareness-heartbeat';
 
@@ -34,7 +34,7 @@ function setLastUpdated(aw: Awareness, t: number): void {
 
 async function loadRuntime(): Promise<typeof import('./awareness-heartbeat-runtime')> {
   vi.resetModules();
-  await import('./awareness-heartbeat.worker');
+  await import('./interval-ticker.worker');
   return import('./awareness-heartbeat-runtime');
 }
 
@@ -127,7 +127,7 @@ describe('awareness heartbeat production wiring', () => {
 
     expect(constructed).toHaveLength(1);
     expect(constructed[0]?.options).toMatchObject({ type: 'module' });
-    expect(String(constructed[0]?.url)).toContain('awareness-heartbeat.worker');
+    expect(String(constructed[0]?.url)).toContain('interval-ticker.worker');
   });
 
   it('start() is idempotent — one worker, one clock', async () => {
@@ -189,6 +189,33 @@ describe('awareness heartbeat production wiring', () => {
   it('returns a process singleton', async () => {
     const { getAwarenessHeartbeat } = await loadRuntime();
     expect(getAwarenessHeartbeat()).toBe(getAwarenessHeartbeat());
+  });
+
+  it('holds renewals for a lone editor under the hibernation cadence and resumes them for a peer', async () => {
+    const { getAwarenessHeartbeat } = await loadRuntime();
+    const { getCollaborationLiveness } = await import('@/lib/collaboration-liveness-runtime');
+    getCollaborationLiveness().setMode('ping');
+    const heartbeat = getAwarenessHeartbeat();
+    heartbeat.setAwareness(awareness);
+    publish();
+    let renewals = 0;
+    awareness.on('update', ({ updated }: { updated: number[] }) => {
+      if (updated.includes(awareness.clientID)) renewals += 1;
+    });
+
+    heartbeat.start();
+    vi.advanceTimersByTime(AWARENESS_RENEW_INTERVAL_MS);
+    expect(renewals).toBe(0);
+
+    const peer = new Awareness(new Y.Doc());
+    peer.setLocalState({ user: { name: 'peer' } });
+    applyAwarenessUpdate(awareness, encodeAwarenessUpdate(peer, [peer.clientID]), 'remote');
+    vi.advanceTimersByTime(AWARENESS_RENEW_INTERVAL_MS);
+    expect(renewals).toBe(1);
+
+    getCollaborationLiveness().setMode(null);
+    peer.destroy();
+    heartbeat.stop();
   });
 
   it('degrades to inert where there is no Worker (SSR, unit rigs)', async () => {

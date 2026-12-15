@@ -1,9 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import babel from '@rolldown/plugin-babel';
-import react from '@vitejs/plugin-react';
 import { build, type Plugin } from 'vite';
 import { RENDERER_DEDUPE } from '../../../app/vite.dedupe';
-import { RENDERER_BABEL_OPTIONS } from '../../../app/vite.react-babel';
+import { rendererTransforms } from '../../../app/vite.renderer-transforms';
 
 const APP_ROOT = fileURLToPath(new URL('../../../app/', import.meta.url));
 const UNINSTALL_ENTRY = fileURLToPath(
@@ -98,10 +96,6 @@ function normalizeModuleId(id: string): string | null {
 export async function buildUninstallModuleGraph(
   extraEntryImports: readonly string[] = [],
 ): Promise<UninstallModuleGraph> {
-  process.env.LINGUI_CONFIG ??= fileURLToPath(
-    new URL('../../../app/lingui.config.ts', import.meta.url),
-  );
-
   const moduleIds = new Set<string>();
   const dynamicFromUninstall = new Set<string>();
 
@@ -126,8 +120,7 @@ export async function buildUninstallModuleGraph(
     configFile: false,
     logLevel: 'silent',
     plugins: [
-      react(),
-      babel(RENDERER_BABEL_OPTIONS),
+      ...rendererTransforms(),
       probeEntryPlugin([UNINSTALL_ENTRY, ...extraEntryImports]),
       capture,
     ],

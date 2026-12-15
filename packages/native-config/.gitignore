@@ -5,4 +5,3 @@
 # prebuilt binaries are produced and published by the addon's own CI matrix).
 *.node
 /index.js
-/index.d.ts

@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs';
 import { applyEdits as applyJsoncEdits, modify as modifyJsonc } from 'jsonc-parser';
 
-function detectJsonIndent(body: string): { insertSpaces: boolean; tabSize: number } {
+export function detectJsonIndent(body: string): { insertSpaces: boolean; tabSize: number } {
   for (const line of body.split('\n')) {
     const trimmed = line.trimStart();
     if (trimmed.length === 0 || trimmed.length === line.length) continue;

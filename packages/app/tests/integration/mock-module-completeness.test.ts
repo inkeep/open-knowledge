@@ -14,7 +14,12 @@ import { MOCK_SCAN_GLOB, MOCK_SCAN_SOURCE_DIR } from './mock-module-completeness
 
 const APP_ROOT = join(import.meta.dir, '..', '..');
 
-const ALLOWLIST: Record<string, string> = {};
+const ALLOWLIST: Record<string, string> = {
+  'src/cloud-web/posthog.test.ts::posthog-js/dist/module.no-external':
+    'Each factory stands in for the lazy SDK download resolving, stalling or failing; posthog.ts reads only the default export, which every resolving factory supplies.',
+  'src/sentry.chunk-failure.test.ts::./sentry-page-load':
+    'The factory throws, standing in for the lazy page-load chunk failing to download, so there is no module to spread.',
+};
 
 interface DoMockCall {
   specifier: string | null;
@@ -75,7 +80,7 @@ async function scanPlainTestFactories(
   const glob = new Bun.Glob(MOCK_SCAN_GLOB);
   const scan: FactoryScan = { scanned: [], factories: 0, exempted: [], violations: [] };
   for await (const file of glob.scan(sourceRoot)) {
-    if (file.includes('.dom.test.')) continue;
+    if (/\.(?:browser|dom)\.test\.tsx?$/.test(file)) continue;
     const abs = join(sourceRoot, file);
     const rel = posixRelative(packageRoot, abs);
     scan.scanned.push(rel);
@@ -114,7 +119,7 @@ function plainTestFilesUnder(packageRoot: string): string[] {
   })
     .filter((entry) => !entry.isDirectory() && isTestOnlySourceFile(entry.name, 'vitest'))
     .map((entry) => posixRelative(packageRoot, join(entry.parentPath, entry.name)))
-    .filter((rel) => !rel.includes('.dom.test.'))
+    .filter((rel) => !/\.(?:browser|dom)\.test\.tsx?$/.test(rel))
     .filter((rel) => !rel.split('/').some((segment) => segment.startsWith('.')))
     .sort();
 }
@@ -179,6 +184,7 @@ describe('the walk, on a fixture package', () => {
       'src/nested/deep/inner.test.tsx': partial,
       'src/compliant.test.ts': spread,
       'src/view.dom.test.tsx': partial,
+      'src/view.browser.test.tsx': partial,
       'src/.cache/hidden.test.ts': partial,
       'src/shared.test-helper.ts': partial,
       'dist/src/built.test.ts': partial,

@@ -1,15 +1,10 @@
 import type {
   ApplyReport,
-  BranchInfoResponse,
-  CheckoutResponse,
-  ConfigPatch,
   CreateNewBannerKind,
   EditorId,
   HandoffFailureReason,
   HandoffScope,
   HostSnapshot,
-  LanguagePreference,
-  LocalOpOkInitResponse,
   OkBugReportCrashAckResult,
   OkBugReportCrashDumpAvailability,
   OkBugReportCreateResult,
@@ -18,36 +13,89 @@ import type {
   OkBugReportScreenshot,
   OkBugReportSendResult,
   OkFolderState,
-  ShareTargetStatusResponse,
   SkillCostTiers,
   TerminalCli,
   TerminalLaunchCommand,
   UninstallDispatchRequest,
   UninstallDispatchResult,
-  WorktreeCreateRequest,
-  WorktreeCreateResult,
-  WorktreeInventoryOpenRequest,
-  WorktreeInventoryOpenResult,
-  WorktreeInventoryRequest,
-  WorktreeInventoryResult,
-  WorktreeListResult,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import type {
+  BackgroundHostAddresses,
+  BackgroundHostIconPlace,
+  BackgroundHostStatus,
+  ChatAttachmentRequest,
+  ChatAttachmentResult,
   OkCheckTargetExistsResult as CheckTargetExistsResult,
   ClaudeReadiness,
   CliReadiness,
+  CloudAccountSignOut,
+  CloudAccountState,
+  CloudAssetLinkLease,
+  CloudAssetLinkLeaseResult,
+  CloudAssetRemoveResult,
+  CloudAssetRevealResult,
+  CloudAssetStatusEntry,
+  CloudAssetWriteResult,
+  CloudAssetWriteTarget,
+  CloudCloseDecision,
+  CloudCloseDecisionResult,
+  CloudConvertAliasPreviewInput,
+  CloudConvertAliasPreviewResult,
+  CloudConvertPreview,
+  CloudConvertReleaseResult,
+  CloudConvertStartInput,
+  CloudConvertStartResult,
+  CloudConvertStatus,
+  CloudFolderBindResult,
+  CloudFolderBranchSelection,
+  CloudFolderCommandResult,
+  CloudFolderConfirmBranchesResult,
+  CloudFolderConflictContent,
+  CloudFolderConflictStrategy,
+  CloudFolderGitCoverageResult,
+  CloudFolderHistoryRow,
+  CloudFolderOpenResult,
+  CloudFolderRemoveResult,
+  CloudFolderResolution,
+  CloudFolderRetired,
+  CloudFolderReviewItemContentResult,
+  CloudFolderReviewKeepPausedResult,
+  CloudFolderReviewPageResult,
+  CloudFolderReviewResult,
+  CloudFolderReviewStatusResult,
+  CloudFolderSafetyCommandResult,
+  CloudFolderStageResult,
+  CloudFolderState,
+  CloudFolderSuggestion,
+  CloudFolderUnbindResult,
+  CloudLocalOnlyListRequest,
+  CloudLocalOnlyListResult,
+  CloudLocalOnlyOpenResult,
+  CloudLocalRender,
+  CloudOpenResult,
+  CloudSignOutOutcome,
+  CloudSignOutPending,
+  CloudSignOutPendingChoice,
+  CloudSyncedFile,
+  CloudSyncedItem,
+  CloudSyncedOpenResult,
+  CloudSyncedRevealResult,
   CopyImageRequest,
   CopyImageResult,
-  OkHeadBranchInfo as HeadBranchInfo,
+  NoteWindowEntryPoint,
+  OkAgentHostAnswer,
+  OkAssetMenuRendererAction,
+  OkAssetOpenOptions,
   OkAssetOpenResult,
+  OkAssetRevealResult,
   OkAssetUploadResult,
   OkChromeColors,
-  OkDesktopConfig,
   OkEditorActiveTargetSnapshot,
+  OkEditorServerCapabilitiesSnapshot,
   OkEditorViewMenuStateChange,
   OkEditorViewMenuStateSnapshot,
-  OkLocalOpAuthReposResponse,
-  OkLocalOpAuthStatusResponse,
+  OkMcpWiringConfirmRequest,
+  OkMcpWiringResult,
   OkMenuDispatchCommand,
   OkMenuDispatchRequest,
   OkMenuDispatchResult,
@@ -55,42 +103,50 @@ import type {
   OkMenuRendererSnapshot,
   OkNoteWindowMainAction,
   OkNoteWindowMainActionResult,
+  OkOpenExternalOptions,
   OkPtyAdoptResult,
   OkPtyCreateResult,
   OkPtyListEntry,
   OkServerRestartOutcome,
-  OkSharePayloadFields,
-  OkSharingSetModeResult,
-  OkSharingStatusResult,
   OkSlidesOpenResult,
-  OkSlidesStatusResult,
+  OkSlidesPluginStatusResult,
+  OkSpellingChange,
   OkStateSnapshot,
   OkTerminalDockState,
   OkTerminalDockStateUpdate,
   OkTerminalDockStateWriteResult,
-  OkThemeSource,
-  OkUpdateMode,
-  OkUserConfigPatchResult,
-  OkUserConfigSnapshot,
-  OkV1UpgradeOptInFailure,
-  OkSeedApplyOptions as SeedApplyOptions,
-  OkSeedPlanOptions as SeedPlanOptions,
+  OkTerminalLayoutWrite,
+  OkTerminalRestartLaunch,
+  OkUpdateRelaunchResult,
+  OkWindowsTerminalShellsResult,
+  SaveFileRequest,
+  SaveFileResult,
   SlidevOpenFailureReason,
-  SlidevSource,
-} from '@inkeep/open-knowledge-core/desktop-bridge';
+} from '@inkeep/openknowledge-core/desktop-bridge';
+import type { AcpCatalogSuccess } from '@inkeep/openknowledge-core/schemas/api';
 import type {
-  FindEnclosingGitRootResult,
-  FindEnclosingProjectRootResult,
-  PackId,
-  ScaffoldPlan,
-} from '@inkeep/open-knowledge-server';
+  AccountRequestInput,
+  AccountResult,
+  LandingRequestInput,
+  LandingResult,
+  LocalBrainsRequestInput,
+  LocalBrainsResult,
+  LoneFileLinkOutcome,
+  LoneFileLinkRequestInput,
+  LoneFileSessionResult,
+  ShellWindowRequestInput,
+  ShellWindowResult,
+} from '@inkeep/openknowledge-core/shell-bridge';
+import type {
+  LocalSlidePreviewResult,
+  SlidePreviewCommand,
+  SlidePreviewCopy,
+} from '@inkeep/openknowledge-core/slides-preview';
+import type { FindEnclosingBrainRootResult } from '@inkeep/openknowledge-server';
 import type { OkBugReportRequest } from '../main/ipc/bug-report.ts';
-import type { BuildAndOpenResult } from '../main/ipc/install-skill.ts';
-import type { SeedApplyResult, SeedListPacksResult, SeedPlanResult } from '../main/ipc/seed.ts';
-import type { KeyringSmokeResult } from '../utility/keyring-smoke.ts';
-import type { EntryPoint } from './entry-point.ts';
 
 export type EditorActiveTargetSnapshot = OkEditorActiveTargetSnapshot;
+export type EditorServerCapabilitiesSnapshot = OkEditorServerCapabilitiesSnapshot;
 export type EditorViewMenuStateSnapshot = OkEditorViewMenuStateSnapshot;
 export type EditorViewMenuStateChange = OkEditorViewMenuStateChange;
 export type { SkillCostTiers };
@@ -100,82 +156,277 @@ export type MenuDispatchRequest = OkMenuDispatchRequest;
 export type MenuDispatchResult = OkMenuDispatchResult;
 export type MenuRendererSnapshot = OkMenuRendererSnapshot;
 
-export type { OkSharingSetModeResult, OkSharingStatusResult };
+export type {
+  CloudAccountSignOut,
+  CloudAccountState,
+  CloudConvertAliasPreviewInput,
+  CloudConvertAliasPreviewResult,
+  CloudConvertPreview,
+  CloudConvertReleaseResult,
+  CloudConvertStartInput,
+  CloudConvertStartResult,
+  CloudConvertStatus,
+  CloudFolderBindResult,
+  CloudFolderCommandResult,
+  CloudFolderConflictContent,
+  CloudFolderHistoryRow,
+  CloudFolderOpenResult,
+  CloudFolderRemoveResult,
+  CloudFolderResolution,
+  CloudFolderState,
+  CloudFolderSuggestion,
+  CloudOpenResult,
+  CloudSignOutOutcome,
+};
 
-export type OkSharingResult = OkSharingStatusResult | OkSharingSetModeResult;
+export type CloudDispatchRequest =
+  | { readonly kind: 'agents-endpoint' }
+  | { readonly kind: 'agents-catalog' }
+  | { readonly kind: 'account-state' }
+  | { readonly kind: 'account-sign-out'; readonly pending?: CloudSignOutPendingChoice }
+  | { readonly kind: 'account-sign-out-pending' }
+  | { readonly kind: 'suggest-folder'; readonly brainUrl: string }
+  | { readonly kind: 'bind-folder'; readonly brainUrl: string; readonly folder?: string }
+  | {
+      readonly kind: 'folder-remove';
+      readonly brainUrl: string;
+      readonly confirmedFolder: string;
+    }
+  | { readonly kind: 'unbind-folder'; readonly brainUrl: string }
+  | { readonly kind: 'open-folder'; readonly brainUrl: string }
+  | { readonly kind: 'get-folder-state'; readonly brainUrl: string }
+  | { readonly kind: 'folder-retry-doc'; readonly brainUrl: string; readonly docName: string }
+  | { readonly kind: 'folder-repair-doc'; readonly brainUrl: string; readonly docName: string }
+  | {
+      readonly kind: 'folder-resolve-doc';
+      readonly brainUrl: string;
+      readonly docName: string;
+      readonly resolution: CloudFolderResolution;
+      readonly revision?: string;
+    }
+  | {
+      readonly kind: 'folder-conflict-content';
+      readonly brainUrl: string;
+      readonly docName: string;
+    }
+  | { readonly kind: 'folder-history'; readonly brainUrl: string }
+  | { readonly kind: 'folder-repair'; readonly brainUrl: string }
+  | { readonly kind: 'folder-retry'; readonly brainUrl: string }
+  | { readonly kind: 'folder-change'; readonly brainUrl: string }
+  | { readonly kind: 'folder-mark-seen'; readonly brainUrl: string }
+  | {
+      readonly kind: 'folder-dismiss-activity';
+      readonly brainUrl: string;
+      readonly rowId: string;
+    }
+  | { readonly kind: 'folder-safety-status'; readonly brainUrl: string }
+  | {
+      readonly kind: 'folder-reconnect' | 'folder-confirm-replacement' | 'folder-reenable';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+    }
+  | { readonly kind: 'folder-retired'; readonly brainUrl: string }
+  | { readonly kind: 'folder-git-coverage'; readonly brainUrl: string }
+  | {
+      readonly kind: 'folder-confirm-branches';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+      readonly coverageRevision: string;
+      readonly selections: readonly CloudFolderBranchSelection[];
+    }
+  | {
+      readonly kind: 'folder-branch-answer';
+      readonly requestId: string;
+      readonly selections: readonly CloudFolderBranchSelection[] | null;
+    }
+  | {
+      readonly kind: 'folder-review-status' | 'folder-review-refresh' | 'folder-review-keep-paused';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+    }
+  | {
+      readonly kind: 'folder-review-page';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+      readonly revision?: string;
+      readonly cursor?: string | null;
+    }
+  | {
+      readonly kind: 'folder-review-resume' | 'folder-review-approve' | 'folder-review-reject';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+      readonly reviewId: string;
+      readonly revision: string;
+    }
+  | {
+      readonly kind: 'folder-review-item';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+      readonly reviewId: string;
+      readonly revision: string;
+      readonly itemKey: string;
+    }
+  | {
+      readonly kind: 'folder-stage-choice';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+      readonly conflictId: string;
+      readonly conflictRevision: string;
+      readonly strategy: CloudFolderConflictStrategy;
+      readonly manualContent?: string;
+    }
+  | {
+      readonly kind: 'folder-unstage-choice';
+      readonly brainUrl: string;
+      readonly bindingId: string;
+      readonly generation: number;
+      readonly conflictId: string;
+    }
+  | CloudAssetWriteRequest
+  | { readonly kind: 'asset-remove'; readonly relPath: string }
+  | { readonly kind: 'asset-reveal'; readonly relPath: string }
+  | { readonly kind: 'synced-reveal'; readonly item: CloudSyncedItem | undefined }
+  | { readonly kind: 'synced-open'; readonly item: CloudSyncedFile | undefined }
+  | ({ readonly kind: 'local-only-list' } & CloudLocalOnlyListRequest)
+  | { readonly kind: 'local-only-open'; readonly relPath: string }
+  | { readonly kind: 'asset-retry'; readonly relPath: string }
+  | { readonly kind: 'asset-status-seed' }
+  | { readonly kind: 'local-render' }
+  | ({ readonly kind: 'asset-link-lease' } & CloudAssetLinkLease)
+  | { readonly kind: 'background-host-status' }
+  | { readonly kind: 'background-host-start' }
+  | { readonly kind: 'background-host-addresses' }
+  | { readonly kind: 'background-host-show-log' }
+  | { readonly kind: 'background-host-icon-place' }
+  | { readonly kind: 'background-host-open-login-items' }
+  | { readonly kind: 'close-decision'; readonly decision: CloudCloseDecision }
+  | { readonly kind: 'convert-preview'; readonly interactive: boolean }
+  | { readonly kind: 'convert-alias-preview'; readonly input: CloudConvertAliasPreviewInput }
+  | { readonly kind: 'convert-start'; readonly input: CloudConvertStartInput }
+  | { readonly kind: 'convert-status' }
+  | { readonly kind: 'convert-stop' }
+  | { readonly kind: 'convert-dismiss' }
+  | { readonly kind: 'convert-resume' }
+  | { readonly kind: 'convert-release'; readonly brainUrl: string };
 
-export type { OkSlidesOpenResult, OkSlidesStatusResult, SlidevOpenFailureReason, SlidevSource };
+export type CloudAssetWriteSource =
+  | { readonly kind: 'path'; readonly path: string }
+  | { readonly kind: 'bytes'; readonly bytes: Uint8Array };
 
-export interface RecentProject {
+export interface CloudAssetWriteRequest {
+  readonly kind: 'asset-write';
+  readonly name: string;
+  readonly source: CloudAssetWriteSource;
+  readonly target: CloudAssetWriteTarget;
+}
+
+export type CloudDispatchResult =
+  | { readonly kind: 'agents-endpoint'; readonly result: OkAgentHostAnswer }
+  | { readonly kind: 'agents-catalog'; readonly result: AcpCatalogSuccess | null }
+  | { readonly kind: 'account-state'; readonly result: CloudAccountState }
+  | { readonly kind: 'account-sign-out'; readonly result: CloudAccountSignOut }
+  | { readonly kind: 'account-sign-out-pending'; readonly result: CloudSignOutPending }
+  | { readonly kind: 'suggest-folder'; readonly result: CloudFolderSuggestion }
+  | { readonly kind: 'bind-folder'; readonly result: CloudFolderBindResult }
+  | { readonly kind: 'folder-remove'; readonly result: CloudFolderRemoveResult }
+  | { readonly kind: 'unbind-folder'; readonly result: CloudFolderUnbindResult }
+  | { readonly kind: 'open-folder'; readonly result: CloudFolderOpenResult }
+  | { readonly kind: 'get-folder-state'; readonly result: CloudFolderState | null }
+  | { readonly kind: 'folder-retry-doc'; readonly result: CloudFolderCommandResult }
+  | { readonly kind: 'folder-repair-doc'; readonly result: CloudFolderCommandResult }
+  | { readonly kind: 'folder-resolve-doc'; readonly result: CloudFolderCommandResult }
+  | {
+      readonly kind: 'folder-conflict-content';
+      readonly result: CloudFolderConflictContent | null;
+    }
+  | { readonly kind: 'folder-history'; readonly result: readonly CloudFolderHistoryRow[] }
+  | { readonly kind: 'folder-repair'; readonly result: CloudFolderCommandResult }
+  | { readonly kind: 'folder-retry'; readonly result: null }
+  | { readonly kind: 'folder-change'; readonly result: CloudFolderBindResult }
+  | { readonly kind: 'folder-mark-seen'; readonly result: null }
+  | { readonly kind: 'folder-dismiss-activity'; readonly result: null }
+  | { readonly kind: 'folder-safety-status'; readonly result: CloudFolderSafetyCommandResult }
+  | { readonly kind: 'folder-reconnect'; readonly result: CloudFolderSafetyCommandResult }
+  | {
+      readonly kind: 'folder-confirm-replacement';
+      readonly result: CloudFolderSafetyCommandResult;
+    }
+  | { readonly kind: 'folder-reenable'; readonly result: CloudFolderSafetyCommandResult }
+  | { readonly kind: 'folder-retired'; readonly result: readonly CloudFolderRetired[] }
+  | { readonly kind: 'folder-git-coverage'; readonly result: CloudFolderGitCoverageResult }
+  | {
+      readonly kind: 'folder-confirm-branches';
+      readonly result: CloudFolderConfirmBranchesResult;
+    }
+  | { readonly kind: 'folder-branch-answer'; readonly result: null }
+  | { readonly kind: 'folder-review-status'; readonly result: CloudFolderReviewStatusResult }
+  | { readonly kind: 'folder-review-page'; readonly result: CloudFolderReviewPageResult }
+  | { readonly kind: 'folder-review-refresh'; readonly result: CloudFolderReviewResult }
+  | {
+      readonly kind: 'folder-review-keep-paused';
+      readonly result: CloudFolderReviewKeepPausedResult;
+    }
+  | { readonly kind: 'folder-review-resume'; readonly result: CloudFolderReviewResult }
+  | { readonly kind: 'folder-review-approve'; readonly result: CloudFolderReviewResult }
+  | { readonly kind: 'folder-review-reject'; readonly result: CloudFolderReviewResult }
+  | { readonly kind: 'folder-review-item'; readonly result: CloudFolderReviewItemContentResult }
+  | { readonly kind: 'folder-stage-choice'; readonly result: CloudFolderStageResult }
+  | { readonly kind: 'folder-unstage-choice'; readonly result: CloudFolderStageResult }
+  | { readonly kind: 'asset-write'; readonly result: CloudAssetWriteResult }
+  | { readonly kind: 'asset-remove'; readonly result: CloudAssetRemoveResult }
+  | { readonly kind: 'asset-reveal'; readonly result: CloudAssetRevealResult }
+  | { readonly kind: 'synced-reveal'; readonly result: CloudSyncedRevealResult }
+  | { readonly kind: 'synced-open'; readonly result: CloudSyncedOpenResult }
+  | { readonly kind: 'local-only-list'; readonly result: CloudLocalOnlyListResult }
+  | { readonly kind: 'local-only-open'; readonly result: CloudLocalOnlyOpenResult }
+  | { readonly kind: 'asset-retry'; readonly result: CloudFolderCommandResult }
+  | { readonly kind: 'asset-status-seed'; readonly result: readonly CloudAssetStatusEntry[] }
+  | { readonly kind: 'local-render'; readonly result: CloudLocalRender | null }
+  | { readonly kind: 'asset-link-lease'; readonly result: CloudAssetLinkLeaseResult }
+  | { readonly kind: 'background-host-status'; readonly result: BackgroundHostStatus | null }
+  | { readonly kind: 'background-host-start'; readonly result: BackgroundHostStatus | null }
+  | { readonly kind: 'background-host-start'; readonly result: null; readonly failed: string }
+  | {
+      readonly kind: 'background-host-addresses';
+      readonly result: BackgroundHostAddresses | null;
+    }
+  | { readonly kind: 'background-host-show-log'; readonly result: null }
+  | {
+      readonly kind: 'background-host-icon-place';
+      readonly result: BackgroundHostIconPlace | null;
+    }
+  | { readonly kind: 'background-host-open-login-items'; readonly result: null }
+  | { readonly kind: 'close-decision'; readonly result: CloudCloseDecisionResult }
+  | { readonly kind: 'convert-preview'; readonly result: CloudConvertPreview }
+  | { readonly kind: 'convert-alias-preview'; readonly result: CloudConvertAliasPreviewResult }
+  | { readonly kind: 'convert-start'; readonly result: CloudConvertStartResult }
+  | { readonly kind: 'convert-status'; readonly result: CloudConvertStatus | null }
+  | { readonly kind: 'convert-stop'; readonly result: null }
+  | { readonly kind: 'convert-dismiss'; readonly result: null }
+  | { readonly kind: 'convert-resume'; readonly result: null }
+  | { readonly kind: 'convert-release'; readonly result: CloudConvertReleaseResult };
+
+export type { OkSlidesOpenResult, SlidevOpenFailureReason };
+
+export interface RecentBrain {
   path: string;
   name: string;
   lastOpenedAt: string;
+  kind?: 'local' | 'cloud';
+  brainUrl?: string;
   missing?: boolean;
-  gitRemoteUrl?: string;
-  gitCommonDir?: string;
-  mainRoot?: string;
-  checkoutRoot?: string;
-  projectSubPath?: string;
-  isLinkedWorktree?: boolean;
   branch?: string | null;
 }
 
-interface ProjectOpenRequest {
-  path: string;
-  target: 'new-window';
-  entryPoint: EntryPoint;
-  requireExactManagedProject?: boolean;
-  pendingDeepLinkTarget?: {
-    kind: 'doc' | 'folder';
-    path: string;
-    repositoryPath?: string;
-    contentRootDepth?: number;
-  };
-  pendingBranch?: string | null;
-  pendingShareBranchSwitch?: {
-    share: OkSharePayloadFields;
-    projectPath: string;
-    currentBranch: string | null;
-  };
-  pendingMultiCandidate?: boolean;
-}
-
-interface ShareValidateFolderRequest {
-  readonly folderPath: string;
-  readonly host: string;
-  readonly owner: string;
-  readonly repo: string;
-}
-
-type ShareValidateFolderResult =
-  | { readonly kind: 'ok'; readonly gitRemoteUrl: string }
-  | { readonly kind: 'not-git' }
-  | { readonly kind: 'no-origin' }
-  | { readonly kind: 'wrong-repo'; readonly actualOwner: string; readonly actualRepo: string }
-  | { readonly kind: 'wrong-host'; readonly actualHost: string }
-  | { readonly kind: 'non-github' }
-  | { readonly kind: 'symlink-escape' };
-
-interface PersistedEditorPane {
-  id: string;
-  openTabs: string[];
-  pinnedTabIds: string[];
-  activeTabId: string | null;
-  size: number;
-}
-
-interface ProjectSessionState {
-  updatedAt: string | null;
-  panes: PersistedEditorPane[];
-  focusedPaneId: string;
-}
-
-export type SpawnOutcome =
-  | { ok: true }
-  | { ok: false; reason: 'invalid-path' | 'not-installed' | 'timeout' | 'spawn-error' };
-
 export interface HandoffStatsLine {
-  readonly target: 'claude-cowork' | 'claude-code' | 'codex' | 'cursor';
+  readonly target: 'claude-code' | 'codex' | 'cursor';
   readonly host: 'electron' | 'web';
   readonly outcome: 'ok' | 'error';
   readonly ts: string;
@@ -184,45 +435,6 @@ export interface HandoffStatsLine {
 }
 
 export type McpWiringEditorId = EditorId;
-
-type OnboardingWarningKind = 'home-documents' | 'home-desktop' | 'home-downloads' | 'volumes-mount';
-
-type OnboardingGitState = 'present' | 'absent' | 'shell-only';
-
-export interface OnboardingShowPayload {
-  readonly pickedPath: string;
-  readonly projectDir: string;
-  readonly defaultContentDir: string;
-  readonly gitState: OnboardingGitState;
-  readonly gitRootPromoted: boolean;
-  readonly warnings: readonly { readonly kind: OnboardingWarningKind }[];
-}
-
-export interface OnboardingConfirmRequest {
-  readonly initGit: boolean;
-  readonly contentDir: string;
-  readonly additionalIgnores: string;
-  readonly editorIds: readonly McpWiringEditorId[];
-  readonly connectEditors: boolean;
-  readonly sharing: 'shared' | 'local-only';
-}
-
-export type OnboardingConfirmResult = { ok: true } | { ok: false; error: string };
-
-export type OnboardingCancelResult = { ok: true } | { ok: false; error: string };
-
-export interface OnboardingProbeContentRequest {
-  readonly contentDir: string;
-}
-
-export type OnboardingProbeContentResult =
-  | {
-      readonly ok: true;
-      readonly count: number;
-      readonly sample: readonly string[];
-      readonly truncated: boolean;
-    }
-  | { readonly ok: false; readonly error: string };
 
 export interface McpWiringEditorDetection {
   readonly id: McpWiringEditorId;
@@ -236,14 +448,11 @@ export interface McpWiringEditorDetection {
 export interface McpWiringPathInstallDescriptor {
   readonly shellDetected: boolean;
   readonly rcFilesToTouch: readonly string[];
+  readonly commandName?: string;
   readonly alreadyInstalled: boolean;
 }
 
-export interface McpWiringConfirmRequest {
-  readonly editorIds: readonly McpWiringEditorId[];
-  readonly pathInstall?: boolean;
-  readonly skills?: readonly string[];
-}
+export type McpWiringConfirmRequest = OkMcpWiringConfirmRequest;
 
 export interface McpWiringGlobalSkillDescriptor {
   readonly id: string;
@@ -251,7 +460,7 @@ export interface McpWiringGlobalSkillDescriptor {
   readonly paths: readonly string[];
 }
 
-export type McpWiringConfirmResult = { ok: true } | { ok: false; error: string };
+export type McpWiringConfirmResult = OkMcpWiringResult;
 export type McpWiringSkipResult = { ok: true } | { ok: false; error: string };
 
 export type IntegrationsEditorState = 'installed' | 'not-installed' | 'foreign' | 'unmanageable';
@@ -265,11 +474,18 @@ export interface IntegrationsEditorStatus {
   readonly entryLocator: string;
 }
 
-export interface IntegrationsPathStatus {
+export type IntegrationsPathStatus = {
   readonly shellDetected: boolean;
   readonly rcFilesToTouch: readonly string[];
-  readonly installed: boolean;
-}
+  readonly commandName?: string;
+  readonly needsFix?: true;
+} & (
+  | { readonly state: 'installed' | 'not-installed' }
+  | { readonly state: 'pending'; readonly pendingRcFiles: readonly string[] }
+  | { readonly state: 'outdated'; readonly outdatedRcFiles: readonly string[] }
+);
+
+export type CliReachability = 'reachable' | 'not-reachable' | 'indeterminate';
 
 export interface IntegrationsResolvedSkillHost {
   readonly editor: string;
@@ -311,7 +527,7 @@ export type IntegrationsSetResult =
   | { readonly ok: true; readonly status: IntegrationsStatus }
   | { readonly ok: false; readonly error: string; readonly status: IntegrationsStatus };
 
-export interface ProjectIntegrationsEditorStatus {
+export interface BrainIntegrationsEditorStatus {
   readonly id: McpWiringEditorId;
   readonly label: string;
   readonly detected: boolean;
@@ -320,35 +536,26 @@ export interface ProjectIntegrationsEditorStatus {
   readonly entryLocator: string;
 }
 
-export interface ProjectIntegrationsSkillStatus {
-  readonly installed: boolean;
-  readonly paths: readonly string[];
-  readonly description: string;
-  readonly hosts: readonly string[];
-  readonly size?: SkillCostTiers;
-  readonly sourceDir?: string;
-}
-
-export interface ProjectIntegrationsStatus {
+export interface BrainIntegrationsStatus {
   readonly available: boolean;
-  readonly hasProject: boolean;
-  readonly projectDir: string | null;
-  readonly editors: readonly ProjectIntegrationsEditorStatus[];
-  readonly skill: ProjectIntegrationsSkillStatus | null;
+  readonly hasBrain: boolean;
+  readonly brainDir: string | null;
+  readonly editors: readonly BrainIntegrationsEditorStatus[];
 }
 
-export type ProjectIntegrationsComponentRef =
-  | { readonly kind: 'editor'; readonly id: McpWiringEditorId }
-  | { readonly kind: 'skill' };
+export type BrainIntegrationsComponentRef = {
+  readonly kind: 'editor';
+  readonly id: McpWiringEditorId;
+};
 
-export interface ProjectIntegrationsSetRequest {
-  readonly component: ProjectIntegrationsComponentRef;
+export interface BrainIntegrationsSetRequest {
+  readonly component: BrainIntegrationsComponentRef;
   readonly enabled: boolean;
 }
 
-export type ProjectIntegrationsSetResult =
-  | { readonly ok: true; readonly status: ProjectIntegrationsStatus }
-  | { readonly ok: false; readonly error: string; readonly status: ProjectIntegrationsStatus };
+export type BrainIntegrationsSetResult =
+  | { readonly ok: true; readonly status: BrainIntegrationsStatus }
+  | { readonly ok: false; readonly error: string; readonly status: BrainIntegrationsStatus };
 
 export interface AgentIntegrationsIntent {
   readonly satisfierId: string;
@@ -378,58 +585,51 @@ export type OkUpdateDispatchRequest =
   | { readonly kind: 'relaunch-now' }
   | { readonly kind: 'check-now' }
   | { readonly kind: 'whats-new-dismiss'; readonly version: string }
-  | { readonly kind: 'downloaded-dismiss'; readonly version: string }
-  | { readonly kind: 'set-mode'; readonly mode: OkUpdateMode }
-  | { readonly kind: 'dismiss-v1-toast' }
-  | { readonly kind: 'opt-in-v1-upgrade' };
-
-export type OkUpdateSetModeFailure = 'unrecognized-mode' | 'persist-failed';
+  | { readonly kind: 'downloaded-dismiss'; readonly version: string };
 
 export type OkUpdateDispatchResult =
-  | { readonly kind: 'relaunch-now' }
+  | ({ readonly kind: 'relaunch-now' } & OkUpdateRelaunchResult)
   | { readonly kind: 'check-now' }
   | { readonly kind: 'whats-new-dismiss' }
   | { readonly kind: 'downloaded-dismiss' }
-  | { readonly kind: 'set-mode'; readonly ok: true; readonly mode: OkUpdateMode }
-  | { readonly kind: 'set-mode'; readonly ok: false; readonly reason: OkUpdateSetModeFailure }
-  | { readonly kind: 'dismiss-v1-toast' }
-  | { readonly kind: 'opt-in-v1-upgrade'; readonly ok: true }
-  | {
-      readonly kind: 'opt-in-v1-upgrade';
-      readonly ok: false;
-      readonly reason: OkV1UpgradeOptInFailure;
-    }
   | { readonly kind: 'unknown'; readonly ok: false; readonly reason: 'unrecognized-kind' };
 
-export type UserConfigDispatchRequest =
-  | { kind: 'set-language-preference'; preference: LanguagePreference }
-  | { kind: 'read' }
-  | { kind: 'subscribe' }
-  | { kind: 'unsubscribe' }
-  | { kind: 'patch'; patch: ConfigPatch };
-
-export const TYPED_IPC_MIGRATION_CHANNEL_CAP = 95;
+export const TYPED_IPC_MIGRATION_CHANNEL_CAP = 86;
 
 export interface RequestChannels {
+  'ok:chat-attachments:dispatch': {
+    args: [request: ChatAttachmentRequest];
+    result: ChatAttachmentResult;
+  };
   'ok:dialog:open-folder': {
     args: [opts?: DialogOpenFolderOpts];
     result: string | null;
   };
-  'ok:shell:open-external': { args: [url: string]; result: undefined };
+  'ok:shell:open-external': {
+    args: [url: string, options?: OkOpenExternalOptions];
+    result: undefined;
+  };
   'ok:shell:detect-protocol': {
     args: [scheme: string];
     result: { installed: boolean; displayName?: string };
   };
-  'ok:shell:spawn-cursor': { args: [path: string]; result: SpawnOutcome };
   'ok:shell:show-item-in-folder': { args: [path: string]; result: undefined };
   'ok:shell:record-handoff': { args: [line: HandoffStatsLine]; result: undefined };
   'ok:shell:open-asset': {
-    args: [relPath: string];
+    args: [relPath: string, options?: OkAssetOpenOptions];
     result: OkAssetOpenResult;
+  };
+  'ok:shell:open-file-link': {
+    args: [url: string];
+    result: LoneFileLinkOutcome;
+  };
+  'ok:shell:save-file': {
+    args: [request: SaveFileRequest];
+    result: SaveFileResult;
   };
   'ok:shell:reveal-asset': {
     args: [relPath: string];
-    result: { ok: true } | { ok: false; reason: 'path-escape' | 'not-found' | 'resolve-error' };
+    result: OkAssetRevealResult;
   };
   'ok:shell:reveal-external': {
     args: [absPath: string];
@@ -445,29 +645,27 @@ export interface RequestChannels {
         readonly kind: 'asset' | 'wiki-link' | 'image';
       },
     ];
-    result: undefined;
-  };
-  'ok:shell:trash-item': {
-    args: [absPath: string];
-    result:
-      | { ok: true }
-      | {
-          ok: false;
-          reason: 'not-found' | 'permission-denied' | 'system-error' | 'path-escape';
-          detail?: string;
-        };
+    result: OkAssetMenuRendererAction | null;
   };
   'ok:clipboard:write-text': { args: [text: string]; result: undefined };
   'ok:clipboard:copy-image': { args: [request: CopyImageRequest]; result: CopyImageResult };
-  'ok:project:get-info': { args: []; result: OkDesktopConfig };
 
-  'ok:sharing:dispatch': {
-    args: [request: { kind: 'status' } | { kind: 'set-mode'; mode: 'shared' | 'local-only' }];
-    result: OkSharingResult;
-  };
   'ok:slides:dispatch': {
-    args: [request: { kind: 'status' } | { kind: 'open'; docPath: string }];
-    result: OkSlidesStatusResult | OkSlidesOpenResult;
+    args: [
+      request:
+        | { kind: 'plugin-status' }
+        | { kind: 'plugin-install' }
+        | { kind: 'preview'; command: SlidePreviewCommand }
+        | { kind: 'cloud-open'; documentId: string; copy: SlidePreviewCopy },
+    ];
+    result:
+      | OkSlidesPluginStatusResult
+      | OkSlidesOpenResult
+      | { kind: 'preview'; result: LocalSlidePreviewResult };
+  };
+  'ok:cloud:dispatch': {
+    args: [request: CloudDispatchRequest];
+    result: CloudDispatchResult;
   };
   'ok:bug-report:dispatch': {
     args: [request: OkBugReportRequest];
@@ -482,100 +680,29 @@ export interface RequestChannels {
       | OkAssetUploadResult
       | null;
   };
-  'ok:project:list-recent': { args: []; result: RecentProject[] };
-  'ok:project:remove-recent': { args: [projectPath: string]; result: undefined };
-  'ok:project:get-session-state': { args: []; result: ProjectSessionState };
-  'ok:project:set-session-state': { args: [state: ProjectSessionState]; result: undefined };
-  'ok:project:open': { args: [request: ProjectOpenRequest]; result: undefined };
-  'ok:project:open-file-picker': { args: []; result: undefined };
-  'ok:project:check-target-exists': {
-    args: [request: { projectPath: string; kind: 'doc' | 'folder'; path: string }];
+  'ok:brain:open-file-picker': { args: []; result: undefined };
+  'ok:brain:check-target-exists': {
+    args: [request: { brainPath?: string; kind: 'doc' | 'folder'; path: string }];
     result: CheckTargetExistsResult;
   };
-  'ok:project:read-head-branch': {
-    args: [projectPath: string];
-    result: HeadBranchInfo;
-  };
-  'ok:project:fetch-branch-info': {
-    args: [request: { projectPath: string; branch: string; kind: 'doc' | 'folder'; path: string }];
-    result: BranchInfoResponse | null;
-  };
-  'ok:project:run-checkout': {
-    args: [request: { projectPath: string; branch: string; fastForward?: boolean }];
-    result: CheckoutResponse | null;
-  };
-  'ok:project:fetch-target-status': {
-    args: [request: { projectPath: string; branch: string; path: string; kind: 'doc' | 'folder' }];
-    result: ShareTargetStatusResponse | null;
-  };
-  'ok:project:await-branch-switched': {
-    args: [request: { projectPath: string; branch: string; timeoutMs: number }];
-    result: { ok: true } | { ok: false; reason: 'timeout' | 'project-not-open' };
-  };
-  'ok:project:ok-init': {
-    args: [request: { projectPath: string }];
-    result: LocalOpOkInitResponse;
-  };
-  'ok:worktree:dispatch': {
-    args: [
-      request:
-        | { kind: 'list' }
-        | ({ kind: 'inventory' } & WorktreeInventoryRequest)
-        | ({ kind: 'open-inventory' } & WorktreeInventoryOpenRequest)
-        | ({ kind: 'create' } & WorktreeCreateRequest)
-        | { kind: 'checkout'; branch: string },
-    ];
-    result:
-      | WorktreeListResult
-      | WorktreeInventoryResult
-      | WorktreeInventoryOpenResult
-      | WorktreeCreateResult;
-  };
-  'ok:project:close': { args: []; result: undefined };
-  'ok:project:restart-server': { args: [projectPath: string]; result: OkServerRestartOutcome };
-  'ok:share:validate-folder': {
-    args: [request: ShareValidateFolderRequest];
-    result: ShareValidateFolderResult;
-  };
-  'ok:project:create-new': {
-    args: [
-      args: {
-        parent: string;
-        name: string;
-        editors: readonly McpWiringEditorId[];
-        sharing?: 'shared' | 'local-only';
-        packId?: PackId;
-        rootDir?: string;
-      },
-    ];
-    result: undefined;
-  };
-  'ok:fs:default-projects-root': { args: []; result: string };
+  'ok:brain:restart-server': { args: [brainPath?: string]; result: OkServerRestartOutcome };
+  'ok:fs:default-brains-root': { args: []; result: string };
   'ok:fs:folder-state': {
     args: [path: string];
     result: OkFolderState;
   };
-  'ok:fs:find-enclosing-project-root': {
+  'ok:fs:find-enclosing-brain-root': {
     args: [path: string];
-    result: FindEnclosingProjectRootResult | null;
+    result: FindEnclosingBrainRootResult | null;
   };
-  'ok:fs:find-enclosing-git-root': {
-    args: [path: string];
-    result: FindEnclosingGitRootResult | null;
-  };
-  'ok:fs:remove-git-folder': {
-    args: [gitRoot: string];
-    result: undefined;
-  };
-  'ok:project:record-create-new-banner-shown': {
+  'ok:brain:record-create-new-banner-shown': {
     args: [banner: CreateNewBannerKind];
     result: undefined;
   };
-  'ok:navigator:open': { args: []; result: undefined };
   'ok:window:open-note': {
     args: [
       request:
-        | { kind: 'open'; docName: string; entryPoint: 'tab-menu' | 'palette' }
+        | { kind: 'open'; path: string; entryPoint: NoteWindowEntryPoint }
         | { kind: 'dispatch-to-main'; action: OkNoteWindowMainAction },
     ];
     result:
@@ -589,11 +716,6 @@ export interface RequestChannels {
   };
   'ok:state:query': { args: []; result: Required<OkStateSnapshot> };
   'ok:state:reset-incompatible': { args: []; result: undefined };
-  'ok:theme:set-source': { args: [params: { source: OkThemeSource }]; result: { ok: true } };
-  'ok:user-config:dispatch': {
-    args: [request: UserConfigDispatchRequest];
-    result: { ok: true } | OkUserConfigSnapshot | OkUserConfigPatchResult;
-  };
   'ok:theme:applied': {
     args: [opts?: { reducedTransparency?: boolean; chrome?: OkChromeColors }];
     result: undefined;
@@ -602,13 +724,6 @@ export interface RequestChannels {
     args: [marks: { pageListReadyMs: number; firstContentMs: number }];
     result: undefined;
   };
-  'ok:debug:keyring-smoke': { args: []; result: KeyringSmokeResult };
-  'ok:seed:plan': { args: [options?: SeedPlanOptions]; result: SeedPlanResult };
-  'ok:seed:apply': {
-    args: [plan: ScaffoldPlan, options?: SeedApplyOptions];
-    result: SeedApplyResult;
-  };
-  'ok:seed:list-packs': { args: []; result: SeedListPacksResult };
   'ok:mcp-wiring:confirm': {
     args: [request: McpWiringConfirmRequest];
     result: McpWiringConfirmResult;
@@ -617,7 +732,7 @@ export interface RequestChannels {
   'ok:mcp-wiring:renderer-ready': { args: []; result: undefined };
 
   'ok:mcp-wiring:reconfigure': { args: []; result: boolean };
-  'ok:spellcheck:toggle': { args: []; result: boolean };
+  'ok:spellcheck:toggle': { args: []; result: OkSpellingChange };
 
   'ok:integrations:dispatch': {
     args: [
@@ -629,49 +744,9 @@ export interface RequestChannels {
     result: IntegrationsStatus | IntegrationsSetResult | AgentIntegrationsApplyResult;
   };
 
-  'ok:project-integrations:dispatch': {
-    args: [request: { kind: 'status' } | ({ kind: 'set' } & ProjectIntegrationsSetRequest)];
-    result: ProjectIntegrationsStatus | ProjectIntegrationsSetResult;
-  };
-
-  'ok:remote-access:dispatch': {
-    args: [request: { kind: 'probe-port'; port: number }];
-    result: boolean;
-  };
-
-  'ok:onboarding:confirm': {
-    args: [request: OnboardingConfirmRequest];
-    result: OnboardingConfirmResult;
-  };
-  'ok:onboarding:cancel': { args: []; result: OnboardingCancelResult };
-  'ok:onboarding:renderer-ready': { args: []; result: undefined };
-  'ok:onboarding:probe-content': {
-    args: [request: OnboardingProbeContentRequest];
-    result: OnboardingProbeContentResult;
-  };
-
-  'ok:skill:detect-claude-desktop': { args: []; result: boolean };
-
-  'ok:skill:build-and-open': { args: [opts?: { force?: boolean }]; result: BuildAndOpenResult };
-
-  'ok:local-op:auth:start': {
-    args: [];
-    result: { ok: true; streamId: string } | { ok: false; error: string };
-  };
-  'ok:local-op:auth:cancel': { args: [streamId: string]; result: undefined };
-  'ok:local-op:clone:start': {
-    args: [request: { url: string; dir: string; branch?: string | null }];
-    result: { ok: true; streamId: string } | { ok: false; error: string };
-  };
-  'ok:local-op:clone:cancel': { args: [streamId: string]; result: undefined };
-
-  'ok:local-op:auth:status': {
-    args: [request?: { host?: string }];
-    result: OkLocalOpAuthStatusResponse;
-  };
-  'ok:local-op:auth:repos': {
-    args: [request?: { host?: string }];
-    result: OkLocalOpAuthReposResponse;
+  'ok:brain-integrations:dispatch': {
+    args: [request: { kind: 'status' } | ({ kind: 'set' } & BrainIntegrationsSetRequest)];
+    result: BrainIntegrationsStatus | BrainIntegrationsSetResult;
   };
 
   'ok:editor:active-target-changed': {
@@ -682,8 +757,12 @@ export interface RequestChannels {
     args: [state: EditorViewMenuStateChange];
     result: undefined;
   };
+  'ok:editor:server-capabilities-changed': {
+    args: [capabilities: EditorServerCapabilitiesSnapshot];
+    result: undefined;
+  };
   'ok:editor:background-throttle': {
-    args: [signal: { hasPendingWork: boolean; enabled: boolean }];
+    args: [signal: { hasPendingWork: boolean }];
     result: undefined;
   };
   'ok:menu:dispatch': {
@@ -703,6 +782,7 @@ export interface RequestChannels {
         rows: number;
         launchCommand?: string | TerminalLaunchCommand;
         launchCli?: TerminalCli;
+        cwd?: string;
       },
     ];
     result: OkPtyCreateResult;
@@ -732,7 +812,15 @@ export interface RequestChannels {
     result: OkPtyAdoptResult;
   };
   'ok:pty:set-meta': {
-    args: [req: { ptyId: string; customLabel?: string | null; ordinal?: number }];
+    args: [
+      req: {
+        ptyId: string;
+        customLabel?: string | null;
+        ordinal?: number;
+        launch?: OkTerminalRestartLaunch | null;
+        rerunOffered?: boolean;
+      },
+    ];
     result: undefined;
   };
   'ok:pty:set-order': {
@@ -751,6 +839,10 @@ export interface RequestChannels {
     args: [];
     result: Partial<Record<TerminalCli, boolean>>;
   };
+  'ok:terminal:windows-shells': {
+    args: [];
+    result: OkWindowsTerminalShellsResult;
+  };
   'ok:terminal:dock-state': {
     args: [];
     result: OkTerminalDockState;
@@ -758,5 +850,31 @@ export interface RequestChannels {
   'ok:terminal:set-dock-state': {
     args: [req: OkTerminalDockStateUpdate];
     result: OkTerminalDockStateWriteResult;
+  };
+  'ok:terminal:set-layout': {
+    args: [req: OkTerminalLayoutWrite];
+    result: OkTerminalDockStateWriteResult;
+  };
+
+  'ok:local-brains:dispatch': {
+    args: [request: LocalBrainsRequestInput];
+    result: LocalBrainsResult;
+  };
+  'ok:shell-window:dispatch': {
+    args: [request: ShellWindowRequestInput];
+    result: ShellWindowResult;
+  };
+  'ok:landing:dispatch': {
+    args: [request: LandingRequestInput];
+    result: LandingResult;
+  };
+  'ok:account:dispatch': {
+    args: [request: AccountRequestInput];
+    result: AccountResult;
+  };
+  'ok:lone-file:session': { args: []; result: LoneFileSessionResult };
+  'ok:lone-file:open-link': {
+    args: [request: LoneFileLinkRequestInput];
+    result: LoneFileLinkOutcome;
   };
 }

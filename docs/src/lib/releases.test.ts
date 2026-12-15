@@ -18,7 +18,7 @@ import {
   releaseNotesRequired,
 } from './releases.ts';
 
-const SAMPLE = `# @inkeep/open-knowledge
+const SAMPLE = `# @inkeep/openknowledge
 
 ## 0.35.0
 
@@ -53,7 +53,7 @@ describe('parseChangelog', () => {
     const [first] = parseChangelog(SAMPLE);
     expect(first.tag).toBe('v0.35.0');
     expect(first.title).toBe('v0.35.0');
-    expect(first.htmlUrl).toBe('https://github.com/inkeep/open-knowledge/releases/tag/v0.35.0');
+    expect(first.htmlUrl).toBe('https://github.com/inkeep/openknowledge/releases/tag/v0.35.0');
   });
 
   test('strips the changeset commit-hash prefix and renders GFM to HTML', () => {
@@ -61,6 +61,46 @@ describe('parseChangelog', () => {
     expect(first.bodyHtml).toContain('<h3');
     expect(first.bodyHtml).toContain('<li>Added the command palette.</li>');
     expect(first.bodyHtml).not.toContain('3c124b0');
+  });
+
+  test('renders raw HTML from release prose as text before hashing static documents', () => {
+    const [release] = parseChangelog('## 1.2.3\n\n<span>raw note</span>\n\n- A Markdown note.');
+    expect(release.bodyHtml).toContain('&lt;span&gt;raw note&lt;/span&gt;');
+    expect(release.bodyHtml).toContain('<li>A Markdown note.</li>');
+    expect(release.bodyHtml).not.toContain('<span>');
+  });
+
+  test('keeps the earlier release keycaps without carrying raw tag attributes', () => {
+    const [release] = parseChangelog(
+      [
+        '## 1.2.3',
+        '',
+        '- <kbd>Ctrl</kbd>+<kbd>`</kbd> and <kbd>⌘</kbd><kbd>J</kbd>.',
+        '- <kbd data-note="not emitted">Alt</kbd>.',
+      ].join('\n'),
+    );
+    expect(release.bodyHtml).toContain('<kbd>Ctrl</kbd>+<kbd>`</kbd>');
+    expect(release.bodyHtml).toContain('<kbd>⌘</kbd><kbd>J</kbd>');
+    expect(release.bodyHtml).not.toContain('<kbd data-note');
+    expect(release.bodyHtml).toContain('Alt');
+  });
+
+  test('keeps supported destinations and renders unsupported destinations as their labels', () => {
+    const [release] = parseChangelog(
+      [
+        '## 1.2.3',
+        '',
+        '- [Guide](/docs/guide?a=1&b=2) [Contact](mailto:docs@example.test)',
+        '- ![Diagram](https://example.test/diagram.png)',
+        '- [Code](javascript:0) [Local file](file:///notes.txt) ![Inline](data:text/plain,plain)',
+      ].join('\n'),
+    );
+    expect(release.bodyHtml).toContain('<a href="/docs/guide?a=1&amp;b=2">Guide</a>');
+    expect(release.bodyHtml).toContain('<a href="mailto:docs@example.test">Contact</a>');
+    expect(release.bodyHtml).toContain(
+      '<img src="https://example.test/diagram.png" alt="Diagram">',
+    );
+    expect(release.bodyHtml).toContain('<li>Code Local file Inline</li>');
   });
 
   test('injects dates by tag; missing tags get null', () => {
@@ -72,7 +112,7 @@ describe('parseChangelog', () => {
 
   test('ignores content before the first version heading', () => {
     const [first] = parseChangelog(SAMPLE);
-    expect(first.bodyHtml).not.toContain('@inkeep/open-knowledge');
+    expect(first.bodyHtml).not.toContain('@inkeep/openknowledge');
   });
 
   test('does not match prerelease headings or malformed input', () => {
@@ -813,7 +853,7 @@ describe('mergeReleaseNotes', () => {
       title: 'v0.36.0',
       publishedAt: '2026-08-01T00:00:00Z',
       bodyHtml: expect.stringContaining('<li>From the tag.</li>'),
-      htmlUrl: 'https://github.com/inkeep/open-knowledge/releases/tag/v0.36.0',
+      htmlUrl: 'https://github.com/inkeep/openknowledge/releases/tag/v0.36.0',
     });
     expect(out[2]?.bodyHtml).toContain('Corrected in the Release body.');
     expect(out[2]?.bodyHtml).not.toContain('95380ab');

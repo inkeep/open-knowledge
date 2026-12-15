@@ -1,8 +1,7 @@
 export interface BackgroundThrottleReporterDeps {
-  enabled: boolean;
   hasAnyUnsyncedWork: () => boolean;
   addUnsyncedWorkListener: (cb: () => void) => () => void;
-  report: (signal: { hasPendingWork: boolean; enabled: boolean }) => void;
+  report: (signal: { hasPendingWork: boolean }) => void;
 }
 
 export function installBackgroundThrottleReporter(
@@ -13,7 +12,7 @@ export function installBackgroundThrottleReporter(
     const hasPendingWork = deps.hasAnyUnsyncedWork();
     if (hasPendingWork === lastReported) return;
     lastReported = hasPendingWork;
-    deps.report({ hasPendingWork, enabled: deps.enabled });
+    deps.report({ hasPendingWork });
   };
   push();
   return deps.addUnsyncedWorkListener(push);

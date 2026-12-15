@@ -603,7 +603,13 @@ describe('a fast-tier dispatch that runs in its own job', () => {
         { name: 'Record a successful fast-tier dispatch', conclusion: 'success' },
       ]),
     ];
-    expect(entryFor(...jobs)).toEqual({ at: daysAgo(1), qualified: true, verdict: 'pass', promoted: true, failureStage: null });
+    expect(entryFor(...jobs)).toEqual({
+      at: daysAgo(1),
+      qualified: true,
+      verdict: 'pass',
+      promoted: true,
+      failureStage: null,
+    });
   });
 
   test('a dispatch job skipped after a non-pass smoke is a qualified non-pass at the smoke stage', () => {
@@ -659,7 +665,9 @@ describe('a fast-tier dispatch that runs in its own job', () => {
       promoted: false,
       failureStage: 'Dispatch promote-stable for the smoke-proven candidate',
     });
-    expect(alarmObservation({ history: [entry, entry, entry], nowMs: NOW, armed: true })).toMatchObject({
+    expect(
+      alarmObservation({ history: [entry, entry, entry], nowMs: NOW, armed: true }),
+    ).toMatchObject({
       alarm: true,
       incident: 'Dispatch promote-stable for the smoke-proven candidate',
     });
@@ -667,7 +675,15 @@ describe('a fast-tier dispatch that runs in its own job', () => {
 
   test('the workflow puts the dispatch and its receipt in that job, gated on a passing smoke', () => {
     const { jobs } = parse(
-      readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'workflows', 'select-beta-to-promote.yml'), 'utf8'),
+      readFileSync(
+        join(
+          dirname(fileURLToPath(import.meta.url)),
+          '..',
+          'workflows',
+          'select-beta-to-promote.yml',
+        ),
+        'utf8',
+      ),
     );
     const named = (name) => Object.values(jobs).filter((job) => job.name === name);
     const [smoke] = named("Smoke the fast-tier candidate's DMG");
@@ -676,9 +692,14 @@ describe('a fast-tier dispatch that runs in its own job', () => {
     expect(dispatch.if).toBe("needs.smoke-fast-tier-candidate.outputs.verdict == 'pass'");
     const stepNames = (job) => job.steps.map((step) => step.name);
     expect(stepNames(dispatch)).toEqual(
-      expect.arrayContaining(['Dispatch promote-stable for the smoke-proven candidate', 'Record a successful fast-tier dispatch']),
+      expect.arrayContaining([
+        'Dispatch promote-stable for the smoke-proven candidate',
+        'Record a successful fast-tier dispatch',
+      ]),
     );
-    expect(stepNames(smoke)).not.toContain('Dispatch promote-stable for the smoke-proven candidate');
+    expect(stepNames(smoke)).not.toContain(
+      'Dispatch promote-stable for the smoke-proven candidate',
+    );
     expect(stepNames(smoke)).not.toContain('Record a successful fast-tier dispatch');
   });
 });

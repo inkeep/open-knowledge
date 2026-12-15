@@ -1,0 +1,1131 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
+import { CustodyStore, seedImportedBinding } from '@inkeep/openknowledge-daemon';
+import { acquireServerLock, releaseServerLock } from '@inkeep/openknowledge-server';
+import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
+import {
+  applyBrainImportBatch as applyProjectImportBatch,
+  assertBrainImportManifest as assertProjectImportManifest,
+  computeBrainImportReceipt as computeProjectImportReceipt,
+  documentIdsByName,
+  normalizeOwnerLocalIds,
+  type BrainImportBatch as ProjectImportBatch,
+  BrainImportBatchSchema as ProjectImportBatchSchema,
+  type BrainImportManifest as ProjectImportManifest,
+  BrainImportManifestSchema as ProjectImportManifestSchema,
+  sealBrainImport as sealProjectImport,
+} from '@inkeep/openknowledge-sqlite-storage/brain-import';
+import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
+import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
+import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
+import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
+import * as Y from 'yjs';
+import { TEXT_BYTES_FIXTURES } from '../../core/src/text-bytes-oracle.test-helper.ts';
+import { exportLocalBrainForCloud } from './cloud-export.ts';
+import { inventoryLocalBrainForCloud } from './cloud-inventory.ts';
+import { readOwnerLocalIdsForCloud } from './cloud-owner.ts';
+import { findCloudNameCollisions, scanFolderForCloud } from './cloud-scan.ts';
+import { BrainConvertedError, markBrainConverted, markBrainConverting } from './conversion.ts';
+import { type LocalBrainRuntime, openLocalBrainRuntime } from './runtime.ts';
+import { brainDatabasePath } from './state-root.ts';
+
+const OWNER = 'local-11111111-1111-4111-8111-111111111111';
+const OWNER_SUBJECT = 'CloudOwner000000000000000000AbCd';
+const THREAD = '7d1f1a52-6a4b-4b65-9c36-2d6c1f4f0a11';
+const V1_THREAD = '0b5c4e1d-3f0a-4c2e-9d6b-8a7f1e2d3c4b';
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+let base: string;
+let folder: string;
+let stateRoot: string;
+let runtime: LocalBrainRuntime | undefined;
+
+beforeEach(async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), 'ok-cloud-export-')));
+  folder = join(base, 'handbook');
+  stateRoot = join(base, 'state');
+  await mkdir(stateRoot);
+  await mkdir(join(folder, 'guides/.openknowledge'), { recursive: true });
+  await mkdir(join(folder, 'media'), { recursive: true });
+  await mkdir(join(folder, '.openknowledge/skills/demo'), { recursive: true });
+  await mkdir(join(folder, '.openknowledge/local/comments'), { recursive: true });
+  await writeFile(join(folder, 'note.md'), '# Note\n');
+  await writeFile(join(folder, 'guides/setup.md'), '# Setup\n');
+  await writeFile(join(folder, 'guides/.openknowledge/frontmatter.yml'), 'status: draft\n');
+  await writeFile(join(folder, 'media/pic.png'), PNG);
+  await writeFile(join(folder, 'data.json'), '{}\n');
+  await writeFile(join(folder, '.env'), 'SECRET=1\n');
+  await writeFile(join(folder, '.openknowledge/skills/demo/SKILL.md'), '# Legacy skill\n');
+  await writeFile(
+    join(folder, '.openknowledge/config.yml'),
+    'content:\n  attachmentFolderPath: ./assets\nvalidation:\n  links: off\neditor:\n  wordWrap: false\n',
+  );
+  const big = await open(join(folder, 'media/huge.zip'), 'w');
+  await big.truncate(21 * 1024 * 1024);
+  await big.close();
+  await writeFile(
+    join(folder, `.openknowledge/local/comments/${THREAD}.meta.json`),
+    JSON.stringify({
+      threadId: THREAD,
+      docName: 'note',
+      target: { kind: 'body' },
+      anchor: null,
+      state: 'anchored',
+      queued: false,
+      latestComment: 'Looks good',
+      createdBy: OWNER,
+      createdAt: 1_700_000_000_000,
+    }),
+  );
+});
+
+afterEach(async () => {
+  await runtime?.close();
+  runtime = undefined;
+  await rm(base, { recursive: true, force: true });
+});
+
+async function startRuntime(): Promise<LocalBrainRuntime> {
+  runtime = await openLocalBrainRuntime({
+    folder,
+    projectDir: folder,
+    stateRoot,
+    resident: async () => undefined,
+    invalidateResident: async () => undefined,
+    onError: (error) => {
+      throw error;
+    },
+  });
+  return runtime;
+}
+
+async function seedV1Comment(active: LocalBrainRuntime): Promise<void> {
+  const db = active.project.db;
+  const docId = (await documentIdsByName(db)).get('note');
+  if (docId === undefined) throw new Error('note was not imported');
+  await db.query(
+    "INSERT OR IGNORE INTO principals (principal_id, display_name, display_email, source) VALUES (?, 'Me', NULL, 'git-config')",
+    [OWNER],
+  );
+  await db.query(
+    `INSERT INTO comment_threads (thread_id, doc_id, target, visibility, created_by, status, created_at, updated_at)
+     VALUES (?, ?, '{"kind":"document"}', 'shared', ?, 'open', 1700000000000, NULL)`,
+    [V1_THREAD, docId, OWNER],
+  );
+  await db.query(
+    `INSERT INTO comment_messages (message_id, thread_id, created_by, body, created_at, updated_at)
+     VALUES (?, ?, ?, 'Looks good', 1700000000000, NULL)`,
+    [V1_THREAD, V1_THREAD, OWNER],
+  );
+}
+
+async function stopRuntime(): Promise<void> {
+  await runtime?.close();
+  runtime = undefined;
+}
+
+async function applyIntoScratch(
+  manifest: ProjectImportManifest,
+  batches: readonly ProjectImportBatch[],
+) {
+  ProjectImportManifestSchema.parse(manifest);
+  assertProjectImportManifest(manifest);
+  const db = openNodeSqliteDb(':memory:');
+  try {
+    await applyLocalProjectMigrations(db);
+    const brainId = randomUUID();
+    await db.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'scratch']);
+    await db.query(
+      "INSERT INTO principals (principal_id, display_name, display_email, source) VALUES (?, NULL, NULL, 'okcloud')",
+      [OWNER_SUBJECT],
+    );
+    const context = {
+      brainId,
+      principals: {
+        ownerSubject: OWNER_SUBJECT,
+        ownerLocalIds: normalizeOwnerLocalIds(manifest.ownerLocalIds),
+      },
+    };
+    for (const batch of batches) {
+      ProjectImportBatchSchema.parse(batch);
+      await db.transaction((tx) => applyProjectImportBatch(tx, batch, context));
+    }
+    await db.transaction((tx) => sealProjectImport(tx, { brainId, now: Date.now() }), {
+      alarmScheduling: true,
+    });
+    const receipt = await db.transaction((tx) => computeProjectImportReceipt(tx));
+    const updates = (
+      await db.query<{
+        doc_id: string;
+        seq: number;
+        principal_id: string | null;
+        actor_connection_type: string | null;
+      }>(
+        'SELECT doc_id, seq, principal_id, actor_connection_type FROM doc_updates ORDER BY doc_id, seq',
+      )
+    ).rows;
+    const threads = (
+      await db.query<{ thread_id: string; visibility: string; created_by: string }>(
+        'SELECT thread_id, visibility, created_by FROM comment_threads',
+      )
+    ).rows;
+    const links = (
+      await db.query<{ name: string; target: string }>(
+        'SELECT name, target FROM symlinks WHERE deleted_at IS NULL ORDER BY name',
+      )
+    ).rows;
+    const skills = (
+      await db.query<{ skill_name: string; entry_json: string }>(
+        'SELECT skill_name, entry_json FROM skill_imports ORDER BY skill_name',
+      )
+    ).rows.map((row) => ({ name: row.skill_name, entry: JSON.parse(row.entry_json) }));
+    return { receipt, updates, threads, links, skills };
+  } finally {
+    db.close();
+  }
+}
+
+test('a stored value that cannot be used stays out of the moved settings while a chosen one moves', async () => {
+  await writeFile(
+    join(folder, '.openknowledge/config.yml'),
+    'content:\n  attachmentFolderPath: ./{{name}}.assets\nvalidation:\n  links: off\n',
+  );
+  await startRuntime();
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+
+  expect(inventory.settings).toEqual({ 'validation.links': 'off' });
+});
+
+test.each(['warning', 'error'])(
+  'a folder that saved the Broken internal links level %s before it became on or off moves it to Cloud as on and keeps its file as written',
+  async (level) => {
+    const settingsFile = join(folder, '.openknowledge/config.yml');
+    const text = `validation:\n  links: ${level}\n`;
+    await writeFile(settingsFile, text);
+    await startRuntime();
+
+    const inventory = await inventoryLocalBrainForCloud({
+      contentDir: folder,
+      projectDir: folder,
+      stateRoot,
+      ownerLocalIds: [OWNER],
+    });
+    await stopRuntime();
+    const exported = await exportLocalBrainForCloud({
+      contentDir: folder,
+      projectDir: folder,
+      stateRoot,
+      ownerLocalIds: [OWNER],
+      include: { history: false, comments: false, attachments: false, settings: true },
+    });
+
+    expect(inventory.settings).toEqual({ 'validation.links': 'on' });
+    expect(exported.settings).toEqual({ 'validation.links': 'on' });
+    expect(await readFile(settingsFile, 'utf8')).toBe(text);
+  },
+);
+
+test('after the server stopped, the move carries a choice equal to the default and leaves out a setting at its default', async () => {
+  await writeFile(join(folder, '.openknowledge/config.yml'), 'validation:\n  links: on\n');
+  await startRuntime();
+  await stopRuntime();
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: false, comments: false, attachments: false, settings: true },
+  });
+
+  expect(exported.settings).toEqual({ 'validation.links': 'on' });
+});
+
+test('Move to cloud offers the stored name and description of a renamed folder brain', async () => {
+  const active = await startRuntime();
+  await active.project.updateDetails({
+    name: 'Field notebook',
+    description: 'Bird counts from the north ridge',
+  });
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+
+  expect(inventory.projectName).toBe('Field notebook');
+  expect(inventory.projectDescription).toBe('Bird counts from the north ridge');
+});
+
+test('inventory reads a folder without changing the brain database', async () => {
+  const { projectId: brainId } = (await startRuntime()).project;
+  await runtime?.close();
+  runtime = undefined;
+  const databasePath = brainDatabasePath(stateRoot, brainId);
+  const before = await readFile(databasePath);
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+
+  expect(inventory).toMatchObject({
+    projectName: 'handbook',
+    kind: 'folder',
+    localProjectId: brainId,
+    counts: { documents: 3 },
+    blockers: [],
+  });
+  expect(await readFile(databasePath)).toEqual(before);
+});
+
+test('inventory of a folder no store-backed host imported is refused as not a local brain, whether no server holds it or one that keeps no store does', async () => {
+  const notLocal = { name: 'NotLocalBrainError', code: 'not-local-brain' };
+  const inventory = () =>
+    inventoryLocalBrainForCloud({
+      contentDir: folder,
+      projectDir: folder,
+      stateRoot,
+      ownerLocalIds: [],
+    });
+  await expect(inventory()).rejects.toMatchObject(notLocal);
+
+  const lockDir = join(folder, '.openknowledge/local');
+  acquireServerLock(lockDir, {
+    port: 0,
+    worktreeRoot: folder,
+    capabilities: ['http', 'ws', 'ui'],
+  });
+  onTestFinished(() => releaseServerLock(lockDir));
+  await expect(inventory()).rejects.toMatchObject(notLocal);
+});
+
+test('inventory previews moves, stays-local items and blockers while the folder stays open', async () => {
+  await seedV1Comment(await startRuntime());
+  await writeFile(join(folder, '.openknowledge/local/comments/broken.meta.json'), '{');
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+
+  expect(inventory).toMatchObject({
+    projectName: 'handbook',
+    kind: 'folder',
+    counts: { documents: 3, comments: 1, attachments: 1 },
+    privateCommentsFromOthers: 0,
+    settings: { 'validation.links': 'off', 'content.attachmentFolderPath': './assets' },
+  });
+  expect(inventory.counts.historyEntries).toBeGreaterThanOrEqual(3);
+  expect(inventory.staysLocal).toEqual(
+    expect.arrayContaining([
+      {
+        kind: 'too-large-file',
+        count: 1,
+        examples: ['media/huge.zip'],
+        folders: [{ folder: 'media', count: 1 }],
+      },
+      { kind: 'secret-file', count: 1, examples: ['.env'], folders: [{ folder: '', count: 1 }] },
+      {
+        kind: 'legacy-skill',
+        count: 1,
+        examples: ['.openknowledge/skills/demo'],
+        folders: [{ folder: '.openknowledge', count: 1 }],
+      },
+      {
+        kind: 'local-only-setting',
+        count: 1,
+        examples: ['editor.wordWrap'],
+        folders: [{ folder: '', count: 1 }],
+      },
+    ]),
+  );
+  expect(inventory.staysLocal.map((item) => item.kind)).not.toContain('folder-metadata');
+  expect(inventory.blockers).toEqual([]);
+  expect(runtime?.project.projectId).toBe(inventory.localProjectId);
+});
+
+test('export after the server stopped captures offline edits and replays into a verified import', async () => {
+  await seedV1Comment(await startRuntime());
+  await stopRuntime();
+  await writeFile(join(folder, 'note.md'), '# Note\n\nEdited while the app was closed.\n');
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: true, settings: true },
+  });
+
+  expect(exported.manifest.counts).toMatchObject({
+    docs: 3,
+    comment_threads: 1,
+    comment_messages: 1,
+  });
+  expect(JSON.stringify(exported.batches)).not.toContain(THREAD);
+  expect(exported.attachments).toEqual([
+    {
+      relPath: 'media/pic.png',
+      absPath: join(folder, 'media/pic.png'),
+      size: PNG.byteLength,
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      contentType: 'image/png',
+    },
+  ]);
+  expect(exported.settings).toEqual({
+    'validation.links': 'off',
+    'content.attachmentFolderPath': './assets',
+  });
+  expect(exported.localOnlyAttachments).toEqual(['media/huge.zip']);
+  expect(exported.keptAttachments).toEqual([]);
+  expect(exported.seeds.map((seed) => [seed.relPath, seed.docName])).toEqual([
+    ['data.json', 'data.json'],
+    ['guides/setup.md', 'guides/setup'],
+    ['note.md', 'note'],
+  ]);
+  const note = exported.seeds.find((seed) => seed.docName === 'note');
+  expect(new TextDecoder().decode(note?.baseBytes)).toBe(
+    '# Note\n\nEdited while the app was closed.\n',
+  );
+  const replica = new Y.Doc();
+  Y.applyUpdate(replica, note?.replicaUpdate ?? new Uint8Array());
+  expect(replica.getText('source').toString()).toBe('# Note\n\nEdited while the app was closed.\n');
+  replica.destroy();
+
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.receipt.counts).toMatchObject({ docs: 3, threads: 1, messages: 1 });
+  expect(scratch.threads).toEqual([
+    {
+      thread_id: resourceIdFromUuid('commentThread', V1_THREAD),
+      visibility: 'shared',
+      created_by: OWNER_SUBJECT,
+    },
+  ]);
+  expect(JSON.parse(JSON.stringify(exported.manifest))).toEqual(exported.manifest);
+});
+
+test('documents ignored after they were imported, and a legacy skill added later, stay local instead of blocking the export', async () => {
+  await mkdir(join(folder, '.claude/skills/open-knowledge'), { recursive: true });
+  await writeFile(
+    join(folder, '.claude/skills/open-knowledge/SKILL.md'),
+    '---\nname: open-knowledge\ndescription: A skill.\n---\n\n# open-knowledge\n',
+  );
+  await startRuntime();
+  await stopRuntime();
+  await writeFile(join(folder, '.gitignore'), 'guides/\n.claude/skills/open-knowledge/\n');
+  await mkdir(join(folder, '.openknowledge/skills/late'), { recursive: true });
+  await writeFile(join(folder, '.openknowledge/skills/late/SKILL.md'), '# Added later\n');
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+  expect(inventory.blockers).toEqual([]);
+  expect(inventory.staysLocal).toEqual(
+    expect.arrayContaining([
+      {
+        kind: 'ignored-document',
+        count: 2,
+        examples: ['.claude/skills/open-knowledge/SKILL.md', 'guides/setup.md'],
+        folders: [
+          { folder: '.claude', count: 1 },
+          { folder: 'guides', count: 1 },
+        ],
+      },
+      {
+        kind: 'legacy-skill',
+        count: 2,
+        examples: ['.openknowledge/skills/demo', '.openknowledge/skills/late'],
+        folders: [{ folder: '.openknowledge', count: 2 }],
+      },
+    ]),
+  );
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: true, settings: true },
+  });
+
+  const moved = exported.seeds.map((seed) => seed.relPath);
+  expect(moved).toContain('note.md');
+  expect(moved).not.toContain('guides/setup.md');
+  expect(moved.filter((path) => path.includes('/skills/'))).toEqual([]);
+  expect(moved).toContain('data.json');
+  expect(moved).toContain('.gitignore');
+  expect(exported.manifest.counts).toMatchObject({ docs: 3 });
+});
+
+test("the move carries OpenKnowledge's own skill like any other and leaves out folders whose contents all stay local", async () => {
+  for (const name of ['open-knowledge', 'my-skill']) {
+    await mkdir(join(folder, `.claude/skills/${name}`), { recursive: true });
+    await writeFile(
+      join(folder, `.claude/skills/${name}/SKILL.md`),
+      `---\nname: ${name}\ndescription: A skill.\n---\n\n# ${name}\n`,
+    );
+  }
+  await mkdir(join(folder, 'scripts'), { recursive: true });
+  await writeFile(join(folder, 'scripts/run.sh'), 'echo hi\n');
+  await mkdir(join(folder, 'bundles'), { recursive: true });
+  const bundle = await open(join(folder, 'bundles/huge.tar'), 'w');
+  await bundle.truncate(21 * 1024 * 1024);
+  await bundle.close();
+  await mkdir(join(folder, 'empty-dir'), { recursive: true });
+  await startRuntime();
+  await stopRuntime();
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: true, settings: true },
+  });
+
+  const moved = exported.seeds.map((seed) => seed.relPath);
+  expect(moved).toContain('.claude/skills/my-skill/SKILL.md');
+  expect(moved).toContain('.claude/skills/open-knowledge/SKILL.md');
+  const folderNames = exported.batches
+    .filter((batch) => batch.table === 'folders')
+    .flatMap((batch) => batch.rows.map((row) => row.name));
+  expect(folderNames).toContain('empty-dir');
+  expect(folderNames).toContain('my-skill');
+  expect(folderNames).toContain('scripts');
+  expect(folderNames).not.toContain('bundles');
+  expect(folderNames).toContain('open-knowledge');
+});
+
+test('a latest-only export keeps one attributed update per document and drops comments', async () => {
+  await startRuntime();
+  await writeFile(join(folder, 'note.md'), '# Note\n\nSecond edit.\n');
+  await runtime?.files.reconcile();
+  await stopRuntime();
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: false, comments: false, attachments: false, settings: false },
+  });
+
+  expect(exported.manifest.counts).toMatchObject({ docs: 3, doc_updates: 3 });
+  expect(exported.manifest.counts.comment_threads).toBeUndefined();
+  expect(exported.attachments).toEqual([]);
+  expect(exported.keptAttachments).toEqual(['media/pic.png']);
+  expect(exported.localOnlyAttachments).toEqual(['media/huge.zip']);
+  expect(exported.settings).toEqual({});
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.receipt.counts).toMatchObject({ docs: 3, updates: 3, threads: 0 });
+  expect(new Set(scratch.updates.map((row) => row.actor_connection_type))).toEqual(
+    new Set(['folder_sync']),
+  );
+  expect(new Set(scratch.updates.map((row) => row.principal_id)).size).toBe(1);
+  expect(scratch.updates.every((row) => row.principal_id !== null)).toBe(true);
+  expect(scratch.updates.map((row) => row.seq)).toEqual([1, 1, 1]);
+  const note = exported.seeds.find((seed) => seed.docName === 'note');
+  expect(new TextDecoder().decode(note?.baseBytes)).toBe('# Note\n\nSecond edit.\n');
+});
+
+test('export leaves old comment files untouched and refuses converted folders', async () => {
+  await startRuntime();
+  await stopRuntime();
+  const broken = join(folder, '.openknowledge/local/comments/broken.meta.json');
+  const old = join(folder, `.openknowledge/local/comments/${THREAD}.meta.json`);
+  await writeFile(broken, 'not json');
+  const oldBytes = await readFile(old, 'utf8');
+  const options = {
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: false, settings: false },
+  };
+  const exported = await exportLocalBrainForCloud(options);
+  expect(exported.manifest.counts.comment_threads).toBeUndefined();
+  expect(await readFile(broken, 'utf8')).toBe('not json');
+  expect(await readFile(old, 'utf8')).toBe(oldBytes);
+  const target = {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  };
+  await markBrainConverting(folder, target);
+  await markBrainConverted(folder, target);
+  await expect(
+    exportLocalBrainForCloud({ ...options, include: { ...options.include, comments: false } }),
+  ).rejects.toBeInstanceOf(BrainConvertedError);
+});
+
+test('the scan carries an attachment whatever its bytes are and whatever its name claims', async () => {
+  const lateTiff = Buffer.alloc(9006);
+  lateTiff.set([0x4d, 0x4d, 0x00, 0x2a], 0);
+  lateTiff.writeUInt32BE(9000, 4);
+  await mkdir(join(folder, 'sniff'), { recursive: true });
+  await writeFile(join(folder, 'sniff/real.png'), PNG);
+  await writeFile(join(folder, 'sniff/mislabeled.png'), 'This is text pretending to be a PNG.\n');
+  await writeFile(
+    join(folder, 'sniff/legacy.doc'),
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]),
+  );
+  await writeFile(join(folder, 'sniff/empty.pdf'), '');
+  await writeFile(join(folder, 'sniff/notes.gz'), gzipSync('compressed notes'));
+  await writeFile(join(folder, 'sniff/scan.tiff'), lateTiff);
+
+  const scan = await scanFolderForCloud(folder, { projectDir: folder });
+  const inSniff = (paths: readonly string[]) => paths.filter((path) => path.startsWith('sniff/'));
+
+  expect(inSniff(scan.attachments.map((attachment) => attachment.relPath))).toEqual([
+    'sniff/empty.pdf',
+    'sniff/legacy.doc',
+    'sniff/mislabeled.png',
+    'sniff/notes.gz',
+    'sniff/real.png',
+    'sniff/scan.tiff',
+  ]);
+  expect(inSniff([...scan.tooLarge, ...scan.unstorableNames, ...scan.secrets])).toEqual([]);
+});
+
+test('cloud name collisions compare case and Unicode normalization within each namespace', () => {
+  expect(
+    findCloudNameCollisions({
+      documents: ['Guide.md', 'guide.mdx', 'Notes/a.md', 'x.md', 'x.mdx'],
+      attachments: ['notes/pic.png', 'caf\u00e9.png', 'cafe\u0301.png', 'Pic.PNG', 'pic.png'],
+    }),
+  ).toEqual(
+    [
+      'Guide.md',
+      'guide.mdx',
+      'Notes',
+      'notes',
+      'caf\u00e9.png',
+      'cafe\u0301.png',
+      'Pic.PNG',
+      'pic.png',
+    ].sort(),
+  );
+});
+
+function git(cwd: string, ...args: string[]): void {
+  execFileSync('git', args, {
+    cwd,
+    stdio: 'ignore',
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')),
+      ),
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+    },
+  });
+}
+
+test('owner ids come only from a principal file git neither tracks nor un-ignores', async () => {
+  const principal = (id: string) => JSON.stringify({ id, display_name: 'Me' });
+  await writeFile(join(folder, '.openknowledge/local/principal.json'), principal(OWNER));
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [OWNER],
+  });
+
+  git(folder, 'init', '-q');
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [],
+  });
+
+  await writeFile(join(folder, '.gitignore'), '.openknowledge/local/\n');
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [OWNER],
+  });
+
+  git(folder, 'add', '-f', '.openknowledge/local/principal.json');
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [],
+  });
+
+  await writeFile(join(folder, '.git/index'), 'not an index');
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [],
+  });
+  expect(await readFile(join(folder, '.openknowledge/local/principal.json'), 'utf8')).toBe(
+    principal(OWNER),
+  );
+});
+
+test('a principal file the brain repository tracks stays unclaimed after its folder moves behind a symlink', async () => {
+  await writeFile(
+    join(folder, '.openknowledge/local/principal.json'),
+    JSON.stringify({ id: OWNER, display_name: 'Me' }),
+  );
+  git(folder, 'init', '-q');
+  git(folder, 'add', '-f', '.openknowledge/local/principal.json');
+  await rename(join(folder, '.openknowledge/local'), join(base, 'moved-local'));
+  await symlink(join(base, 'moved-local'), join(folder, '.openknowledge/local'));
+
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [],
+  });
+});
+
+test('a principal file tracked by a repository in its own state folder stays unclaimed', async () => {
+  const local = join(folder, '.openknowledge/local');
+  await writeFile(join(local, 'principal.json'), JSON.stringify({ id: OWNER, display_name: 'Me' }));
+  git(local, 'init', '-q');
+  git(local, 'add', '-f', 'principal.json');
+
+  expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
+    ids: [],
+  });
+});
+
+test('the owner id is claimed for a brain reached through a link in a repository when the brain sits outside every repository', async () => {
+  await writeFile(
+    join(folder, '.openknowledge/local/principal.json'),
+    JSON.stringify({ id: OWNER, display_name: 'Me' }),
+  );
+  await mkdir(join(base, 'repo'));
+  git(join(base, 'repo'), 'init', '-q');
+  const linked = join(base, 'repo', 'handbook');
+  await symlink(folder, linked);
+
+  expect(await readOwnerLocalIdsForCloud({ projectDir: linked, contentDir: linked })).toEqual({
+    ids: [OWNER],
+  });
+});
+
+function markdownOfBytes(size: number, title: string): Buffer {
+  const head = `# ${title}\n\n`;
+  return Buffer.from(`${head}${'x'.repeat(size - Buffer.byteLength(head) - 1)}\n`);
+}
+
+const PAGE_LINE = 512 * 1024;
+const KEYNOTE = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x08, 0x00, 0x08, 0x00]);
+const PEM = Buffer.from('-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n');
+
+async function writeEveryKind(): Promise<Record<string, Buffer>> {
+  const files: Record<string, Buffer> = {
+    'long.md': markdownOfBytes(600 * 1024, 'Long'),
+    'exact.md': markdownOfBytes(PAGE_LINE, 'Exact'),
+    'src/a.ts': Buffer.from('export const a = 1;\n'),
+    Makefile: Buffer.from('all:\n\techo ok\n'),
+    'scripts/run.sh': Buffer.from('#!/bin/sh\necho ok\n'),
+    'decks/deck.key': KEYNOTE,
+    'certs/server.key': PEM,
+    '.envrc': Buffer.from('export TOKEN=1\n'),
+    '.ssh/id_ed25519': Buffer.from('private\n'),
+    '.env.local': Buffer.from('LOCAL=1\n'),
+    '.gitignore': Buffer.from('.env.local\n'),
+    'con.bin': Buffer.from('reserved on Windows\n'),
+    'notes.txt ': Buffer.from('ends in a space\n'),
+  };
+  for (const [relPath, bytes] of Object.entries(files)) {
+    await mkdir(join(folder, relPath, '..'), { recursive: true });
+    await writeFile(join(folder, relPath), bytes);
+  }
+  return files;
+}
+
+const LATIN1_MARKDOWN = Buffer.from('# Caf\u00e9 notes\n', 'latin1');
+
+test('a text file that fits moves as a document, every other kind of file moves as a file, Markdown that cannot be a page moves as a read-only file, and what stays is listed by name, size and credential reason', async () => {
+  const files = await writeEveryKind();
+  await startRuntime();
+  await writeFile(join(folder, 'latin1.md'), LATIN1_MARKDOWN);
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+
+  expect(inventory.blockers).toEqual([]);
+  expect(inventory.counts.documents).toBe(8);
+  expect(inventory.readOnlyPages).toEqual({ count: 1, examples: ['long.md'] });
+  expect(inventory.counts.attachments).toBe(5);
+  expect(inventory.staysLocal).toEqual(
+    expect.arrayContaining([
+      {
+        kind: 'too-large-file',
+        count: 1,
+        examples: ['media/huge.zip'],
+        folders: [{ folder: 'media', count: 1 }],
+      },
+      {
+        kind: 'secret-file',
+        count: 4,
+        examples: ['.env', '.envrc', '.ssh', 'certs/server.key'],
+        folders: [
+          { folder: '', count: 3 },
+          { folder: 'certs', count: 1 },
+        ],
+      },
+    ]),
+  );
+  expect(inventory.staysLocal.map((item) => item.kind)).not.toContain('unstorable-name');
+  const listed = inventory.staysLocal.flatMap((item) => item.examples);
+  for (const moving of [
+    'data.json',
+    'long.md',
+    'latin1.md',
+    'src/a.ts',
+    'decks/deck.key',
+    'con.bin',
+    'notes.txt ',
+  ])
+    expect(listed, moving).not.toContain(moving);
+  expect(listed).not.toContain('.env.local');
+
+  await stopRuntime();
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: true, settings: true },
+  });
+
+  expect(exported.attachments.map((attachment) => attachment.relPath)).toEqual([
+    'con.bin',
+    'decks/deck.key',
+    'latin1.md',
+    'long.md',
+    'media/pic.png',
+    'notes.txt ',
+  ]);
+  for (const relPath of ['long.md', 'latin1.md', 'decks/deck.key']) {
+    const bytes = files[relPath] ?? LATIN1_MARKDOWN;
+    expect(
+      exported.attachments.find((attachment) => attachment.relPath === relPath),
+      relPath,
+    ).toMatchObject({
+      size: bytes.byteLength,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    });
+  }
+  expect(exported.localOnlyAttachments).toEqual(['media/huge.zip']);
+  expect(exported.seeds.map((seed) => seed.relPath).sort()).toEqual([
+    '.gitignore',
+    'Makefile',
+    'data.json',
+    'exact.md',
+    'guides/setup.md',
+    'note.md',
+    'scripts/run.sh',
+    'src/a.ts',
+  ]);
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.receipt.counts).toMatchObject({ docs: 8 });
+});
+
+test('every text fixture leaves the local brain with its exact bytes as both its base and its replica, as a page does', async () => {
+  const written = new Map<string, Buffer>();
+  await mkdir(join(folder, 'src'), { recursive: true });
+  for (const fixture of TEXT_BYTES_FIXTURES) {
+    const relPath = `src/${fixture.fileName}`;
+    const bytes = Buffer.from(fixture.text, 'utf8');
+    written.set(relPath, bytes);
+    await writeFile(join(folder, relPath), bytes);
+  }
+  const page = Buffer.from('# Notes\n\nSee [the app](crlf.ts).\n', 'utf8');
+  written.set('src/notes.md', page);
+  await writeFile(join(folder, 'src/notes.md'), page);
+  await startRuntime();
+  await stopRuntime();
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: true, settings: true },
+  });
+
+  const seeds = new Map(exported.seeds.map((seed) => [seed.relPath, seed]));
+  for (const [relPath, bytes] of written) {
+    const seed = seeds.get(relPath);
+    if (seed === undefined) throw new Error(`${relPath} did not export as a document`);
+    expect(Buffer.from(seed.baseBytes).toString('hex'), `${relPath} base`).toBe(
+      bytes.toString('hex'),
+    );
+    const replica = new Y.Doc();
+    Y.applyUpdate(replica, seed.replicaUpdate);
+    expect(
+      Buffer.from(replica.getText('source').toString(), 'utf8').toString('hex'),
+      `${relPath} replica`,
+    ).toBe(bytes.toString('hex'));
+    replica.destroy();
+  }
+});
+
+async function growNoteHistoryPastStateLimit(brainId: string): Promise<string> {
+  const db = openNodeSqliteDb(join(stateRoot, 'brains', brainId, 'project.sqlite'), {
+    fileMustExist: true,
+  });
+  const payload = new Y.Doc();
+  try {
+    const noteId = (await documentIdsByName(db)).get('note');
+    const epoch = (
+      await db.query<{ current_epoch: string }>('SELECT current_epoch FROM docs WHERE doc_id = ?', [
+        noteId,
+      ])
+    ).rows[0]?.current_epoch;
+    if (noteId === undefined || epoch === undefined) throw new Error('note was not imported');
+    payload.getMap('metadata').set('payload', 'x'.repeat(MAX_DOCUMENT_STATE_BYTES));
+    const bytes = Y.encodeStateAsUpdate(payload);
+    await db.transaction((tx) => {
+      appendLogUpdate(tx, {
+        docId: parseDocId(noteId),
+        epoch,
+        bytes,
+        principal: OWNER,
+        session: 'heavy-history',
+        brainId,
+        actorTimestamp: 1_700_000_000_000,
+      });
+    });
+    return noteId;
+  } finally {
+    payload.destroy();
+    db.close();
+  }
+}
+
+test('a page whose encoded history is over the state limit moves as its current text, and folder sync starts from that same state', async () => {
+  const brainId = (await startRuntime()).project.projectId;
+  await stopRuntime();
+  const noteId = await growNoteHistoryPastStateLimit(brainId);
+
+  const inventory = await inventoryLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+  });
+  expect(inventory.blockers).toEqual([]);
+  expect(inventory.counts.documents).toBe(3);
+  expect(inventory.staysLocal).toContainEqual({
+    kind: 'oversized-history',
+    count: 1,
+    examples: ['note.md'],
+    folders: [{ folder: '', count: 1 }],
+  });
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: true, settings: true },
+  });
+
+  const noteRows = (table: string) =>
+    exported.batches.flatMap((batch) =>
+      batch.table === table ? batch.rows.filter((row) => row.doc_id === noteId) : [],
+    );
+  const updates = noteRows('doc_updates');
+  expect(updates).toEqual([expect.objectContaining({ seq: 1, chunk_count: 1 })]);
+  const seed = exported.seeds.find((entry) => entry.docName === 'note');
+  if (seed === undefined) throw new Error('note was not seeded');
+  const head = updates[0]?.bytes0;
+  if (typeof head !== 'object' || head === null) throw new Error('missing update bytes');
+  expect(Buffer.from(head.b64, 'base64').equals(Buffer.from(seed.replicaUpdate))).toBe(true);
+  const replica = new Y.Doc();
+  Y.applyUpdate(replica, seed.replicaUpdate);
+  expect(replica.getText('source').toString()).toBe('# Note\n');
+  expect(replica.getMap('metadata').size).toBe(0);
+  expect(seed.replicaUpdate.byteLength).toBeLessThan(64 * 1024);
+  replica.destroy();
+  expect(new TextDecoder().decode(seed.baseBytes)).toBe('# Note\n');
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.receipt.counts).toMatchObject({ docs: 3 });
+});
+
+test('a page over the page line moves as a read-only file even when attachments stay on this computer', async () => {
+  const long = markdownOfBytes(600 * 1024, 'Long');
+  await writeFile(join(folder, 'long.md'), long);
+  await startRuntime();
+  await stopRuntime();
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: true, comments: true, attachments: false, settings: true },
+  });
+
+  expect(exported.attachments).toEqual([
+    {
+      relPath: 'long.md',
+      absPath: join(folder, 'long.md'),
+      size: long.byteLength,
+      sha256: createHash('sha256').update(long).digest('hex'),
+      contentType: 'text/markdown',
+    },
+  ]);
+  expect(exported.keptAttachments).toEqual(['media/pic.png']);
+  expect(exported.seeds.map((seed) => seed.relPath)).not.toContain('long.md');
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.receipt.counts).toMatchObject({ docs: 3 });
+});
+
+test('a folder brain holding links and an imported skill moves its links, the skill record and the installed version, and seeds the links as already on disk', async () => {
+  await mkdir(join(folder, '.agents/skills/pdf'), { recursive: true });
+  await writeFile(
+    join(folder, '.agents/skills/pdf/SKILL.md'),
+    '---\nname: pdf\ndescription: Reads PDFs.\n---\n\n# PDF\n',
+  );
+  await mkdir(join(folder, '.claude'));
+  await symlink('../.agents/skills', join(folder, '.claude/skills'));
+  await symlink('guides', join(folder, 'setup-guides'));
+  const active = await startRuntime();
+  await expect
+    .poll(
+      async () =>
+        (
+          await active.project.db.query<{ name: string }>(
+            'SELECT name FROM symlinks WHERE deleted_at IS NULL ORDER BY name',
+          )
+        ).rows.map((row) => row.name),
+      { timeout: 20_000 },
+    )
+    .toEqual(['setup-guides', 'skills']);
+  const recorded = await active.storage.historyStore.recordArtifactVersion({
+    subjectKey: 'skill-baseline:.agents/skills/pdf',
+    path: '.agents/skills/pdf',
+    createdBy: OWNER,
+    files: [{ path: 'SKILL.md', bytes: new TextEncoder().encode('# PDF\n') }],
+  });
+  if (!recorded.ok) throw new Error('baseline was not recorded');
+  await active.storage.skillImports.change(
+    () => ({
+      pdf: {
+        source: 'acme/skills',
+        skill: 'pdf',
+        contentHash: 'c'.repeat(64),
+        importedAt: '2026-11-01T00:00:00.000Z',
+        importedBy: OWNER,
+        baselineRef: recorded.version,
+      },
+    }),
+    undefined,
+  );
+  await stopRuntime();
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: 'https://openknowledge.ai/p/acme/handbook',
+    cloudProjectId: 'cloud-1',
+    attemptId: 'attempt-1',
+  });
+
+  const exported = await exportLocalBrainForCloud({
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: false, comments: false, attachments: false, settings: false },
+  });
+
+  expect(exported.links).toEqual([
+    { relPath: '.claude/skills', target: '../.agents/skills' },
+    { relPath: 'setup-guides', target: 'guides' },
+  ]);
+  expect(exported.manifest.counts).toMatchObject({
+    symlinks: 2,
+    skill_imports: 1,
+    skill_baselines: 1,
+  });
+  const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+  expect(scratch.links).toEqual([
+    { name: 'setup-guides', target: 'guides' },
+    { name: 'skills', target: '../.agents/skills' },
+  ]);
+  expect(scratch.skills).toEqual([
+    {
+      name: 'pdf',
+      entry: expect.objectContaining({ baselineRef: recorded.version, importedBy: OWNER_SUBJECT }),
+    },
+  ]);
+
+  const daemonState = join(base, 'daemon-state');
+  const seeded = await seedImportedBinding({
+    stateDir: daemonState,
+    workspaceId: 'ws-cloud',
+    folder,
+    attemptId: 'attempt-1',
+    documents: [],
+    assets: [],
+    links: exported.links,
+  });
+  expect(seeded.links).toEqual({
+    seeded: ['.claude/skills', 'setup-guides'],
+    changedSinceSnapshot: [],
+    skipped: [],
+    held: [],
+  });
+  const custody = CustodyStore.open(join(daemonState, 'custody.db'));
+  try {
+    expect(
+      custody.symlinks
+        .list('ws-cloud')
+        .map(({ relPath, target, diskForm }) => ({ relPath, target, diskForm })),
+    ).toEqual([
+      { relPath: '.claude/skills', target: '../.agents/skills', diskForm: 'symlink' },
+      { relPath: 'setup-guides', target: 'guides', diskForm: 'symlink' },
+    ]);
+  } finally {
+    custody.close();
+  }
+});

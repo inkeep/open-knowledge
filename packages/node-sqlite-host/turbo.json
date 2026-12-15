@@ -1,0 +1,30 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!README.md", "!CHANGELOG.md"]
+    },
+    "test": {
+      "passThroughEnv": ["OK_TEST_WATCHDOG_FILE_EVENTS"],
+      "dependsOn": ["^build", "@inkeep/openknowledge-native-config#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/test-support/**",
+        "../../oxlint.config.ts",
+        "../../lint-plugins/**",
+        "$TURBO_ROOT$/packages/desktop/src/main/menu.ts",
+        "../daemon/src/**",
+        "../daemon/package.json"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": [
+        "^types",
+        "//#typecheck:no-net-connect",
+        "//#typecheck:lint-plugins",
+        "@inkeep/openknowledge-native-config#types"
+      ],
+      "inputs": ["$TURBO_DEFAULT$", "../daemon/src/**", "../daemon/package.json"]
+    }
+  }
+}

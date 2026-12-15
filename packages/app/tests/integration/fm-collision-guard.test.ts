@@ -1,10 +1,11 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { normalizeBridge, stripFrontmatter } from '@inkeep/open-knowledge-core';
+import { normalizeBridge, stripFrontmatter } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
+  agentWriteMdRequest,
   assertAllConverged,
   attachBridgeInvariantWatcher,
   awaitConvergedServerText,
@@ -12,6 +13,7 @@ import {
   createTestClient,
   createTestClients,
   createTestServer,
+  frontmatterPatchRequest,
   getServerState,
   pollUntil,
   readTestDoc,
@@ -54,10 +56,21 @@ async function settled(client: TestClient): Promise<string> {
   return awaitConvergedServerText(server, client);
 }
 
+async function deferForceResolves(): Promise<number> {
+  const res = await fetch(`http://127.0.0.1:${server.port}/v1/local/metrics/reconciliation`);
+  expect(res.status).toBe(200);
+  const { deriveTimingDeferForceResolved } = (await res.json()) as {
+    deriveTimingDeferForceResolved?: unknown;
+  };
+  expect(typeof deriveTimingDeferForceResolved).toBe('number');
+  return deriveTimingDeferForceResolved as number;
+}
+
 describe('Observer A drain', () => {
   test('a minted rule pair survives its own re-derivation', async () => {
     const client = await createTestClient(server.port);
     try {
+      const opened = client.fragment.length;
       mintRulePair(client);
       const ytext = await settled(client);
 
@@ -69,9 +82,31 @@ describe('Observer A drain', () => {
       const state = getServerState(server, client.docName);
       expect(state?.md).toContain('x');
       expect(state?.md).toContain('y');
-      expect(state?.fragment.length).toBe(4);
+      expect(state?.fragment.length).toBe(opened + 4);
     } finally {
       await client.cleanup();
+    }
+  });
+
+  test('a blank first line before a minted rule pair stays out of frontmatter', async () => {
+    const [author, peer] = await createTestClients(server.port, { count: 2 });
+    try {
+      author.doc.transact(() => {
+        if (author.fragment.length === 0) author.fragment.push([new Y.XmlElement('paragraph')]);
+        mintRulePair(author);
+      });
+      const ytext = await settled(author);
+      await assertAllConverged([author, peer]);
+
+      expect(getServerState(server, author.docName)?.fragment.toJSON()).toMatch(
+        /^<paragraph><\/paragraph><thematicbreak>/,
+      );
+      expect(stripFrontmatter(ytext).frontmatter).toBe('');
+      expect(ytext.startsWith('***')).toBe(true);
+      expect(stripFrontmatter(ytext).body).toContain('x');
+      expect(peer.ytext.toString()).toBe(ytext);
+    } finally {
+      await Promise.all([author.cleanup(), peer.cleanup()]);
     }
   });
 
@@ -121,9 +156,10 @@ describe('Observer A drain', () => {
 });
 
 describe('guard consistency', () => {
-  test('sustained editing on a guarded document mints no defer-exhaustion checkpoint', async () => {
+  test('sustained editing on a guarded document is never force-resolved at the defer bound', async () => {
     const client = await createTestClient(server.port);
     try {
+      const forcedBefore = await deferForceResolves();
       mintRulePair(client);
       await settled(client);
 
@@ -139,13 +175,7 @@ describe('guard consistency', () => {
       const state = getServerState(server, client.docName);
       expect(normalizeBridge(stripFrontmatter(ytext).body)).toBe(normalizeBridge(state?.md ?? ''));
 
-      const events = await fetch(
-        `http://127.0.0.1:${server.port}/api/timeline?docName=${encodeURIComponent(client.docName)}`,
-      )
-        .then((r) => (r.ok ? r.json() : { entries: [] }))
-        .catch(() => ({ entries: [] }));
-      const entries = (events as { entries?: Array<{ kind?: string }> }).entries ?? [];
-      expect(entries.filter((e) => e.kind === 'derive-timing-defer-exhausted')).toEqual([]);
+      expect(await deferForceResolves()).toBe(forcedBefore);
     } finally {
       await client.cleanup();
     }
@@ -245,15 +275,8 @@ describe('A1 — fence termination at the compose seam', () => {
 });
 
 describe('A2 — emptying the frontmatter region', () => {
-  async function patchFrontmatter(
-    docName: string,
-    patch: Record<string, unknown>,
-  ): Promise<number> {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/frontmatter-patch`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, patch }),
-    });
+  async function removeFrontmatter(docName: string, keys: readonly string[]): Promise<number> {
+    const res = await frontmatterPatchRequest(server, docName, { remove: keys });
     return res.status;
   }
 
@@ -265,7 +288,7 @@ describe('A2 — emptying the frontmatter region', () => {
       });
       await settled(client);
 
-      expect(await patchFrontmatter(client.docName, { title: null })).toBe(200);
+      expect(await removeFrontmatter(client.docName, ['title'])).toBe(200);
       const ytext = await settled(client);
 
       const partition = stripFrontmatter(ytext);
@@ -287,7 +310,7 @@ describe('A2 — emptying the frontmatter region', () => {
       });
       await settled(client);
 
-      expect(await patchFrontmatter(client.docName, { title: null })).toBe(200);
+      expect(await removeFrontmatter(client.docName, ['title'])).toBe(200);
       const ytext = await settled(client);
 
       expect(stripFrontmatter(ytext).frontmatter).toBe('');
@@ -304,11 +327,7 @@ describe('A3 — append/prepend payload partition', () => {
     markdown: string,
     position: 'append' | 'prepend' | 'replace',
   ): Promise<number> {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown, position }),
-    });
+    const res = await agentWriteMdRequest(server.port, { docName, markdown, position });
     return res.status;
   }
 

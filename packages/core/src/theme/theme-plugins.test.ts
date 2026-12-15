@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   BASE16_SLOTS,
   type Base16Palette,
+  type Base16Scheme,
   base16ToTokens,
   CALLOUT_WASH_TINT,
   COMMENT_RESTING_LINE_ALPHA,
@@ -31,7 +32,7 @@ import {
   THEME_PLUGINS,
 } from './theme-plugins.ts';
 
-const NON_STATIC = new Set(['default', 'custom']);
+const NON_STATIC = new Set(['default']);
 
 const HEX_TOKEN = /^#[0-9a-f]{6}$/i;
 
@@ -41,17 +42,71 @@ function contrast(a: string, b: string): number {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-function expectStatusTextReadable(label: string, tokens: Record<string, string>): void {
-  for (const status of ['success', 'warning', 'info', 'destructive'] as const) {
-    const color = tokens[status] ?? '';
-    for (const surface of ['background', 'card'] as const) {
-      const base = tokens[surface] ?? '';
-      expect(contrast(base, color), `${label} ${status} on ${surface}`).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrast(mixHex(base, color, 0.25), color),
-        `${label} ${status} on its 25% tint over ${surface}`,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+const HEX = /^#[0-9a-f]{6}$/;
+
+const AVATAR_COLORS = ['avatar-1', 'avatar-2', 'avatar-3', 'avatar-4', 'avatar-5', 'avatar-6'];
+
+const MID_TONE_SCHEME: Base16Scheme = {
+  name: 'Mid tone',
+  variant: 'dark',
+  palette: {
+    base00: '#4b5563',
+    base01: '#1e293b',
+    base02: '#334155',
+    base03: '#64748b',
+    base04: '#94a3b8',
+    base05: '#e2e8f0',
+    base06: '#f1f5f9',
+    base07: '#f8fafc',
+    base08: '#e5534b',
+    base09: '#db8d3f',
+    base0A: '#d29922',
+    base0B: '#3fb950',
+    base0C: '#22d3ee',
+    base0D: '#93c5fd',
+    base0E: '#a78bfa',
+    base0F: '#c2703f',
+  },
+};
+
+const LIGHT_MID_TONE_SCHEME: Base16Scheme = {
+  name: 'Light mid tone',
+  variant: 'light',
+  palette: {
+    base00: '#7c7c7c',
+    base01: '#858585',
+    base02: '#909090',
+    base03: '#5a5a5a',
+    base04: '#444444',
+    base05: '#2e2e2e',
+    base06: '#222222',
+    base07: '#111111',
+    base08: '#b91c1c',
+    base09: '#c2410c',
+    base0A: '#a16207',
+    base0B: '#15803d',
+    base0C: '#0e7490',
+    base0D: '#1d4ed8',
+    base0E: '#7e22ce',
+    base0F: '#9a3412',
+  },
+};
+
+function avatarColors(label: string, tokens: Record<string, string>): string[] {
+  return AVATAR_COLORS.map((name) => {
+    expect(tokens[name], `${label} ${name}`).toEqual(expect.stringMatching(HEX));
+    return tokens[name];
+  });
+}
+
+function expectAvatarInitialsReadable(label: string, tokens: Record<string, string>): void {
+  const initials = tokens['avatar-foreground'];
+  expect(initials, `${label} avatar-foreground`).toEqual(expect.stringMatching(HEX));
+  for (const [index, color] of avatarColors(label, tokens).entries()) {
+    expect(
+      contrast(initials, color),
+      `${label} initials on ${AVATAR_COLORS[index]}`,
+    ).toBeGreaterThanOrEqual(4.5);
   }
 }
 
@@ -136,11 +191,11 @@ function expectTextReadableUnderFindHighlights(
 }
 
 describe('THEME_PLUGINS registry', () => {
-  test('default is first; default + custom are the system-kind (non-static) themes', () => {
+  test('default is first and the only system-kind (non-static) theme', () => {
     expect(THEME_PLUGINS[0]?.id).toBe('default');
     expect(THEME_PLUGINS[0]?.scheme).toBeUndefined();
     const systemThemes = THEME_PLUGINS.filter((t) => t.kind === 'system');
-    expect(systemThemes.map((t) => t.id).sort()).toEqual(['custom', 'default']);
+    expect(systemThemes.map((t) => t.id)).toEqual(['default']);
   });
 
   test('every static theme carries a full base16 scheme + a toTokens behavior', () => {
@@ -251,7 +306,7 @@ describe('parseSavedThemeId', () => {
   });
 
   test('refuses a built-in id (no reserved prefix)', () => {
-    for (const id of ['dracula', 'default', 'custom', 'catppuccin-latte']) {
+    for (const id of ['dracula', 'default', 'catppuccin-latte']) {
       expect(parseSavedThemeId(id)).toEqual({ ok: false });
     }
   });
@@ -291,7 +346,6 @@ describe('resolveThemePlugin / isDarkTheme', () => {
     expect(colorThemeMode('catppuccin-frappe')).toBe('dark');
     expect(colorThemeMode('catppuccin-latte')).toBe('light');
     expect(colorThemeMode('default')).toBeUndefined();
-    expect(colorThemeMode('custom')).toBeUndefined();
     expect(colorThemeMode(undefined)).toBeUndefined();
   });
 });
@@ -308,6 +362,7 @@ describe('token mapping + generateColorThemesCss', () => {
     for (const theme of THEME_PLUGINS) {
       if (!theme.toTokens) continue;
       const tokens = theme.toTokens();
+      expect(tokens, theme.id).not.toHaveProperty('desk');
       for (const [backgroundToken, foregroundToken, minimum] of [
         ['sidebar-hover', 'sidebar-hover-foreground', 4.5],
         ['sidebar-hover', 'sidebar-hover-muted-foreground', 4.5],
@@ -315,6 +370,10 @@ describe('token mapping + generateColorThemesCss', () => {
         ['sidebar-selected', 'sidebar-selected-foreground', 4.5],
         ['sidebar-selected', 'sidebar-selected-muted-foreground', 4.5],
         ['sidebar-selected', 'sidebar-selected-destructive-foreground', 3],
+        ['popover-current', 'popover-current-foreground', 4.5],
+        ['popover-current', 'popover-current-muted-foreground', 4.5],
+        ['popover-current-highlight', 'popover-current-foreground', 4.5],
+        ['popover-current-highlight', 'popover-current-muted-foreground', 4.5],
         ['sidebar', 'ok-tree-muted', 3],
       ] as const) {
         const background = relativeLuminance(tokens[backgroundToken] ?? '');
@@ -346,13 +405,6 @@ describe('token mapping + generateColorThemesCss', () => {
     }
   });
 
-  test('every generated palette theme keeps status text readable on the page, cards and its own tint', () => {
-    for (const theme of THEME_PLUGINS) {
-      if (!theme.toTokens) continue;
-      expectStatusTextReadable(theme.id, theme.toTokens());
-    }
-  });
-
   test('every generated palette theme keeps code block titles, unresolved links and deleted diff text readable, and comment underlines visible', () => {
     for (const theme of THEME_PLUGINS) {
       if (!theme.toTokens) continue;
@@ -369,6 +421,21 @@ describe('token mapping + generateColorThemesCss', () => {
           contrast(tokens['link-color'] ?? '', tokens[surface] ?? ''),
           `${theme.id} link-color on ${surface}`,
         ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  test('every generated palette theme keeps status icons visible on the page, cards and menus', () => {
+    for (const theme of THEME_PLUGINS) {
+      if (!theme.toTokens) continue;
+      const tokens = theme.toTokens();
+      for (const status of ['success', 'warning', 'info', 'destructive'] as const) {
+        for (const surface of ['background', 'card', 'popover'] as const) {
+          expect(
+            contrast(tokens[status] ?? '', tokens[surface] ?? ''),
+            `${theme.id} ${status} on ${surface}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
       }
     }
   });
@@ -405,7 +472,7 @@ describe('token mapping + generateColorThemesCss', () => {
       variant: 'light',
       palette,
     });
-    expectStatusTextReadable('low contrast', tokens);
+    expect(tokens).not.toHaveProperty('desk');
     expectMutedTextReadable('low contrast', tokens);
     expectEditorMarksReadable('low contrast', tokens);
     for (const [backgroundToken, foregroundToken] of [
@@ -413,6 +480,10 @@ describe('token mapping + generateColorThemesCss', () => {
       ['sidebar-hover', 'sidebar-hover-muted-foreground'],
       ['sidebar-selected', 'sidebar-selected-foreground'],
       ['sidebar-selected', 'sidebar-selected-muted-foreground'],
+      ['popover-current', 'popover-current-foreground'],
+      ['popover-current', 'popover-current-muted-foreground'],
+      ['popover-current-highlight', 'popover-current-foreground'],
+      ['popover-current-highlight', 'popover-current-muted-foreground'],
     ] as const) {
       const background = relativeLuminance(tokens[backgroundToken] ?? '');
       const foreground = relativeLuminance(tokens[foregroundToken] ?? '');
@@ -433,6 +504,86 @@ describe('token mapping + generateColorThemesCss', () => {
     }
   });
 
+  test('every generated palette theme brings six avatar colors of its own, none of them its page color', () => {
+    const sets: string[] = [];
+    for (const theme of THEME_PLUGINS) {
+      if (!theme.scheme || !theme.toTokens) continue;
+      const colors = avatarColors(theme.id, theme.toTokens());
+      expect(new Set(colors).size, theme.id).toBe(6);
+      expect(colors, theme.id).not.toContain(theme.scheme.palette.base00);
+      sets.push(colors.join(' '));
+    }
+    expect(new Set(sets).size).toBe(sets.length);
+  });
+
+  test('each avatar color follows exactly one accent slot of its theme', () => {
+    const accents = [
+      'base08',
+      'base09',
+      'base0A',
+      'base0B',
+      'base0C',
+      'base0D',
+      'base0E',
+      'base0F',
+    ] as const;
+    const schemes = [
+      ...THEME_PLUGINS.flatMap((theme) => (theme.scheme ? [theme.scheme] : [])),
+      MID_TONE_SCHEME,
+      LIGHT_MID_TONE_SCHEME,
+    ];
+    for (const scheme of schemes) {
+      const before = base16ToTokens(scheme);
+      const moved = accents.flatMap((slot) => {
+        const changed = new Set<string>();
+        for (const substitute of ['#000000', '#ffffff']) {
+          const after = base16ToTokens({
+            ...scheme,
+            palette: { ...scheme.palette, [slot]: substitute },
+          });
+          for (const name of AVATAR_COLORS) if (after[name] !== before[name]) changed.add(name);
+        }
+        return [...changed];
+      });
+      expect(moved.toSorted(), scheme.name).toEqual(AVATAR_COLORS);
+    }
+  });
+
+  test('every generated palette theme keeps avatar initials readable on all six avatar colors', () => {
+    for (const theme of THEME_PLUGINS) {
+      if (!theme.toTokens) continue;
+      expectAvatarInitialsReadable(theme.id, theme.toTokens());
+    }
+  });
+
+  test('workspace badge text reads on its paired fill in built-in and custom themes', () => {
+    const schemes = [
+      ...THEME_PLUGINS.flatMap((theme) => (theme.scheme ? [theme.scheme] : [])),
+      MID_TONE_SCHEME,
+      LIGHT_MID_TONE_SCHEME,
+    ];
+    for (const scheme of schemes) {
+      const tokens = base16ToTokens(scheme);
+      for (const role of ['workspace-personal', 'workspace-team']) {
+        const background = tokens[role] ?? '';
+        const foreground = tokens[`${role}-foreground`] ?? '';
+        expect(background, `${scheme.name} ${role}`).toMatch(HEX);
+        expect(foreground, `${scheme.name} ${role}-foreground`).toMatch(HEX);
+        expect(contrast(background, foreground), `${scheme.name} ${role}`).toBeGreaterThanOrEqual(
+          4.5,
+        );
+      }
+    }
+  });
+
+  test('a mid-tone custom palette keeps avatar initials readable on all six avatar colors', () => {
+    expectAvatarInitialsReadable('mid tone', base16ToTokens(MID_TONE_SCHEME));
+  });
+
+  test('a light mid-tone custom palette keeps avatar initials readable on all six avatar colors', () => {
+    expectAvatarInitialsReadable('light mid tone', base16ToTokens(LIGHT_MID_TONE_SCHEME));
+  });
+
   test('renderThemeBlock emits the selector, color-scheme, and every token', () => {
     const block = renderThemeBlock('html[data-color-theme="x"]', 'light', {
       background: '#ffffff',
@@ -444,10 +595,9 @@ describe('token mapping + generateColorThemesCss', () => {
     expect(block).toContain('--syntax-keyword: #112233;');
   });
 
-  test('generated CSS emits one attribute rule per dark theme; none for default/custom', () => {
+  test('generated CSS emits one attribute rule per static theme; none for default', () => {
     const css = generateColorThemesCss();
     expect(css).not.toContain('data-color-theme="default"');
-    expect(css).not.toContain('data-color-theme="custom"');
     for (const theme of THEME_PLUGINS) {
       if (NON_STATIC.has(theme.id)) continue;
       expect(css).toContain(`html[data-color-theme="${theme.id}"] {`);
@@ -480,34 +630,24 @@ describe('resolveColorThemeSelection', () => {
     ).toEqual({ light: 'saved-day', dark: 'saved-night' });
   });
 
-  test('a legacy single palette seeds both slots, so the pre-pair config renders unchanged', () => {
-    expect(resolveColorThemeSelection({ colorTheme: 'dracula' })).toEqual({
-      light: 'dracula',
-      dark: 'dracula',
-    });
-  });
-
-  test('a half-written pair falls back to the legacy palette per slot, not to default', () => {
-    expect(
-      resolveColorThemeSelection({ colorTheme: 'monokai', colorThemeDark: 'gruvbox' }),
-    ).toEqual({ light: 'monokai', dark: 'gruvbox' });
-  });
-
-  test('an explicit unknown slot falls back to default without reviving the legacy palette', () => {
-    expect(
-      resolveColorThemeSelection({
-        colorTheme: 'monokai',
-        colorThemeLight: 'missing-theme',
-      }),
-    ).toEqual({ light: 'default', dark: 'monokai' });
-  });
-
   test('an empty or unknown selection resolves to default in both slots', () => {
     expect(resolveColorThemeSelection(undefined)).toEqual({ light: 'default', dark: 'default' });
     expect(resolveColorThemeSelection({})).toEqual({ light: 'default', dark: 'default' });
     expect(
-      resolveColorThemeSelection({ colorTheme: 'nope', colorThemeLight: 'also-nope' }),
-    ).toEqual({ light: 'default', dark: 'default' });
+      resolveColorThemeSelection({ colorThemeLight: 'nope', colorThemeDark: 'also-nope' }),
+    ).toEqual({
+      light: 'default',
+      dark: 'default',
+    });
+  });
+
+  test('a slot left on the retired custom palette shows default and keeps the other slot', () => {
+    expect(
+      resolveColorThemeSelection({ colorThemeLight: 'dracula', colorThemeDark: 'custom' }),
+    ).toEqual({ light: 'dracula', dark: 'default' });
+    expect(
+      resolveColorThemeSelection({ colorThemeLight: 'custom', colorThemeDark: 'gruvbox' }),
+    ).toEqual({ light: 'default', dark: 'gruvbox' });
   });
 
   test('any palette is admissible in either slot', () => {

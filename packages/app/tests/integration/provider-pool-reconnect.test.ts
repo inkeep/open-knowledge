@@ -2,9 +2,13 @@ import './idb-preload';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { UNKNOWN_BRANCH_SENTINEL } from '../../src/editor/client-persistence';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
+import { refreshServerInfoAndAwaitMismatch } from './renderer-harness.test-helper';
 import {
+  assertIDBRetained,
   assertNoClientIdDrift,
   createInspectableServer,
   createRestartableServer,
@@ -12,8 +16,8 @@ import {
   pollDiskContentStable,
   pollUntil,
   type RestartableServer,
-  refreshServerInfoAndAwaitMismatch,
   seedPoolServerInstanceId,
+  withServerRestart,
 } from './test-harness';
 
 const SMALL_FIXTURE = `[[asdf]]
@@ -67,7 +71,7 @@ afterEach(async () => {
 }, 30_000);
 
 async function seedAndSyncSingleClient(
-  server: RestartableServer,
+  server: Pick<RestartableServer, 'contentDir'>,
   pool: ProviderPool,
   docName: string,
 ): Promise<import('@hocuspocus/provider').HocuspocusProvider> {
@@ -82,8 +86,37 @@ async function seedAndSyncSingleClient(
   return first;
 }
 
+async function awaitAcknowledgedChanges(
+  provider: HocuspocusProvider,
+  signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  if (provider.unsyncedChanges === 0) return;
+
+  const acknowledged = Promise.withResolvers<void>();
+  const onUnsyncedChanges = ({ number }: { number: number }) => {
+    if (number === 0) acknowledged.resolve();
+  };
+  const onAbort = () => {
+    acknowledged.reject(
+      new Error(
+        `Provider acknowledgement wait aborted with ${provider.unsyncedChanges} unsynced changes`,
+        { cause: signal.reason },
+      ),
+    );
+  };
+  provider.on('unsyncedChanges', onUnsyncedChanges);
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    await acknowledged.promise;
+  } finally {
+    provider.off('unsyncedChanges', onUnsyncedChanges);
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
 describe('ProviderPool reconnects', () => {
-  test('browser reload against same server keeps server Y.Doc loaded and avoids IDB duplication', async () => {
+  test('browser reload against the same server hydrates from IDB without duplicating content', async () => {
     const server = await createInspectableServer();
     cleanups.push(() => server.shutdown());
 
@@ -91,7 +124,7 @@ describe('ProviderPool reconnects', () => {
     writeFileSync(join(server.contentDir, `${docName}.md`), SMALL_FIXTURE, 'utf-8');
 
     const firstPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
-    await seedPoolServerInstanceId(server, firstPool);
+    const serverInstanceId = await seedPoolServerInstanceId(server, firstPool);
     await seedAndSyncSingleClient(server, firstPool, docName);
     await wait(300);
 
@@ -104,7 +137,7 @@ describe('ProviderPool reconnects', () => {
     firstPool.dispose();
     await wait(100);
 
-    expect(server.instance.hocuspocus.documents.has(docName)).toBe(true);
+    await assertIDBRetained(docName, serverInstanceId, UNKNOWN_BRANCH_SENTINEL);
 
     const secondPool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => secondPool.dispose());
@@ -231,7 +264,9 @@ describe('ProviderPool reconnects', () => {
 
     const preRestartClientIds = new Set(pool.getActive()?.provider.document.store.clients.keys());
 
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 500 });
+    server = await withServerRestart(pool.session.websocket, () =>
+      server.killAndRestartOnSamePort({ downtimeMs: 500 }),
+    );
     cleanups.unshift(() => server.shutdown());
 
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
@@ -288,6 +323,9 @@ describe('ProviderPool reconnects', () => {
         resumeSync: () => {
           throw new Error('resumeSync not available');
         },
+        setDropOutbound: () => {
+          throw new Error('setDropOutbound not available');
+        },
         cleanup: async () => {},
       },
       serverPeer.doc,
@@ -295,7 +333,9 @@ describe('ProviderPool reconnects', () => {
     );
   }, 30_000);
 
-  test('acknowledged local changes survive graceful restart without duplication', async () => {
+  test('acknowledged local changes survive graceful restart without duplication', async ({
+    signal,
+  }) => {
     let server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
 
@@ -314,9 +354,12 @@ describe('ProviderPool reconnects', () => {
     paragraph.insert(0, [ytext]);
     doc.getXmlFragment('default').push([paragraph]);
 
-    await pollUntil(() => firstProvider.unsyncedChanges === 0, 180, 10);
+    await awaitAcknowledgedChanges(firstProvider, signal);
+    expect(firstProvider.unsyncedChanges).toBe(0);
     const previousServer = server;
-    server = await server.shutdownAndRestartOnSamePort({ downtimeMs: 400 });
+    server = await withServerRestart(pool.session.websocket, () =>
+      server.shutdownAndRestartOnSamePort({ downtimeMs: 400 }),
+    );
     expect(await previousServer.exited).toEqual({ code: 0, signal: null });
     expect(server.pid).not.toBe(previousServer.pid);
     expect(server.serverInstanceId).not.toBe(previousServer.serverInstanceId);

@@ -1,6 +1,7 @@
+import { resolve } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { safeSubdir } from './api-extension.ts';
 import type { FileIndexEntry } from './file-watcher.ts';
+import { safeSubdir } from './show-all-walk.ts';
 
 function listDocuments(
   index: ReadonlyMap<string, FileIndexEntry>,
@@ -114,5 +115,27 @@ describe('safeSubdir', () => {
   test('allows identity (empty-ish path)', () => {
     const result = safeSubdir('/base/dir', '.');
     expect(result).toBe('/base/dir');
+  });
+
+  const baseDir = '/home/user/content';
+
+  test('resolves nested subdirectories', () => {
+    expect(safeSubdir(baseDir, 'notes/meetings')).toBe(resolve(baseDir, 'notes/meetings'));
+  });
+
+  test('allows the base directory itself (empty string)', () => {
+    expect(safeSubdir(baseDir, '')).toBe(baseDir);
+  });
+
+  test('rejects path traversal with ..', () => {
+    expect(() => safeSubdir(baseDir, '..')).toThrow('Invalid directory');
+  });
+
+  test('rejects traversal via nested ../..', () => {
+    expect(() => safeSubdir(baseDir, 'sub/../../..')).toThrow('Invalid directory');
+  });
+
+  test('rejects absolute paths outside base', () => {
+    expect(() => safeSubdir(baseDir, '/etc/passwd')).toThrow('Invalid directory');
   });
 });

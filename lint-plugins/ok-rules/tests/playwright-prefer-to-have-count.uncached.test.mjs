@@ -22,8 +22,9 @@ describe(`${RULE} oxlint rule`, () => {
     const found = fires();
     expect(found.map((fire) => fire.position)).toEqual(['20:3', '22:3', '24:3']);
     for (const fire of found) {
-      expect(fire.message).toContain('One-shot count read never retries');
-      expect(fire.message).toContain('use the web-first `await expect(locator).toHaveCount(n)`');
+      expect(fire.message).toContain('reads the DOM once');
+      expect(fire.message).toContain('`await expect(locator).toHaveCount(n)` for eventual equality');
+      expect(fire.message).toContain('`expect.poll`');
       expect(fire.message).toMatch(/https?:\/\/[^\s]+/);
       expect(fire.message).toContain(DOCS);
     }

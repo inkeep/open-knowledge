@@ -1,23 +1,54 @@
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { ConflictEntryWire } from '@inkeep/openknowledge-core/schemas/api';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
+import { documentIndexOf } from '@/editor/document-index';
 
 interface MockConflictsResult {
-  conflicts: Array<{ file: string; detectedAt: string; docName: string | null }>;
+  conflicts: Array<
+    Pick<ConflictEntryWire, 'file' | 'detectedAt' | 'docName'> &
+      Partial<Pick<ConflictEntryWire, 'conflict'>>
+  >;
   loading: boolean;
-  error: 'network' | 'server' | null;
 }
 
-let mockResult: MockConflictsResult = { conflicts: [], loading: false, error: null };
+let mockResult: MockConflictsResult = { conflicts: [], loading: false };
 
 vi.doMock('@/hooks/use-conflicts', () => ({
   useConflicts: () => mockResult,
+}));
+
+const LISTED_PATHS: Record<string, string> = {
+  'docs/notes': 'docs/notes.md',
+  'docs/page': 'docs/page.mdx',
+  'team/draft': 'team/draft.md',
+  a: 'a.md',
+  b: 'b.md',
+  c: 'c.md',
+};
+
+const listedPageList = pageListDouble({
+  pages: new Set(Object.keys(LISTED_PATHS)),
+  documentIndex: documentIndexOf(
+    new Map(
+      Object.entries(LISTED_PATHS).map(([docName, path]) => [docName, storedDocumentPath(path)]),
+    ),
+    true,
+  ),
+});
+
+vi.doMock('@/components/PageListContext', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/PageListContext')>()),
+  usePageList: () => listedPageList,
 }));
 
 const { ConflictsSection } = await import('./ConflictsSection');
 
 describe('ConflictsSection', () => {
   beforeEach(() => {
-    mockResult = { conflicts: [], loading: false, error: null };
+    mockResult = { conflicts: [], loading: false };
     if (typeof window !== 'undefined') {
       window.location.hash = '';
     }
@@ -28,7 +59,7 @@ describe('ConflictsSection', () => {
   });
 
   test('renders nothing when there are no conflicts (auto-hide at zero)', () => {
-    mockResult = { conflicts: [], loading: false, error: null };
+    mockResult = { conflicts: [], loading: false };
     render(<ConflictsSection />);
     expect(screen.queryByTestId('conflicts-section')).toBeNull();
   });
@@ -48,7 +79,6 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
 
@@ -72,7 +102,6 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
 
@@ -93,12 +122,11 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
 
     fireEvent.click(screen.getByTestId('conflicts-section-row'));
-    expect(window.location.hash).toBe('#/docs/notes');
+    expect(window.location.hash).toBe('#/docs/notes.md');
   });
 
   test('clicking a row navigates by setting window.location.hash (strips .md)', () => {
@@ -111,13 +139,12 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
 
     const row = screen.getByTestId('conflicts-section-row');
     fireEvent.click(row);
-    expect(window.location.hash).toBe('#/docs/notes');
+    expect(window.location.hash).toBe('#/docs/notes.md');
   });
 
   test('clicking a row also strips .mdx extension', () => {
@@ -130,11 +157,10 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
     fireEvent.click(screen.getByTestId('conflicts-section-row'));
-    expect(window.location.hash).toBe('#/docs/page');
+    expect(window.location.hash).toBe('#/docs/page.mdx');
   });
 
   test('section has NO quick-action buttons ([Keep mine] / [Keep theirs])', () => {
@@ -147,7 +173,6 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
     expect(screen.queryByRole('button', { name: /Keep mine/i })).toBeNull();
@@ -175,49 +200,17 @@ describe('ConflictsSection', () => {
         },
       ],
       loading: false,
-      error: null,
     };
     render(<ConflictsSection />);
     expect(screen.getAllByTestId('conflicts-section-row').length).toBe(3);
     expect(screen.getByTestId('conflicts-section-count').textContent).toBe('3');
   });
 
-  test('renders an error band when the hook reports a server-side fetch error', () => {
-    mockResult = { conflicts: [], loading: false, error: 'server' };
-    render(<ConflictsSection />);
-    const errorBand = screen.getByTestId('conflicts-section-error');
-    expect(errorBand).not.toBeNull();
-    expect(errorBand.textContent ?? '').toMatch(/Couldn't load conflicts/i);
-  });
-
-  test('renders nothing on a connectivity-level fetch error (FileTree carries that signal)', () => {
-    mockResult = { conflicts: [], loading: false, error: 'network' };
-    render(<ConflictsSection />);
-    expect(screen.queryByTestId('conflicts-section')).toBeNull();
-    expect(screen.queryByTestId('conflicts-section-error')).toBeNull();
-  });
-
   test('renders nothing while the initial fetch is still loading', () => {
-    mockResult = { conflicts: [], loading: true, error: null };
+    mockResult = { conflicts: [], loading: true };
     render(<ConflictsSection />);
     expect(screen.queryByTestId('conflicts-section')).toBeNull();
-  });
-
-  test('keeps the retained rows and shows no band on a network fetch error', () => {
-    mockResult = {
-      conflicts: [
-        {
-          file: 'docs/notes.md',
-          detectedAt: '2026-05-20T10:00:00.000Z',
-          docName: 'docs/notes',
-        },
-      ],
-      loading: false,
-      error: 'network',
-    };
-    render(<ConflictsSection />);
-
-    expect(screen.getAllByTestId('conflicts-section-row').length).toBe(1);
-    expect(screen.queryByTestId('conflicts-section-error')).toBeNull();
   });
 });
+
+expectPageListDoublesToConform('usePageList');

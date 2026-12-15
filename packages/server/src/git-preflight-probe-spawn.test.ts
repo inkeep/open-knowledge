@@ -1,4 +1,5 @@
 import type { SpawnSyncReturns } from 'node:child_process';
+import { isAbsolute } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const spawnSyncMock = vi.hoisted(() => vi.fn());
@@ -14,9 +15,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, existsSync: existsSyncMock };
 });
 
-const { detectGit, fallbackPaths, GitNotAvailableError, GitProbeTimeoutError } = await import(
-  './git-preflight.ts'
-);
+const { detectGit, fallbackPaths } = await import('./git-preflight.ts');
 
 function spawnError(code: string): SpawnSyncReturns<string> {
   const error = Object.assign(new Error(`spawnSync git ${code}`), { code });
@@ -32,14 +31,10 @@ function timedOut(): SpawnSyncReturns<string> {
   return { pid: 1, output: [], stdout: '', stderr: '', status: null, signal: 'SIGTERM', error };
 }
 
-function probeOf(fn: () => unknown) {
-  try {
-    fn();
-  } catch (err) {
-    expect(err).toBeInstanceOf(GitNotAvailableError);
-    return (err as InstanceType<typeof GitNotAvailableError>).probe;
-  }
-  throw new Error('detectGit did not throw');
+function probeOfMissingGit() {
+  const detection = detectGit();
+  if (detection.ok) throw new Error(`detectGit found ${detection.resolvedPath}`);
+  return detection.probe;
 }
 
 describe('detectGit probe reasons with a stubbed spawn', () => {
@@ -47,40 +42,34 @@ describe('detectGit probe reasons with a stubbed spawn', () => {
     spawnSyncMock.mockReset();
     existsSyncMock.mockReset();
     existsSyncMock.mockReturnValue(false);
+    vi.unstubAllEnvs();
+  });
+
+  test('the PATH probe starts git by its absolute path', () => {
+    spawnSyncMock.mockReturnValue(exited(0, 'git version 2.45.1\n'));
+    const detected = detectGit();
+    const [command] = spawnSyncMock.mock.calls[0] as [string];
+    expect(isAbsolute(command)).toBe(true);
+    expect(detected).toMatchObject({ source: 'PATH', resolvedPath: command });
   });
 
   test('a git on PATH that cannot be launched is spawn-failed, not enoent', () => {
     spawnSyncMock.mockReturnValue(spawnError('EACCES'));
-    expect(probeOf(detectGit)).toEqual({ path: 'spawn-failed', fallback: null });
+    expect(probeOfMissingGit()).toEqual({ path: 'spawn-failed', fallback: null });
   });
 
-  test('a timed-out git probe is not reported as GitNotAvailableError', () => {
+  test('a timed-out git probe is recorded as a timeout, not as a missing git', () => {
     spawnSyncMock.mockReturnValue(timedOut());
-    let thrown: unknown;
-    try {
-      detectGit();
-    } catch (err) {
-      thrown = err;
-    }
-    expect(thrown).not.toBeInstanceOf(GitNotAvailableError);
-    expect(thrown).toBeInstanceOf(GitProbeTimeoutError);
+    expect(probeOfMissingGit()).toEqual({ path: 'timeout', fallback: null });
   });
 
-  test('a timed-out fallback probe is not reported as GitNotAvailableError', (ctx) => {
+  test('a timed-out fallback probe is recorded as a timeout, not as a missing git', (ctx) => {
     const [candidate] = fallbackPaths(process.platform);
     ctx.skip(candidate === undefined, 'this platform has no fallback git candidates');
     existsSyncMock.mockImplementation((path: unknown) => path === candidate);
-    spawnSyncMock.mockImplementation((command: string) =>
-      command === 'git' ? spawnError('ENOENT') : timedOut(),
-    );
-    let thrown: unknown;
-    try {
-      detectGit();
-    } catch (err) {
-      thrown = err;
-    }
-    expect(thrown).toBeInstanceOf(GitProbeTimeoutError);
-    expect(thrown).not.toBeInstanceOf(GitNotAvailableError);
+    vi.stubEnv('PATH', '');
+    spawnSyncMock.mockReturnValue(timedOut());
+    expect(probeOfMissingGit()).toEqual({ path: 'enoent', fallback: 'timeout' });
   });
 
   test('timeout evidence survives a later fallback failure', (ctx) => {
@@ -92,31 +81,20 @@ describe('detectGit probe reasons with a stubbed spawn', () => {
       'this platform has too few fallback candidates',
     );
     existsSyncMock.mockImplementation((path: unknown) => path === first || path === second);
-    spawnSyncMock.mockImplementation((command: string) => {
-      if (command === 'git') return spawnError('ENOENT');
-      return command === first ? timedOut() : exited(1, '');
-    });
-    let thrown: unknown;
-    try {
-      detectGit();
-    } catch (err) {
-      thrown = err;
-    }
-    expect(thrown).toBeInstanceOf(GitProbeTimeoutError);
-    expect((thrown as InstanceType<typeof GitProbeTimeoutError>).probe).toEqual({
-      path: 'enoent',
-      fallback: 'timeout',
-    });
+    vi.stubEnv('PATH', '');
+    spawnSyncMock.mockImplementation((command: string) =>
+      command === first ? timedOut() : exited(1, ''),
+    );
+    expect(probeOfMissingGit()).toEqual({ path: 'enoent', fallback: 'timeout' });
   });
 
   test('a failing fallback candidate records its own reason', (ctx) => {
     const [candidate] = fallbackPaths(process.platform);
     ctx.skip(candidate === undefined, 'this platform has no fallback git candidates');
     existsSyncMock.mockImplementation((path: unknown) => path === candidate);
-    spawnSyncMock.mockImplementation((command: string) =>
-      command === 'git' ? spawnError('ENOENT') : exited(1, ''),
-    );
-    expect(probeOf(detectGit)).toEqual({ path: 'enoent', fallback: 'nonzero' });
+    vi.stubEnv('PATH', '');
+    spawnSyncMock.mockReturnValue(exited(1, ''));
+    expect(probeOfMissingGit()).toEqual({ path: 'enoent', fallback: 'nonzero' });
     expect(spawnSyncMock).toHaveBeenCalledWith(candidate, ['--version'], expect.anything());
   });
 });

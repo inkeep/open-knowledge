@@ -1,10 +1,9 @@
-import { isEditableTextDocFile } from '@inkeep/open-knowledge-core';
+import { isEditableTextDocFile } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { hashFromSkillPreview, skillPreviewFromHash } from '@/lib/doc-hash';
-import {
-  __resetKnownProjectSkillDirsForTests,
-  setKnownProjectSkillDirs,
-} from '@/lib/known-skill-dirs';
+import { documentIndexOf } from './document-index';
+import { NO_RECORDED_TAB_IDS } from './editor-panes';
 import {
   addPinnedTab,
   applyDragPinMutation,
@@ -13,41 +12,36 @@ import {
   docNameForTabId,
   docTabId,
   filterClosableTabIds,
-  filterOpenTabsForKnownTargets,
   findLocalSkillPreviewTabId,
   folderTabId,
-  isSkillBundleShapedPath,
-  isSkillDocName,
-  localTabSessionKeyForMode,
-  localTabSessionStorageKey,
+  listedDocumentForFilePath,
   nextActiveTabAfterClose,
   nextActiveTabAfterCloseMany,
   normalizeOpenTabs,
   normalizePinnedTabIds,
   parseEditorTabId,
   parseEditorTabSessionState,
-  readLocalTabSessionState,
+  readEditorTabSession,
+  reconcileTabWithKnownTargets,
   reconcileVisibleTabOrder,
   remapOpenTabs,
   remapVisibleTabsForRename,
   removeOpenTab,
   removePinnedTab,
   shouldPersistTabSession,
+  showsSkillChrome,
   skillFileTabId,
   skillPreviewTabId,
+  storedFilePreviewForAddress,
   tabIdForNavigationTarget,
   tabParts,
-  writeLocalTabSessionState,
 } from './editor-tabs';
 
-function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => {
-      items.set(key, value);
-    },
-  };
+function reconcileEachTab(
+  tabs: readonly string[],
+  targets: Parameters<typeof reconcileTabWithKnownTargets>[1],
+): string[] {
+  return tabs.flatMap((tabId) => reconcileTabWithKnownTargets(tabId, targets) ?? []);
 }
 
 function persistedWorkspace(
@@ -84,17 +78,6 @@ function editorWorkspace(openTabs: string[], pinnedTabIds: string[], activeTabId
   };
 }
 
-function withConsoleWarnStub(fn: (warn: ReturnType<typeof vi.fn>) => void) {
-  const originalWarn = console.warn;
-  const warn = vi.fn(() => {});
-  console.warn = warn as unknown as typeof console.warn;
-  try {
-    fn(warn);
-  } finally {
-    console.warn = originalWarn;
-  }
-}
-
 describe('editor tab state', () => {
   test('normalizes persisted tabs by filtering invalid and duplicate entries', () => {
     expect(normalizeOpenTabs(['a', '', 'a', 'b', 42, 'c'], 3)).toEqual(['a', 'b', 'c']);
@@ -103,6 +86,12 @@ describe('editor tab state', () => {
   test('normalizes folder tabs alongside document tabs', () => {
     const folder = folderTabId('docs/guides');
     expect(normalizeOpenTabs(['a', folder, folder, 42, 'b'], 10)).toEqual(['a', folder, 'b']);
+  });
+
+  test('keeps the content root folder through persisted tab normalization', () => {
+    const root = folderTabId('');
+    expect(normalizeOpenTabs(['a', root, root], 10)).toEqual(['a', root]);
+    expect(parseEditorTabId(root)).toEqual({ kind: 'folder', folderPath: '' });
   });
 
   test('normalizes asset tabs alongside document tabs', () => {
@@ -196,22 +185,19 @@ describe('editor tab state', () => {
     ).toEqual(['doc-a', 'new-tab:1', 'doc-b', 'new-tab:2']);
   });
 
-  test('filterOpenTabsForKnownTargets drops stale folder tabs', () => {
+  test('reconcileTabWithKnownTargets drops stale folder tabs', () => {
     expect(
-      filterOpenTabsForKnownTargets(
-        ['docs/a', folderTabId('hello'), folderTabId('hello2'), 'missing'],
-        {
-          pages: new Set(['docs/a']),
-          folderPaths: new Set(['hello']),
-          assetPaths: new Set(),
-        },
-      ),
+      reconcileEachTab(['docs/a', folderTabId('hello'), folderTabId('hello2'), 'missing'], {
+        pages: new Set(['docs/a']),
+        folderPaths: new Set(['hello']),
+        assetPaths: new Set(),
+      }),
     ).toEqual(['docs/a', folderTabId('hello')]);
   });
 
-  test('filterOpenTabsForKnownTargets keeps a displayed folder absent from folderPaths', () => {
+  test('reconcileTabWithKnownTargets keeps a displayed folder absent from folderPaths', () => {
     expect(
-      filterOpenTabsForKnownTargets([folderTabId('hello')], {
+      reconcileEachTab([folderTabId('hello')], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -219,7 +205,7 @@ describe('editor tab state', () => {
       }),
     ).toEqual([folderTabId('hello')]);
     expect(
-      filterOpenTabsForKnownTargets([folderTabId('hello'), folderTabId('old-folder')], {
+      reconcileEachTab([folderTabId('hello'), folderTabId('old-folder')], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -227,7 +213,7 @@ describe('editor tab state', () => {
       }),
     ).toEqual([folderTabId('hello')]);
     expect(
-      filterOpenTabsForKnownTargets([folderTabId('hello')], {
+      reconcileEachTab([folderTabId('hello')], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -236,9 +222,9 @@ describe('editor tab state', () => {
     ).toEqual([]);
   });
 
-  test('filterOpenTabsForKnownTargets keeps the SKILL doc that left the page list', () => {
+  test('reconcileTabWithKnownTargets keeps the SKILL doc that left the page list', () => {
     expect(
-      filterOpenTabsForKnownTargets(['.claude/skills/demo/SKILL', 'docs/a', 'deleted'], {
+      reconcileEachTab(['.claude/skills/demo/SKILL', 'docs/a', 'deleted'], {
         pages: new Set(['docs/a']),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -246,9 +232,9 @@ describe('editor tab state', () => {
     ).toEqual(['.claude/skills/demo/SKILL', 'docs/a']);
   });
 
-  test('filterOpenTabsForKnownTargets still prunes a bundle FILE tab', () => {
+  test('reconcileTabWithKnownTargets still prunes a bundle FILE tab', () => {
     expect(
-      filterOpenTabsForKnownTargets(['.claude/skills/demo/references/notes'], {
+      reconcileEachTab(['.claude/skills/demo/references/notes'], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -256,16 +242,16 @@ describe('editor tab state', () => {
     ).toEqual([]);
   });
 
-  test('filterOpenTabsForKnownTargets does not exempt a shape the reconciler cannot parse', () => {
+  test('reconcileTabWithKnownTargets does not exempt a shape the reconciler cannot parse', () => {
     expect(
-      filterOpenTabsForKnownTargets(['plugins/ok/skills/demo/SKILL'], {
+      reconcileEachTab(['plugins/ok/skills/demo/SKILL'], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
       }),
     ).toEqual([]);
     expect(
-      filterOpenTabsForKnownTargets(['plugins/ok/skills/demo/SKILL'], {
+      reconcileEachTab(['plugins/ok/skills/demo/SKILL'], {
         pages: new Set(['plugins/ok/skills/demo/SKILL']),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -273,9 +259,9 @@ describe('editor tab state', () => {
     ).toEqual(['plugins/ok/skills/demo/SKILL']);
   });
 
-  test('filterOpenTabsForKnownTargets preserves the active missing document draft', () => {
+  test('reconcileTabWithKnownTargets preserves the active missing document draft', () => {
     expect(
-      filterOpenTabsForKnownTargets(['docs/a', 'Untitled', 'deleted'], {
+      reconcileEachTab(['docs/a', 'Untitled', 'deleted'], {
         pages: new Set(['docs/a']),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -284,9 +270,9 @@ describe('editor tab state', () => {
     ).toEqual(['docs/a', 'Untitled']);
   });
 
-  test('filterOpenTabsForKnownTargets keeps the hash doc even when absent from pages', () => {
+  test('reconcileTabWithKnownTargets keeps the hash doc even when absent from pages', () => {
     expect(
-      filterOpenTabsForKnownTargets(['event_watcher'], {
+      reconcileEachTab(['event_watcher'], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -294,7 +280,7 @@ describe('editor tab state', () => {
       }),
     ).toEqual(['event_watcher']);
     expect(
-      filterOpenTabsForKnownTargets(['event_watcher', 'old-doc'], {
+      reconcileEachTab(['event_watcher', 'old-doc'], {
         pages: new Set(),
         folderPaths: new Set(),
         assetPaths: new Set(),
@@ -303,52 +289,102 @@ describe('editor tab state', () => {
     ).toEqual(['event_watcher']);
   });
 
-  test('filterOpenTabsForKnownTargets keeps a managed skill tab and a template content tab', () => {
+  test('reconcileTabWithKnownTargets keeps a template content tab once it lands in pages', () => {
     expect(
-      filterOpenTabsForKnownTargets(['__skill__/global/foo', 'notes/.ok/templates/daily', 'gone'], {
-        pages: new Set(),
-        folderPaths: new Set(),
-        assetPaths: new Set(),
-        keepHashDocName: 'some-other-doc',
-      }),
-    ).toEqual(['__skill__/global/foo', 'notes/.ok/templates/daily']);
-  });
-
-  test('filterOpenTabsForKnownTargets keeps a template content tab once it lands in pages', () => {
-    expect(
-      filterOpenTabsForKnownTargets(['docs/.ok/templates/spec'], {
-        pages: new Set(['docs/.ok/templates/spec']),
+      reconcileEachTab(['docs/.openknowledge/templates/spec'], {
+        pages: new Set(['docs/.openknowledge/templates/spec']),
         folderPaths: new Set(),
         assetPaths: new Set(),
       }),
-    ).toEqual(['docs/.ok/templates/spec']);
+    ).toEqual(['docs/.openknowledge/templates/spec']);
   });
 
-  test('filterOpenTabsForKnownTargets drops stale asset tabs', () => {
+  test('reconcileTabWithKnownTargets drops stale asset tabs', () => {
     expect(
-      filterOpenTabsForKnownTargets(
-        ['docs/a', assetTabId('docs/photo.png'), assetTabId('docs/deleted.png')],
-        {
-          pages: new Set(['docs/a']),
-          folderPaths: new Set(),
-          assetPaths: new Set(['docs/photo.png']),
-        },
-      ),
+      reconcileEachTab(['docs/a', assetTabId('docs/photo.png'), assetTabId('docs/deleted.png')], {
+        pages: new Set(['docs/a']),
+        folderPaths: new Set(),
+        assetPaths: new Set(['docs/photo.png']),
+      }),
     ).toEqual(['docs/a', assetTabId('docs/photo.png')]);
   });
 
-  test('filterOpenTabsForKnownTargets keeps generic file tabs from filePaths', () => {
+  test('reconcileTabWithKnownTargets keeps generic file tabs from filePaths', () => {
     expect(
-      filterOpenTabsForKnownTargets(
-        ['docs/a', assetTabId('LICENSE'), assetTabId('pnpm-workspace.yaml')],
-        {
-          pages: new Set(['docs/a']),
-          folderPaths: new Set(),
-          assetPaths: new Set(),
-          filePaths: new Set(['LICENSE', 'pnpm-workspace.yaml']),
-        },
-      ),
+      reconcileEachTab(['docs/a', assetTabId('LICENSE'), assetTabId('pnpm-workspace.yaml')], {
+        pages: new Set(['docs/a']),
+        folderPaths: new Set(),
+        assetPaths: new Set(),
+        filePaths: new Set(['LICENSE', 'pnpm-workspace.yaml']),
+      }),
     ).toEqual(['docs/a', assetTabId('LICENSE'), assetTabId('pnpm-workspace.yaml')]);
+  });
+
+  test('reconcileTabWithKnownTargets turns an asset tab the listing knows as a document into that document tab', () => {
+    expect(
+      reconcileEachTab(['docs/a', assetTabId('settings.json'), assetTabId('docs/photo.png')], {
+        pages: new Set(['docs/a', 'settings.json']),
+        folderPaths: new Set(),
+        assetPaths: new Set(['docs/photo.png']),
+        filePaths: new Set(),
+      }),
+    ).toEqual(['docs/a', docTabId('settings.json'), assetTabId('docs/photo.png')]);
+  });
+
+  test('reconcileTabWithKnownTargets keeps a path the listing knows as a file and as a document on its file tab', () => {
+    expect(
+      reconcileEachTab([assetTabId('settings.json')], {
+        pages: new Set(['settings.json']),
+        folderPaths: new Set(),
+        assetPaths: new Set(),
+        filePaths: new Set(['settings.json']),
+      }),
+    ).toEqual([assetTabId('settings.json')]);
+  });
+
+  test('reconcileTabWithKnownTargets drops a doc tab named notes.md when only the page notes is listed', () => {
+    const listing = {
+      pages: new Set(['notes']),
+      folderPaths: new Set<string>(),
+      assetPaths: new Set<string>(),
+      filePaths: new Set<string>(),
+    };
+    expect(reconcileTabWithKnownTargets(docTabId('notes.md'), listing)).toBeNull();
+    expect(reconcileTabWithKnownTargets(docTabId('notes'), listing)).toBe('notes');
+  });
+
+  test('reconcileTabWithKnownTargets keeps both tabs of a same-stem pair listed under their own names', () => {
+    expect(
+      reconcileEachTab([docTabId('foo.md'), docTabId('foo.mdx'), docTabId('foo')], {
+        pages: new Set(['foo.md', 'foo.mdx']),
+        folderPaths: new Set(),
+        assetPaths: new Set(),
+        filePaths: new Set(),
+      }),
+    ).toEqual(['foo.md', 'foo.mdx']);
+  });
+
+  test('reconcileTabWithKnownTargets still drops an asset tab the listing knows as nothing', () => {
+    expect(
+      reconcileEachTab([assetTabId('gone.json'), assetTabId('notes.md')], {
+        pages: new Set(['notes']),
+        folderPaths: new Set(),
+        assetPaths: new Set(),
+        filePaths: new Set(),
+      }),
+    ).toEqual([]);
+  });
+
+  test('listedDocumentForFilePath names the document only when no asset or file row claims the path', () => {
+    const targets = {
+      pages: new Set(['settings.json', 'both.json', 'docs/a']),
+      assetPaths: new Set(['docs/photo.png']),
+      filePaths: new Set(['both.json']),
+    };
+    expect(listedDocumentForFilePath('settings.json', targets)).toBe('settings.json');
+    expect(listedDocumentForFilePath('both.json', targets)).toBeUndefined();
+    expect(listedDocumentForFilePath('docs/photo.png', targets)).toBeUndefined();
+    expect(listedDocumentForFilePath('missing.json', targets)).toBeUndefined();
   });
 
   test('remapOpenTabs preserves tab order and dedupes renamed destinations', () => {
@@ -609,6 +645,7 @@ describe('editor tab state', () => {
   test('createEditorTabSessionState timestamps serializable state', () => {
     const state = createEditorTabSessionState(
       editorWorkspace(['a', 'b'], ['a'], 'b'),
+      NO_RECORDED_TAB_IDS,
       () => new Date('2026-05-06T00:00:00Z'),
     );
     expect(state).toEqual({
@@ -617,81 +654,170 @@ describe('editor tab state', () => {
     });
   });
 
-  test('a note window gets no local tab-session key, so it cannot clobber the editor window', () => {
-    expect(localTabSessionKeyForMode('note', 'file://')).toBeNull();
+  test('createEditorTabSessionState saves the listed path of the active page, and reading keeps it', () => {
+    const listed = new Map([['b', storedDocumentPath('b.md.md')]]);
+    const state = createEditorTabSessionState(
+      editorWorkspace(['a', 'b'], [], 'b'),
+      NO_RECORDED_TAB_IDS,
+      () => new Date('2026-05-06T00:00:00Z'),
+      (docName) => listed.get(docName),
+    );
+    expect(state.activeDocumentPath).toBe('b.md.md');
+    expect(parseEditorTabSessionState(JSON.parse(JSON.stringify(state))).activeDocumentPath).toBe(
+      'b.md.md',
+    );
+    expect(
+      createEditorTabSessionState(
+        editorWorkspace(['a', 'b'], [], 'a'),
+        NO_RECORDED_TAB_IDS,
+        () => new Date('2026-05-06T00:00:00Z'),
+        (docName) => listed.get(docName),
+      ),
+    ).not.toHaveProperty('activeDocumentPath');
+  });
+});
+
+describe('reconcileTabWithKnownTargets and a document tab on a file the listing stores', () => {
+  const localTreeListing = {
+    pages: new Set(['alpha', 'gamma', 'raw.txt']),
+    folderPaths: new Set<string>(),
+    assetPaths: new Set(['latin1.txt', 'photo.png']),
+    filePaths: new Set<string>(),
+    keepHashDocName: 'alpha',
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  test('a desktop editor window gets no local key either (it persists via the bridge)', () => {
-    expect(localTabSessionKeyForMode('editor', 'file://')).toBeNull();
-  });
-
-  test('the browser host still gets the origin-derived key', () => {
-    expect(localTabSessionKeyForMode(undefined, 'http://localhost:5173')).toBe(
-      localTabSessionStorageKey('http://localhost:5173'),
+  test('a local host keeps a background document tab on a text file the listing stores', () => {
+    expect(reconcileTabWithKnownTargets(docTabId('latin1.txt'), localTreeListing)).toBe(
+      docTabId('latin1.txt'),
     );
   });
 
-  test('local tab session storage round-trips serializable state', () => {
-    const storage = createMemoryStorage();
-    const key = localTabSessionStorageKey('http://localhost:5173');
-    const state = {
-      updatedAt: '2026-05-06T00:00:00.000Z',
-      ...persistedWorkspace(['docs/a', 'docs/b'], ['docs/a'], 'docs/b'),
-    };
-
-    writeLocalTabSessionState(storage, key, state);
-
-    expect(readLocalTabSessionState(storage, key)).toEqual(state);
+  test('a local host keeps a background document tab on a text file the listing lists as a document', () => {
+    expect(reconcileTabWithKnownTargets(docTabId('raw.txt'), localTreeListing)).toBe(
+      docTabId('raw.txt'),
+    );
   });
 
-  test('local tab session storage returns empty state for corrupted JSON', () => {
-    withConsoleWarnStub((warn) => {
-      const storage: Pick<Storage, 'getItem'> = {
-        getItem: () => '{not-json',
-      };
-
-      expect(readLocalTabSessionState(storage, 'key')).toEqual({
-        updatedAt: null,
-        ...persistedWorkspace([], [], null),
-      });
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]?.[0]).toBe('[editor-tabs] failed to read local tab session:');
-    });
+  test('a local host still drops a document tab on a stored file that is not a text document', () => {
+    expect(reconcileTabWithKnownTargets(docTabId('photo.png'), localTreeListing)).toBeNull();
   });
 
-  test('local tab session storage write swallows quota failures', () => {
-    withConsoleWarnStub((warn) => {
-      const storage: Pick<Storage, 'setItem'> = {
-        setItem: () => {
-          throw new Error('quota exceeded');
-        },
-      };
-
-      expect(() =>
-        writeLocalTabSessionState(storage, 'key', {
-          updatedAt: '2026-05-06T00:00:00.000Z',
-          ...persistedWorkspace(['docs/a'], [], 'docs/a'),
-        }),
-      ).not.toThrow();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0]?.[0]).toBe('[editor-tabs] failed to write local tab session:');
-    });
+  test('a local host still drops a background document tab on a text file the listing no longer has', () => {
+    expect(reconcileTabWithKnownTargets(docTabId('removed.txt'), localTreeListing)).toBeNull();
   });
 
-  test('readLocalTabSessionState returns empty state when storage is null', () => {
-    expect(readLocalTabSessionState(null, 'key')).toEqual({
-      updatedAt: null,
-      ...persistedWorkspace([], [], null),
-    });
-  });
-
-  test('writeLocalTabSessionState is a silent no-op when storage is null', () => {
-    expect(() =>
-      writeLocalTabSessionState(null, 'key', {
-        updatedAt: '2026-05-06T00:00:00.000Z',
-        ...persistedWorkspace(['docs/a'], [], 'docs/a'),
+  test('a stored text file a page took keeps becoming a stored-file tab', () => {
+    expect(
+      reconcileTabWithKnownTargets(docTabId('latin1.txt'), {
+        ...localTreeListing,
+        storedFileDocNames: new Set(['latin1.txt']),
       }),
-    ).not.toThrow();
+    ).toBe(assetTabId('latin1.txt'));
+  });
+
+  test('a cloud host does not keep a document tab on a file its catalog stores', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
+    expect(reconcileTabWithKnownTargets(docTabId('latin1.txt'), localTreeListing)).not.toBe(
+      docTabId('latin1.txt'),
+    );
+  });
+});
+
+describe('storedFilePreviewForAddress', () => {
+  const at = storedDocumentPath;
+  const indexOf = (documents: Readonly<Record<string, string>>) =>
+    documentIndexOf(
+      new Map(Object.entries(documents).map(([docName, path]) => [docName, at(path)])),
+      true,
+    );
+  const listing = {
+    index: indexOf({
+      notes: 'notes.md',
+      'shared.svg': 'shared.svg',
+      'latin1.txt': 'latin1.txt',
+      'arch.svg': 'arch.svg',
+    }),
+    pages: new Set(['notes', 'shared.svg']),
+    assetPaths: new Set(['arch.svg', 'docs/flow.svg', 'photo.png', 'latin1.txt', 'shared.svg']),
+    filePaths: new Set(['assets/logo.svg']),
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('a local host opens the preview of a listed file it does not open as a document', () => {
+    expect(storedFilePreviewForAddress(at('arch.svg'), listing)).toBe('arch.svg');
+    expect(storedFilePreviewForAddress(at('docs/flow.svg'), listing)).toBe('docs/flow.svg');
+    expect(storedFilePreviewForAddress(at('photo.png'), listing)).toBe('photo.png');
+    expect(storedFilePreviewForAddress(at('assets/logo.svg'), listing)).toBe('assets/logo.svg');
+  });
+
+  test('a local host keeps an address that names a listed text file, a page, or nothing listed', () => {
+    expect(storedFilePreviewForAddress(at('latin1.txt'), listing)).toBeUndefined();
+    expect(storedFilePreviewForAddress(at('shared.svg'), listing)).toBeUndefined();
+    expect(storedFilePreviewForAddress(at('notes.md'), listing)).toBeUndefined();
+    expect(storedFilePreviewForAddress(at('ghost.svg'), listing)).toBeUndefined();
+  });
+
+  test('a cloud host opens the preview of every listed stored file, text-named or not', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
+    expect(storedFilePreviewForAddress(at('latin1.txt'), listing)).toBe('latin1.txt');
+    expect(storedFilePreviewForAddress(at('arch.svg'), listing)).toBe('arch.svg');
+  });
+
+  test('a cloud host keeps an address a document at that path owns, and one that names nothing listed', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
+    expect(
+      storedFilePreviewForAddress(at('src/a.ts'), {
+        index: indexOf({ notes: 'notes.md' }),
+        pages: new Set(['notes']),
+        assetPaths: new Set(['src/a.ts']),
+      }),
+    ).toBe('src/a.ts');
+    expect(
+      storedFilePreviewForAddress(at('src/a.ts'), {
+        index: indexOf({ 'src/a.ts': 'src/a.ts' }),
+        pages: new Set(['src/a.ts']),
+        assetPaths: new Set(['src/a.ts']),
+      }),
+    ).toBeUndefined();
+    expect(
+      storedFilePreviewForAddress(at('notes.md'), {
+        index: indexOf({ notes: 'notes.md' }),
+        pages: new Set(['notes']),
+        assetPaths: new Set(['notes.md']),
+      }),
+    ).toBeUndefined();
+    expect(
+      storedFilePreviewForAddress(at('big.md'), {
+        index: indexOf({}),
+        pages: new Set(),
+        assetPaths: new Set(['big.md']),
+      }),
+    ).toBe('big.md');
+    expect(
+      storedFilePreviewForAddress(at('src/b.ts'), {
+        index: indexOf({}),
+        pages: new Set(),
+        assetPaths: new Set(['src/a.ts']),
+      }),
+    ).toBeUndefined();
+  });
+
+  test('a stored file at the bare name of a page is still previewed, since the page lives at another path', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
+    expect(
+      storedFilePreviewForAddress(at('notes'), {
+        index: indexOf({ notes: 'notes.md' }),
+        pages: new Set(['notes']),
+        assetPaths: new Set(['notes']),
+      }),
+    ).toBe('notes');
   });
 });
 
@@ -699,14 +825,14 @@ describe('preview-tab integration', () => {
   test('local skill previews deduplicate across source-path drift', () => {
     const first = skillPreviewTabId({
       flavor: 'builtin',
-      source: '/a/.ok/skills/write-skill',
+      source: '/a/.openknowledge/skills/write-skill',
       name: 'write-skill',
       subtitle: '',
       level: 'global',
     });
     const second = skillPreviewTabId({
       flavor: 'builtin',
-      source: '/b/.ok/skills/write-skill',
+      source: '/b/.openknowledge/skills/write-skill',
       name: 'write-skill',
       subtitle: '',
       level: 'global',
@@ -823,53 +949,26 @@ describe('tabParts — non-`.md` call-site shapes (folder + asset)', () => {
       prefix: '',
     });
   });
-
-  test('template content doc labels name-only, hiding the `.ok/templates/` prefix', () => {
-    expect(tabParts('docs/.ok/templates/note', '.md')).toEqual({
-      baseName: 'note',
-      extension: '',
-      label: 'note',
-      prefix: '',
-    });
-    expect(tabParts('.ok/templates/daily', '.md')).toEqual({
-      baseName: 'daily',
-      extension: '',
-      label: 'daily',
-      prefix: '',
-    });
-  });
 });
 
-describe('skill discriminators reject template content shapes', () => {
-  const templateDocs = ['.ok/templates/daily', 'docs/.ok/templates/note', 'a/b/.ok/templates/x'];
-
-  test('isSkillDocName is false for every template content doc', () => {
-    for (const doc of templateDocs) expect(isSkillDocName(doc)).toBe(false);
+describe('skill chrome on a document tab', () => {
+  test('a project skill document shows skill chrome only in the Studio view', () => {
+    expect(showsSkillChrome('.claude/skills/tdd/SKILL', true)).toBe(true);
+    expect(showsSkillChrome('.claude/skills/tdd/SKILL', false)).toBe(false);
+    expect(showsSkillChrome('.claude/skills/tdd/references/mocking', false)).toBe(false);
   });
 
-  test('isSkillBundleShapedPath is false for template content docs', () => {
-    for (const doc of templateDocs) expect(isSkillBundleShapedPath(doc)).toBe(false);
+  test('a Global skill document always shows skill chrome', () => {
+    expect(showsSkillChrome('__skill__/global/tdd', false)).toBe(true);
   });
 
-  const dotRootedCompanionDocs = [
-    '.claude/skills/tdd/mocking',
-    '.claude/skills/tdd/tests',
-    '.agents/skills/grill-me/GUIDE',
-  ];
-
-  afterEach(() => {
-    __resetKnownProjectSkillDirsForTests();
-  });
-
-  test('isSkillBundleShapedPath is true for companion docs inside a dot-rooted bundle', () => {
-    for (const doc of dotRootedCompanionDocs) expect(isSkillBundleShapedPath(doc)).toBe(true);
-  });
-
-  test('isSkillBundleShapedPath is false for the bundle dir itself', () => {
-    expect(isSkillBundleShapedPath('.claude/skills/tdd')).toBe(false);
-    setKnownProjectSkillDirs(new Set(['.claude/skills/tdd', 'plugins/ok/skills/demo']));
-    expect(isSkillBundleShapedPath('.claude/skills/tdd')).toBe(false);
-    expect(isSkillBundleShapedPath('plugins/ok/skills/demo')).toBe(false);
+  test('template content documents never show skill chrome', () => {
+    for (const doc of [
+      '.openknowledge/templates/daily',
+      'docs/.openknowledge/templates/note',
+      'a/b/.openknowledge/templates/x',
+    ])
+      expect(showsSkillChrome(doc, false)).toBe(false);
   });
 });
 test('a global-level skill-preview tab id round-trips its level through the hash', () => {
@@ -910,45 +1009,47 @@ describe('persisted tab ids are repaired on read', () => {
     focusedPaneId: 'pane-main',
   });
 
-  test('an extension-carrying doc tab restores under its canonical name', () => {
+  test('a doc tab whose name ends in a page extension restores under that same name', () => {
     const state = parseEditorTabSessionState(session(['specs/demo/SPEC.md']));
-    expect(state.panes[0].openTabs).toEqual(['specs/demo/SPEC']);
-    expect(state.panes[0].activeTabId).toBe('specs/demo/SPEC');
+    expect(state.panes[0].openTabs).toEqual(['specs/demo/SPEC.md']);
+    expect(state.panes[0].activeTabId).toBe('specs/demo/SPEC.md');
   });
 
-  test('repeated extensions collapse to the stem', () => {
-    expect(parseEditorTabSessionState(session(['notes/idea.md.mdx'])).panes[0].openTabs).toEqual([
-      'notes/idea',
+  test('a document whose name is only an extension keeps its name', () => {
+    expect(parseEditorTabSessionState(session(['notes/.mdx', '.md'])).panes[0].openTabs).toEqual([
+      'notes/.mdx',
+      '.md',
     ]);
   });
 
-  test('a managed-artifact skill reference tab is repaired', () => {
+  test('a name with repeated extensions is kept whole', () => {
+    expect(parseEditorTabSessionState(session(['notes/idea.md.mdx'])).panes[0].openTabs).toEqual([
+      'notes/idea.md.mdx',
+    ]);
+  });
+
+  test('a managed-artifact skill reference tab keeps its name', () => {
     expect(
       parseEditorTabSessionState(session(['__skill__/global/my-skill/references/guide.md']))
         .panes[0].openTabs,
-    ).toEqual(['__skill__/global/my-skill/references/guide']);
+    ).toEqual(['__skill__/global/my-skill/references/guide.md']);
   });
 
-  test('repair dedupes rather than opening two tabs on one file', () => {
+  test('a page and a document named with its extension stay two tabs', () => {
     const state = parseEditorTabSessionState(
       session(['specs/demo/SPEC', 'specs/demo/SPEC.md'], {
         pinnedTabIds: ['specs/demo/SPEC.md'],
         activeTabId: 'specs/demo/SPEC.md',
       }),
     );
-    expect(state.panes[0].openTabs).toEqual(['specs/demo/SPEC']);
-    expect(state.panes[0].pinnedTabIds).toEqual(['specs/demo/SPEC']);
-    expect(state.panes[0].activeTabId).toBe('specs/demo/SPEC');
+    expect(state.panes[0].openTabs).toEqual(['specs/demo/SPEC', 'specs/demo/SPEC.md']);
+    expect(state.panes[0].pinnedTabIds).toEqual(['specs/demo/SPEC.md']);
+    expect(state.panes[0].activeTabId).toBe('specs/demo/SPEC.md');
   });
 
-  test('system and config doc tabs pass through untouched', () => {
-    const synthetic = [
-      '__system__',
-      '__config__/project',
-      '__local__/project',
-      '__user__/config.yml',
-    ];
-    expect(parseEditorTabSessionState(session(synthetic)).panes[0].openTabs).toEqual(synthetic);
+  test('the system document tab passes through untouched', () => {
+    const tabs = ['__system__'];
+    expect(parseEditorTabSessionState(session(tabs)).panes[0].openTabs).toEqual(tabs);
   });
 
   test('two double-extension files under one stem keep their tab ids apart', () => {
@@ -968,6 +1069,20 @@ describe('persisted tab ids are repaired on read', () => {
     expect(state.panes[0].activeTabId).toBe(board);
   });
 
+  test('on the cloud an Excalidraw board saved as an asset tab restores as its stored file tab', () => {
+    vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
+    try {
+      const board = 'boards/plan.excalidraw';
+      const state = parseEditorTabSessionState(
+        session([assetTabId(board)], { activeTabId: assetTabId(board) }),
+      );
+      expect(state.panes[0].openTabs).toEqual([assetTabId(board)]);
+      expect(state.panes[0].activeTabId).toBe(assetTabId(board));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   test('a board saved as both an asset tab and a board tab restores as one tab', () => {
     const state = parseEditorTabSessionState(
       session([assetTabId('board.excalidraw'), 'board.excalidraw'], {
@@ -981,16 +1096,20 @@ describe('persisted tab ids are repaired on read', () => {
   });
 
   test('folder and asset tab ids keep their path verbatim', () => {
-    const ids = [folderTabId('specs/demo'), assetTabId('.ok/local/notes.md')];
+    const ids = [folderTabId('specs/demo'), assetTabId('.openknowledge/local/notes.md')];
     expect(parseEditorTabSessionState(session(ids)).panes[0].openTabs).toEqual(ids);
   });
 
-  test('the repair survives the local-storage read path', () => {
-    const storage = {
-      getItem: () => JSON.stringify(session(['specs/demo/SPEC.md'])),
+  test('the local-storage read path repairs a board saved as an asset tab and keeps doc names', () => {
+    const item = {
+      read: () => JSON.stringify(session(['specs/demo/SPEC.md', assetTabId('board.excalidraw')])),
+      write: () => true,
+      remove: () => true,
+      watch: () => () => {},
     };
-    expect(readLocalTabSessionState(storage, 'ok-editor-tabs-v1:test').panes[0].openTabs).toEqual([
-      'specs/demo/SPEC',
+    expect(readEditorTabSession(item).panes[0].openTabs).toEqual([
+      'specs/demo/SPEC.md',
+      'board.excalidraw',
     ]);
   });
 });

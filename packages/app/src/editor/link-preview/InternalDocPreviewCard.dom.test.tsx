@@ -17,7 +17,7 @@ const fullPreview: InternalDocPreview = {
   lastEditedAt: daysAgoIso(3),
   tags: ['setup', 'onboarding'],
   backlinkCount: 2,
-  excerpt: 'Install the CLI and run ok start to boot the server.',
+  excerpt: 'Install the CLI and run open-knowledge start to boot the server.',
 };
 
 function slot(container: HTMLElement, name: string): HTMLElement | null {
@@ -47,6 +47,16 @@ describe('InternalDocPreviewCard — resolved doc fields', () => {
 });
 
 describe('InternalDocPreviewCard — progressive omission', () => {
+  test('does not show an edit age for an unknown timestamp represented by the epoch', () => {
+    const { container } = render(
+      <InternalDocPreviewCard
+        preview={{ ...fullPreview, lastEditedAt: new Date(0).toISOString(), backlinkCount: 1 }}
+      />,
+    );
+    expect(slot(container, 'meta')?.textContent).toContain('1 backlink');
+    expect(slot(container, 'meta')?.textContent).not.toContain('Edited');
+  });
+
   test('omits excerpt, tags, and backlink count while their reads are unresolved', () => {
     const preview: InternalDocPreview = {
       docName: 'guides/install',

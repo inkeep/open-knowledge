@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const NATIVE_CONFIG_PACKAGE = '@inkeep/open-knowledge-native-config';
+const NATIVE_CONFIG_PACKAGE = '@inkeep/openknowledge-native-config';
 
 function isModuleNotFound(err: unknown): boolean {
   const code =
@@ -32,10 +32,10 @@ export function describeNativeFailure(context: string, err: unknown): string {
 
 export function debugNativeLoadFailure(context: string, err: unknown): void {
   if (!process.env.OK_DEBUG_NATIVE) return;
-  process.stderr.write(`[ok] native-config ${describeNativeFailure(context, err)}\n`);
+  process.stderr.write(`[openknowledge] native-config ${describeNativeFailure(context, err)}\n`);
 }
 
-const BUNDLED_LOADER_SUBPATH = ['native', 'index.js'];
+const BUNDLED_LOADER_SUBPATH = ['..', 'dist', 'native', 'index.js'];
 
 export interface NativeConfigResolver {
   requireModule: (id: string) => unknown;

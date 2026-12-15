@@ -1,12 +1,16 @@
-import { join } from 'node:path';
-import {
-  HistoryVersionSuccessSchema,
-  ProblemDetailsSchema,
-  SaveVersionSuccessSchema,
-} from '@inkeep/open-knowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, pollDiskContentStable, type TestServer } from '../test-harness';
+import {
+  agentWriteMd,
+  agentWriteMdNewestVersion,
+  brainApiUrl,
+  createTestServer,
+  documentIdOf,
+  fetchDocumentVersion,
+  fetchDocumentVersionById,
+  type PublicApiErrorBody,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 
@@ -18,91 +22,98 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-describe('history-version envelope (RFC 9457)', () => {
-  test('happy path emits flat history-version body parseable as HistoryVersionSuccessSchema', async () => {
-    const docName = `history-version-happy-${crypto.randomUUID().slice(0, 8)}`;
-    await fetch(`http://127.0.0.1:${server.port}/api/agent-write-md`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, markdown: '# Hello\n', position: 'replace' }),
-    });
-    await pollDiskContentStable(
-      join(server.contentDir, `${docName}.md`),
-      (c) => c.includes('# Hello'),
-      { timeoutMs: 5000, settleMs: 100 },
-    );
-    const saveRes = await fetch(`http://127.0.0.1:${server.port}/api/save-version`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName }),
-    });
-    expect(saveRes.status).toBe(200);
-    const saveBody = SaveVersionSuccessSchema.parse(await saveRes.json());
-    const refMatch = saveBody.checkpointRef.match(/([0-9a-f]{40})$/);
-    expect(refMatch).not.toBeNull();
-    const sha = refMatch?.[1] ?? '';
-    expect(sha).toMatch(/^[0-9a-f]{40}$/);
+const VERSION_NOT_FOUND = {
+  defined: true,
+  code: 'NOT_FOUND',
+  message: 'Version not found',
+  data: { resource: 'version', type: 'urn:openknowledge:error:version-not-found' },
+};
 
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/history/${sha}?docName=${encodeURIComponent(docName)}`,
+function uniqueDoc(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+async function existingDoc(prefix: string): Promise<string> {
+  const docName = uniqueDoc(prefix);
+  await agentWriteMd(server.port, '# Present\n', { docName, position: 'replace' });
+  return `${docName}.md`;
+}
+
+describe('getDocumentVersion envelope', () => {
+  test('happy path answers the version content', async () => {
+    const docName = uniqueDoc('history-version-happy');
+    const sha = await agentWriteMdNewestVersion(server.port, '# Hello\n', {
+      docName,
+      position: 'replace',
+    });
+    expect(sha).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[1-9][0-9]*$/,
     );
+
+    const res = await fetchDocumentVersion(server.port, `${docName}.md`, sha);
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/json');
-    const body = await res.json();
-    const parsed = HistoryVersionSuccessSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.sha).toBe(sha);
-      expect(typeof parsed.data.content).toBe('string');
-      expect(typeof parsed.data.timestamp).toBe('string');
-      expect(typeof parsed.data.author).toBe('string');
-    }
+    expect(res.headers.get('content-type')).toMatch(/^application\/json/);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.version).toBe(sha);
+    expect(body.content).toContain('# Hello');
+    expect(Number.isNaN(Date.parse(String(body.endedAt)))).toBe(false);
+    expect(Object.keys(body).sort()).toEqual([
+      'brainId',
+      'content',
+      'contributors',
+      'documentId',
+      'endedAt',
+      'previousVersion',
+      'rename',
+      'startedAt',
+      'summaries',
+      'version',
+    ]);
   });
 
-  test('invalid SHA emits problem+json invalid-request', async () => {
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/history/not-a-sha?docName=test-doc`,
-    );
+  test('a URL-unsafe version is refused with BAD_REQUEST', async () => {
+    const res = await fetchDocumentVersion(server.port, await existingDoc('unsafe'), 'bad version');
     expect(res.status).toBe(400);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:invalid-request');
-    }
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('BAD_REQUEST');
   });
 
-  test('valid SHA but missing commit emits problem+json doc-not-found', async () => {
-    const fakeSha = '0123456789abcdef0123456789abcdef01234567';
-    const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/history/${fakeSha}?docName=test-doc`,
+  test('a non-hex but URL-safe version is not found, not a format rejection', async () => {
+    const res = await fetchDocumentVersion(
+      server.port,
+      await existingDoc('nonhex'),
+      'not-a-hex-version',
     );
     expect(res.status).toBe(404);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:doc-not-found');
-      expect(parsed.data.status).toBe(404);
-    }
+    expect(await res.json()).toEqual(VERSION_NOT_FOUND);
   });
 
-  test('method-not-allowed on POST emits problem+json with Allow: GET', async () => {
+  test('a valid SHA naming no commit answers NOT_FOUND naming the version', async () => {
     const fakeSha = '0123456789abcdef0123456789abcdef01234567';
+    const res = await fetchDocumentVersion(server.port, await existingDoc('missing'), fakeSha);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual(VERSION_NOT_FOUND);
+  });
+
+  test('a POST matches no operation', async () => {
+    const fakeSha = '0123456789abcdef0123456789abcdef01234567';
+    const documentId = await documentIdOf(server.port, await existingDoc('post'));
     const res = await fetch(
-      `http://127.0.0.1:${server.port}/api/history/${fakeSha}?docName=test-doc`,
-      { method: 'POST' },
+      brainApiUrl(server.port, `documents/${documentId}/versions/${fakeSha}`),
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
     );
-    expect(res.status).toBe(405);
-    expect(res.headers.get('content-type')).toBe('application/problem+json');
-    expect(res.headers.get('allow')).toBe('GET');
-    const body = await res.json();
-    const parsed = ProblemDetailsSchema.safeParse(body);
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.type).toBe('urn:ok:error:method-not-allowed');
-    }
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as PublicApiErrorBody).code).toBe('NOT_FOUND');
+  });
+
+  test('a version of a documentId naming no live document answers NOT_FOUND naming the document', async () => {
+    const fakeSha = '0123456789abcdef0123456789abcdef01234567';
+    const res = await fetchDocumentVersionById(server.port, crypto.randomUUID(), fakeSha);
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      defined: true,
+      code: 'NOT_FOUND',
+      message: 'Document not found',
+      data: { resource: 'document', type: 'urn:openknowledge:error:doc-not-found' },
+    });
   });
 });

@@ -1,5 +1,5 @@
-import type { TerminalCli } from '@inkeep/open-knowledge-core/handoff';
-import { useSyncExternalStore } from 'react';
+import type { TerminalCli } from '@inkeep/openknowledge-core/handoff';
+import { registerBrainScopeReset } from '@/lib/brain-scope';
 
 export type ReusableSession =
   | {
@@ -55,12 +55,15 @@ export function subscribeReusableSession(listener: () => void): () => void {
   };
 }
 
-export function useReusableSession(): ReusableSession | null {
-  return useSyncExternalStore(subscribeReusableSession, getReusableSession, () => null);
-}
-
 export function _resetReusableSession(): void {
   bySurface.clear();
   current = null;
   listeners.clear();
 }
+
+registerBrainScopeReset(() => {
+  bySurface.clear();
+  if (current === null) return;
+  current = null;
+  for (const listener of listeners) listener();
+});

@@ -4,6 +4,7 @@ import {
   existsSync,
   openSync,
   readFileSync,
+  realpathSync,
   unlinkSync,
   writeFileSync,
   writeSync,
@@ -185,16 +186,24 @@ function retainedContextDepth(path: string, docNames: string[]) {
   );
   expect(appMainEffectCallbacks).toHaveLength(1);
 
-  const expectedQueryHashes = new Map(
-    docNames.map((docName) => [JSON.stringify(['page-headings', docName]), docName]),
-  );
+  const headingsQueryDocName = (hash: string | undefined): string | undefined => {
+    if (!hash?.includes('"ok","page-headings",')) return undefined;
+    const key: unknown = JSON.parse(hash);
+    if (!Array.isArray(key)) return undefined;
+    const family = key.findIndex(
+      (part, index) => part === 'ok' && key[index + 1] === 'page-headings',
+    );
+    if (family < 1) return undefined;
+    const docName = key.at(-1);
+    return typeof docName === 'string' && docNames.includes(docName) ? docName : undefined;
+  };
   const queryRoots = new Map<string, number[]>();
   for (let index = 0; index < nodeCount; index++) {
     if (nodeType(index) !== 'object') continue;
     const edges = outgoing(index);
     const queryHash = edges.find((edge) => edge.type === 'property' && edge.name === 'queryHash');
     if (!queryHash) continue;
-    const docName = expectedQueryHashes.get(nodeName(queryHash.target) ?? '');
+    const docName = headingsQueryDocName(nodeName(queryHash.target));
     if (!docName) continue;
     const options = edges.find((edge) => edge.type === 'property' && edge.name === 'options');
     const observers = edges.find((edge) => edge.type === 'property' && edge.name === 'observers');
@@ -207,7 +216,7 @@ function retainedContextDepth(path: string, docNames: string[]) {
     roots.push(queryFn.target);
     queryRoots.set(docName, roots);
   }
-  for (const docName of docNames) expect(queryRoots.get(docName)).toHaveLength(1);
+  expect(docNames.filter((docName) => !queryRoots.has(docName))).toEqual([]);
 
   const depthFrom = (roots: number[], trace = false) => {
     const visited = new Uint8Array(nodeCount);
@@ -280,6 +289,9 @@ function retainedContextDepth(path: string, docNames: string[]) {
     pageHeadings: {
       maxDepth: Math.max(...Object.values(pageHeadingsByDoc).map((result) => result.maxDepth)),
       byDoc: pageHeadingsByDoc,
+      queriesByDoc: Object.fromEntries(
+        docNames.map((docName) => [docName, queryRoots.get(docName)?.length ?? 0]),
+      ),
     },
   };
 }
@@ -436,126 +448,139 @@ const APP_DIST = join(dirname(fileURLToPath(import.meta.url)), '../../dist');
 
 test.use({ video: 'off', trace: 'off', workerServerEnv: { OK_TEST_PRODUCTION_SHELL: '1' } });
 
-test('responsive cycles release prior editor callback contexts', async ({
-  page,
-  api,
-  workerServer,
-}) => {
-  test.setTimeout(240_000);
-  expect(workerServer.launch?.mode).toBe('production');
-  expect(workerServer.launch?.command).toBe(process.execPath);
-  expect(workerServer.launch?.args.slice(1, 2)).toEqual(['start']);
-  expect(workerServer.launch?.args).toContain(APP_DIST);
-  const servedIndex = await (await fetch(`${workerServer.baseURL}/`)).text();
-  const entry = /<script[^>]+type="module"[^>]+src="\.?\/(assets\/[^"]+\.js)"/.exec(
-    servedIndex,
-  )?.[1];
-  if (!entry) throw new Error('production index served no hashed module entry');
-  expect(readFileSync(join(APP_DIST, 'index.html'), 'utf8')).toContain(entry);
-  const servedEntry = Buffer.from(
-    await (await fetch(`${workerServer.baseURL}/${entry}`)).arrayBuffer(),
-  );
-  expect(createHash('sha256').update(servedEntry).digest('hex')).toBe(
-    createHash('sha256')
-      .update(readFileSync(join(APP_DIST, entry)))
-      .digest('hex'),
-  );
-  expect(relative(tmpdir(), workerServer.contentDir).startsWith('..')).toBe(false);
-  const suffix = randomUUID().slice(0, 8);
-  const docs = labels.map((label) => ({
-    name: `qa101-context-${label}-${suffix}`,
-    markdown: `# ${label}-${suffix}\n\n${label} retained body\n`,
-    body: `${label} retained body`,
-  }));
-  const firstDoc = docs.at(0);
-  if (!firstDoc) throw new Error('missing first document');
-  const pageErrors: string[] = [];
-  page.on('pageerror', (error) => pageErrors.push(error.message));
-  for (const doc of docs) await api.createPage(`${doc.name}.md`);
-  for (const doc of docs) await api.replaceDoc(doc.name, doc.markdown);
-  await expect
-    .poll(() => docs.every((doc) => existsSync(join(workerServer.contentDir, `${doc.name}.md`))))
-    .toBe(true);
+test.describe('responsive cycles', () => {
+  test.describe.configure({ retries: 0 });
 
-  await page.setViewportSize({ width: 2400, height: 900 });
-  await page.goto(`/#/${firstDoc.name}`);
-  await expect(
-    page.locator(`[data-editor-activity-mount][data-doc-name="${firstDoc.name}"]`),
-  ).toContainText(firstDoc.body);
-  for (const doc of docs.slice(1)) {
-    await page
-      .locator('[data-editor-pane-focused] [data-editor-pane-tabs]')
-      .getByTestId('editor-new-tab-button')
-      .click();
-    await openDocFromSidebar(page, doc.name, doc.body);
-    const ids = await paneTabs(page).evaluateAll((strips) =>
-      strips.map((strip) => strip.getAttribute('data-editor-pane-tabs')).filter((id) => id != null),
+  test('responsive cycles release prior editor callback contexts', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    test.setTimeout(240_000);
+    expect(workerServer.launch?.mode).toBe('production');
+    expect(workerServer.launch?.command).toBe(process.execPath);
+    expect(workerServer.launch?.args.slice(1, 2)).toEqual(['start']);
+    expect(workerServer.launch?.args).toContain(APP_DIST);
+    const servedIndex = await (await fetch(`${workerServer.baseURL}/`)).text();
+    const entry = /<script[^>]+type="module"[^>]+src="\.?\/(assets\/[^"]+\.js)"/.exec(
+      servedIndex,
+    )?.[1];
+    if (!entry) throw new Error('production index served no hashed module entry');
+    expect(readFileSync(join(APP_DIST, 'index.html'), 'utf8')).toContain(entry);
+    const servedEntry = Buffer.from(
+      await (await fetch(`${workerServer.baseURL}/${entry}`)).arrayBuffer(),
     );
-    const paneId = ids.at(-1);
-    if (!paneId) throw new Error('focused pane is missing');
-    const tab = page.locator(
-      `[data-editor-pane-tabs="${paneId}"] [data-editor-tab-sortable][data-editor-tab-id="${doc.name}"]`,
+    expect(createHash('sha256').update(servedEntry).digest('hex')).toBe(
+      createHash('sha256')
+        .update(readFileSync(join(APP_DIST, entry)))
+        .digest('hex'),
     );
-    await dragTabToRightEdge(page, tab, paneId);
-    await expect(paneTabs(page)).toHaveCount(ids.length + 1);
-  }
-  await expect(page.locator('[data-editor-activity-mount]')).toHaveCount(4);
-  await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toHaveCount(4);
-  await test.step('Files host survives cover movement', () => verifyFileHostMovement(page));
-  const lastDoc = docs.at(-1);
-  if (!lastDoc) throw new Error('missing last document');
-  await verifyDestinationBranches(page, lastDoc.name, `delta-${suffix}`);
+    expect(relative(realpathSync(tmpdir()), workerServer.contentDir).startsWith('..')).toBe(false);
+    const suffix = randomUUID().slice(0, 8);
+    const docs = labels.map((label) => ({
+      name: `qa101-context-${label}-${suffix}`,
+      markdown: `# ${label}-${suffix}\n\n${label} retained body\n`,
+      body: `${label} retained body`,
+    }));
+    const firstDoc = docs.at(0);
+    if (!firstDoc) throw new Error('missing first document');
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+    for (const doc of docs) await api.createPage(`${doc.name}.md`);
+    for (const doc of docs) await api.replaceDoc(doc.name, doc.markdown);
+    await expect
+      .poll(() => docs.every((doc) => existsSync(join(workerServer.contentDir, `${doc.name}.md`))))
+      .toBe(true);
 
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    for (let cycle = 0; cycle < 4; cycle++) {
-      const doc = docs[cycle % docs.length];
-      if (!doc) throw new Error('missing cycle document');
-      await fullCycle(page, doc.name, (cycle % docs.length) + 1);
+    await page.setViewportSize({ width: 2400, height: 900 });
+    await page.goto(`/#/${firstDoc.name}.md`);
+    await expect(
+      page.locator(`[data-editor-activity-mount][data-doc-name="${firstDoc.name}"]`),
+    ).toContainText(firstDoc.body);
+    for (const doc of docs.slice(1)) {
+      await page
+        .locator('[data-editor-pane-focused] [data-editor-pane-tabs]')
+        .getByTestId('editor-new-tab-button')
+        .click();
+      await openDocFromSidebar(page, doc.name, doc.body);
+      const ids = await paneTabs(page).evaluateAll((strips) =>
+        strips
+          .map((strip) => strip.getAttribute('data-editor-pane-tabs'))
+          .filter((id) => id != null),
+      );
+      const paneId = ids.at(-1);
+      if (!paneId) throw new Error('focused pane is missing');
+      const tab = page.locator(
+        `[data-editor-pane-tabs="${paneId}"] [data-editor-tab-sortable][data-editor-tab-id="${doc.name}"]`,
+      );
+      await dragTabToRightEdge(page, tab, paneId);
+      await expect(paneTabs(page)).toHaveCount(ids.length + 1);
     }
-    await page.evaluate(() => performance.clearMeasures());
-    await expect(page.locator('[data-editor-file-list-slot]')).toHaveCount(1);
-    const before = await snapshotDepth(
-      cdp,
-      test.info().outputPath('context-before.heapsnapshot'),
-      docs.map((doc) => doc.name),
-    );
-    for (let cycle = 4; cycle < 20; cycle++) {
-      const doc = docs[cycle % docs.length];
-      if (!doc) throw new Error('missing cycle document');
-      await fullCycle(page, doc.name, (cycle % docs.length) + 1);
-    }
-    await page.evaluate(() => performance.clearMeasures());
     await expect(page.locator('[data-editor-activity-mount]')).toHaveCount(4);
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toHaveCount(4);
-    await expect(page.locator('[data-editor-file-list-slot]')).toHaveCount(1);
-    const after = await snapshotDepth(
-      cdp,
-      test.info().outputPath('context-after.heapsnapshot'),
-      docs.map((doc) => doc.name),
-    );
-    const evidencePath = test.info().outputPath('context-retention.json');
-    writeFileSync(
-      evidencePath,
-      JSON.stringify({ before, after, cyclesBetween: 16, pageErrors }, null, 2),
-    );
-    await test.info().attach('context-retention.json', {
-      path: evidencePath,
-      contentType: 'application/json',
-    });
-    expect(pageErrors).toEqual([]);
-    expect.soft(after.pageHeadings.maxDepth - before.pageHeadings.maxDepth).toBeLessThanOrEqual(8);
-    expect.soft(after.files.maxDepth - before.files.maxDepth).toBeLessThanOrEqual(8);
-    expect
-      .soft(after.docPanelHandle.maxDepth - before.docPanelHandle.maxDepth)
-      .toBeLessThanOrEqual(8);
-    expect
-      .soft(after.editorAreaDestination.maxDepth - before.editorAreaDestination.maxDepth)
-      .toBeLessThanOrEqual(8);
-    expect
-      .soft(after.appMainEffect.maxDepth - before.appMainEffect.maxDepth)
-      .toBeLessThanOrEqual(8);
-  } finally {
-    await cdp.detach();
-  }
+    await test.step('Files host survives cover movement', () => verifyFileHostMovement(page));
+    const lastDoc = docs.at(-1);
+    if (!lastDoc) throw new Error('missing last document');
+    await verifyDestinationBranches(page, lastDoc.name, `delta-${suffix}`);
+
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      for (let cycle = 0; cycle < 4; cycle++) {
+        const doc = docs[cycle % docs.length];
+        if (!doc) throw new Error('missing cycle document');
+        await fullCycle(page, doc.name, (cycle % docs.length) + 1);
+      }
+      await page.evaluate(() => performance.clearMeasures());
+      await expect(page.locator('[data-editor-file-list-slot]')).toHaveCount(1);
+      const before = await snapshotDepth(
+        cdp,
+        test.info().outputPath('context-before.heapsnapshot'),
+        docs.map((doc) => doc.name),
+      );
+      for (let cycle = 4; cycle < 20; cycle++) {
+        const doc = docs[cycle % docs.length];
+        if (!doc) throw new Error('missing cycle document');
+        await fullCycle(page, doc.name, (cycle % docs.length) + 1);
+      }
+      await page.evaluate(() => performance.clearMeasures());
+      await expect(page.locator('[data-editor-activity-mount]')).toHaveCount(4);
+      await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toHaveCount(4);
+      await expect(page.locator('[data-editor-file-list-slot]')).toHaveCount(1);
+      const after = await snapshotDepth(
+        cdp,
+        test.info().outputPath('context-after.heapsnapshot'),
+        docs.map((doc) => doc.name),
+      );
+      const evidencePath = test.info().outputPath('context-retention.json');
+      writeFileSync(
+        evidencePath,
+        JSON.stringify({ before, after, cyclesBetween: 16, pageErrors }, null, 2),
+      );
+      await test.info().attach('context-retention.json', {
+        path: evidencePath,
+        contentType: 'application/json',
+      });
+      expect(pageErrors).toEqual([]);
+      const oneQueryPerDoc = Object.fromEntries(docs.map((doc) => [doc.name, 1]));
+      expect({
+        before: before.pageHeadings.queriesByDoc,
+        after: after.pageHeadings.queriesByDoc,
+      }).toEqual({ before: oneQueryPerDoc, after: oneQueryPerDoc });
+      expect
+        .soft(after.pageHeadings.maxDepth - before.pageHeadings.maxDepth)
+        .toBeLessThanOrEqual(8);
+      expect.soft(after.files.maxDepth - before.files.maxDepth).toBeLessThanOrEqual(8);
+      expect
+        .soft(after.docPanelHandle.maxDepth - before.docPanelHandle.maxDepth)
+        .toBeLessThanOrEqual(8);
+      expect
+        .soft(after.editorAreaDestination.maxDepth - before.editorAreaDestination.maxDepth)
+        .toBeLessThanOrEqual(8);
+      expect
+        .soft(after.appMainEffect.maxDepth - before.appMainEffect.maxDepth)
+        .toBeLessThanOrEqual(8);
+    } finally {
+      await cdp.detach();
+    }
+  });
 });

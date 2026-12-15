@@ -1,0 +1,91 @@
+{
+  "upstream": "https://github.com/vercel-labs/just-bash.git",
+  "base": "9ab0e0d34c1d24978cd40ae890a91ccb223cc606",
+  "baseNote": "just-bash main after the 3.6.0 release; already contains #521 chunked byte-string conversion, so OK's patches/just-bash@3.6.0.patch is not needed on this base",
+  "patches": [
+    {
+      "file": "patches/0001-pipeline-streaming-foundation-pr453.patch",
+      "source": "https://github.com/asafyish/just-bash/commit/f0e63586f9ee4ae00eabe8157cdd5f7e94c4b03c",
+      "upstreamPr": "https://github.com/vercel-labs/just-bash/pull/453",
+      "dropWhen": "#453 (or the integrated foundation) is merged into the chosen base"
+    },
+    {
+      "file": "patches/0002-grep-streaming-pr630.patch",
+      "source": "https://github.com/asafyish/just-bash/compare/f0e63586f9ee4ae00eabe8157cdd5f7e94c4b03c...45432475",
+      "upstreamPr": "https://github.com/vercel-labs/just-bash/pull/630",
+      "dropWhen": "#630 is merged into the chosen base"
+    },
+    {
+      "file": "patches/0003-grep-stop-at-first-selected-line.patch",
+      "source": "this queue; grep -l, -L and -q pass a selected-line limit of 1 to the matcher, as GNU grep stops scanning a file at its first match",
+      "upstreamPr": null,
+      "dropWhen": "upstream grep stops reading a file at its first selected line for -l, -L and -q"
+    },
+    {
+      "file": "patches/0004-grep-independent-pattern-alternatives.patch",
+      "source": "this queue; grep compiles each -e, -f and newline-separated pattern on its own and matches the earliest, then longest, of their matches, ported from OK's just-bash@2.14.5 grep patch (PRD-9854). Upstream #551 fixes only the BRE $-before-\\| part",
+      "upstreamPr": null,
+      "dropWhen": "upstream grep keeps anchors, \\K and group names local to each of several patterns, prints the longest match at the earliest position with -o, accepts several -P patterns, and ends an -o scan after an empty match at the end of a line"
+    },
+    {
+      "file": "patches/0005-printf-echo-raw-escape-bytes.patch",
+      "source": "this queue; printf (format and %b) and echo -e keep escape bytes that are not valid UTF-8 as raw bytes and return a byte stdout, as bash writes them, instead of Latin-1 characters that a redirect or pipe UTF-8 encodes; the byte reaches only a redirect or pipe of that command's own output, because a compound command's output and a command substitution's result are decoded to text",
+      "upstreamPr": null,
+      "dropWhen": "upstream printf and echo -e write an escape byte that is not valid UTF-8, such as \\x89, to a file or pipe that receives their output directly as that single byte"
+    },
+    {
+      "file": "patches/0006-ls-long-format-symlinks.patch",
+      "source": "this queue; ls -l reads each listed entry and each operand with lstat and prints a symbolic link as an lrwxrwxrwx line ending in `name -> target`, with the target's -F indicator after the target, instead of the mode and size of what the link points at; a dangling link in a listed folder is shown as a link rather than as an empty file",
+      "upstreamPr": null,
+      "dropWhen": "upstream ls -l prints a symbolic link entry or operand as an l mode line ending in `name -> target`"
+    },
+    {
+      "file": "patches/0007-tail-from-start-byte-and-long-forms-pr665.patch",
+      "source": "https://github.com/vercel-labs/just-bash/pull/665, plus the same + rule on --lines=",
+      "upstreamPr": "https://github.com/vercel-labs/just-bash/pull/665",
+      "dropWhen": "upstream tail counts from the start for -c +N, -c+N, --bytes=+N and --lines=+N"
+    },
+    {
+      "file": "patches/0008-grep-recursive-dot-entries.patch",
+      "source": "this queue; grep -r searches dot files and dot folders, as GNU grep does",
+      "upstreamPr": null,
+      "dropWhen": "upstream grep -r searches dot files and dot folders"
+    },
+    {
+      "file": "patches/0009-sed-replacement-hex-escapes.patch",
+      "source": "this queue; a sed s replacement decodes \\xHH, reading consecutive escapes as UTF-8, where a sequence that is not valid UTF-8 becomes U+FFFD while GNU sed writes the raw bytes, and a doubled backslash anywhere in the replacement stays literal, as GNU sed keeps it",
+      "upstreamPr": null,
+      "dropWhen": "upstream sed decodes \\xHH in a replacement and keeps a doubled backslash literal"
+    },
+    {
+      "file": "patches/0010-grep-rg-line-matcher-hook.patch",
+      "source": "this queue; BashOptions.lineMatcherFactory gives grep, egrep, fgrep and rg a LineMatcherFactory that picks the matching lines of a line-mode search in place of their regex, so OK Cloud can plug in its WebAssembly engine (PRD-12012); its verdicts must equal the search regex's on every line in every mode, because the regex re-checks only the lines the engine selected, and only when a search that is not inverted prints match details, and never re-tests a rejected line; an engine that throws fails the command, multiline rg never asks, and nothing changes without a factory",
+      "upstreamPr": null,
+      "dropWhen": "upstream grep and rg accept a pluggable line matcher with the same contract, or OK no longer passes one to its shell"
+    },
+    {
+      "file": "patches/0011-rg-literal-prefilter.patch",
+      "source": "this queue; rg skips the lines, and the files, that hold none of the literals every match of its pattern contains, as grep already did, except in -v, --passthru and -U searches; a skipped file is searched as empty content, so grep and rg print for it what they print for a searched file with no match, in every output mode, instead of grep's hand-built copy of that output",
+      "upstreamPr": null,
+      "dropWhen": "upstream rg skips lines and files that hold none of its pattern's required literals, and a file grep or rg skips prints what a searched file with no match prints"
+    },
+    {
+      "file": "patches/0012-sound-prefilter-needles.patch",
+      "source": "this queue; the grep and rg literal prefilter takes a needle from every alternative of a union, reading into a whole non-capturing group (each joined -e pattern, the -w and -x wrappers) and past zero-width assertions, and stops extracting needles a match can lack: an escaped letter or digit other than \\n, \\t, \\r, \\f and \\v (RE2 reads \\a as the bell character), and a case-insensitive needle outside ASCII (RE2 folds σ with ς); a case-insensitive line folds the long s to s, as RE2 does",
+      "upstreamPr": null,
+      "dropWhen": "upstream extracts a prefilter needle from every alternative of a union and its prefilter never skips a line the regex matches, including lines with \\a escapes, case-insensitive needles outside ASCII and the long s"
+    },
+    {
+      "file": "patches/0013-search-compile-trace-event.patch",
+      "source": "this queue; grep and rg send BashOptions.trace an event once their patterns compile (category grep or rg, name compile) whose details.literalPrefilter says whether the search skips lines and files that hold none of its required literals, so OK can tag each exec with it; TraceCallback and TraceEvent are exported as types",
+      "upstreamPr": null,
+      "dropWhen": "upstream grep and rg report through BashOptions.trace whether a search had a literal prefilter, or OK stops reading that event"
+    },
+    {
+      "file": "patches/0014-refresh-xml-parser.patch",
+      "source": "this queue updates the fast-xml-parser version bundled into the Node yq command by the frozen build",
+      "upstreamPr": null,
+      "dropWhen": "the upstream build locks fast-xml-parser at 5.12.1 or later or no longer bundles it"
+    }
+  ]
+}

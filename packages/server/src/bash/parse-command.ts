@@ -1,6 +1,8 @@
-import { OK_DIR } from '@inkeep/open-knowledge-core';
+import { RESERVED_CONFIG_SEGMENTS } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
 import shellQuote from 'shell-quote';
 import { shellEscape } from './shell-escape.ts';
+
+export type ReadPolicyErrorCategory = 'read_policy_changed' | 'read_policy_unavailable';
 
 export type ErrorCategory =
   | 'unknown_command'
@@ -8,7 +10,9 @@ export type ErrorCategory =
   | 'shell_construct_blocked'
   | 'path_traversal'
   | 'output_overflow'
-  | 'security_invariant_violation';
+  | 'security_invariant_violation'
+  | ReadPolicyErrorCategory
+  | 'execution_failed';
 
 export interface ParseCommandError {
   category: ErrorCategory;
@@ -38,7 +42,7 @@ export const WIKI_EXCLUDE_DIRS: readonly string[] = [
   '.cache',
   '.parcel-cache',
   '.vercel',
-  OK_DIR,
+  ...RESERVED_CONFIG_SEGMENTS,
   '.claude',
 ];
 
@@ -70,13 +74,7 @@ const FIND_STRATEGY: ExcludeStrategy = {
   command: 'find',
   applies: () => true,
   hasUserExcludes: (args) => args.slice(1).some((a) => a === '-not' || a === '!' || a === '-prune'),
-  buildExcludeArgs: (dirs) => {
-    const out: string[] = [];
-    for (const d of dirs) {
-      out.push('-not', '-path', `*/${d}/*`);
-    }
-    return out;
-  },
+  buildExcludeArgs: (dirs) => dirs.flatMap((d) => ['-not', '-path', `*/${d}/*`]),
   insertionIndex: (args) => {
     for (let i = 1; i < args.length; i++) {
       if (args[i].startsWith('-')) return i;
@@ -122,6 +120,10 @@ const PATH_VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   grep: new Set(['-f', '--file']),
   sort: new Set(['-o', '-T', '--output', '--temporary-directory']),
 };
+
+export function grepValueFlags(): ReadonlySet<string> {
+  return VALUE_FLAGS.grep ?? new Set();
+}
 
 const VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
   grep: new Set([
@@ -396,15 +398,15 @@ export function checkStage(stage: Stage): ParseCommandError | null {
       message: `Command '${stage.command}' is not in the allowlist. For pattern matching try 'grep'; for file listing try 'ls' or 'find'. Allowlist: ${ALLOWLIST_HINT}.`,
     };
   }
-  for (const arg of stage.args.slice(1)) {
-    if (stage.command === 'find' && FIND_EXEC_DENY.has(arg)) {
-      return {
-        category: 'shell_construct_blocked',
-        message: `find flag '${arg}' is blocked (it runs another command). Use exec for read-only discovery; chain with another allowlisted tool via '|' if you need to transform output.`,
-      };
-    }
-  }
-  return null;
+  const denied =
+    stage.command === 'find'
+      ? stage.args.slice(1).find((arg) => FIND_EXEC_DENY.has(arg))
+      : undefined;
+  if (denied === undefined) return null;
+  return {
+    category: 'shell_construct_blocked',
+    message: `find flag '${denied}' is blocked (it runs another command). Use exec for read-only discovery; chain with another allowlisted tool via '|' if you need to transform output.`,
+  };
 }
 
 export function parseCommand(commandStr: string): ParseResult {

@@ -1,7 +1,7 @@
-// Server-authoritative client-observer shell (precedent #14 + #13(b))
+// Server-authoritative client-observer shell (precedent #single-writer-cross-crdt-sync + precedent #bridge-invariants-enforced(settlement-based-propagation))
 
 import { setTimeout } from 'node:timers/promises';
-import { MarkdownManager } from '@inkeep/open-knowledge-core';
+import { MarkdownManager } from '@inkeep/openknowledge-core';
 import { getSchema } from '@tiptap/core';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { describe, expect, test } from 'vitest';

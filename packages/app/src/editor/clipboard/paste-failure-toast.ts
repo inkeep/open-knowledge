@@ -1,4 +1,4 @@
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 
 const THROTTLE_MS = 3000;
 
@@ -12,7 +12,7 @@ export function notifyPasteDegraded(
   const last = lastShownAt.get(scope) ?? 0;
   if (now - last < THROTTLE_MS) return false;
   lastShownAt.set(scope, now);
-  toast.error(message);
+  toast.show({ title: message, tone: 'error' });
   return true;
 }
 

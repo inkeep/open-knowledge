@@ -1,49 +1,55 @@
 import { stripVTControlCharacters } from 'node:util';
 import type { Logger, Plugin } from 'vite';
 import type { Vitest } from 'vitest/node';
+import { BROWSER_RENDERER_INCLUDES } from './browser-renderer-includes.generated.ts';
 
-export const BROWSER_OPTIMIZE_DEPS_INCLUDE = [
-  '@codemirror/legacy-modes/mode/clike',
-  '@codemirror/legacy-modes/mode/diff',
-  '@codemirror/legacy-modes/mode/gherkin',
-  '@codemirror/legacy-modes/mode/lua',
-  '@codemirror/legacy-modes/mode/perl',
-  '@codemirror/legacy-modes/mode/properties',
-  '@codemirror/legacy-modes/mode/r',
-  '@codemirror/legacy-modes/mode/ruby',
-  '@codemirror/legacy-modes/mode/sql',
-  '@codemirror/legacy-modes/mode/swift',
-  '@codemirror/legacy-modes/mode/toml',
-  '@dnd-kit/core',
-  '@dnd-kit/sortable',
-  '@dnd-kit/utilities',
-  '@pierre/trees/react',
-  '@tiptap/extension-placeholder',
-  '@tiptap/pm/history',
-  '@tiptap/pm/keymap',
-  '@tiptap/react/menus',
-  'codemirror',
-  'date-fns',
-  'frimousse',
-  'lucide-react/dist/esm/icons/bot',
-  'lucide-react/dist/esm/icons/link-2',
-  'lucide-react/dist/esm/icons/package',
-  'react-dom/client',
-  'react-resizable-panels',
+export const EXPLICIT_BROWSER_OPTIMIZE_DEPS_INCLUDE = [
+  '@inkeep/openknowledge-core > @orpc/client',
+  '@inkeep/openknowledge-core > @orpc/client/plugins',
+  '@inkeep/openknowledge-core > @orpc/contract',
+  '@inkeep/openknowledge-core > @orpc/contract/plugins',
+  '@inkeep/openknowledge-core > @orpc/openapi',
+  '@inkeep/openknowledge-core > @orpc/openapi/fetch',
+  '@inkeep/openknowledge-core > diff-match-patch',
+  '@inkeep/openknowledge-core > file-type',
+  '@inkeep/openknowledge-core > file-type > token-types > ieee754',
+  '@inkeep/openknowledge-core > micromark > debug',
+  '@inkeep/openknowledge-core > mrmime',
+  '@inkeep/openknowledge-core > remark-frontmatter > micromark-extension-frontmatter > fault > format',
+  '@inkeep/openknowledge-core > remark-parse',
+  '@inkeep/openknowledge-core > remend',
+  '@inkeep/openknowledge-core > unified > extend',
+  '@testing-library/react',
+  '@testing-library/user-event',
+  '@tiptap/react > use-sync-external-store/shim',
+  '@tiptap/starter-kit',
+  '@u-wave/react-vimeo > prop-types',
+  'axe-core',
+  'yaml',
 ] as const;
 
-const INCLUDE_LIST_LOCATION =
-  'BROWSER_OPTIMIZE_DEPS_INCLUDE in packages/app/tests/foundation/browser-dependency-optimizer.ts';
-const NEWLY_OPTIMIZED = /new dependenc(?:y|ies) optimized: (.+)$/;
+const LISTED_FIXTURE_DEPENDENCY = '@codemirror/legacy-modes/mode/toml';
+
+export const BROWSER_OPTIMIZE_DEPS_INCLUDE = [
+  ...new Set([
+    ...BROWSER_RENDERER_INCLUDES,
+    ...EXPLICIT_BROWSER_OPTIMIZE_DEPS_INCLUDE,
+    LISTED_FIXTURE_DEPENDENCY,
+  ]),
+];
+
+const OPTIMIZED = /(?:new )?dependenc(?:y|ies) optimized: (.+)$/;
 const RELOADING = /optimized dependencies changed\. reloading/;
 
 export function describeDependencyReload(dependencies: readonly string[]): string {
   const named =
     dependencies.length > 0 ? `: ${dependencies.join(', ')}` : ', which the Vite log above names';
   return [
-    `The browser tier pre-bundles a fixed dependency list, and this run needed dependencies outside it${named}.`,
+    `The browser tier needed dependencies outside its initial bundle${named}.`,
     'Vite bundled them mid-run and reloaded the page, which can fail, hang or rerun tests for no product reason.',
-    `Add them to ${INCLUDE_LIST_LOCATION}.`,
+    'For a literal renderer import, run node scripts/check-browser-optimizer-includes.mjs --write from the workspace root. If it is still missing, check the renderer inventory.',
+    'For an import the inventory cannot see, add the exact ID or owner-qualified selector to EXPLICIT_BROWSER_OPTIMIZE_DEPS_INCLUDE in packages/app/tests/foundation/browser-dependency-optimizer.ts.',
+    'The main vitest.browser.config.ts warms lazyWithPreload and lazyModule targets before the tests. A dependency can also come from one of those modules.',
   ].join('\n');
 }
 
@@ -52,7 +58,7 @@ export function dependencyReloadGuard(): Plugin {
   let discovered: string[] = [];
   const observe = (message: string) => {
     const text = stripVTControlCharacters(message);
-    const optimized = NEWLY_OPTIMIZED.exec(text);
+    const optimized = OPTIMIZED.exec(text);
     if (optimized?.[1]) {
       for (const name of optimized[1].split(', ')) {
         if (!discovered.includes(name)) discovered.push(name);

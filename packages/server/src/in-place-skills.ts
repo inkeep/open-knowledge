@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
   EDITOR_PROJECT_SKILL_ROOT,
@@ -9,13 +9,13 @@ import {
   estimateSkillCost,
   HUB_READER_EDITORS,
   LEGACY_SKILL_STORE_ROOT,
-  OK_DIR,
+  OPENKNOWLEDGE_DIR,
   parseFrontmatterRecord,
   SKILLS_STORE_DIRNAME,
   type SkillCostTiers,
   type SkillScope,
   skillRootActivationPath,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import {
   type AcquiredSkill,
   BUNDLE_WALK_IGNORE,
@@ -27,9 +27,9 @@ import {
   parseSkillDirAsync,
   SKILL_CANONICAL_PRECEDENCE,
   type SkillHostId,
-} from '@inkeep/open-knowledge-core/skills-catalog';
+} from '@inkeep/openknowledge-core/skills-catalog';
 import { getLogger } from './logger.ts';
-import { isInternalBundleSkillName, isUserGlobalBundleSkillName } from './skill-bundles.ts';
+import { isInternalBundleSkillName, isUserGlobalOnlyBundleSkillName } from './skill-bundles.ts';
 import {
   observeSkillPlacementInputsForScan,
   readKnownSkillPlacementRoots as readPlacementRoots,
@@ -81,35 +81,12 @@ interface SkillScanObservation {
   readonly skills: InPlaceSkill[];
   readonly occurrences: readonly ScanOccurrence[];
   readonly failures: readonly SkillScanFailure[];
+  readonly collapsedBundleDirs: readonly string[];
 }
 
 function isAbsentPath(error: unknown): boolean {
   const code = (error as NodeJS.ErrnoException).code;
   return code === 'ENOENT' || code === 'ENOTDIR';
-}
-
-export function scanHostRootAliases(base: string, scope: SkillScope): Record<string, string> {
-  const roots = knownSkillRootsFor(base, scope);
-  const out: Record<string, string> = {};
-  let baseReal: string;
-  try {
-    baseReal = realpathSync(base);
-  } catch {
-    return out;
-  }
-  for (const { editor, root } of roots) {
-    let real: string;
-    try {
-      real = realpathSync(join(base, root));
-    } catch {
-      continue;
-    }
-    if (real === join(baseReal, root)) continue;
-    const rel = relative(baseReal, real);
-    if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) continue;
-    out[editor] = rel.split(sep).join('/');
-  }
-  return out;
 }
 
 function hostSkillRootsFor(
@@ -120,7 +97,7 @@ function hostSkillRootsFor(
 
 export function globalSkillGraphRoots(home: string): string[] {
   const roots = knownSkillRootsFor(home, 'global').map((r) => join(home, r.root));
-  const legacyStore = join(home, OK_DIR, SKILLS_STORE_DIRNAME);
+  const legacyStore = join(home, OPENKNOWLEDGE_DIR, SKILLS_STORE_DIRNAME);
   return roots.includes(legacyStore) ? roots : [...roots, legacyStore];
 }
 
@@ -140,7 +117,7 @@ function skillRootsWithCustom(
   return [...std, ...customRoots.filter((r) => !seen.has(r)).map((r) => ({ editor: r, root: r }))];
 }
 
-export function standardSkillRoots(scope: SkillScope): ReadonlySet<string> {
+function standardSkillRoots(scope: SkillScope): ReadonlySet<string> {
   const roots = scope === 'project' ? EDITOR_SKILL_ROOTS : USER_SKILL_ROOTS;
   return new Set(roots.map((r) => r.root));
 }
@@ -185,45 +162,6 @@ export function removableSkillOccurrenceDirs(
     if (parseSkillDir(dir)?.contentHash === contentHash) dirs.push(dir);
   }
   return dirs;
-}
-
-export function aliasedSourceRoots(
-  aliases: Record<string, string>,
-  scope: SkillScope,
-): Set<string> {
-  const roots = scope === 'project' ? EDITOR_SKILL_ROOTS : USER_SKILL_ROOTS;
-  const byHost = new Map(roots.map((r) => [r.editor as string, r.root]));
-  const out = new Set<string>();
-  for (const host of Object.keys(aliases)) {
-    const root = byHost.get(host);
-    if (root !== undefined) out.add(root);
-    else if (host.includes('/')) out.add(host);
-  }
-  return out;
-}
-
-export function resolveDefaultSkillHomeRel(base: string, scope: SkillScope): string | null {
-  const roots = scope === 'project' ? EDITOR_SKILL_ROOTS : USER_SKILL_ROOTS;
-  if (existsSync(join(base, '.agents'))) return AGENTS_SKILLS_ROOT;
-  const byPrecedence = [...roots]
-    .filter((r) => r.editor !== 'agents')
-    .sort((a, b) => {
-      const ra = SKILL_CANONICAL_PRECEDENCE.indexOf(a.editor);
-      const rb = SKILL_CANONICAL_PRECEDENCE.indexOf(b.editor);
-      return (
-        (ra === -1 ? SKILL_CANONICAL_PRECEDENCE.length : ra) -
-        (rb === -1 ? SKILL_CANONICAL_PRECEDENCE.length : rb)
-      );
-    });
-  for (const { root } of byPrecedence) {
-    if (existsSync(join(base, skillRootActivationPath(root)))) return root;
-  }
-  return null;
-}
-
-export function skillHomeCandidateFolders(scope: SkillScope): string[] {
-  const roots = scope === 'project' ? EDITOR_SKILL_ROOTS : USER_SKILL_ROOTS;
-  return [...new Set(roots.map((r) => `${skillRootActivationPath(r.root)}/`))];
 }
 
 function bundleStamp(absDir: string): string | null {
@@ -307,6 +245,10 @@ function parseSkillDirCached(absDir: string): ParseCacheEntry | null {
   return entry;
 }
 
+export function forgetParsedSkillDirs(): void {
+  parseCache.clear();
+}
+
 export function cachedSkillContentHash(skillDir: string): string | undefined {
   return parseSkillDirCached(skillDir)?.contentHash;
 }
@@ -382,7 +324,7 @@ function observeScanInputs(
   return { sourcePrefs, roots: skillRootsWithCustom(scope, customRoots), failures };
 }
 
-function scanBase(base: string, scope: SkillScope): SkillScanObservation {
+function scanBase(base: string, scope: SkillScope, only?: string): SkillScanObservation {
   const occurrences: ScanOccurrence[] = [];
   const { sourcePrefs, roots: allRoots, failures } = observeScanInputs(base, scope);
   const recordFailure = (error: unknown): void => {
@@ -408,12 +350,14 @@ function scanBase(base: string, scope: SkillScope): SkillScanObservation {
     }
     try {
       rootAliased = baseReal !== null && realpathSync(absRoot) !== join(baseReal, root);
-      entries = readdirSync(absRoot);
+      const listed = readdirSync(absRoot);
+      entries = only === undefined ? listed : listed.filter((entry) => entry === only);
     } catch (error) {
       recordFailure(error);
       continue;
     }
     for (const entry of entries) {
+      if (entry.startsWith('.ok-skill-delete-')) continue;
       const absDir = join(absRoot, entry);
       try {
         if (!statSync(absDir).isDirectory()) continue;
@@ -451,9 +395,16 @@ function scanBase(base: string, scope: SkillScope): SkillScanObservation {
 
   const { admittedDirs, canonicalDir } = buildSkillRegistry(occurrences);
   const byNameDefaults = new Set(canonicalDir.values());
-  const skills = groupSkillsByIdentity(occurrences)
-    .filter((g) => admittedDirs.has(g.canonical.dir))
-    .filter((g) => byNameDefaults.has(g.canonical.dir) || !isInternalBundleSkillName(g.name))
+  const admitted = groupSkillsByIdentity(occurrences).filter((g) =>
+    admittedDirs.has(g.canonical.dir),
+  );
+  const listed = (g: { readonly name: string; readonly canonical: { readonly dir: string } }) =>
+    byNameDefaults.has(g.canonical.dir) || !isInternalBundleSkillName(g.name);
+  const collapsedBundleDirs = admitted
+    .filter((g) => !listed(g))
+    .flatMap((g) => [g.canonical.dir, ...g.copies.filter((c) => !c.viaLink).map((c) => c.dir)]);
+  const skills = admitted
+    .filter(listed)
     .sort(
       (a, b) =>
         a.name.localeCompare(b.name) ||
@@ -496,19 +447,23 @@ function scanBase(base: string, scope: SkillScope): SkillScanObservation {
         ...(g.canonical.pack !== undefined ? { pack: g.canonical.pack } : {}),
       };
     });
-  return { skills, occurrences, failures };
+  return { skills, occurrences, failures, collapsedBundleDirs };
 }
 
-function projectInPlaceSkills(skills: readonly InPlaceSkill[]): InPlaceSkill[] {
-  return skills.filter((skill) => !isUserGlobalBundleSkillName(skill.name));
+function brainInPlaceSkills(skills: readonly InPlaceSkill[]): InPlaceSkill[] {
+  return skills.filter((skill) => !isUserGlobalOnlyBundleSkillName(skill.name));
 }
 
 export function scanInPlaceSkills(contentDir: string): InPlaceSkill[] {
-  return projectInPlaceSkills(scanBase(contentDir, 'project').skills);
+  return brainInPlaceSkills(scanBase(contentDir, 'project').skills);
 }
 
 export function scanGlobalInPlaceSkills(home: string): InPlaceSkill[] {
   return scanBase(home, 'global').skills;
+}
+
+export function scanGlobalInPlaceSkillsNamed(home: string, name: string): InPlaceSkill[] {
+  return scanBase(home, 'global', name).skills;
 }
 
 export async function scanGlobalInPlaceSkillsAsync(home: string): Promise<InPlaceSkill[]> {
@@ -603,10 +558,23 @@ function retainUndecidedAdmissions(
 
 export function scanInPlaceSkillDirs(
   contentDir: string,
-  priorAdmission?: ReadonlySet<string>,
+  options: {
+    readonly priorAdmission?: ReadonlySet<string>;
+    readonly includeCopies?: boolean;
+  } = {},
 ): ReadonlySet<string> {
+  const { priorAdmission } = options;
   const observation = scanBase(contentDir, 'project');
-  const observed = new Set(projectInPlaceSkills(observation.skills).map((skill) => skill.dir));
+  const observed = new Set([
+    ...brainInPlaceSkills(observation.skills).flatMap((skill) =>
+      options.includeCopies === true ? [skill.dir, ...skill.copyDirs] : [skill.dir],
+    ),
+    ...(options.includeCopies === true
+      ? observation.collapsedBundleDirs.filter(
+          (dir) => !isUserGlobalOnlyBundleSkillName(skillNameOfDir(dir)),
+        )
+      : []),
+  ]);
   const [firstFailure] = observation.failures;
   if (firstFailure === undefined) return observed;
   if (priorAdmission === undefined || observation.failures.some((f) => f.scope === 'scan')) {

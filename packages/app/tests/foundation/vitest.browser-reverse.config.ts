@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type ViteUserConfig } from 'vitest/config';
 import { BaseSequencer, type TestSpecification } from 'vitest/node';
-import { appBrowserVitestConfig } from '../../vitest.browser.config';
+import { appBrowserVitestConfig } from '../../vitest.browser.config.ts';
 
 const APP_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 

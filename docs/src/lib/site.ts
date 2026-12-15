@@ -1,5 +1,3 @@
-import { STABLE_DMG_URL } from './download-links';
-
 export const SITE_URL = 'https://openknowledge.ai';
 
 export function absoluteSiteUrl(path: string): string {
@@ -8,7 +6,7 @@ export function absoluteSiteUrl(path: string): string {
 export const SITE_NAME = 'OpenKnowledge';
 export const TWITTER_HANDLE = '@OpenKnowledge';
 
-export const GITHUB_URL = 'https://github.com/inkeep/open-knowledge';
+export const GITHUB_URL = 'https://github.com/inkeep/openknowledge';
 export const DISCORD_URL = 'https://discord.gg/VRKk2EaGHN';
 export const CHANGELOG_ROUTE = '/docs/changelog';
 export const LEGAL_ROUTE = '/legal';
@@ -36,16 +34,9 @@ export function metaDescription(
   return `${cut.trimEnd()}…`;
 }
 
-export const DOWNLOAD_URL = STABLE_DMG_URL;
-
 const DOWNLOAD_ROUTE = '/download/stable';
 
-export type DownloadCta =
-  | 'docs-content'
-  | 'docs-sidebar'
-  | 'continue-page'
-  | 'share-splash-fallback'
-  | 'share-splash';
+export type DownloadCta = 'docs-content' | 'docs-sidebar';
 
 export function downloadRouteForCta(cta: DownloadCta): string {
   return `${DOWNLOAD_ROUTE}?utm_content=${encodeURIComponent(cta)}`;

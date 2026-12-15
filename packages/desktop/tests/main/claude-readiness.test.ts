@@ -1,10 +1,9 @@
-import { assessReadiness, TERMINAL_CLI_IDS, type TerminalCli } from '@inkeep/open-knowledge-core';
+import { TERMINAL_CLI_IDS, type TerminalCli } from '@inkeep/openknowledge-core';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   CLAUDE_PROBE_ARGS,
   cliProbeArgs,
   interpretClaudeProbe,
-  type McpEntryKind,
   type ProbeChild,
   type ProbeTimers,
   probePlatformCliOnPath,
@@ -418,95 +417,54 @@ describe('probe verdict observability (an UNKNOWN must leave a trace)', () => {
 });
 
 describe('resolveClaudeReadiness', () => {
-  test("claude present + mcp wired + project entry is OK's own → pre-approvable", async () => {
+  test("claude present + project entry is OK's own → pre-approvable", async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
       isProjectMcpPreApprovable: () => true,
     });
-    expect(r).toEqual({
-      claude: 'present',
-      mcpPreApprovable: true,
-      okToolsAutoApprovable: true,
-    });
+    expect(r).toEqual({ claude: 'present', mcpPreApprovable: true });
   });
 
   test('claude not-found + mcp missing → not pre-approvable', async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.resolve(1),
-      classifyMcpEntry: () => 'no-entry',
       isProjectMcpPreApprovable: () => false,
     });
-    expect(r).toEqual({
-      claude: 'not-found',
-      mcpPreApprovable: false,
-      okToolsAutoApprovable: false,
-    });
+    expect(r).toEqual({ claude: 'not-found', mcpPreApprovable: false });
   });
 
-  test('project pre-approval is independent of global wiring (foreign project entry → false)', async () => {
+  test("a project entry that is not OK's own is not pre-approvable", async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
       isProjectMcpPreApprovable: () => false,
     });
-    expect(r).toEqual({
-      claude: 'present',
-      mcpPreApprovable: false,
-      okToolsAutoApprovable: false,
-    });
+    expect(r).toEqual({ claude: 'present', mcpPreApprovable: false });
   });
 
   test('probe-null surfaces as claude unknown (mcp still resolves)', async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.resolve(null),
-      classifyMcpEntry: () => 'present',
       isProjectMcpPreApprovable: () => true,
     });
-    expect(r).toEqual({
-      claude: 'unknown',
-      mcpPreApprovable: true,
-      okToolsAutoApprovable: true,
-    });
+    expect(r).toEqual({ claude: 'unknown', mcpPreApprovable: true });
   });
 
   test('a rejected probe degrades to claude unknown, never crashes', async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.reject(new Error('boom')),
-      classifyMcpEntry: () => 'present',
       isProjectMcpPreApprovable: () => false,
     });
     expect(r.claude).toBe('unknown');
   });
 
-  test('a throwing classification does not grant tool auto-approval', async () => {
-    const r = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => {
-        throw new Error('claude.json read blew up');
-      },
-      isProjectMcpPreApprovable: () => false,
-    });
-    expect(r).toEqual({
-      claude: 'present',
-      mcpPreApprovable: false,
-      okToolsAutoApprovable: false,
-    });
-  });
-
   test('a throwing isProjectMcpPreApprovable degrades to not pre-approvable, never crashes', async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
       isProjectMcpPreApprovable: () => {
         throw new Error('project .mcp.json read blew up');
       },
     });
-    expect(r).toEqual({
-      claude: 'present',
-      mcpPreApprovable: false,
-      okToolsAutoApprovable: false,
-    });
+    expect(r).toEqual({ claude: 'present', mcpPreApprovable: false });
   });
 });
 
@@ -514,157 +472,14 @@ describe('readiness carries the MCP server name main checked', () => {
   test('claude readiness returns the checked name beside the verdicts', async () => {
     const r = await resolveClaudeReadiness({
       probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
       isProjectMcpPreApprovable: () => true,
       mcpServerName: 'open-knowledge-beta',
     });
     expect(r).toEqual({
       claude: 'present',
       mcpPreApprovable: true,
-      okToolsAutoApprovable: true,
       mcpServerName: 'open-knowledge-beta',
     });
-  });
-
-  test('codex readiness returns the checked name beside okServerConfigured', async () => {
-    expect(
-      await resolveCliOnPath({
-        probe: () => Promise.resolve(0),
-        okServerConfigured: () => true,
-        mcpServerName: 'open-knowledge-beta',
-      }),
-    ).toEqual({
-      onPath: 'present',
-      okServerConfigured: true,
-      mcpServerName: 'open-knowledge-beta',
-    });
-  });
-});
-
-describe('OK-tool auto-approve is gated separately from project server trust', () => {
-  function readiness(scopes: {
-    projectEntryPresent: boolean;
-    projectEntryIsOwn: boolean;
-    globalEntryIsOwn: boolean;
-  }) {
-    return resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => (scopes.globalEntryIsOwn ? 'present' : 'no-entry'),
-      isProjectMcpPreApprovable: () => scopes.projectEntryIsOwn,
-      hasProjectMcpEntry: () => scopes.projectEntryPresent,
-      isGlobalMcpOwnManaged: () => scopes.globalEntryIsOwn,
-    });
-  }
-
-  test('a global-only OK entry earns auto-approve, and earns no project server trust', async () => {
-    const r = await readiness({
-      projectEntryPresent: false,
-      projectEntryIsOwn: false,
-      globalEntryIsOwn: true,
-    });
-    expect(r.okToolsAutoApprovable).toBe(true);
-  });
-
-  test('a project-only OK entry earns both, exactly as before', async () => {
-    const r = await readiness({
-      projectEntryPresent: true,
-      projectEntryIsOwn: true,
-      globalEntryIsOwn: false,
-    });
-    expect(r.okToolsAutoApprovable).toBe(true);
-  });
-
-  test('both scopes OK-owned earns both', async () => {
-    const r = await readiness({
-      projectEntryPresent: true,
-      projectEntryIsOwn: true,
-      globalEntryIsOwn: true,
-    });
-    expect(r.okToolsAutoApprovable).toBe(true);
-  });
-
-  test('neither scope earns auto-approve', async () => {
-    const r = await readiness({
-      projectEntryPresent: false,
-      projectEntryIsOwn: false,
-      globalEntryIsOwn: false,
-    });
-    expect(r.okToolsAutoApprovable).toBe(false);
-  });
-
-  test('a FOREIGN project entry named open-knowledge disables auto-approve even with a legit global entry', async () => {
-    const r = await readiness({
-      projectEntryPresent: true,
-      projectEntryIsOwn: false,
-      globalEntryIsOwn: true,
-    });
-    expect(r.okToolsAutoApprovable).toBe(false);
-  });
-
-  test('a global entry that is present but NOT OK-owned earns no auto-approve', async () => {
-    const r = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
-      isProjectMcpPreApprovable: () => false,
-      hasProjectMcpEntry: () => false,
-      isGlobalMcpOwnManaged: () => false,
-    });
-    expect(r.okToolsAutoApprovable).toBe(false);
-  });
-
-  test('a throwing project-presence read fails CLOSED, routing the decision through project ownership', async () => {
-    const r = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
-      isProjectMcpPreApprovable: () => false,
-      hasProjectMcpEntry: () => {
-        throw new Error('project .mcp.json read blew up');
-      },
-      isGlobalMcpOwnManaged: () => true,
-    });
-    expect(r.okToolsAutoApprovable).toBe(false);
-  });
-
-  test('a throwing global-ownership read degrades to not-own, never crashes', async () => {
-    const r = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
-      isProjectMcpPreApprovable: () => false,
-      hasProjectMcpEntry: () => false,
-      isGlobalMcpOwnManaged: () => {
-        throw new Error('claude.json read blew up');
-      },
-    });
-    expect(r.okToolsAutoApprovable).toBe(false);
-  });
-
-  test('a throwing global classification fails CLOSED on the grant, not open', async () => {
-    const r = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => {
-        throw new Error('claude.json read blew up');
-      },
-      isProjectMcpPreApprovable: () => true,
-      hasProjectMcpEntry: () => true,
-      isGlobalMcpOwnManaged: () => false,
-    });
-    expect(r.okToolsAutoApprovable).toBe(false);
-  });
-
-  test('omitting both scope reads falls back to the stricter project-only gate', async () => {
-    const own = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
-      isProjectMcpPreApprovable: () => true,
-    });
-    expect(own.okToolsAutoApprovable).toBe(true);
-
-    const notOwn = await resolveClaudeReadiness({
-      probeClaude: () => Promise.resolve(0),
-      classifyMcpEntry: () => 'present',
-      isProjectMcpPreApprovable: () => false,
-    });
-    expect(notOwn.okToolsAutoApprovable).toBe(false);
   });
 });
 
@@ -691,26 +506,6 @@ describe('resolveCliOnPath', () => {
     expect(await resolveCliOnPath({ probe: () => Promise.reject(new Error('boom')) })).toEqual({
       onPath: 'unknown',
     });
-  });
-
-  test('folds okServerConfigured when the codex-only dep is supplied', async () => {
-    expect(
-      await resolveCliOnPath({ probe: () => Promise.resolve(0), okServerConfigured: () => true }),
-    ).toEqual({ onPath: 'present', okServerConfigured: true });
-    expect(
-      await resolveCliOnPath({ probe: () => Promise.resolve(0), okServerConfigured: () => false }),
-    ).toEqual({ onPath: 'present', okServerConfigured: false });
-  });
-
-  test('a throwing okServerConfigured dep degrades to false (never fails the probe)', async () => {
-    expect(
-      await resolveCliOnPath({
-        probe: () => Promise.resolve(0),
-        okServerConfigured: () => {
-          throw new Error('codex config read blew up');
-        },
-      }),
-    ).toEqual({ onPath: 'present', okServerConfigured: false });
   });
 });
 
@@ -892,103 +687,4 @@ describe('resolvePlatformCliInstalledMap', () => {
     expect(probed).toContainEqual(['-i', '-c', 'command -v claude']);
     expect(probed).toContainEqual(['-i', '-c', 'command -v cursor-agent']);
   });
-});
-
-describe('tool-autoapprove: the registry grant and the launcher rule agree', () => {
-  const PROJECT = 'claude/mcp/project/config-entry';
-  const GLOBAL = 'claude/mcp/user/config-entry';
-
-  const ENTRIES = ['absent', 'own-exact', 'present-not-exact', 'foreign', 'unreadable'] as const;
-  type Entry = (typeof ENTRIES)[number];
-
-  function probeFor(entry: Entry) {
-    switch (entry) {
-      case 'absent':
-        return { state: 'absent' as const, strictness: [] };
-      case 'own-exact':
-        return {
-          state: 'satisfied' as const,
-          strictness: ['reclaim-permissive', 'pre-approval-exact', 'injection-functional'],
-        };
-      case 'present-not-exact':
-        return {
-          state: 'satisfied' as const,
-          strictness: ['reclaim-permissive', 'injection-functional'],
-        };
-      case 'foreign':
-        return { state: 'foreign' as const, strictness: [] };
-      case 'unreadable':
-        return { state: 'unprobed' as const, strictness: [] };
-    }
-  }
-
-  function globalKind(entry: Entry): McpEntryKind {
-    if (entry === 'absent') return 'absent';
-    if (entry === 'unreadable') return 'decline';
-    return 'present';
-  }
-
-  const GRANTED: Readonly<Record<Entry, Readonly<Record<Entry, boolean>>>> = {
-    absent: {
-      absent: false,
-      'own-exact': true,
-      'present-not-exact': false,
-      foreign: false,
-      unreadable: false,
-    },
-    'own-exact': {
-      absent: true,
-      'own-exact': true,
-      'present-not-exact': false,
-      foreign: false,
-      unreadable: false,
-    },
-    'present-not-exact': {
-      absent: false,
-      'own-exact': false,
-      'present-not-exact': false,
-      foreign: false,
-      unreadable: false,
-    },
-    foreign: {
-      absent: false,
-      'own-exact': false,
-      'present-not-exact': false,
-      foreign: false,
-      unreadable: false,
-    },
-    unreadable: {
-      absent: false,
-      'own-exact': false,
-      'present-not-exact': false,
-      foreign: false,
-      unreadable: false,
-    },
-  };
-
-  for (const project of ENTRIES) {
-    for (const global of ENTRIES) {
-      const granted = GRANTED[project][global];
-      test(`project=${project} global=${global} → ${granted ? 'granted' : 'withheld'}`, async () => {
-        const probes = {
-          env: 'desktop' as const,
-          satisfiers: { [PROJECT]: probeFor(project), [GLOBAL]: probeFor(global) },
-        };
-
-        const assessment = assessReadiness({ agentId: 'claude', mode: 'terminal', probes });
-        const registryGrants = assessment.grantedCapabilities.includes('tool-autoapprove');
-
-        const readiness = await resolveClaudeReadiness({
-          probeClaude: async () => 0,
-          classifyMcpEntry: () => globalKind(global),
-          isProjectMcpPreApprovable: () => project === 'own-exact',
-          hasProjectMcpEntry: () => project !== 'absent',
-          isGlobalMcpOwnManaged: () => global === 'own-exact',
-        });
-
-        expect(readiness.okToolsAutoApprovable).toBe(granted);
-        expect(registryGrants).toBe(granted);
-      });
-    }
-  }
 });

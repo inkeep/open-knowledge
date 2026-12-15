@@ -10,17 +10,19 @@ import {
 } from '../stress/_helpers/prebuilt/prebuilt-dev-build';
 
 const HOLDER = `
+import { writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 const lock = new DatabaseSync(process.argv[2]);
 lock.exec('BEGIN');
 lock.prepare('SELECT count(*) FROM sqlite_schema').get();
+writeFileSync(process.argv[3], '');
 setInterval(() => {}, 1 << 30);
 `;
 
 const STALLED_BUILD = `
 import { spawn } from 'node:child_process';
 process.stdout.write('transforming...\\n');
-spawn(process.execPath, [process.argv[2], process.argv[3]], { stdio: 'inherit' });
+spawn(process.execPath, [process.argv[2], process.argv[3], process.argv[4]], { stdio: 'inherit' });
 setInterval(() => {}, 1 << 30);
 `;
 
@@ -93,14 +95,23 @@ describe('a step of the prebuilt DEV app build', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const dir = scratch();
     const lock = join(dir, 'holder.sqlite');
+    const ready = join(dir, 'holder-ready');
     const run = runBuildStep({
       label: 'the stalled build step',
       command: process.execPath,
-      args: [fixture(dir, 'stalled.mjs', STALLED_BUILD), fixture(dir, 'holder.mjs', HOLDER), lock],
+      args: [
+        fixture(dir, 'stalled.mjs', STALLED_BUILD),
+        fixture(dir, 'holder.mjs', HOLDER),
+        lock,
+        ready,
+      ],
       env: {},
     });
     handled(run);
-    await until(() => lockHeld(lock), 'the child of the stalled build taking its lock');
+    await until(
+      () => existsSync(ready) && lockHeld(lock),
+      'the child of the stalled build taking its lock',
+    );
 
     vi.advanceTimersByTime(BUILD_STEP_SILENCE_MS);
 
@@ -136,14 +147,18 @@ describe('a step of the prebuilt DEV app build', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const dir = scratch();
     const lock = join(dir, 'holder.sqlite');
+    const ready = join(dir, 'holder-ready');
     const run = runBuildStep({
       label: 'the stalled pnpm step',
       command: 'pnpm',
-      args: ['exec', 'node', fixture(dir, 'holder.mjs', HOLDER), lock],
+      args: ['exec', 'node', fixture(dir, 'holder.mjs', HOLDER), lock, ready],
       env: {},
     });
     handled(run);
-    await until(() => lockHeld(lock), 'the command pnpm started taking its lock');
+    await until(
+      () => existsSync(ready) && lockHeld(lock),
+      'the command pnpm started taking its lock',
+    );
 
     vi.advanceTimersByTime(BUILD_STEP_SILENCE_MS);
 

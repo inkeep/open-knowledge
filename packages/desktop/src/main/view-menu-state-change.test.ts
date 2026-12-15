@@ -8,7 +8,7 @@ import {
   type ViewMenuStateChangeInput,
 } from './view-menu-state-change';
 
-const panes = ['editorVisible', 'terminalVisible', 'agentPanelVisible'] as const;
+const panes = ['terminalVisible', 'agentPanelVisible'] as const;
 
 type Pane = (typeof panes)[number];
 
@@ -22,11 +22,9 @@ function paneChange(
 
 function setup() {
   const menu = new EditorViewMenuStateRegistry();
-  const editor = new Map<number, boolean>();
   const terminal = new Map<number, boolean>();
   const agents = new Map<number, boolean>();
   let durable = setTerminalDockState(emptyState(), '/file', {
-    editorVisible: false,
     terminalVisible: false,
     agentPanelVisible: false,
     terminalSnapshot: { tabs: [], activeOrdinal: null },
@@ -36,7 +34,6 @@ function setup() {
   const refreshApplicationMenu = vi.fn();
   const deps: ViewMenuStateChangeDeps = {
     updateMenuState: (id, partial) => menu.update(id, partial),
-    rememberEditorVisible: (id, visible) => editor.set(id, visible),
     rememberTerminalVisible: (id, visible) => terminal.set(id, visible),
     rememberAgentPanelVisible: (id, visible) => agents.set(id, visible),
     persist: (update) => {
@@ -55,7 +52,6 @@ function setup() {
   return {
     deps,
     menu,
-    editor,
     terminal,
     agents,
     save,
@@ -79,16 +75,14 @@ describe('desktop view menu state changes', () => {
     for (const pane of panes) push(h.deps, paneChange(pane, true, false));
 
     expect(h.menu.get(7)).toMatchObject({
-      editorVisible: true,
       terminalVisible: true,
       agentPanelVisible: true,
     });
     expect(h.saved()).toMatchObject({
-      editorVisible: false,
       terminalVisible: false,
       agentPanelVisible: false,
     });
-    expect(h.refreshApplicationMenu).toHaveBeenCalledTimes(3);
+    expect(h.refreshApplicationMenu).toHaveBeenCalledTimes(2);
   });
 
   test('the wide intent the renderer reports is persisted and kept out of the menu state', () => {
@@ -96,20 +90,17 @@ describe('desktop view menu state changes', () => {
     for (const pane of panes) push(h.deps, paneChange(pane, true, true));
 
     expect(h.menu.get(7)).toMatchObject({
-      editorVisible: true,
       terminalVisible: true,
       agentPanelVisible: true,
     });
     expect(h.menu.get(7)).not.toHaveProperty('wideIntent');
     expect(h.saved()).toMatchObject({
-      editorVisible: true,
       terminalVisible: true,
       agentPanelVisible: true,
     });
-    expect(h.editor.get(7)).toBe(true);
     expect(h.terminal.get(7)).toBe(true);
     expect(h.agents.get(7)).toBe(true);
-    expect(h.save).toHaveBeenCalledTimes(3);
+    expect(h.save).toHaveBeenCalledTimes(2);
     expect(h.warnPersistFailed).not.toHaveBeenCalled();
   });
 
@@ -118,10 +109,8 @@ describe('desktop view menu state changes', () => {
     for (const pane of panes) push(h.deps, paneChange(pane, true, true));
     push(h.deps, paneChange('terminalVisible', false, false));
     push(h.deps, paneChange('agentPanelVisible', false, false));
-    push(h.deps, paneChange('editorVisible', true, true));
 
     expect(h.saved()).toMatchObject({
-      editorVisible: true,
       terminalVisible: false,
       agentPanelVisible: false,
     });

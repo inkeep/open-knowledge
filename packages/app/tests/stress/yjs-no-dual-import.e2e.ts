@@ -9,7 +9,7 @@ test('renderer boots without Yjs dual-import warning', async ({ page }) => {
     consoleMessages.push({ type: 'pageerror', text: e.message });
   });
 
-  await page.goto('/#/test-yjs-dual-import-probe');
+  await page.goto('/#/test-yjs-dual-import-probe.md');
 
   await page.waitForFunction(() => Boolean(window.__activeProvider), null, {
     timeout: 15_000,
@@ -22,7 +22,7 @@ test('renderer boots without Yjs dual-import warning', async ({ page }) => {
       `Yjs dual-import warning detected during renderer boot.\n` +
         `This means a y-* intermediary is being resolved twice in the same realm (mixed CJS/ESM, ` +
         `un-deduped intermediary, or a new direct y-prosemirror import). Check ` +
-        `\`packages/app/vite.config.ts\` resolve.dedupe + \`y-prosemirror-import-coverage.test.ts\`.\n` +
+        `\`packages/app/vite.config.ts\` resolve.dedupe and the y-prosemirror ban in \`oxlint.config.ts\`.\n` +
         `Captured warnings:\n${detail}`,
     );
   }

@@ -9,7 +9,7 @@ import electron from 'electron';
 test('PRD-9697: installs and replaces a bundled skill from a real ASAR', () => {
   const root = mkdtempSync(join(tmpdir(), 'ok-skill-asar-'));
   try {
-    const skill = Buffer.from('---\nname: open-knowledge\n---\nBundled skill\n');
+    const skill = Buffer.from('---\nname: openknowledge\n---\nBundled skill\n');
     const asset = Buffer.from([0, 255, 13, 10, 128]);
     const json = Buffer.from(
       JSON.stringify({
@@ -50,7 +50,7 @@ test('PRD-9697: installs and replaces a bundled skill from a real ASAR', () => {
         const { replaceBundleDir } = await import('./copy.mjs');
         const source = path.join(fixtureRoot, 'app.asar', 'project');
         assert.deepEqual(fs.readFileSync(path.join(source, 'SKILL.md')), Buffer.from(${JSON.stringify([...skill])}));
-        const target = path.join(fixtureRoot, 'project', '.pi', 'skills', 'open-knowledge', 'SKILL.md');
+        const target = path.join(fixtureRoot, 'project', '.pi', 'skills', 'openknowledge', 'SKILL.md');
         assert.equal(replaceBundleDir(source, target), 'written');
         fs.writeFileSync(path.join(path.dirname(target), 'stale.txt'), 'old');
         assert.equal(replaceBundleDir(source, target), 'overwritten');

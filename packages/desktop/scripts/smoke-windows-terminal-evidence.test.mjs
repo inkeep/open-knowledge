@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import {
   existsSync,
   mkdirSync,
@@ -13,12 +14,32 @@ import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const child = vi.hoisted(() => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
-vi.mock('node:child_process', () => child);
+vi.mock('node:child_process', async (importOriginal) => ({
+  ...(await importOriginal()),
+  ...child,
+}));
 
+import { outsideTempDir } from '../../../test-support/temp-dir.test-helper.ts';
 import { readPtyPhaseRecords } from './pty-phase-evidence.mjs';
 import { runWindowsPackageTerminalSmoke } from './smoke-windows-terminal-package.mjs';
 
 const fixtures = [];
+let launched = null;
+
+function launchedApp(pid) {
+  launched = Object.assign(new EventEmitter(), { pid, exitCode: null, signalCode: null });
+  return launched;
+}
+
+function endedTree(result) {
+  const app = launched;
+  setImmediate(() => {
+    app.exitCode = 1;
+    app.emit('exit', 1, null);
+  });
+  return result;
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   for (const path of fixtures.splice(0)) rmSync(path, { recursive: true, force: true });
@@ -26,7 +47,7 @@ afterEach(() => {
 
 test.each([0, 1])(
   'preserves the packaged observation files before cleanup when the driver exits %i',
-  (status) => {
+  async (status) => {
     const root = mkdtempSync(join(tmpdir(), 'ok-pty-evidence-'));
     fixtures.push(root);
     const packageDir = join(root, 'package');
@@ -64,11 +85,11 @@ test.each([0, 1])(
       };
       writeFileSync(join(logDir, 'desktop.log'), `${JSON.stringify(record)}\n{"event":"boot"}\n`);
       writeSync(options.stdio[1], `${JSON.stringify(record)}\napp output\n`);
-      return { pid: 12345 };
+      return launchedApp(12345);
     });
     child.spawnSync.mockImplementation((file) =>
       file === 'taskkill'
-        ? { status: 0 }
+        ? endedTree({ status: 0 })
         : { status, stdout: driverOutput, stderr: status ? 'original echo failure' : '' },
     );
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -79,10 +100,14 @@ test.each([0, 1])(
         packageDir,
         diagnosticsDir,
         platform: 'win32',
-        env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe' },
+        env: process.env,
       });
-    if (status) expect(run).toThrow('packaged PTY CDP driver exited 1 (signal undefined)');
-    else expect(run).toThrow('Packaged PTY phase evidence is missing the utility session');
+    if (status)
+      await expect(run()).rejects.toThrow('packaged PTY CDP driver exited 1 (signal undefined)');
+    else
+      await expect(run()).rejects.toThrow(
+        'Packaged PTY phase evidence is missing the utility session',
+      );
     expect(existsSync(profile)).toBe(false);
     expect(existsSync(diagnosticsDir), 'the uploaded evidence must survive fixture deletion').toBe(
       true,
@@ -107,7 +132,7 @@ test.each([0, 1])(
 
 test.each([0, 1])(
   'reports driver outcome %i without accepting evidence that could not be saved',
-  (status) => {
+  async (status) => {
     const root = mkdtempSync(join(tmpdir(), 'ok-pty-evidence-error-'));
     fixtures.push(root);
     writeFileSync(join(root, 'OpenKnowledge.exe'), 'fixture');
@@ -122,10 +147,11 @@ test.each([0, 1])(
         packageDir: root,
         diagnosticsDir,
         platform: 'win32',
-        env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe' },
+        env: process.env,
       });
-    if (status) expect(run).toThrow('packaged PTY CDP driver exited 1 (signal null)');
-    else expect(run).toThrow('Packaged PTY phase evidence was not preserved');
+    if (status)
+      await expect(run()).rejects.toThrow('packaged PTY CDP driver exited 1 (signal null)');
+    else await expect(run()).rejects.toThrow('Packaged PTY phase evidence was not preserved');
     expect(warning.mock.calls.flat().join('\n')).toContain(
       'Could not preserve packaged PTY diagnostics',
     );
@@ -133,7 +159,7 @@ test.each([0, 1])(
   },
 );
 
-test('reports verified retained utility phases after a successful packaged echo', () => {
+test('reports verified retained utility phases after a successful packaged echo', async () => {
   const root = mkdtempSync(join(tmpdir(), 'ok-pty-evidence-complete-'));
   fixtures.push(root);
   const diagnosticsDir = join(root, 'evidence');
@@ -201,41 +227,43 @@ test('reports verified retained utility phases after a successful packaged echo'
       options.stdio[1],
       [paths, ...mainRelay, ...utility].map((r) => JSON.stringify(r)).join('\n'),
     );
-    return { pid: 12345 };
+    return launchedApp(12345);
   });
-  child.spawnSync.mockImplementation((file) => ({
-    status: 0,
-    stdout:
-      file === 'taskkill'
-        ? ''
-        : JSON.stringify({
-            event: 'pty-phase',
-            producer: 'renderer',
-            sequence: 1,
-            atMs: 0,
-            phase: 'start',
-            edge: 'begin',
-            ptyId,
-          }) +
-          '\n' +
-          JSON.stringify({
-            event: 'pty-phase',
-            producer: 'renderer',
-            sequence: 2,
-            atMs: 1,
-            phase: 'renderer-data-received',
-            edge: 'point',
-            ptyId,
-          }),
-    stderr: '',
-  }));
+  child.spawnSync.mockImplementation((file) =>
+    (file === 'taskkill' ? endedTree : (result) => result)({
+      status: 0,
+      stdout:
+        file === 'taskkill'
+          ? ''
+          : JSON.stringify({
+              event: 'pty-phase',
+              producer: 'renderer',
+              sequence: 1,
+              atMs: 0,
+              phase: 'start',
+              edge: 'begin',
+              ptyId,
+            }) +
+            '\n' +
+            JSON.stringify({
+              event: 'pty-phase',
+              producer: 'renderer',
+              sequence: 2,
+              atMs: 1,
+              phase: 'renderer-data-received',
+              edge: 'point',
+              ptyId,
+            }),
+      stderr: '',
+    }),
+  );
   const logs = vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
-  runWindowsPackageTerminalSmoke({
+  await runWindowsPackageTerminalSmoke({
     packageDir: root,
     diagnosticsDir,
     platform: 'win32',
-    env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe' },
+    env: process.env,
   });
   const saved = join(diagnosticsDir, readdirSync(diagnosticsDir)[0]);
   const output = logs.mock.calls.map((args) => args.join(' ')).join('\n');
@@ -326,11 +354,11 @@ function stageSuccessfulPackagedEcho({ stdout, stderr, utility = retainedUtility
     };
     writeFileSync(join(logDir, 'desktop.log'), `${JSON.stringify(paths)}\n`);
     writeSync(options.stdio[1], [paths, ...utility].map((r) => JSON.stringify(r)).join('\n'));
-    return { pid: 12345 };
+    return launchedApp(12345);
   });
   child.spawnSync.mockImplementation((file) =>
     file === 'taskkill'
-      ? { status: 0, signal: null, stdout: '', stderr: '' }
+      ? endedTree({ status: 0, signal: null, stdout: '', stderr: '' })
       : { status: 0, signal: null, stdout, stderr },
   );
   const emitted = [];
@@ -350,7 +378,7 @@ function stageSuccessfulPackagedEcho({ stdout, stderr, utility = retainedUtility
       packageDir: root,
       diagnosticsDir,
       platform: 'win32',
-      env: { ComSpec: 'C:\\Windows\\System32\\cmd.exe' },
+      env: process.env,
     });
   const manifest = () =>
     JSON.parse(
@@ -364,13 +392,13 @@ test.each([
   { errorType: 'ReplyPhaseTimeoutError', error: 'no CDP reply for id=1 within 0.4s' },
 ])(
   'passes a successful packaged echo whose renderer trace read failed with $errorType and names why and what went unchecked',
-  ({ errorType, error }) => {
+  async ({ errorType, error }) => {
     const stderr = `${pythonJsonLine({ event: 'pty-phase-trace-unavailable', errorType, error })}\n`;
     const { run, emitted, manifest } = stageSuccessfulPackagedEcho({
       stdout: echoObserved,
       stderr,
     });
-    expect(run).not.toThrow();
+    await expect(run()).resolves.toBeUndefined();
     expect(manifest().rendererCollectionUnavailable).toBe(true);
     const diagnostics = emitted.filter(
       (chunk) => chunk !== stderr && chunk.includes(errorType) && chunk.includes(error),
@@ -378,11 +406,11 @@ test.each([
     expect(diagnostics).toEqual([
       `Packaged PTY renderer trace unavailable (${errorType}: ${error}), so the renderer session of this passing echo and that session's utility phases (message-received, shell-resolution, pty-spawn, pty-first-output, pty-first-forward), main phases (utility-data-received, main-data-relay) and renderer phases (renderer-data-received) were not checked`,
     ]);
-    expect(emitted.join('\n')).not.toContain('missing the renderer session');
+    expect(outsideTempDir(emitted.join('\n'))).not.toContain('missing the renderer session');
   },
 );
 
-test('passes a successful packaged echo with an unavailable renderer trace whose retained utility evidence has startup but no renderer session phases', () => {
+test('passes a successful packaged echo with an unavailable renderer trace whose retained utility evidence has startup but no renderer session phases', async () => {
   const { run, manifest } = stageSuccessfulPackagedEcho({
     stdout: echoObserved,
     stderr: `${pythonJsonLine({
@@ -392,7 +420,7 @@ test('passes a successful packaged echo with an unavailable renderer trace whose
     })}\n`,
     utility: retainedUtility.filter((record) => record.ptyId === undefined),
   });
-  expect(run).not.toThrow();
+  await expect(run()).resolves.toBeUndefined();
   expect(manifest().rendererCollectionUnavailable).toBe(true);
 });
 
@@ -421,7 +449,7 @@ test.each([
   },
 ])(
   'rejects a successful packaged echo with an unavailable renderer trace whose retained utility evidence $retained',
-  ({ utility, rejection }) => {
+  async ({ utility, rejection }) => {
     const { run, manifest } = stageSuccessfulPackagedEcho({
       stdout: echoObserved,
       stderr: `${pythonJsonLine({
@@ -431,7 +459,7 @@ test.each([
       })}\n`,
       utility,
     });
-    expect(run).toThrow(rejection);
+    await expect(run()).rejects.toThrow(rejection);
     expect(manifest().rendererCollectionUnavailable).toBe(true);
   },
 );
@@ -459,13 +487,13 @@ test.each([
   },
 ])(
   'rejects a successful packaged echo whose collected renderer trace $collected',
-  ({ renderer, utility, rejection }) => {
+  async ({ renderer, utility, rejection }) => {
     const { run, manifest } = stageSuccessfulPackagedEcho({
       stdout: `${collectedRendererTrace(renderer)}${echoObserved}`,
       stderr: '',
       utility,
     });
-    expect(run).toThrow(rejection);
+    await expect(run()).rejects.toThrow(rejection);
     expect(manifest().rendererCollectionUnavailable).toBe(false);
   },
 );

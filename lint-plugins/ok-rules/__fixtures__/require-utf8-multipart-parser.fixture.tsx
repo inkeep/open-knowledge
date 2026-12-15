@@ -53,8 +53,7 @@ export const p3 = busboy({ headers: req.headers, defParamCharset: 'utf8' });
 
 // (1) The sanctioned form.
 export const n1 = createMultipartParser(req, { files: 1 });
-// (2) Type position, not a call expression. `api-extension.ts` carried exactly
-//     this annotation at both call sites before the factory landed.
+// (2) Type position, not a call expression.
 export type N2 = ReturnType<typeof busboy>;
 // (3) Member call - a different AST (documented gap).
 export const n3 = parsers.busboy({ headers: req.headers });

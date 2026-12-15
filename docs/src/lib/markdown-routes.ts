@@ -2,7 +2,7 @@ const DOCS_ROUTE = '/docs';
 
 export const PAGE_MARKDOWN_ROUTE = '/llms.mdx';
 
-const MARKDOWN_TWIN_SUFFIXES = ['.html.md', '.md', '.mdx'];
+export const MARKDOWN_TWIN_SUFFIXES = ['.html.md', '.md', '.mdx'];
 
 export const NO_MARKDOWN_PREFIXES = [`${DOCS_ROUTE}/changelog`] as const;
 

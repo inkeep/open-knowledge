@@ -1,12 +1,22 @@
-import { HocuspocusProvider } from '@hocuspocus/provider';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { createContext, use, useEffect, useState } from 'react';
+import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
-import { useCollabUrl } from '@/lib/use-collab-url';
-import { isConfigDoc, isSystemDoc } from '../is-system-doc';
+import { serializeAuthToken } from '@/lib/auth-token';
+import { browserClientVersionTokenFields } from '@/lib/client-version';
+import type { CollaborationSession } from '@/lib/collaboration-session';
+import { useCollaborationSession } from '@/lib/collaboration-session-context';
+import { reconcileBoardWatcher } from '@/lib/excalidraw-presence';
+import {
+  createCollaborationProvider,
+  manageCollaborationProvider,
+} from '@/lib/managed-collaboration-provider';
+import { isSystemDoc } from '../is-system-doc';
 
 interface LiveDocSubscriber {
   onUpdate: () => void;
   onSynced: () => void;
+  onResuming?: () => void;
 }
 
 export interface LiveDocPoolEntry {
@@ -14,6 +24,7 @@ export interface LiveDocPoolEntry {
   ySource: Y.Text;
   readonly refcount: number;
   synced: boolean;
+  suspended: boolean;
   subscribe: (subscriber: LiveDocSubscriber) => () => void;
 }
 
@@ -37,13 +48,19 @@ function refuseLiveDoc(): AcquireLiveDocResult {
   return { ok: false, reason: 'refused' };
 }
 
-export function useLiveDocAcquirer(): (collabUrl: string, docName: string) => AcquireLiveDocResult {
+export function useLiveDocAcquirer(): (
+  docName: string,
+  session: CollaborationSession,
+) => AcquireLiveDocResult {
   return use(LiveDocAccessContext) ? acquireLiveDocProvider : refuseLiveDoc;
 }
 
-export function acquireLiveDocProvider(collabUrl: string, docName: string): AcquireLiveDocResult {
-  if (isSystemDoc(docName) || isConfigDoc(docName)) return { ok: false, reason: 'inadmissible' };
-  const key = `${collabUrl}|${docName}`;
+export function acquireLiveDocProvider(
+  docName: string,
+  session: CollaborationSession,
+): AcquireLiveDocResult {
+  if (isSystemDoc(docName)) return { ok: false, reason: 'inadmissible' };
+  const key = `${session.id}|${docName}`;
   const existing = liveDocPool.get(key);
   if (existing) {
     existing.refcount += 1;
@@ -56,17 +73,21 @@ export function acquireLiveDocProvider(collabUrl: string, docName: string): Acqu
     return { ok: false, reason: 'at-capacity' };
   }
   const yDoc = new Y.Doc();
-  const provider = new HocuspocusProvider({
-    url: collabUrl,
-    name: docName,
-    document: yDoc,
-  });
+  const provider = createCollaborationProvider(
+    {
+      name: docName,
+      document: yDoc,
+      token: serializeAuthToken('live-embed', browserClientVersionTokenFields()),
+    },
+    session,
+  );
   const subscribers = new Set<LiveDocSubscriber>();
   const entry: InternalPoolEntry = {
     provider,
     ySource: yDoc.getText('source'),
     refcount: 1,
     synced: false,
+    suspended: false,
     subscribe: (subscriber) => {
       subscribers.add(subscriber);
       return () => {
@@ -74,19 +95,38 @@ export function acquireLiveDocProvider(collabUrl: string, docName: string): Acqu
       };
     },
   };
-  provider.on('synced', () => {
+  provider.on('close', () => {
+    entry.synced = false;
+    if (!entry.suspended) for (const sub of subscribers) sub.onResuming?.();
+  });
+  provider.on('synced', ({ state }: { state?: boolean } = {}) => {
+    if (state === false) return;
     entry.synced = true;
     for (const sub of subscribers) sub.onSynced();
   });
   entry.ySource.observe(() => {
     for (const sub of subscribers) sub.onUpdate();
   });
+  const { awareness } = provider;
+  awareness?.on('change', (_changes: unknown, origin: unknown) => {
+    if (origin === 'local' && !entry.suspended) reconcileBoardWatcher(awareness);
+  });
   liveDocPool.set(key, entry);
+  manageCollaborationProvider(provider, {
+    onSuspend: () => {
+      entry.suspended = true;
+    },
+    onResume: () => {
+      entry.suspended = false;
+      entry.synced = false;
+      for (const subscriber of subscribers) subscriber.onResuming?.();
+    },
+  });
   return { ok: true, entry };
 }
 
-export function releaseLiveDocProvider(collabUrl: string, docName: string): void {
-  const key = `${collabUrl}|${docName}`;
+export function releaseLiveDocProvider(docName: string, session: CollaborationSession): void {
+  const key = `${session.id}|${docName}`;
   const entry = liveDocPool.get(key);
   if (!entry) return;
   entry.refcount -= 1;
@@ -149,29 +189,39 @@ function refusedLiveDocTextStatus(
   }
 }
 
-export function useLiveDocText(docName: string | null, retryToken = 0): LiveDocTextStatus {
-  const { collabUrl } = useCollabUrl();
+export interface LiveDoc {
+  readonly status: LiveDocTextStatus;
+  readonly statusDocName: string | null;
+  readonly awareness: Awareness | null;
+}
+
+export function useLiveDoc(docName: string | null, retryToken = 0): LiveDoc {
+  const collaborationSession = useCollaborationSession();
   const acquireLiveDoc = useLiveDocAcquirer();
   const [status, setStatus] = useState<LiveDocTextStatus>({ kind: 'loading' });
+  const [statusDocName, setStatusDocName] = useState(docName);
+  const [awareness, setAwareness] = useState<Awareness | null>(null);
 
   useEffect(() => {
     void retryToken;
+    setStatusDocName(docName);
     if (!docName) {
       setStatus({ kind: 'unreachable' });
       return;
     }
-    if (!collabUrl) {
+    if (!collaborationSession) {
       setStatus({ kind: 'loading' });
       return;
     }
     setStatus((prev) => reuseIfSame(prev, { kind: 'loading' }));
 
-    const acquired = acquireLiveDoc(collabUrl, docName);
+    const acquired = acquireLiveDoc(docName, collaborationSession);
     if (!acquired.ok) {
       setStatus(refusedLiveDocTextStatus(docName, acquired.reason));
       return;
     }
     const { entry } = acquired;
+    setAwareness(entry.provider.awareness);
 
     const recomputeNow = () => {
       const text = entry.ySource.toString();
@@ -184,6 +234,16 @@ export function useLiveDocText(docName: string | null, retryToken = 0): LiveDocT
     };
 
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    const startWatchdog = () => {
+      clearTimeout(watchdog);
+      watchdog = setTimeout(() => {
+        if (!entry.synced && !entry.suspended) {
+          setStatus({ kind: 'unreachable' });
+          releaseOnce();
+        }
+      }, LIVE_DOC_SYNC_WATCHDOG_MS);
+    };
     const unsubscribe = entry.subscribe({
       onUpdate: () => {
         if (debounceTimer) clearTimeout(debounceTimer);
@@ -199,26 +259,23 @@ export function useLiveDocText(docName: string | null, retryToken = 0): LiveDocT
         }
         recomputeNow();
       },
+      onResuming: startWatchdog,
     });
 
     let released = false;
     const releaseOnce = () => {
       if (released) return;
       released = true;
+      setAwareness(null);
       if (debounceTimer) {
         clearTimeout(debounceTimer);
         debounceTimer = null;
       }
       unsubscribe();
-      releaseLiveDocProvider(collabUrl, docName);
+      releaseLiveDocProvider(docName, collaborationSession);
     };
 
-    const watchdog = setTimeout(() => {
-      if (!entry.synced) {
-        setStatus({ kind: 'unreachable' });
-        releaseOnce();
-      }
-    }, LIVE_DOC_SYNC_WATCHDOG_MS);
+    startWatchdog();
 
     recomputeNow();
 
@@ -226,7 +283,11 @@ export function useLiveDocText(docName: string | null, retryToken = 0): LiveDocT
       clearTimeout(watchdog);
       releaseOnce();
     };
-  }, [collabUrl, docName, retryToken, acquireLiveDoc]);
+  }, [collaborationSession, docName, retryToken, acquireLiveDoc]);
 
-  return status;
+  return { status, statusDocName, awareness };
+}
+
+export function useLiveDocText(docName: string | null, retryToken = 0): LiveDocTextStatus {
+  return useLiveDoc(docName, retryToken).status;
 }

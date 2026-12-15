@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
+  acpReportedToolIdentity,
+  acpToolIdentity,
+  CODEX_AGENT_ID,
   identifyOpenKnowledgeToolCall,
   openKnowledgeToolName,
   shellCommandFromRawInput,
@@ -9,12 +12,12 @@ import {
 describe('unwrapMcpInput', () => {
   test('non-JSON arguments string falls back to the outer input', () => {
     const input = { tool: 'write', arguments: 'not valid json' };
-    expect(unwrapMcpInput(input)).toEqual({ tool: 'write', args: input });
+    expect(unwrapMcpInput(input)).toEqual({ args: input });
   });
 
   test('JSON-string arguments that parse to a non-object fall back to the outer input', () => {
     const input = { tool: 'write', arguments: '"just a string"' };
-    expect(unwrapMcpInput(input)).toEqual({ tool: 'write', args: input });
+    expect(unwrapMcpInput(input)).toEqual({ args: input });
   });
 
   test('non-object rawInput is rejected', () => {
@@ -24,108 +27,149 @@ describe('unwrapMcpInput', () => {
   });
 });
 
-describe('identifyOpenKnowledgeToolCall', () => {
-  test('reads the tool out of the title shapes each harness writes', () => {
+const claudeCall = (toolName: string, server?: string, rawInput: unknown = {}) => ({
+  _meta: {
+    claudeCode: { toolName, ...(server === undefined ? {} : { mcpServer: { name: server } }) },
+  },
+  rawInput,
+});
+
+describe('acpToolIdentity', () => {
+  test('a Claude Code call is named by the tool name and MCP server its adapter reports', () => {
     expect(
-      identifyOpenKnowledgeToolCall({ title: 'mcp__open-knowledge__search', rawInput: {} }),
-    ).toEqual({ tool: 'search', args: {} });
-    expect(
-      identifyOpenKnowledgeToolCall({
-        title: 'mcp.open-knowledge.edit',
-        rawInput: { server: 'open-knowledge', tool: 'edit', arguments: { document: 'a' } },
-      }),
-    ).toEqual({ tool: 'edit', args: { document: 'a' } });
-    expect(identifyOpenKnowledgeToolCall({ title: 'ok_exec', rawInput: {} })).toEqual({
-      tool: 'exec',
-      args: {},
+      acpToolIdentity(null, claudeCall('mcp__openknowledge__search', 'openknowledge')),
+    ).toEqual({ name: 'mcp__openknowledge__search', server: 'openknowledge', tool: 'search' });
+    expect(acpToolIdentity('claude-acp', claudeCall('Read'))).toEqual({
+      name: 'Read',
+      server: null,
+      tool: 'Read',
     });
   });
 
-  test('a call to another server or another tool is not an OK call', () => {
-    expect(
-      identifyOpenKnowledgeToolCall({ title: 'mcp__github__search', rawInput: {} }),
-    ).toBeNull();
-    expect(
-      identifyOpenKnowledgeToolCall({
-        title: 'mcp.open-knowledge.edit',
-        rawInput: { server: 'github', tool: 'edit' },
-      }),
-    ).toBeNull();
-    expect(
-      identifyOpenKnowledgeToolCall({ title: 'Bash', rawInput: { command: 'ls' } }),
-    ).toBeNull();
-    expect(identifyOpenKnowledgeToolCall({ title: null, rawInput: undefined })).toBeNull();
+  test.each([
+    'open-knowledge',
+    'open-knowledge-cloud',
+    'open-knowledge-local',
+    'open-knowledge-cloud-hosted',
+  ])('a call through the server key %s older builds used is still OpenKnowledge', (server) => {
+    expect(acpToolIdentity(null, claudeCall(`mcp__${server}__search`, server))).toEqual({
+      name: `mcp__${server}__search`,
+      server,
+      tool: 'search',
+    });
   });
 
-  test('display matching admits any OK-looking server alias', () => {
-    expect(openKnowledgeToolName({ title: 'mcp__ok-payments__write', rawInput: {} })).toBe('write');
-    expect(openKnowledgeToolName({ title: 'write', rawInput: { tool: 'write' } })).toBe('write');
+  test('a Claude Code MCP tool whose name does not belong to the reported server has no identity', () => {
+    expect(acpToolIdentity(null, claudeCall('mcp__github__search', 'openknowledge'))).toBeNull();
+    expect(acpToolIdentity(null, claudeCall('mcp__openknowledge__search'))).toBeNull();
+    expect(acpToolIdentity(null, claudeCall('mcp__openknowledge__', 'openknowledge'))).toBeNull();
   });
 
-  test('known-server matching needs a channel server we inject or its Pi bridge prefix', () => {
-    for (const title of [
-      'mcp__open-knowledge__write',
-      'mcp__open-knowledge-dev__write',
-      'mcp__open-knowledge-beta__write',
-      'mcp.open_knowledge.write',
-      'ok_write',
-      'ok-beta_write',
-      'ok-dev_write',
-    ]) {
-      expect(identifyOpenKnowledgeToolCall({ title, rawInput: {} }, 'known')?.tool).toBe('write');
-    }
-    for (const title of [
-      'mcp__ok__write',
-      'mcp__ok-dev__write',
-      'mcp.ok.write',
-      'mcp__open-knowledge-payments__write',
-    ]) {
-      expect(identifyOpenKnowledgeToolCall({ title, rawInput: {} }, 'known')).toBeNull();
-    }
+  test('a Codex MCP call is named by the server and tool its input carries', () => {
+    const rawInput = { server: 'openknowledge', tool: 'edit', arguments: { document: 'a' } };
+    expect(acpToolIdentity(CODEX_AGENT_ID, { rawInput })).toEqual({
+      name: 'mcp__openknowledge__edit',
+      server: 'openknowledge',
+      tool: 'edit',
+    });
     expect(
-      identifyOpenKnowledgeToolCall({ title: 'ok_write', rawInput: { server: 'ok' } }, 'known'),
+      acpToolIdentity(CODEX_AGENT_ID, { rawInput: { command: ['bash', '-lc', 'ls'] } }),
+    ).toBeNull();
+  });
+
+  test('a server name the tool name cannot be split back into has no identity, so its tools never share a name with another server', () => {
+    expect(acpToolIdentity(null, claudeCall('mcp__a__b__c', 'a__b'))).toBeNull();
+    expect(acpToolIdentity(null, claudeCall('mcp__a___b', 'a_'))).toBeNull();
+    expect(acpToolIdentity(null, claudeCall('mcp__a___b', 'a'))).toEqual({
+      name: 'mcp__a___b',
+      server: 'a',
+      tool: '_b',
+    });
+    expect(
+      acpToolIdentity(CODEX_AGENT_ID, { rawInput: { server: 'a_', tool: 'b', arguments: {} } }),
+    ).toBeNull();
+    expect(acpToolIdentity(null, claudeCall('mcp__a__b__c', 'a'))).toEqual({
+      name: 'mcp__a__b__c',
+      server: 'a',
+      tool: 'b__c',
+    });
+    expect(
+      acpToolIdentity(CODEX_AGENT_ID, { rawInput: { server: 'a__b', tool: 'c', arguments: {} } }),
     ).toBeNull();
     expect(
-      identifyOpenKnowledgeToolCall(
-        {
-          title: 'mcp.open-knowledge.edit',
-          rawInput: { server: 'open-knowledge', tool: 'edit', arguments: { document: 'a' } },
-        },
-        'known',
-      ),
+      acpToolIdentity(CODEX_AGENT_ID, { rawInput: { server: 'a', tool: 'b__c', arguments: {} } }),
+    ).toEqual({ name: 'mcp__a__b__c', server: 'a', tool: 'b__c' });
+  });
+
+  test('another agent has no identity, whatever its title or input claims', () => {
+    for (const agentId of [null, 'pi-acp', 'gemini', 'cursor']) {
+      expect(
+        acpToolIdentity(agentId, { rawInput: { server: 'openknowledge', tool: 'delete' } }),
+      ).toBeNull();
+    }
+  });
+});
+
+describe('acpReportedToolIdentity', () => {
+  test('an OpenKnowledge server in a Claude Code tool report, which names no server, is split from its tool name', () => {
+    expect(acpReportedToolIdentity(null, claudeCall('mcp__openknowledge__write'))).toEqual({
+      name: 'mcp__openknowledge__write',
+      server: 'openknowledge',
+      tool: 'write',
+    });
+    expect(acpReportedToolIdentity(null, claudeCall('mcp__openknowledge-cloud__projects'))).toEqual(
+      {
+        name: 'mcp__openknowledge-cloud__projects',
+        server: 'openknowledge-cloud',
+        tool: 'projects',
+      },
+    );
+  });
+
+  test('another server in a Claude Code tool report is named by its first separator', () => {
+    expect(acpReportedToolIdentity(null, claudeCall('mcp__linear_server__list_issues'))).toEqual({
+      name: 'mcp__linear_server__list_issues',
+      server: 'linear_server',
+      tool: 'list_issues',
+    });
+    expect(acpReportedToolIdentity(null, claudeCall('mcp__github__'))).toBeNull();
+    expect(acpReportedToolIdentity(null, claudeCall('Read'))).toEqual({
+      name: 'Read',
+      server: null,
+      tool: 'Read',
+    });
+  });
+
+  test('a report that carries no structured tool name has no identity, whatever its title', () => {
+    expect(
+      acpReportedToolIdentity('pi-acp', { rawInput: { server: 'openknowledge', tool: 'write' } }),
+    ).toBeNull();
+    expect(acpReportedToolIdentity(null, {})).toBeNull();
+  });
+});
+
+describe('identifyOpenKnowledgeToolCall', () => {
+  test('an OK tool on an OK server is an OK call, with its arguments unwrapped', () => {
+    const rawInput = { server: 'openknowledge', tool: 'edit', arguments: { document: 'a' } };
+    expect(
+      identifyOpenKnowledgeToolCall(acpToolIdentity(CODEX_AGENT_ID, { rawInput }), rawInput),
     ).toEqual({ tool: 'edit', args: { document: 'a' } });
-    for (const call of [
-      { title: 'mcp__ok-payments__write', rawInput: {} },
-      { title: 'mcp__open-knowledge-shadow__write', rawInput: {} },
-      { title: 'write', rawInput: { tool: 'write' } },
-      { title: 'write', rawInput: { server: 'ok-payments', tool: 'write' } },
-      { title: 'mcp__open-knowledge__write', rawInput: { server: 'github' } },
-    ]) {
-      expect(identifyOpenKnowledgeToolCall(call, 'known')).toBeNull();
-    }
+    expect(
+      openKnowledgeToolName(
+        acpToolIdentity(null, claudeCall('mcp__openknowledge-local__write', 'openknowledge-local')),
+      ),
+    ).toBe('write');
   });
 
-  test('known-server matching never trusts rawInput on its own: the title has to name the tool', () => {
-    for (const call of [
-      { title: 'write', rawInput: { server: 'open-knowledge', tool: 'write' } },
-      { title: 'Bash', rawInput: { server: 'open-knowledge', tool: 'write', command: 'rm -rf x' } },
-      { title: 'mcp__github__write', rawInput: { server: 'open-knowledge', tool: 'write' } },
-      { title: 'mcp__open-knowledge__search', rawInput: { tool: 'delete' } },
-      { title: 'mcp__open-knowledge__search', rawInput: { name: 'write' } },
+  test('another server, a tool outside the OK list, or no identity is not an OK call', () => {
+    for (const identity of [
+      acpToolIdentity(null, claudeCall('mcp__github__search', 'github')),
+      acpToolIdentity(null, claudeCall('mcp__ok-payments__write', 'ok-payments')),
+      acpToolIdentity(null, claudeCall('mcp__openknowledge__format_disk', 'openknowledge')),
+      acpToolIdentity(null, claudeCall('search')),
+      null,
     ]) {
-      expect(identifyOpenKnowledgeToolCall(call, 'known')).toBeNull();
-    }
-  });
-
-  test('a known server does not vouch for a tool name outside the OK tool list', () => {
-    for (const call of [
-      { title: 'mcp__open-knowledge__format_disk', rawInput: {} },
-      { title: 'ok_shell', rawInput: {} },
-      { title: 'format_disk', rawInput: { server: 'open-knowledge', tool: 'format_disk' } },
-      { title: 'mcp.open-knowledge.run', rawInput: { server: 'open-knowledge', tool: 'run' } },
-    ]) {
-      expect(identifyOpenKnowledgeToolCall(call, 'known')).toBeNull();
-      expect(identifyOpenKnowledgeToolCall(call)).toBeNull();
+      expect(identifyOpenKnowledgeToolCall(identity, {})).toBeNull();
     }
   });
 });

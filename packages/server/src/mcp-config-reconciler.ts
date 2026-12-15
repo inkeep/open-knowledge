@@ -3,7 +3,7 @@ import {
   currentDesktopProduct,
   type DesktopProduct,
   type McpLauncherDescriptor,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import {
   applyEdits,
   findNodeAtLocation,
@@ -16,7 +16,7 @@ import {
 
 const MAX_CONFIG_BYTES = 10 * 1024 * 1024;
 
-export const TRACKED_MCP_CONFIG_TARGETS = [
+const TRACKED_MCP_CONFIG_TARGETS = [
   '.mcp.json',
   '.cursor/mcp.json',
   '.codex/config.toml',
@@ -288,28 +288,6 @@ function upsertManagedFields(
   } catch {
     return null;
   }
-}
-
-export function applyManagedMcpEntry(input: {
-  target: string;
-  raw: string;
-  entry: Record<string, unknown>;
-  tomlEditor?: NativeTomlMcpEditor;
-}): string | null {
-  const shape = targetShape(input.target);
-  if (!shape) return null;
-  return upsertManagedFields(input.raw, shape, input.entry, input.tomlEditor);
-}
-
-export function getMcpUnownedShell(input: {
-  target: string;
-  raw: string;
-  tomlEditor?: NativeTomlMcpEditor;
-}): string | null {
-  const shape = targetShape(input.target);
-  if (!shape) return null;
-  const classified = classifyRaw(input.raw, shape, input.tomlEditor);
-  return classified.kind === 'managed' || classified.kind === 'no-entry' ? classified.shell : null;
 }
 
 function chooseShell(

@@ -1,4 +1,4 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const constructed: string[] = [];
@@ -12,15 +12,26 @@ class FakeProvider {
   destroy() {}
 }
 
-vi.doMock('@hocuspocus/provider', () => ({ HocuspocusProvider: FakeProvider }));
-vi.doMock('@/lib/use-collab-url', () => ({
-  useCollabUrl: () => ({ collabUrl: 'ws://test/collab' }),
+const session = {
+  id: 'test-session',
+  createProvider: (configuration: { name: string }) => new FakeProvider(configuration),
+} as unknown as import('@/lib/collaboration-session').CollaborationSession;
+vi.doMock('@/lib/collaboration-session-context', () => ({
+  useCollaborationSession: () => session,
 }));
+vi.doMock('@/lib/managed-collaboration-provider', () => ({
+  createCollaborationProvider: (configuration: { name: string }) => new FakeProvider(configuration),
+  manageCollaborationProvider: () => ({ suspended: false, dispose: () => {} }),
+}));
+vi.doMock('@hocuspocus/provider', () => ({ HocuspocusProvider: FakeProvider }));
 
-const { computeRenderedDiff, RenderedDiffView } = await import('./RenderedDiffView');
+const { computeRenderedDiff } = await import('@/test-utils/rendered-diff.test-helper');
+const { RenderedDiffView } = await import('./RenderedDiffView');
+const { disposeLiveDocPool, useLiveDocText } = await import('@/editor/components/live-doc-pool');
 
 afterEach(() => {
   cleanup();
+  disposeLiveDocPool();
   constructed.length = 0;
 });
 
@@ -36,6 +47,11 @@ async function mountDiff(before: string, after: string): Promise<HTMLElement> {
 }
 
 describe('RenderedDiffView live documents', () => {
+  test('the real live-document hook reaches the provider construction guard', async () => {
+    renderHook(() => useLiveDocText('boards/control.excalidraw'));
+    await waitFor(() => expect(constructed).toEqual(['boards/control.excalidraw']));
+  });
+
   test.each([
     ['Mirror', '<Mirror src="specs/shared-intro" />'],
     ['Excalidraw', '<Excalidraw src="/boards/plan.excalidraw" />'],

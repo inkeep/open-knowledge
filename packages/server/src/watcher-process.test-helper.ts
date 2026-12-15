@@ -46,11 +46,9 @@ type BarrierState = 'not-engaged' | 'held' | 'released';
 
 type SampleOutcome = { size: number } | { listed: number } | { code: string };
 
-type SampleForm = 'callback' | 'promise' | 'sync';
-
 interface SampleHook {
-  before?(form: SampleForm): void;
-  hold?(form: SampleForm): Promise<void> | undefined;
+  before?(): void;
+  hold?(): Promise<void> | undefined;
   after?(outcome: SampleOutcome): void;
 }
 
@@ -111,7 +109,7 @@ function paths(record: Record<string, unknown>, name: string): string[] {
 function parseSpec(raw: string | undefined): WatcherProcessSpec {
   const spec: unknown = JSON.parse(raw ?? 'null');
   if (!isRecord(spec)) throw new Error('watcher process: missing spec');
-  const entry = oneOf<WatcherEntry>(text(spec, 'entry'), ['managed', 'config', 'multi-config']);
+  const entry = oneOf<WatcherEntry>(text(spec, 'entry'), ['config', 'multi-config']);
   const watch = paths(spec, 'watch');
   if (oneOf(text(spec, 'mode'), ['readiness', 'contract']) === 'contract') {
     if (spec.coarseTimestampsAt === undefined) return { mode: 'contract', entry, watch };
@@ -216,15 +214,6 @@ function parseCommand(message: unknown): ContractCommand {
 }
 
 async function loadWatcher(entry: WatcherEntry): Promise<StartWatcher> {
-  if (entry === 'managed') {
-    const { startManagedArtifactWatcher } = await import('./managed-artifact-watcher.ts');
-    return (watch, deliver) =>
-      startManagedArtifactWatcher(
-        watch,
-        (path, content) => deliver({ kind: 'change', path, content }),
-        (path) => deliver({ kind: 'unlink', path }),
-      );
-  }
   const { startConfigFileWatcher, startMultiPathConfigFileWatcher } = await import(
     './config-file-watcher.ts'
   );
@@ -239,7 +228,11 @@ async function loadWatcher(entry: WatcherEntry): Promise<StartWatcher> {
     if (path === undefined || watch.length !== 1) {
       throw new Error('watcher process: startConfigFileWatcher watches exactly one path');
     }
-    return startConfigFileWatcher(path, (content) => deliver({ kind: 'change', path, content }));
+    return startConfigFileWatcher(
+      path,
+      (content) => deliver({ kind: 'change', path, content }),
+      () => deliver({ kind: 'unlink', path }),
+    );
   };
 }
 
@@ -304,9 +297,9 @@ function holdFirstBaselineStat(
   Object.assign(fs, { watchFile: watchFileBehindBarrier });
   syncBuiltinESMExports();
   samples.watch(heldPath, {
-    hold(form) {
+    hold() {
       samples.unwatch(heldPath);
-      if (form === 'sync' || !starting) return undefined;
+      if (!starting) return undefined;
       sampleState = 'held';
       const gate = Promise.withResolvers<void>();
       releaseSample = gate.resolve;
@@ -396,6 +389,8 @@ function trackStartupTimers() {
 function trackPendingTimers() {
   const pending = new Set<unknown>();
   const settledListeners = new Set<(handle: unknown) => void>();
+  const forNextArmed: Array<() => void> = [];
+  const onArmed: Array<() => void> = [];
   const originalSetTimeout = globalThis.setTimeout;
   const settled = (handle: unknown): void => {
     for (const listener of settledListeners) listener(handle);
@@ -403,12 +398,15 @@ function trackPendingTimers() {
   const armTracked = (original: AnyFunction, repeats: boolean) =>
     function (this: unknown, callback: AnyFunction, ...rest: unknown[]): unknown {
       let handle: unknown;
+      const beforeFiring = forNextArmed.splice(0);
       function fire(this: unknown, ...args: unknown[]): void {
         if (repeats ? pending.has(handle) : pending.delete(handle)) settled(handle);
+        for (const action of beforeFiring.splice(0)) action();
         Reflect.apply(callback, this, args);
       }
       handle = Reflect.apply(original, this, [fire, ...rest]);
       pending.add(handle);
+      for (const action of onArmed.splice(0)) setImmediate(action);
       return handle;
     };
   const clearTracked = (original: AnyFunction) =>
@@ -430,6 +428,12 @@ function trackPendingTimers() {
   Object.assign(timers, replacements);
   syncBuiltinESMExports();
   return {
+    beforeNextArmedFires(action: () => void): void {
+      forNextArmed.push(action);
+    },
+    onceNextArmed(action: () => void): void {
+      onArmed.push(action);
+    },
     eachPendingTimerSettled(): Promise<number> {
       const awaited = new Set(pending);
       const waitedOut = awaited.size;
@@ -478,8 +482,8 @@ function observeWatcherSamples() {
       if (hook === undefined || typeof callback !== 'function') {
         return Reflect.apply(original, this, args);
       }
-      hook.before?.('callback');
-      const gate = hook.hold?.('callback');
+      hook.before?.();
+      const gate = hook.hold?.();
       const sample = (): unknown =>
         Reflect.apply(original, this, [
           ...args.slice(0, -1),
@@ -496,8 +500,8 @@ function observeWatcherSamples() {
     function (this: unknown, ...args: unknown[]): unknown {
       const hook = hooks.get(String(args[0]));
       if (hook === undefined) return Reflect.apply(original, this, args);
-      hook.before?.('promise');
-      const gate = hook.hold?.('promise');
+      hook.before?.();
+      const gate = hook.hold?.();
       const sampled: Promise<unknown> =
         gate === undefined
           ? Reflect.apply(original, this, args)
@@ -513,28 +517,10 @@ function observeWatcherSamples() {
         },
       );
     };
-  const syncForm = (original: AnyFunction, outcomeOf: OutcomeOf = statOutcome) =>
-    function (this: unknown, ...args: unknown[]): unknown {
-      const hook = hooks.get(String(args[0]));
-      if (hook === undefined) return Reflect.apply(original, this, args);
-      hook.before?.('sync');
-      let stats: unknown;
-      try {
-        stats = Reflect.apply(original, this, args);
-      } catch (error) {
-        hook.after?.(outcomeOf(error, undefined));
-        throw error;
-      }
-      hook.after?.(outcomeOf(null, stats));
-      return stats;
-    };
   Object.assign(fs, {
     stat: callbackForm(fs.stat),
     lstat: callbackForm(fs.lstat),
-    statSync: syncForm(fs.statSync),
-    lstatSync: syncForm(fs.lstatSync),
     readdir: callbackForm(fs.readdir, listingOutcome),
-    readdirSync: syncForm(fs.readdirSync, listingOutcome),
   });
   Object.assign(fs.promises, {
     stat: promiseForm(fs.promises.stat),
@@ -768,17 +754,16 @@ async function runContract(spec: ContractSpec): Promise<void> {
   const writeInTwoSteps = (path: string, partial: string, complete: string): void => {
     let stage: 'pending' | 'written' | 'sampled' = 'pending';
     samples.watch(path, {
-      before() {
-        if (stage !== 'sampled') return;
-        samples.unwatch(path);
-        writeFileSync(path, complete, 'utf-8');
-        report({ kind: 'completed' });
-      },
       after(outcome) {
         if (stage !== 'written' || !('size' in outcome)) return;
         if (outcome.size !== Buffer.byteLength(partial)) return;
         stage = 'sampled';
+        samples.unwatch(path);
         report({ kind: 'partial-sampled' });
+        pendingTimers.beforeNextArmedFires(() => {
+          writeFileSync(path, complete, 'utf-8');
+          report({ kind: 'completed' });
+        });
       },
     });
     const writePartial = (atStartupTimerTick: boolean): void => {
@@ -816,15 +801,22 @@ async function runContract(spec: ContractSpec): Promise<void> {
 
   const closeWhileSampling = (path: string, content: string): void => {
     let sampledOnce = false;
+    let nextPollBegun = false;
     samples.watch(path, {
       before() {
-        if (!sampledOnce) return;
+        if (!nextPollBegun) return;
         samples.unwatch(path);
         report({ kind: 'closing' });
         void closeWatcher();
       },
       after(outcome) {
-        if ('size' in outcome && outcome.size === Buffer.byteLength(content)) sampledOnce = true;
+        if (sampledOnce || !('size' in outcome) || outcome.size !== Buffer.byteLength(content)) {
+          return;
+        }
+        sampledOnce = true;
+        pendingTimers.beforeNextArmedFires(() => {
+          nextPollBegun = true;
+        });
       },
     });
     writeFileSync(path, content, 'utf-8');
@@ -832,7 +824,6 @@ async function runContract(spec: ContractSpec): Promise<void> {
 
   const holdNextSample = (path: string, content: string, barrier: string): void => {
     assertFifo(barrier);
-    const listedRoots = spec.entry === 'managed' ? spec.watch : [];
     let stage: 'armed' | 'held' | 'checked' = 'armed';
     let samplesBegunWhileHeld = 0;
     const began = (): void => {
@@ -841,22 +832,16 @@ async function runContract(spec: ContractSpec): Promise<void> {
     const checked = (timersWaitedOut: number): void => {
       stage = 'checked';
       samples.unwatch(path);
-      for (const root of listedRoots) samples.unwatch(root);
       report({ kind: 'overlap-checked', samplesBegunWhileHeld, timersWaitedOut });
       releaseBarrier();
     };
-    for (const root of listedRoots) samples.watch(root, { before: began });
     samples.watch(path, {
-      before(form) {
+      before() {
         if (stage !== 'armed') {
           began();
           return;
         }
         report({ kind: 'sample-held' });
-        if (form === 'sync') {
-          checked(0);
-          return;
-        }
         stage = 'held';
         releaseBarrier = blockTheOnlyWorker(barrier);
         setImmediate(() => {
@@ -1048,6 +1033,7 @@ async function runContract(spec: ContractSpec): Promise<void> {
   };
 
   const closeBetweenPolls = (path: string): void => {
+    let sampled = false;
     let closing = false;
     let samplesAfterClose = 0;
     samples.watch(path, {
@@ -1055,9 +1041,10 @@ async function runContract(spec: ContractSpec): Promise<void> {
         if (closing) samplesAfterClose += 1;
       },
       after(outcome) {
-        if (closing || !('size' in outcome)) return;
-        closing = true;
-        setImmediate(() => {
+        if (sampled || !('size' in outcome)) return;
+        sampled = true;
+        pendingTimers.onceNextArmed(() => {
+          closing = true;
           void (async () => {
             await stopWatcher?.();
             closed = true;
@@ -1080,8 +1067,7 @@ async function runContract(spec: ContractSpec): Promise<void> {
     assertFifo(barrier);
     const mode = statSync(dir).mode & 0o7777;
     samples.watch(path, {
-      before(form) {
-        if (form === 'sync') return;
+      before() {
         samples.unwatch(path);
         releaseBarrier = blockTheOnlyWorker(barrier);
         let closeResolved = false;
@@ -1119,48 +1105,33 @@ async function runContract(spec: ContractSpec): Promise<void> {
   }: CommandOf<'two-step-write-across-interruption'>): void => {
     const mode = statSync(dir).mode & 0o7777;
     const partialSize = Buffer.byteLength(partial);
-    let stage:
-      | 'written'
-      | 'partial-sampled'
-      | 'interrupting'
-      | 'interrupted'
-      | 'restoring'
-      | 'partial-resampled'
-      | 'done' = 'written';
+    let stage: 'written' | 'interrupted' | 'restored' = 'written';
     const restore = (): void => {
       if (interruption === 'unreadable') chmodSync(dir, mode);
       else if (!existsSync(path)) writeFileSync(path, partial, 'utf-8');
     };
     samples.watch(path, {
-      before() {
-        if (stage === 'partial-sampled') {
-          if (interruption === 'unreadable') chmodSync(dir, 0o000);
-          else unlinkSync(path);
-          stage = 'interrupting';
-        } else if (stage === 'interrupted') {
-          restore();
-          stage = 'restoring';
-          report({ kind: 'restored' });
-        } else if (stage === 'partial-resampled') {
-          samples.unwatch(path);
-          stage = 'done';
-          writeFileSync(path, complete, 'utf-8');
-          report({ kind: 'completed' });
-        }
-      },
       after(outcome) {
-        if (stage === 'written' && 'size' in outcome && outcome.size === partialSize) {
-          stage = 'partial-sampled';
-          report({ kind: 'partial-sampled' });
-        } else if (
-          stage === 'interrupting' &&
-          'code' in outcome &&
-          outcome.code === (interruption === 'unreadable' ? 'EACCES' : 'ENOENT')
-        ) {
+        if (!('size' in outcome) || outcome.size !== partialSize) return;
+        if (stage === 'written') {
           stage = 'interrupted';
-          report({ kind: 'interrupted' });
-        } else if (stage === 'restoring' && 'size' in outcome && outcome.size === partialSize) {
-          stage = 'partial-resampled';
+          report({ kind: 'partial-sampled' });
+          pendingTimers.beforeNextArmedFires(() => {
+            if (interruption === 'unreadable') chmodSync(dir, 0o000);
+            else unlinkSync(path);
+            pendingTimers.beforeNextArmedFires(() => {
+              restore();
+              stage = 'restored';
+              report({ kind: 'interrupted' });
+              report({ kind: 'restored' });
+            });
+          });
+        } else if (stage === 'restored') {
+          samples.unwatch(path);
+          pendingTimers.beforeNextArmedFires(() => {
+            writeFileSync(path, complete, 'utf-8');
+            report({ kind: 'completed' });
+          });
         }
       },
     });
@@ -1187,8 +1158,9 @@ async function runContract(spec: ContractSpec): Promise<void> {
   if (firstWatched === undefined) throw new Error('watcher process: nothing to watch');
   const start = await loadWatcher(spec.entry);
   stopWatcher = await startupTimers.whileStarting(() => start(spec.watch, deliver));
-  await stat(spec.entry === 'managed' ? firstWatched : dirname(firstWatched));
+  await stat(dirname(firstWatched));
   process.on('message', (message) => {
+    if (message === 'shutdown') return;
     const command = parseCommand(message);
     if (command.op === 'write-in-two-steps') {
       writeInTwoSteps(command.path, command.partial, command.complete);
@@ -1225,6 +1197,9 @@ if (process.env.UV_THREADPOOL_SIZE !== '1') {
 }
 process.once('disconnect', () => {
   void shutDown();
+});
+process.on('message', (message) => {
+  if (message === 'shutdown') void shutDown();
 });
 if (!process.connected) await shutDown();
 

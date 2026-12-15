@@ -1,9 +1,10 @@
-import { INLINE_TAG_VALUE_RE } from '@inkeep/open-knowledge-core/markdown/tag-promotion';
+import { INLINE_TAG_VALUE_RE } from '@inkeep/openknowledge-core/markdown/tag-promotion';
 import { useLingui } from '@lingui/react/macro';
 import type { NodeViewProps } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { NodeViewWrapper } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
+import { useHasLinkGraph } from '@/lib/brain-capabilities';
 import { isImeCompositionKey } from '@/lib/ime-composition';
 
 function commitDraft(
@@ -40,6 +41,14 @@ interface RenderedTagChipProps {
 }
 
 function RenderedTagChip({ value }: RenderedTagChipProps) {
+  const linkGraph = useHasLinkGraph();
+  if (!linkGraph) {
+    return (
+      <span className="tag" data-tag={value}>
+        #{value}
+      </span>
+    );
+  }
   return (
     <a className="tag" data-tag={value} href={`#tag/${value}`}>
       #{value}
@@ -92,7 +101,7 @@ function PlaceholderInput({ initialDraft, onCommit, onCancel }: PlaceholderInput
         spellCheck={false}
         autoCorrect="off"
         autoCapitalize="off"
-        className="bg-transparent border-0 p-0 outline-none focus:outline-none focus:ring-0 text-inherit font-inherit"
+        className="bg-transparent border-0 p-0 outline-none focus:outline-none focus:ring-0 text-inherit"
         onChange={(e) => {
           const next = e.target.value;
           if ((e.nativeEvent as InputEvent).isComposing) {

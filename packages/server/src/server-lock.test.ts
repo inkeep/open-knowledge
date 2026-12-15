@@ -2,15 +2,22 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { LOCAL_DIR } from '@inkeep/open-knowledge-core';
+import { LOCAL_DIR } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
+  startOwnedProcess,
+  stopOwnedProcess,
+} from '../../../test-support/owned-process.test-helper.ts';
+import {
   acquireServerLock,
+  lockServesV1BrainFamilies,
   readServerLock,
   releaseServerLock,
   ServerLockCollisionError,
   type ServerLockMetadata,
+  serverLockClaimed,
   updateServerLockPort,
+  V1_BRAIN_FAMILIES_CAPABILITY,
 } from './server-lock';
 
 function aliveForeignPid(): number {
@@ -33,7 +40,7 @@ let lockPath: string;
 
 beforeEach(async () => {
   tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-server-lock-test-'));
-  lockDir = resolve(tmpDir, '.ok', LOCAL_DIR);
+  lockDir = resolve(tmpDir, '.openknowledge', LOCAL_DIR);
   lockPath = resolve(lockDir, 'server.lock');
 });
 
@@ -194,16 +201,19 @@ describe('updateServerLockPort', () => {
 describe('readServerLock', () => {
   test('returns metadata when live lock exists on this host', () => {
     acquireServerLock(lockDir, { port: 5173, worktreeRoot: '/me' });
+    expect(serverLockClaimed(lockDir)).toBe(true);
     const md = readServerLock(lockDir);
     expect(md).not.toBeNull();
     expect(md?.pid).toBe(process.pid);
     expect(md?.port).toBe(5173);
   });
 
-  test('returns null + unlinks stale lock (dead pid)', () => {
+  test('reports no live holder and keeps the exited holder record', async () => {
+    const holder = await startOwnedProcess();
+    await stopOwnedProcess(holder);
     acquireServerLock(lockDir, { port: 0, worktreeRoot: '/wt' });
     const stale: ServerLockMetadata = {
-      pid: 99999999,
+      pid: holder.pid,
       hostname: hostname(),
       port: 5173,
       startedAt: new Date().toISOString(),
@@ -211,8 +221,9 @@ describe('readServerLock', () => {
     };
     writeFileSync(lockPath, JSON.stringify(stale), 'utf-8');
 
+    expect(serverLockClaimed(lockDir)).toBe(false);
     expect(readServerLock(lockDir)).toBeNull();
-    expect(existsSync(lockPath)).toBe(false);
+    expect(readFileSync(lockPath, 'utf8')).toBe(JSON.stringify(stale));
   });
 
   test('returns null for cross-host lock (does not unlink)', () => {
@@ -277,5 +288,25 @@ describe('releaseServerLock', () => {
     expect(existsSync(lockPath)).toBe(true);
     const md: ServerLockMetadata = JSON.parse(readFileSync(lockPath, 'utf-8'));
     expect(md.pid).toBe(1);
+  });
+});
+
+describe('lockServesV1BrainFamilies', () => {
+  test('a lock without a capabilities array is a pre-convergence server', () => {
+    expect(lockServesV1BrainFamilies({})).toBe(false);
+  });
+
+  test('a capabilities array without the token is a pre-convergence server', () => {
+    expect(lockServesV1BrainFamilies({ capabilities: ['http', 'ws', 'ui'] })).toBe(false);
+  });
+
+  test('a lock carrying the brain token serves the shared brain families, and the earlier token alone does not', () => {
+    expect(V1_BRAIN_FAMILIES_CAPABILITY).toBe('v1-brain-families');
+    expect(
+      lockServesV1BrainFamilies({ capabilities: ['http', V1_BRAIN_FAMILIES_CAPABILITY] }),
+    ).toBe(true);
+    expect(lockServesV1BrainFamilies({ capabilities: ['http', 'ws', 'v1-project-families'] })).toBe(
+      false,
+    );
   });
 });

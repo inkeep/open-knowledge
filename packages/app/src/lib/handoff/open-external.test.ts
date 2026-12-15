@@ -10,10 +10,10 @@ function makeElectron(openImpl: (url: string) => Promise<void>) {
 describe('openExternal — Electron host', () => {
   test('forwards URL to okDesktop.shell.openExternal and resolves ok:true', async () => {
     const okDesktop = makeElectron(async () => {});
-    const result = await openExternal('claude://cowork/new?q=x', { okDesktop });
+    const result = await openExternal('claude://code/new?q=x', { okDesktop });
     expect(result).toEqual({ ok: true });
     expect(okDesktop.shell.openExternal).toHaveBeenCalledTimes(1);
-    expect(okDesktop.shell.openExternal).toHaveBeenCalledWith('claude://cowork/new?q=x');
+    expect(okDesktop.shell.openExternal).toHaveBeenCalledWith('claude://code/new?q=x');
   });
 
   test('maps a rejected Electron promise to dispatch-error with error.message', async () => {
@@ -31,7 +31,7 @@ describe('openExternal — Electron host', () => {
     const okDesktop = makeElectron(async () => {
       throw 'plain-string-rejection';
     });
-    const result = await openExternal('claude://cowork/new', { okDesktop });
+    const result = await openExternal('claude://code/new', { okDesktop });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.detail).toBe('plain-string-rejection');
@@ -80,7 +80,7 @@ describe('openExternal — web host (anchor-click)', () => {
       createElement: () => anchor,
       body: { appendChild: () => {} },
     } as unknown as Document;
-    const result = await openExternal('claude://cowork/new', { doc });
+    const result = await openExternal('claude://code/new', { doc });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.reason).toBe('dispatch-error');
@@ -97,7 +97,7 @@ describe('openExternal — host selection', () => {
       }),
       body: { appendChild: () => {} },
     } as unknown as Document;
-    const result = await openExternal('claude://cowork/new', { okDesktop, doc });
+    const result = await openExternal('claude://code/new', { okDesktop, doc });
     expect(result).toEqual({ ok: true });
     expect(okDesktop.shell.openExternal).toHaveBeenCalledTimes(1);
     // biome-ignore lint/suspicious/noExplicitAny: test harness introspection

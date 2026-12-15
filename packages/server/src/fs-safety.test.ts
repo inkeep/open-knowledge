@@ -2,13 +2,15 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join, win32 } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { isReservedProjectStatePath } from './content/managed-doc-enum.ts';
+import { isReservedBrainStatePath } from './content/managed-doc-enum.ts';
 import {
   assertNoSymlinkEscape,
   ContentRootUnavailableError,
   canonicalRelPathForNewTarget,
+  isClientPathErrno,
   isContainmentRejection,
   PathContainmentError,
+  resolvesIntoPrivateState,
   SymlinkEscapeError,
 } from './fs-safety.ts';
 import { loggerFactory } from './logger.ts';
@@ -20,6 +22,31 @@ describe('containment error family classification', () => {
     expect(isContainmentRejection(new ContentRootUnavailableError('content dir gone'))).toBe(false);
     expect(isContainmentRejection(new Error('EACCES: permission denied'))).toBe(false);
     expect(isContainmentRejection(undefined)).toBe(false);
+  });
+
+  test('client-shaped path errnos are admitted and mechanism faults are not', () => {
+    const withCode = (code: string, message = `${code}: failed`): NodeJS.ErrnoException =>
+      Object.assign(new Error(message), { code });
+
+    expect(isClientPathErrno(withCode('ENOTDIR'))).toBe(true);
+    expect(isClientPathErrno(withCode('ENAMETOOLONG'))).toBe(true);
+
+    expect(isClientPathErrno(withCode('EACCES'))).toBe(false);
+    expect(isClientPathErrno(withCode('ENOSPC'))).toBe(false);
+    expect(isClientPathErrno(withCode('ENOENT'))).toBe(false);
+    expect(isClientPathErrno(new Error('ENOTDIR: not a directory'))).toBe(false);
+    expect(isClientPathErrno(withCode('EIO', 'ENOTDIR appears only in the message'))).toBe(false);
+    expect(isClientPathErrno(undefined)).toBe(false);
+  });
+
+  test('the two classifiers partition: a containment rejection is never a client-path errno', () => {
+    const escaping = new SymlinkEscapeError('path resolves outside');
+    expect(isContainmentRejection(escaping)).toBe(true);
+    expect(isClientPathErrno(escaping)).toBe(false);
+
+    const notDir = Object.assign(new Error('ENOTDIR: failed'), { code: 'ENOTDIR' });
+    expect(isClientPathErrno(notDir)).toBe(true);
+    expect(isContainmentRejection(notDir)).toBe(false);
   });
 
   test('a missing content dir throws the non-containment ContentRootUnavailableError', () => {
@@ -151,6 +178,43 @@ describe('assertNoSymlinkEscape refuses links into private repository state', ()
   });
 });
 
+describe('resolvesIntoPrivateState folds the spellings a filesystem resolves to', () => {
+  const root = '/content';
+  const reaches = (requested: string, canonical: string): boolean =>
+    resolvesIntoPrivateState(`${root}/${requested}`, `${root}/${canonical}`, root);
+
+  test.each([
+    ['the git dir', '.git/config'],
+    ['a case variant of the git dir', '.GIT/config'],
+    ['a case variant of the OK dir', '.OK/local/principal.json'],
+    ['a trailing-dot spelling of the git dir', '.git./config'],
+    ['an HFS-ignorable spelling of the git dir', '.g\u200cit/config'],
+    ['an 8.3 short name of the git dir', 'GIT~1/config'],
+    ['a stream-suffixed spelling of the git dir', '.git::$INDEX_ALLOCATION/config'],
+    ['an 8.3 short name of the OK dir', 'OK3A7F~1/local/principal.json'],
+    ['an 8.3 short name of the renamed config dir', 'OPEN-K~1/local/server.lock'],
+    ['an 8.3 short name of the dotless config dir', 'OPENKN~1/local/server.lock'],
+    ['a hashed 8.3 short name of a long config dir', 'OPB2C4~5/local/server.lock'],
+    ['the retired hyphenated config dir', '.open-knowledge/local/state.json'],
+    ['a nested git dir', 'sub/.git/config'],
+    ["the released app's credential file", '.ok/auth.yml'],
+    ["the renamed beta product's credential file", '.openknowledge-beta/auth.yml'],
+    ["the released app's secrets file", '.ok/secrets.yml'],
+  ])('a link resolving into %s is refused', (_label, canonical) => {
+    expect(reaches('notes/leak.md', canonical)).toBe(true);
+  });
+
+  test.each([
+    ['ordinary content', 'notes/leak.md', 'shared/a.md'],
+    ['an 8.3 short name of an ordinary folder', 'notes/leak.md', 'SHARED~1/a.md'],
+    ['template content under the config dir', 'notes/leak.md', '.ok/templates/t.md'],
+    ['a path that resolved to itself', '.ok/local/principal.json', '.ok/local/principal.json'],
+    ['a linked folder reaching its own config dir', 'notes/docs-link/.ok', 'docs/.ok'],
+  ])('a link resolving to %s passes', (_label, requested, canonical) => {
+    expect(reaches(requested, canonical)).toBe(false);
+  });
+});
+
 describe('canonicalRelPathForNewTarget', () => {
   const log = loggerFactory.getLogger('test');
   const errno = (code: string): NodeJS.ErrnoException => {
@@ -162,11 +226,11 @@ describe('canonicalRelPathForNewTarget', () => {
   test('ascends past a missing leaf and canonicalizes through a symlinked ancestor', () => {
     const realpath = ((p: string): string => {
       if (p === '/c') return '/c';
-      if (p === '/c/sneaky') return '/c/.ok';
+      if (p === '/c/sneaky') return '/c/.openknowledge';
       throw errno('ENOENT');
     }) as unknown as typeof import('node:fs').realpathSync;
     expect(canonicalRelPathForNewTarget('/c/sneaky/phantom.md', '/c', log, realpath)).toBe(
-      '.ok/phantom.md',
+      '.openknowledge/phantom.md',
     );
   });
 
@@ -187,7 +251,7 @@ describe('canonicalRelPathForNewTarget', () => {
   test('win32: a symlinked-ancestor result still satisfies the /-split consumer', () => {
     const realpath = ((p: string): string => {
       if (p === 'C:\\c') return 'C:\\c';
-      if (p === 'C:\\c\\sneaky') return 'C:\\c\\.ok';
+      if (p === 'C:\\c\\sneaky') return 'C:\\c\\.openknowledge';
       throw errno('ENOENT');
     }) as unknown as typeof import('node:fs').realpathSync;
     const out = canonicalRelPathForNewTarget('C:\\c\\sneaky\\phantom.md', 'C:\\c', log, realpath, {
@@ -196,35 +260,47 @@ describe('canonicalRelPathForNewTarget', () => {
       dirname: win32.dirname,
       sep: win32.sep,
     });
-    expect(out).toBe('.ok/phantom.md');
-    expect(isReservedProjectStatePath(out)).toBe(true);
+    expect(out).toBe('.openknowledge/phantom.md');
+    expect(isReservedBrainStatePath(out)).toBe(true);
   });
 
   test('win32: the raw-errno lexical fallback is also /-normalized', () => {
     const realpath = ((): string => {
       throw errno('EACCES');
     }) as unknown as typeof import('node:fs').realpathSync;
-    const out = canonicalRelPathForNewTarget('C:\\c\\.ok\\x.md', 'C:\\c', log, realpath, {
-      join: win32.join,
-      relative: win32.relative,
-      dirname: win32.dirname,
-      sep: win32.sep,
-    });
-    expect(out).toBe('.ok/x.md');
-    expect(isReservedProjectStatePath(out)).toBe(true);
+    const out = canonicalRelPathForNewTarget(
+      'C:\\c\\.openknowledge\\x.md',
+      'C:\\c',
+      log,
+      realpath,
+      {
+        join: win32.join,
+        relative: win32.relative,
+        dirname: win32.dirname,
+        sep: win32.sep,
+      },
+    );
+    expect(out).toBe('.openknowledge/x.md');
+    expect(isReservedBrainStatePath(out)).toBe(true);
   });
 
   test('win32: the ENOENT-to-filesystem-root fallback is also /-normalized', () => {
     const realpath = ((): string => {
       throw errno('ENOENT');
     }) as unknown as typeof import('node:fs').realpathSync;
-    const out = canonicalRelPathForNewTarget('C:\\c\\.ok\\deep\\x.md', 'C:\\c', log, realpath, {
-      join: win32.join,
-      relative: win32.relative,
-      dirname: win32.dirname,
-      sep: win32.sep,
-    });
-    expect(out).toBe('.ok/deep/x.md');
-    expect(isReservedProjectStatePath(out)).toBe(true);
+    const out = canonicalRelPathForNewTarget(
+      'C:\\c\\.openknowledge\\deep\\x.md',
+      'C:\\c',
+      log,
+      realpath,
+      {
+        join: win32.join,
+        relative: win32.relative,
+        dirname: win32.dirname,
+        sep: win32.sep,
+      },
+    );
+    expect(out).toBe('.openknowledge/deep/x.md');
+    expect(isReservedBrainStatePath(out)).toBe(true);
   });
 });

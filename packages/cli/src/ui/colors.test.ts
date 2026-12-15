@@ -1,7 +1,9 @@
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ANSI escape code detection
 const ANSI_RE = /\x1b\[[0-9;]*m/;
+const CLI_PACKAGE_ROOT = join(import.meta.dirname, '..', '..');
 
 describe('color helpers', () => {
   test('all semantic helpers return strings', async () => {
@@ -48,7 +50,7 @@ describe('NO_COLOR env var suppresses ANSI codes', () => {
         console.log('enabled=' + isColorEnabled());
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -74,7 +76,7 @@ describe('FORCE_COLOR env var enables colors', () => {
         console.log('enabled=' + isColorEnabled());
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -109,7 +111,7 @@ describe('--no-color argv detection', () => {
         console.log('FORCE_COLOR=' + (process.env.FORCE_COLOR ?? 'undefined'));
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -142,7 +144,7 @@ describe('--no-color argv detection', () => {
         console.log('FORCE_COLOR=' + process.env.FORCE_COLOR);
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -176,7 +178,7 @@ describe('--no-color argv detection', () => {
         console.log('enabled=' + isColorEnabled());
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -210,7 +212,7 @@ describe('--no-color argv detection', () => {
         console.log('FORCE_COLOR=' + (process.env.FORCE_COLOR ?? 'undefined'));
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, NO_COLOR: undefined, FORCE_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -237,7 +239,7 @@ describe('link() OSC 8 hyperlinks', () => {
         process.stdout.write(output);
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, FORCE_COLOR: '1', NO_COLOR: undefined },
     });
     const output = result.stdout.toString();
@@ -261,7 +263,7 @@ describe('link() OSC 8 hyperlinks', () => {
         process.stdout.write(output);
         `,
       ],
-      cwd: import.meta.dir.replace('/src/ui', ''),
+      cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: undefined },
     });
     const output = result.stdout.toString();

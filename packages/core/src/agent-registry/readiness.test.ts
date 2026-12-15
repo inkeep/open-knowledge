@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { AGENT_REGISTRY } from './agents.ts';
 import { CAPABILITY_RECORDS } from './capabilities.ts';
 import { AGENT_MODES, type AgentMode, type SatisfierId, satisfierId } from './ids.ts';
-import { assessReadiness, isRegisteredAgent, READINESS_VERDICTS } from './readiness.ts';
+import {
+  assessCliReadiness,
+  assessReadiness,
+  isRegisteredAgent,
+  READINESS_VERDICTS,
+} from './readiness.ts';
 import type { ProbeSnapshot, SatisfierProbe } from './snapshot.ts';
 import type { ProbeStrictness, SurfaceState } from './vocabulary.ts';
 
-const EXACT: readonly ProbeStrictness[] = ['pre-approval-exact'];
+const EXACT: readonly ProbeStrictness[] = ['pre_approval_exact'];
 
 function snapshot(entries: Record<string, SatisfierProbe>): ProbeSnapshot {
   return { env: 'desktop', satisfiers: entries };
@@ -24,10 +29,10 @@ const claudeProjectMcp = satisfierId({
   scope: 'project',
   kind: 'config-entry',
 });
-const claudeProjectSkill = satisfierId({
+const claudeUserSkill = satisfierId({
   agent: 'claude',
   piece: 'skill',
-  scope: 'project',
+  scope: 'user',
   kind: 'skill-bundle-copy',
 });
 const piProjectMcp = satisfierId({
@@ -35,12 +40,6 @@ const piProjectMcp = satisfierId({
   piece: 'mcp',
   scope: 'project',
   kind: 'managed-file',
-});
-const piProjectSkill = satisfierId({
-  agent: 'pi',
-  piece: 'skill',
-  scope: 'project',
-  kind: 'skill-bundle-copy',
 });
 
 const requirementFor = (assessment: ReturnType<typeof assessReadiness>, piece: 'mcp' | 'skill') => {
@@ -82,7 +81,7 @@ describe('verdicts', () => {
       mode: 'external',
       probes: snapshot({
         [claudeProjectMcp]: { state: 'satisfied' },
-        [claudeProjectSkill]: { state: 'satisfied' },
+        [claudeUserSkill]: { state: 'satisfied' },
       }),
     });
     expect(assessment.verdict).toBe('ready');
@@ -94,13 +93,7 @@ describe('verdicts', () => {
       mode: 'external',
       probes: snapshot({
         [claudeProjectMcp]: { state: 'satisfied' },
-        [claudeProjectSkill]: { state: 'absent' },
-        [satisfierId({
-          agent: 'claude',
-          piece: 'skill',
-          scope: 'user',
-          kind: 'skill-bundle-copy',
-        })]: { state: 'absent' },
+        [claudeUserSkill]: { state: 'absent' },
       }),
     });
     expect(assessment.verdict).toBe('ready-with-nudges');
@@ -115,7 +108,7 @@ describe('verdicts', () => {
       probes: snapshot({
         [claudeUserMcp]: { state: 'absent' },
         [claudeProjectMcp]: { state: 'absent' },
-        [claudeProjectSkill]: { state: 'satisfied' },
+        [claudeUserSkill]: { state: 'satisfied' },
       }),
     });
     expect(assessment.verdict).toBe('blocked');
@@ -173,7 +166,7 @@ describe('how a state rolls up', () => {
       mode: 'external',
       probes: snapshot({
         [claudeProjectMcp]: { state: 'present-consent-unknown' },
-        [claudeProjectSkill]: { state: 'satisfied' },
+        [claudeUserSkill]: { state: 'satisfied' },
       }),
     });
     expect(assessment.verdict).toBe('ready');
@@ -218,13 +211,14 @@ describe('how a state rolls up', () => {
 
   it('prefers a verified option over an unprobed one that also counts', () => {
     const assessment = assessReadiness({
-      agentId: 'pi',
+      agentId: 'claude',
       mode: 'terminal',
-      probes: snapshot({ [piProjectSkill]: { state: 'satisfied' } }),
+      probes: snapshot({ [claudeProjectMcp]: { state: 'satisfied' } }),
     });
-    const skill = requirementFor(assessment, 'skill');
-    expect(skill.satisfiedBy).toBe(piProjectSkill);
-    expect(skill.confidence).toBe('verified');
+    const mcp = requirementFor(assessment, 'mcp');
+    expect(optionFor(assessment, 'mcp', claudeUserMcp).state).toBe('unprobed');
+    expect(mcp.satisfiedBy).toBe(claudeProjectMcp);
+    expect(mcp.confidence).toBe('verified');
   });
 
   it('does not count a foreign entry', () => {
@@ -427,7 +421,7 @@ describe('capability grants', () => {
 
   it('refuses to spend a permissive answer on a decision that requires the exact one', () => {
     expect(
-      grants({ [claudeProjectMcp]: { state: 'satisfied', strictness: ['reclaim-permissive'] } }),
+      grants({ [claudeProjectMcp]: { state: 'satisfied', strictness: ['reclaim_permissive'] } }),
     ).toEqual([]);
   });
 
@@ -473,5 +467,53 @@ describe('capability grants', () => {
       }
     }
     expect([...observed].sort()).toEqual([...declared].sort());
+  });
+});
+
+describe('positive CLI readiness', () => {
+  const id = 'claude/cli/user/cli-route';
+  const assess = (probe?: SatisfierProbe) =>
+    assessCliReadiness({
+      agentId: 'claude',
+      probes: snapshot(probe ? { [id]: probe } : {}),
+    });
+  it('requires a shell-capable registered agent', () => {
+    expect(assessCliReadiness({ agentId: 'claude' })).not.toBeNull();
+    for (const agentId of ['claude-desktop', 'lm-studio', 'gemini', 'unknown']) {
+      expect(assessCliReadiness({ agentId })).toBeNull();
+    }
+  });
+  it('counts only a positive command-functional probe', () => {
+    expect(assess({ state: 'satisfied', strictness: ['command_functional'] })).toMatchObject({
+      id,
+      state: 'satisfied',
+      counts: true,
+      confidence: 'verified',
+    });
+    expect(assess({ state: 'satisfied' })).toMatchObject({
+      counts: false,
+      confidence: 'unverified',
+    });
+    expect(assess({ state: 'satisfied', strictness: ['pre_approval_exact'] })).toMatchObject({
+      counts: false,
+    });
+  });
+  it.each([
+    'unprobed',
+    'unprobeable',
+    'invented-state',
+    'present-consent-unknown',
+    'absent',
+    'foreign',
+    'drifted',
+    'excluded',
+    'structural-na',
+    'undetected',
+  ])('does not treat %s as a working CLI route', (state) => {
+    expect(assess({ state, strictness: ['command_functional'] })).toMatchObject({ counts: false });
+  });
+  it('does not count unprobed or absent readiness', () => {
+    expect(assess()).toMatchObject({ counts: false, state: 'unprobed' });
+    expect(assess({ state: 'absent' })).toMatchObject({ counts: false, state: 'absent' });
   });
 });

@@ -54,7 +54,7 @@ keywords: "audio, sound, music, mp3, podcast, player"
     required: false,
   },
   "preload": {
-    description: "Hint for how much of the audio to preload",
+    description: "Hint for how much of the audio to preload. Leave it out for the default, shown as Default in the Properties panel.",
     type: "'none' | 'metadata' | 'auto'",
     required: false,
   },
@@ -66,3 +66,5 @@ _Also matches:_ `audio`, `sound`, `music`, `mp3`, `podcast`, `player`
 ## Author it
 
 Type `/audio` in the editor to insert it from the slash menu, or write the tag directly in source mode. The Properties panel on the right of the editor exposes every prop above as a form field once the block is selected.
+
+An embed written as `![[song.mp3]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its title.

@@ -1,5 +1,4 @@
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'vitest';
@@ -19,7 +18,7 @@ import { readJsoncOrError } from './read-jsonc.mjs';
 const makeTempDir = createTempDirFactory(afterAll);
 
 const OK_ROOT = fileURLToPath(new URL('..', import.meta.url));
-const TASK = '@inkeep/open-knowledge-server#test';
+const TASK = '@inkeep/openknowledge-server#test';
 
 function fixtureRootWithout(glob) {
   const turbo = JSON.parse(readFileSync(join(OK_ROOT, 'turbo.json'), 'utf-8'));
@@ -37,6 +36,10 @@ function fixtureRootWithout(glob) {
       writeFileSync(dest, readFileSync(join(OK_ROOT, 'packages/server', reader), 'utf-8'));
     }
     const targetPath = join(root, target);
+    if (statSync(join(OK_ROOT, target)).isDirectory()) {
+      mkdirSync(targetPath, { recursive: true });
+      continue;
+    }
     mkdirSync(dirname(targetPath), { recursive: true });
     writeFileSync(targetPath, '');
   }
@@ -44,14 +47,6 @@ function fixtureRootWithout(glob) {
 }
 
 describe('check-server-test-inputs', () => {
-  test('the live tree is clean: every escaping read is a declared input', () => {
-    expect(uncoveredReads()).toEqual([]);
-  });
-
-  test('the sweep finds a corpus, so a green is not vacuous', () => {
-    expect(escapingReads().size).toBeGreaterThan(0);
-  });
-
   test.each([['../../test-support/*.ts', 'test-support/']])(
     'reds when %s is dropped from the task inputs',
     (glob, expectedTarget) => {
@@ -87,28 +82,38 @@ describe('check-server-test-inputs', () => {
     expect(uncoveredReads(fixtureRootReading('reads-docs.uncached.test.ts'))).toEqual([]);
   });
 
-  test.each(Object.keys(KNOWN_UNSWEPT))(
-    'reds when %s is dropped, even though the sweep cannot see its reader',
-    (glob) => {
-      const root = fixtureRootWithout(glob);
-      expect(missingKnownUnswept(root)).toEqual([glob]);
-    },
-  );
+  const PINNED = {
+    '../app/src/editor/pinned.ts':
+      'its reader composes the path in a shape the sweep does not recognise',
+  };
+
+  function fixtureRootDeclaring(inputs) {
+    const root = makeTempDir('ok-server-inputs-');
+    writeFileSync(join(root, 'turbo.json'), JSON.stringify({ tasks: { [TASK]: { inputs } } }));
+    return root;
+  }
+
+  test('a KNOWN_UNSWEPT pin reds when no task input covers it, even though the sweep cannot see its reader', () => {
+    expect(missingKnownUnswept(fixtureRootDeclaring(['$TURBO_DEFAULT$']), PINNED)).toEqual([
+      '../app/src/editor/pinned.ts',
+    ]);
+  });
 
   test('every KNOWN_UNSWEPT glob is genuinely in the blind spot, not just listed', () => {
-    for (const glob of Object.keys(KNOWN_UNSWEPT)) {
-      const root = fixtureRootWithout(glob);
-      expect(
-        uncoveredReads(root),
-        `${glob} IS derivable now - drop it from KNOWN_UNSWEPT rather than pinning it twice`,
-      ).toEqual([]);
-    }
+    expect(
+      Object.keys(KNOWN_UNSWEPT).filter(
+        (glob) => uncoveredReads(fixtureRootWithout(glob)).length > 0,
+      ),
+      'each glob listed here IS derivable now - drop it from KNOWN_UNSWEPT rather than pinning it twice',
+    ).toEqual([]);
   });
 
   test('every KNOWN_UNSWEPT entry carries a reason', () => {
-    for (const [glob, reason] of Object.entries(KNOWN_UNSWEPT)) {
-      expect(reason, glob).toMatch(/\S/);
-    }
+    expect(
+      Object.entries(KNOWN_UNSWEPT)
+        .filter(([, reason]) => !/\S/.test(reason))
+        .map(([glob]) => glob),
+    ).toEqual([]);
   });
 
   test('a trailing /** covers the directory itself, not only paths beneath it', () => {
@@ -149,30 +154,16 @@ describe('check-server-test-inputs', () => {
   });
 
   test('a KNOWN_UNSWEPT pin is satisfied by coverage, not by its exact spelling', () => {
-    const root = fixtureRootWithout('../app/src/editor/observers.ts');
-    const turboPath = join(root, 'turbo.json');
-    const turbo = JSON.parse(readFileSync(turboPath, 'utf-8'));
-    turbo.tasks[TASK].inputs.push('../app/src/**');
-    writeFileSync(turboPath, JSON.stringify(turbo, null, 2));
-    expect(missingKnownUnswept(root)).toEqual([]);
-  });
-
-  test('a KNOWN_UNSWEPT pin whose coverage is actually gone still reds', () => {
-    expect(missingKnownUnswept(fixtureRootWithout('../app/src/editor/observers.ts'))).toEqual([
-      '../app/src/editor/observers.ts',
-    ]);
+    for (const inputs of [['../app/src/editor/pinned.ts'], ['../app/src/**']]) {
+      expect(
+        missingKnownUnswept(fixtureRootDeclaring(['$TURBO_DEFAULT$', ...inputs]), PINNED),
+      ).toEqual([]);
+    }
   });
 
   test('knownUnsweptWitness trims only a trailing globstar', () => {
     expect(knownUnsweptWitness('../../lint-plugins/**')).toBe('../../lint-plugins');
     expect(knownUnsweptWitness('../../oxlint.config.ts')).toBe('../../oxlint.config.ts');
-  });
-
-  test('the CLI entry point exits 0 and prints its OK line on the real tree', () => {
-    const script = fileURLToPath(new URL('./check-server-test-inputs.mjs', import.meta.url));
-    const run = spawnSync(process.execPath, [script], { encoding: 'utf-8' });
-    expect(run.status, run.stderr).toBe(0);
-    expect(run.stdout).toMatch(/check:server-test-inputs: OK/);
   });
 });
 

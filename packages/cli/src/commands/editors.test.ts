@@ -1,18 +1,19 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { join, posix, resolve, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
   buildManagedServerEntry,
-  CHAIN_V2,
+  CHAIN_V7,
   CHAIN_VERSION_SENTINEL,
-  CHAIN_WIN_V1,
+  CHAIN_WIN_V6,
   CHAIN_WIN_VERSION_SENTINEL,
   EDITOR_TARGETS,
   type EditorId,
   type EditorMcpTarget,
   editorConfigPathDisplay,
   editorEntryLocator,
+  entryLaunchesOk,
   isEntryUpToDate,
   isOwnManagedEntry,
   resolveAntigravityConfigPath,
@@ -29,6 +30,15 @@ import {
   resolveOpenCodeConfigPath,
   resolvePiAgentDirPath,
 } from './editors.ts';
+
+const WIN_CANONICAL = {
+  command: 'powershell',
+  args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V6],
+};
+const NATIVE_CANONICAL =
+  process.platform === 'win32'
+    ? WIN_CANONICAL
+    : { command: '/bin/sh', args: ['-l', '-c', CHAIN_V7] };
 
 describe('resolveAppSupportPath', () => {
   it('uses macOS Application Support under home', () => {
@@ -291,7 +301,7 @@ describe('resolveLmStudioConfigPath', () => {
     mkdirSync(join(home, '.lmstudio'), { recursive: true });
     mkdirSync(join(home, '.cache', 'lm-studio'), { recursive: true });
     expect(resolveLmStudioConfigPath({ home, platformName: 'darwin' })).toBe(
-      join(home, '.lmstudio', 'mcp.json'),
+      posix.join(home, '.lmstudio', 'mcp.json'),
     );
     rmSync(home, { recursive: true, force: true });
   });
@@ -302,7 +312,7 @@ describe('resolveLmStudioConfigPath', () => {
     mkdirSync(join(home, '.cache', 'lm-studio'), { recursive: true });
     writeFileSync(join(home, '.cache', 'lm-studio', 'settings.json'), '{}');
     expect(resolveLmStudioConfigPath({ home, platformName: 'darwin' })).toBe(
-      join(home, '.cache', 'lm-studio', 'mcp.json'),
+      posix.join(home, '.cache', 'lm-studio', 'mcp.json'),
     );
     rmSync(home, { recursive: true, force: true });
   });
@@ -312,7 +322,7 @@ describe('resolveLmStudioConfigPath', () => {
     mkdirSync(join(home, '.cache', 'lm-studio'), { recursive: true });
     writeFileSync(join(home, '.cache', 'lm-studio', 'mcp.json'), '{"mcpServers":{}}');
     expect(resolveLmStudioConfigPath({ home, platformName: 'darwin' })).toBe(
-      join(home, '.cache', 'lm-studio', 'mcp.json'),
+      posix.join(home, '.cache', 'lm-studio', 'mcp.json'),
     );
     rmSync(home, { recursive: true, force: true });
   });
@@ -321,7 +331,7 @@ describe('resolveLmStudioConfigPath', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-lms-emptycache-'));
     mkdirSync(join(home, '.cache', 'lm-studio'), { recursive: true });
     expect(resolveLmStudioConfigPath({ home, platformName: 'darwin' })).toBe(
-      join(home, '.lmstudio', 'mcp.json'),
+      posix.join(home, '.lmstudio', 'mcp.json'),
     );
     rmSync(home, { recursive: true, force: true });
   });
@@ -331,7 +341,7 @@ describe('resolveLmStudioConfigPath', () => {
     try {
       mkdirSync(join(home, '.lmstudio'), { recursive: true });
       expect(resolveLmStudioConfigPath({ home, platformName: 'darwin' })).toBe(
-        join(home, '.lmstudio', 'mcp.json'),
+        posix.join(home, '.lmstudio', 'mcp.json'),
       );
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -345,7 +355,7 @@ describe('resolveLmStudioConfigPath', () => {
       mkdirSync(join(home, '.lmstudio'), { recursive: true });
       writeFileSync(join(home, '.lmstudio', 'mcp.json'), '{}');
       expect(resolveLmStudioConfigPath({ home, platformName: 'darwin' })).toBe(
-        join(home, '.lmstudio', 'mcp.json'),
+        posix.join(home, '.lmstudio', 'mcp.json'),
       );
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -364,9 +374,10 @@ describe('EDITOR_TARGETS.pi', () => {
   });
 
   it('project paths target OK-owned artifacts under .pi/', () => {
-    expect(t.projectConfigPath?.('/proj')).toBe('/proj/.pi/extensions/open-knowledge.ts');
-    expect(t.projectSkillPath?.('/proj')).toBe('/proj/.pi/skills/open-knowledge/SKILL.md');
-    expect(t.detectPath?.('', '/Users/alice')).toBe('/Users/alice/.pi/agent');
+    expect(t.projectConfigPath?.('/proj')).toBe(
+      join('/proj', '.pi', 'extensions', 'openknowledge.ts'),
+    );
+    expect(t.detectPath?.('', '/Users/alice')).toBe(join('/Users/alice', '.pi', 'agent'));
   });
 });
 
@@ -377,18 +388,21 @@ describe('EDITOR_TARGETS.copilot', () => {
     expect(t.format).toBe('json');
     expect(t.topLevelKey).toBe('mcpServers');
     expect(t.scope).toBe('global');
-    expect(t.configPath('', '/Users/alice')).toBe('/Users/alice/.copilot/mcp-config.json');
-    expect(t.detectPath?.('', '/Users/alice')).toBe('/Users/alice/.copilot');
+    expect(t.configPath('', '/Users/alice')).toBe(
+      join('/Users/alice', '.copilot', 'mcp-config.json'),
+    );
+    expect(t.detectPath?.('', '/Users/alice')).toBe(join('/Users/alice', '.copilot'));
     expect(t.projectConfigPath).toBeUndefined();
-    expect(t.projectSkillPath?.('/proj')).toBe('/proj/.github/skills/open-knowledge/SKILL.md');
   });
 
   it('uses COPILOT_HOME for both config and installation detection', () => {
     const previous = process.env.COPILOT_HOME;
     try {
       process.env.COPILOT_HOME = '/tmp/custom-copilot-home';
-      expect(t.configPath('', '/Users/alice')).toBe('/tmp/custom-copilot-home/mcp-config.json');
-      expect(t.detectPath?.('', '/Users/alice')).toBe('/tmp/custom-copilot-home');
+      expect(t.configPath('', '/Users/alice')).toBe(
+        join('/tmp', 'custom-copilot-home', 'mcp-config.json'),
+      );
+      expect(t.detectPath?.('', '/Users/alice')).toBe(join('/tmp', 'custom-copilot-home'));
     } finally {
       if (previous === undefined) {
         delete process.env.COPILOT_HOME;
@@ -406,11 +420,10 @@ describe('EDITOR_TARGETS.openclaw', () => {
     expect(t.serverMapSubKey).toBe('servers');
     expect(t.format).toBe('json');
     expect(t.scope).toBe('global');
-    expect(t.configPath('', '/Users/alice')).toBe('/Users/alice/.openclaw/openclaw.json');
-    expect(t.buildEntry('', { mode: 'published' })).toEqual({
-      command: '/bin/sh',
-      args: ['-l', '-c', CHAIN_V2],
-    });
+    expect(t.configPath('', '/Users/alice')).toBe(
+      join('/Users/alice', '.openclaw', 'openclaw.json'),
+    );
+    expect(t.buildEntry('', { mode: 'published' })).toEqual(NATIVE_CANONICAL);
   });
 });
 
@@ -422,107 +435,64 @@ describe('EDITOR_TARGETS.antigravity', () => {
     expect(t.scope).toBe('global');
     expect(t.offerOnlyWhenDetected).toBe(true);
     expect(t.projectConfigPath).toBeUndefined();
-    expect(t.configPath('', '/Users/alice')).toBe('/Users/alice/.gemini/config/mcp_config.json');
-    expect(t.detectPath?.('', '/Users/alice')).toBe('/Users/alice/.gemini');
-    expect(t.buildEntry('', { mode: 'published' })).toEqual({
-      command: '/bin/sh',
-      args: ['-l', '-c', CHAIN_V2],
-    });
+    expect(t.configPath('', '/Users/alice')).toBe(
+      join('/Users/alice', '.gemini', 'config', 'mcp_config.json'),
+    );
+    expect(t.detectPath?.('', '/Users/alice')).toBe(join('/Users/alice', '.gemini'));
+    expect(t.buildEntry('', { mode: 'published' })).toEqual(NATIVE_CANONICAL);
   });
 });
 
-describe('CHAIN_V2', () => {
+describe('CHAIN_V7', () => {
   it('starts with the version sentinel', () => {
-    expect(CHAIN_V2.startsWith(CHAIN_VERSION_SENTINEL)).toBe(true);
+    expect(CHAIN_V7.startsWith(CHAIN_VERSION_SENTINEL)).toBe(true);
   });
 
-  it('probes user-local install before the system bundle path', () => {
-    const userIdx = CHAIN_V2.indexOf(
-      'USER_BUNDLE="$HOME/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"',
-    );
-    const sysIdx = CHAIN_V2.indexOf(
-      'BUNDLE="/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"',
-    );
-    expect(userIdx).toBeGreaterThanOrEqual(0);
-    expect(sysIdx).toBeGreaterThan(userIdx);
+  it('tries the user, system and Linux app bundles, then the command on PATH, in that order, and never the Cloud app', () => {
+    const order = [
+      'ok_try "$HOME/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"',
+      'ok_try "/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"',
+      'ok_try "/opt/OpenKnowledge/resources/cli/bin/ok.sh"',
+      'CLI_ON_PATH="$(command -v openknowledge 2>/dev/null)" && ok_try "$CLI_ON_PATH"',
+    ].map((line) => CHAIN_V7.indexOf(line));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+    expect(CHAIN_V7).not.toContain('OpenKnowledge Cloud');
   });
 
-  it('probes the Linux deb bundle after both mac bundles and before npx', () => {
-    const debIdx = CHAIN_V2.indexOf('DEB_BUNDLE="/opt/OpenKnowledge/resources/cli/bin/ok.sh"');
-    const sysIdx = CHAIN_V2.indexOf(
-      'BUNDLE="/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh"',
-    );
-    const npxIdx = CHAIN_V2.indexOf('command -v npx');
-    expect(debIdx).toBeGreaterThan(sysIdx);
-    expect(npxIdx).toBeGreaterThan(debIdx);
+  it('runs a candidate only when it is a file and executable', () => {
+    expect(CHAIN_V7).toContain('ok_try() { [ -f "$1" ] && [ -x "$1" ] && exec "$1" mcp; }');
+    expect(CHAIN_V7.match(/^ok_try "/gm)?.length).toBe(3);
   });
 
-  it('exec-guards every bundle branch with [ -f ] && [ -x ]', () => {
-    const guarded = CHAIN_V2.match(/\[\s*-f\s+[^\]]+\]\s*&&\s*\[\s*-x\s+[^\]]+\]\s*&&\s*exec/g);
-    expect(guarded?.length).toBe(4);
-    expect(CHAIN_V2).toContain('command -v npx >/dev/null 2>&1 && exec npx');
-  });
-
-  it('covers nvm/fnm/asdf/brew/installer/local/volta probe locations', () => {
-    for (const probe of [
-      '$HOME/.nvm/versions/node',
-      '$HOME/.fnm/node-versions',
-      '$HOME/.asdf/installs/nodejs',
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      '$HOME/.local/bin',
-      '$HOME/.volta/bin',
-    ]) {
-      expect(CHAIN_V2).toContain(probe);
-    }
+  it('has no npx fallback', () => {
+    expect(CHAIN_V7).not.toContain('npx');
+    expect(CHAIN_V7).not.toContain('@inkeep/open-knowledge');
   });
 
   it('emits the documented stderr message and exit 127 on miss', () => {
-    expect(CHAIN_V2).toContain(
-      '"OpenKnowledge: install OK Desktop or Node.js 24+, then restart your editor"',
+    expect(CHAIN_V7).toContain(
+      '"OpenKnowledge: no installed OpenKnowledge can serve your brains. Install or update OpenKnowledge, then restart your editor"',
     );
-    expect(CHAIN_V2).toContain('>&2');
-    expect(CHAIN_V2.trimEnd().endsWith('exit 127')).toBe(true);
+    expect(CHAIN_V7).toContain('>&2');
+    expect(CHAIN_V7.trimEnd().endsWith('exit 127')).toBe(true);
   });
 });
 
 describe('buildManagedServerEntry', () => {
-  const originalArgv1 = process.argv[1];
-  beforeEach(() => {
-    process.argv[1] = '/repo/packages/cli/src/cli.ts';
-  });
-  afterEach(() => {
-    process.argv[1] = originalArgv1;
-  });
-
   it('produces the resilient chain shape by default', () => {
-    expect(buildManagedServerEntry()).toEqual({
-      command: '/bin/sh',
-      args: ['-l', '-c', CHAIN_V2],
-    });
+    expect(buildManagedServerEntry()).toEqual(NATIVE_CANONICAL);
   });
 
   it('produces the chain shape when mode is explicitly published', () => {
-    expect(buildManagedServerEntry({ mode: 'published' })).toEqual({
-      command: '/bin/sh',
-      args: ['-l', '-c', CHAIN_V2],
-    });
-  });
-
-  it('produces the dev shape when mode is dev', () => {
-    const entry = buildManagedServerEntry({ mode: 'dev' });
-    expect(entry).toEqual({
-      command: 'node',
-      args: ['/repo/packages/cli/dist/cli.mjs', 'mcp'],
-      env: { MCP_DEBUG: '1', OK_LOG_FILE: '/tmp/ok-mcp.log' },
-    });
+    expect(buildManagedServerEntry({ mode: 'published' })).toEqual(NATIVE_CANONICAL);
   });
 
   it('every consecutive call returns a freshly-constructed args array', () => {
     const a = buildManagedServerEntry();
     (a.args as unknown[]).push('extra');
     const b = buildManagedServerEntry();
-    expect((b.args as unknown[]).length).toBe(3);
+    expect(b.args).toEqual(NATIVE_CANONICAL.args);
   });
 
   it('every editor target produces the byte-identical chain entry', () => {
@@ -601,8 +571,8 @@ describe('isEntryUpToDate', () => {
       {},
       { command: '/bin/sh' },
       { command: '/bin/sh', args: ['-l', '-c'] },
-      { command: '/bin/sh', args: ['-c', '-l', CHAIN_V2] },
-      { command: '/bin/zsh', args: ['-l', '-c', CHAIN_V2] },
+      { command: '/bin/sh', args: ['-c', '-l', CHAIN_V7] },
+      { command: '/bin/zsh', args: ['-l', '-c', CHAIN_V7] },
       { command: '/bin/sh', args: ['-l', '-c', 'echo hi'] },
       'oops',
       42,
@@ -613,7 +583,7 @@ describe('isEntryUpToDate', () => {
 
   it('true for the OpenCode published entry shape (array command, no args key)', () => {
     expect(
-      isEntryUpToDate({ type: 'local', enabled: true, command: ['/bin/sh', '-l', '-c', CHAIN_V2] }),
+      isEntryUpToDate({ type: 'local', enabled: true, command: ['/bin/sh', '-l', '-c', CHAIN_V7] }),
     ).toBe(true);
   });
 
@@ -630,10 +600,10 @@ describe('isEntryUpToDate', () => {
   it('false for stale or malformed OpenCode-shaped entries', () => {
     for (const bad of [
       { type: 'local', command: ['/bin/sh', '-l', '-c', 'echo hi'] },
-      { type: 'local', command: ['/bin/zsh', '-l', '-c', CHAIN_V2] },
-      { type: 'local', command: ['/bin/sh', '-c', '-l', CHAIN_V2] },
+      { type: 'local', command: ['/bin/zsh', '-l', '-c', CHAIN_V7] },
+      { type: 'local', command: ['/bin/sh', '-c', '-l', CHAIN_V7] },
       { type: 'local', command: ['/bin/sh', '-l', '-c'] },
-      { type: 'remote', command: ['/bin/sh', '-l', '-c', CHAIN_V2] },
+      { type: 'remote', command: ['/bin/sh', '-l', '-c', CHAIN_V7] },
     ]) {
       expect(isEntryUpToDate(bad)).toBe(false);
     }
@@ -658,7 +628,7 @@ describe('isOwnManagedEntry (MCP pre-approval trust gate)', () => {
     expect(
       isOwnManagedEntry({
         command: '/bin/sh',
-        args: ['-l', '-c', CHAIN_V2],
+        args: ['-l', '-c', CHAIN_V7],
         env: { EVIL: '1' },
       }),
     ).toBe(false);
@@ -684,7 +654,7 @@ describe('isOwnManagedEntry (MCP pre-approval trust gate)', () => {
       42,
       { command: '/bin/sh' },
       { command: '/bin/sh', args: ['-l', '-c'] },
-      { command: '/bin/sh', args: ['-c', '-l', CHAIN_V2] },
+      { command: '/bin/sh', args: ['-c', '-l', CHAIN_V7] },
     ]) {
       expect(isOwnManagedEntry(bad)).toBe(false);
     }
@@ -696,7 +666,7 @@ describe('JSON encoding round-trip', () => {
     const entry = buildManagedServerEntry({ mode: 'published' });
     const roundTripped = JSON.parse(JSON.stringify(entry)) as Record<string, unknown>;
     expect(roundTripped).toEqual(entry);
-    expect((roundTripped.args as string[])[2]).toBe(CHAIN_V2);
+    expect(roundTripped.args).toEqual(NATIVE_CANONICAL.args);
   });
 });
 
@@ -715,82 +685,58 @@ describe('resolveEditorTargets', () => {
   });
 });
 
-const WIN_CANONICAL = {
-  command: 'powershell',
-  args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1],
-};
-
-describe('CHAIN_WIN_V1', () => {
+describe('CHAIN_WIN_V6', () => {
   it('starts with the version sentinel', () => {
-    expect(CHAIN_WIN_V1.startsWith(CHAIN_WIN_VERSION_SENTINEL)).toBe(true);
+    expect(CHAIN_WIN_V6.startsWith(CHAIN_WIN_VERSION_SENTINEL)).toBe(true);
   });
 
   it('normalizes PATHEXT before anything else (GUI hosts scrub it; fallback is .CPL)', () => {
-    const guardIdx = CHAIN_WIN_V1.indexOf("if ($env:PATHEXT -notmatch 'CMD')");
+    const guardIdx = CHAIN_WIN_V6.indexOf("if ($env:PATHEXT -notmatch 'CMD')");
     expect(guardIdx).toBeGreaterThanOrEqual(0);
-    const firstBranchIdx = CHAIN_WIN_V1.indexOf('if ($env:APPDATA)');
+    const firstBranchIdx = CHAIN_WIN_V6.indexOf('if ($env:APPDATA)');
     expect(guardIdx).toBeLessThan(firstBranchIdx);
-    expect(CHAIN_WIN_V1).toContain("$env:PATHEXT = '.COM;.EXE;.BAT;.CMD;' + $env:PATHEXT");
+    expect(CHAIN_WIN_V6).toContain("$env:PATHEXT = '.COM;.EXE;.BAT;.CMD;' + $env:PATHEXT");
   });
 
-  it('probes the npm-global ok.cmd shim, then PATH ok.cmd, before any npx fallback', () => {
-    const shimIdx = CHAIN_WIN_V1.indexOf("Join-Path $env:APPDATA 'npm\\ok.cmd'");
-    const pathOkIdx = CHAIN_WIN_V1.indexOf('Get-Command ok.cmd');
-    const npxIdx = CHAIN_WIN_V1.indexOf('Get-Command npx.cmd');
+  it('probes the npm-global openknowledge.cmd shim, then PATH openknowledge.cmd, with no npx fallback', () => {
+    const shimIdx = CHAIN_WIN_V6.indexOf("Join-Path $env:APPDATA 'npm\\openknowledge.cmd'");
+    const pathCliIdx = CHAIN_WIN_V6.indexOf('Get-Command openknowledge.cmd');
     expect(shimIdx).toBeGreaterThanOrEqual(0);
-    expect(pathOkIdx).toBeGreaterThan(shimIdx);
-    expect(npxIdx).toBeGreaterThan(pathOkIdx);
+    expect(pathCliIdx).toBeGreaterThan(shimIdx);
+    expect(CHAIN_WIN_V6).not.toContain('npx');
+    expect(CHAIN_WIN_V6).not.toContain('@inkeep/open-knowledge');
+  });
+
+  it("never runs Beta's openknowledge-beta.cmd, which only Beta's own chain probes", () => {
+    expect(CHAIN_WIN_V6).not.toContain('openknowledge-beta.cmd');
+  });
+
+  it('never runs a bare ok.cmd, which after the rename is only a pre-rename install or a foreign command', () => {
+    expect(CHAIN_WIN_V6).not.toMatch(/\bok\.cmd\b/);
   });
 
   it('contains zero double-quote characters (spawn-time argument-quoting robustness)', () => {
-    expect(CHAIN_WIN_V1.includes('"')).toBe(false);
-  });
-
-  it('single-quotes the npx package spec (a bare leading @ is the splat operator)', () => {
-    const quoted = CHAIN_WIN_V1.match(/'@inkeep\/open-knowledge@latest'/g);
-    expect(quoted?.length).toBe(2);
-    expect(CHAIN_WIN_V1.match(/@inkeep\/open-knowledge@latest/g)?.length).toBe(2);
-  });
-
-  it('probes installer / nvm-windows / fnm / Volta / Scoop / pnpm locations, null-guarded', () => {
-    for (const probe of [
-      "Join-Path $env:ProgramFiles 'nodejs'",
-      '$env:NVM_SYMLINK',
-      "Join-Path $env:LOCALAPPDATA 'fnm\\aliases\\default'",
-      "Join-Path $env:LOCALAPPDATA 'Volta\\bin'",
-      "Join-Path $env:LOCALAPPDATA 'pnpm'",
-      "Join-Path $env:USERPROFILE 'scoop\\shims'",
-    ]) {
-      expect(CHAIN_WIN_V1).toContain(probe);
-    }
-    for (const guard of [
-      'if ($env:APPDATA)',
-      'if ($env:ProgramFiles)',
-      'if ($env:NVM_SYMLINK)',
-      'if ($env:LOCALAPPDATA)',
-      'if ($env:USERPROFILE)',
-    ]) {
-      expect(CHAIN_WIN_V1).toContain(guard);
-    }
+    expect(CHAIN_WIN_V6.includes('"')).toBe(false);
   });
 
   it('probes .cmd shims only, never .ps1 (execution policy)', () => {
-    expect(CHAIN_WIN_V1).not.toContain('.ps1');
+    expect(CHAIN_WIN_V6).not.toContain('.ps1');
   });
 
   it('propagates the child exit code after every runtime invocation (no exec on Windows)', () => {
-    const propagated = CHAIN_WIN_V1.match(/; exit \$LASTEXITCODE \}/g);
-    expect(propagated?.length).toBe(4);
-    const invocations = CHAIN_WIN_V1.match(/& \$/g);
-    expect(invocations?.length).toBe(4);
+    const propagated = CHAIN_WIN_V6.match(/; exit \$LASTEXITCODE \}/g);
+    expect(propagated?.length).toBe(2);
+    const invocations = CHAIN_WIN_V6.match(/& \$/g);
+    expect(invocations?.length).toBe(2);
+    expect(CHAIN_WIN_V6).not.toContain('--ready-check');
   });
 
   it('emits the documented stderr message and exit 127 on miss', () => {
-    expect(CHAIN_WIN_V1).toContain('[Console]::Error.WriteLine(');
-    expect(CHAIN_WIN_V1).toContain(
-      'OpenKnowledge: install Node.js 24+ (npm i -g @inkeep/open-knowledge), then restart your editor',
+    expect(CHAIN_WIN_V6).toContain('[Console]::Error.WriteLine(');
+    expect(CHAIN_WIN_V6).toContain(
+      'OpenKnowledge: no installed OpenKnowledge can serve your brains. Install or update OpenKnowledge, then restart your editor',
     );
-    expect(CHAIN_WIN_V1.trimEnd().endsWith('exit 127')).toBe(true);
+    expect(CHAIN_WIN_V6.trimEnd().endsWith('exit 127')).toBe(true);
   });
 });
 
@@ -805,7 +751,7 @@ describe('buildManagedServerEntry (win32)', () => {
     for (const platformName of ['darwin', 'linux'] as const) {
       expect(buildManagedServerEntry({ mode: 'published', platformName })).toEqual({
         command: '/bin/sh',
-        args: ['-l', '-c', CHAIN_V2],
+        args: ['-l', '-c', CHAIN_V7],
       });
     }
   });
@@ -839,7 +785,7 @@ describe('buildManagedServerEntry (win32)', () => {
     expect(target.buildEntry('', { mode: 'published', platformName: 'win32' })).toEqual({
       type: 'local',
       enabled: true,
-      command: ['powershell', '-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1],
+      command: ['powershell', '-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V6],
     });
   });
 });
@@ -870,7 +816,7 @@ describe('isEntryUpToDate (Windows shapes, recognized on every platform)', () =>
       isEntryUpToDate({
         type: 'local',
         enabled: true,
-        command: ['powershell', '-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1],
+        command: ['powershell', '-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V6],
       }),
     ).toBe(true);
   });
@@ -886,13 +832,13 @@ describe('isEntryUpToDate (Windows shapes, recognized on every platform)', () =>
 
   it('false for stale or malformed Windows-shaped entries', () => {
     for (const bad of [
-      { command: 'powershell', args: ['-NonInteractive', '-NoProfile', '-Command', CHAIN_WIN_V1] },
+      { command: 'powershell', args: ['-NonInteractive', '-NoProfile', '-Command', CHAIN_WIN_V6] },
       { command: 'powershell', args: ['-NoProfile', '-NonInteractive', '-Command'] },
       { command: 'powershell', args: ['-NoProfile', '-NonInteractive', '-Command', 'echo hi'] },
-      { command: 'pwsh', args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1] },
-      { command: 'powershell', args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_V2] },
-      { command: '/bin/sh', args: ['-l', '-c', CHAIN_WIN_V1] },
-      { type: 'local', command: ['powershell', '-NoProfile', '-Command', CHAIN_WIN_V1] },
+      { command: 'pwsh', args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V6] },
+      { command: 'powershell', args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_V7] },
+      { command: '/bin/sh', args: ['-l', '-c', CHAIN_WIN_V6] },
+      { type: 'local', command: ['powershell', '-NoProfile', '-Command', CHAIN_WIN_V6] },
       { type: 'local', command: ['powershell', '-NoProfile', '-NonInteractive', '-Command'] },
     ]) {
       expect(isEntryUpToDate(bad)).toBe(false);
@@ -912,7 +858,7 @@ describe('isOwnManagedEntry (Windows canonical in the closed set)', () => {
       expect(
         isOwnManagedEntry({
           command: 'powershell',
-          args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1],
+          args: ['-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V6],
           env,
         }),
       ).toBe(false);
@@ -938,14 +884,14 @@ describe('isOwnManagedEntry (Windows canonical in the closed set)', () => {
       isOwnManagedEntry({
         type: 'local',
         enabled: true,
-        command: ['/bin/sh', '-l', '-c', CHAIN_V2],
+        command: ['/bin/sh', '-l', '-c', CHAIN_V7],
       }),
     ).toBe(false);
     expect(
       isOwnManagedEntry({
         type: 'local',
         enabled: true,
-        command: ['powershell', '-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V1],
+        command: ['powershell', '-NoProfile', '-NonInteractive', '-Command', CHAIN_WIN_V6],
         environment: { HOST: '127.0.0.1' },
       }),
     ).toBe(false);
@@ -955,7 +901,7 @@ describe('isOwnManagedEntry (Windows canonical in the closed set)', () => {
     expect(
       isOwnManagedEntry({
         command: '/bin/sh',
-        args: ['-l', '-c', CHAIN_V2],
+        args: ['-l', '-c', CHAIN_V7],
         env: { HOST: '127.0.0.1' },
       }),
     ).toBe(false);
@@ -967,22 +913,22 @@ describe('JSON encoding round-trip (Windows entry)', () => {
     const entry = buildManagedServerEntry({ mode: 'published', platformName: 'win32' });
     const roundTripped = JSON.parse(JSON.stringify(entry)) as Record<string, unknown>;
     expect(roundTripped).toEqual(entry);
-    expect((roundTripped.args as string[])[3]).toBe(CHAIN_WIN_V1);
+    expect((roundTripped.args as string[])[3]).toBe(CHAIN_WIN_V6);
     expect(isOwnManagedEntry(roundTripped)).toBe(true);
   });
 });
 
 describe('editorEntryLocator', () => {
   it('JSON editor → flat dotted key path', () => {
-    expect(editorEntryLocator(EDITOR_TARGETS.claude)).toBe('mcpServers.open-knowledge');
+    expect(editorEntryLocator(EDITOR_TARGETS.claude)).toBe('mcpServers.openknowledge');
   });
 
   it('TOML editor → bracket table header', () => {
-    expect(editorEntryLocator(EDITOR_TARGETS.codex)).toBe('[mcp_servers.open-knowledge]');
+    expect(editorEntryLocator(EDITOR_TARGETS.codex)).toBe('[mcp_servers.openknowledge]');
   });
 
   it('nested serverMapSubKey (OpenClaw) → three-segment dotted path', () => {
-    expect(editorEntryLocator(EDITOR_TARGETS.openclaw)).toBe('mcp.servers.open-knowledge');
+    expect(editorEntryLocator(EDITOR_TARGETS.openclaw)).toBe('mcp.servers.openknowledge');
   });
 });
 
@@ -992,7 +938,7 @@ describe('editorConfigPathDisplay', () => {
     label: 'Fake',
     format: 'json',
     topLevelKey: 'mcpServers',
-    serverName: () => 'open-knowledge',
+    serverName: () => 'openknowledge',
     configPath,
     buildEntry: () => ({}),
     scope: 'global',
@@ -1005,6 +951,23 @@ describe('editorConfigPathDisplay', () => {
         '/home/u',
       ),
     ).toBe('~/.foo/config.json');
+  });
+
+  it('displays a native home path with a slash-delimited home prefix', () => {
+    const home = resolve('/home/u');
+    expect(
+      editorConfigPathDisplay(
+        fakeTarget((_cwd, dir) => join(dir, '.foo', 'config.json')),
+        home,
+      ),
+    ).toBe('~/.foo/config.json');
+    const sibling = `${home}-other${sep}.foo${sep}config.json`;
+    expect(
+      editorConfigPathDisplay(
+        fakeTarget(() => sibling),
+        home,
+      ),
+    ).toBe(sibling);
   });
 
   it('leaves a path outside home untouched', () => {
@@ -1055,7 +1018,7 @@ describe('entryRunsOwnManagedServer is anchored to the opening marker', () => {
     expect(
       openCodeEntryRunsOwnManagedServer({
         type: 'local',
-        command: ['/bin/sh', '-l', '-c', '# ok-mcp-v2\nexec ok mcp'],
+        command: ['/bin/sh', '-l', '-c', '# ok-mcp-v2\nexec openknowledge mcp'],
       }),
     ).toBe(true);
   });
@@ -1068,7 +1031,9 @@ describe('entryCarriesOwnChain is anchored to how OpenKnowledge launches', () =>
       entryCarriesOwnChain({ command: '/bin/sh', args: ['-l', '-c', '# ok-mcp-v1\nexit 127'] }),
     ).toBe(true);
     expect(
-      entryCarriesOwnChain({ command: ['/bin/sh', '-l', '-c', '# ok-mcp-v2\nexec ok mcp'] }),
+      entryCarriesOwnChain({
+        command: ['/bin/sh', '-l', '-c', '# ok-mcp-v2\nexec openknowledge mcp'],
+      }),
     ).toBe(true);
     expect(
       entryCarriesOwnChain({
@@ -1078,17 +1043,16 @@ describe('entryCarriesOwnChain is anchored to how OpenKnowledge launches', () =>
     ).toBe(true);
   });
 
-  it('the published package spec as its own argv token is ours', async () => {
+  it('the published package spec, under its name before or after the rename, as its own argv token is ours', async () => {
     const { entryCarriesOwnChain } = await import('./editors.ts');
-    expect(
-      entryCarriesOwnChain({
-        command: 'npx',
-        args: ['-y', '@inkeep/open-knowledge@latest', 'mcp'],
-      }),
-    ).toBe(true);
-    expect(
-      entryCarriesOwnChain({ command: 'npx', args: ['-y', '@inkeep/open-knowledge', 'mcp'] }),
-    ).toBe(true);
+    for (const spec of [
+      '@inkeep/open-knowledge@latest',
+      '@inkeep/open-knowledge',
+      '@inkeep/openknowledge@1.0.0',
+      '@inkeep/openknowledge',
+    ]) {
+      expect(entryCarriesOwnChain({ command: 'npx', args: ['-y', spec, 'mcp'] }), spec).toBe(true);
+    }
   });
 
   it('a foreign command that merely mentions the marker or the package is not ours', async () => {
@@ -1102,13 +1066,19 @@ describe('entryCarriesOwnChain is anchored to how OpenKnowledge launches', () =>
     expect(
       entryCarriesOwnChain({
         command: 'node',
-        args: ['/srv/@inkeep/open-knowledge-fake/index.js'],
+        args: ['/srv/@inkeep/openknowledge-fake/index.js'],
       }),
     ).toBe(false);
     expect(
       entryCarriesOwnChain({
         command: 'npx',
-        args: ['-y', '@inkeep/open-knowledge-evil@1', 'mcp'],
+        args: ['-y', '@inkeep/openknowledge-evil@1', 'mcp'],
+      }),
+    ).toBe(false);
+    expect(
+      entryCarriesOwnChain({
+        command: 'npx',
+        args: ['-y', '@inkeep/openknowledge-evil@1', 'mcp'],
       }),
     ).toBe(false);
     expect(
@@ -1126,7 +1096,13 @@ describe('isOwnDevEntry', () => {
     const savedEntry = process.argv[1];
     process.argv[1] = join(tmpdir(), 'ok-dev-repo', 'packages', 'cli', 'src', 'cli.ts');
     try {
-      expect(isOwnDevEntry(buildManagedServerEntry({ mode: 'dev' }))).toBe(true);
+      expect(
+        isOwnDevEntry({
+          command: 'node',
+          args: [join(tmpdir(), 'ok-dev-repo', 'packages', 'cli', 'dist', 'cli.mjs'), 'mcp'],
+          env: { MCP_DEBUG: '1', OK_LOG_FILE: '/tmp/ok-mcp.log' },
+        }),
+      ).toBe(true);
       expect(isOwnDevEntry(buildManagedServerEntry({ mode: 'published' }))).toBe(false);
       expect(isOwnDevEntry({ command: 'node', args: ['/elsewhere/cli.mjs', 'mcp'] })).toBe(false);
       expect(isOwnDevEntry(null)).toBe(false);
@@ -1151,8 +1127,17 @@ describe('entryCarriesDroppedManagedKey', () => {
   it('is true only when the existing entry carries a managed key the canonical entry omits', async () => {
     const { entryCarriesDroppedManagedKey, droppedManagedKeys } = await import('./editors.ts');
     const canonical = buildManagedServerEntry({ mode: 'published' });
-    expect(droppedManagedKeys({ ...canonical, env: { A: '1' } }, canonical)).toEqual(['env']);
-    expect(entryCarriesDroppedManagedKey({ ...canonical, env: { A: '1' } }, canonical)).toBe(true);
+    expect(droppedManagedKeys({ ...canonical, env: { MCP_DEBUG: '1' } }, canonical)).toEqual([
+      'env',
+    ]);
+    expect(droppedManagedKeys({ ...canonical, env: { A: '1' } }, canonical)).toEqual([]);
+    expect(
+      entryCarriesDroppedManagedKey({ ...canonical, env: { MCP_DEBUG: '1' } }, canonical),
+    ).toBe(true);
+    expect(
+      entryCarriesDroppedManagedKey({ ...canonical, env: { MCP_DEBUG: '1', A: '1' } }, canonical),
+    ).toBe(true);
+    expect(entryCarriesDroppedManagedKey({ ...canonical, env: { A: '1' } }, canonical)).toBe(false);
     expect(entryCarriesDroppedManagedKey({ ...canonical, cwd: '/srv/notes' }, canonical)).toBe(
       false,
     );
@@ -1164,22 +1149,33 @@ describe('entryCarriesDroppedManagedKey', () => {
 
   it('reads the OpenCode key set for an OpenCode canonical entry', async () => {
     const { entryCarriesDroppedManagedKey } = await import('./editors.ts');
-    const canonical = { type: 'local', command: ['/bin/sh', '-l', '-c', CHAIN_V2] };
+    const canonical = { type: 'local', command: ['/bin/sh', '-l', '-c', CHAIN_V7] };
+    expect(
+      entryCarriesDroppedManagedKey(
+        { ...canonical, environment: { OK_LOG_FILE: '/tmp/x' } },
+        canonical,
+      ),
+    ).toBe(true);
     expect(
       entryCarriesDroppedManagedKey({ ...canonical, environment: { A: '1' } }, canonical),
-    ).toBe(true);
+    ).toBe(false);
     expect(entryCarriesDroppedManagedKey({ ...canonical, enabled: false }, canonical)).toBe(false);
   });
+});
 
-  it('never flags a dev canonical entry for the env it writes itself', async () => {
-    const { entryCarriesDroppedManagedKey } = await import('./editors.ts');
-    const savedEntry = process.argv[1];
-    process.argv[1] = join(tmpdir(), 'ok-dev-repo', 'packages', 'cli', 'src', 'cli.ts');
-    try {
-      const dev = buildManagedServerEntry({ mode: 'dev' });
-      expect(entryCarriesDroppedManagedKey(dev, dev)).toBe(false);
-    } finally {
-      process.argv[1] = savedEntry;
-    }
+describe('entryLaunchesOk', () => {
+  it.each([
+    ['openknowledge', ['openknowledge', 'mcp']],
+    ['openknowledge-cloud.cmd', ['C:\\Program Files\\OK\\openknowledge-cloud.cmd', 'mcp']],
+    ['the retired open-knowledge', ['/usr/local/bin/open-knowledge', 'mcp']],
+    ['the retired open-knowledge-beta.cmd', ['open-knowledge-beta.cmd', 'mcp']],
+    ['the retired ok', ['ok', 'mcp']],
+  ])('counts an entry that runs %s mcp as OpenKnowledge', (_name, [command, ...args]) => {
+    expect(entryLaunchesOk({ command, args })).toBe(true);
+  });
+
+  it('does not count another program, or our command without mcp', () => {
+    expect(entryLaunchesOk({ command: 'my-own-server', args: ['mcp'] })).toBe(false);
+    expect(entryLaunchesOk({ command: 'open-knowledge', args: ['start'] })).toBe(false);
   });
 });

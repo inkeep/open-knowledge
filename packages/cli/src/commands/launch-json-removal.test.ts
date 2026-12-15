@@ -13,24 +13,24 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { LAUNCH_CONFIG_NAME } from './init.ts';
 import { removeOwnLaunchEntry } from './launch-json-removal.ts';
+import { LAUNCH_CONFIG_NAME } from './mcp-config-write.ts';
 
-function project(): string {
+function brain(): string {
   const dir = mkdtempSync(join(tmpdir(), 'ok-launch-'));
   mkdirSync(join(dir, '.claude'), { recursive: true });
   return dir;
 }
 
-function writeLaunch(projectRoot: string, value: unknown): string {
-  const p = join(projectRoot, '.claude', 'launch.json');
+function writeLaunch(brainRoot: string, value: unknown): string {
+  const p = join(brainRoot, '.claude', 'launch.json');
   writeFileSync(p, JSON.stringify(value, null, 2));
   return p;
 }
 
 describe('removeOwnLaunchEntry', () => {
   test('surgically removes OK’s entry, preserving a user’s other configuration', () => {
-    const dir = project();
+    const dir = brain();
     try {
       const p = writeLaunch(dir, {
         version: '0.2.0',
@@ -39,7 +39,7 @@ describe('removeOwnLaunchEntry', () => {
           {
             name: LAUNCH_CONFIG_NAME,
             runtimeExecutable: '/bin/sh',
-            runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec ok start'],
+            runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec open-knowledge start'],
           },
         ],
       });
@@ -55,7 +55,7 @@ describe('removeOwnLaunchEntry', () => {
   });
 
   test('keeps the containing file when OK’s entry was the only configuration', () => {
-    const dir = project();
+    const dir = brain();
     try {
       const p = writeLaunch(dir, {
         version: '0.2.0',
@@ -63,7 +63,7 @@ describe('removeOwnLaunchEntry', () => {
           {
             name: LAUNCH_CONFIG_NAME,
             runtimeExecutable: '/bin/sh',
-            runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec ok start'],
+            runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec open-knowledge start'],
           },
         ],
       });
@@ -84,7 +84,7 @@ describe('removeOwnLaunchEntry', () => {
     ['-y', '@inkeep/open-knowledge', 'ui'],
     ['-y', '@inkeep/open-knowledge@latest', 'ui'],
   ])('removes the historical generated npx form %j', (...runtimeArgs) => {
-    const dir = project();
+    const dir = brain();
     try {
       const p = writeLaunch(dir, {
         configurations: [
@@ -106,7 +106,7 @@ describe('removeOwnLaunchEntry', () => {
   });
 
   test('not-present when there is no file, no configurations, or no OK entry', () => {
-    const dir = project();
+    const dir = brain();
     try {
       expect(removeOwnLaunchEntry(dir).kind).toBe('not-present');
       writeLaunch(dir, { configurations: [{ name: 'Only Mine', type: 'node' }] });
@@ -119,7 +119,7 @@ describe('removeOwnLaunchEntry', () => {
   });
 
   test('preserves a leading BOM while surgically removing OK’s entry', () => {
-    const dir = project();
+    const dir = brain();
     try {
       const p = join(dir, '.claude', 'launch.json');
       const body = JSON.stringify(
@@ -130,7 +130,7 @@ describe('removeOwnLaunchEntry', () => {
             {
               name: LAUNCH_CONFIG_NAME,
               runtimeExecutable: '/bin/sh',
-              runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec ok start'],
+              runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec open-knowledge start'],
             },
           ],
         },
@@ -150,7 +150,7 @@ describe('removeOwnLaunchEntry', () => {
   });
 
   test('declines a malformed launch.json, leaving it byte-identical', () => {
-    const dir = project();
+    const dir = brain();
     try {
       const p = join(dir, '.claude', 'launch.json');
       const raw = '{ not valid json ]';
@@ -163,7 +163,7 @@ describe('removeOwnLaunchEntry', () => {
   });
 
   test('preserves a same-name foreign configuration without a generated marker', () => {
-    const dir = project();
+    const dir = brain();
     try {
       const p = writeLaunch(dir, {
         configurations: [
@@ -187,7 +187,7 @@ describe('removeOwnLaunchEntry — symlinks', () => {
   test.skipIf(process.platform === 'win32')(
     'preserves a symlink and edits the destination launch configuration',
     () => {
-      const dir = project();
+      const dir = brain();
       try {
         const p = writeLaunch(dir, {
           configurations: [
@@ -217,7 +217,7 @@ describe('removeOwnLaunchEntry — symlinks', () => {
   test.skipIf(process.platform === 'win32').each(['dangling', 'cycle'])(
     'declines a %s launch symlink without removing it',
     (kind) => {
-      const dir = project();
+      const dir = brain();
       try {
         const p = join(dir, '.claude', 'launch.json');
         symlinkSync(kind === 'cycle' ? 'launch.json' : 'missing.json', p);

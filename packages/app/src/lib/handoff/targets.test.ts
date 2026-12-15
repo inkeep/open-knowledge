@@ -2,15 +2,14 @@ import { describe, expect, test } from 'vitest';
 import { isTargetOfferedOnHost, KNOWN_TARGETS, VISIBLE_TARGETS } from './targets.ts';
 
 describe('KNOWN_TARGETS', () => {
-  test('has exactly ten targets (four GUI + terminal-only Copilot, OpenCode, Pi, Antigravity, OpenClaw, Hermes)', () => {
-    expect(KNOWN_TARGETS.length).toBe(10);
+  test('has exactly nine targets (three GUI + terminal-only Copilot, OpenCode, Pi, Antigravity, OpenClaw, Hermes)', () => {
+    expect(KNOWN_TARGETS.length).toBe(9);
   });
 
   test('ids cover the full HandoffTarget union', () => {
     const ids = new Set(KNOWN_TARGETS.map((t) => t.id));
     expect(ids).toEqual(
       new Set([
-        'claude-cowork',
         'claude-code',
         'codex',
         'cursor',
@@ -30,10 +29,8 @@ describe('KNOWN_TARGETS', () => {
     }
   });
 
-  test('claude-cowork + claude-code share the claude: scheme (single install state)', () => {
-    const cowork = KNOWN_TARGETS.find((t) => t.id === 'claude-cowork');
+  test('claude-code maps to claude:', () => {
     const code = KNOWN_TARGETS.find((t) => t.id === 'claude-code');
-    expect(cowork?.schemes).toEqual(['claude:']);
     expect(code?.schemes).toEqual(['claude:']);
   });
 
@@ -52,7 +49,6 @@ describe('KNOWN_TARGETS', () => {
 
   test('displayNames match SPEC §7.2 (PQ4 DIRECTED)', () => {
     const byId = new Map(KNOWN_TARGETS.map((t) => [t.id, t.displayName]));
-    expect(byId.get('claude-cowork')).toBe('Claude Cowork');
     expect(byId.get('claude-code')).toBe('Claude');
     expect(byId.get('codex')).toBe('ChatGPT');
     expect(byId.get('cursor')).toBe('Cursor');
@@ -66,11 +62,6 @@ describe('KNOWN_TARGETS', () => {
 });
 
 describe('VISIBLE_TARGETS (UI render allow-list)', () => {
-  test('hides claude-cowork from the UI', () => {
-    const ids = new Set(VISIBLE_TARGETS.map((t) => t.id));
-    expect(ids.has('claude-cowork')).toBe(false);
-  });
-
   test('hides every terminal-only target (copilot/opencode/pi/antigravity/openclaw/hermes) from the GUI deep-link list', () => {
     const ids = new Set(VISIBLE_TARGETS.map((t) => t.id));
     for (const id of ['copilot', 'opencode', 'pi', 'antigravity', 'openclaw', 'hermes'] as const) {

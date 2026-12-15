@@ -10,6 +10,7 @@ import {
   requireBoundMs,
   type ViteStartupRequest,
 } from './server-process.ts';
+import type { WorkerServerLifetimeEvent } from './worker-server-lifetime.ts';
 
 const LOCK_POLL_INTERVAL_MS = 100;
 
@@ -19,17 +20,18 @@ export interface ProductionShellStartup {
   readonly contentDir: string;
   readonly proc: ChildProcess;
   readonly commandPid: () => number | undefined;
+  readonly lifetimeHistory: () => readonly WorkerServerLifetimeEvent[];
   readonly startedAt: number;
 }
 
 type LockVerdict =
-  | { readonly kind: 'bound' }
+  | { readonly kind: 'bound'; readonly port: number }
   | { readonly kind: 'pending'; readonly reason: string }
   | { readonly kind: 'foreign'; readonly reason: string }
-  | { readonly kind: 'stopping'; readonly reason: string };
+  | { readonly kind: 'stopping'; readonly reason: string; readonly lock: Record<string, unknown> };
 
 export function productionShellLockPath(contentDir: string): string {
-  return join(contentDir, '.ok', 'local', 'server.lock');
+  return join(contentDir, '.openknowledge', 'local', 'server.lock');
 }
 
 function readLock(path: string): Record<string, unknown> | string {
@@ -64,28 +66,34 @@ function lockVerdict(startup: ProductionShellStartup): LockVerdict {
     };
   }
   if (lock.draining === true) {
-    return { kind: 'stopping', reason: `the server lock at ${path} is draining` };
+    return { kind: 'stopping', reason: `the server lock at ${path} is draining`, lock };
   }
-  if (lock.port !== startup.port) {
+  if (startup.port !== 0 && lock.port !== startup.port) {
     return {
       kind: 'pending',
       reason: `the server lock at ${path} names port ${String(lock.port)}, not the requested ${startup.port}`,
     };
   }
-  return { kind: 'bound' };
+  if (typeof lock.port !== 'number' || !Number.isInteger(lock.port) || lock.port <= 0) {
+    return {
+      kind: 'pending',
+      reason: `the server lock at ${path} has not published a bound TCP port: ${String(lock.port)}`,
+    };
+  }
+  return { kind: 'bound', port: lock.port };
 }
 
 function commandExited(proc: ChildProcess): boolean {
   return proc.exitCode !== null || proc.signalCode !== null;
 }
 
-function endpointOf(startup: ProductionShellStartup): BoundViteEndpoint {
+function endpointOf(startup: ProductionShellStartup, port: number): BoundViteEndpoint {
   return {
-    port: startup.port,
+    port,
     baseURL: endpointBaseURL({
       address: startup.host,
       family: TEST_SERVER_HOST_FAMILY[startup.host],
-      port: startup.port,
+      port,
     }),
   };
 }
@@ -96,27 +104,44 @@ export async function waitForProductionShellEndpoint(
 ): Promise<BoundViteEndpoint> {
   requireBoundMs(timeoutMs, 'waitForProductionShellEndpoint');
   const deadlineAt = startup.startedAt + timeoutMs;
+  const requestedEndpoint =
+    startup.port === 0
+      ? `${startup.host} with automatic port assignment`
+      : `${startup.host}:${startup.port}`;
+  const requestedPort = startup.port === 0 ? 'a bound port' : `port ${startup.port}`;
   while (true) {
     const verdict = lockVerdict(startup);
-    if (verdict.kind === 'bound') return endpointOf(startup);
+    if (verdict.kind === 'bound') return endpointOf(startup, verdict.port);
     if (verdict.kind === 'foreign') {
       throw new Error(
-        `production-shell server for ${startup.host}:${startup.port} is not the one this worker spawned: ${verdict.reason}`,
+        `production-shell server for ${requestedEndpoint} is not the one this worker spawned: ${verdict.reason}`,
       );
     }
     if (verdict.kind === 'stopping') {
+      const diagnostic = {
+        phase: 'draining',
+        host: startup.host,
+        requestedPort: startup.port,
+        lock: { pid: verdict.lock.pid, port: verdict.lock.port, draining: verdict.lock.draining },
+        command: {
+          pid: startup.commandPid(),
+          exitCode: startup.proc.exitCode,
+          signalCode: startup.proc.signalCode,
+        },
+        lifetime: startup.lifetimeHistory(),
+      };
       throw new Error(
-        `production-shell server command is shutting down before it served ${startup.host}:${startup.port}: ${verdict.reason}`,
+        `production-shell server command is shutting down before it served ${requestedEndpoint}: ${verdict.reason}; diagnostic=${JSON.stringify(diagnostic)}`,
       );
     }
     if (commandExited(startup.proc)) {
       throw new Error(
-        `production-shell server command exited ${describeExit(startup.proc)} before its server lock in ${startup.contentDir} named port ${startup.port}: ${verdict.reason}`,
+        `production-shell server command exited ${describeExit(startup.proc)} before its server lock in ${startup.contentDir} named ${requestedPort}: ${verdict.reason}`,
       );
     }
     if (Date.now() >= deadlineAt) {
       throw new Error(
-        `production-shell server did not bind ${startup.host}:${startup.port} within ${timeoutMs}ms: ${verdict.reason}`,
+        `production-shell server did not bind ${requestedEndpoint} within ${timeoutMs}ms: ${verdict.reason}`,
       );
     }
     await wait(Math.min(LOCK_POLL_INTERVAL_MS, Math.max(0, deadlineAt - Date.now())));
@@ -144,6 +169,6 @@ export async function waitForProductionShellReady(
 ): Promise<BoundViteEndpoint> {
   const endpoint = await waitForProductionShellEndpoint(startup, timeoutMs);
   await probe(endpoint);
-  assertProductionShellIdentity(startup);
+  assertProductionShellIdentity({ ...startup, port: endpoint.port });
   return endpoint;
 }

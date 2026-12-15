@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  clearActiveThread,
   emitOpenThread,
   getActiveThread,
-  setActiveThread,
+  pointAtThread,
+  releaseThread,
   subscribeActiveThread,
-} from './store';
+} from './thread-bus';
 
 beforeEach(() => {
-  setActiveThread(null);
+  for (const threadId of ['a', 'b']) {
+    releaseThread('hover', threadId);
+    releaseThread('focus', threadId);
+  }
   emitOpenThread(null);
 });
 
@@ -18,38 +21,49 @@ describe('active thread', () => {
   });
 
   it('follows the pointer', () => {
-    setActiveThread('a');
+    pointAtThread('hover', 'a');
     expect(getActiveThread()).toBe('a');
-    clearActiveThread('a');
+    releaseThread('hover', 'a');
     expect(getActiveThread()).toBeNull();
   });
 
   it('ignores a stale leave from the card the pointer already left', () => {
-    setActiveThread('a');
-    setActiveThread('b');
-    clearActiveThread('a');
+    pointAtThread('hover', 'a');
+    pointAtThread('hover', 'b');
+    releaseThread('hover', 'a');
     expect(getActiveThread()).toBe('b');
   });
 
   it('keeps the open thread active underneath the pointer', () => {
     emitOpenThread('p');
     expect(getActiveThread()).toBe('p');
-    setActiveThread('a');
+    pointAtThread('hover', 'a');
     expect(getActiveThread()).toBe('a');
-    clearActiveThread('a');
+    releaseThread('hover', 'a');
     expect(getActiveThread()).toBe('p');
     emitOpenThread(null);
     expect(getActiveThread()).toBeNull();
   });
 
+  it('keeps focus in a card while the pointer passes over another', () => {
+    emitOpenThread('p');
+    pointAtThread('focus', 'a');
+    pointAtThread('hover', 'b');
+    expect(getActiveThread()).toBe('b');
+    releaseThread('hover', 'b');
+    expect(getActiveThread()).toBe('a');
+    releaseThread('focus', 'a');
+    expect(getActiveThread()).toBe('p');
+  });
+
   it('notifies subscribers only when the answer changes', () => {
     const listener = vi.fn();
     const unsubscribe = subscribeActiveThread(listener);
-    setActiveThread('a');
-    setActiveThread('a');
+    pointAtThread('hover', 'a');
+    pointAtThread('hover', 'a');
     expect(listener).toHaveBeenCalledTimes(1);
     unsubscribe();
-    setActiveThread('b');
+    pointAtThread('hover', 'b');
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });

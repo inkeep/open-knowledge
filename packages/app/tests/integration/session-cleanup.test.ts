@@ -1,11 +1,21 @@
-import { setTimeout as wait } from 'node:timers/promises';
-import { swapContributors } from '@inkeep/open-knowledge-server';
+import { AgentSessionManager, swapContributors } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import type { TestServer } from './test-harness';
-import { agentWriteMd, createTestServer } from './test-harness';
+import {
+  agentUndoRequest,
+  agentWriteMdRequest,
+  agentWriteSession,
+  createDocument,
+  createTestServer,
+  keepaliveOpened,
+  openKeepalive,
+  pollUntil,
+  readAgentPresence,
+} from './test-harness';
 
 const GRACE_MS = 150;
+const CLEANUP_BOUND_MS = 5_000;
 
 let server: TestServer;
 
@@ -17,93 +27,133 @@ afterAll(async () => {
   await server.cleanup();
 });
 
-function openKeepalive(port: number, connectionId: string): WebSocket {
-  const url = `ws://127.0.0.1:${port}/collab/keepalive?connectionId=${encodeURIComponent(connectionId)}&pid=${process.pid}`;
-  return new WebSocket(url);
+function openThenClose(ws: WebSocket): Promise<void> {
+  return new Promise<void>((resolve) => {
+    ws.addEventListener('open', () => ws.close());
+    ws.addEventListener('close', () => resolve());
+    ws.addEventListener('error', () => resolve());
+  });
+}
+
+async function presenceKeys(): Promise<Set<string>> {
+  return new Set(Object.keys(await readAgentPresence(server)));
+}
+
+async function writeSession(docName: string, rawAgentId: string, markdown: string) {
+  const written = await agentWriteMdRequest(server, {
+    markdown,
+    docName,
+    position: 'append',
+    agentId: rawAgentId,
+    agentName: 'cleanup-agent',
+  });
+  expect(written.status, await written.clone().text()).toBe(200);
+  const session = await agentWriteSession(written);
+  let avatar: string | undefined;
+  await pollUntil(
+    async () => {
+      const presence = await readAgentPresence(server);
+      avatar = Object.entries(presence).find(([, entry]) => entry.currentDoc === docName)?.[0];
+      return avatar !== undefined;
+    },
+    CLEANUP_BOUND_MS,
+    20,
+    'the writing agent in presence',
+  );
+  if (avatar === undefined) throw new Error(`no agent on ${docName}`);
+  return { session, avatar };
+}
+
+async function awaitPresenceCleared(avatar: string, what: string): Promise<void> {
+  await pollUntil(async () => !(await presenceKeys()).has(avatar), CLEANUP_BOUND_MS, 20, what);
+}
+
+async function undoStatus(docName: string, session: string): Promise<number> {
+  return (await agentUndoRequest(server, { docName, sessionId: session })).status;
+}
+
+async function awaitGraceElapsed(barrierId: string): Promise<void> {
+  const { avatar } = await writeSession(`barrier-${crypto.randomUUID()}`, barrierId, '# Barrier\n');
+  await openThenClose(openKeepalive(server.port, barrierId));
+  await awaitPresenceCleared(avatar, 'the barrier keepalive grace cleanup');
 }
 
 describe('Keepalive-WS close cleanup (US-011)', () => {
   test('session removed after grace period on keepalive close', async () => {
     const docName = `test-cleanup-${crypto.randomUUID()}`;
     const rawAgentId = 'mcp-s1';
-    const connectionId = `agent-${rawAgentId}`;
+    const { session, avatar } = await writeSession(docName, rawAgentId, '# Cleanup Test\n');
 
-    await agentWriteMd(server.port, '# Cleanup Test\n', { docName, agentId: rawAgentId });
-    await wait(200);
+    await openThenClose(openKeepalive(server.port, rawAgentId));
 
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(true);
-
-    const ws = openKeepalive(server.port, connectionId);
-    await new Promise<void>((resolve) => {
-      ws.addEventListener('open', () => {
-        ws.close();
-        resolve();
-      });
-      ws.addEventListener('error', () => resolve());
-    });
-
-    await wait(GRACE_MS + 100);
-
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(false);
-    const focusMap = server.instance.agentFocusBroadcaster?.getFocusMap() ?? {};
-    expect(focusMap[connectionId]).toBeUndefined();
+    await awaitPresenceCleared(avatar, 'the closed keepalive grace cleanup');
+    expect(await undoStatus(docName, session)).toBe(404);
   });
 
   test('reconnect during grace period cancels cleanup', async () => {
     const docName = `test-reconnect-${crypto.randomUUID()}`;
     const rawAgentId = 'mcp-s2';
-    const connectionId = `agent-${rawAgentId}`;
+    const { session, avatar } = await writeSession(docName, rawAgentId, '# Reconnect Test\n');
 
-    await agentWriteMd(server.port, '# Reconnect Test\n', { docName, agentId: rawAgentId });
-    await wait(200);
+    await openThenClose(openKeepalive(server.port, rawAgentId));
+    const ws2 = openKeepalive(server.port, rawAgentId);
+    await keepaliveOpened(ws2);
 
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(true);
+    await awaitGraceElapsed('mcp-s2-barrier');
 
-    const ws1 = openKeepalive(server.port, connectionId);
-    await new Promise<void>((resolve) => {
-      ws1.addEventListener('open', () => ws1.close());
-      ws1.addEventListener('close', () => resolve());
-      ws1.addEventListener('error', () => resolve());
-    });
-
-    const ws2 = openKeepalive(server.port, connectionId);
-    await new Promise<void>((resolve) => {
-      ws2.addEventListener('open', () => resolve());
-      ws2.addEventListener('error', () => resolve());
-    });
-
-    await wait(GRACE_MS + 100);
-
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(true);
+    expect((await presenceKeys()).has(avatar)).toBe(true);
+    expect(await undoStatus(docName, session)).toBe(200);
 
     ws2.close();
-    await wait(GRACE_MS + 100);
-
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(false);
+    await awaitPresenceCleared(avatar, 'the reconnected keepalive grace cleanup');
+    expect(await undoStatus(docName, session)).toBe(404);
   });
 
-  test('NFR-5 soak: 100 session spawn/close cycles leave sessions Map + agentFocus + pendingContributors empty', async () => {
+  test('an AgentSessionManager closing 100 spawned sessions on one document holds no live session', async () => {
     const N = 100;
     const soakDoc = `nfr5-${crypto.randomUUID()}`;
+    const manager = new AgentSessionManager(server.hocuspocus);
+    await createDocument(server, `${soakDoc}.md`);
 
     for (let i = 0; i < N; i++) {
-      await server.instance.sessionManager.getSession(soakDoc, `agent-soak-${i}`);
+      await manager.getSession(soakDoc, `agent-soak-${i}`);
     }
 
     for (let i = 0; i < N; i++) {
-      expect(server.instance.sessionManager.hasSession(soakDoc, `agent-soak-${i}`)).toBe(true);
+      expect(manager.hasSession(soakDoc, `agent-soak-${i}`)).toBe(true);
     }
 
-    await server.instance.sessionManager.closeAllForDoc(soakDoc);
+    await manager.closeAllForDoc(soakDoc);
 
     for (let i = 0; i < N; i++) {
-      expect(server.instance.sessionManager.hasSession(soakDoc, `agent-soak-${i}`)).toBe(false);
+      expect(manager.hasSession(soakDoc, `agent-soak-${i}`)).toBe(false);
+    }
+    expect(manager.liveSessionCount).toBe(0);
+
+    swapContributors();
+  }, 30_000);
+
+  test("the server's agent session manager closing 100 spawned sessions on one document keeps none of them", async () => {
+    const N = 100;
+    const soakDoc = `nfr5-${crypto.randomUUID()}`;
+    const manager = server.sessionManager;
+    await createDocument(server, `${soakDoc}.md`);
+
+    for (let i = 0; i < N; i++) {
+      await manager.getSession(soakDoc, `agent-soak-${i}`);
     }
 
-    const focusMap = server.instance.agentFocusBroadcaster.getFocusMap();
     for (let i = 0; i < N; i++) {
-      expect(focusMap[`agent-soak-${i}`]).toBeUndefined();
+      expect(manager.hasSession(soakDoc, `agent-soak-${i}`)).toBe(true);
     }
+    const liveWithSoak = manager.liveSessionCount;
+
+    await manager.closeAllForDoc(soakDoc);
+
+    for (let i = 0; i < N; i++) {
+      expect(manager.hasSession(soakDoc, `agent-soak-${i}`)).toBe(false);
+    }
+    expect(manager.liveSessionCount).toBe(liveWithSoak - N);
 
     swapContributors();
   }, 30_000);
@@ -111,26 +161,15 @@ describe('Keepalive-WS close cleanup (US-011)', () => {
   test('keepalive close without connectionId is a no-op for session cleanup', async () => {
     const docName = `test-noop-${crypto.randomUUID()}`;
     const rawAgentId = 'mcp-s3';
-    const connectionId = `agent-${rawAgentId}`;
+    const { session, avatar } = await writeSession(docName, rawAgentId, '# Noop Test\n');
 
-    await agentWriteMd(server.port, '# Noop Test\n', { docName, agentId: rawAgentId });
-    await wait(200);
+    await openThenClose(
+      new WebSocket(`ws://127.0.0.1:${server.port}/collab/keepalive?pid=${process.pid}`),
+    );
 
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(true);
+    await awaitGraceElapsed('mcp-s3-barrier');
 
-    const ws = new WebSocket(`ws://127.0.0.1:${server.port}/collab/keepalive?pid=${process.pid}`);
-    await new Promise<void>((resolve) => {
-      ws.addEventListener('open', () => {
-        ws.close();
-        resolve();
-      });
-      ws.addEventListener('error', () => resolve());
-    });
-
-    await wait(GRACE_MS + 100);
-
-    expect(server.instance.sessionManager.hasSession(docName, connectionId)).toBe(true);
-
-    await server.instance.sessionManager.closeSession(docName, connectionId);
+    expect((await presenceKeys()).has(avatar)).toBe(true);
+    expect(await undoStatus(docName, session)).toBe(200);
   });
 });

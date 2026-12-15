@@ -1,11 +1,12 @@
 import {
+  type AcpToolIdentity,
   asRecord,
   identifyOpenKnowledgeToolCall,
   openKnowledgeToolName,
   stringField,
   unwrapMcpInput,
-} from '@inkeep/open-knowledge-core/acp/tool-call-input';
-import { graphemePrefix } from '@inkeep/open-knowledge-core/utils/grapheme-clip';
+} from '@inkeep/openknowledge-core/acp/tool-call-input';
+import { graphemePrefix } from '@inkeep/openknowledge-core/utils/grapheme-clip';
 import { plural, t } from '@lingui/core/macro';
 
 export type ToolCallGlyph =
@@ -18,12 +19,9 @@ export type ToolCallGlyph =
   | 'think'
   | 'fetch'
   | 'switch_mode'
-  | 'check'
   | 'link'
   | 'history'
-  | 'share'
   | 'install'
-  | 'settings'
   | 'restore'
   | 'other';
 
@@ -59,13 +57,20 @@ function ellipsize(line: string): string {
   return line.length > PREVIEW_LIMIT ? `${graphemePrefix(line, PREVIEW_LIMIT).trimEnd()}…` : line;
 }
 
-const MCP_TITLE = /^mcp([^a-zA-Z0-9]+)([a-zA-Z0-9][a-zA-Z0-9_-]*?)\1([a-zA-Z0-9][a-zA-Z0-9_-]*)$/;
+interface ToolCallFacts {
+  title: string;
+  toolKind: string;
+  rawInput: unknown;
+  identity: AcpToolIdentity | null;
+}
 
-function mcpServerAndTool(title: string): string | null {
-  const match = MCP_TITLE.exec(title.trim());
-  const server = match?.[2];
-  const tool = match?.[3];
-  return server === undefined || tool === undefined ? null : `${server} · ${tool}`;
+function mcpServerTool(identity: AcpToolIdentity | null): { server: string; tool: string } | null {
+  return identity?.server == null ? null : { server: identity.server, tool: identity.tool };
+}
+
+function mcpServerAndTool(identity: AcpToolIdentity | null): string | null {
+  const mcp = mcpServerTool(identity);
+  return mcp === null ? null : `${mcp.server} · ${mcp.tool}`;
 }
 
 function pathsOf(value: unknown): string[] {
@@ -77,17 +82,7 @@ function pathsOf(value: unknown): string[] {
   return [];
 }
 
-const TARGET_KEYS = [
-  'document',
-  'documents',
-  'folder',
-  'file',
-  'template',
-  'asset',
-  'path',
-  'from',
-  'name',
-];
+const TARGET_KEYS = ['document', 'documents', 'folder', 'file', 'asset', 'path', 'from', 'name'];
 
 function targetPaths(args: Record<string, unknown>): string[] {
   for (const key of TARGET_KEYS) {
@@ -110,6 +105,41 @@ function inlineText(value: unknown): string | null {
   return collapsed.length > INLINE_MAX
     ? `${graphemePrefix(collapsed, INLINE_MAX - 1)}…`
     : collapsed;
+}
+
+function linkedPageLabel(name: unknown): string | null {
+  const text = inlineText(name);
+  return text === null ? null : docLabel(text);
+}
+
+function deadLinkSources(op: Record<string, unknown>): readonly unknown[] | undefined {
+  return Array.isArray(op.sourcePaths) ? op.sourcePaths : undefined;
+}
+
+function deadLinksText(op: Record<string, unknown>): string | null {
+  const sources = deadLinkSources(op);
+  if (sources === undefined) return t`OpenKnowledge looked for broken links in the brain`;
+  if (sources.length === 0) return null;
+  const page = sources.length === 1 ? linkedPageLabel(sources[0]) : null;
+  return page === null ? null : t`OpenKnowledge looked for broken links in ${page}`;
+}
+
+function brainLinksText(op: Record<string, unknown>): string | null {
+  const page = linkedPageLabel(op.path);
+  switch (stringField(op, 'kind')) {
+    case 'list_backlinks':
+      return page === null ? null : t`OpenKnowledge looked up backlinks to ${page}`;
+    case 'list_forward':
+      return page === null ? null : t`OpenKnowledge looked up the links in ${page}`;
+    case 'list_dead':
+      return deadLinksText(op);
+    case 'list_orphans':
+      return t`OpenKnowledge looked for orphan pages`;
+    case 'list_hubs':
+      return t`OpenKnowledge looked up the most-linked pages`;
+    default:
+      return null;
+  }
 }
 
 function openKnowledgeDisplay(tool: string, args: Record<string, unknown>): ToolCallDisplay {
@@ -172,22 +202,14 @@ function openKnowledgeDisplay(tool: string, args: Record<string, unknown>): Tool
         text: command === null ? t`OpenKnowledge ran a command` : t`OpenKnowledge ran ${command}`,
       };
     }
-    case 'lint':
-    case 'audit':
-      return {
-        glyph: 'check',
-        text:
-          subject === null
-            ? t`OpenKnowledge checked the project`
-            : t`OpenKnowledge checked ${subject}`,
-      };
     case 'links':
       return {
         glyph: 'link',
         text:
-          subject === null
+          brainLinksText(asRecord(args.op)) ??
+          (subject === null
             ? t`OpenKnowledge looked at the link graph`
-            : t`OpenKnowledge looked up links for ${subject}`,
+            : t`OpenKnowledge looked up links for ${subject}`),
       };
     case 'history':
       return {
@@ -197,16 +219,6 @@ function openKnowledgeDisplay(tool: string, args: Record<string, unknown>): Tool
             ? t`OpenKnowledge read the edit history`
             : t`OpenKnowledge read the history of ${subject}`,
       };
-    case 'config': {
-      const key = inlineText(args.key);
-      return {
-        glyph: 'settings',
-        text:
-          key === null
-            ? t`OpenKnowledge read the project settings`
-            : t`OpenKnowledge read the setting ${key}`,
-      };
-    }
     case 'skills':
       return { glyph: 'read', text: t`OpenKnowledge listed the installed skills` };
     case 'install':
@@ -229,16 +241,6 @@ function openKnowledgeDisplay(tool: string, args: Record<string, unknown>): Tool
       return { glyph: 'read', text: t`OpenKnowledge looked up the authoring palette` };
     case 'preview_url':
       return { glyph: 'fetch', text: t`OpenKnowledge opened the live preview` };
-    case 'share_link':
-      return {
-        glyph: 'share',
-        text:
-          subject === null
-            ? t`OpenKnowledge created a share link`
-            : t`OpenKnowledge created a share link for ${subject}`,
-      };
-    case 'checkpoint':
-      return { glyph: 'history', text: t`OpenKnowledge saved a checkpoint` };
     case 'restore_version':
       return {
         glyph: 'restore',
@@ -290,41 +292,31 @@ function kindLabel(toolKind: string): string | null {
 function openKnowledgePurpose(tool: string): string | null {
   switch (tool) {
     case 'exec':
-      return t`Reads documents and folders in this project with read-only shell commands`;
+      return t`Reads documents and folders in this brain with read-only shell commands`;
     case 'search':
-      return t`Finds documents and files in this project by title, content, or path`;
+      return t`Finds documents and files in this brain by title, content, or path`;
     case 'history':
-      return t`Reads the version history of a document or skill, or a folder's activity`;
+      return t`Reads the version history of a document or skill`;
     case 'links':
       return t`Reads the link graph: what links to what`;
     case 'skills':
       return t`Finds skills and reads what's installed`;
-    case 'config':
-      return t`Reads this project's OpenKnowledge settings`;
     case 'palette':
-      return t`Reads the authoring palette so new documents match the project's style`;
+      return t`Reads the authoring palette so new documents match the brain's style`;
     case 'preview_url':
-      return t`Gets the link that opens this project or a document in the app`;
-    case 'share_link':
-      return t`Builds a shareable link to a document or folder`;
-    case 'lint':
-      return t`Checks documents for markdown problems and can fix them`;
-    case 'audit':
-      return t`Checks the whole project for markdown problems and broken links`;
+      return t`Gets the link that opens this brain or a document in the app`;
     case 'write':
-      return t`Creates or replaces a document, folder, template, skill, or asset`;
+      return t`Creates or replaces a document, folder, skill, or asset`;
     case 'edit':
-      return t`Edits a document, folder, template, or skill in place`;
+      return t`Edits a document or skill in place`;
     case 'delete':
-      return t`Deletes a document, folder, template, skill, or asset`;
+      return t`Deletes a document, folder, skill, or asset`;
     case 'move':
-      return t`Moves or renames a document, folder, asset, template, or skill`;
+      return t`Moves or renames a document, folder, asset, or skill`;
     case 'install':
       return t`Makes a skill available in more places, or removes it from one`;
     case 'import':
-      return t`Imports a skill into this project`;
-    case 'checkpoint':
-      return t`Saves a restore point for every document in the project`;
+      return t`Imports a skill into this brain`;
     case 'restore_version':
       return t`Restores a document or skill to an earlier version`;
     default:
@@ -357,46 +349,40 @@ function kindPurpose(toolKind: string): string | null {
   }
 }
 
-export function describeToolPurpose(call: {
-  title: string;
-  toolKind: string;
-  rawInput: unknown;
-}): string | null {
-  const tool = openKnowledgeToolName(call);
+export function describeToolPurpose(call: ToolCallFacts): string | null {
+  const tool = openKnowledgeToolName(call.identity);
   if (tool !== null) return openKnowledgePurpose(tool);
-  const match = MCP_TITLE.exec(call.title.trim());
-  const server = match?.[2];
-  const mcpTool = match?.[3];
-  if (server !== undefined && mcpTool !== undefined) {
+  const mcp = mcpServerTool(call.identity);
+  if (mcp !== null) {
+    const { server, tool: mcpTool } = mcp;
     return t`${mcpTool} from the ${server} MCP server`;
   }
   return kindPurpose(call.toolKind);
 }
 
-export function toolRunLabel(call: { title: string; toolKind: string; rawInput: unknown }): string {
-  const tool = openKnowledgeToolName(call);
+export function toolRunLabel(call: ToolCallFacts): string {
+  const tool = openKnowledgeToolName(call.identity);
   if (tool !== null) return `OpenKnowledge ${tool.replace(/_/g, ' ')}`;
-  return mcpServerAndTool(call.title) ?? kindLabel(call.toolKind) ?? call.title;
+  return (
+    mcpServerAndTool(call.identity) ?? call.identity?.name ?? kindLabel(call.toolKind) ?? call.title
+  );
 }
 
-export function toolRunKey(call: { title: string; toolKind: string; rawInput: unknown }): string {
-  const tool = openKnowledgeToolName(call);
+export function toolRunKey(call: ToolCallFacts): string {
+  const tool = openKnowledgeToolName(call.identity);
   if (tool !== null) return `ok:${tool}`;
-  const match = MCP_TITLE.exec(call.title.trim());
-  const server = match?.[2];
-  const mcpTool = match?.[3];
-  if (server !== undefined && mcpTool !== undefined) return `mcp:${server}.${mcpTool}`;
-  return `kind:${call.toolKind}`;
+  const mcp = mcpServerTool(call.identity);
+  if (mcp !== null) return `mcp:${mcp.server}.${mcp.tool}`;
+  if (call.identity !== null) return `tool:${call.identity.name}`;
+  return kindLabel(call.toolKind) === null
+    ? `title:${call.toolKind}:${call.title}`
+    : `kind:${call.toolKind}`;
 }
 
-export function describeToolCall(call: {
-  title: string;
-  toolKind: string;
-  rawInput: unknown;
-}): ToolCallDisplay {
-  const openKnowledge = identifyOpenKnowledgeToolCall(call);
+export function describeToolCall(call: ToolCallFacts): ToolCallDisplay {
+  const openKnowledge = identifyOpenKnowledgeToolCall(call.identity, call.rawInput);
   if (openKnowledge !== null) return openKnowledgeDisplay(openKnowledge.tool, openKnowledge.args);
-  const text = mcpServerAndTool(call.title) ?? call.title;
+  const text = mcpServerAndTool(call.identity) ?? call.title;
   const value = argumentValue(call.rawInput);
   const redundant = value !== undefined && text.includes(value);
   return {

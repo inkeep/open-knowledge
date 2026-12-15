@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
+import { listingOf } from '@/lib/brain-listing.test-helper';
 
 interface PageListCachePayload {
   pages: Set<string>;
@@ -17,6 +19,10 @@ vi.doMock('@/lib/documents-events', () => ({
 }));
 
 vi.doMock('@/editor/page-list-cache', () => ({
+  shownSoleDocument: () => null,
+  onPageListRefreshRequested: () => () => {},
+  subscribeDocumentIndex: () => () => {},
+  beginPageListRefresh: () => 1,
   buildPageIconsIndex: (pageMeta: ReadonlyMap<string, { icon?: string }>) => {
     const icons = new Map<string, string>();
     for (const [docName, meta] of pageMeta) {
@@ -41,34 +47,30 @@ vi.doMock('@/editor/page-list-cache', () => ({
     }
     return index;
   },
+  cancelScheduledPageListRefresh: () => {},
+  endPageListRefresh: () => {},
+  publishPageListRefreshOutcome: () => {},
+  schedulePageListRefresh: () => {},
   setPageListCache: setPageListCacheMock,
 }));
 
-interface PagesResponseBody {
-  pages: {
-    docName: string;
-    title: string;
-    size: number;
-    modified: string;
-    docExt?: string;
-    icon?: string;
-  }[];
-}
-interface DocumentListEntry {
+interface ListedRow {
   kind: 'document' | 'asset' | 'folder';
   path?: string;
 }
-type ResponseResolver = (res: Response) => void;
+type ListingResolver = (listing: BrainListing) => void;
 
-let pageResolvers: ResponseResolver[] = [];
-let docResolvers: ResponseResolver[] = [];
-let originalFetch: typeof globalThis.fetch;
+let listingResolvers: ListingResolver[] = [];
 
-function jsonRes(body: unknown) {
-  return { ok: true, json: async () => body } as Response;
-}
+const listBrainEntries = vi.fn(
+  (_query: BrainListingQuery, _signal?: AbortSignal) =>
+    new Promise<BrainListing>((resolve) => {
+      listingResolvers.push(resolve);
+    }),
+);
+vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-function pagesBody(
+function documentRows(
   entries: Array<
     | string
     | {
@@ -78,32 +80,34 @@ function pagesBody(
         icon?: string;
       }
   >,
-): PagesResponseBody {
-  return {
-    pages: entries.map((entry) => {
-      const docName = typeof entry === 'string' ? entry : entry.docName;
-      return {
-        docName,
-        title: typeof entry === 'string' ? entry : (entry.title ?? entry.docName),
-        size: 1,
-        modified: '2026-01-01T00:00:00.000Z',
-        docExt: typeof entry === 'string' ? undefined : entry.docExt,
-        icon: typeof entry === 'string' ? undefined : entry.icon,
-      };
-    }),
-  };
+) {
+  return entries.map((entry) => {
+    const docName = typeof entry === 'string' ? entry : entry.docName;
+    return {
+      kind: 'document',
+      docName,
+      title: typeof entry === 'string' ? entry : (entry.title ?? entry.docName),
+      size: 1,
+      modified: '2026-01-01T00:00:00.000Z',
+      docExt: typeof entry === 'string' ? undefined : entry.docExt,
+      icon: typeof entry === 'string' ? undefined : entry.icon,
+    };
+  });
 }
 
-async function settleRound(
-  docNames: Parameters<typeof pagesBody>[0],
-  documents: DocumentListEntry[] = [],
-) {
-  const pr = pageResolvers.shift();
-  const dr = docResolvers.shift();
-  if (!pr || !dr) throw new Error('settleRound: no in-flight fetch pair to resolve');
+async function pendingListings(): Promise<number> {
   await act(async () => {
-    pr(jsonRes(pagesBody(docNames)));
-    dr(jsonRes({ documents }));
+    await vi.dynamicImportSettled();
+  });
+  return listingResolvers.length;
+}
+
+async function settleRound(docNames: Parameters<typeof documentRows>[0], rows: ListedRow[] = []) {
+  await pendingListings();
+  const resolve = listingResolvers.shift();
+  if (!resolve) throw new Error('settleRound: no in-flight listing to resolve');
+  await act(async () => {
+    resolve(listingOf([...documentRows(docNames), ...rows]));
     await Promise.resolve();
   });
 }
@@ -113,29 +117,13 @@ function latestCachePayload() {
 }
 
 beforeEach(() => {
-  pageResolvers = [];
-  docResolvers = [];
+  listingResolvers = [];
+  listBrainEntries.mockClear();
   setPageListCacheMock.mockClear();
-  originalFetch = globalThis.fetch;
-  globalThis.fetch = ((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url.includes('/api/pages')) {
-      return new Promise<Response>((resolve) => {
-        pageResolvers.push(resolve);
-      });
-    }
-    if (url.includes('/api/documents')) {
-      return new Promise<Response>((resolve) => {
-        docResolvers.push(resolve);
-      });
-    }
-    return Promise.reject(new Error(`unexpected fetch: ${url}`));
-  }) as typeof globalThis.fetch;
 });
 
 afterEach(() => {
   cleanup();
-  globalThis.fetch = originalFetch;
 });
 
 function Probe() {
@@ -177,14 +165,14 @@ describe('PageListContext loading stability', () => {
 
     const coldNode = screen.getByTestId('page-list-content');
     coldNode.setAttribute('data-marker', 'cold');
-    const pageFetchesAfterCold = pageResolvers.length;
+    const listingsAfterCold = await pendingListings();
 
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
       await Promise.resolve();
     });
 
-    expect(pageResolvers.length).toBe(pageFetchesAfterCold + 1);
+    expect(await pendingListings()).toBe(listingsAfterCold + 1);
 
     expect(screen.queryByTestId('page-list-skeleton')).toBeNull();
     const inFlightNode = screen.getByTestId('page-list-content');

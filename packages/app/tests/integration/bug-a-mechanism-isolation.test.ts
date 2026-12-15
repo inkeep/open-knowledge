@@ -32,7 +32,7 @@ function captureServerState(
   docName: string,
   label: string,
 ): { ytext: string | null; frag: string | null } {
-  const sd = server.instance.hocuspocus.documents.get(docName);
+  const sd = server.hocuspocus.documents.get(docName);
   if (!sd) {
     console.log(`[${label}] server doc NOT LOADED`);
     return { ytext: null, frag: null };

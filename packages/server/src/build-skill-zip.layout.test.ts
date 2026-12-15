@@ -14,7 +14,6 @@ vi.mock('node:fs', async (importOriginal) => {
 });
 
 import { __testing, resolveBundledSkillDir } from './build-skill-zip.ts';
-import { listPackSkillSources } from './skill-pack-sources.ts';
 
 const { bundledSkillCandidates, missingBundleMessage } = __testing;
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
@@ -33,15 +32,13 @@ const at = (...segments: string[]) => join(ROOT, ...segments);
 
 describe('resolveBundledSkillDir running from source', () => {
   test('reads the package source assets even when a build output is present', () => {
-    expect(resolveBundledSkillDir('project')).toBe(join(PACKAGE, 'assets', 'skills', 'project'));
-    expect(listPackSkillSources('okf')[0]?.sourceDir).toBe(
-      join(PACKAGE, 'assets', 'skills', 'packs', 'okf'),
+    expect(resolveBundledSkillDir('write-skill')).toBe(
+      join(PACKAGE, 'assets', 'skills', 'write-skill'),
     );
   });
 
   test('a bundle missing from the source stays missing even when a build output holds it', () => {
-    expect(() => resolveBundledSkillDir('packs/removed-pack')).toThrow(/not found/);
-    expect(listPackSkillSources('removed-pack')).toEqual([]);
+    expect(() => resolveBundledSkillDir('removed-bundle')).toThrow(/not found/);
   });
 
   test('a miss names the source assets and prescribes no build', () => {
@@ -54,12 +51,12 @@ describe('resolveBundledSkillDir running from source', () => {
 
 describe('missingBundleMessage', () => {
   test('a miss from a build prescribes the package build', () => {
-    const tried = [at('cli', 'dist', 'assets', 'skills', 'project')];
-    expect(missingBundleMessage('project', moduleAt('cli', 'dist', 'cli.mjs'), tried)).toContain(
-      'Run `pnpm run build`',
-    );
+    const tried = [at('cli', 'dist', 'assets', 'skills', 'write-skill')];
     expect(
-      missingBundleMessage('project', moduleAt('pkg', 'src', 'build-skill-zip.ts'), tried),
+      missingBundleMessage('write-skill', moduleAt('cli', 'dist', 'cli.mjs'), tried),
+    ).toContain('Run `pnpm run build`');
+    expect(
+      missingBundleMessage('write-skill', moduleAt('pkg', 'src', 'build-skill-zip.ts'), tried),
     ).not.toContain('pnpm run build');
   });
 });
@@ -71,25 +68,25 @@ describe('bundledSkillCandidates', () => {
 
   test('a module running from source probes only the package source assets', () => {
     expect(
-      bundledSkillCandidates('project', moduleAt('pkg', 'src', 'build-skill-zip.ts'), {}),
-    ).toEqual([at('pkg', 'assets', 'skills', 'project')]);
+      bundledSkillCandidates('write-skill', moduleAt('pkg', 'src', 'build-skill-zip.ts'), {}),
+    ).toEqual([at('pkg', 'assets', 'skills', 'write-skill')]);
   });
 
   test('a query on the module URL leaves it running from source', () => {
     const url = `${moduleAt('pkg', 'src', 'build-skill-zip.ts')}?t=1`;
-    expect(bundledSkillCandidates('project', url, {})).toEqual([
-      at('pkg', 'assets', 'skills', 'project'),
+    expect(bundledSkillCandidates('write-skill', url, {})).toEqual([
+      at('pkg', 'assets', 'skills', 'write-skill'),
     ]);
   });
 
   test('the server build installed with the desktop app probes its build output first', () => {
-    const server = ['app', 'node_modules', '@inkeep', 'open-knowledge-server'];
+    const server = ['app', 'node_modules', '@inkeep', 'openknowledge-server'];
     expect(
-      bundledSkillCandidates('packs/okf', moduleAt(...server, 'dist', 'index.mjs'), {}),
+      bundledSkillCandidates('write-skill', moduleAt(...server, 'dist', 'index.mjs'), {}),
     ).toEqual([
-      at(...server, 'dist', 'assets', 'skills', 'packs', 'okf'),
-      at(...server, 'assets', 'skills', 'packs', 'okf'),
-      at(...server, 'dist', 'assets', 'skills', 'packs', 'okf'),
+      at(...server, 'dist', 'assets', 'skills', 'write-skill'),
+      at(...server, 'assets', 'skills', 'write-skill'),
+      at(...server, 'dist', 'assets', 'skills', 'write-skill'),
     ]);
   });
 
@@ -104,15 +101,17 @@ describe('bundledSkillCandidates', () => {
   test('a co-installed desktop app comes first in both layouts, /Applications skipped under test', () => {
     vi.stubEnv('NODE_ENV', 'test');
     const opts = { checkDesktop: true, platform: 'darwin' as const, home: at('home') };
-    const desktop = join(at('home'), 'Applications', APP_SKILLS, 'project');
+    const desktop = join(at('home'), 'Applications', APP_SKILLS, 'write-skill');
     expect(
-      bundledSkillCandidates('project', moduleAt('pkg', 'src', 'build-skill-zip.ts'), opts),
-    ).toEqual([desktop, at('pkg', 'assets', 'skills', 'project')]);
-    expect(bundledSkillCandidates('project', moduleAt('cli', 'dist', 'cli.mjs'), opts)).toEqual([
-      desktop,
-      at('cli', 'dist', 'assets', 'skills', 'project'),
-      at('cli', 'assets', 'skills', 'project'),
-      at('cli', 'dist', 'assets', 'skills', 'project'),
-    ]);
+      bundledSkillCandidates('write-skill', moduleAt('pkg', 'src', 'build-skill-zip.ts'), opts),
+    ).toEqual([desktop, at('pkg', 'assets', 'skills', 'write-skill')]);
+    expect(bundledSkillCandidates('write-skill', moduleAt('cli', 'dist', 'cli.mjs'), opts)).toEqual(
+      [
+        desktop,
+        at('cli', 'dist', 'assets', 'skills', 'write-skill'),
+        at('cli', 'assets', 'skills', 'write-skill'),
+        at('cli', 'dist', 'assets', 'skills', 'write-skill'),
+      ],
+    );
   });
 });

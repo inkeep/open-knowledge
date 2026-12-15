@@ -1,9 +1,14 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { toBroadcasterKey } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
-import { listAgentActivity } from '../../../../packages/server/src/agent-activity.ts';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import type { TestServer } from './test-harness';
-import { agentUndo, agentWriteMd, createTestServer } from './test-harness';
+import {
+  agentUndoRequest,
+  agentWriteMdRequest,
+  agentWriteSession,
+  createTestServer,
+} from './test-harness';
 
 let server: TestServer;
 
@@ -20,27 +25,36 @@ async function writeAs(
   markdown: string,
   docName: string,
   srv: TestServer = server,
-): Promise<void> {
-  await agentWriteMd(srv.port, markdown, {
+): Promise<string> {
+  const written = await agentWriteMdRequest(srv, {
+    markdown,
+    position: 'append',
     docName,
     agentId: agentIdSuffix,
     agentName: `TestAgent-${agentIdSuffix}`,
   });
+  if (!written.ok) throw new Error(`agent write failed: ${written.status}`);
+  return agentWriteSession(written);
 }
 
-describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
+async function undoAs(docName: string, session: string, steps: number | 'all'): Promise<void> {
+  const res = await agentUndoRequest(server, { docName, sessionId: session, steps });
+  if (!res.ok) throw new Error(`agent undo failed: ${res.status}`);
+}
+
+describe('C11 — Agent undo isolation + CC1 signal', () => {
   test('AC-P4: last-scope undo on fileX pops exactly one StackItem; fileY stack untouched', async () => {
     const docX = `test-c11-p4-x-${crypto.randomUUID()}`;
     const docY = `test-c11-p4-y-${crypto.randomUUID()}`;
     const agentSuffix = `p4-${crypto.randomUUID().slice(0, 8)}`;
-    const connectionId = `agent-${agentSuffix}`;
-    const sessionManager = server.instance.sessionManager;
+    const sessionManager = server.sessionManager;
 
-    await writeAs(agentSuffix, 'burst 1\n', docX);
+    const session = await writeAs(agentSuffix, 'burst 1\n', docX);
+    const connectionId = toBroadcasterKey(session);
     await wait(600);
     await writeAs(agentSuffix, 'burst 2\n', docX);
     await wait(600);
-    await writeAs(agentSuffix, 'burst Y\n', docY);
+    expect(await writeAs(agentSuffix, 'burst Y\n', docY)).toBe(session);
     await wait(400);
 
     const sessX = await sessionManager.getSession(docX, connectionId);
@@ -52,7 +66,7 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
     expect(stackXBefore).toBeGreaterThanOrEqual(2);
     expect(stackYBefore).toBeGreaterThanOrEqual(1);
 
-    await agentUndo(server.port, { docName: docX, connectionId, scope: 'last' });
+    await undoAs(docX, session, 1);
     await wait(300);
 
     expect(sessX.um.undoStack.length).toBe(stackXBefore - 1);
@@ -66,14 +80,14 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
     const docX = `test-c11-p5-x-${crypto.randomUUID()}`;
     const docY = `test-c11-p5-y-${crypto.randomUUID()}`;
     const agentSuffix = `p5-${crypto.randomUUID().slice(0, 8)}`;
-    const connectionId = `agent-${agentSuffix}`;
-    const sessionManager = server.instance.sessionManager;
+    const sessionManager = server.sessionManager;
 
-    await writeAs(agentSuffix, 'alpha\n', docX);
+    const session = await writeAs(agentSuffix, 'alpha\n', docX);
+    const connectionId = toBroadcasterKey(session);
     await wait(600);
     await writeAs(agentSuffix, 'beta\n', docX);
     await wait(600);
-    await writeAs(agentSuffix, 'Y-content\n', docY);
+    expect(await writeAs(agentSuffix, 'Y-content\n', docY)).toBe(session);
     await wait(400);
 
     const sessX = await sessionManager.getSession(docX, connectionId);
@@ -87,7 +101,7 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
     expect(stackXBefore).toBeGreaterThanOrEqual(2);
     expect(stackYBefore).toBeGreaterThanOrEqual(1);
 
-    await agentUndo(server.port, { docName: docX, connectionId, scope: 'session' });
+    await undoAs(docX, session, 'all');
     await wait(400);
 
     expect(sessX.um.undoStack.length).toBe(0);
@@ -105,10 +119,10 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
     const docZ = `test-c11-p6-z-${crypto.randomUUID()}`;
     const agentA = `p6a-${crypto.randomUUID().slice(0, 8)}`;
     const agentB = `p6b-${crypto.randomUUID().slice(0, 8)}`;
-    const connectionIdA = `agent-${agentA}`;
-    const sessionManager = server.instance.sessionManager;
+    const sessionManager = server.sessionManager;
 
-    await writeAs(agentA, 'A-unique-content\n', docZ);
+    const sessionA = await writeAs(agentA, 'A-unique-content\n', docZ);
+    const connectionIdA = toBroadcasterKey(sessionA);
     await writeAs(agentB, 'B-unique-content\n', docZ);
 
     const sessA = await sessionManager.getSession(docZ, connectionIdA);
@@ -123,7 +137,7 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
     expect(ytext.toString()).toContain('B-unique-content');
     expect(ytext.toString()).toContain('human-unique-content');
 
-    await agentUndo(server.port, { docName: docZ, connectionId: connectionIdA, scope: 'session' });
+    await undoAs(docZ, sessionA, 'all');
     await wait(400);
 
     const finalText = ytext.toString();
@@ -136,10 +150,10 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
   });
 
   test('CC1: agent write triggers signal("session-activity") on cc1Broadcaster', async () => {
-    const ccServer = await createTestServer({ gitEnabled: true, commitDebounceMs: 200 });
+    const ccServer = await createTestServer({});
 
     try {
-      const broadcaster = ccServer.instance.cc1Broadcaster;
+      const broadcaster = ccServer.cc1Broadcaster;
       if (!broadcaster) throw new Error('cc1Broadcaster unexpectedly null');
       const spy = vi.spyOn(broadcaster, 'signal');
 
@@ -167,51 +181,4 @@ describe('C11 — Activity Panel undo isolation + CC1 signal', () => {
       await ccServer.cleanup();
     }
   }, 30_000);
-
-  test('listAgentActivity: no sessions → { sessionAlive: false, agent: null, files: [] }', () => {
-    const sessionManager = server.instance.sessionManager;
-    const result = listAgentActivity(sessionManager, 'agent-does-not-exist-xyz');
-    expect(result).toEqual({ sessionAlive: false, agent: null, files: [] });
-  });
-
-  test('listAgentActivity: files ordered by most-recent-burst DESC, bursts by stackIndex DESC', async () => {
-    const docFirst = `test-c11-ord-first-${crypto.randomUUID()}`;
-    const docSecond = `test-c11-ord-second-${crypto.randomUUID()}`;
-    const agentSuffix = `ord-${crypto.randomUUID().slice(0, 8)}`;
-    const connectionId = `agent-${agentSuffix}`;
-    const sessionManager = server.instance.sessionManager;
-
-    await writeAs(agentSuffix, 'first-doc-burst1\n', docFirst);
-    await wait(600);
-    await writeAs(agentSuffix, 'second-doc-burst1\n', docSecond);
-    await wait(600);
-    await writeAs(agentSuffix, 'second-doc-burst2\n', docSecond);
-    await wait(400);
-
-    await sessionManager.getSession(docFirst, connectionId);
-    await sessionManager.getSession(docSecond, connectionId);
-
-    const result = listAgentActivity(sessionManager, connectionId);
-
-    expect(result.sessionAlive).toBe(true);
-    expect(result.files.length).toBeGreaterThanOrEqual(2);
-
-    const fileNames = result.files.map((f) => f.docName);
-    const idxFirst = fileNames.indexOf(docFirst);
-    const idxSecond = fileNames.indexOf(docSecond);
-    expect(idxSecond).toBeLessThan(idxFirst);
-
-    const secondFile = result.files.find((f) => f.docName === docSecond);
-    expect(secondFile).toBeDefined();
-    if (secondFile && secondFile.bursts.length >= 2) {
-      for (let i = 0; i < secondFile.bursts.length - 1; i++) {
-        expect(secondFile.bursts[i].stackIndex).toBeGreaterThan(
-          secondFile.bursts[i + 1].stackIndex,
-        );
-      }
-    }
-
-    await sessionManager.closeSession(docFirst, connectionId);
-    await sessionManager.closeSession(docSecond, connectionId);
-  });
 });

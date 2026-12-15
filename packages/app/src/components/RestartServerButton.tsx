@@ -1,18 +1,25 @@
 import { Trans } from '@lingui/react/macro';
 import { useState } from 'react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import '@/lib/desktop-bridge-types';
-import { restartCollabServer } from '@/lib/restart-collab-server';
+import { brainCapabilities } from '@/lib/brain-capabilities';
+import { restartCollabServer, showServerRestartFailure } from '@/lib/restart-collab-server';
 
-export function RestartServerButton({ className }: { className?: string }) {
+export function RestartServerButton({
+  className,
+  primary = false,
+}: {
+  className?: string;
+  primary?: boolean;
+}) {
   const [restarting, setRestarting] = useState(false);
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
   if (!bridge) return null;
+  if (!brainCapabilities().restartServer) return null;
 
   return (
     <Button
-      variant="outline-mono"
+      variant={primary ? 'default' : 'outline-mono'}
       size="sm"
       className={className}
       disabled={restarting}
@@ -20,9 +27,7 @@ export function RestartServerButton({ className }: { className?: string }) {
         setRestarting(true);
         restartCollabServer(bridge)
           .then((result) => {
-            if (!result.ok) {
-              toast.error(result.message, { id: 'server-restart-error', duration: Infinity });
-            }
+            if (!result.ok) showServerRestartFailure(result.message);
           })
           .catch(() => {})
           .finally(() => setRestarting(false));

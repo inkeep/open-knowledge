@@ -1,4 +1,4 @@
-import type { UninstallNoticeScreen as UninstallNoticeSpec } from '@inkeep/open-knowledge-core';
+import type { UninstallNoticeScreen as UninstallNoticeSpec } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -7,7 +7,7 @@ import { UninstallNoticeScreen } from './UninstallNoticeScreen';
 const CONFIRM_NOTICE: UninstallNoticeSpec = {
   title: 'Uninstall OpenKnowledge?',
   paragraphs: [
-    'This removes OpenKnowledge’s settings and integrations from your Mac, but keeps your markdown content and authored skills.',
+    'This removes OpenKnowledge’s settings and integrations from your Mac, but keeps your markdown content, SQLite projects and authored skills.',
     'OpenKnowledge will quit before cleanup starts. A dialog will show the result and help you remove the app itself.',
   ],
   confirmLabel: 'Uninstall OpenKnowledge',
@@ -18,7 +18,7 @@ const CONFIRM_NOTICE: UninstallNoticeSpec = {
 const FAILURE_NOTICE: UninstallNoticeSpec = {
   title: 'Cleanup didn’t finish',
   paragraphs: ['Some files may not have been removed — details below.'],
-  log: 'Deinitializing project: /Users/dev/Notes\ndeinit=1 global=0',
+  log: 'Deinitializing brain: /Users/dev/Notes\ndeinit=1 global=0',
   footnote: 'Also saved to /Users/dev/Library/Logs/OpenKnowledge/uninstall.log',
   confirmLabel: 'Continue',
 };
@@ -105,7 +105,7 @@ const SUCCESS_NOTICE = {
   checklist: [
     {
       label: 'Kept your content',
-      detail: 'Markdown files and authored skills were left untouched.',
+      detail: 'Markdown files, SQLite projects and authored skills were left untouched.',
       done: true,
     },
     {

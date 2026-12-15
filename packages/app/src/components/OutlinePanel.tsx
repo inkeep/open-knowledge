@@ -1,17 +1,20 @@
-// oxlint-disable ok/no-raw-html-interactive-element -- pre-rule backlog — file uses raw <button>/<input>/<textarea> awaiting shadcn migration; tracked at https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-raw-html-interactive-element
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
+import type { HocuspocusProvider } from '@hocuspocus/provider';
+import { isManagedArtifactDocName } from '@inkeep/openknowledge-core/constants/cc1';
+import { publicApiNotFoundResource } from '@inkeep/openknowledge-core/public-api';
 import {
-  PageHeadingsSuccessSchema,
-  ProblemDetailsSchema,
-} from '@inkeep/open-knowledge-core/schemas/api';
-import type { HeadingEntry } from '@inkeep/open-knowledge-core/utils/slug';
-import { t } from '@lingui/core/macro';
+  extractHeadings,
+  resolveHeadingMentions,
+} from '@inkeep/openknowledge-core/utils/heading-scan';
+import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useFileAccess } from '@/cloud-web/file-access';
+import { CopyButton } from '@/components/copy/CopyButton';
 import { usePageList } from '@/components/PageListContext';
 import { isKnownPageDocName } from '@/components/page-membership';
+import { Button } from '@/components/ui/base-button';
 import {
   Panel,
   PanelBody,
@@ -21,63 +24,146 @@ import {
   PanelHeader,
   PanelTitle,
 } from '@/components/ui/panel';
+import { useDocumentEditorKind } from '@/components/use-document-editor-kind';
 import { useDocumentContext } from '@/editor/DocumentContext';
-import { HttpResponseParseError } from '@/editor/http-client';
+import { type OutlineRowRef, withSlugOccurrences } from '@/editor/outline-heading-target';
 import { rememberPendingSourceNavigation } from '@/editor/source-editor-navigation';
-import { useActiveHeading } from '@/hooks/useActiveHeading';
+import { getSharedMarkdownManager } from '@/editor/utils/md-singleton';
+import { useMentionName } from '@/hooks/use-mention-name';
+import { type HeldHeading, useActiveHeading } from '@/hooks/useActiveHeading';
+import { BrainApiUnavailableError } from '@/lib/brain-api-support';
+import { cloudUnavailableOfflineCopy } from '@/lib/cloud-connection-copy';
+import { isCloudNetworkError } from '@/lib/cloud-network-error';
+import { resetObservedResource, useResourceQuery } from '@/lib/data/resource';
+import { ResourceError } from '@/lib/data/resource-error';
+import { pageHeadings } from '@/lib/data/resources/page-headings';
 import { emitDiagnosticBreadcrumb } from '@/lib/diagnostic-breadcrumb';
+import {
+  hashFromListedDoc,
+  pushHashWithoutNavigation,
+  readManagedHashHistoryEntry,
+} from '@/lib/doc-hash';
+import { documentLink, useDocumentLinkAddress } from '@/lib/document-link';
+import { usePresentedPendingBrain } from '@/lib/pending-brain-presentation';
 import { ProfilerBoundary } from '@/lib/perf';
+import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
 import { cn } from '@/lib/utils';
 
-/**
- * Matches the `TYPING_DEFER_MS` convention from precedent #11 — a 300 ms trailing-edge window
- * coalesces bursts of keystrokes into a single fetch while still updating the outline fast enough
- * to feel live.
- */
-const OUTLINE_INVALIDATE_DEBOUNCE_MS = 300;
+const OUTLINE_LOCAL_DERIVE_DEBOUNCE_MS = 300;
+const OUTLINE_OPEN_PAGE_WAIT_MS = 30_000;
 
-async function fetchHeadings(docName: string): Promise<HeadingEntry[]> {
-  const res = await fetch(`/api/page-headings?docName=${encodeURIComponent(docName)}`);
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch (cause) {
-    throw new HttpResponseParseError(t`Page headings response was not JSON`, {
-      cause,
-      status: res.status,
-    });
-  }
-  if (!res.ok) {
-    const problem = ProblemDetailsSchema.safeParse(body);
-    if (!problem.success) {
-      throw new HttpResponseParseError(t`Page headings error response did not match RFC 9457`, {
-        status: res.status,
-      });
-    }
-    throw new Error(problem.data.title);
-  }
-  const success = PageHeadingsSuccessSchema.safeParse(body);
-  if (!success.success) {
-    throw new HttpResponseParseError(t`Page headings response did not match success schema`, {
-      status: res.status,
-    });
-  }
-  return success.data.headings ?? [];
+interface LocalHeadings {
+  readonly provider: HocuspocusProvider;
+  readonly headings: HeadingEntry[];
 }
 
-const ITEM_H = 32;
+function useLocalHeadings(
+  provider: HocuspocusProvider | null,
+  trustLocalCopy: boolean,
+): HeadingEntry[] | null {
+  const [local, setLocal] = useState<LocalHeadings | null>(null);
+  const publishingFor = useRef<HocuspocusProvider | null>(null);
+
+  useEffect(() => {
+    if (!provider) return;
+    const ytext = provider.document.getText('source');
+    let publishing = false;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    const publish = () => {
+      setLocal({ provider, headings: extractHeadings(ytext.toString()) });
+    };
+    const onSynced = () => {
+      const followsCopy = trustLocalCopy || publishingFor.current === provider;
+      if (publishing || !(followsCopy || provider.isSynced)) return;
+      publishing = true;
+      publishingFor.current = provider;
+      publish();
+    };
+    const onChange = () => {
+      if (!publishing) return;
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        publish();
+      }, OUTLINE_LOCAL_DERIVE_DEBOUNCE_MS);
+    };
+    onSynced();
+    provider.on('synced', onSynced);
+    ytext.observe(onChange);
+    return () => {
+      provider.off('synced', onSynced);
+      ytext.unobserve(onChange);
+      if (debounceTimer !== null) clearTimeout(debounceTimer);
+    };
+  }, [provider, trustLocalCopy]);
+
+  return provider !== null && local?.provider === provider ? local.headings : null;
+}
+
+function offlineCause(error: Error | null): Error | string | null {
+  return error instanceof ResourceError &&
+    error.cause instanceof BrainApiUnavailableError &&
+    error.cause.reason === 'no-client'
+    ? cloudUnavailableOfflineCopy()
+    : error;
+}
+
+function isPageNotOnServer(error: Error | null): boolean {
+  return error instanceof ResourceError && publicApiNotFoundResource(error.cause) === 'document';
+}
+
+function subscribeToSynced(provider: HocuspocusProvider | null, onChange: () => void) {
+  if (!provider) return () => {};
+  provider.on('synced', onChange);
+  provider.on('close', onChange);
+  return () => {
+    provider.off('synced', onChange);
+    provider.off('close', onChange);
+  };
+}
+
+function useProviderSynced(provider: HocuspocusProvider | null): boolean {
+  return useSyncExternalStore(
+    (onChange) => subscribeToSynced(provider, onChange),
+    () => provider?.isSynced ?? false,
+  );
+}
+
 const LEVEL_W = 12;
 const MARKER_SIZE = 6;
+
+function outlineHeadingId(docName: string, slug: string): string {
+  return `outline-heading-${encodeURIComponent(docName)}-${slug}`;
+}
+
+function revealOutlineRow(row: HTMLElement | null | undefined) {
+  if (!row) return;
+  const panel = row.closest<HTMLElement>('[data-slot="panel-body"]');
+  if (!panel) return;
+
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(panel);
+  const { top, bottom } = row.getBoundingClientRect();
+  const scrollportTop = panel.getBoundingClientRect().top + panel.clientTop;
+  const panelTop = scrollportTop + Number.parseFloat(scrollPaddingTop);
+  const panelBottom = scrollportTop + panel.clientHeight - Number.parseFloat(scrollPaddingBottom);
+
+  if (top < panelTop) {
+    panel.scrollTop += top - panelTop;
+  } else if (bottom > panelBottom) {
+    panel.scrollTop += bottom - panelBottom;
+  }
+}
 
 export interface OutlineNavDetail {
   docName: string;
   index: number;
   slug: string;
+  occurrence: number;
   mode: 'wysiwyg' | 'source';
   onNavigated?: (target: HTMLElement) => void;
 }
 
-export const OUTLINE_NAV_EVENT = 'open-knowledge:outline-nav';
+export const OUTLINE_NAV_EVENT = 'openknowledge:outline-nav';
 
 export const OUTLINE_NAV_BREADCRUMB = 'ok-outline-nav';
 
@@ -110,61 +196,120 @@ function OutlinePanelInner({
   onNavigated?: (target: HTMLElement) => void;
 }) {
   const { t } = useLingui();
-  const { pages, loading, error: pageListError } = usePageList();
-  const queryClient = useQueryClient();
-  const { activeProvider, activeDocName } = useDocumentContext();
-  const isKnownPage = isKnownPageDocName(pages, docName);
-  const queryCache = queryClient.getQueryCache();
-  const hasHeadingsQuery = useSyncExternalStore(
-    queryCache.subscribe,
-    () => queryClient.getQueryState(['page-headings', docName]) !== undefined,
+  const linkAddress = useDocumentLinkAddress();
+  const { pages, loading, error: pageListError, documentIndex } = usePageList();
+  const { activeProvider, activeDocName, readOnlyDocument } = useDocumentContext();
+  const isKnownPage = readOnlyDocument?.docName === docName || isKnownPageDocName(pages, docName);
+  const canResolve = !loading && isKnownPage;
+  const editorKind = useDocumentEditorKind(docName);
+  const hasOutline = editorKind === 'markdown';
+  const kindPending = canResolve && editorKind === null;
+  const localProvider =
+    canResolve && hasOutline && activeDocName === docName ? activeProvider : null;
+  const settingUp = usePresentedPendingBrain() !== null;
+  const localSynced = useProviderSynced(localProvider);
+  const localHeadings = useLocalHeadings(localProvider, settingUp);
+  const hasLocalHeadings = localHeadings !== null;
+  const isFileView = useFileAccess() !== null;
+  const awaitsLocalHeadings = (isFileView || settingUp) && hasOutline && !hasLocalHeadings;
+  const [resolvedDoc, setResolvedDoc] = useState<string | null>(null);
+  if (canResolve && resolvedDoc !== docName) setResolvedDoc(docName);
+  const isUnresolvable =
+    !loading && pageListError === null && !isKnownPage && resolvedDoc === docName;
+  const remote = useResourceQuery(
+    pageHeadings,
+    {
+      enabled:
+        canResolve &&
+        hasOutline &&
+        !isFileView &&
+        !settingUp &&
+        !localSynced &&
+        !hasLocalHeadings &&
+        !isManagedArtifactDocName(docName),
+    },
+    docName,
   );
-  const isUnresolvable = !loading && pageListError === null && !isKnownPage && hasHeadingsQuery;
-  const {
-    data: headings = [],
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: ['page-headings', docName],
-    queryFn: () => fetchHeadings(docName),
-    enabled: !loading && isKnownPage,
-    staleTime: Number.POSITIVE_INFINITY,
+  const { isLoading, status, refetch } = remote;
+  const [openPageWaitEndedFor, setOpenPageWaitEndedFor] = useState<string | null>(null);
+  const awaitsOpenPage =
+    localProvider !== null &&
+    !hasLocalHeadings &&
+    remote.data === undefined &&
+    openPageWaitEndedFor !== docName &&
+    isPageNotOnServer(remote.error);
+  const error = hasOutline && localHeadings === null && !awaitsOpenPage ? remote.error : null;
+  const headings = hasOutline ? (localHeadings ?? remote.data?.items ?? []) : [];
+  const hasMentions = headings.some((heading) => heading.text.includes('<@'));
+  const mentionName = useMentionName(canResolve && hasMentions);
+  const labels = headings.map(
+    (heading) =>
+      getSharedMarkdownManager().readHeadingLabel(heading.level, heading.text, mentionName) ??
+      resolveHeadingMentions(heading.text, mentionName),
+  );
+  useCloudOfflineRetry(offlineCause(error), () => void refetch());
+  const recordedFailure = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (status === 'success') recordedFailure.current = null;
+    if (error === null) return;
+    const failure = `${docName}\n${String(error)}`;
+    if (recordedFailure.current === failure) return;
+    recordedFailure.current = failure;
+    console.error('[outline] heading request failed', { docName, error });
+  }, [error, status, docName]);
+
+  useEffect(() => {
+    if (!awaitsOpenPage) return;
+    const timer = setTimeout(() => setOpenPageWaitEndedFor(docName), OUTLINE_OPEN_PAGE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [awaitsOpenPage, docName]);
+
+  useEffect(() => {
+    if (isUnresolvable || hasLocalHeadings) void resetObservedResource(pageHeadings, docName);
+  }, [isUnresolvable, hasLocalHeadings, docName]);
+
+  const isResolving =
+    loading ||
+    kindPending ||
+    isLoading ||
+    awaitsLocalHeadings ||
+    awaitsOpenPage ||
+    (localSynced && localHeadings === null);
+  const [heldHeading, setHeldHeading] = useState<HeldHeading | null>(null);
+  const scrollport = useRef<HTMLDivElement>(null);
+  const initialScroll = useRef<{ docName: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const panel = scrollport.current;
+    if (panel) initialScroll.current = { docName, top: panel.scrollTop };
+  }, [docName]);
+
+  const activeSlug = useActiveHeading(headings, {
+    isSourceMode,
+    docName,
+    held: heldHeading,
+    onReveal(slug) {
+      const initial = initialScroll.current;
+      initialScroll.current = null;
+      if (initial?.docName === docName && scrollport.current?.scrollTop !== initial.top) return;
+      revealOutlineRow(document.getElementById(outlineHeadingId(docName, slug))?.parentElement);
+    },
   });
-
-  useEffect(() => {
-    if (!isUnresolvable) return;
-    void queryClient.resetQueries({ queryKey: ['page-headings', docName] });
-  }, [isUnresolvable, docName, queryClient]);
-
-  useEffect(() => {
-    if (!activeProvider || activeDocName !== docName) return;
-    const doc = activeProvider.document;
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-    const onUpdate = () => {
-      if (debounceTimer !== null) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        debounceTimer = null;
-        void queryClient.invalidateQueries({ queryKey: ['page-headings', docName] });
-      }, OUTLINE_INVALIDATE_DEBOUNCE_MS);
-    };
-    doc.on('update', onUpdate);
-    void queryClient.invalidateQueries({ queryKey: ['page-headings', docName] });
-    return () => {
-      doc.off('update', onUpdate);
-      if (debounceTimer !== null) clearTimeout(debounceTimer);
-    };
-  }, [activeProvider, activeDocName, docName, queryClient]);
-
-  const isResolving = loading || isLoading;
-  const slugs = headings.map((h) => h.slug);
-  const activeSlug = useActiveHeading(slugs, { isSourceMode, docName });
   const activeIndex = activeSlug ? headings.findIndex((h) => h.slug === activeSlug) : -1;
 
-  function handleNav(index: number, slug: string) {
+  function handleNav(index: number, { slug, occurrence }: OutlineRowRef) {
+    const hash = hashFromListedDoc(documentIndex, docName, slug);
+    if (hash !== null) {
+      pushHashWithoutNavigation(
+        hash,
+        readManagedHashHistoryEntry(window.history.state)?.disposition ?? 'permanent',
+      );
+    }
     const detail: OutlineNavDetail = {
       docName,
       index,
       slug,
+      occurrence,
       mode: isSourceMode ? 'source' : 'wysiwyg',
       onNavigated,
     };
@@ -180,11 +325,11 @@ function OutlinePanelInner({
       activeIndex,
     });
     window.dispatchEvent(new CustomEvent(OUTLINE_NAV_EVENT, { detail }));
+    setHeldHeading({ docName, slug });
   }
 
   const activeLevel = activeIndex >= 0 ? headings[activeIndex].level : 1;
   const markerX = (activeLevel - 1) * LEVEL_W + (LEVEL_W - MARKER_SIZE) / 2;
-  const markerY = activeIndex * ITEM_H + (ITEM_H - MARKER_SIZE) / 2;
 
   return (
     <Panel className={className}>
@@ -196,21 +341,26 @@ function OutlinePanelInner({
           {!isResolving && !error && !isUnresolvable && <PanelCount>{headings.length}</PanelCount>}
         </div>
       </PanelHeader>
-      <PanelBody className="px-3 py-2" aria-busy={isResolving}>
+      <PanelBody ref={scrollport} className="scroll-py-4 px-3 py-2" aria-busy={isResolving}>
         {isUnresolvable ? (
           <PanelEmpty className="px-2" role="status">
             <Trans>This page is no longer at this path.</Trans>
           </PanelEmpty>
         ) : error ? (
           <PanelError className="px-2">
-            {error instanceof Error ? error.message : t`Failed to load headings`}
+            {isCloudNetworkError(error)
+              ? cloudUnavailableOfflineCopy()
+              : t`Failed to load headings`}
           </PanelError>
         ) : headings.length === 0 && !isResolving ? (
           <PanelEmpty className="px-2">
             <Trans>No headings yet.</Trans>
           </PanelEmpty>
         ) : (
-          <nav aria-label={t`Document outline`} className="relative">
+          <nav
+            aria-label={t`Document outline`}
+            className="relative [--outline-copy-reserve:--spacing(7)] [--outline-row-h:--spacing(8)] pointer-coarse:[--outline-copy-reserve:--spacing(10)] pointer-coarse:[--outline-row-h:--spacing(11)]"
+          >
             {activeIndex >= 0 && (
               <div
                 aria-hidden="true"
@@ -218,30 +368,54 @@ function OutlinePanelInner({
                 style={{
                   width: MARKER_SIZE,
                   height: MARKER_SIZE,
-                  transform: `translate(${markerX}px, ${markerY}px)`,
+                  transform: `translate(${markerX}px, calc(${activeIndex} * var(--outline-row-h) + (var(--outline-row-h) - ${MARKER_SIZE}px) / 2))`,
                 }}
               />
             )}
-            {headings.map((heading, index) => {
+            {withSlugOccurrences(headings).map((heading, index) => {
               const isActive = heading.slug === activeSlug;
+              const label = labels[index];
+              const headingId = outlineHeadingId(docName, heading.slug);
+              const link = documentLink(docName, heading.slug, linkAddress);
               return (
-                <button
+                <div
                   // biome-ignore lint/suspicious/noArrayIndexKey: headings are positionally stable per load
                   key={index}
-                  type="button"
-                  aria-current={isActive ? 'location' : undefined}
-                  onClick={() => handleNav(index, heading.slug)}
-                  className={cn(
-                    'w-full cursor-pointer truncate py-1.5 pe-2 text-left text-sm transition-colors',
-                    isActive
-                      ? 'font-medium text-[var(--secondary-panel-accent,var(--primary))]'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                  style={{ paddingLeft: `${(heading.level - 1) * LEVEL_W + 20}px` }}
-                  title={heading.text}
+                  className="group/outline-row relative flex h-(--outline-row-h) items-center"
                 >
-                  {heading.text}
-                </button>
+                  <Button
+                    id={headingId}
+                    variant="ghost"
+                    type="button"
+                    aria-current={isActive ? 'location' : undefined}
+                    onClick={() => handleNav(index, heading)}
+                    className={cn(
+                      "min-w-0 flex-1 justify-start py-1.5 pe-1 text-start text-sm transition-colors group-hover/outline-row:bg-muted group-hover/outline-row:pe-(--outline-copy-reserve) [:where([class~='group/outline-row']):has(:focus-visible)_&]:pe-(--outline-copy-reserve) [@media(hover:none)]:pe-(--outline-copy-reserve) dark:group-hover/outline-row:bg-muted/50",
+                      isActive
+                        ? 'pe-(--outline-copy-reserve) font-medium text-[var(--secondary-panel-accent,var(--primary))]'
+                        : 'text-muted-foreground group-hover/outline-row:text-foreground',
+                    )}
+                    style={{ paddingInlineStart: `${(heading.level - 1) * LEVEL_W + 20}px` }}
+                    title={label}
+                  >
+                    <span className="truncate">{label}</span>
+                  </Button>
+                  <div
+                    role="presentation"
+                    onMouseDown={(event) => event.preventDefault()}
+                    className={cn(
+                      "absolute inset-y-0 end-0 flex items-center opacity-0 transition-opacity group-hover/outline-row:opacity-100 [:where([class~='group/outline-row']):has(:focus-visible)_&]:opacity-100 has-data-copy-state:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none",
+                      isActive && 'opacity-100',
+                    )}
+                  >
+                    <CopyButton
+                      glyph="link"
+                      text={link ?? ''}
+                      label={t`Copy link to ${label}`}
+                      disabled={link === null}
+                    />
+                  </div>
+                </div>
               );
             })}
           </nav>

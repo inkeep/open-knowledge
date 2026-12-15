@@ -123,6 +123,13 @@ function dragLength(drag: DockDrag, event: { clientX: number; clientY: number })
   return (drag.seam.lengths[drag.seam.index] ?? 0) + delta;
 }
 
+function oppositeSeamBound(seam: DockSeam): number {
+  const current = seam.lengths[seam.index] ?? 0;
+  const nearerStart =
+    current - clampDockSeam(seam, 0) <= clampDockSeam(seam, Number.POSITIVE_INFINITY) - current;
+  return nearerStart ? Number.POSITIVE_INFINITY : 0;
+}
+
 function layoutSignature(layout: DockLayout): string {
   return DOCK_PANES.map((pane) => {
     const rect = layout.panes.get(pane);
@@ -220,6 +227,7 @@ export function DockWorkspace({
           resizeDockGroup(tree, liveDrag.seam.path, dockSeamShares(liveDrag.seam, liveDrag.length)),
         );
   const signature = layoutSignature(layout);
+  const redockReady = redockable && layout.panes.size > 1;
   const reportLayout = useEffectEvent(() => {
     setRetainedRects((current) => {
       const next = new Map(current);
@@ -330,7 +338,7 @@ export function DockWorkspace({
   const startRedock = useEffectEvent((event: globalThis.PointerEvent) => {
     const container = containerRef.current;
     const pressed = event.target;
-    if (!redockable || event.button !== 0 || releaseRedockRef.current !== null) return;
+    if (!redockReady || event.button !== 0 || releaseRedockRef.current !== null) return;
     if (container === null || !(pressed instanceof Element)) return;
     const handle = pressed.closest(REDOCK_HANDLE);
     const unit = handle?.closest('[data-dock-unit]');
@@ -338,7 +346,7 @@ export function DockWorkspace({
     const ignored = pressed.closest(REDOCK_IGNORED);
     if (ignored !== null && handle.contains(ignored)) return;
     const pane = unit.getAttribute('data-dock-unit');
-    if (!isPaneId(pane) || !layout.panes.has(pane) || layout.panes.size < 2) return;
+    if (!isPaneId(pane) || !layout.panes.has(pane)) return;
     const pointerId = event.pointerId;
     const start = { x: event.clientX, y: event.clientY };
     let live = false;
@@ -473,14 +481,15 @@ export function DockWorkspace({
         )}
         style={placement(seam.rect)}
         onPointerDown={(event) => beginDrag(seam, event)}
+        onDoubleClick={() => commitSeam(tree, seam, oppositeSeamBound(seam))}
         onKeyDown={(event) => resizeFromKeyboard(seam, event)}
       >
         <span
           aria-hidden="true"
           className={cn(
-            'pointer-events-none rounded-full bg-border opacity-0 transition-[opacity,background-color] duration-150 ease-out motion-reduce:transition-none',
-            'group-hover/seam:opacity-100 group-focus-visible/seam:opacity-100 group-data-[dragging]/seam:bg-primary group-data-[dragging]/seam:opacity-100',
-            row ? 'h-8 w-0.5' : 'h-0.5 w-8',
+            'pointer-events-none bg-primary opacity-0 transition-opacity duration-150 ease-out motion-reduce:transition-none',
+            'group-hover/seam:opacity-100 group-focus-visible/seam:opacity-100 group-data-[dragging]/seam:opacity-100',
+            row ? 'h-full w-0.5' : 'h-0.5 w-full',
           )}
         />
       </div>
@@ -502,6 +511,8 @@ export function DockWorkspace({
           '[&_[data-dock-handle][data-electron-drag]]:[-webkit-app-region:no-drag]',
           '[&_[data-dock-handle]_[data-electron-drag]]:[-webkit-app-region:no-drag]',
         ],
+        redockReady &&
+          '[&_[data-dock-handle]]:cursor-grab [&_[data-dock-handle]:active]:cursor-grabbing',
       )}
     >
       {DOCK_PANES.map((pane) => {

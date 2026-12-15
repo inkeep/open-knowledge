@@ -9,7 +9,7 @@ import {
   ScopeConfigMissingError,
   UNSUPPORTED_GLOB_SYNTAX,
 } from './config.mjs';
-import { hashDialectsFor, hashDialectsWithoutReference } from './extract-hash.mjs';
+import { hashDialectsFor } from './extract-hash.mjs';
 import { GRAMMAR_EXTRACTORS } from './extractors.mjs';
 import { isFresh, sourceDigest } from './freshness.mjs';
 
@@ -193,24 +193,6 @@ function assertGrammarContract(config) {
             'would be lexed under a neighbouring grammar rather than refused.',
         });
       }
-      const unmeasured = hashDialectsWithoutReference(family.extensions);
-      if (unmeasured.length > 0) {
-        const unreferenced = family.extensions.filter((extension) =>
-          unmeasured.includes(hashDialectsFor([extension])[0]),
-        );
-        throw new ScopeConfigError({
-          configPath: config.configPath,
-          key: `families.${id}.extensions`,
-          detail:
-            `resolve to the ${unmeasured.join(', ')} dialect, which carries no comment-position ` +
-            'reference. A dialect ships with one so an oracle measures where it reads a comment; ' +
-            'declaring this family would take gate verdicts, and strip ranges under --write, from ' +
-            `a lexer nothing checks. Drop ${unreferenced.join(', ')} from this family until a ` +
-            'reference lands, or contribute one upstream: the dialect table is DIALECTS in ' +
-            'lint-plugins/no-comments/extract-hash.mjs, and its reference field is what this ' +
-            'refusal reads.',
-        });
-      }
     }
     for (const extension of family.extensions) byExtension.set(extension, family.extractor);
   }
@@ -245,19 +227,6 @@ function assertGrammarContract(config) {
           'the wrong grammar reports a clean file rather than refusing.',
       });
     }
-    if (family.extractor !== 'hash-family') return;
-    if (!unit.files.some((file) => extensionOf(file) === '')) return;
-    const dialects = hashDialectsFor(family.extensions);
-    if (dialects.length === 1) return;
-    throw new ScopeConfigError({
-      configPath: config.configPath,
-      key: `families.${unit.family}.extensions`,
-      detail:
-        `resolve to ${dialects.length} hash dialects (${dialects.join(', ')}), and unit ${unit.id} ` +
-        'carries an extensionless file whose dialect can only come from that set. A member with ' +
-        'no extension of its own needs exactly one dialect to fall back to; split the family so ' +
-        'each carries a single dialect.',
-    });
   });
 }
 
@@ -376,42 +345,16 @@ export function familyFor(relPath) {
   return subjectScope().familyFor(relPath);
 }
 
-function requireWalker({ readdirSync, statSync, lstatSync }) {
-  for (const [name, fn] of [
-    ['readdirSync', readdirSync],
-    ['statSync', statSync],
-    ['lstatSync', lstatSync],
-  ]) {
-    if (typeof fn === 'function') continue;
-    throw new TypeError(
-      `discovery needs a ${name}. lstatSync is what tells a symlink from a real entry, and ` +
-        `statSync is what tells a link to a directory from a link to a file; substituting one for ` +
-        `the other makes the symlink branch unreachable and silently widens the corpus to whatever ` +
-        `the links point at.`,
-    );
-  }
-}
-
-export function discoverInScopeFilesWithSkips(repoRoot, options) {
-  requireWalker(options);
-  const { readdirSync, statSync, lstatSync, scope: providedScope } = options;
+export function discoverInScopeFiles(repoRoot, options) {
+  const { readdirSync, lstatSync, scope: providedScope } = options;
   const scope = providedScope ?? scopeForRoot(repoRoot);
   const { isInScope: inScope, pruneDirectories } = scope;
   const found = new Set();
-  const skips = [];
-  const linksToDirectory = (abs) => {
-    try {
-      return statSync(abs).isDirectory();
-    } catch {
-      return false;
-    }
-  };
   const walk = (absDir, relDir) => {
     let entries;
     try {
       entries = readdirSync(absDir);
-    } catch (error) {
-      skips.push({ path: relDir, reason: error?.code ?? 'readdir-failed' });
+    } catch {
       return;
     }
     for (const entry of entries) {
@@ -421,15 +364,10 @@ export function discoverInScopeFilesWithSkips(repoRoot, options) {
       let stat;
       try {
         stat = lstatSync(abs);
-      } catch (error) {
-        skips.push({ path: rel, reason: error?.code ?? 'stat-failed' });
+      } catch {
         continue;
       }
-      if (stat.isSymbolicLink()) {
-        if (inScope(rel)) skips.push({ path: rel, reason: 'symlink' });
-        else if (linksToDirectory(abs)) skips.push({ path: rel, reason: 'symlink-directory' });
-        continue;
-      }
+      if (stat.isSymbolicLink()) continue;
       if (stat.isDirectory()) walk(abs, rel);
       else if (inScope(rel)) found.add(rel);
     }
@@ -442,57 +380,26 @@ export function discoverInScopeFilesWithSkips(repoRoot, options) {
     let stat;
     try {
       stat = lstatSync(abs);
-    } catch (error) {
-      skips.push({ path: entry, reason: error?.code ?? 'stat-failed' });
+    } catch {
       continue;
     }
-    if (stat.isSymbolicLink()) {
-      skips.push({ path: entry, reason: 'symlink' });
-      continue;
-    }
+    if (stat.isSymbolicLink()) continue;
     if (isRoot) walk(abs, entry);
     else if (!stat.isDirectory()) found.add(entry);
   }
   for (const unit of scope.config.units) {
     for (const file of unit.files) {
       if (found.has(file) || !inScope(file)) continue;
-      const abs = `${repoRoot}/${file}`;
       let stat;
       try {
-        stat = lstatSync(abs);
-      } catch (error) {
-        if (error?.code !== 'ENOENT') {
-          skips.push({ path: file, reason: error?.code ?? 'stat-failed' });
-        }
+        stat = lstatSync(`${repoRoot}/${file}`);
+      } catch {
         continue;
       }
-      if (stat.isSymbolicLink()) skips.push({ path: file, reason: 'symlink' });
-      else if (stat.isFile()) found.add(file);
+      if (stat.isFile()) found.add(file);
     }
   }
-  const ignored = gitIgnoredPaths(repoRoot, [...found, ...skips.map((skip) => skip.path)]);
+  const ignored = gitIgnoredPaths(repoRoot, [...found]);
   for (const path of ignored) found.delete(path);
-  const visibleSkips = skips.filter((skip) => !ignored.has(skip.path));
-  visibleSkips.sort((a, b) => (a.path < b.path ? -1 : 1));
-  return {
-    files: [...found].sort(),
-    skips: visibleSkips,
-    declaredAbsent: scope.config.declaredAbsent,
-  };
-}
-
-export function discoverInScopeFiles(repoRoot, options) {
-  const { files, skips } = discoverInScopeFilesWithSkips(repoRoot, options);
-  if (skips.length > 0) {
-    const preview = skips
-      .slice(0, 5)
-      .map((skip) => `${skip.path} (${skip.reason})`)
-      .join(', ');
-    throw new Error(
-      `discovery could not read ${skips.length} in-scope entr${skips.length === 1 ? 'y' : 'ies'}: ` +
-        `${preview}${skips.length > 5 ? ', …' : ''}. A file that is not scanned is never counted ` +
-        `as clean — fix the entry or use discoverInScopeFilesWithSkips to handle skips explicitly.`,
-    );
-  }
-  return files;
+  return [...found].sort();
 }

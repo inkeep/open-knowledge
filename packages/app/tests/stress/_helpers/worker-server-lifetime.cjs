@@ -1,8 +1,8 @@
 const { readFileSync } = require('node:fs');
 const { productionShellLockPath } = require('./production-shell-readiness.ts');
 const { removeAllDuringTeardown, runTeardownPhases } = require('./teardown-fs.ts');
-const { killGracefully } = require('./server-process.ts');
-const { spawnWorkerServerCommand } = require('./worker-server-command.ts');
+const { killGracefully, signalTree } = require('./server-process.ts');
+const { spawnWorkerServerGroupLeader } = require('./worker-server-command.ts');
 
 const launch = JSON.parse(process.argv[2]);
 let proc;
@@ -10,6 +10,15 @@ let releasing;
 let finishing;
 let ownerLost = !process.connected;
 let terminal;
+let commandExit;
+let commandFailure;
+let commandClose;
+let commandStarted = false;
+let commandPid = null;
+let commandLaunchFailed = false;
+let leaderHasClosed = false;
+const { promise: leaderExited, resolve: resolveLeaderExited } = Promise.withResolvers();
+const { promise: leaderClosed, resolve: resolveLeaderClosed } = Promise.withResolvers();
 const lifetimeStartedAt = Date.now();
 const ownerPid = process.ppid;
 let commandSpawnedAt;
@@ -28,7 +37,9 @@ function ownerAlive() {
 
 function readinessState() {
   try {
-    const lock = JSON.parse(readFileSync(productionShellLockPath(launch.contentDir), 'utf8'));
+    const lock = JSON.parse(
+      readFileSync(productionShellLockPath(launch.sandbox.contentDir), 'utf8'),
+    );
     if (lock.draining === true) return 'lock-draining';
     if (typeof lock.port === 'number' && lock.port > 0) return 'lock-bound';
     return 'lock-pending';
@@ -41,7 +52,7 @@ function recordOwnerLoss(trigger) {
   if (ownerLossRecorded || finishing !== undefined) return;
   ownerLossRecorded = true;
   const elapsedMs = Date.now() - (commandSpawnedAt ?? lifetimeStartedAt);
-  const serverPid = proc?.pid ?? null;
+  const serverPid = commandPid;
   const line = `[worker-server-lifetime] owner-loss trigger=${trigger} ownerPid=${ownerPid} ownerAlive=${String(ownerAlive())} serverPid=${String(serverPid)} elapsedMs=${elapsedMs} readiness=${readinessState()}\n`;
   try {
     process.stdout.write(line);
@@ -54,10 +65,6 @@ function send(message) {
 
 function describe(error) {
   return error instanceof Error ? error.message : String(error);
-}
-
-function commandStatus() {
-  return { code: proc.exitCode, signal: proc.signalCode };
 }
 
 function commandError(error) {
@@ -73,10 +80,41 @@ function commandError(error) {
   };
 }
 
-async function stop() {
+async function settlesBy(promise, deadlineAt) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise.then(() => true),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), Math.max(0, deadlineAt - Date.now()));
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function joinLeaderClose(deadlineAt) {
+  if (leaderHasClosed || (await settlesBy(leaderClosed, deadlineAt))) return;
+  throw new Error(
+    `worker server group leader ${proc.pid} was reaped but did not close its streams within the ${launch.stopMs}ms stop allowance`,
+  );
+}
+
+async function stop(crash = false) {
   releasing ??= (async () => {
     try {
-      if (proc) await killGracefully(proc, launch.reapMs);
+      if (proc) {
+        const startedAt = Date.now();
+        const graceEndsAt = startedAt + launch.reapMs;
+        if (commandExit !== undefined || commandFailure !== undefined) {
+          await settlesBy(leaderExited, graceEndsAt);
+        } else if (crash) {
+          signalTree(proc, 'SIGKILL');
+        }
+        await killGracefully(proc, Math.max(0, graceEndsAt - Date.now()));
+        await joinLeaderClose(startedAt + launch.stopMs);
+      }
       send({ type: 'stopped', terminal, error: null });
     } catch (error) {
       send({ type: 'stopped', terminal, error: describe(error) });
@@ -86,6 +124,8 @@ async function stop() {
   return releasing;
 }
 
+let sandboxDisowned = false;
+
 function finish() {
   finishing ??= (async () => {
     try {
@@ -93,7 +133,7 @@ function finish() {
         () => stop(),
         () =>
           removeAllDuringTeardown(
-            launch.contentDir,
+            ...(sandboxDisowned ? [] : [launch.sandbox.root]),
             launch.viteCacheDir,
             launch.request.receiptDir,
             launch.serverLog.path,
@@ -112,6 +152,60 @@ function finish() {
   return finishing;
 }
 
+function announceCommand(pid) {
+  if (commandStarted) return;
+  commandStarted = true;
+  commandPid = pid;
+  send({ type: 'started', pid });
+}
+
+function relayCommandEvent(message) {
+  switch (message?.type) {
+    case 'command-started':
+      announceCommand(message.pid);
+      return;
+    case 'command-error':
+      commandFailure = { status: message.status, error: message.error };
+      terminal = message.status;
+      send({ type: 'command-error', status: message.status, error: message.error });
+      void stop().catch(() => finish());
+      return;
+    case 'command-exit':
+      commandExit = { code: message.code, signal: message.signal };
+      terminal = commandExit;
+      send({ type: 'command-exit', ...commandExit });
+      void stop().catch(() => finish());
+      return;
+    case 'command-close':
+      commandClose = { code: message.code, signal: message.signal };
+      return;
+    case 'launch-error':
+      commandLaunchFailed = true;
+      send({ type: 'launch-error', message: message.message });
+      void stop().catch(() => finish());
+      return;
+    default:
+      process.stderr.write('worker server group leader sent an invalid message\n');
+  }
+}
+
+function settleLeaderClose(code, signal) {
+  if (!commandLaunchFailed) {
+    announceCommand(null);
+    if (commandExit === undefined && commandFailure === undefined) {
+      commandExit = { code, signal };
+      terminal = commandExit;
+      send({ type: 'command-exit', ...commandExit });
+    }
+    commandClose ??= commandExit ?? commandFailure?.status ?? { code, signal };
+    terminal = commandClose;
+    send({ type: 'command-close', ...commandClose });
+  }
+  leaderHasClosed = true;
+  resolveLeaderExited();
+  resolveLeaderClosed();
+}
+
 process.once('disconnect', () => {
   ownerLost = true;
   recordOwnerLoss('ipc-disconnect');
@@ -119,6 +213,8 @@ process.once('disconnect', () => {
 });
 process.on('message', (message) => {
   if (message?.type === 'stop') void stop().catch(() => finish());
+  else if (message?.type === 'crash') void stop(true).catch(() => finish());
+  else if (message?.type === 'disown-sandbox') sandboxDisowned = true;
   else if (message?.type === 'release') void finish();
   else {
     process.stderr.write('worker server lifetime received an invalid control message\n');
@@ -138,23 +234,26 @@ if (ownerLost) {
   void finish();
 } else {
   try {
-    proc = spawnWorkerServerCommand(launch);
+    proc = spawnWorkerServerGroupLeader(launch);
     commandSpawnedAt = Date.now();
+    proc.on('message', relayCommandEvent);
     proc.once('error', (error) => {
-      terminal = commandStatus();
-      send({ type: 'command-error', status: terminal, error: commandError(error) });
+      if (commandFailure === undefined) {
+        announceCommand(null);
+        commandFailure = {
+          status: { code: proc.exitCode, signal: proc.signalCode },
+          error: commandError(error),
+        };
+        terminal = commandFailure.status;
+        send({ type: 'command-error', ...commandFailure });
+      }
       void stop().catch(() => finish());
     });
-    proc.once('exit', (code, signal) => {
-      terminal = { code, signal };
-      send({ type: 'command-exit', code, signal });
+    proc.once('exit', () => {
+      resolveLeaderExited();
       void stop().catch(() => finish());
     });
-    proc.once('close', (code, signal) => {
-      terminal = { code, signal };
-      send({ type: 'command-close', code, signal });
-    });
-    send({ type: 'started', pid: proc.pid ?? null });
+    proc.once('close', settleLeaderClose);
   } catch (error) {
     send({ type: 'launch-error', message: describe(error) });
     void stop().catch(() => finish());

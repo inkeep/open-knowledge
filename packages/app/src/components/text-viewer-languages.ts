@@ -1,4 +1,57 @@
 import type { Language } from '@codemirror/language';
+import type { Extension } from '@codemirror/state';
+import {
+  codeLanguageForExtension,
+  EDITABLE_TEXT_EXTRA_LANGUAGE,
+} from '@inkeep/openknowledge-core/constants/code-languages';
+
+const VIEWER_ONLY_LANGUAGES: Readonly<Record<string, string>> = {
+  tf: 'terraform',
+  tfvars: 'terraform',
+  hcl: 'hcl',
+  ps1: 'powershell',
+  psm1: 'powershell',
+  psd1: 'powershell',
+  bicep: 'bicep',
+  bat: 'bat',
+  cmd: 'bat',
+  nix: 'nix',
+  zig: 'zig',
+  dockerfile: 'docker',
+  proto: 'proto',
+  ex: 'elixir',
+  exs: 'elixir',
+  erl: 'erlang',
+  hrl: 'erlang',
+  hs: 'haskell',
+  scala: 'scala',
+  clj: 'clojure',
+  cljs: 'clojure',
+  cljc: 'clojure',
+  dart: 'dart',
+  fs: 'fsharp',
+  fsx: 'fsharp',
+  ml: 'ocaml',
+  mli: 'ocaml',
+  jl: 'julia',
+  vim: 'viml',
+  nginx: 'nginx',
+};
+
+function ownLanguage(
+  languages: Readonly<Record<string, string>>,
+  extension: string,
+): string | null {
+  return Object.hasOwn(languages, extension) ? languages[extension] : null;
+}
+
+export function textViewerLanguage(extension: string): string | null {
+  return (
+    ownLanguage(EDITABLE_TEXT_EXTRA_LANGUAGE, extension) ??
+    codeLanguageForExtension(extension) ??
+    ownLanguage(VIEWER_ONLY_LANGUAGES, extension)
+  );
+}
 
 const cache = new Map<string, Promise<Language | null>>();
 
@@ -125,4 +178,23 @@ export async function loadCodeMirrorLanguageForExtension(
     );
   }
   return null;
+}
+
+export async function loadCodeHighlightForExtension(
+  extension: string,
+  canonical: string | null,
+): Promise<Extension | null> {
+  try {
+    const language = await loadCodeMirrorLanguageForExtension(extension, canonical);
+    if (language !== null || canonical === null) return language;
+    const { loadShikiHighlight } = await import('./shiki-cm-highlight');
+    return await loadShikiHighlight(canonical);
+  } catch (error) {
+    console.warn('[text-highlight] highlighting failed to load, showing plain text', {
+      extension,
+      language: canonical,
+      error,
+    });
+    return null;
+  }
 }

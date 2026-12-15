@@ -4,20 +4,24 @@ import {
   assertNeverPtyAdoptReason,
   assertNeverPtyCreateReason,
   assetOpenRefusalRevealsInstead,
-} from '@inkeep/open-knowledge-core/desktop-bridge';
+} from '@inkeep/openknowledge-core/desktop-bridge';
+import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import {
   BRACKETED_PASTE_ENABLE_MARKER,
   buildPosixCliLaunch,
   buildStartupInjectionBytes,
   buildTerminalInputBytes,
   buildWindowsCliLaunch,
-  quoteWindowsShellPath,
-  shellSingleQuote,
+  composeScratchLaunchPrompt,
+  quoteDroppedTerminalPath,
+  startupDialogFor,
   startupInjectionFor,
   type TerminalCli,
+  type TerminalCliInfo,
   type TerminalLaunchCommand,
-  type WindowsShellFamily,
-} from '@inkeep/open-knowledge-core/handoff';
+  type TerminalScratchNote,
+  type TerminalShellFamily,
+} from '@inkeep/openknowledge-core/handoff';
 import { useLingui } from '@lingui/react/macro';
 import { FitAddon } from '@xterm/addon-fit';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
@@ -25,26 +29,37 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import { useTheme } from 'next-themes';
-import { use, useEffect, useRef, useState } from 'react';
-import { ConfigContext } from '@/lib/config-context';
-import type { OkDesktopBridge, OkPtyNotice } from '@/lib/desktop-bridge-types';
+import { use, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { Button } from '@/components/ui/base-button';
+import { stripAnsi } from '@/lib/acp/terminal-text';
+import { pushRoute } from '@/lib/app-route';
+import { brainScopeLeaving, registerBrainScopeReset } from '@/lib/brain-scope';
+import type { OkDesktopBridge, OkPtyExit, OkPtyNotice } from '@/lib/desktop-bridge-types';
+import { EditorHiddenContext } from '@/lib/editor-hidden';
+import { asksForNewWindow, openInDesktop } from '@/lib/external-link';
 import { revealEditor } from '@/lib/reveal-editor';
+import { TerminalHostLeavingContext } from '@/lib/terminal-host-leaving';
+import { type ToastId, toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { windowsTerminalShellName } from '@/lib/windows-terminal-shell-name';
 import { getPageListCache } from '../editor/page-list-cache';
-import { filePathToDocName, hashFromDocName, hashFromFolderPath } from '../lib/doc-hash';
-import type { TerminalCliLaunchIntent, TerminalLaunchIntent } from './EditorPane';
+import { hashFromDocPath, hashFromFolderPath } from '../lib/doc-hash';
 import { filesFromExternalDrop, isExternalFileDrag } from './file-tree-adapter';
 import {
   type TerminalCommandId,
   terminalCommandFor,
   windowsTerminalCommandFor,
 } from './handoff/terminal-command-events';
+import type {
+  TerminalCliLaunchIntent,
+  TerminalLaunchIntent,
+} from './handoff/terminal-launch-events';
 import { registerBracketedPasteProbe } from './handoff/terminal-paste-mode';
 import { TerminalAgentConnectionBanner } from './TerminalAgentConnectionBanner';
 import { TerminalCliMissingBanner } from './TerminalCliMissingBanner';
 import { TerminalCliUnverifiedBanner } from './TerminalCliUnverifiedBanner';
 import { type TerminalExitInfo, TerminalExitNotice } from './TerminalExitNotice';
-import { TerminalNoticeBanner } from './TerminalNoticeBanner';
+import { TerminalBannerStack, TerminalNoticeBanner } from './TerminalNoticeBanner';
 import { TerminalRefusalNotice } from './TerminalRefusalNotice';
 import { TerminalStartingNotice } from './TerminalStartingNotice';
 import { isRenderedContainer, shouldFitForResize } from './terminal-fit-gate';
@@ -60,6 +75,22 @@ const PTY_RESIZE_THROTTLE_MS = 100;
 
 export const STAGE_PASTE_SETTLE_MS = 500;
 export const STAGE_PASTE_CAP_MS = 4000;
+const STARTUP_OUTPUT_SCAN_CHARS = 8192;
+
+const hiddenSessionWatches = new Map<string, () => void>();
+// precedent #project-scope-as-one-unit app-wide: a shell Home keeps running belongs to the window, not a brain, so taking its output must outlive the switch that opening a brain from Home runs.
+const leftHostSessionWatches = new Map<string, () => void>();
+
+registerBrainScopeReset(() => {
+  for (const release of hiddenSessionWatches.values()) release();
+  hiddenSessionWatches.clear();
+});
+
+export interface TerminalRerunOffer {
+  readonly name: string;
+  readonly onRun: () => void;
+  readonly onDismiss: () => void;
+}
 
 interface TerminalPanelProps {
   readonly bridge: OkDesktopBridge;
@@ -70,6 +101,9 @@ interface TerminalPanelProps {
   readonly launch?: TerminalLaunchIntent | null;
   readonly commandId?: TerminalCommandId | null;
   readonly adoptPtyId?: string | null;
+  readonly adoptFolder?: string | null;
+  readonly cwd?: string | null;
+  readonly rerun?: TerminalRerunOffer | null;
   readonly onPtyId?: (ptyId: string | null) => void;
 }
 
@@ -82,6 +116,9 @@ export function TerminalPanel({
   launch = null,
   commandId = null,
   adoptPtyId = null,
+  adoptFolder = null,
+  cwd = null,
+  rerun = null,
   onPtyId,
 }: TerminalPanelProps) {
   const { t } = useLingui();
@@ -97,7 +134,7 @@ export function TerminalPanel({
     >
       <div className="relative min-h-0 flex-1">
         <TerminalSession
-          key={restartKey}
+          key={`${restartKey}:${launch?.nonce ?? ''}:${commandId ?? ''}`}
           bridge={bridge}
           onClose={onClose}
           onExit={onExit}
@@ -106,6 +143,9 @@ export function TerminalPanel({
           launch={launch}
           commandId={commandId}
           adoptPtyId={adoptForThisMount}
+          adoptFolder={adoptFolder}
+          cwd={cwd}
+          rerun={rerun}
           onPtyId={onPtyId}
         />
       </div>
@@ -113,7 +153,7 @@ export function TerminalPanel({
   );
 }
 
-type SessionStatus = 'starting' | 'running' | 'no-project' | 'not-consented' | 'exited';
+type SessionStatus = 'starting' | 'running' | 'no-project' | 'exited';
 
 interface TerminalSessionProps {
   readonly bridge: OkDesktopBridge;
@@ -124,7 +164,87 @@ interface TerminalSessionProps {
   readonly launch?: TerminalLaunchIntent | null;
   readonly commandId?: TerminalCommandId | null;
   readonly adoptPtyId?: string | null;
+  readonly adoptFolder?: string | null;
+  readonly cwd?: string | null;
+  readonly rerun?: TerminalRerunOffer | null;
   readonly onPtyId?: (ptyId: string | null) => void;
+}
+
+type PendingDelivery =
+  | {
+      readonly kind: 'inject';
+      readonly cli: TerminalCli;
+      readonly bytes: string;
+      readonly stagedBytes: string;
+    }
+  | { readonly kind: 'stage'; readonly cli: TerminalCli; readonly text: string };
+
+type KeptSession =
+  | {
+      readonly kind: 'running';
+      readonly ptyId: string;
+      readonly folder: string;
+      readonly delivery: PendingDelivery | null;
+    }
+  | { readonly kind: 'ended'; readonly info: TerminalExitInfo | null };
+
+function exitInfoOf(msg: OkPtyExit): TerminalExitInfo {
+  if (msg.neverStarted)
+    return msg.hostExited === true
+      ? { phase: 'start', reason: 'host-exited' }
+      : msg.launchFailure !== undefined
+        ? { phase: 'start', reason: 'launch-unsupported' }
+        : { phase: 'start', detail: msg.error ?? '' };
+  return {
+    phase: 'exit',
+    exitCode: msg.exitCode,
+    signal: msg.signal,
+    error: msg.error,
+    ...(msg.hostExited === true ? ({ hostExited: true } as const) : {}),
+  };
+}
+
+type DroppedPathRefusal = 'no-disk-path' | 'no-shell-family' | 'unsupported-shell' | 'unsafe-path';
+
+interface CliLaunchText {
+  readonly prompt: string | null;
+  readonly stagePaste: string | undefined;
+}
+
+function cliLaunchText(
+  intent: TerminalCliLaunchIntent,
+  scratchNote: TerminalScratchNote | undefined,
+): CliLaunchText {
+  if (scratchNote === undefined) return { prompt: intent.prompt, stagePaste: intent.stagePaste };
+  if (intent.prompt === null && intent.stagePaste !== undefined && intent.stagePaste !== '') {
+    return {
+      prompt: null,
+      stagePaste: composeScratchLaunchPrompt(
+        scratchNote,
+        intent.scratchPrompt ?? intent.stagePaste,
+      ),
+    };
+  }
+  return {
+    prompt: composeScratchLaunchPrompt(scratchNote, intent.scratchPrompt ?? intent.prompt),
+    stagePaste: intent.stagePaste,
+  };
+}
+
+function droppedPathRefusal(
+  path: string | null,
+  family: TerminalShellFamily | null,
+): DroppedPathRefusal {
+  if (path === null) return 'no-disk-path';
+  if (family === null) return 'no-shell-family';
+  return family === 'fallback' ? 'unsupported-shell' : 'unsafe-path';
+}
+
+function opensContextMenu(
+  { button, ctrlKey }: MouseEvent,
+  platform: OkDesktopBridge['platform'],
+): boolean {
+  return button === 2 || (platform === 'darwin' && ctrlKey && button === 0);
 }
 
 function TerminalSession({
@@ -136,13 +256,37 @@ function TerminalSession({
   launch = null,
   commandId = null,
   adoptPtyId = null,
+  adoptFolder = null,
+  cwd = null,
+  rerun = null,
   onPtyId,
 }: TerminalSessionProps) {
   const { t } = useLingui();
+  const sayLinkDidNotOpen = useEffectEvent(
+    (retry: () => void, closed: (shown: ToastId) => void) => {
+      const id = toast.show({
+        title: t`Couldn't open the link.`,
+        tone: 'error',
+        actions: {
+          main: {
+            kind: 'retry',
+            onSelect: () => {
+              closed(id);
+              retry();
+            },
+          },
+        },
+        onDismiss: () => closed(id),
+        onExpire: () => closed(id),
+      });
+      return id;
+    },
+  );
   const containerRef = useRef<HTMLDivElement | null>(null);
   const onExitRef = useRef(onExit);
   const onTitleChangeRef = useRef(onTitleChange);
   const onPtyIdRef = useRef(onPtyId);
+  const rerunRef = useRef(rerun);
   const { resolvedTheme } = useTheme();
   const xtermTheme = useLiveXtermTheme(resolvedTheme);
   const termRef = useRef<Terminal | null>(null);
@@ -151,68 +295,66 @@ function TerminalSession({
   const [hasOutput, setHasOutput] = useState(false);
   const [connectionCli, setConnectionCli] = useState<TerminalCli | null>(null);
   const [exitInfo, setExitInfo] = useState<TerminalExitInfo | null>(null);
-  const [shellNotice, setShellNotice] = useState<Extract<
-    OkPtyNotice,
-    { notice: 'invalid-shell-override' }
-  > | null>(null);
   const [supportFileNotice, setSupportFileNotice] = useState<Extract<
     OkPtyNotice,
     { notice: 'support-file-degraded' }
   > | null>(null);
   const [pathDropNotice, setPathDropNotice] = useState(false);
   const [manualSubmitNotice, setManualSubmitNotice] = useState(false);
+  const [chosenShellNotice, setChosenShellNotice] = useState<Extract<
+    OkPtyNotice,
+    { notice: 'chosen-shell-unavailable' }
+  > | null>(null);
   const ptyIdRef = useRef<string | null>(null);
+  const editorHidden = use(EditorHiddenContext);
+  const terminalHostLeaving = use(TerminalHostLeavingContext);
+  const keptSessionRef = useRef<KeptSession | null>(null);
   const terminalInputEnabledRef = useRef(false);
   const terminalInputRef = useRef<(data: string) => void>(() => undefined);
   const [cliNotice, setCliNotice] = useState<
     { cli: TerminalCli; kind: 'unverified' } | { cli: TerminalCli; kind: 'not-found' } | null
   >(null);
 
-  const configCtx = use(ConfigContext);
-  const autoApproveOkToolsRef = useRef(configCtx?.userConfig?.agents?.autoApproveOkTools ?? true);
-  const shellFamilyRef = useRef<WindowsShellFamily | null>(null);
+  const shellFamilyRef = useRef<TerminalShellFamily | null>(null);
 
   useEffect(() => {
     onExitRef.current = onExit;
     onTitleChangeRef.current = onTitleChange;
     onPtyIdRef.current = onPtyId;
-    autoApproveOkToolsRef.current = configCtx?.userConfig?.agents?.autoApproveOkTools ?? true;
+    rerunRef.current = rerun;
   });
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    setConnectionCli(null);
-    setCliNotice(null);
-    setManualSubmitNotice(false);
-    setSupportFileNotice(null);
-    setShellNotice(null);
-    setPathDropNotice(false);
+    const kept = keptSessionRef.current;
+    if (kept?.kind === 'running') hiddenSessionWatches.get(kept.ptyId)?.();
+    if (kept === null) {
+      setConnectionCli(null);
+      setCliNotice(null);
+      setManualSubmitNotice(false);
+      setSupportFileNotice(null);
+      setPathDropNotice(false);
+      setChosenShellNotice(null);
+    }
     terminalInputEnabledRef.current = false;
 
     let cancelled = false;
     let sessionEnded = false;
     let shellLive = false;
     let ptyId: string | null = null;
+    let reattaching: string | null = null;
+    let rootFolder = '';
+    let keptRunning = false;
+    let delivery: PendingDelivery | null = null;
+    let unacked = 0;
+    let detached = false;
     let unsubData: (() => void) | undefined;
     let unsubExit: (() => void) | undefined;
     let unsubNotice: (() => void) | undefined;
     let pendingShellNotices: OkPtyNotice[] = [];
-    let launchCapabilityLimited = false;
     let readinessScan: ((data: string) => void) | undefined;
-    const armReadinessScan = (marker: string, onReady: () => void): void => {
-      let acc = '';
-      readinessScan = (data) => {
-        acc += data;
-        if (acc.includes(marker)) {
-          readinessScan = undefined;
-          onReady();
-          return;
-        }
-        if (acc.length > marker.length + 256) acc = acc.slice(-(marker.length + 256));
-      };
-    };
     let unregisterPasteProbe: () => void = () => undefined;
     let injectCapTimer: ReturnType<typeof setTimeout> | undefined;
     let titleDisposable: { dispose(): void } | undefined;
@@ -233,11 +375,10 @@ function TerminalSession({
     const applyShellNotice = (notice: OkPtyNotice): void => {
       if (notice.notice === 'shell-resolved') {
         shellFamilyRef.current = notice.shellFamily;
-      } else if (notice.notice === 'invalid-shell-override') {
-        if (notice.reason === 'unsupported-family') launchCapabilityLimited = true;
-        setShellNotice(notice);
-      } else {
+      } else if (notice.notice === 'support-file-degraded') {
         setSupportFileNotice(notice);
+      } else {
+        setChosenShellNotice(notice);
       }
     };
 
@@ -253,10 +394,25 @@ function TerminalSession({
     const screenReaderModeAtMount =
       bridge.config.e2eSmoke === true || (bridge.accessibility?.isScreenReaderActive() ?? true);
     const recentOpen = createRecentOpenGuard();
-    const openUrl = (uri: string) => {
-      if (termRef.current?.modes.mouseTrackingMode !== 'none') return;
-      if (recentOpen(uri, Date.now())) return;
-      void bridge.shell.openExternal(uri);
+    let linksRetired = false;
+    const linkFailures = new Set<ToastId>();
+    const openUrl = (event: MouseEvent, uri: string) => {
+      const shownTerm = termRef.current;
+      if (shownTerm?.modes.mouseTrackingMode !== 'none') return;
+      if (event.button !== 1 && shownTerm.hasSelection()) return;
+      if (opensContextMenu(event, bridge.platform)) return;
+      const newWindow = asksForNewWindow(event);
+      if (recentOpen(`${newWindow} ${uri}`, Date.now())) return;
+      const open = (): void => {
+        openInDesktop(bridge.shell.openExternal, uri, newWindow).catch((error: unknown) => {
+          console.warn(
+            `[terminal] a link did not open (${error instanceof Error ? error.name : typeof error})`,
+          );
+          if (!linksRetired)
+            linkFailures.add(sayLinkDidNotOpen(open, (shown) => linkFailures.delete(shown)));
+        });
+      };
+      open();
     };
     const term = new Terminal({
       screenReaderMode: screenReaderModeAtMount,
@@ -270,7 +426,7 @@ function TerminalSession({
       scrollSensitivity: 3,
       windowsPty: bridge.platform === 'win32' ? { backend: 'conpty' } : undefined,
       linkHandler: {
-        activate: (_event, uri) => openUrl(uri),
+        activate: openUrl,
       },
       theme: initialXtermThemeRef.current,
     });
@@ -279,7 +435,7 @@ function TerminalSession({
     term.loadAddon(fit);
     term.loadAddon(new Unicode11Addon());
     term.unicode.activeVersion = '11';
-    term.loadAddon(new WebLinksAddon((_event, uri) => openUrl(uri)));
+    term.loadAddon(new WebLinksAddon(openUrl));
 
     term.open(container);
 
@@ -287,11 +443,11 @@ function TerminalSession({
       switch (target.kind) {
         case 'doc':
           revealEditor();
-          window.location.hash = hashFromDocName(filePathToDocName(target.relPath));
+          pushRoute(hashFromDocPath(DocumentPathSchema.parse(target.relPath)));
           return;
         case 'folder':
           revealEditor();
-          window.location.hash = hashFromFolderPath(target.relPath);
+          pushRoute(hashFromFolderPath(target.relPath));
           return;
         case 'external':
           void bridge.shell
@@ -321,7 +477,7 @@ function TerminalSession({
     };
     linkProviderDisposable = term.registerLinkProvider(
       createTerminalFileLinkProvider({
-        projectPath: bridge.config.projectPath,
+        brainPath: () => rootFolder,
         readLogicalLine: (bufferLineNumber) => {
           const buf = term.buffer.active;
           const idx = bufferLineNumber - 1;
@@ -338,11 +494,7 @@ function TerminalSession({
         },
         getSnapshot: getPageListCache,
         checkTargetExists: (kind, path) =>
-          bridge.project.checkTargetExists({
-            projectPath: bridge.config.projectPath,
-            kind,
-            path,
-          }),
+          bridge.project.checkTargetExists({ projectPath: rootFolder, kind, path }),
         onActivate: activateFileLink,
       }),
     );
@@ -392,7 +544,10 @@ function TerminalSession({
       if (cancelled || !terminalInputEnabledRef.current || livePtyId === null) return;
       bridge.terminal.input(livePtyId, data);
     };
-    terminalInputRef.current = sendInput;
+    terminalInputRef.current = (data) => {
+      markTyped();
+      sendInput(data);
+    };
     const markInteractive = (): void => {
       if (cancelled || sessionEnded || terminalInputEnabledRef.current) return;
       terminalInputEnabledRef.current = true;
@@ -410,8 +565,19 @@ function TerminalSession({
       if (focusUnclaimed || hostOnScreen) term.focus();
     };
 
+    let keyHeld = false;
+    let typed = false;
+    const markTyped = (): void => {
+      if (typed || !terminalInputEnabledRef.current) return;
+      typed = true;
+      rerunRef.current?.onDismiss();
+    };
+    container.addEventListener('paste', markTyped, true);
     term.attachCustomKeyEventHandler((event) => {
+      if (typeof event.key !== 'string') return false;
+      if (event.type === 'keyup') keyHeld = false;
       if (event.type !== 'keydown') return true;
+      keyHeld = true;
 
       const key = event.key.toLowerCase();
       const platformClipboardKey =
@@ -443,7 +609,9 @@ function TerminalSession({
             .readText()
             .then((text) => {
               const ptyId = ptyIdRef.current;
-              if (!cancelled && ptyId !== null) term.paste(text);
+              if (cancelled || ptyId === null) return;
+              markTyped();
+              term.paste(text);
             })
             .catch((err) => console.warn('[terminal] clipboard paste failed', err));
         }
@@ -459,6 +627,7 @@ function TerminalSession({
         const ptyId = ptyIdRef.current;
         if (ptyId === null) return true;
         event.preventDefault();
+        markTyped();
         sendInput('\n');
         return false;
       }
@@ -523,13 +692,22 @@ function TerminalSession({
     });
 
     let sawFirstOutput = false;
+    let armOnFirstOutput: (() => void) | undefined;
     const markFirstOutput = () => {
       if (sawFirstOutput) return;
       sawFirstOutput = true;
       setHasOutput(true);
+      armOnFirstOutput?.();
+      armOnFirstOutput = undefined;
+    };
+    const afterFirstOutput = (arm: () => void): void => {
+      if (sawFirstOutput) arm();
+      else armOnFirstOutput = arm;
     };
 
     const attachSession = (livePtyId: string): void => {
+      hiddenSessionWatches.get(livePtyId)?.();
+      leftHostSessionWatches.get(livePtyId)?.();
       ptyId = livePtyId;
       ptyIdRef.current = livePtyId;
       unregisterPasteProbe();
@@ -545,13 +723,20 @@ function TerminalSession({
       pendingShellNotices = [];
 
       term.onData((data) => {
+        if (keyHeld) markTyped();
         sendInput(data);
       });
 
       unsubData = bridge.terminal.onData((msg) => {
         if (msg.ptyId !== ptyId) return;
         markFirstOutput();
-        term.write(msg.data, () => bridge.terminal.drain(msg.ptyId, msg.data.length));
+        const bytes = msg.data.length;
+        unacked += bytes;
+        term.write(msg.data, () => {
+          if (detached) return;
+          unacked -= bytes;
+          bridge.terminal.drain(msg.ptyId, bytes);
+        });
         readinessScan?.(msg.data);
       });
 
@@ -559,21 +744,7 @@ function TerminalSession({
         if (msg.ptyId !== ptyId) return;
         sessionEnded = true;
         terminalInputEnabledRef.current = false;
-        setExitInfo(
-          msg.neverStarted
-            ? msg.hostExited === true
-              ? { phase: 'start', reason: 'host-exited' }
-              : msg.launchFailure !== undefined
-                ? { phase: 'start', reason: 'launch-unsupported' }
-                : { phase: 'start', detail: msg.error ?? '' }
-            : {
-                phase: 'exit',
-                exitCode: msg.exitCode,
-                signal: msg.signal,
-                error: msg.error,
-                ...(msg.hostExited === true ? ({ hostExited: true } as const) : {}),
-              },
-        );
+        setExitInfo(exitInfoOf(msg));
         setStatus('exited');
         if (!msg.neverStarted) onExitRef.current?.({ exitCode: msg.exitCode, signal: msg.signal });
       });
@@ -603,13 +774,6 @@ function TerminalSession({
           shellLive = true;
           if (cancelled) return;
           if (attached.shellFamily !== undefined) shellFamilyRef.current = attached.shellFamily;
-          if (attached.shellNoticeReason !== undefined) {
-            applyShellNotice({
-              ptyId: livePtyId,
-              notice: 'invalid-shell-override',
-              reason: attached.shellNoticeReason,
-            });
-          }
           if (attached.replay !== '') {
             markFirstOutput();
             term.write(attached.replay);
@@ -619,11 +783,6 @@ function TerminalSession({
         if (cancelled) return;
         console.error('[terminal] shell start refused:', attached.reason, livePtyId);
         switch (attached.reason) {
-          case 'not-consented':
-            sessionEnded = true;
-            terminalInputEnabledRef.current = false;
-            setStatus('not-consented');
-            return;
           case 'not-started':
           case 'unknown-session':
           case 'host-unavailable':
@@ -645,22 +804,26 @@ function TerminalSession({
 
     const resolveLaunchCommand = async (
       intent: TerminalCliLaunchIntent,
-    ): Promise<TerminalLaunchCommand | undefined> => {
-      const buildLaunch = (opts: Parameters<typeof buildPosixCliLaunch>[2]) =>
-        bridge.platform === 'win32'
-          ? buildWindowsCliLaunch(intent.cli, intent.prompt, opts)
-          : buildPosixCliLaunch(intent.cli, intent.prompt, opts);
+    ): Promise<{ command: TerminalLaunchCommand; text: CliLaunchText } | undefined> => {
+      const buildLaunch = (
+        scratchNote: TerminalScratchNote | undefined,
+        opts: Parameters<typeof buildPosixCliLaunch>[2],
+      ) => {
+        const text = cliLaunchText(intent, scratchNote);
+        const command =
+          bridge.platform === 'win32'
+            ? buildWindowsCliLaunch(intent.cli, text.prompt, opts)
+            : buildPosixCliLaunch(intent.cli, text.prompt, opts);
+        return { command, text };
+      };
       if (intent.cli === 'claude') {
         try {
           const fresh = await bridge.terminal.claudePreflight();
           if (fresh.claude === 'present') {
             if (!cancelled) setConnectionCli('claude');
-            return buildLaunch({
+            return buildLaunch(fresh.scratchNote, {
               mcpPreApprove: fresh.mcpPreApprovable === true,
               mcpServerName: fresh.mcpServerName,
-              ...(bridge.cliCommandName ? { cliCommandName: bridge.cliCommandName } : {}),
-              autoApproveOkTools:
-                autoApproveOkToolsRef.current && fresh.okToolsAutoApprovable === true,
             });
           }
           if (!cancelled) {
@@ -684,13 +847,7 @@ function TerminalSession({
         }
         if (res.onPath === 'present') {
           if (!cancelled) setConnectionCli(intent.cli);
-          return buildLaunch({
-            autoApproveOkTools:
-              intent.cli === 'codex' &&
-              res.okServerConfigured === true &&
-              autoApproveOkToolsRef.current,
-            mcpServerName: res.mcpServerName,
-          });
+          return buildLaunch(res.scratchNote, {});
         }
         if (!cancelled) {
           setCliNotice({
@@ -707,48 +864,246 @@ function TerminalSession({
 
     let stagePasteTimer: ReturnType<typeof setTimeout> | undefined;
 
+    const scheduleStartupDelivery = ({
+      cli,
+      kind,
+      marker,
+      settleMs,
+      capMs,
+      dialog,
+      deliver,
+    }: {
+      readonly cli: TerminalCli;
+      readonly kind: PendingDelivery['kind'];
+      readonly marker: string | undefined;
+      readonly settleMs: number;
+      readonly capMs: number;
+      readonly dialog: TerminalCliInfo['startupDialog'];
+      readonly deliver: () => void;
+    }): void => {
+      let finished = false;
+      let dialogSeen = false;
+      let dialogShown = false;
+      let readySeen = false;
+      let seen = '';
+      const dialogKey = dialog?.marker.replace(/\s+/g, '');
+      const showsDialog = (text: string): boolean =>
+        dialogKey !== undefined && stripAnsi(text).replace(/\s+/g, '').includes(dialogKey);
+      const dialogEnd = (text: string): number => {
+        if (!showsDialog(text)) return -1;
+        let low = 0;
+        let high = text.length;
+        while (low < high) {
+          const mid = Math.floor((low + high) / 2);
+          if (showsDialog(text.slice(0, mid))) high = mid;
+          else low = mid + 1;
+        }
+        return low;
+      };
+      const clearTimers = (): void => {
+        if (stagePasteTimer !== undefined) clearTimeout(stagePasteTimer);
+        if (injectCapTimer !== undefined) clearTimeout(injectCapTimer);
+        stagePasteTimer = undefined;
+        injectCapTimer = undefined;
+      };
+      const finish = (send: boolean): void => {
+        if (finished) return;
+        finished = true;
+        readinessScan = undefined;
+        clearTimers();
+        if (cancelled) return;
+        delivery = null;
+        if (send && terminalInputEnabledRef.current) deliver();
+      };
+      const fire = (): void => finish(true);
+      const drop = (reason: 'no-running-signature-after-answer' | 'cli-exited'): void => {
+        console.warn(
+          JSON.stringify({
+            event: 'terminal-startup-text-dropped',
+            ptyId,
+            cli,
+            kind,
+            reason,
+            capMs,
+          }),
+        );
+        finish(false);
+      };
+      const readyOnlyWhenRunning = dialog?.deliverOnlyWhenRunning === true;
+      const armFallbacks = (): void => {
+        injectCapTimer = setTimeout(fire, capMs);
+        if (marker === undefined && !readyOnlyWhenRunning)
+          stagePasteTimer = setTimeout(fire, settleMs);
+      };
+      const showsReady = (text: string): boolean =>
+        dialogSeen || readyOnlyWhenRunning
+          ? dialog?.cliRunning.test(text) === true
+          : marker !== undefined && text.includes(marker);
+      afterFirstOutput(() => {
+        if (!dialogSeen) armFallbacks();
+      });
+      readinessScan = (data) => {
+        seen += data;
+        if (dialog?.exited !== undefined && seen.includes(dialog.exited)) {
+          drop('cli-exited');
+          return;
+        }
+        for (;;) {
+          if (dialogShown && dialog !== undefined) {
+            if (dialog.cliRunning.test(seen)) {
+              dialogShown = false;
+            } else {
+              const answered = seen.indexOf(dialog.answered);
+              if (answered === -1) break;
+              dialogShown = false;
+              seen = seen.slice(answered + dialog.answered.length);
+              injectCapTimer = setTimeout(() => drop('no-running-signature-after-answer'), capMs);
+            }
+          }
+          const shownUntil = dialogEnd(seen);
+          if (shownUntil !== -1) {
+            dialogSeen = true;
+            dialogShown = true;
+            readySeen = false;
+            seen = seen.slice(shownUntil);
+            clearTimers();
+            continue;
+          }
+          if (!readySeen && showsReady(seen)) {
+            readySeen = true;
+            if (dialogSeen || readyOnlyWhenRunning) clearTimers();
+            if (stagePasteTimer === undefined) stagePasteTimer = setTimeout(fire, settleMs);
+          }
+          break;
+        }
+        seen = seen.slice(-STARTUP_OUTPUT_SCAN_CHARS);
+      };
+    };
+
+    const armDelivery = (pending: PendingDelivery): void => {
+      delivery = pending;
+      const dialog = startupDialogFor(pending.cli);
+      if (pending.kind === 'stage') {
+        scheduleStartupDelivery({
+          cli: pending.cli,
+          kind: pending.kind,
+          marker: BRACKETED_PASTE_ENABLE_MARKER,
+          settleMs: STAGE_PASTE_SETTLE_MS,
+          capMs: STAGE_PASTE_CAP_MS,
+          dialog,
+          deliver: () => {
+            sendInput(buildTerminalInputBytes(pending.text, term.modes.bracketedPasteMode));
+            term.focus();
+          },
+        });
+        return;
+      }
+      const cfg = startupInjectionFor(pending.cli, bridge.platform);
+      const settleMs = cfg?.settleMs ?? STAGE_PASTE_SETTLE_MS;
+      scheduleStartupDelivery({
+        cli: pending.cli,
+        kind: pending.kind,
+        marker: cfg?.readyMarker,
+        settleMs,
+        capMs: cfg?.capMs ?? settleMs,
+        dialog,
+        deliver: () => {
+          const isWindowsStagedPaste = bridge.platform === 'win32';
+          sendInput(isWindowsStagedPaste ? pending.stagedBytes : pending.bytes);
+          term.focus();
+          if (isWindowsStagedPaste) setManualSubmitNotice(true);
+        },
+      });
+    };
+
+    const watchKept = (
+      keptPtyId: string,
+      watches: Map<string, () => void>,
+      onKeptExit: (msg: OkPtyExit) => void,
+    ): void => {
+      const unsubscribeData = bridge.terminal.onData((msg) => {
+        if (msg.ptyId === keptPtyId) bridge.terminal.drain(msg.ptyId, msg.data.length);
+      });
+      const unsubscribeExit = bridge.terminal.onExit((msg) => {
+        if (msg.ptyId !== keptPtyId) return;
+        release();
+        onKeptExit(msg);
+      });
+      const release = (): void => {
+        unsubscribeData();
+        unsubscribeExit();
+        if (watches.get(keptPtyId) === release) watches.delete(keptPtyId);
+      };
+      watches.get(keptPtyId)?.();
+      watches.set(keptPtyId, release);
+    };
+
+    const watchHidden = (keptPtyId: string): void =>
+      watchKept(keptPtyId, hiddenSessionWatches, (msg) => {
+        keptSessionRef.current = { kind: 'ended', info: exitInfoOf(msg) };
+        if (!msg.neverStarted) onExitRef.current?.({ exitCode: msg.exitCode, signal: msg.signal });
+      });
+
     void (async () => {
-      if (adoptPtyId !== null) {
+      if (kept?.kind === 'ended') {
+        sessionEnded = true;
+        if (kept.info !== null) {
+          setExitInfo(kept.info);
+          setStatus('exited');
+        }
+        return;
+      }
+      const reattachPtyId = kept?.ptyId ?? adoptPtyId;
+      if (reattachPtyId !== null) {
+        reattaching = reattachPtyId;
         let adopted: Awaited<ReturnType<typeof bridge.terminal.adopt>>;
         try {
-          adopted = await bridge.terminal.adopt(adoptPtyId);
+          adopted = await bridge.terminal.adopt(reattachPtyId);
         } catch (err) {
           console.error('[terminal] adopt() failed:', err);
           adopted = { ok: false, reason: 'unknown-session' };
         }
         if (cancelled) return;
+        reattaching = null;
+        if (kept !== null) keptSessionRef.current = null;
         if (adopted.ok) {
+          term.resize(adopted.cols, adopted.rows);
+          rootFolder = kept?.folder ?? adoptFolder ?? '';
           shellFamilyRef.current = adopted.shellFamily ?? null;
-          if (adopted.shellNoticeReason !== undefined) {
-            applyShellNotice({
-              ptyId: adoptPtyId,
-              notice: 'invalid-shell-override',
-              reason: adopted.shellNoticeReason,
-            });
-          }
           const replay = adopted.replay;
           const hasReplay = replay !== '';
-          attachSession(adoptPtyId);
+          attachSession(reattachPtyId);
           shellLive = true;
+          if (kept?.delivery != null) armDelivery(kept.delivery);
           if (hasReplay) {
             markFirstOutput();
             term.write(replay, markInteractive);
+            readinessScan?.(replay);
           } else {
             markInteractive();
           }
+          return;
+        }
+        if (kept !== null) {
+          sessionEnded = true;
+          setExitInfo({ phase: 'exit', exitCode: null, signal: null });
+          setStatus('exited');
           return;
         }
       }
 
       let launchCommand: string | TerminalLaunchCommand | undefined;
       let launchCli: TerminalCli | undefined;
+      let cliText: CliLaunchText | undefined;
       if (launch !== null && adoptPtyId === null) {
         if (launch.cli === null) {
           launchCommand = launch.command;
         } else {
           launchCli = launch.cli;
-          launchCommand = await resolveLaunchCommand(launch);
+          const resolved = await resolveLaunchCommand(launch);
           if (cancelled) return;
+          launchCommand = resolved?.command;
+          cliText = resolved?.text;
         }
       } else if (commandId !== null && adoptPtyId === null) {
         launchCommand =
@@ -764,10 +1119,12 @@ function TerminalSession({
           rows: term.rows,
           launchCommand,
           launchCli,
+          ...(cwd === null ? {} : { cwd }),
         });
       } catch (err) {
         console.error('[terminal] create() failed:', err);
         if (cancelled) return;
+        sessionEnded = true;
         setExitInfo({
           phase: 'start',
           detail: err instanceof Error ? err.message : String(err),
@@ -784,10 +1141,14 @@ function TerminalSession({
         return;
       }
       if (!result.ok) {
+        sessionEnded = true;
         switch (result.reason) {
-          case 'not-consented':
           case 'no-project':
             setStatus(result.reason);
+            break;
+          case 'agent-folder-unavailable':
+            setExitInfo({ phase: 'start', reason: result.reason });
+            setStatus('exited');
             break;
           default:
             assertNeverPtyCreateReason(result.reason);
@@ -795,72 +1156,44 @@ function TerminalSession({
         return;
       }
 
+      const staged = cliText?.stagePaste;
+      const injectionBytes =
+        launchCli !== undefined && cliText?.prompt != null
+          ? buildStartupInjectionBytes(launchCli, cliText.prompt, bridge.platform)
+          : null;
+      let pending: PendingDelivery | null = null;
+      if (injectionBytes != null && launchCli !== undefined) {
+        const cfg = startupInjectionFor(launchCli, bridge.platform);
+        pending = {
+          kind: 'inject',
+          cli: launchCli,
+          bytes: injectionBytes,
+          stagedBytes:
+            bridge.platform === 'win32' && cfg != null && injectionBytes.endsWith(cfg.submit)
+              ? injectionBytes.slice(0, -cfg.submit.length)
+              : injectionBytes,
+        };
+      } else if (cliText?.prompt != null && staged != null) {
+        console.warn(
+          '[terminal] TerminalLaunchIntent carried both prompt and stagePaste; dropping stagePaste',
+        );
+      } else if (
+        launchCli !== undefined &&
+        launchCommand !== undefined &&
+        staged != null &&
+        staged !== ''
+      ) {
+        pending = { kind: 'stage', cli: launchCli, text: staged };
+      }
+      delivery = pending;
+
       // STOP: attachSession installs onData/onExit before start() posts the spawn (terminal-manager.ts, same tick); once start() resolves, nothing below may await before the readinessScan assignment or the shell's first output outruns the scanner.
+      rootFolder = result.folder ?? '';
       attachSession(result.ptyId);
       await startSession(result.ptyId);
       if (cancelled || sessionEnded) return;
       markInteractive();
-
-      const staged = launch?.stagePaste;
-      const cliLaunch = launch !== null && launch.cli !== null ? launch : null;
-      const injectionBytes =
-        cliLaunch !== null && launchCommand !== undefined && cliLaunch.prompt != null
-          ? buildStartupInjectionBytes(cliLaunch.cli, cliLaunch.prompt, bridge.platform)
-          : null;
-      if (injectionBytes != null && cliLaunch !== null) {
-        const cfg = startupInjectionFor(cliLaunch.cli, bridge.platform);
-        const settleMs = cfg?.settleMs ?? STAGE_PASTE_SETTLE_MS;
-        const marker = cfg?.readyMarker;
-        const bytes = injectionBytes;
-        const stagedBytes =
-          bridge.platform === 'win32' && cfg != null && bytes.endsWith(cfg.submit)
-            ? bytes.slice(0, -cfg.submit.length)
-            : bytes;
-        let fired = false;
-        const inject = (): void => {
-          if (fired) return;
-          fired = true;
-          readinessScan = undefined;
-          if (stagePasteTimer !== undefined) clearTimeout(stagePasteTimer);
-          if (injectCapTimer !== undefined) clearTimeout(injectCapTimer);
-          if (cancelled || !terminalInputEnabledRef.current || launchCapabilityLimited) return;
-          const isWindowsStagedPaste = bridge.platform === 'win32';
-          const payload = isWindowsStagedPaste ? stagedBytes : bytes;
-          sendInput(payload);
-          term.focus();
-          if (isWindowsStagedPaste) setManualSubmitNotice(true);
-        };
-        injectCapTimer = setTimeout(inject, cfg?.capMs ?? settleMs);
-        if (marker != null) {
-          armReadinessScan(marker, () => {
-            if (fired || stagePasteTimer !== undefined) return;
-            stagePasteTimer = setTimeout(inject, settleMs);
-          });
-        } else {
-          stagePasteTimer = setTimeout(inject, settleMs);
-        }
-      } else if (launch != null && launch.prompt != null && staged != null) {
-        console.warn(
-          '[terminal] TerminalLaunchIntent carried both prompt and stagePaste; dropping stagePaste',
-        );
-      } else if (launchCommand !== undefined && staged != null && staged !== '') {
-        let stageFired = false;
-        const stage = (): void => {
-          if (stageFired) return;
-          stageFired = true;
-          readinessScan = undefined;
-          if (stagePasteTimer !== undefined) clearTimeout(stagePasteTimer);
-          if (injectCapTimer !== undefined) clearTimeout(injectCapTimer);
-          if (cancelled || !terminalInputEnabledRef.current || launchCapabilityLimited) return;
-          sendInput(buildTerminalInputBytes(staged, term.modes.bracketedPasteMode));
-          term.focus();
-        };
-        injectCapTimer = setTimeout(stage, STAGE_PASTE_CAP_MS);
-        armReadinessScan(BRACKETED_PASTE_ENABLE_MARKER, () => {
-          if (stageFired || stagePasteTimer !== undefined) return;
-          stagePasteTimer = setTimeout(stage, STAGE_PASTE_SETTLE_MS);
-        });
-      }
+      if (pending !== null) armDelivery(pending);
     })().catch((err) => {
       console.error('[terminal] mount sequence failed:', err);
       if (cancelled || sessionEnded) return;
@@ -875,17 +1208,45 @@ function TerminalSession({
     });
 
     return () => {
+      linksRetired = true;
+      for (const failure of linkFailures) toast.clear(failure);
       cancelled = true;
+      keptRunning = brainScopeLeaving() || terminalHostLeaving.current;
+      const ownedPtyId = ptyId ?? reattaching;
+      if (editorHidden.current) {
+        keptSessionRef.current = sessionEnded
+          ? { kind: 'ended', info: null }
+          : ownedPtyId === null
+            ? null
+            : ptyId === null
+              ? {
+                  kind: 'running',
+                  ptyId: ownedPtyId,
+                  folder: kept?.kind === 'running' ? kept.folder : (adoptFolder ?? ''),
+                  delivery: kept?.kind === 'running' ? kept.delivery : null,
+                }
+              : { kind: 'running', ptyId, folder: rootFolder, delivery };
+      }
+      const runsOnHidden = editorHidden.current && keptSessionRef.current?.kind === 'running';
+      const runsPastHost = !runsOnHidden && terminalHostLeaving.current && !sessionEnded;
+      if ((runsOnHidden || runsPastHost) && ownedPtyId !== null) {
+        detached = true;
+        if (ptyId !== null && unacked > 0) bridge.terminal.drain(ptyId, unacked);
+        unacked = 0;
+        if (runsOnHidden) watchHidden(ownedPtyId);
+        else watchKept(ownedPtyId, leftHostSessionWatches, () => undefined);
+      }
       terminalInputEnabledRef.current = false;
       terminalInputRef.current = () => undefined;
       window.removeEventListener('pagehide', markDocumentUnloading);
+      container.removeEventListener('paste', markTyped, true);
       document.removeEventListener('visibilitychange', markDocumentVisible);
       if (stagePasteTimer !== undefined) clearTimeout(stagePasteTimer);
       if (injectCapTimer !== undefined) clearTimeout(injectCapTimer);
       readinessScan = undefined;
       unregisterPasteProbe();
       ptyIdRef.current = null;
-      onPtyIdRef.current?.(null);
+      if (!runsOnHidden) onPtyIdRef.current?.(null);
       termRef.current = null;
       observer?.disconnect();
       canvasPixelObserver?.disconnect();
@@ -896,12 +1257,12 @@ function TerminalSession({
       titleDisposable?.dispose();
       linkProviderDisposable?.dispose();
       term.dispose();
-      if (ptyId && !documentUnloading)
+      if (ptyId && !documentUnloading && !keptRunning && !runsOnHidden)
         void bridge.terminal
           .kill(ptyId)
           .catch((err) => console.warn('[terminal] kill on unmount failed:', err));
     };
-  }, [bridge, adoptPtyId, launch, commandId]);
+  }, [bridge, adoptPtyId, adoptFolder, launch, commandId, cwd, editorHidden, terminalHostLeaving]);
 
   useEffect(() => {
     const term = termRef.current;
@@ -929,26 +1290,22 @@ function TerminalSession({
       if (!isExternalFileDrag(event)) return;
       event.preventDefault();
       if (!terminalInputEnabledRef.current) return;
-      const droppedFiles = filesFromExternalDrop(event);
-      const paths = droppedFiles
-        .map((file) => bridge.getPathForFile(file))
-        .filter((path): path is string => path !== null && path !== '' && !/\p{Cc}/u.test(path));
-      let rejectedCount = droppedFiles.length - paths.length;
-      const escapedPaths = paths.flatMap((path) => {
-        if (bridge.platform !== 'win32') return [shellSingleQuote(path)];
-        const family = shellFamilyRef.current;
-        if (family === null) {
-          rejectedCount += 1;
-          return [];
-        }
-        const quoted = quoteWindowsShellPath(family, path);
+      const family = shellFamilyRef.current;
+      const refusals: DroppedPathRefusal[] = [];
+      const escapedPaths = filesFromExternalDrop(event).flatMap((file) => {
+        const path = bridge.getPathForFile(file);
+        const quoted =
+          path === null || family === null ? null : quoteDroppedTerminalPath(family, path);
         if (quoted === null) {
-          rejectedCount += 1;
+          refusals.push(droppedPathRefusal(path, family));
           return [];
         }
         return [quoted];
       });
-      if (rejectedCount > 0) setPathDropNotice(true);
+      if (refusals.length > 0) {
+        setPathDropNotice(true);
+        console.warn('[terminal] dropped paths not inserted:', refusals);
+      }
       if (escapedPaths.length === 0) return;
       terminalInputRef.current(`${escapedPaths.join(' ')} `);
     }
@@ -961,69 +1318,86 @@ function TerminalSession({
   }, [bridge]);
 
   const isSettling = status === 'starting' || (status === 'running' && !hasOutput);
+  const rerunName = rerun?.name;
+  const unavailableShellName =
+    chosenShellNotice === null ? null : windowsTerminalShellName(chosenShellNotice.chosenShell);
 
   return (
     <div className="flex h-full w-full flex-col">
-      {status === 'running' && connectionCli !== null ? (
-        <TerminalAgentConnectionBanner
-          key={connectionCli}
-          cli={connectionCli}
-          onRestart={onRestart}
-        />
-      ) : null}
-      {status === 'running' && cliNotice ? (
-        cliNotice.kind === 'not-found' ? (
-          <TerminalCliMissingBanner
-            cli={cliNotice.cli}
-            bridge={bridge}
-            onDismiss={() => setCliNotice(null)}
+      <TerminalBannerStack>
+        {status === 'running' && rerun !== null ? (
+          <TerminalNoticeBanner
+            testId="terminal-rerun-notice-banner"
+            action={
+              <Button size="sm" className="shrink-0" onClick={rerun.onRun}>
+                {t`Run again`}
+              </Button>
+            }
+            onDismiss={() => {
+              rerun.onDismiss();
+              termRef.current?.focus();
+            }}
+          >
+            {t`This tab ran ${rerunName} before it closed.`}
+          </TerminalNoticeBanner>
+        ) : null}
+        {status === 'running' && connectionCli !== null ? (
+          <TerminalAgentConnectionBanner
+            key={connectionCli}
+            cli={connectionCli}
+            onRestart={onRestart}
+            onFocusTerminal={() => termRef.current?.focus()}
           />
-        ) : (
-          <TerminalCliUnverifiedBanner cli={cliNotice.cli} onDismiss={() => setCliNotice(null)} />
-        )
-      ) : null}
-      {status === 'running' ? (
-        pathDropNotice ? (
-          <TerminalNoticeBanner
-            testId="terminal-path-drop-notice-banner"
-            onDismiss={() => setPathDropNotice(false)}
-          >
-            {t`Some dropped files could not be inserted safely.`}
-          </TerminalNoticeBanner>
-        ) : supportFileNotice ? (
-          <TerminalNoticeBanner
-            testId="terminal-support-file-notice-banner"
-            onDismiss={() => setSupportFileNotice(null)}
-          >
-            {supportFileNotice.reason === 'containment-refused'
-              ? t`OpenKnowledge couldn't write launch settings under .ok/local/terminal because the folder is not safely contained in this project. Check that it is a real folder inside the project, not a link. Claude will ask you to approve OpenKnowledge.`
-              : t`OpenKnowledge couldn't write launch settings under .ok/local/terminal this time. Check that the folder is writable. Claude will ask you to approve OpenKnowledge.`}
-          </TerminalNoticeBanner>
-        ) : shellNotice ? (
-          <TerminalNoticeBanner
-            testId="terminal-shell-notice-banner"
-            onDismiss={() => setShellNotice(null)}
-          >
-            {shellNotice.reason === 'config-unreadable'
-              ? t`OpenKnowledge couldn't read terminal.shell in .ok/local/config.yml. Using an available Windows shell instead.`
-              : shellNotice.reason === 'invalid-value'
-                ? t`terminal.shell in .ok/local/config.yml must be a string. Using an available Windows shell instead.`
-                : shellNotice.reason === 'not-absolute'
-                  ? t`terminal.shell in .ok/local/config.yml must be an absolute Windows path. Using an available Windows shell instead.`
-                  : shellNotice.reason === 'unsupported-family'
-                    ? t`terminal.shell in .ok/local/config.yml supports PowerShell, cmd.exe, or Git Bash for OpenKnowledge-managed launches and dropped-file paths. This shell opens a plain terminal only; agent and command launches do not run in it.`
-                    : t`The terminal.shell executable in .ok/local/config.yml was not found. Using an available Windows shell instead.`}
-          </TerminalNoticeBanner>
-        ) : manualSubmitNotice ? (
-          <TerminalNoticeBanner
-            testId="terminal-manual-submit-notice-banner"
-            onDismiss={() => setManualSubmitNotice(false)}
-          >
-            {t`The prompt was pasted but not submitted automatically. Review it, then press Enter to send it.`}
-          </TerminalNoticeBanner>
-        ) : null
-      ) : null}
-      <div className="relative min-h-0 flex-1">
+        ) : null}
+        {status === 'running' && cliNotice ? (
+          cliNotice.kind === 'not-found' ? (
+            <TerminalCliMissingBanner
+              cli={cliNotice.cli}
+              bridge={bridge}
+              onDismiss={() => setCliNotice(null)}
+            />
+          ) : (
+            <TerminalCliUnverifiedBanner cli={cliNotice.cli} onDismiss={() => setCliNotice(null)} />
+          )
+        ) : null}
+        {status === 'running' ? (
+          pathDropNotice ? (
+            <TerminalNoticeBanner
+              testId="terminal-path-drop-notice-banner"
+              onDismiss={() => setPathDropNotice(false)}
+            >
+              {t`Some dropped files could not be inserted safely.`}
+            </TerminalNoticeBanner>
+          ) : supportFileNotice ? (
+            <TerminalNoticeBanner
+              testId="terminal-support-file-notice-banner"
+              onDismiss={() => setSupportFileNotice(null)}
+            >
+              {supportFileNotice.reason === 'containment-refused'
+                ? t`OpenKnowledge couldn't write launch settings under .openknowledge/local/terminal because the folder is not safely contained in this brain. Check that it is a real folder inside the brain, not a link. Claude will ask you to approve OpenKnowledge.`
+                : t`OpenKnowledge couldn't write launch settings under .openknowledge/local/terminal this time. Check that the folder is writable. Claude will ask you to approve OpenKnowledge.`}
+            </TerminalNoticeBanner>
+          ) : manualSubmitNotice ? (
+            <TerminalNoticeBanner
+              testId="terminal-manual-submit-notice-banner"
+              onDismiss={() => setManualSubmitNotice(false)}
+            >
+              {t`The prompt was pasted but not submitted automatically. Review it, then press Enter to send it.`}
+            </TerminalNoticeBanner>
+          ) : unavailableShellName !== null ? (
+            <TerminalNoticeBanner
+              testId="terminal-chosen-shell-notice-banner"
+              onDismiss={() => {
+                setChosenShellNotice(null);
+                termRef.current?.focus();
+              }}
+            >
+              {t`${unavailableShellName} wasn't found in Program Files, the Windows folder or your user folder, so this terminal opened the shell Automatic finds instead. You can change the terminal shell in Settings.`}
+            </TerminalNoticeBanner>
+          ) : null
+        ) : null}
+      </TerminalBannerStack>
+      <div className="relative min-h-5 flex-1">
         <div
           ref={containerRef}
           data-terminal-status={status}
@@ -1037,9 +1411,7 @@ function TerminalSession({
       {status === 'exited' && exitInfo ? (
         <TerminalExitNotice info={exitInfo} onRestart={onRestart} />
       ) : null}
-      {status === 'no-project' || status === 'not-consented' ? (
-        <TerminalRefusalNotice reason={status} onClose={onClose} />
-      ) : null}
+      {status === 'no-project' ? <TerminalRefusalNotice onClose={onClose} /> : null}
     </div>
   );
 }

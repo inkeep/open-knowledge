@@ -1,14 +1,15 @@
 import type * as Y from 'yjs';
-import type { Err, Ok, Result } from '../config/result.ts';
+import { FM_OPENING_PREFIX_RE } from '../extensions/frontmatter.ts';
 import { type FrontmatterValidationError, toFrontmatterIssue } from '../frontmatter/errors.ts';
 import {
   type FrontmatterMap,
   type FrontmatterPatch,
   FrontmatterPatchSchema,
   type FrontmatterValue,
-  frontmatterValuesEqual,
   RESERVED_FRONTMATTER_KEY,
 } from '../frontmatter/schema.ts';
+import { splitDocumentHeadBom } from '../markdown/doc-edge-blank-runs.ts';
+import type { Err, Ok, Result } from '../types/result.ts';
 import { composeWithDerivedFrontmatter } from './compose.ts';
 import {
   applyPatchToFm,
@@ -23,6 +24,7 @@ import {
   type FmEditError,
   type FmEditResult,
   MAX_FM_REGION_BYTES,
+  type PanelEditOptions,
   readFmKeys,
   readFmRegionWithError,
 } from './frontmatter-region.ts';
@@ -37,6 +39,10 @@ export interface FrontmatterDocProvider {
   document: Y.Doc;
   on(event: 'synced', listener: () => void): void;
   off(event: 'synced', listener: () => void): void;
+}
+
+export interface FrontmatterBindingOptions {
+  readonly localEditsAwaitServer: () => boolean;
 }
 
 export interface FrontmatterBindingPatchSuccess {
@@ -82,7 +88,14 @@ export interface FrontmatterSnapshot {
   map: FrontmatterMap;
   keys: string[];
   parseError: string | undefined;
+  unclosedFence: boolean;
 }
+
+export type FrontmatterChangeSource = 'local' | 'remote' | 'synced';
+
+type FrontmatterListener = (snapshot: FrontmatterSnapshot, source: FrontmatterChangeSource) => void;
+
+type DeletePathOptions = Pick<PanelEditOptions, 'onlyShownItems'>;
 
 export interface FrontmatterBinding {
   current(): FrontmatterSnapshot;
@@ -97,7 +110,10 @@ export interface FrontmatterBinding {
     path: ReadonlyArray<string | number>,
     value: FrontmatterValue,
   ): FrontmatterBindingPathResult;
-  deletePath(path: ReadonlyArray<string | number>): FrontmatterBindingPathResult;
+  deletePath(
+    path: ReadonlyArray<string | number>,
+    options?: DeletePathOptions,
+  ): FrontmatterBindingPathResult;
   renamePath(
     path: ReadonlyArray<string | number>,
     newKey: string,
@@ -111,7 +127,7 @@ export interface FrontmatterBinding {
     path: ReadonlyArray<string | number>,
     oldIndicesInNewOrder: readonly number[],
   ): FrontmatterBindingPathResult;
-  subscribe(listener: (snapshot: FrontmatterSnapshot) => void): Unsubscribe;
+  subscribe(listener: FrontmatterListener): Unsubscribe;
   dispose(): void;
 }
 
@@ -134,6 +150,8 @@ function okReorder(value: FrontmatterBindingReorderSuccess): Ok<FrontmatterBindi
 function okPath(value: FrontmatterBindingPathSuccess): Ok<FrontmatterBindingPathSuccess> {
   return { ok: true, ...value };
 }
+
+const FROM_PANEL = { fromPanel: true } as const;
 
 function fmEditErrorToValidation(e: FmEditError): FrontmatterValidationError {
   switch (e.kind) {
@@ -174,6 +192,18 @@ function fmEditErrorToValidation(e: FmEditError): FrontmatterValidationError {
         code: 'WRITE_ERROR',
         detail: 'reorder list does not match current keys (state changed mid-drag)',
       };
+    case 'reorder_changes_values':
+      return {
+        code: 'WRITE_ERROR',
+        detail: 'this order would change the value of a property',
+        reason: 'reorder_changes_values',
+      };
+    case 'change_not_verified':
+      return {
+        code: 'WRITE_ERROR',
+        detail: 'the change could not be checked; make it in source mode',
+        reason: 'change_not_verified',
+      };
     case 'region_too_large':
       return {
         code: 'SCHEMA_INVALID',
@@ -206,12 +236,13 @@ function fmEditErrorToValidation(e: FmEditError): FrontmatterValidationError {
 
 function snapshotsEqual(a: FrontmatterSnapshot, b: FrontmatterSnapshot): boolean {
   if (a.parseError !== b.parseError) return false;
+  if (a.unclosedFence !== b.unclosedFence) return false;
   if (a.keys.length !== b.keys.length) return false;
   for (let i = 0; i < a.keys.length; i++) {
     if (a.keys[i] !== b.keys[i]) return false;
   }
   for (const key of a.keys) {
-    if (!frontmatterValuesEqual(a.map[key], b.map[key])) return false;
+    if (JSON.stringify(a.map[key]) !== JSON.stringify(b.map[key])) return false;
   }
   return true;
 }
@@ -220,31 +251,35 @@ const FM_OPEN_FENCE_MIN_BYTES = 5;
 
 function readSnapshotFromYText(ytext: Y.Text): { snapshot: FrontmatterSnapshot; raw: string } {
   const raw = ytext.toString();
-  return { snapshot: snapshotFromRaw(raw), raw };
+  return { snapshot: readFrontmatterSnapshot(raw), raw };
 }
 
-function snapshotFromRaw(raw: string): FrontmatterSnapshot {
+export function readFrontmatterSnapshot(raw: string): FrontmatterSnapshot {
   const { map, parseError } = readFmRegionWithError(raw);
   const keys = readFmKeys(raw);
-  return { map, keys, parseError };
+  const unclosedFence = detectFmRegion(raw).fenced === '' && detectOpenFencePrefix(raw);
+  return { map, keys, parseError, unclosedFence };
 }
 
 function detectOpenFencePrefix(raw: string): boolean {
-  return raw.startsWith('---');
+  return FM_OPENING_PREFIX_RE.test(raw);
 }
 
-export function bindFrontmatterDoc(provider: FrontmatterDocProvider): FrontmatterBinding {
+export function bindFrontmatterDoc(
+  provider: FrontmatterDocProvider,
+  options?: FrontmatterBindingOptions,
+): FrontmatterBinding {
   const ydoc = provider.document;
   const ytext = ydoc.getText('source');
 
-  const listeners = new Set<(snapshot: FrontmatterSnapshot) => void>();
+  const listeners = new Set<FrontmatterListener>();
   const initial = readSnapshotFromYText(ytext);
   let lastSnapshot: FrontmatterSnapshot = initial.snapshot;
   let lastFenced = detectFmRegion(initial.raw).fenced;
   let hasOpenFencePrefix = detectOpenFencePrefix(initial.raw);
   let disposed = false;
 
-  function fireListeners(force = false): void {
+  function fireListeners(source: FrontmatterChangeSource, force = false): void {
     if (disposed) return;
     let next: FrontmatterSnapshot;
     let raw: string;
@@ -265,7 +300,7 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     hasOpenFencePrefix = detectOpenFencePrefix(raw);
     for (const listener of listeners) {
       try {
-        listener(next);
+        listener(next, source);
       } catch (e) {
         console.warn('[bindFrontmatterDoc] listener threw:', e);
       }
@@ -275,39 +310,44 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
   const onYTextChange = (event: Y.YTextEvent): void => {
     if (disposed) return;
     if (touchesFmRegion(event, lastFenced.length, hasOpenFencePrefix)) {
-      fireListeners();
+      fireListeners(event.transaction.local ? 'local' : 'remote');
     }
   };
 
   ytext.observe(onYTextChange);
   provider.on('synced', forceFireListeners);
   function forceFireListeners(): void {
-    fireListeners(true);
+    fireListeners('synced', true);
   }
 
-  function commitFmEdit(op: (currentFenced: string) => FmEditResult): FmEditResult {
-    let outcome: FmEditResult | undefined;
-    ydoc.transact(() => {
-      const currentFull = ytext.toString();
+  function commitFmEdit(
+    op: (currentFenced: string) => FmEditResult,
+  ): Result<Record<never, never>, FrontmatterValidationError> {
+    return ydoc.transact((): Result<Record<never, never>, FrontmatterValidationError> => {
+      const live = ytext.toString();
+      const { source: currentFull } = splitDocumentHeadBom(live);
+      const head = live.length - currentFull.length;
       const { fenced: currentFenced } = detectFmRegion(currentFull);
-      outcome = op(currentFenced);
-      if (!outcome.ok) return;
-      if (outcome.nextFenced === currentFenced) return;
+      const outcome = op(currentFenced);
+      if (!outcome.ok) return err(fmEditErrorToValidation(outcome.error));
+      if (outcome.nextFenced === currentFenced) return { ok: true };
       const nextFenced = composeWithDerivedFrontmatter(
         outcome.nextFenced,
         currentFull.slice(currentFenced.length),
       ).frontmatter;
-      ytext.delete(0, currentFenced.length);
+      if (currentFenced === '' && nextFenced !== '' && options?.localEditsAwaitServer() === true) {
+        return err({
+          code: 'NOT_SYNCED',
+          detail:
+            'The server has not saved the latest edits to this page yet, so its first property cannot be added',
+        });
+      }
+      ytext.delete(head, currentFenced.length);
       if (nextFenced !== '') {
-        ytext.insert(0, nextFenced);
+        ytext.insert(head, nextFenced);
       }
+      return { ok: true };
     }, FORM_WRITE_ORIGIN);
-    return (
-      outcome ?? {
-        ok: false,
-        error: { kind: 'parse_failed', reason: 'commit transact produced no result' },
-      }
-    );
   }
 
   function patchInner(patch: FrontmatterPatch): FrontmatterBindingPatchResult {
@@ -339,10 +379,10 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     const validated = parsed.data;
     const appliedKeys = Object.keys(validated);
 
-    const result = commitFmEdit((currentFenced) => applyPatchToFm(currentFenced, validated));
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    const result = commitFmEdit((currentFenced) =>
+      applyPatchToFm(currentFenced, validated, {}, FROM_PANEL),
+    );
+    if (!result.ok) return result;
 
     return okPatch({ appliedKeys });
   }
@@ -357,11 +397,9 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     }
 
     const result = commitFmEdit((currentFenced) =>
-      applyRenameToFm(currentFenced, oldKey, newKey, options),
+      applyRenameToFm(currentFenced, oldKey, newKey, { ...options, ...FROM_PANEL }),
     );
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    if (!result.ok) return result;
 
     return okRename({ oldKey, newKey });
   }
@@ -372,9 +410,7 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     }
 
     const result = commitFmEdit((currentFenced) => applyReorderToFm(currentFenced, orderedKeys));
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    if (!result.ok) return result;
     return okReorder({ orderedKeys: [...orderedKeys] });
   }
 
@@ -385,21 +421,24 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     if (disposed) {
       return err({ code: 'WRITE_ERROR', detail: 'FrontmatterBinding has been disposed' });
     }
-    const result = commitFmEdit((currentFenced) => applyPathSetToFm(currentFenced, path, value));
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    const result = commitFmEdit((currentFenced) =>
+      applyPathSetToFm(currentFenced, path, value, FROM_PANEL),
+    );
+    if (!result.ok) return result;
     return okPath({ path: [...path] });
   }
 
-  function deletePathInner(path: ReadonlyArray<string | number>): FrontmatterBindingPathResult {
+  function deletePathInner(
+    path: ReadonlyArray<string | number>,
+    options: DeletePathOptions = {},
+  ): FrontmatterBindingPathResult {
     if (disposed) {
       return err({ code: 'WRITE_ERROR', detail: 'FrontmatterBinding has been disposed' });
     }
-    const result = commitFmEdit((currentFenced) => applyPathDeleteToFm(currentFenced, path));
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    const result = commitFmEdit((currentFenced) =>
+      applyPathDeleteToFm(currentFenced, path, { ...options, ...FROM_PANEL }),
+    );
+    if (!result.ok) return result;
     return okPath({ path: [...path] });
   }
 
@@ -412,11 +451,9 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
       return err({ code: 'WRITE_ERROR', detail: 'FrontmatterBinding has been disposed' });
     }
     const result = commitFmEdit((currentFenced) =>
-      applyPathRenameToFm(currentFenced, path, newKey, options),
+      applyPathRenameToFm(currentFenced, path, newKey, { ...options, ...FROM_PANEL }),
     );
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    if (!result.ok) return result;
     return okPath({ path: [...path] });
   }
 
@@ -430,9 +467,7 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     const result = commitFmEdit((currentFenced) =>
       applyPathReorderToFm(currentFenced, path, orderedKeys),
     );
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    if (!result.ok) return result;
     return okPath({ path: [...path] });
   }
 
@@ -446,9 +481,7 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
     const result = commitFmEdit((currentFenced) =>
       applyPathReorderSeqToFm(currentFenced, path, oldIndicesInNewOrder),
     );
-    if (!result.ok) {
-      return err(fmEditErrorToValidation(result.error));
-    }
+    if (!result.ok) return result;
     return okPath({ path: [...path] });
   }
 
@@ -480,8 +513,11 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
       return patchPathInner(path, value);
     },
 
-    deletePath(path: ReadonlyArray<string | number>): FrontmatterBindingPathResult {
-      return deletePathInner(path);
+    deletePath(
+      path: ReadonlyArray<string | number>,
+      options?: DeletePathOptions,
+    ): FrontmatterBindingPathResult {
+      return deletePathInner(path, options);
     },
 
     renamePath(
@@ -506,7 +542,7 @@ export function bindFrontmatterDoc(provider: FrontmatterDocProvider): Frontmatte
       return reorderSeqPathInner(path, oldIndicesInNewOrder);
     },
 
-    subscribe(listener: (snapshot: FrontmatterSnapshot) => void): Unsubscribe {
+    subscribe(listener: FrontmatterListener): Unsubscribe {
       listeners.add(listener);
       return () => {
         listeners.delete(listener);

@@ -8,244 +8,205 @@ if (process.argv.includes('--no-color')) {
   delete process.env.NO_COLOR;
 }
 
+logCliPhase('modules-loaded');
 trustSystemCertificates();
-registerWindowsProcessStartReader();
+logCliPhase('system-certificates-trusted');
+registerWindowsProcessStartReader({
+  warn: (data, message) => getCliLogger()?.warn(data, message),
+});
 
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
-import {
-  currentCliCommandName,
-  currentDesktopProduct,
-  formatIgnoredCommittedKey,
-  humanFormat,
-} from '@inkeep/open-knowledge-core';
-import {
-  type Config,
-  ConfigSchema,
-  loggerFactory,
-  trustSystemCertificates,
-} from '@inkeep/open-knowledge-server';
+import { fileURLToPath } from 'node:url';
+import { CLI_NAME, currentCliCommandName, currentDesktopProduct } from '@inkeep/openknowledge-core';
+import { exportReleaseVersion } from '@inkeep/openknowledge-core/brain-discovery';
+import { loggerFactory, trustSystemCertificates } from '@inkeep/openknowledge-server';
 import { Command } from 'commander';
-import { recordCliEntryPath } from './cli-entry-path.ts';
-import { getCliLogger, initCliLogger } from './cli-logger.ts';
-import { auditCommand } from './commands/audit.ts';
-import { authCommand } from './commands/auth/index.ts';
+import { recordInvocationCwd, resolveBrainAnchor } from './brain-anchor.ts';
+import { getCliLogger, initCliLogger, logCliPhase } from './cli-logger.ts';
+import { delegateToBrainCli, helpTopic, isRootHelpRequest } from './commands/brain-delegate.ts';
 import { bugReportCommand } from './commands/bug-report.ts';
-import { cleanCommand } from './commands/clean.ts';
-import { cloneCommand } from './commands/clone.ts';
-import { configCommand, shouldAnnounceRemovedKeys } from './commands/config.ts';
-import { coworkCommand } from './commands/cowork.ts';
 import { deinitCommand } from './commands/deinit.ts';
-import { createRealDetectDeps, detectDesktop, launchDesktop } from './commands/desktop-dispatch.ts';
+import {
+  createRealDetectDeps,
+  detectDesktopForBareCommand,
+  launchDesktop,
+} from './commands/desktop-dispatch.ts';
 import { diagnoseCommand } from './commands/diagnose.ts';
-import { embeddingsCommand } from './commands/embeddings/index.ts';
-import { registerWindowsProcessStartReader } from './commands/holder-process-start.ts';
-import { initCommand } from './commands/init.ts';
-import { lintCommand } from './commands/lint.ts';
+import { hostCommand } from './commands/host-commands.ts';
 import { mcpCommand } from './commands/mcp.ts';
 import { migrateCommand } from './commands/migrate.ts';
-import { openCommand } from './commands/open.ts';
 import { previewCommand } from './commands/preview.ts';
-import { psCommand } from './commands/ps.ts';
-import { pullCommand } from './commands/pull.ts';
-import { pushCommand } from './commands/push.ts';
-import { repairSkillsCommand } from './commands/repair-skills.ts';
-import { seedCommand } from './commands/seed.ts';
-import { shareCommand } from './commands/share/index.ts';
-import { sharingCommand } from './commands/sharing/index.ts';
+import {
+  isRemovedCommand,
+  REMOVED_TOP_LEVEL_COMMANDS,
+  removedCommand,
+} from './commands/removed-command.ts';
 import { isFileishTarget, resolveRootDispatch } from './commands/single-file-dispatch.ts';
 import { createRealSingleFileOpenDeps, runSingleFileOpen } from './commands/single-file-open.ts';
-import { skillsCommand } from './commands/skills.ts';
 import { runStartCommand, startCommand } from './commands/start.ts';
-import { statusCommand } from './commands/status.ts';
-import { stopCommand } from './commands/stop.ts';
-import { syncCommand } from './commands/sync.ts';
 import { uninstallCommand } from './commands/uninstall.ts';
+import { registerWindowsProcessStartReader } from './commands/windows-process-start-reader.ts';
+import {
+  brainSettingsProblemLines,
+  readBrainSettingsProblems,
+} from './config/brain-settings-problems.ts';
 import { PACKAGE_VERSION } from './constants.ts';
-import { loadConfig } from './index.ts';
-import { recordInvocationCwd, resolveProjectAnchor } from './project-anchor.ts';
+import { formatLaunchExamples } from './launch-examples.ts';
+import { MAIN_ROOT_OPTIONS } from './main-root-options.ts';
 import { buildVersionNotice } from './version-notice.ts';
+import { earlyHandshakeAnswers, WorkingDirectoryError } from './working-directory.ts';
 
-recordCliEntryPath(import.meta.url);
+exportReleaseVersion(process.env, fileURLToPath(import.meta.url));
 
 const program = new Command();
 
-let resolvedConfig: Config;
-
 program
-  .name(currentDesktopProduct().cliCommandNames[1])
+  .name(currentDesktopProduct().cliCommandName)
   .description('Local-first knowledge base with CRDT collaboration')
   .usage('[options] [file | command]')
-  .version(buildVersionNotice(PACKAGE_VERSION))
-  .option('--cwd <path>', 'Working directory')
-  .option(
-    '--log-level <level>',
-    'Log level: silent, error, warn, info (default), debug, trace',
-    'info',
-  )
-  .option('--no-color', 'Disable color output')
-  .option('--color', 'Force color output')
-  .hook('preAction', (thisCommand, actionCommand) => {
-    const opts = thisCommand.opts();
-    const cwd = opts.cwd as string | undefined;
-    if (cwd !== undefined) {
-      process.chdir(cwd);
-    }
-
-    if (program.getOptionValueSource('logLevel') === 'cli') {
-      const level = String(program.opts().logLevel);
-      process.env.LOG_LEVEL = level;
-      process.env.OK_CONSOLE_LEVEL = level;
-    }
-
-    const actionOpts = actionCommand.opts<{ json?: boolean }>();
-    const actionName = actionCommand.name();
-    if (
-      actionName === 'mcp' ||
-      (actionOpts.json === true &&
-        (actionName === 'clone' ||
-          actionName === 'init' ||
-          (actionName === 'status' && actionCommand.parent?.name() === 'embeddings')))
-    ) {
-      loggerFactory.configure({ pinoConfig: { consoleDestination: 2 } });
-    }
-
-    const subcommandName = thisCommand.args?.[0];
-    const anchorRoot = resolveProjectAnchor(subcommandName, process.cwd());
-    if (anchorRoot !== null) {
-      recordInvocationCwd(process.cwd());
-      process.chdir(anchorRoot);
-      if (subcommandName !== 'deinit' || actionCommand.args.length === 0) {
-        console.error(`[ok] Using OpenKnowledge project at ${anchorRoot}`);
-      }
-    }
-
-    let config: Config;
+  .version(buildVersionNotice(PACKAGE_VERSION));
+for (const option of MAIN_ROOT_OPTIONS)
+  program.option(option.flags, option.description, option.defaultValue);
+program.hook('preAction', async (thisCommand, actionCommand) => {
+  if (isRemovedCommand(actionCommand)) return;
+  const opts = thisCommand.opts();
+  const cwd = opts.cwd as string | undefined;
+  if (cwd !== undefined) {
     try {
-      const loaded = loadConfig(anchorRoot ?? cwd);
-      config = loaded.config;
-      if (shouldAnnounceRemovedKeys(subcommandName)) {
-        for (const diagnostic of loaded.diagnostics) {
-          if (diagnostic.code !== 'REMOVED_KEY') continue;
-          console.error(`[ok] ${humanFormat(diagnostic)}`);
-        }
-      }
-      for (const key of loaded.ignoredCommittedKeys) {
-        console.error(`[ok] ${formatIgnoredCommittedKey(key)}`);
-      }
-    } catch (err) {
-      if (subcommandName === 'uninstall' || subcommandName === 'deinit') {
-        console.error(
-          `[ok] project config could not be loaded; ${subcommandName} will use defaults: ${err instanceof Error ? err.message : String(err)}`,
-        );
-        config = ConfigSchema.parse({});
-      } else {
-        throw err;
-      }
+      process.chdir(cwd);
+    } catch (error) {
+      const failure = new WorkingDirectoryError(cwd, error);
+      if (actionCommand.name() === 'mcp' && earlyHandshakeAnswers()) throw failure;
+      console.error(`error: ${failure.message}`);
+      process.exit(1);
     }
-    resolvedConfig = config;
+  }
 
-    const commandName = thisCommand.args?.[0] ?? thisCommand.name() ?? 'cli';
+  if (program.getOptionValueSource('logLevel') === 'cli') {
+    const level = String(program.opts().logLevel);
+    process.env.LOG_LEVEL = level;
+    process.env.OK_CONSOLE_LEVEL = level;
+  }
+
+  const actionName = actionCommand.name();
+  if (actionName === 'mcp' || actionName === 'mcp-proxy') {
+    loggerFactory.configure({ pinoConfig: { consoleDestination: 2 } });
+  }
+
+  const subcommandName = thisCommand.args?.[0];
+  const commandName = thisCommand.args?.[0] ?? thisCommand.name() ?? 'cli';
+  const independentBrainConfig =
+    actionName === 'mcp-proxy' ||
+    (actionName === 'start' &&
+      typeof actionCommand.opts<{ singleFile?: unknown }>().singleFile === 'string');
+  const servedFolder =
+    actionName === 'start'
+      ? actionCommand.opts<{ servedFolder?: string }>().servedFolder
+      : undefined;
+  const anchorRoot =
+    independentBrainConfig || servedFolder !== undefined
+      ? null
+      : resolveBrainAnchor(subcommandName, process.cwd());
+  logCliPhase('project-anchor-resolved');
+  if (anchorRoot !== null) {
+    recordInvocationCwd(process.cwd());
+    process.chdir(anchorRoot);
+    if (subcommandName !== 'deinit' || actionCommand.args.length === 0) {
+      console.error(`[${CLI_NAME}] Using OpenKnowledge brain at ${anchorRoot}`);
+    }
+  }
+
+  if (independentBrainConfig) {
     initCliLogger({
       command: commandName,
       cwd: process.cwd(),
-      configuredProjectName: (config as { project?: { name?: string } }).project?.name ?? undefined,
     });
+    return;
+  }
+
+  const problems = await readBrainSettingsProblems(servedFolder ?? anchorRoot ?? process.cwd());
+  for (const line of brainSettingsProblemLines(problems)) {
+    console.error(`[${CLI_NAME}] ${line}`);
+  }
+  initCliLogger({
+    command: commandName,
+    cwd: servedFolder ?? process.cwd(),
   });
+});
 
 program.action(async () => {
-  const decision = detectDesktop(createRealDetectDeps());
+  const decision = detectDesktopForBareCommand(createRealDetectDeps());
 
   if (decision.available) {
     launchDesktop({ spawn }, decision);
     return;
   }
 
-  await runStartCommand(resolvedConfig, {});
+  await runStartCommand({});
 });
 
-const start = startCommand(() => resolvedConfig);
+const start = startCommand();
 program.addCommand(start);
 
-const mcp = mcpCommand(() => resolvedConfig);
+const mcp = mcpCommand();
 program.addCommand(mcp);
-
-program.addCommand(initCommand());
-
-program.addCommand(seedCommand());
 
 program.addCommand(migrateCommand());
 
-program.addCommand(coworkCommand(), { hidden: true });
-
-program.addCommand(repairSkillsCommand());
-
-program.addCommand(skillsCommand());
-
-const preview = previewCommand(() => resolvedConfig);
+const preview = previewCommand();
 program.addCommand(preview);
 
-program.addCommand(lintCommand(() => resolvedConfig));
-
-program.addCommand(auditCommand(() => resolvedConfig));
-
-const uiTombstone = new Command('ui')
-  .description(`Removed: the editor UI is served by \`${currentCliCommandName()} start\``)
-  .allowUnknownOption()
-  .allowExcessArguments()
-  .argument('[args...]')
-  .action(() => {
-    console.error(
-      `\`${currentCliCommandName()} ui\` was removed — the editor UI is served by the project server. Run \`${currentCliCommandName()} start\` instead.`,
-    );
-    process.exit(1);
-  });
-program.addCommand(uiTombstone, { hidden: true });
-
-program.addCommand(openCommand());
-
-program.addCommand(stopCommand(() => resolvedConfig));
-program.addCommand(cleanCommand(() => resolvedConfig));
-program.addCommand(statusCommand(() => resolvedConfig));
+program.addCommand(
+  removedCommand({
+    name: 'ui',
+    message: `\`${currentCliCommandName()} ui\` was removed — the editor UI is served by the brain server.`,
+    detail: `Run \`${currentCliCommandName()} start\` instead.`,
+  }),
+  { hidden: true },
+);
 
 program.addCommand(deinitCommand());
 program.addCommand(uninstallCommand());
-
-program.addCommand(psCommand());
 
 program.addCommand(diagnoseCommand());
 
 program.addCommand(bugReportCommand());
 
-program.addCommand(configCommand());
+for (const notice of REMOVED_TOP_LEVEL_COMMANDS) {
+  program.addCommand(removedCommand(notice), { hidden: true });
+}
 
-program.addCommand(authCommand(getCliLogger));
+program.addCommand(hostCommand(), { hidden: true });
 
-program.addCommand(embeddingsCommand());
+program.addHelpText('after', formatLaunchExamples(program.name()));
 
-program.addCommand(cloneCommand(() => resolvedConfig));
+const argv = process.argv.slice(2);
+const delegated = await delegateToBrainCli(argv);
+if (delegated !== null) process.exit(delegated);
 
-program.addCommand(syncCommand(() => resolvedConfig));
-program.addCommand(pushCommand(() => resolvedConfig));
-program.addCommand(pullCommand(() => resolvedConfig));
-
-program.addCommand(shareCommand());
-
-program.addCommand(sharingCommand());
-
-const helpCommand = currentCliCommandName();
-program.addHelpText(
-  'after',
-  `
-Examples:
-  ${helpCommand}                       Launch the desktop app (or start a local server if it isn't installed)
-  ${helpCommand} notes.md              Open a single markdown file in the editor
-  ${helpCommand} ./specs/foo/SPEC.md   Open a file inside a project, focused on that doc
-  ${helpCommand} open ./start.md       Open a file whose name collides with a subcommand`,
-);
-
-{
-  const dispatch = resolveRootDispatch(process.argv.slice(2), {
+if (isRootHelpRequest(argv)) {
+  if (program.parseOptions(argv).unknown.length === 0) program.help();
+} else {
+  const topic = helpTopic(argv);
+  if (topic !== undefined) {
+    const command = program
+      .createHelp()
+      .visibleCommands(program)
+      .find((cmd) => cmd.name() === topic);
+    if (command) {
+      const { operands, unknown } = program.parseOptions(argv);
+      if (
+        unknown.length === 0 &&
+        operands.length === 2 &&
+        operands[0] === 'help' &&
+        operands[1] === topic
+      ) {
+        command.help();
+      }
+    }
+  }
+  const dispatch = resolveRootDispatch(argv, {
     knownSubcommands: new Set(program.commands.map((c) => c.name())),
     cwd: process.cwd(),
     isFileish: isFileishTarget,
@@ -254,11 +215,11 @@ Examples:
   if (dispatch !== null) {
     initCliLogger({ command: 'open-file', cwd: process.cwd() });
     getCliLogger()?.info(
-      { file: dispatch.absPath, projectOverride: dispatch.projectRoot },
+      { file: dispatch.absPath, projectOverride: dispatch.brainRoot },
       'single-file open dispatch',
     );
     const code = await runSingleFileOpen(dispatch.absPath, createRealSingleFileOpenDeps(), {
-      projectRoot: dispatch.projectRoot ?? undefined,
+      brainRoot: dispatch.brainRoot ?? undefined,
     });
     process.exit(code);
   }

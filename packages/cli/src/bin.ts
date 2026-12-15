@@ -1,23 +1,23 @@
 #!/usr/bin/env node
-
-import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/open-knowledge-core/util/windows-program-lookup';
-import { recordCliEntryPath } from './cli-entry-path.ts';
-import {
-  gitCredentialHelperOperation,
-  handleCredentialUpdate,
-} from './commands/auth/git-credential-operation.ts';
+import { enableCompileCache } from 'node:module';
+import { excludeWorkingDirectoryFromProgramLookup } from '@inkeep/openknowledge-core/util/windows-program-lookup';
 
 excludeWorkingDirectoryFromProgramLookup();
-recordCliEntryPath(import.meta.url);
-
-const helperOperation = gitCredentialHelperOperation(process.argv.slice(2));
-if (helperOperation === 'get') {
-  const { runGitCredentialGet } = await import('./commands/auth/git-credential-helper.ts');
-  process.exit(await runGitCredentialGet());
-}
-if (helperOperation !== null) {
-  process.exit(await handleCredentialUpdate(helperOperation, process.stdin));
-}
-
+enableCompileCache();
 await import('zod/compile');
-await import('./cli.ts');
+const { BRAIN_CHECK_HELPER_COMMAND } = await import('./brain-checks/helper-command.ts');
+if (process.argv[2] === BRAIN_CHECK_HELPER_COMMAND) {
+  const { runBrainCheckHelper } = await import('./brain-checks/answer.ts');
+  runBrainCheckHelper();
+} else {
+  const { settleRetiredHomesAtStart } = await import('./retired-homes-at-start.ts');
+  if (await settleRetiredHomesAtStart(process.argv.slice(2))) {
+    const { answerHandshakeEarly } = await import('./mcp/brain/early-handshake.ts');
+    const early = await answerHandshakeEarly(process.argv.slice(2));
+    await import('./cli.ts').catch(async (error: unknown) => {
+      await early?.abandon(error);
+      throw error;
+    });
+    await early?.settle();
+  }
+}

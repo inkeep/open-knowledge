@@ -1,12 +1,15 @@
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver, readLongtasks } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const TARGET_DOC = process.env.OK_PERF_M2_DOC ?? 'perf-fixtures/big-doc';
+const TARGET_DOC_PATH = process.env.OK_PERF_M2_DOC ?? 'perf-fixtures/big-doc.md';
+const TARGET_DOC = pageNameOf(TARGET_DOC_PATH);
 const MARKER_KEY = process.env.OK_PERF_M2_MARKER_KEY ?? TARGET_DOC;
 const VIEW_COUNT_HINT = process.env.OK_PERF_M2_VIEW_COUNT ?? '';
-const PRIMING_DOC = process.env.OK_PERF_M2_PRIMING ?? 'README';
-const EVICT_DOCS_DEFAULT = ['AGENTS', 'CLAUDE', 'perf-fixtures/medium-doc'];
+const PRIMING_DOC_PATH = process.env.OK_PERF_M2_PRIMING ?? 'README.md';
+const PRIMING_DOC = pageNameOf(PRIMING_DOC_PATH);
+const EVICT_DOCS_DEFAULT = ['AGENTS.md', 'CLAUDE.md', 'perf-fixtures/medium-doc.md'];
 const EVICT_DOCS = (process.env.OK_PERF_M2_EVICT_DOCS ?? EVICT_DOCS_DEFAULT.join(','))
   .split(',')
   .map((s) => s.trim())
@@ -49,7 +52,7 @@ export default defineScenario({
 
     await installLongtaskObserver(page);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(PRIMING_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(PRIMING_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -62,7 +65,7 @@ export default defineScenario({
     }
     ctx.note(`Step 1: primed app + ProviderPool with ${PRIMING_DOC}`);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(TARGET_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(TARGET_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -91,8 +94,9 @@ export default defineScenario({
     ctx.recordMetric('actualViewCount', actualViewCount);
     ctx.recordMetric('viewCountHint', VIEW_COUNT_HINT || -1);
 
-    for (const doc of EVICT_DOCS) {
-      await page.goto(`${opts.target}/#/${encodeURIComponent(doc)}`, {
+    for (const docPath of EVICT_DOCS) {
+      const doc = pageNameOf(docPath);
+      await page.goto(`${opts.target}/${pageHash(docPath)}`, {
         waitUntil: 'domcontentloaded',
         timeout: 60_000,
       });
@@ -110,7 +114,7 @@ export default defineScenario({
     ctx.recordMetric('revisitStartPerf', revisitStartPerf);
 
     const t0 = Date.now();
-    await page.goto(`${opts.target}/#/${encodeURIComponent(TARGET_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(TARGET_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });

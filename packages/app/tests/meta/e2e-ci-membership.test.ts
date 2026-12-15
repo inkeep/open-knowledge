@@ -65,7 +65,7 @@ describe('test:e2e membership meta-guard', () => {
     ).toEqual(ledgered);
   });
 
-  test('ledger entries are unique and carry non-empty reason + evidence', () => {
+  test('ledger entries are unique, carry non-empty reason + evidence, and are permanent only when they run elsewhere in CI', () => {
     const problems: string[] = [];
     const seen = new Set<string>();
     for (const entry of E2E_CI_EXCLUSIONS) {
@@ -73,6 +73,8 @@ describe('test:e2e membership meta-guard', () => {
       seen.add(entry.file);
       if (entry.reason.trim() === '') problems.push(`  empty reason: ${entry.file}`);
       if (entry.evidence.trim() === '') problems.push(`  empty evidence: ${entry.file}`);
+      if (entry.permanent === true && !entry.reason.startsWith('runs-elsewhere-in-ci:'))
+        problems.push(`  permanent entry that does not run elsewhere in CI: ${entry.file}`);
     }
     expect(problems, `Ledger hygiene violation(s):\n${problems.join('\n')}`).toEqual([]);
   });

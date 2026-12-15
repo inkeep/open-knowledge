@@ -1,11 +1,21 @@
-import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LinuxPackager, Packager, WinPackager } from 'electron-builder';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { parse, stringify } from 'yaml';
+import {
+  cleanupBuilderFixtures,
+  runBuilder,
+} from '../support/electron-builder-wrapper.test-helper.ts';
+
+const requireModule = createRequire(import.meta.url);
+const stackTraceHook = Error.prepareStackTrace;
+const stackTraceLimit = Error.stackTraceLimit;
+const { LinuxPackager, Packager, WinPackager } = requireModule('electron-builder');
+Error.prepareStackTrace = stackTraceHook;
+Error.stackTraceLimit = stackTraceLimit;
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 let fixture;
@@ -15,7 +25,8 @@ beforeEach(() => {
   vi.stubEnv('ELECTRON_BUILDER_ICONS_TOOLSET_DIR', join(fixture, 'unavailable-toolset'));
 });
 
-afterEach(() => {
+afterEach(async () => {
+  await cleanupBuilderFixtures();
   vi.unstubAllEnvs();
   rmSync(fixture, { recursive: true, force: true });
 });
@@ -24,40 +35,16 @@ function baseConfig() {
   return parse(readFileSync(join(desktopRoot, 'electron-builder.yml'), 'utf8'));
 }
 
-function releaseConfig(variant) {
-  for (const file of [
-    'package.json',
-    'electron-builder.yml',
-    'build/installer.nsh',
-    'build/deb-postinst.sh',
-    'build/deb-postrm.sh',
-    'build/entitlements.mac.plist',
-    'build/helper-bundle/Info.plist',
-  ]) {
-    const target = join(fixture, file);
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(join(desktopRoot, file), target);
-  }
-  const preload = join(fixture, 'packaging-boundary.mjs');
-  writeFileSync(
-    preload,
-    `import childProcess from 'node:child_process';
-import { syncBuiltinESMExports } from 'node:module';
-childProcess.spawnSync = () => ({ status: 0 });
-syncBuiltinESMExports();
-`,
-  );
-  const result = spawnSync(
-    process.execPath,
-    ['--import', preload, join(desktopRoot, 'scripts/run-electron-builder.mjs'), '--win'],
-    {
-      cwd: fixture,
-      encoding: 'utf8',
-      env: { ...process.env, OK_DESKTOP_VARIANT: variant, CSC_LINK: '', CSC_KEYCHAIN: '' },
-    },
+async function releaseConfig(variant) {
+  const { fixture: built, result } = await runBuilder(
+    ['--win'],
+    0,
+    false,
+    process.platform,
+    variant,
   );
   expect(result.status, result.stderr).toBe(0);
-  return parse(readFileSync(join(fixture, '.variant-build/electron-builder.yml'), 'utf8'));
+  return parse(readFileSync(join(built, '.variant-build/electron-builder.yml'), 'utf8'));
 }
 
 async function resolveIcon(config, platform, format) {
@@ -79,7 +66,7 @@ describe('Windows build icons', () => {
     ['beta Windows release', 'beta', 'icon-beta'],
     ['legacy-beta Windows release', 'legacy-beta', 'icon'],
   ])('resolves the %s icon without a conversion tool', async (_label, variant, asset) => {
-    const config = variant === null ? baseConfig() : releaseConfig(variant);
+    const config = variant === null ? baseConfig() : await releaseConfig(variant);
     await expect(resolveIcon(config, 'win', 'ico')).resolves.toEqual([
       { file: join(desktopRoot, `build/${asset}.ico`), size: 256 },
     ]);
@@ -102,7 +89,7 @@ describe('Linux build icons', () => {
   ])(
     'resolves every hicolor size for the %s icon without a conversion tool',
     async (_label, variant, folder) => {
-      const config = variant === null ? baseConfig() : releaseConfig(variant);
+      const config = variant === null ? baseConfig() : await releaseConfig(variant);
       const expected = HICOLOR_SIZES.map((size) => ({
         file: join(desktopRoot, `build/${folder}/${size}x${size}.png`),
         size,

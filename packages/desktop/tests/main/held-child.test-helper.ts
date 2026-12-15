@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import type { SpawnedServerStop } from '../../src/main/spawned-server-stop.ts';
 import {
   heldChildServer,
   type SpawnedServer,
@@ -7,10 +8,15 @@ import {
 
 type ExitRecord = ReturnType<SpawnedServer['readExit']>;
 
+export type HeldChildDeps = Pick<WindowManagerDeps, 'isProcessAlive'> & {
+  killProbe(pid: number, signal: NodeJS.Signals): void;
+};
+
 export function heldChild(
-  deps: Pick<WindowManagerDeps, 'killProbe' | 'isProcessAlive'>,
+  deps: HeldChildDeps,
   pid: number,
   readExit?: () => ExitRecord,
+  stop: SpawnedServerStop = { mode: 'signal' },
 ): SpawnedServer {
   const exitRecord =
     readExit ??
@@ -28,5 +34,5 @@ export function heldChild(
     },
   });
   child.on('error', () => {});
-  return heldChildServer(child, pid, exitRecord);
+  return heldChildServer(child, pid, exitRecord, stop);
 }

@@ -1,5 +1,5 @@
 /**
- * Mirrors precedent #18(d) (`sync-promise.ts`) shape — one Suspense-async substrate for "wait for
+ * Mirrors precedent #activity-suspense-use-promise(module-promise-cache) (`sync-promise.ts`) shape — one Suspense-async substrate for "wait for
  * one-shot lifecycle event" across the codebase, not two.
  */
 
@@ -262,7 +262,7 @@ interface MountBodyParams {
 
 /**
  * Destroy a pre-mount editor with the same UndoManager-restore cleanup that `editor-cache.ts`
- * applies at park / evict (precedent #18(c) leak-cleanup).
+ * applies at park / evict (precedent #activity-suspense-use-promise(bounded-activity-mounts) leak-cleanup).
  */
 function destroyPreMountEditor(
   docName: string,

@@ -15,26 +15,26 @@ void _emptyIntent;
 
 // @ts-expect-error -- an intent for another pane leaves the changed pane unpersisted.
 const _mismatchedIntent: OkEditorViewMenuStateChange = {
-  editorVisible: true,
+  agentPanelVisible: true,
   wideIntent: { terminalVisible: false },
 };
 void _mismatchedIntent;
 
 // @ts-expect-error -- a dock visibility change without its intent is the unpersisted case this type exists to reject.
-const _missingIntent: OkEditorViewMenuStateChange = { editorVisible: true };
+const _missingIntent: OkEditorViewMenuStateChange = { agentPanelVisible: true };
 void _missingIntent;
 
 const _strayIntent: OkEditorViewMenuStateChange = {
-  editorVisible: true,
+  agentPanelVisible: true,
   // @ts-expect-error -- an intent for a pane the change does not name would persist a pane the menu did not change.
-  wideIntent: { editorVisible: true, terminalVisible: false },
+  wideIntent: { agentPanelVisible: true, terminalVisible: false },
 };
 void _strayIntent;
 
 // @ts-expect-error -- one change names one pane; every sender reports each pane separately.
 const _twoPanes: OkEditorViewMenuStateChange = {
-  editorVisible: true,
+  agentPanelVisible: true,
   terminalVisible: false,
-  wideIntent: { editorVisible: true },
+  wideIntent: { agentPanelVisible: true },
 };
 void _twoPanes;

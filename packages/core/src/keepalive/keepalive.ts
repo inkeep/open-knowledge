@@ -1,4 +1,4 @@
-/** Minimal scheduler shape — injectable for deterministic tests (precedent #13b). */
+/** Minimal scheduler shape — injectable for deterministic tests (precedent #bridge-invariants-enforced(settlement-based-propagation)). */
 export interface KeepaliveScheduler {
   setTimeout: (cb: () => void, ms: number) => ReturnType<typeof globalThis.setTimeout>;
   clearTimeout: (handle: ReturnType<typeof globalThis.setTimeout>) => void;
@@ -18,7 +18,7 @@ export interface KeepaliveLogger {
 }
 
 export interface KeepaliveOptions {
-  resolveWsUrl: () => Promise<string | undefined>;
+  resolveWsUrl: (signal: AbortSignal) => Promise<string | undefined>;
   connectionId?: string;
   pid?: number | string;
   displayName?: string;
@@ -26,7 +26,7 @@ export interface KeepaliveOptions {
   colorSeed?: string;
   logger?: KeepaliveLogger;
   log?: (msg: string) => void;
-  /** Injectable scheduler for deterministic tests (precedent #13b). */
+  /** Injectable scheduler for deterministic tests (precedent #bridge-invariants-enforced(settlement-based-propagation)). */
   scheduler?: KeepaliveScheduler;
   initialBackoffMs?: number;
   maxBackoffMs?: number;
@@ -40,7 +40,18 @@ export interface KeepaliveHandle {
 }
 
 const DEFAULT_INITIAL_BACKOFF_MS = 1000;
-const DEFAULT_MAX_BACKOFF_MS = 30_000;
+export const KEEPALIVE_MAX_RECONNECT_BACKOFF_MS = 30_000;
+
+function diagnosticError(error: unknown): Record<string, unknown> {
+  const message = error instanceof Error ? error.message : String(error);
+  return {
+    errorName: error instanceof Error ? error.name : 'Unknown',
+    errorMessage: message
+      .replace(/\b(?:https?|wss?):\/\/\S+/gi, '[endpoint]')
+      .replace(/\s+/g, ' ')
+      .slice(0, 200),
+  };
+}
 
 export function startKeepalive(opts: KeepaliveOptions): KeepaliveHandle {
   const scheduler: KeepaliveScheduler = opts.scheduler ?? {
@@ -48,7 +59,7 @@ export function startKeepalive(opts: KeepaliveOptions): KeepaliveHandle {
     clearTimeout: (h) => globalThis.clearTimeout(h),
   };
   const initialBackoffMs = opts.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
-  const maxBackoffMs = opts.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
+  const maxBackoffMs = opts.maxBackoffMs ?? KEEPALIVE_MAX_RECONNECT_BACKOFF_MS;
   const rng = opts.rng ?? Math.random;
 
   const createWebSocket: (url: string) => MinimalWebSocket =
@@ -57,6 +68,7 @@ export function startKeepalive(opts: KeepaliveOptions): KeepaliveHandle {
   const legacyLog = opts.log;
   let ws: MinimalWebSocket | null = null;
   let reconnectTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+  let resolving: AbortController | null = null;
   let stopped = false;
   let backoffMs = initialBackoffMs;
 
@@ -86,20 +98,26 @@ export function startKeepalive(opts: KeepaliveOptions): KeepaliveHandle {
     emit('debug', 'scheduling reconnect', { backoffMs: wait, ceilMs: ceil });
     reconnectTimer = scheduler.setTimeout(() => {
       reconnectTimer = null;
-      connect().catch((err) => emit('warn', 'reconnect failed', { error: String(err) }));
+      connect().catch((err) => emit('warn', 'reconnect failed', diagnosticError(err)));
     }, wait);
   }
 
   async function connect(): Promise<void> {
     if (stopped) return;
     let baseUrl: string | undefined;
+    const controller = new AbortController();
+    resolving = controller;
     try {
-      baseUrl = await opts.resolveWsUrl();
+      baseUrl = await opts.resolveWsUrl(controller.signal);
     } catch (err) {
-      emit('warn', 'resolveWsUrl threw', { error: String(err) });
+      if (stopped || controller.signal.aborted) return;
+      emit('warn', 'resolveWsUrl threw', diagnosticError(err));
       scheduleReconnect();
       return;
+    } finally {
+      if (resolving === controller) resolving = null;
     }
+    if (stopped) return;
     if (!baseUrl) {
       scheduleReconnect();
       return;
@@ -122,12 +140,15 @@ export function startKeepalive(opts: KeepaliveOptions): KeepaliveHandle {
       params.push(`clientName=${encodeURIComponent(opts.clientName)}`);
       params.push(`colorSeed=${encodeURIComponent(opts.colorSeed)}`);
     }
+    const queryAt = baseUrl.indexOf('?');
+    const path = queryAt < 0 ? baseUrl : baseUrl.slice(0, queryAt);
+    if (queryAt >= 0) params.unshift(baseUrl.slice(queryAt + 1));
     const query = params.length > 0 ? `?${params.join('&')}` : '';
-    const url = `${baseUrl}/collab/keepalive${query}`;
+    const url = `${path}/collab/keepalive${query}`;
     try {
       ws = createWebSocket(url);
     } catch (err) {
-      emit('warn', 'WebSocket constructor failed', { url, error: String(err) });
+      emit('warn', 'WebSocket constructor failed', diagnosticError(err));
       ws = null;
       scheduleReconnect();
       return;
@@ -155,13 +176,15 @@ export function startKeepalive(opts: KeepaliveOptions): KeepaliveHandle {
   }
 
   queueMicrotask(() => {
-    connect().catch((err) => emit('warn', 'initial connect failed', { error: String(err) }));
+    connect().catch((err) => emit('warn', 'initial connect failed', diagnosticError(err)));
   });
 
   return {
     close: () => {
       if (stopped) return;
       stopped = true;
+      resolving?.abort();
+      resolving = null;
       if (reconnectTimer !== null) {
         scheduler.clearTimeout(reconnectTimer);
         reconnectTimer = null;

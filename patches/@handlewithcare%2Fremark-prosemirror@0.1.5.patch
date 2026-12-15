@@ -238,16 +238,16 @@ index 8433f31fff4e82e5fbb0fae2bb8ba1f68cc30f35..617679158b4d2bb7dab2505e5a2ade7c
 -                            result = schema.text(trimMarkdownSpaceStart(result.text));
 -                        }
 -                        if (!Array.isArray(result) && result.type !== schema.nodes["text"]) {
-+                            const trimmed = trimMarkdownSpaceStart(result.text);
-+                            result = trimmed.length > 0 ? schema.text(trimmed) : undefined;
++                            const trimmed = result.marks.some((mark) => mark.type.spec.code) ? result.text : trimMarkdownSpaceStart(result.text);
++                            result = trimmed.length > 0 ? schema.text(trimmed, result.marks) : undefined;
 +                        } else if (!Array.isArray(result) && result.type !== schema.nodes["text"]) {
                              const head = result.firstChild;
                              if (head && head.type === schema.nodes["text"]) {
 -                                result = result.copy(Fragment.from(result.content).replaceChild(0, // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
 -                                schema.text(trimMarkdownSpaceStart(head.text))));
-+                                const trimmed = trimMarkdownSpaceStart(head.text);
++                                const trimmed = head.marks.some((mark) => mark.type.spec.code) ? head.text : trimMarkdownSpaceStart(head.text);
 +                                const fragment = Fragment.from(result.content);
-+                                result = result.copy(trimmed.length > 0 ? fragment.replaceChild(0, schema.text(trimmed)) : fragment.cut(head.nodeSize));
++                                result = result.copy(trimmed.length > 0 ? fragment.replaceChild(0, schema.text(trimmed, head.marks)) : fragment.cut(head.nodeSize));
                              }
                          }
                      }

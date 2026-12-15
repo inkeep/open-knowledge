@@ -1,8 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { ContextMenuItem } from '@/components/ui/context-menu';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import {
   expectVisualClassTokens,
@@ -74,35 +72,6 @@ function renderStrip(props?: {
   };
 }
 
-function StripWithMovingControl() {
-  const [atStart, setAtStart] = useState(false);
-  const controlRef = useRef<HTMLButtonElement>(null);
-  const control = (
-    <button ref={controlRef} type="button" aria-label="Moving control">
-      M
-    </button>
-  );
-  return (
-    <TooltipProvider>
-      <TerminalTabStrip
-        sessions={SESSIONS}
-        activeSessionId="s1"
-        onSelect={() => {}}
-        onClose={() => {}}
-        sessionKind="agent"
-        leadingControls={atStart ? control : null}
-        trailingControls={atStart ? null : control}
-        rowMenu={
-          <ContextMenuItem onSelect={() => setAtStart((current) => !current)}>
-            Move the control
-          </ContextMenuItem>
-        }
-        rowMenuFocusFallback={controlRef}
-      />
-    </TooltipProvider>
-  );
-}
-
 describe('TerminalTabStrip', () => {
   afterEach(() => cleanup());
 
@@ -159,96 +128,6 @@ describe('TerminalTabStrip', () => {
 
     expect(screen.getByRole('tablist', { name: 'Terminal sessions' })).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Agent chats' })).toBeNull();
-  });
-
-  test('a tab tooltip mounts its content once, only while open, and describes it with the time it opened', async () => {
-    const user = userEvent.setup();
-    const mounts = vi.fn();
-    function Peek() {
-      useEffect(() => {
-        mounts();
-      }, []);
-      return <span>Peek body</span>;
-    }
-    renderStrip({
-      sessions: [
-        {
-          id: 's1',
-          label: 'Chat',
-          tooltip: <Peek />,
-          tooltipDescription: (openedAt) => `Opened at ${openedAt}`,
-        },
-      ],
-      activeSessionId: 's1',
-    });
-    expect(mounts).not.toHaveBeenCalled();
-
-    const before = Date.now();
-    await user.hover(screen.getByRole('tab', { name: 'Chat' }));
-    const description = await screen.findByRole('tooltip');
-
-    expect(mounts).toHaveBeenCalledTimes(1);
-    expect(Number(description.textContent?.replace('Opened at ', ''))).toBeGreaterThanOrEqual(
-      before,
-    );
-    expect(document.querySelector('[data-slot="tooltip-content"]')?.textContent).toContain(
-      'Peek body',
-    );
-  });
-
-  test('a tab tooltip closes and unmounts its content on Escape or when focus leaves', async () => {
-    const user = userEvent.setup();
-    const unmounts = vi.fn();
-    function Peek() {
-      useEffect(() => unmounts, []);
-      return <span>Peek body</span>;
-    }
-    renderStrip({
-      sessions: [
-        { id: 's1', label: 'Chat', tooltip: <Peek />, tooltipDescription: () => 'Opened' },
-        { id: 's2', label: 'Other chat' },
-      ],
-      activeSessionId: 's1',
-    });
-
-    await user.hover(screen.getByRole('tab', { name: 'Chat' }));
-    await screen.findByRole('tooltip');
-    await user.keyboard('{Escape}');
-    expect(screen.queryByRole('tooltip')).toBeNull();
-    expect(unmounts).toHaveBeenCalledTimes(1);
-
-    act(() => {
-      screen.getByRole('tab', { name: 'Chat' }).focus();
-    });
-    await screen.findByRole('tooltip');
-    act(() => {
-      screen.getByRole('tab', { name: 'Chat' }).blur();
-    });
-    expect(screen.queryByRole('tooltip')).toBeNull();
-    expect(unmounts).toHaveBeenCalledTimes(2);
-  });
-
-  test('moving from one tab tooltip to the next shows only the next one', async () => {
-    const user = userEvent.setup();
-    renderStrip({
-      sessions: [
-        { id: 's1', label: 'First chat', tooltip: <span>First peek</span> },
-        { id: 's2', label: 'Second chat', tooltip: <span>Second peek</span> },
-      ],
-      activeSessionId: 's1',
-    });
-
-    await user.hover(screen.getByRole('tab', { name: 'First chat' }));
-    expect((await screen.findByRole('tooltip')).textContent).toContain('First peek');
-
-    act(() => {
-      screen.getByRole('tab', { name: 'Second chat' }).focus();
-    });
-    await waitFor(() =>
-      expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toEqual([
-        'Second peek',
-      ]),
-    );
   });
 
   test('hovering a tab surfaces the full (untruncated) title in a tooltip', async () => {
@@ -406,60 +285,6 @@ describe('TerminalTabStrip', () => {
     await user.click(placementAction);
 
     expect(onPlacementChange).toHaveBeenCalledWith('right');
-  });
-
-  test('Shift+F10 opens the placement menu from a focused Terminal tab and preserves operable focus', async () => {
-    const user = userEvent.setup();
-    const { onPlacementChange } = renderStrip({ edge: 'bottom', sessionKind: 'terminal' });
-    const focusedTab = screen.getByRole('tab', { name: 'Terminal 1' });
-    act(() => focusedTab.focus());
-
-    fireEvent.keyDown(focusedTab, { key: 'F10', shiftKey: true });
-
-    const placementAction = await screen.findByRole('menuitem', {
-      name: 'Move to right panel',
-    });
-    expect(placementAction).toBe(document.activeElement);
-
-    await user.keyboard('{Enter}');
-
-    expect(onPlacementChange).toHaveBeenCalledWith('right');
-    expect(focusedTab).toBe(document.activeElement);
-  });
-
-  test('the platform context-menu key opens placement and Escape restores the focused Terminal tab', async () => {
-    const user = userEvent.setup();
-    const { onPlacementChange } = renderStrip({ edge: 'bottom', sessionKind: 'terminal' });
-    const focusedTab = screen.getByRole('tab', { name: 'Terminal 2' });
-    act(() => focusedTab.focus());
-
-    fireEvent.keyDown(focusedTab, { key: 'ContextMenu' });
-
-    expect(await screen.findByRole('menuitem', { name: 'Move to right panel' })).toBe(
-      document.activeElement,
-    );
-
-    await user.keyboard('{Escape}');
-
-    expect(onPlacementChange).not.toHaveBeenCalled();
-    expect(focusedTab).toBe(document.activeElement);
-  });
-
-  test('when a row menu action chosen from the keyboard moves the control that opened the menu, focus lands on that control in its new place', async () => {
-    const user = userEvent.setup();
-    render(<StripWithMovingControl />);
-    const control = screen.getByRole('button', { name: 'Moving control' });
-    act(() => control.focus());
-
-    fireEvent.keyDown(control, { key: 'F10', shiftKey: true });
-    expect(await screen.findByRole('menuitem', { name: 'Move the control' })).toBe(
-      document.activeElement,
-    );
-    await user.keyboard('{Enter}');
-
-    const moved = screen.getByRole('button', { name: 'Moving control' });
-    expect(moved).not.toBe(control);
-    await waitFor(() => expect(document.activeElement).toBe(moved));
   });
 
   test('while a tab is being renamed, right-click and the context-menu keys in the field keep the native text menu and leave the rename open', async () => {

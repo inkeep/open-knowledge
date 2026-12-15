@@ -10,10 +10,10 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { testHomeEnvironment } from '../../../../../test-support/test-home-environment.test-helper.ts';
 import { APP_PACKAGE_ROOT, computeSeedKey } from './seed-key.ts';
 import {
   beginViteStartup,
@@ -29,6 +29,7 @@ import {
   waitForHttpReady,
 } from './server-process.ts';
 import { removeAllDuringTeardown } from './teardown-fs.ts';
+import { createWorkerSandbox } from './worker-sandbox.ts';
 
 const SEED_KEY_FILENAME = '.seed-key';
 const OPTIMIZER_SETTLE_BUDGET_MS = 90_000;
@@ -74,7 +75,8 @@ function depsDirSignature(depsDir: string): string {
 }
 
 async function buildSeedOnce(key: string): Promise<void> {
-  const contentDir = mkdtempSync(join(tmpdir(), 'ok-warm-cache-content-'));
+  const sandbox = createWorkerSandbox('ok-warm-cache-content-');
+  const environment = testHomeEnvironment({ home: sandbox.root, environment: process.env });
   const seedParent = dirname(VITE_E2E_SEED_DIR);
   mkdirSync(seedParent, { recursive: true });
   const buildDir = mkdtempSync(join(seedParent, '.vite-e2e-seed-building-'));
@@ -84,14 +86,15 @@ async function buildSeedOnce(key: string): Promise<void> {
     cwd: APP_PACKAGE_ROOT,
     detached: true,
     env: {
-      ...process.env,
+      ...environment,
       ...request.environment,
       OK_WARM_CACHE_OWNER_PID: String(process.pid),
       NODE_OPTIONS: appendNodeOption(
-        process.env.NODE_OPTIONS,
+        environment.NODE_OPTIONS,
         `--require=${JSON.stringify(OWNER_GUARD)}`,
       ),
-      OK_TEST_CONTENT_DIR: contentDir,
+      OK_TEST_CONTENT_DIR: sandbox.contentDir,
+      OK_TEST_STATE_ROOT: sandbox.stateRoot,
       OK_TEST_VITE_CACHE_DIR: buildDir,
       OK_TEST_SKIP_I18N_COMPILE: '1',
       NO_COLOR: process.env.NO_COLOR ?? '1',
@@ -142,7 +145,7 @@ async function buildSeedOnce(key: string): Promise<void> {
       await killGracefully(proc);
     } finally {
       closeServerLog(log);
-      removeAllDuringTeardown(contentDir, request.receiptDir, ...(succeeded ? [] : [buildDir]));
+      removeAllDuringTeardown(sandbox.root, request.receiptDir, ...(succeeded ? [] : [buildDir]));
     }
   }
   try {

@@ -3,14 +3,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
+import { createMultiClientContext } from './renderer-harness.test-helper';
 import {
   assertNoClientIdDrift,
   clientIdsInDoc,
-  createMultiClientContext,
   createRestartableServer,
   createTestClient,
   pollDiskContentStable,
   pollUntil,
+  type RestartableServer,
+  withServerRestart,
 } from './test-harness';
 
 const MULTI_FIXTURE = `# T2 Multi-Client Doc
@@ -71,7 +73,11 @@ describe('T2: Multi-client fast restart', () => {
     });
     const preRestartSummary = preRestartClientIdSets.map((s) => [...s]);
 
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 500 });
+    const restartHoldingEachClientDial = ctx.pools.reduce<() => Promise<RestartableServer>>(
+      (restart, pool) => () => withServerRestart(pool.session.websocket, restart),
+      () => server.killAndRestartOnSamePort({ downtimeMs: 500 }),
+    );
+    server = await restartHoldingEachClientDial();
     cleanups.unshift(() => server.shutdown());
 
     await pollUntil(

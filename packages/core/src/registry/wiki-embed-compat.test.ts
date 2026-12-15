@@ -37,11 +37,11 @@ describe('WikiEmbedImage descriptor — registration', () => {
     expect(wikiEmbedImage?.isSelfClosing).toBe(true);
   });
 
-  test('exposes exactly one editable prop (alias)', () => {
-    expect(wikiEmbedImage?.props.length).toBe(1);
-    expect(wikiEmbedImage?.props[0]?.name).toBe('alias');
-    expect(wikiEmbedImage?.props[0]?.type).toBe('string');
-    expect(wikiEmbedImage?.props[0]?.required).toBe(false);
+  test('exposes its file and its alias as editable props', () => {
+    expect(wikiEmbedImage?.props).toMatchObject([
+      { name: 'target', type: 'string', required: true, wikiEmbedPicker: 'image' },
+      { name: 'alias', type: 'string', required: false },
+    ]);
   });
 });
 
@@ -205,11 +205,11 @@ describe('WikiEmbedVideo descriptor — registration', () => {
     expect(wikiEmbedVideo?.isSelfClosing).toBe(true);
   });
 
-  test('exposes exactly one editable prop (alias)', () => {
-    expect(wikiEmbedVideo?.props.length).toBe(1);
-    expect(wikiEmbedVideo?.props[0]?.name).toBe('alias');
-    expect(wikiEmbedVideo?.props[0]?.type).toBe('string');
-    expect(wikiEmbedVideo?.props[0]?.required).toBe(false);
+  test('exposes its file and its alias as editable props', () => {
+    expect(wikiEmbedVideo?.props).toMatchObject([
+      { name: 'target', type: 'string', required: true, wikiEmbedPicker: 'video' },
+      { name: 'alias', type: 'string', required: false },
+    ]);
   });
 });
 
@@ -383,11 +383,11 @@ describe('WikiEmbedAudio descriptor — registration', () => {
     expect(wikiEmbedAudio?.isSelfClosing).toBe(true);
   });
 
-  test('exposes exactly one editable prop (alias)', () => {
-    expect(wikiEmbedAudio?.props.length).toBe(1);
-    expect(wikiEmbedAudio?.props[0]?.name).toBe('alias');
-    expect(wikiEmbedAudio?.props[0]?.type).toBe('string');
-    expect(wikiEmbedAudio?.props[0]?.required).toBe(false);
+  test('exposes its file and its alias as editable props', () => {
+    expect(wikiEmbedAudio?.props).toMatchObject([
+      { name: 'target', type: 'string', required: true, wikiEmbedPicker: 'audio' },
+      { name: 'alias', type: 'string', required: false },
+    ]);
   });
 });
 
@@ -561,11 +561,11 @@ describe('WikiEmbedFile descriptor — registration', () => {
     expect(wikiEmbedFile?.isSelfClosing).toBe(true);
   });
 
-  test('exposes exactly one editable prop (alias)', () => {
-    expect(wikiEmbedFile?.props.length).toBe(1);
-    expect(wikiEmbedFile?.props[0]?.name).toBe('alias');
-    expect(wikiEmbedFile?.props[0]?.type).toBe('string');
-    expect(wikiEmbedFile?.props[0]?.required).toBe(false);
+  test('exposes its file and its alias as editable props', () => {
+    expect(wikiEmbedFile?.props).toMatchObject([
+      { name: 'target', type: 'string', required: true, wikiEmbedPicker: 'file' },
+      { name: 'alias', type: 'string', required: false },
+    ]);
   });
 });
 

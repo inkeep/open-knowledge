@@ -1,5 +1,4 @@
 import type { Nodes, Root } from 'mdast';
-import { visit } from 'unist-util-visit';
 import {
   angleDestinationEscapesBackslashBefore,
   angleDestinationReproducesEscapeOf,
@@ -7,6 +6,7 @@ import {
 } from './angle-destination-escapes.ts';
 import { BACKSLASH_ESCAPE_PUA_MARK } from './backslash-escape-guard.ts';
 import { findFencedRegions, findInlineCodeRegions, isInsideFence } from './fence-regions.ts';
+import { visitMdastNodes } from './mdast-visit.ts';
 
 const GUARD_OPEN = '\uE000';
 const GUARD_CLOSE = '\uE001';
@@ -183,9 +183,7 @@ function lineEndingEnd(offset: number, source: string): number {
 }
 
 function inlineLabelStart(labelEnd: number, result: string): number {
-  let bs = 0;
-  for (let j = labelEnd - 1; j >= 0 && result[j] === '\\'; j--) bs++;
-  if (bs % 2 === 1) return -1;
+  if (isBackslashEscaped(labelEnd, result)) return -1;
 
   const scanFloor = Math.max(0, labelEnd - ANGLE_DEST_SCAN_CAP);
   for (let j = labelEnd - 1; j >= scanFloor; j--) {
@@ -527,6 +525,7 @@ export function scanBraceSpans(
   source: string,
   options: { readonly escapeAware: boolean },
 ): { readonly matched: readonly BraceSpan[]; readonly unmatched: readonly number[] } {
+  if (!source.includes('{')) return { matched: [], unmatched: [] };
   const unmatched = unmatchedBraceOpeners(source, options.escapeAware);
   const skip = new Set<number>(unmatched);
   const matched: BraceSpan[] = [];
@@ -751,26 +750,26 @@ function hasSentinels(s: string): boolean {
 
 export function restoreFromMdx() {
   return (tree: Root) => {
-    visit(tree, (node: Nodes) => {
+    visitMdastNodes(tree, (node: Nodes) => {
       const rec = node as unknown as Record<string, unknown>;
       if (typeof rec.value === 'string' && hasSentinels(rec.value)) {
-        rec.value = restoreString(rec.value);
+        rec.value = restoreFromMdxString(rec.value);
       }
       if (typeof rec.url === 'string' && hasSentinels(rec.url)) {
         if (rec.url.startsWith(GUARD_OPEN)) recordGuardedDestinationOpen(node);
-        rec.url = restoreString(rec.url);
+        rec.url = restoreFromMdxString(rec.url);
       }
       if (typeof rec.title === 'string' && hasSentinels(rec.title)) {
-        rec.title = restoreString(rec.title);
+        rec.title = restoreFromMdxString(rec.title);
       }
       if (typeof rec.alt === 'string' && hasSentinels(rec.alt)) {
-        rec.alt = restoreString(rec.alt);
+        rec.alt = restoreFromMdxString(rec.alt);
       }
       if (typeof rec.lang === 'string' && hasSentinels(rec.lang)) {
-        rec.lang = restoreString(rec.lang);
+        rec.lang = restoreFromMdxString(rec.lang);
       }
       if (typeof rec.meta === 'string' && hasSentinels(rec.meta)) {
-        rec.meta = restoreString(rec.meta);
+        rec.meta = restoreFromMdxString(rec.meta);
       }
     });
   };
@@ -782,7 +781,7 @@ function recordGuardedDestinationOpen(node: Nodes): void {
   node.data.sourceGuardedDestinationOpen = true;
 }
 
-function restoreString(s: string): string {
+export function restoreFromMdxString(s: string): string {
   let out = s
     .replaceAll(GUARD_OPEN, '<')
     .replaceAll(GUARD_CLOSE, '>')

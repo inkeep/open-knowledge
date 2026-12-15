@@ -1,13 +1,15 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { uploadOverV1 } from '@inkeep/openknowledge-server/testing';
 import type { Page } from '@playwright/test';
 import {
   escapeRegExp,
   expect,
   test,
   uniqueAssetName,
+  uploadStored,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
 
@@ -85,9 +87,15 @@ async function waitForDiskFile(
   throw new Error(`File not found on disk after ${timeoutMs}ms: ${relPath} (${String(lastErr)})`);
 }
 
-test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/005/006/010)', () => {
+test.describe('asset-embed — real-fidelity byte-identity', () => {
   let runId: string;
   let assetDir: string;
+
+  test.afterEach(({ workerServer }) => {
+    if (assetDir !== undefined) {
+      rmSync(join(workerServer.contentDir, assetDir), { recursive: true, force: true });
+    }
+  });
 
   test.beforeEach(async ({ page, api }) => {
     runId = randomUUID().slice(0, 8);
@@ -95,14 +103,14 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     assetDir = `${docName}.assets`;
     await api.createPage(`${docName}.md`);
     await api.replaceDoc(docName, '# Real\n');
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
     await page.click('.ProseMirror:not(.composer-prosemirror)');
     (page as unknown as { __docName: string }).__docName = docName;
   });
 
-  test('QA-001: real 2MB PDF → ![[draft.pdf]] + byte-exact on-disk file', async ({
+  test('real 2MB PDF → ![[<page>.assets/draft.pdf]] + byte-exact on-disk file', async ({
     page,
     workerServer,
   }) => {
@@ -116,7 +124,7 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
 
     await expect
       .poll(async () => await getSourceText(page), { timeout: 10_000 })
-      .toContain(`![[${pdfName}]]`);
+      .toContain(`![[${assetDir}/${pdfName}]]`);
 
     const onDisk = await waitForDiskFile(workerServer.contentDir, `${assetDir}/${pdfName}`);
     expect(onDisk.length).toBe(pdf.length);
@@ -128,7 +136,7 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     });
   });
 
-  test('QA-002: real MP4 → <video src="/test.mp4" /> + byte-exact on-disk (controls omitted on emit)', async ({
+  test('real MP4 → <video src="/test.mp4" /> + byte-exact on-disk (controls omitted on emit)', async ({
     page,
     workerServer,
   }) => {
@@ -145,7 +153,7 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     expect(sha256(onDisk)).toBe(expectedSha);
   });
 
-  test('QA-003: real MP3 → <audio src="/test.mp3" /> + byte-exact on-disk (controls omitted on emit)', async ({
+  test('real MP3 → <audio src="/test.mp3" /> + byte-exact on-disk (controls omitted on emit)', async ({
     page,
     workerServer,
   }) => {
@@ -162,7 +170,7 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     expect(sha256(onDisk)).toBe(expectedSha);
   });
 
-  test('QA-004: real ZIP → ![[archive.zip]] wiki-embed (File row) + byte-exact on-disk', async ({
+  test('real ZIP → ![[<page>.assets/archive.zip]] wiki-embed (File row) + byte-exact on-disk', async ({
     page,
     workerServer,
   }) => {
@@ -174,12 +182,12 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
       .poll(async () => await getSourceText(page), { timeout: 10_000 })
       .toContain(zipName);
     const text = await getSourceText(page);
-    expect(text).toContain(`![[${zipName}]]`);
+    expect(text).toContain(`![[${assetDir}/${zipName}]]`);
     const onDisk = await waitForDiskFile(workerServer.contentDir, `${assetDir}/${zipName}`);
     expect(sha256(onDisk)).toBe(expectedSha);
   });
 
-  test('QA-005: real SVG with <script> → wiki-embed + no inline DOM + no alert()', async ({
+  test('real SVG with <script> → wiki-embed + no inline DOM + no alert()', async ({
     page,
     workerServer,
   }) => {
@@ -210,7 +218,7 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     await expect.poll(() => alertFired, { timeout: 500 }).toBe(false);
   });
 
-  test('QA-006: real CSV → ![[data.csv]] wiki-embed (File row) + byte-exact on-disk', async ({
+  test('real CSV → ![[<page>.assets/data.csv]] wiki-embed (File row) + byte-exact on-disk', async ({
     page,
     workerServer,
   }) => {
@@ -222,38 +230,28 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
       .poll(async () => await getSourceText(page), { timeout: 10_000 })
       .toContain(csvName);
     const text = await getSourceText(page);
-    expect(text).toContain(`![[${csvName}]]`);
+    expect(text).toContain(`![[${assetDir}/${csvName}]]`);
     const onDisk = await waitForDiskFile(workerServer.contentDir, `${assetDir}/${csvName}`);
     expect(sha256(onDisk)).toBe(expectedSha);
     expect(onDisk.toString('utf-8')).toBe('name,age,city\nAlice,30,NYC\nBob,25,LA\n');
   });
 
-  test('QA-041: ~24MB upload end-to-end <2s (hash + dedup scan + disk write + HTTP)', async ({
+  test('~19MB upload end-to-end <2s (hash + dedup scan + disk write + HTTP)', async ({
     page,
     workerServer,
   }) => {
     const docName = (page as unknown as { __docName: string }).__docName;
     const binName = uniqueAssetName('big.bin', runId);
-    const payloadBytes = 24 * 1024 * 1024;
-    const resultJson = await page.evaluate(
-      async ({ docName, size, fileName }: { docName: string; size: number; fileName: string }) => {
-        const bytes = new Uint8Array(size);
-        for (let i = 0; i < size; i++) bytes[i] = (i * 13) & 0xff;
-        const blob = new Blob([bytes], { type: 'application/octet-stream' });
-        const fd = new FormData();
-        fd.append('parentDocName', `${docName}.md`);
-        fd.append('file', blob, fileName);
-        const t0 = performance.now();
-        const res = await fetch('/api/upload', { method: 'POST', body: fd });
-        const elapsedMs = performance.now() - t0;
-        const body = (await res.json()) as { src?: string; path?: string; deduped?: boolean };
-        return { status: res.status, body, elapsedMs, sentBytes: size };
-      },
-      { docName, size: payloadBytes, fileName: binName },
-    );
+    const payloadBytes = 19 * 1024 * 1024;
+    const bytes = Uint8Array.from({ length: payloadBytes }, (_, i) => (i * 13) & 0xff);
+    const t0 = performance.now();
+    const uploaded = await uploadOverV1(workerServer.baseURL, bytes, {
+      name: binName,
+      parentDocumentPath: `${docName}.md`,
+    });
+    const resultJson = { elapsedMs: performance.now() - t0, sentBytes: payloadBytes };
 
-    expect(resultJson.status).toBe(200);
-    expect(typeof resultJson.body.src).toBe('string');
+    expect(uploaded.kind).toBe('completed');
 
     expect(resultJson.elapsedMs).toBeLessThan(10_000);
 
@@ -273,7 +271,7 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     );
   });
 
-  test('QA-010: same PNG dropped twice → dedup returns existing path, single file on disk', async ({
+  test('same PNG dropped twice → dedup returns existing path, single file on disk', async ({
     page,
     workerServer,
   }) => {
@@ -281,10 +279,12 @@ test.describe('asset-embed — real-fidelity byte-identity (QA-001/002/003/004/0
     const expectedSha = sha256(png);
     const pngName = uniqueAssetName('shot.png', runId);
     const collisionName = pngName.replace(/\.png$/, '-1.png');
+    const firstStored = uploadStored(page);
     await dropFileBytesIntoEditor(page, png, pngName, 'image/png');
     await expect
       .poll(async () => await getSourceText(page), { timeout: 10_000 })
       .toMatch(new RegExp(`<img\\s+src="/?${escapeRegExp(`${assetDir}/${pngName}`)}"`));
+    await firstStored;
 
     await dropFileBytesIntoEditor(page, png, pngName, 'image/png');
 

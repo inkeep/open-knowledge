@@ -1,25 +1,20 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  ProblemDetailsSchema,
-  SkillGetSuccessSchema,
-  SkillsListSuccessSchema,
-} from '@inkeep/open-knowledge-core';
+import { SkillsListSuccessSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from '../harness-boot-timeout';
-import { createTestServer, type TestServer } from '../test-harness';
+import {
+  cliFetch,
+  createTestServer,
+  fetchDocumentLookup,
+  fetchSkillsList,
+  globalSkills,
+  type TestServer,
+} from '../test-harness';
 
 let server: TestServer;
 let tmpHome: string;
-const base = () => `http://127.0.0.1:${server.port}`;
-
-const putSkill = (body: Record<string, unknown>) =>
-  fetch(`${base()}/api/skill`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
 
 beforeAll(async () => {
   tmpHome = mkdtempSync(join(tmpdir(), 'ok-personal-home-'));
@@ -33,82 +28,65 @@ afterAll(async () => {
 
 describe('global-scope skills', () => {
   test('PUT global → authors in-place under <home>/.agents/skills/', async () => {
-    const res = await putSkill({
-      scope: 'global',
-      name: 'daily-standup',
-      body: '## When\n\nEvery morning.',
-      frontmatter: { name: 'daily-standup', description: 'Use when writing a standup update.' },
+    const res = await globalSkills(server, '/daily-standup', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        body: '## When\n\nEvery morning.',
+        frontmatter: { name: 'daily-standup', description: 'Use when writing a standup update.' },
+      }),
     });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(201);
     expect(existsSync(join(tmpHome, '.agents', 'skills', 'daily-standup', 'SKILL.md'))).toBe(true);
   });
 
   test('GET global returns the payload', async () => {
-    const res = await fetch(`${base()}/api/skill?name=daily-standup&scope=global`);
+    const res = await globalSkills(server, '/daily-standup?includeContent=true');
     expect(res.status).toBe(200);
-    const parsed = SkillGetSuccessSchema.safeParse(await res.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      expect(parsed.data.skill.scope).toBe('global');
-      expect(parsed.data.skill.frontmatter.description).toBe('Use when writing a standup update.');
-    }
+    const skill = (await res.json()) as { files: Array<{ path: string; text: string }> };
+    expect(skill).toMatchObject({
+      name: 'daily-standup',
+      path: '.agents/skills/daily-standup/SKILL.md',
+      description: 'Use when writing a standup update.',
+    });
+    expect(skill.files[0]?.path).toBe('SKILL.md');
+    expect(skill.files[0]?.text).toContain('Every morning.');
   });
 
-  test('GET /api/skills lists the global skill with scope=global', async () => {
-    await putSkill({
-      scope: 'project',
-      name: 'project-only',
-      frontmatter: { name: 'project-only', description: 'A project skill.' },
+  test('the merged list shows the global skill with scope=global', async () => {
+    await cliFetch(`http://127.0.0.1:${server.port}/v1/brains/local/skills/project-only`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        frontmatter: { name: 'project-only', description: 'A project skill.' },
+      }),
     });
-    const res = await fetch(`${base()}/api/skills`);
+    const res = await fetchSkillsList(server);
     const parsed = SkillsListSuccessSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       const personal = parsed.data.skills.find((s) => s.name === 'daily-standup');
-      const project = parsed.data.skills.find((s) => s.name === 'project-only');
+      const brain = parsed.data.skills.find((s) => s.name === 'project-only');
       expect(personal?.scope).toBe('global');
-      expect(project?.scope).toBe('project');
+      expect(brain?.scope).toBe('project');
       expect(personal?.installed).toBe(true);
       expect(personal?.hosts).toEqual(['agents']);
     }
   });
 
-  test('global history is always empty (unversioned)', async () => {
-    const res = await fetch(
-      `${base()}/api/history?docName=${encodeURIComponent('__skill__/global/daily-standup')}`,
-    );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { entries: unknown[] };
-    expect(body.entries).toEqual([]);
-  });
-
-  test('restore on a global skill → 400 (unversioned)', async () => {
-    const res = await fetch(`${base()}/api/skill/restore`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: 'global', name: 'daily-standup', version: 'deadbeef' }),
-    });
+  test('global history is not served (unversioned): the managed name yields no document ID', async () => {
+    const res = await fetchDocumentLookup(server.port, '__skill__/global/daily-standup.md');
     expect(res.status).toBe(400);
-    expect(ProblemDetailsSchema.safeParse(await res.json()).success).toBe(true);
+    expect(((await res.json()) as { code: string }).code).toBe('RESERVED_DOC_NAME');
   });
 
-  test('install a global skill → projects into the user-global host dirs', async () => {
-    const res = await fetch(`${base()}/api/skill/install`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: 'global', name: 'daily-standup', targets: ['claude'] }),
-    });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { hosts: string[] };
-    expect(body.hosts).toContain('claude');
-    expect(body).not.toHaveProperty('outcome');
-    expect(body).not.toHaveProperty('saved');
-    expect(body).not.toHaveProperty('nextStep');
-    expect(existsSync(join(tmpHome, '.claude', 'skills', 'daily-standup', 'SKILL.md'))).toBe(true);
-  });
-
-  test('list reflects the global skill as installed after install', async () => {
-    const res = await fetch(`${base()}/api/skills`);
+  test('list shows a tool folder that holds a copy of the global skill', async () => {
+    cpSync(
+      join(tmpHome, '.agents', 'skills', 'daily-standup'),
+      join(tmpHome, '.claude', 'skills', 'daily-standup'),
+      { recursive: true },
+    );
+    const res = await fetchSkillsList(server);
     const parsed = SkillsListSuccessSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
     if (parsed.success) {
@@ -118,29 +96,8 @@ describe('global-scope skills', () => {
     }
   });
 
-  test('uninstall consolidates to the hub: editor projection gone, hub source kept', async () => {
-    const res = await fetch(`${base()}/api/skill/uninstall`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scope: 'global', name: 'daily-standup' }),
-    });
-    expect(res.status).toBe(200);
-    expect(existsSync(join(tmpHome, '.agents', 'skills', 'daily-standup', 'SKILL.md'))).toBe(true);
-    expect(existsSync(join(tmpHome, '.claude', 'skills', 'daily-standup'))).toBe(false);
-    const list = await fetch(`${base()}/api/skills`);
-    const parsed = SkillsListSuccessSchema.safeParse(await list.json());
-    expect(parsed.success).toBe(true);
-    if (parsed.success) {
-      const personal = parsed.data.skills.find((s) => s.name === 'daily-standup');
-      expect(personal?.installed).toBe(true);
-      expect(personal?.hosts).toEqual(['agents']);
-    }
-  });
-
   test('DELETE global removes the source + its global projection', async () => {
-    const res = await fetch(`${base()}/api/skill?name=daily-standup&scope=global`, {
-      method: 'DELETE',
-    });
+    const res = await globalSkills(server, '/daily-standup', { method: 'DELETE' });
     expect(res.status).toBe(200);
     expect(existsSync(join(tmpHome, '.agents', 'skills', 'daily-standup'))).toBe(false);
     expect(existsSync(join(tmpHome, '.claude', 'skills', 'daily-standup'))).toBe(false);

@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import { hashFromSkillFile } from '@/lib/doc-hash';
-import { skillEntryFileLiveDocName } from '@/lib/managed-artifact-doc-name';
 import {
   BUNDLE_PATH_RE,
   isSkillRefCandidate,
@@ -31,7 +30,7 @@ describe('BUNDLE_PATH_RE', () => {
 });
 
 describe('skillDocTarget', () => {
-  test('resolves in-place project bundle docs and managed skill artifacts', () => {
+  test('resolves in-place brain bundle docs and managed skill artifacts', () => {
     expect(skillDocTarget('.agents/skills/analyze-stylometry/SKILL')).toEqual({
       scope: 'project',
       name: 'analyze-stylometry',
@@ -70,34 +69,39 @@ describe('SKILL_REF_RE + isSkillRefCandidate', () => {
 });
 
 describe('skillBundlePathNavHash (PRD-7607)', () => {
-  const projectSkillDoc = '.claude/skills/foo/SKILL';
+  const brainSkillDoc = '.claude/skills/foo/SKILL';
 
   test('an editable .md/.mdx reference opens the live editable doc, not the read-only viewer', () => {
     const target = { scope: 'project' as const, name: 'foo' };
-    const editableDoc = skillEntryFileLiveDocName(
-      { scope: 'project', name: 'foo', path: `${projectSkillDoc}.md` },
-      'references/bar.md',
+    expect(skillBundlePathNavHash(target, brainSkillDoc, 'references/bar.md')).toBe(
+      '#/.claude/skills/foo/references/bar.md',
     );
-    expect(skillBundlePathNavHash(target, projectSkillDoc, 'references/bar.md')).toBe(
-      `#/${editableDoc}`,
+    expect(skillBundlePathNavHash(target, brainSkillDoc, 'references/deck.mdx')).toBe(
+      '#/.claude/skills/foo/references/deck.mdx',
+    );
+  });
+
+  test('an editable reference in a global skill opens its managed page by name', () => {
+    const target = { scope: 'global' as const, name: 'foo' };
+    expect(skillBundlePathNavHash(target, '__skill__/global/foo/SKILL', 'references/bar.md')).toBe(
+      '#/__skill__/global/foo/references/bar',
     );
   });
 
   test('a script (non-md) keeps the read-only skill-file viewer', () => {
     const target = { scope: 'project' as const, name: 'foo' };
-    expect(skillBundlePathNavHash(target, projectSkillDoc, 'scripts/run.sh')).toBe(
+    expect(skillBundlePathNavHash(target, brainSkillDoc, 'scripts/run.sh')).toBe(
       hashFromSkillFile({ ...target, path: 'scripts/run.sh' }),
     );
   });
 
-  test('a built-in (open-knowledge*) skill stays read-only even for a .md reference', () => {
-    const target = { scope: 'project' as const, name: 'open-knowledge-write-skill' };
-    expect(
-      skillBundlePathNavHash(
-        target,
-        '.claude/skills/open-knowledge-write-skill/SKILL',
-        'references/x.md',
-      ),
-    ).toBe(hashFromSkillFile({ ...target, path: 'references/x.md' }));
-  });
+  test.each(['openknowledge-write-skill', 'open-knowledge-write-skill'])(
+    'a built-in skill (%s) stays read-only even for a .md reference',
+    (name) => {
+      const target = { scope: 'project' as const, name };
+      expect(
+        skillBundlePathNavHash(target, `.claude/skills/${name}/SKILL`, 'references/x.md'),
+      ).toBe(hashFromSkillFile({ ...target, path: 'references/x.md' }));
+    },
+  );
 });

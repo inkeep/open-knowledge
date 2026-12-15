@@ -51,7 +51,7 @@ for (const grab of GRABS) {
     const docName = `editor-card-file-list-drag-${test.info().workerIndex}-${grab.offsetPx + 4}`;
     await api.seedDocs([{ name: docName, markdown: `# ${docName}\n\nbody\n` }]);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForEditorWithFileList(page);
 
     const fileList = page.locator(FILE_LIST);

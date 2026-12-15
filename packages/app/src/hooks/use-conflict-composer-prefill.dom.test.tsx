@@ -2,7 +2,11 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 let conflictsState: {
-  conflicts: { file: string; detectedAt: string; docName: string }[];
+  conflicts: {
+    file: string;
+    detectedAt: string;
+    docName: string;
+  }[];
 } = {
   conflicts: [],
 };

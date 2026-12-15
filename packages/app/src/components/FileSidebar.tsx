@@ -1,18 +1,25 @@
 // oxlint-disable ok/no-physical-direction-utility -- pre-rule backlog — physical margin/padding/inset utilities predate the rule; drain by swapping ml/mr → ms/me, pl/pr → ps/pe, left/right → start/end, then deleting this line. See https://github.com/inkeep/open-knowledge/blob/main/lint-plugins/ok-rules/README.md#no-physical-direction-utility
 
-import { humanFormat } from '@inkeep/open-knowledge-core/config/errors';
+import {
+  DIRECTORY_LEXICOGRAPHIC_ORDERS,
+  DIRECTORY_SORT_ORDERS,
+  type DirectoryLexicographicOrder,
+  type DirectorySortOrder,
+} from '@inkeep/openknowledge-core/namespace/order';
+import type { SettingReading } from '@inkeep/openknowledge-core/settings';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
-  ChevronLeft,
   ChevronRight,
   Copy,
-  FilePlus,
   FolderOpen,
   FolderPlus,
   FoldVertical,
   ListCollapse,
+  PanelLeft,
   PanelLeftClose,
-  Share2,
+  PanelRight,
+  PanelRightClose,
+  Search,
   SquarePen,
   UnfoldVertical,
 } from 'lucide-react';
@@ -20,38 +27,50 @@ import {
   type FC,
   type MouseEventHandler,
   type ReactElement,
+  type ReactNode,
+  type TouchEventHandler,
+  use,
   useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
 } from 'react';
-import { toast } from 'sonner';
+import { flushSync } from 'react-dom';
+import { useListedCloudBrainName } from '@/cloud-web/use-listed-cloud-brain-name';
+import { BrainCapacityMeter } from '@/components/BrainCapacityMeter';
 import { ConflictsSection } from '@/components/ConflictsSection';
-import { FileTree, type FileTreeHandle } from '@/components/FileTree';
-import { defaultInitialDir, hasOkPathSegment } from '@/components/file-tree-utils';
-import { subscribeToFilesSectionReveal } from '@/components/files-section-reveal-store';
-import { OpenInAgentEmptySpaceSubmenu } from '@/components/handoff/OpenInAgentEmptySpaceSubmenu';
-import { useTerminalLaunch } from '@/components/handoff/TerminalLaunchContext';
 import {
-  buildProjectScopedHandoffInput,
-  openInstallUrl,
-  startAgentThreadForInput,
+  FILE_SIDEBAR_ID,
+  FileSidebarFrame,
+  FileSidebarRail,
+  useFileSidebar,
+} from '@/components/FileSidebarProvider';
+import { FileTree, type FileTreeHandle } from '@/components/FileTree';
+import { hasConfigPathSegment } from '@/components/file-tree-utils';
+import {
+  filesSettingNotice,
+  subscribeToFilesSectionReveal,
+} from '@/components/files-section-reveal-store';
+import { FilesToolbarActionContext } from '@/components/files-toolbar-action';
+import { OpenInAgentEmptySpaceSubmenu } from '@/components/handoff/OpenInAgentEmptySpaceSubmenu';
+import {
+  buildBrainScopedHandoffInput,
   useHandoffDispatch,
 } from '@/components/handoff/useHandoffDispatch';
 import { useInstalledAgents } from '@/components/handoff/useInstalledAgents';
-import { OnboardingCardMount } from '@/components/OnboardingCard';
+import { createDirForNavigationTarget } from '@/components/navigation-targets';
 import {
   SidebarToolbarButton as ToolbarButton,
   type SidebarToolbarButtonProps as ToolbarButtonProps,
 } from '@/components/SidebarToolbarButton';
 import { SkillsSidebarDock } from '@/components/SkillsSidebarDock';
+import { Button } from '@/components/ui/base-button';
 import {
-  readCachedSkillsSectionVisible,
-  writeCachedSkillsSectionVisible,
-} from '@/components/skills-section-visible-cache';
-import { TemplateMenuRows } from '@/components/template-menu-rows';
-import { Button } from '@/components/ui/button';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/base-collapsible';
 import {
   ContextMenu,
   ContextMenuCheckboxItem,
@@ -59,11 +78,8 @@ import {
   ContextMenuGroup,
   ContextMenuItem,
   ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   ContextMenuTrigger,
-} from '@/components/ui/context-menu';
+} from '@/components/ui/base-context-menu';
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -71,68 +87,76 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+} from '@/components/ui/base-dropdown-menu';
+import { Separator } from '@/components/ui/base-separator';
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarRail,
-  useSidebar,
-} from '@/components/ui/sidebar';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+} from '@/components/ui/base-sidebar';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { useDocumentContext } from '@/editor/DocumentContext';
-import { useFolderConfig } from '@/hooks/use-folder-config';
-import { useGitSyncStatusDetailed } from '@/hooks/use-git-sync-status';
+import { useDocumentAccess } from '@/editor/document-access';
+import { useCoarsePointer } from '@/hooks/use-coarse-pointer';
 import { useIsEmbedded } from '@/hooks/use-is-embedded';
-import { useEnabledOverrides } from '@/lib/acp/enabled-agents';
-import {
-  enabledDesktopTargets,
-  enabledTerminalClis,
-  enabledThreadAgents,
-  resolveLauncherSelection,
-  unresolvedDesktopTargets,
-} from '@/lib/acp/launcher-selection';
-import {
-  pickEffectiveDefaultAgent,
-  useDefaultRegisteredAgent,
-  useRegisteredAgents,
-} from '@/lib/acp/registered-agents';
-import { useSettingsLoadingReason } from '@/lib/config-context';
-import { useConfigContext } from '@/lib/config-provider';
+import { useShownBrain } from '@/lib/brain-scope';
+import { BRAIN_SETUP_UNAVAILABLE_MESSAGE } from '@/lib/cloud-connection-copy';
+import { copyFullPathWithToast } from '@/lib/copy-text-with-toast';
 import { subscribeToCreateTopLevelFile } from '@/lib/create-file-events';
+import type { CloudBrainRef } from '@/lib/data/clients/clients';
+import { resolveActiveTargetRelativePath } from '@/lib/file-menu-target-resolvers';
+import { fileOpWaitsForSetupMessage } from '@/lib/file-op-gating';
 import {
-  buildSendToAiInputForActiveTarget,
-  resolveActiveTargetAbsPath,
-  resolveActiveTargetRelativePath,
-} from '@/lib/file-menu-target-resolvers';
+  fileOpForTarget,
+  useFileOpsCapabilities,
+  useFileOpsWaitForSetup,
+} from '@/lib/file-ops-capability-store';
 import {
   emitFileTreeMenuActionDelete,
   emitFileTreeMenuActionDuplicate,
   emitFileTreeMenuActionRename,
 } from '@/lib/file-tree-menu-action-events';
-import { VISIBLE_TARGETS } from '@/lib/handoff/targets';
 import { subscribeLocalMenuAction } from '@/lib/local-menu-action-bus';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
 import { ProfilerBoundary } from '@/lib/perf';
 import { revealInFileManagerLabel } from '@/lib/platform-labels';
 import { revealEditorBeforeActing } from '@/lib/reveal-editor';
-import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
-import { buildFolderShareInput, runShareAction } from '@/lib/share/run-share-action';
+import { useShownBrainName } from '@/lib/shown-brain-listing';
 import { physicalSide, useFileSidebarSide } from '@/lib/sidebar-side-store';
-import { useStickyAgent } from '@/lib/unified-agent-store';
+import { revealSyncedItem, useSyncedFolderActive } from '@/lib/synced-folder';
+import { useBrain } from '@/lib/use-brain';
 import { useDocumentDirection } from '@/lib/use-document-direction';
-import { useWorkspace } from '@/lib/use-workspace';
+import { useSettingsLoadingReason } from '@/lib/use-settings-loading-reason';
 import { cn } from '@/lib/utils';
-import { setViewMenuState } from '@/lib/view-menu-state-store';
+import { editorMenuWithheld, setViewMenuState } from '@/lib/view-menu-state-store';
+import { useSettingNote } from '@/settings/kit/setting-rows';
+import { settingFileRepairMessage } from '@/settings/kit/unusable-setting-note';
+import { useSetting, useSettingsRead } from '@/settings/root/use-setting';
 
 const EMPTY_FOLDER_STATE: { folderCount: number; expandedCount: number } = {
   folderCount: 0,
   expandedCount: 0,
 };
+
+const FILE_SIDEBAR_MENU_ACTIONS = [
+  'new-doc',
+  'new-folder',
+  'rename',
+  'duplicate',
+  'move-to-trash',
+  'expand-all-tree',
+  'collapse-all-tree',
+  'toggle-sidebar',
+] as const;
 
 const SIDEBAR_INTERACTIVE_CONTROL_SELECTOR =
   'button, [role="button"], [role="menuitem"], input, textarea, select, a[href]';
@@ -142,23 +166,53 @@ export function isInteractiveSidebarControl(target: EventTarget | null): boolean
   return target.closest(SIDEBAR_INTERACTIVE_CONTROL_SELECTOR) !== null;
 }
 
+function optsOutOfSidebarContextMenu(target: EventTarget | null): boolean {
+  return (
+    isInteractiveSidebarControl(target) &&
+    target instanceof Element &&
+    target.closest('[data-sidebar-root-context]') === null
+  );
+}
+
+function isSingleTouchFileTreeRowEvent(event: { readonly nativeEvent: TouchEvent }): boolean {
+  if (event.nativeEvent.touches.length !== 1) return false;
+  let fileTreeRoot = false;
+  let fileTreeRow = false;
+  for (const entry of event.nativeEvent.composedPath()) {
+    if (!(entry instanceof HTMLElement)) continue;
+    if (entry.matches('[data-file-tree-virtualized-root]')) fileTreeRoot = true;
+    if (entry.getAttribute('data-type') === 'item' && entry.getAttribute('role') === 'treeitem') {
+      fileTreeRow = true;
+    }
+  }
+  return fileTreeRoot && fileTreeRow;
+}
+
 export function FileSidebar() {
   return (
-    <ProfilerBoundary name="file-sidebar">
-      <FileSidebarInner />
-    </ProfilerBoundary>
+    <FileSidebarFrame>
+      <ProfilerBoundary name="file-sidebar">
+        <FileSidebarInner />
+      </ProfilerBoundary>
+    </FileSidebarFrame>
   );
+}
+
+function CloudBrainHeading({ brain, fallback }: { brain: CloudBrainRef; fallback: string }) {
+  return useListedCloudBrainName(brain) ?? fallback;
 }
 
 const ToolbarDropdownTrigger: FC<ToolbarButtonProps> = ({ icon: Icon, label, ...props }) => {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={label} {...props}>
-            <Icon aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
+      <TooltipTrigger
+        render={
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon-sm" aria-label={label} {...props} />}
+          />
+        }
+      >
+        <Icon aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
@@ -174,32 +228,52 @@ function SettingsLoadingMenuGroupTooltip({
 }) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipTrigger render={children} />
       {reason === null ? null : <TooltipContent>{reason}</TooltipContent>}
     </Tooltip>
   );
 }
 
+function choiceLabel(label: string, note: ReactNode, noteId: string) {
+  return (
+    <span>
+      {label}
+      {note && (
+        <span
+          id={noteId}
+          aria-hidden="true"
+          className="block max-w-xs whitespace-normal text-muted-foreground text-xs"
+        >
+          {note}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function FileSidebarInner() {
   const { t } = useLingui();
+  const fileOps = useFileOpsCapabilities();
+  const folderWaitsForSetup = useFileOpsWaitForSetup() && !fileOps.createFolder;
+  const newFolderHoldId = useId();
+  const newFolderHold = folderWaitsForSetup
+    ? { reason: t(BRAIN_SETUP_UNAVAILABLE_MESSAGE), reasonId: newFolderHoldId }
+    : null;
+  const filesToolbarAction = use(FilesToolbarActionContext);
+  const { canEdit } = useDocumentAccess();
   const fileSidebarSide = useFileSidebarSide();
   const fileSidebarEdge = physicalSide(fileSidebarSide, useDocumentDirection());
   const settingsLoadingReasonId = useId();
   const [tree, setTree] = useState<FileTreeHandle | null>(null);
-  const suppressTreeMenuFocusRestoreRef = useRef(false);
 
-  const { activeDocName, activeTarget } = useDocumentContext();
-  const activeCreateDir =
-    activeTarget?.kind === 'folder' || activeTarget?.kind === 'folder-index'
-      ? activeTarget.folderPath
-      : defaultInitialDir(activeDocName);
-  const baseCreateDir = hasOkPathSegment(activeCreateDir) ? '' : activeCreateDir;
+  const { activeTarget } = useDocumentContext();
+  const baseCreateDir = createDirForNavigationTarget(activeTarget);
   const [treeCreationCleared, setTreeCreationCleared] = useState(false);
   const initialCreateDir = treeCreationCleared ? '' : baseCreateDir;
 
   const isElectronHost = typeof window !== 'undefined' && window.okDesktop != null;
 
-  const { state: sidebarState, toggleSidebar, setOpen, cover, dismissCover } = useSidebar();
+  const { state: sidebarState, toggleSidebar, setOpen, cover, dismissCover } = useFileSidebar();
   const isEmbedded = useIsEmbedded();
 
   const [folderState, setFolderState] = useState(EMPTY_FOLDER_STATE);
@@ -214,154 +288,149 @@ function FileSidebarInner() {
     return tree.subscribe(sync);
   }, [tree]);
 
-  useEffect(() => {
-    if (tree === null) return;
-    return subscribeToCreateTopLevelFile((request) => {
-      const dir = request.initialDir ?? '';
-      if (request.template) {
-        tree.createFromTemplate(request.template.folder, request.template.name);
-        return;
-      }
-      tree.startCreating(request.kind ?? 'file', dir);
-    });
-  }, [tree]);
+  const startCreatingInView = useEffectEvent((kind: 'file' | 'folder', parentDir: string) => {
+    if (sidebarState === 'collapsed') {
+      flushSync(() => {
+        setOpen(true);
+      });
+    }
+    tree?.startCreating(kind, parentDir);
+  });
+
+  useEffect(
+    () =>
+      subscribeToCreateTopLevelFile((request) => {
+        startCreatingInView(request.kind ?? 'file', request.initialDir ?? '');
+      }),
+    [],
+  );
   const hasFolders = folderState.folderCount > 0;
   const allExpanded = hasFolders && folderState.expandedCount === folderState.folderCount;
   const noneExpanded = folderState.expandedCount === 0;
 
-  const rootFolderConfig = useFolderConfig('');
-  const activeFolderSelfFetch = useFolderConfig(initialCreateDir === '' ? null : initialCreateDir);
-  const activeFolderConfig = initialCreateDir === '' ? rootFolderConfig : activeFolderSelfFetch;
-  const rootHasTemplates =
-    rootFolderConfig.state.status === 'ready'
-      ? (rootFolderConfig.state.data.folder.templates_available?.length ?? 0) > 0
-      : true;
-  const activeFolderHasTemplates =
-    activeFolderConfig.state.status === 'ready'
-      ? (activeFolderConfig.state.data.folder.templates_available?.length ?? 0) > 0
-      : true;
-
   const bridge = typeof window !== 'undefined' ? window.okDesktop : undefined;
-  const workspace = useWorkspace();
-  const projectName =
-    bridge?.config?.projectName ||
-    workspace?.contentDir.split('/').filter(Boolean).pop() ||
-    t`Files`;
-  const { status: gitSyncStatus } = useGitSyncStatusDetailed();
-  const hasRemote = gitSyncStatus?.hasRemote === true;
+  const shownBrain = useShownBrain();
+  const shownBrainName = useShownBrainName();
+  const workspace = useBrain();
+  const offersSyncedReveal = useSyncedFolderActive() && workspace === null;
+  const emptySpaceRevealAvailable = workspace !== null || offersSyncedReveal;
+  const brainName =
+    shownBrainName || workspace?.contentDir.split('/').filter(Boolean).pop() || t`Files`;
   const handoffInstallStates = useInstalledAgents().states;
   const { dispatch: dispatchHandoff } = useHandoffDispatch();
-  const emptySpaceHandoffInput = buildProjectScopedHandoffInput({ workspace });
-  const terminalLaunch = useTerminalLaunch();
-  const enabledOverrides = useEnabledOverrides();
-  const registeredAgents = useRegisteredAgents();
-  const defaultRegisteredAgent = useDefaultRegisteredAgent();
-  const stickyAgentId = useStickyAgent();
-  const { projectLocalBinding, projectLocalSynced, merged } = useConfigContext();
-  const projectLocalBindingReady = projectLocalSynced && projectLocalBinding !== null;
-  const settingsLoadingReason = useSettingsLoadingReason();
-  const pendingSettingsReason = projectLocalBindingReady ? null : settingsLoadingReason;
-  const showHiddenFiles = merged?.appearance?.sidebar?.showHiddenFiles ?? false;
-  const showOkFolders = merged?.appearance?.sidebar?.showOkFolders ?? false;
-  const showOnlyMarkdownFiles = merged?.appearance?.sidebar?.showOnlyMarkdownFiles ?? false;
-  const showSkillGroups = merged?.appearance?.sidebar?.showSkillGroups ?? true;
+  const emptySpaceHandoffInput = buildBrainScopedHandoffInput({ workspace });
+  const hidden = useSetting('files.showHidden', filesSettingNotice(t`Hidden files`));
+  const order = useSetting('files.sortOrder', filesSettingNotice(t`Sort by`));
+  const names = useSetting('files.nameOrder', filesSettingNotice(t`Name order`));
+  const reverse = useSetting('files.sortReverse', filesSettingNotice(t`Reverse order`));
+  const {
+    unreadable: [problem],
+  } = useSettingsRead(['files.showHidden']);
+  const loading = useSettingsLoadingReason();
+  const { file, line, column } = problem ?? {};
+  const repair =
+    file &&
+    (line === null || column === null
+      ? t`The defaults are in effect. Fix or delete ${file}.`
+      : t`The defaults are in effect. Fix line ${line}, column ${column} of ${file}, or delete the file.`);
+  const reason = (choice: {
+    readonly canChange: boolean;
+    readonly answeredEntry?: SettingReading<unknown>;
+  }) => {
+    if (choice.canChange) return null;
+    const blocked = choice.answeredEntry?.changeBlocked;
+    return blocked ? t(settingFileRepairMessage(blocked)) : (repair ?? loading);
+  };
+  const deviceSettingsReason = hidden.state === 'not-served' ? null : reason(hidden);
+  const sortChoices = [order, names, reverse].filter((choice) => choice.state !== 'not-served');
+  const blockedSort = sortChoices.find((choice) => !choice.canChange);
+  const sortReason = blockedSort ? reason(blockedSort) : null;
+  const sortReasonId = useId();
+  const hiddenNote = useSettingNote('files.showHidden', hidden.entry, t`Hidden files`);
+  const orderNote = useSettingNote('files.sortOrder', order.entry, t`Sort by`);
+  const nameNote = useSettingNote('files.nameOrder', names.entry, t`Name order`);
+  const reverseNote = useSettingNote('files.sortReverse', reverse.entry, t`Reverse order`);
+  const shownHiddenNote = hidden.canChange && hiddenNote;
+  const shownReverseNote = reverse.canChange && reverseNote;
+  const hiddenNoteId = useId();
+  const orderNoteId = useId();
+  const nameNoteId = useId();
+  const reverseNoteId = useId();
   const [filesOpen, setFilesOpen] = useState(true);
+  const coarsePointer = useCoarsePointer();
   useEffect(() => subscribeToFilesSectionReveal(() => setFilesOpen(true)), []);
-  const configSkillsSection = merged?.appearance?.sidebar?.showSkillsSection;
-  const showSkillsSection = configSkillsSection ?? readCachedSkillsSectionVisible() ?? true;
-  useEffect(() => {
-    if (configSkillsSection !== undefined) writeCachedSkillsSectionVisible(configSkillsSection);
-  }, [configSkillsSection]);
   const showExpandAll = hasFolders && !allExpanded;
   const showCollapseAll = hasFolders && !noneExpanded;
   const showTreeStateSection = showExpandAll || showCollapseAll;
+  const showHiddenFilesOption = hidden.state !== 'not-served';
+  const showSortOptions = sortChoices.length > 0;
+  const showTreeOptionsSections = showTreeStateSection || showHiddenFilesOption || showSortOptions;
+  const treeOptionsEmpty = !cover && !showTreeOptionsSections;
+  const [treeOptionsOpen, setTreeOptionsOpen] = useState(false);
+  if (treeOptionsOpen && treeOptionsEmpty) setTreeOptionsOpen(false);
+  const filesHeadingRef = useRef<HTMLButtonElement>(null);
+  const suppressTreeMenuFocusRestoreRef = useRef(false);
   const suppressCreateMenuFocusRestoreRef = useRef(false);
-  const handleCreateMenuCloseAutoFocus = (event: Event) => {
-    if (!suppressCreateMenuFocusRestoreRef.current) return;
+  const menuOpeningTouch = useRef<number | null>(null);
+  const handleCreateMenuFinalFocus = () => {
+    if (!suppressCreateMenuFocusRestoreRef.current) return true;
     suppressCreateMenuFocusRestoreRef.current = false;
-    event.preventDefault();
+    return false;
   };
 
   const handleSidebarSurfaceContextMenu: MouseEventHandler<HTMLDivElement> = (event) => {
-    if (
-      event.target instanceof Element &&
-      event.target.closest('[data-sidebar-root-context]') !== null
-    ) {
-      return;
-    }
-    if (isInteractiveSidebarControl(event.target)) {
+    if (optsOutOfSidebarContextMenu(event.target)) {
       event.preventDefault();
       event.stopPropagation();
     }
   };
 
+  const finishMenuOpeningTouch: TouchEventHandler<HTMLDivElement> = (event) => {
+    if (
+      !Array.from(event.changedTouches).some(
+        (touch) => touch.identifier === menuOpeningTouch.current,
+      )
+    )
+      return;
+    menuOpeningTouch.current = null;
+    if (event.type === 'touchend') event.preventDefault();
+  };
+
   const handleEmptySpaceCreateFile = () => {
-    if (!workspace) return;
+    if (!fileOps.createPage) return;
     suppressCreateMenuFocusRestoreRef.current = true;
     tree?.startCreating('file', '');
   };
-  const handleEmptySpaceSelectTemplate = (templateName: string) => {
-    if (!workspace) return;
-    suppressCreateMenuFocusRestoreRef.current = true;
-    tree?.createFromTemplate('', templateName);
-  };
   const handleEmptySpaceCreateFolder = () => {
-    if (!workspace) return;
+    if (!fileOps.createFolder) return;
     suppressCreateMenuFocusRestoreRef.current = true;
     tree?.startCreating('folder', '');
   };
   const handleEmptySpaceReveal = () => {
-    if (!workspace || !bridge) return;
-    void bridge.shell.showItemInFolder(workspace.contentDir);
-  };
-  const handleEmptySpaceCopyFullPath = async () => {
-    if (!workspace) return;
-    try {
-      await navigator.clipboard.writeText(workspace.contentDir);
-      toast.success(t`Copied full path`, { description: workspace.contentDir });
-    } catch (err) {
-      console.warn('[FileSidebar] clipboard write failed:', err);
-      toast.error(t`Could not copy full path`);
-    }
-  };
-  const handleEmptySpaceShare = () => {
-    void runShareAction(
-      {
-        ...buildFolderShareInput(''),
-        hasRemote,
-        onClickWhenNoRemote: () => {
-          toast.error(t`Connect this project to GitHub to share.`);
-        },
-      },
-      {
-        clipboardWrite: scheduleClipboardWrite,
-        toastSuccess: (msg) => toast.success(msg),
-        toastError: (msg) => toast.error(msg),
-        logEvent: (msg) => console.log(msg),
-      },
-    );
-  };
-  const patchSidebarVisibility = (sidebar: {
-    showHiddenFiles?: boolean;
-    showOkFolders?: boolean;
-    showOnlyMarkdownFiles?: boolean;
-    showSkillsSection?: boolean;
-    showSkillGroups?: boolean;
-  }) => {
-    if (!projectLocalBindingReady) {
-      toast.info(settingsLoadingReason, { id: 'sidebar-settings-not-ready' });
+    if (!bridge) return;
+    if (workspace) {
+      void bridge.shell.showItemInFolder(workspace.contentDir);
       return;
     }
-    const result = projectLocalBinding.patch({ appearance: { sidebar } });
-    if (!result.ok) {
-      console.warn('[FileSidebar] sidebar visibility toggle rejected:', humanFormat(result.error));
-      toast.error(t`Could not update sidebar settings`, {
-        description: humanFormat(result.error),
-      });
-    }
+    if (offersSyncedReveal) void revealSyncedItem({ kind: 'root' });
   };
-  const preventPendingSettingsSelection = (event: Event) => {
-    if (!projectLocalBindingReady) event.preventDefault();
+  const handleEmptySpaceCopyFullPath = () => {
+    if (!workspace) return;
+    copyFullPathWithToast(workspace.contentDir);
+  };
+  const sortOrderLabels: Record<DirectorySortOrder, string> = {
+    default: t`Folders first`,
+    mixed: t`Files and folders mixed`,
+    files_first: t`Files first`,
+    type: t`File type`,
+    modified: t`Last modified`,
+    folders_nests_files: t`Folders first, nested files`,
+  };
+  const lexicographicLabels: Record<DirectoryLexicographicOrder, string> = {
+    default: t`Natural`,
+    upper: t`Uppercase first`,
+    lower: t`Lowercase first`,
+    unicode: t`Unicode`,
   };
   const handleEmptySpaceExpandAll = () => {
     tree?.expandAll();
@@ -372,171 +441,53 @@ function FileSidebarInner() {
 
   useEffect(() => {
     const snapshot = {
-      showHiddenFiles,
-      showOkFolders,
-      showOnlyMarkdownFiles,
-      showSkillsSection,
       canExpandAll: showExpandAll,
       canCollapseAll: showCollapseAll,
       sidebarVisible: sidebarState === 'expanded',
     };
     setViewMenuState(snapshot);
-    if (!bridge) return;
-    bridge.editor.notifyViewMenuStateChanged(snapshot);
-  }, [
-    bridge,
-    showHiddenFiles,
-    showOkFolders,
-    showOnlyMarkdownFiles,
-    showSkillsSection,
-    showExpandAll,
-    showCollapseAll,
-    sidebarState,
-  ]);
+    bridge?.editor?.notifyViewMenuStateChanged?.(snapshot);
+  }, [bridge, showExpandAll, showCollapseAll, sidebarState]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: patchSidebarVisibility is behaviorally stable — its binding, readiness, and t inputs are already deps; listing the helper itself would re-create the subscription every render (sibling pattern: CommandPalette's refreshSemanticStatus).
   useEffect(() => {
-    return subscribeLocalMenuAction((action) => {
-      const isOkManagedTarget =
-        activeTarget !== null && hasOkPathSegment(resolveActiveTargetRelativePath(activeTarget));
+    return subscribeLocalMenuAction(FILE_SIDEBAR_MENU_ACTIONS, (action) => {
+      if (editorMenuWithheld()) return;
+      const isConfigManagedTarget =
+        activeTarget !== null &&
+        hasConfigPathSegment(resolveActiveTargetRelativePath(activeTarget));
+      const activeMutationKind = activeTarget?.kind === 'asset' ? 'asset' : 'file';
       switch (action) {
         case 'new-doc': {
-          if (!workspace || !tree) return;
+          if (!fileOps.createPage || !tree) return;
           revealEditorBeforeActing();
-          tree.startCreating('file', initialCreateDir);
+          startCreatingInView('file', initialCreateDir);
           return;
         }
         case 'new-folder': {
-          if (!workspace || !tree) return;
+          if (!fileOps.createFolder || !tree) return;
           revealEditorBeforeActing();
-          tree.startCreating('folder', initialCreateDir);
-          return;
-        }
-        case 'new-from-template': {
-          if (!workspace || !tree) return;
-          revealEditorBeforeActing();
-          tree.startCreatingFromTemplate(initialCreateDir);
+          startCreatingInView('folder', initialCreateDir);
           return;
         }
         case 'rename': {
-          if (!activeTarget || isOkManagedTarget) return;
+          if (fileOps[fileOpForTarget('rename', activeMutationKind)] !== true) return;
+          if (!activeTarget || isConfigManagedTarget) return;
           revealEditorBeforeActing();
           emitFileTreeMenuActionRename(activeTarget);
           return;
         }
         case 'duplicate': {
-          if (!activeTarget || isOkManagedTarget) return;
+          if (!activeTarget || isConfigManagedTarget) return;
+          if (activeTarget.kind !== 'asset' && !fileOps.duplicate) return;
           revealEditorBeforeActing();
           emitFileTreeMenuActionDuplicate(activeTarget);
           return;
         }
         case 'move-to-trash': {
-          if (!activeTarget || isOkManagedTarget) return;
+          if (fileOps[fileOpForTarget('delete', activeMutationKind)] !== true) return;
+          if (!activeTarget || isConfigManagedTarget) return;
           revealEditorBeforeActing();
           emitFileTreeMenuActionDelete(activeTarget);
-          return;
-        }
-        case 'reveal-in-finder': {
-          if (!bridge || !workspace) return;
-          const absPath = resolveActiveTargetAbsPath(activeTarget, workspace);
-          void bridge.shell.showItemInFolder(absPath);
-          return;
-        }
-        case 'send-to-ai': {
-          const selection = resolveLauncherSelection({
-            sticky: stickyAgentId,
-            effectiveThreadAgent: pickEffectiveDefaultAgent(
-              enabledThreadAgents(registeredAgents, enabledOverrides),
-              defaultRegisteredAgent,
-            ),
-            enabledClis:
-              terminalLaunch !== null
-                ? enabledTerminalClis(enabledOverrides, terminalLaunch.installedClis)
-                : [],
-            enabledDesktopTargets: enabledDesktopTargets(enabledOverrides, handoffInstallStates),
-            unresolvedDesktopTargets: unresolvedDesktopTargets(
-              enabledOverrides,
-              handoffInstallStates,
-            ),
-            installedClis: terminalLaunch?.installedClis ?? {},
-            terminalAvailable: terminalLaunch !== null,
-            threadsAvailable: true,
-            desktopSelectable: true,
-          });
-          if (selection.kind === 'none') {
-            toast.error(t`No AI agents installed`);
-            return;
-          }
-          const input = buildSendToAiInputForActiveTarget(activeTarget, workspace);
-          if (!input) return;
-          if (selection.kind === 'thread') {
-            startAgentThreadForInput(input, {
-              agent: { source: selection.agent.source, id: selection.agent.id },
-            });
-            return;
-          }
-          if (selection.kind === 'cli') {
-            terminalLaunch?.launchInTerminal(input, selection.cli);
-            return;
-          }
-          if (selection.kind === 'terminal') return;
-          const target = VISIBLE_TARGETS.find((tg) => tg.id === selection.target);
-          if (!target) return;
-          if (handoffInstallStates[target.id]?.installed !== true) {
-            void openInstallUrl(target);
-            toast.info(t`${target.displayName} isn't installed yet — opening its download page.`);
-            return;
-          }
-          void dispatchHandoff(target.id, input, {
-            installState: handoffInstallStates[target.id],
-          });
-          return;
-        }
-        case 'copy-full-path': {
-          if (!workspace) return;
-          const absPath = resolveActiveTargetAbsPath(activeTarget, workspace);
-          void navigator.clipboard
-            .writeText(absPath)
-            .then(() => toast.success(t`Copied full path`, { description: absPath }))
-            .catch((err: unknown) => {
-              console.warn('[FileSidebar] clipboard write failed:', err);
-              toast.error(t`Could not copy full path`);
-            });
-          return;
-        }
-        case 'copy-relative-path': {
-          const relPath = resolveActiveTargetRelativePath(activeTarget);
-          if (relPath === '') {
-            toast.error(t`No file or folder selected`);
-            return;
-          }
-          void navigator.clipboard
-            .writeText(relPath)
-            .then(() => toast.success(t`Copied relative path`, { description: relPath }))
-            .catch((err: unknown) => {
-              console.warn('[FileSidebar] clipboard write failed:', err);
-              toast.error(t`Could not copy relative path`);
-            });
-          return;
-        }
-        case 'toggle-show-ok-folders': {
-          revealEditorBeforeActing();
-          patchSidebarVisibility({ showOkFolders: !showOkFolders });
-          return;
-        }
-        case 'toggle-show-hidden-files': {
-          revealEditorBeforeActing();
-          patchSidebarVisibility({ showHiddenFiles: !showHiddenFiles });
-          return;
-        }
-        case 'toggle-show-only-markdown-files': {
-          revealEditorBeforeActing();
-          patchSidebarVisibility({ showOnlyMarkdownFiles: !showOnlyMarkdownFiles });
-          return;
-        }
-        case 'toggle-show-skills-section': {
-          revealEditorBeforeActing();
-          patchSidebarVisibility({ showSkillsSection: !showSkillsSection });
           return;
         }
         case 'expand-all-tree': {
@@ -554,335 +505,454 @@ function FileSidebarInner() {
           toggleSidebar();
           return;
         }
-        case 'delete':
-        case 'toggle-source':
-        case 'save-version':
-        case 'version-history':
-        case 'focus-search':
-        case 'focus-command-palette':
-        case 'close-active-tab-or-window':
-        case 'toggle-doc-panel':
-          return;
       }
     });
-  }, [
-    bridge,
-    tree,
-    workspace,
-    activeTarget,
-    initialCreateDir,
-    projectLocalBinding,
-    projectLocalBindingReady,
-    settingsLoadingReason,
-    showHiddenFiles,
-    showOkFolders,
-    showOnlyMarkdownFiles,
-    showSkillsSection,
-    handoffInstallStates,
-    dispatchHandoff,
-    terminalLaunch,
-    enabledOverrides,
-    registeredAgents,
-    defaultRegisteredAgent,
-    stickyAgentId,
-    toggleSidebar,
-    t,
-  ]);
+  }, [fileOps, tree, activeTarget, initialCreateDir, toggleSidebar]);
+
+  const backLeads = cover && coarsePointer;
+  const filesShown = backLeads || filesOpen;
+  const brainHeading = (
+    <span className="truncate text-sm font-normal text-muted-foreground">
+      {shownBrain?.kind === 'cloud' ? (
+        <CloudBrainHeading brain={shownBrain.brain} fallback={brainName} />
+      ) : (
+        brainName
+      )}
+    </span>
+  );
+  const backButton = (
+    <Button
+      ref={backLeads ? filesHeadingRef : undefined}
+      data-files-back=""
+      variant="ghost"
+      size="icon-sm"
+      aria-label={t`Back to editor`}
+      title={t`Back to editor`}
+      onClick={() => dismissCover()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || isOverlayLayerOpen()) return;
+        event.preventDefault();
+        dismissCover();
+      }}
+    >
+      {fileSidebarEdge === 'left' ? (
+        <PanelLeftClose aria-hidden="true" />
+      ) : (
+        <PanelRightClose aria-hidden="true" />
+      )}
+    </Button>
+  );
 
   return (
-    <Sidebar variant="inset" side={fileSidebarEdge} className="pt-0">
-      {pendingSettingsReason ? (
+    <Sidebar
+      side={fileSidebarEdge}
+      id={FILE_SIDEBAR_ID}
+      role="navigation"
+      aria-label={t`File sidebar`}
+      inert={sidebarState === 'collapsed'}
+      className={cn(
+        'absolute h-auto',
+        'transition-[left,right,width,translate] ease-out motion-reduce:transition-none motion-reduce:duration-0 max-md:pointer-coarse:transition-none',
+        'max-lg:data-[side=left]:group-data-[collapsible=offcanvas]:left-0 max-lg:data-[side=left]:group-data-[collapsible=offcanvas]:-translate-x-full max-lg:data-[side=right]:group-data-[collapsible=offcanvas]:right-0 max-lg:data-[side=right]:group-data-[collapsible=offcanvas]:translate-x-full',
+        'group-data-[dragging=true]/file-sidebar:duration-0! group-data-[dragging=true]/file-sidebar:**:duration-0!',
+        '*:data-[slot=sidebar-inner]:opacity-[calc(1-var(--sidebar-collapse-progress,0)*0.6)] *:data-[slot=sidebar-inner]:transition-opacity *:data-[slot=sidebar-inner]:duration-150 *:data-[slot=sidebar-inner]:ease-out motion-reduce:*:data-[slot=sidebar-inner]:transition-none',
+        cover && 'inset-0 size-full transition-none',
+      )}
+    >
+      {deviceSettingsReason ? (
         <span id={settingsLoadingReasonId} className="sr-only">
-          {pendingSettingsReason}
+          {deviceSettingsReason}
         </span>
       ) : null}
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- ContextMenuTrigger delegation surface — display:contents wrapper for the asChild Slot's single-child requirement. Keyboard equivalents live on the individual interactive controls inside (toolbar buttons, Pierre tree rows, sidebar rail); this wrapper has no perceivable interactive surface of its own. The onContextMenu handler delegates the button-target opt-out for the sidebar-wide context menu — same a11y semantics as a Radix Slot.
-            className="contents"
-            onContextMenu={handleSidebarSurfaceContextMenu}
-          >
-            <SidebarContent>
-              {cover ? null : <ConflictsSection />}
-              <Collapsible
-                open={filesOpen}
-                onOpenChange={setFilesOpen}
-                className="group/files flex min-h-0 flex-col data-[state=open]:min-h-48 data-[state=open]:flex-1"
-              >
-                <SidebarGroup className="min-h-0 flex-1 px-0 pt-0">
-                  <SidebarGroupLabel
-                    data-sidebar-project-row=""
-                    className={cn(
-                      'h-11 shrink-0 gap-1 rounded-none',
-                      cover && 'sticky top-0 z-10 bg-sidebar',
-                    )}
-                  >
-                    {cover ? (
-                      <Button
-                        data-files-back=""
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t`Back to editor`}
-                        title={t`Back to editor`}
-                        onClick={() => dismissCover()}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'Escape' || isOverlayLayerOpen()) return;
-                          event.preventDefault();
-                          dismissCover();
-                        }}
-                      >
-                        <ChevronLeft aria-hidden="true" />
-                      </Button>
-                    ) : null}
+      {sortReason ? (
+        <span id={sortReasonId} className="sr-only">
+          {sortReason}
+        </span>
+      ) : null}
+      <ContextMenu
+        onOpenChange={(open, { event }) => {
+          menuOpeningTouch.current =
+            open && event.type === 'touchstart' && 'changedTouches' in event
+              ? (event.changedTouches.item(0)?.identifier ?? null)
+              : null;
+        }}
+      >
+        <ContextMenuTrigger
+          render={
+            <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- ContextMenuTrigger delegation surface — display:contents wrapper rendered as the trigger element. Keyboard equivalents live on the individual interactive controls inside (toolbar buttons, Pierre tree rows, sidebar rail); this wrapper has no perceivable interactive surface of its own. The onContextMenu handler delegates the button-target opt-out for the sidebar-wide context menu — same a11y semantics as the trigger's own div.
+              className="contents"
+              onContextMenu={handleSidebarSurfaceContextMenu}
+            />
+          }
+          onTouchStart={(event) => {
+            if (
+              (event.touches.length === 1 && optsOutOfSidebarContextMenu(event.target)) ||
+              isSingleTouchFileTreeRowEvent(event)
+            ) {
+              event.preventBaseUIHandler();
+            }
+          }}
+          onTouchEndCapture={finishMenuOpeningTouch}
+          onTouchCancelCapture={finishMenuOpeningTouch}
+        >
+          <SidebarContent>
+            {cover ? null : <ConflictsSection />}
+            <Collapsible
+              open={filesShown}
+              onOpenChange={setFilesOpen}
+              className="group/files flex min-h-0 flex-col data-open:min-h-48 data-open:flex-1"
+            >
+              <SidebarGroup className="min-h-0 flex-1 px-0 pt-0">
+                <SidebarGroupLabel
+                  data-sidebar-brain-row=""
+                  className={cn(
+                    'h-11 shrink-0 gap-1 rounded-none',
+                    cover && 'sticky top-0 z-10 bg-sidebar',
+                  )}
+                >
+                  {backLeads ? (
+                    <>
+                      {backButton}
+                      <div data-sidebar-root-context className="flex min-w-0 flex-1 items-center">
+                        {brainHeading}
+                      </div>
+                    </>
+                  ) : (
                     <CollapsibleTrigger
+                      ref={filesHeadingRef}
                       data-sidebar-root-context
                       className="flex min-w-0 flex-1 items-center gap-1.5"
                     >
-                      <ChevronRight className="size-4 shrink-0 text-tree-muted transition-transform group-data-[state=open]/files:rotate-90" />
-                      <span className="truncate text-sm font-normal text-muted-foreground">
-                        {projectName}
-                      </span>
+                      <ChevronRight className="size-4 shrink-0 text-tree-muted transition-transform group-data-open/files:rotate-90" />
+                      {brainHeading}
                     </CollapsibleTrigger>
-                    {/* biome-ignore lint/a11y/useSemanticElements: same call as ui/button-group — a toolbar cluster is not a form-control set, so the semantic alternative would impose form-field semantics and chrome. */}
-                    <div
-                      role="group"
-                      aria-label={t`Files toolbar`}
-                      data-testid="sidebar-toolbar"
-                      className={cn(
-                        'flex items-center gap-0.5',
-                        isElectronHost && '[&>*]:[-webkit-app-region:no-drag]',
-                      )}
+                  )}
+                  {/* biome-ignore lint/a11y/useSemanticElements: same call as ui/base-button-group — a toolbar cluster is not a form-control set, so the semantic alternative would impose form-field semantics and chrome. */}
+                  <div
+                    role="group"
+                    aria-label={t`Files toolbar`}
+                    data-testid="sidebar-toolbar"
+                    className={cn(
+                      'flex items-center gap-0.5',
+                      isElectronHost && '[&>*]:[-webkit-app-region:no-drag]',
+                    )}
+                  >
+                    <DropdownMenu
+                      disabled={treeOptionsEmpty}
+                      open={treeOptionsOpen}
+                      onOpenChange={setTreeOptionsOpen}
                     >
-                      <DropdownMenu>
-                        <ToolbarDropdownTrigger icon={ListCollapse} label={t`Tree view options`} />
-                        {sidebarState === 'expanded' ? (
-                          <DropdownMenuContent
-                            align="end"
-                            className="min-w-52"
-                            data-testid="tree-options-menu"
-                            onCloseAutoFocus={(event) => {
-                              if (!suppressTreeMenuFocusRestoreRef.current) return;
-                              suppressTreeMenuFocusRestoreRef.current = false;
-                              event.preventDefault();
-                            }}
-                          >
-                            {showExpandAll ? (
-                              <DropdownMenuItem onSelect={() => tree?.expandAll()}>
-                                <UnfoldVertical aria-hidden="true" />
-                                <Trans>Expand all</Trans>
-                              </DropdownMenuItem>
-                            ) : null}
-                            {showCollapseAll ? (
-                              <DropdownMenuItem onSelect={() => tree?.collapseAll()}>
-                                <FoldVertical aria-hidden="true" />
-                                <Trans>Collapse all</Trans>
-                              </DropdownMenuItem>
-                            ) : null}
-                            {showTreeStateSection ? <DropdownMenuSeparator /> : null}
-                            <SettingsLoadingMenuGroupTooltip reason={pendingSettingsReason}>
+                      <ToolbarDropdownTrigger icon={ListCollapse} label={t`Tree view options`} />
+                      {sidebarState === 'expanded' ? (
+                        <DropdownMenuContent
+                          align="end"
+                          className="min-w-52"
+                          data-testid="tree-options-menu"
+                          finalFocus={
+                            treeOptionsEmpty
+                              ? filesHeadingRef
+                              : () => {
+                                  if (!suppressTreeMenuFocusRestoreRef.current) return true;
+                                  suppressTreeMenuFocusRestoreRef.current = false;
+                                  return false;
+                                }
+                          }
+                        >
+                          {showExpandAll ? (
+                            <DropdownMenuItem onClick={() => tree?.expandAll()}>
+                              <UnfoldVertical aria-hidden="true" />
+                              <Trans>Expand all</Trans>
+                            </DropdownMenuItem>
+                          ) : null}
+                          {showCollapseAll ? (
+                            <DropdownMenuItem onClick={() => tree?.collapseAll()}>
+                              <FoldVertical aria-hidden="true" />
+                              <Trans>Collapse all</Trans>
+                            </DropdownMenuItem>
+                          ) : null}
+                          {showHiddenFilesOption && (
+                            <>
+                              {showTreeStateSection ? <DropdownMenuSeparator /> : null}
                               <DropdownMenuGroup aria-label={t`Show`}>
                                 <DropdownMenuLabel>
                                   <Trans>Show</Trans>
                                 </DropdownMenuLabel>
-                                <DropdownMenuCheckboxItem
-                                  checked={showHiddenFiles}
-                                  onCheckedChange={(checked) =>
-                                    patchSidebarVisibility({ showHiddenFiles: checked })
-                                  }
-                                  aria-disabled={pendingSettingsReason ? true : undefined}
-                                  onSelect={preventPendingSettingsSelection}
-                                  aria-describedby={
-                                    pendingSettingsReason ? settingsLoadingReasonId : undefined
-                                  }
-                                  data-testid="tree-options-show-hidden-files"
-                                >
-                                  <Trans>Hidden files</Trans>
-                                </DropdownMenuCheckboxItem>
-                                <DropdownMenuCheckboxItem
-                                  checked={showOkFolders}
-                                  onCheckedChange={(checked) =>
-                                    patchSidebarVisibility({ showOkFolders: checked })
-                                  }
-                                  aria-disabled={pendingSettingsReason ? true : undefined}
-                                  onSelect={preventPendingSettingsSelection}
-                                  aria-describedby={
-                                    pendingSettingsReason ? settingsLoadingReasonId : undefined
-                                  }
-                                  data-testid="tree-options-show-ok-folders"
-                                >
-                                  <Trans>.ok folders</Trans>
-                                </DropdownMenuCheckboxItem>
-                                <DropdownMenuCheckboxItem
-                                  checked={showOnlyMarkdownFiles}
-                                  onCheckedChange={(checked) =>
-                                    patchSidebarVisibility({ showOnlyMarkdownFiles: checked })
-                                  }
-                                  aria-disabled={pendingSettingsReason ? true : undefined}
-                                  onSelect={preventPendingSettingsSelection}
-                                  aria-describedby={
-                                    pendingSettingsReason ? settingsLoadingReasonId : undefined
-                                  }
-                                  data-testid="tree-options-show-only-markdown-files"
-                                >
-                                  <Trans>Only markdown files</Trans>
-                                </DropdownMenuCheckboxItem>
-                                <DropdownMenuCheckboxItem
-                                  checked={showSkillsSection}
-                                  onCheckedChange={(checked) =>
-                                    patchSidebarVisibility({ showSkillsSection: checked })
-                                  }
-                                  aria-disabled={pendingSettingsReason ? true : undefined}
-                                  onSelect={preventPendingSettingsSelection}
-                                  aria-describedby={
-                                    pendingSettingsReason ? settingsLoadingReasonId : undefined
-                                  }
-                                  data-testid="tree-options-show-skills"
-                                >
-                                  <Trans>Skills Studio</Trans>
-                                </DropdownMenuCheckboxItem>
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <DropdownMenuCheckboxItem
+                                        checked={hidden.value}
+                                        onCheckedChange={(value) => hidden.set(value)}
+                                        closeOnClick
+                                        disabled={!hidden.canChange}
+                                        aria-describedby={
+                                          deviceSettingsReason
+                                            ? settingsLoadingReasonId
+                                            : shownHiddenNote
+                                              ? hiddenNoteId
+                                              : undefined
+                                        }
+                                        data-testid="tree-options-show-hidden-files"
+                                      />
+                                    }
+                                  >
+                                    {choiceLabel(t`Hidden files`, shownHiddenNote, hiddenNoteId)}
+                                  </TooltipTrigger>
+                                  {deviceSettingsReason && (
+                                    <TooltipContent>{deviceSettingsReason}</TooltipContent>
+                                  )}
+                                </Tooltip>
                               </DropdownMenuGroup>
-                            </SettingsLoadingMenuGroupTooltip>
-                            {showSkillsSection ? (
-                              <>
+                            </>
+                          )}
+                          {showSortOptions && (
+                            <>
+                              {showTreeStateSection || showHiddenFilesOption ? (
                                 <DropdownMenuSeparator />
-                                <SettingsLoadingMenuGroupTooltip reason={pendingSettingsReason}>
-                                  <DropdownMenuGroup>
-                                    <DropdownMenuCheckboxItem
-                                      checked={showSkillGroups}
-                                      onCheckedChange={(checked) =>
-                                        patchSidebarVisibility({ showSkillGroups: checked })
-                                      }
-                                      aria-disabled={pendingSettingsReason ? true : undefined}
-                                      onSelect={preventPendingSettingsSelection}
-                                      aria-describedby={
-                                        pendingSettingsReason ? settingsLoadingReasonId : undefined
-                                      }
-                                      data-testid="tree-options-group-skills"
+                              ) : null}
+                              <DropdownMenuSub>
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    render={
+                                      <DropdownMenuSubTrigger
+                                        disabled={sortChoices.every((choice) => !choice.canChange)}
+                                        aria-describedby={sortReason ? sortReasonId : undefined}
+                                        data-testid="tree-options-sort"
+                                      />
+                                    }
+                                  >
+                                    <Trans>Sort by</Trans>
+                                  </TooltipTrigger>
+                                  {sortReason && <TooltipContent>{sortReason}</TooltipContent>}
+                                </Tooltip>
+                                <DropdownMenuSubContent>
+                                  {order.state !== 'not-served' && (
+                                    <DropdownMenuRadioGroup
+                                      aria-label={t`Sort by`}
+                                      value={order.value}
                                     >
-                                      <Trans>Group skills by source</Trans>
+                                      {DIRECTORY_SORT_ORDERS.map((value) => {
+                                        const note =
+                                          value === order.value && order.canChange && orderNote;
+                                        return (
+                                          <DropdownMenuRadioItem
+                                            key={value}
+                                            value={value}
+                                            onClick={() => order.set(value)}
+                                            closeOnClick
+                                            disabled={!order.canChange}
+                                            aria-describedby={
+                                              !order.canChange
+                                                ? sortReasonId
+                                                : note
+                                                  ? orderNoteId
+                                                  : undefined
+                                            }
+                                            data-testid={`tree-options-sort-${value}`}
+                                          >
+                                            {choiceLabel(sortOrderLabels[value], note, orderNoteId)}
+                                          </DropdownMenuRadioItem>
+                                        );
+                                      })}
+                                    </DropdownMenuRadioGroup>
+                                  )}
+                                  {order.state !== 'not-served' && names.state !== 'not-served' && (
+                                    <DropdownMenuSeparator />
+                                  )}
+                                  {names.state !== 'not-served' && (
+                                    <DropdownMenuGroup>
+                                      <DropdownMenuLabel>
+                                        <Trans>Name order</Trans>
+                                      </DropdownMenuLabel>
+                                      <DropdownMenuRadioGroup
+                                        aria-label={t`Name order`}
+                                        value={names.value}
+                                      >
+                                        {DIRECTORY_LEXICOGRAPHIC_ORDERS.map((value) => {
+                                          const note =
+                                            value === names.value && names.canChange && nameNote;
+                                          return (
+                                            <DropdownMenuRadioItem
+                                              key={value}
+                                              value={value}
+                                              onClick={() => names.set(value)}
+                                              closeOnClick
+                                              disabled={!names.canChange}
+                                              aria-describedby={
+                                                !names.canChange
+                                                  ? sortReasonId
+                                                  : note
+                                                    ? nameNoteId
+                                                    : undefined
+                                              }
+                                              data-testid={`tree-options-sort-names-${value}`}
+                                            >
+                                              {choiceLabel(
+                                                lexicographicLabels[value],
+                                                note,
+                                                nameNoteId,
+                                              )}
+                                            </DropdownMenuRadioItem>
+                                          );
+                                        })}
+                                      </DropdownMenuRadioGroup>
+                                    </DropdownMenuGroup>
+                                  )}
+                                  {reverse.state !== 'not-served' &&
+                                    (order.state !== 'not-served' ||
+                                      names.state !== 'not-served') && <DropdownMenuSeparator />}
+                                  {reverse.state !== 'not-served' && (
+                                    <DropdownMenuCheckboxItem
+                                      checked={reverse.value}
+                                      onCheckedChange={(value) => reverse.set(value)}
+                                      closeOnClick
+                                      disabled={!reverse.canChange}
+                                      aria-describedby={
+                                        !reverse.canChange
+                                          ? sortReasonId
+                                          : shownReverseNote
+                                            ? reverseNoteId
+                                            : undefined
+                                      }
+                                      data-testid="tree-options-sort-reverse"
+                                    >
+                                      {choiceLabel(
+                                        t`Reverse order`,
+                                        shownReverseNote,
+                                        reverseNoteId,
+                                      )}
                                     </DropdownMenuCheckboxItem>
-                                  </DropdownMenuGroup>
-                                </SettingsLoadingMenuGroupTooltip>
-                              </>
-                            ) : null}
-                            <DropdownMenuSeparator />
-                            <DropdownMenuGroup>
-                              <DropdownMenuItem
-                                data-files-hide=""
-                                onSelect={() => {
-                                  suppressTreeMenuFocusRestoreRef.current = true;
-                                  setOpen(false);
-                                  dismissCover();
-                                }}
-                              >
-                                <PanelLeftClose aria-hidden="true" />
-                                <Trans>Hide Files</Trans>
-                              </DropdownMenuItem>
-                            </DropdownMenuGroup>
-                          </DropdownMenuContent>
-                        ) : null}
-                      </DropdownMenu>
+                                  )}
+                                </DropdownMenuSubContent>
+                              </DropdownMenuSub>
+                            </>
+                          )}
+                          {cover ? (
+                            <>
+                              {showTreeOptionsSections ? <DropdownMenuSeparator /> : null}
+                              <DropdownMenuGroup>
+                                <DropdownMenuItem
+                                  data-files-hide=""
+                                  onClick={() => {
+                                    suppressTreeMenuFocusRestoreRef.current = true;
+                                    setOpen(false);
+                                    dismissCover();
+                                  }}
+                                >
+                                  {fileSidebarEdge === 'left' ? (
+                                    <PanelLeft aria-hidden="true" />
+                                  ) : (
+                                    <PanelRight aria-hidden="true" />
+                                  )}
+                                  <span>
+                                    <Trans>Hide Files</Trans>
+                                  </span>
+                                </DropdownMenuItem>
+                              </DropdownMenuGroup>
+                            </>
+                          ) : null}
+                        </DropdownMenuContent>
+                      ) : null}
+                    </DropdownMenu>
+                    <ToolbarButton
+                      icon={Search}
+                      label={t`Search files`}
+                      disabled={tree === null}
+                      onClick={() => tree?.openSearch()}
+                    />
+                    {canEdit ? (
                       <ToolbarButton
                         icon={SquarePen}
                         label={t`New file`}
+                        disabled={!fileOps.createPage}
                         onClick={() => tree?.startCreating('file', initialCreateDir)}
                         shortcutId="new-item"
                       />
-                      {activeFolderHasTemplates ? (
-                        <DropdownMenu>
-                          <ToolbarDropdownTrigger icon={FilePlus} label={t`New from template`} />
-                          <DropdownMenuContent
-                            align="end"
-                            className="min-w-52"
-                            onCloseAutoFocus={handleCreateMenuCloseAutoFocus}
-                          >
-                            <TemplateMenuRows
-                              parentDir={initialCreateDir}
-                              onSelectTemplate={(templateName) => {
-                                suppressCreateMenuFocusRestoreRef.current = true;
-                                tree?.createFromTemplate(initialCreateDir, templateName);
-                              }}
-                              ItemComponent={DropdownMenuItem}
-                            />
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : null}
+                    ) : null}
+                    {canEdit ? (
                       <ToolbarButton
                         icon={FolderPlus}
                         label={t`New folder`}
+                        disabled={!fileOps.createFolder && !folderWaitsForSetup}
+                        hold={newFolderHold}
                         onClick={() => tree?.startCreating('folder', initialCreateDir)}
-                        shortcutId={isElectronHost ? 'new-folder' : undefined}
                       />
-                    </div>
-                  </SidebarGroupLabel>
-                  <CollapsibleContent className="flex min-h-0 flex-1 flex-col overflow-hidden">
-                    <FileTree ref={setTree} />
-                  </CollapsibleContent>
-                </SidebarGroup>
-              </Collapsible>
-              {cover ? <ConflictsSection /> : null}
-              {showSkillsSection ? <SkillsSidebarDock filesOpen={filesOpen} /> : null}
-            </SidebarContent>
-            <SidebarFooter className="px-0 empty:hidden">
-              <OnboardingCardMount />
-            </SidebarFooter>
-            <SidebarRail
-              enableToggle={false}
-              enableDrag={!(isEmbedded && sidebarState === 'collapsed')}
-              direction={fileSidebarEdge === 'left' ? 'right' : 'left'}
-            />
-          </div>
+                    ) : null}
+                    {filesToolbarAction}
+                  </div>
+                  {cover && !backLeads ? (
+                    <>
+                      <Separator
+                        orientation="vertical"
+                        className="mx-0.5 h-4 shrink-0 data-vertical:self-center"
+                      />
+                      {backButton}
+                    </>
+                  ) : null}
+                </SidebarGroupLabel>
+                <CollapsibleContent className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  <FileTree ref={setTree} />
+                </CollapsibleContent>
+              </SidebarGroup>
+            </Collapsible>
+            {cover ? <ConflictsSection /> : null}
+            <SkillsSidebarDock filesOpen={filesShown} />
+          </SidebarContent>
+          <SidebarFooter className="px-0 empty:hidden">
+            <BrainCapacityMeter />
+          </SidebarFooter>
+          <FileSidebarRail
+            enableToggle={false}
+            enableDrag={!(isEmbedded && sidebarState === 'collapsed')}
+            direction={fileSidebarEdge === 'left' ? 'right' : 'left'}
+          />
         </ContextMenuTrigger>
-        <ContextMenuContent className="min-w-52" onCloseAutoFocus={handleCreateMenuCloseAutoFocus}>
-          <ContextMenuItem
-            disabled={!workspace}
-            onSelect={handleEmptySpaceCreateFile}
-            data-testid="empty-space-menu-new-file"
-          >
-            <SquarePen aria-hidden="true" />
-            <Trans>New file</Trans>
-          </ContextMenuItem>
-          {rootHasTemplates ? (
-            <ContextMenuSub>
-              <ContextMenuSubTrigger
-                disabled={!workspace}
-                data-testid="empty-space-menu-new-from-template"
+        <ContextMenuContent className="min-w-52" finalFocus={handleCreateMenuFinalFocus}>
+          {canEdit ? (
+            <>
+              <ContextMenuItem
+                disabled={!fileOps.createPage}
+                onClick={handleEmptySpaceCreateFile}
+                data-testid="empty-space-menu-new-file"
               >
-                <FilePlus aria-hidden="true" />
-                <Trans>New from template</Trans>
-              </ContextMenuSubTrigger>
-              <ContextMenuSubContent>
-                <TemplateMenuRows
-                  parentDir=""
-                  onSelectTemplate={handleEmptySpaceSelectTemplate}
-                  ItemComponent={ContextMenuItem}
-                />
-              </ContextMenuSubContent>
-            </ContextMenuSub>
+                <SquarePen aria-hidden="true" />
+                <Trans>New file</Trans>
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={!fileOps.createFolder}
+                onClick={handleEmptySpaceCreateFolder}
+                aria-label={
+                  folderWaitsForSetup ? fileOpWaitsForSetupMessage('createFolder') : undefined
+                }
+                data-testid="empty-space-menu-new-folder"
+              >
+                <FolderPlus aria-hidden="true" />
+                <span className="flex-1">
+                  <Trans>New folder</Trans>
+                </span>
+                {folderWaitsForSetup ? (
+                  <span aria-hidden="true" className="ms-2 text-muted-foreground text-xs">
+                    {t(BRAIN_SETUP_UNAVAILABLE_MESSAGE)}
+                  </span>
+                ) : null}
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
           ) : null}
-          <ContextMenuItem
-            disabled={!workspace}
-            onSelect={handleEmptySpaceCreateFolder}
-            data-testid="empty-space-menu-new-folder"
-          >
-            <FolderPlus aria-hidden="true" />
-            <Trans>New folder</Trans>
-          </ContextMenuItem>
-          <ContextMenuSeparator />
           {bridge ? (
             <ContextMenuItem
-              disabled={!workspace}
-              onSelect={handleEmptySpaceReveal}
+              disabled={!emptySpaceRevealAvailable}
+              onClick={handleEmptySpaceReveal}
               data-testid="empty-space-menu-reveal-in-finder"
               aria-label={
-                workspace
+                emptySpaceRevealAvailable
                   ? revealInFileManagerLabel(bridge.platform)
                   : t`${revealInFileManagerLabel(bridge.platform)}, No workspace`
               }
             >
               <FolderOpen aria-hidden="true" />
               <span className="flex-1">{revealInFileManagerLabel(bridge.platform)}</span>
-              {!workspace ? (
+              {!emptySpaceRevealAvailable ? (
                 <span aria-hidden="true" className="ml-2 text-muted-foreground text-xs">
                   <Trans>No workspace</Trans>
                 </span>
@@ -894,15 +964,9 @@ function FileSidebarInner() {
             installStates={handoffInstallStates}
             dispatch={dispatchHandoff}
           />
-          {hasRemote ? (
-            <ContextMenuItem onSelect={handleEmptySpaceShare} data-testid="empty-space-menu-share">
-              <Share2 aria-hidden="true" />
-              <Trans>Share</Trans>
-            </ContextMenuItem>
-          ) : null}
           <ContextMenuItem
             disabled={!workspace}
-            onSelect={handleEmptySpaceCopyFullPath}
+            onClick={handleEmptySpaceCopyFullPath}
             data-testid="empty-space-menu-copy-full-path"
             aria-label={workspace ? t`Copy full path` : t`Copy full path, No workspace`}
           >
@@ -916,59 +980,34 @@ function FileSidebarInner() {
               </span>
             ) : null}
           </ContextMenuItem>
-          <ContextMenuSeparator />
-          <SettingsLoadingMenuGroupTooltip reason={pendingSettingsReason}>
-            <ContextMenuGroup>
-              <ContextMenuCheckboxItem
-                checked={showHiddenFiles}
-                onCheckedChange={(checked) => patchSidebarVisibility({ showHiddenFiles: checked })}
-                aria-disabled={pendingSettingsReason ? true : undefined}
-                onSelect={preventPendingSettingsSelection}
-                aria-describedby={pendingSettingsReason ? settingsLoadingReasonId : undefined}
-                data-testid="empty-space-menu-show-hidden-files"
-              >
-                <Trans>Show hidden files</Trans>
-              </ContextMenuCheckboxItem>
-              <ContextMenuCheckboxItem
-                checked={showOkFolders}
-                onCheckedChange={(checked) => patchSidebarVisibility({ showOkFolders: checked })}
-                aria-disabled={pendingSettingsReason ? true : undefined}
-                onSelect={preventPendingSettingsSelection}
-                aria-describedby={pendingSettingsReason ? settingsLoadingReasonId : undefined}
-                data-testid="empty-space-menu-show-ok-folders"
-              >
-                <Trans>Show .ok folders</Trans>
-              </ContextMenuCheckboxItem>
-              <ContextMenuCheckboxItem
-                checked={showOnlyMarkdownFiles}
-                onCheckedChange={(checked) =>
-                  patchSidebarVisibility({ showOnlyMarkdownFiles: checked })
-                }
-                aria-disabled={pendingSettingsReason ? true : undefined}
-                onSelect={preventPendingSettingsSelection}
-                aria-describedby={pendingSettingsReason ? settingsLoadingReasonId : undefined}
-                data-testid="empty-space-menu-show-only-markdown-files"
-              >
-                <Trans>Show only markdown files</Trans>
-              </ContextMenuCheckboxItem>
-              <ContextMenuCheckboxItem
-                checked={showSkillsSection}
-                onCheckedChange={(checked) =>
-                  patchSidebarVisibility({ showSkillsSection: checked })
-                }
-                aria-disabled={pendingSettingsReason ? true : undefined}
-                onSelect={preventPendingSettingsSelection}
-                aria-describedby={pendingSettingsReason ? settingsLoadingReasonId : undefined}
-                data-testid="empty-space-menu-show-skills-section"
-              >
-                <Trans>Skills section</Trans>
-              </ContextMenuCheckboxItem>
-            </ContextMenuGroup>
-          </SettingsLoadingMenuGroupTooltip>
+          {hidden.state !== 'not-served' && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuGroup>
+                <SettingsLoadingMenuGroupTooltip reason={deviceSettingsReason}>
+                  <div>
+                    <ContextMenuCheckboxItem
+                      checked={hidden.value}
+                      onCheckedChange={(value) => {
+                        if (hidden.canChange) hidden.set(value);
+                      }}
+                      aria-disabled={deviceSettingsReason ? true : undefined}
+                      closeOnClick={deviceSettingsReason === null}
+                      className="aria-disabled:opacity-50"
+                      aria-describedby={deviceSettingsReason ? settingsLoadingReasonId : undefined}
+                      data-testid="empty-space-menu-show-hidden-files"
+                    >
+                      <Trans>Show hidden files</Trans>
+                    </ContextMenuCheckboxItem>
+                  </div>
+                </SettingsLoadingMenuGroupTooltip>
+              </ContextMenuGroup>
+            </>
+          )}
           {showTreeStateSection ? <ContextMenuSeparator /> : null}
           {showExpandAll ? (
             <ContextMenuItem
-              onSelect={handleEmptySpaceExpandAll}
+              onClick={handleEmptySpaceExpandAll}
               data-testid="empty-space-menu-expand-all"
             >
               <UnfoldVertical aria-hidden="true" />
@@ -977,7 +1016,7 @@ function FileSidebarInner() {
           ) : null}
           {showCollapseAll ? (
             <ContextMenuItem
-              onSelect={handleEmptySpaceCollapseAll}
+              onClick={handleEmptySpaceCollapseAll}
               data-testid="empty-space-menu-collapse-all"
             >
               <FoldVertical aria-hidden="true" />

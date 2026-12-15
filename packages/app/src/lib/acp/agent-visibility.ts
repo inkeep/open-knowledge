@@ -1,4 +1,4 @@
-import type { HandoffTarget, TerminalCli } from '@inkeep/open-knowledge-core/handoff';
+import type { HandoffTarget, TerminalCli } from '@inkeep/openknowledge-core/handoff';
 import {
   desktopEnabledKey,
   type EnabledOverrides,
@@ -24,14 +24,6 @@ export function isTerminalCliEnabled(
   installed: Partial<Record<TerminalCli, boolean>>,
 ): boolean {
   return resolveEnabled(overrides[terminalEnabledKey(cli)], installed[cli] !== false);
-}
-
-export function isTerminalCliRowEnabled(
-  overrides: EnabledOverrides,
-  cli: TerminalCli,
-  absent: boolean,
-): boolean {
-  return resolveEnabled(overrides[terminalEnabledKey(cli)], !absent);
 }
 
 export function isDesktopTargetEnabled(

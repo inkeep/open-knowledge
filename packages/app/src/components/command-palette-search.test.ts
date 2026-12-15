@@ -1,17 +1,41 @@
-import { COMMAND_IDENTITIES, MENU_LABELS } from '@inkeep/open-knowledge-core';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { COMMAND_IDENTITIES, MENU_LABELS } from '@inkeep/openknowledge-core';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
+  parseCloudBrainId,
+  parseCloudServer,
+  parseDeviceBrainId,
+} from '@inkeep/openknowledge-core/names';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { documentIndexOf, UNLISTED_DOCUMENT_INDEX } from '@/editor/document-index';
+import {
+  BrainApiUnavailableError,
+  onServerWithoutBrainApi,
+  resetBrainApiReportsForTests,
+} from '@/lib/brain-api-support';
+import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { createDesktopClients, type LocalEndpointFetch } from '@/lib/data/clients/desktop-clients';
+import { installClients } from '@/lib/data/clients/installed-clients';
+import {
+  createLocalEndpointStandIn,
+  type LocalEndpointStandIn,
+} from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
+import { enterListedBrain } from '@/lib/shown-brain-listing.test-helper';
+import {
+  type BrainSearchEntry,
   buildWorkspaceEntries,
   classifyOmnibarSearchHint,
+  documentEntryHash,
   EMPTY_QUERY_NAV_LIMIT,
-  fetchWorkspaceSearchEntries,
-  matchesCommandQuery,
+  fetchBrainSearchEntries,
+  mentionPagesRequest,
   rankCommandQuery,
   rankRows,
+  readBrainSearchAnswer,
+  readMentionPages,
   searchWorkspaceEntries,
   splitTextByQueryMatches,
-  type WorkspaceEntry,
-  type WorkspaceSearchEntry,
 } from './command-palette-search';
 
 const originalFetch = globalThis.fetch;
@@ -192,7 +216,7 @@ describe('classifyOmnibarSearchHint', () => {
   });
 
   test('content when at least one entry carries a non-empty snippet', () => {
-    const results: WorkspaceSearchEntry[] = [
+    const results: BrainSearchEntry[] = [
       {
         kind: 'file',
         path: 'notes/foo',
@@ -204,43 +228,26 @@ describe('classifyOmnibarSearchHint', () => {
   });
 
   test('an empty-string snippet does NOT count as a content hit', () => {
-    const results: WorkspaceSearchEntry[] = [
+    const results: BrainSearchEntry[] = [
       { kind: 'file', path: 'notes/foo', name: 'foo', snippet: '' },
     ];
     expect(classifyOmnibarSearchHint('foo', results)).toBe('name-only');
   });
 
   test('mixed name-only + one content hit still classifies as content (hint absent)', () => {
-    const results: Array<WorkspaceEntry | WorkspaceSearchEntry> = [
+    const results: Array<WorkspaceEntry | BrainSearchEntry> = [
       { kind: 'folder', path: 'docs', name: 'docs' },
       { kind: 'file', path: 'notes/x', name: 'x' },
       { kind: 'file', path: 'notes/body-match', name: 'body-match', snippet: '… excerpt …' },
     ];
     expect(classifyOmnibarSearchHint('excerpt', results)).toBe('content');
   });
-
-  test('truncated:true overrides name-only when there are results', () => {
-    const results: WorkspaceEntry[] = [{ kind: 'file', path: 'notes/foo', name: 'foo' }];
-    expect(classifyOmnibarSearchHint('foo', results, { truncated: true })).toBe('truncated');
-  });
-
-  test('truncated:true overrides content when at least one snippet is present', () => {
-    const results: WorkspaceSearchEntry[] = [
-      { kind: 'file', path: 'notes/foo', name: 'foo', snippet: '… match …' },
-    ];
-    expect(classifyOmnibarSearchHint('match', results, { truncated: true })).toBe('truncated');
-  });
-
-  test('truncated does NOT override empty (no surviving results means no surface to point at)', () => {
-    expect(classifyOmnibarSearchHint('foo', [], { truncated: true })).toBe('empty');
-  });
-
-  test('truncated does NOT override idle (no query → no hint at all)', () => {
-    expect(classifyOmnibarSearchHint('', [], { truncated: true })).toBe('idle');
-  });
 });
 
-describe('matchesCommandQuery', () => {
+describe('rankCommandQuery matching', () => {
+  const matchesCommandQuery = (label: string, query: string, keywords: readonly string[] = []) =>
+    rankCommandQuery(label, query, keywords) !== null;
+
   test('matches empty query', () => {
     expect(matchesCommandQuery('New file', '')).toBe(true);
   });
@@ -384,126 +391,378 @@ describe('splitTextByQueryMatches', () => {
   });
 });
 
-describe('fetchWorkspaceSearchEntries', () => {
-  test('posts a full-text search request and maps server rows to palette entries', async () => {
-    let requestBody: unknown = null;
-    globalThis.fetch = (async (_input, init) => {
-      requestBody = JSON.parse(String(init?.body));
-      return new Response(
-        JSON.stringify({
-          results: [
-            {
-              kind: 'page',
-              path: 'THIRD_PARTY_NOTICES',
-              title: 'Third Party Notices',
-              snippet: 'Homepage: https://example.test',
-              score: 42,
-            },
-            { kind: 'folder', path: 'docs', title: 'docs', score: 12 },
-          ],
-        }),
-        { status: 200 },
-      );
-    }) as typeof fetch;
+const LOCAL_ORIGIN = 'http://127.0.0.1:5173';
+const BRAIN_ID = '0b5a3c64-1f43-4f7e-9f0a-6a0c2b9c7d11';
 
-    const { entries, truncated, semantic } = await fetchWorkspaceSearchEntries('homepage');
+interface SentSearch {
+  url: string;
+  method: string | undefined;
+  body: unknown;
+  signal: AbortSignal | null | undefined;
+}
 
-    expect(requestBody).toEqual({
+function searchResponse(body: Record<string, unknown>, status = 200): Response {
+  return new Response(JSON.stringify(status === 200 ? { items: [], ...body } : body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+function stubSearchServer(respond: () => Response = () => searchResponse({})): SentSearch[] {
+  const sent: SentSearch[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push({
+      url: String(input),
+      method: init?.method,
+      body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      signal: init?.signal,
+    });
+    return respond();
+  }) as typeof fetch;
+  return sent;
+}
+
+function stubBrowserWindow(pathname = '/'): void {
+  vi.stubGlobal('window', {
+    location: { origin: LOCAL_ORIGIN, pathname, protocol: 'http:' },
+  });
+}
+
+const CLOUD_SERVER =
+  parseCloudServer('https://cloud.example') ?? expect.unreachable('the server parses');
+const CLOUD_BRAIN_ID = 'abcdef01-2345-4234-8234-123456789012';
+const LOCAL_BRAIN_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+
+function stubDesktopWindow(fetch?: LocalEndpointFetch): LocalEndpointStandIn {
+  vi.stubGlobal('window', {
+    location: { origin: 'file://', pathname: '/index.html', protocol: 'file:' },
+    okDesktop: {},
+  });
+  const endpoint = createLocalEndpointStandIn();
+  installClients(
+    createDesktopClients({
+      cloudServer: CLOUD_SERVER,
+      ...endpoint.inputs,
+      ...(fetch === undefined ? {} : { fetch }),
+      backgroundHost: { status: async () => null, onStatus: () => () => undefined },
+    }),
+  );
+  return endpoint;
+}
+
+function stubDesktopLocalWindow(): void {
+  stubDesktopWindow((url, init) => globalThis.fetch(url, init));
+  enterListedBrain({
+    brain: {
+      host: 'device',
+      brainId: parseDeviceBrainId(LOCAL_BRAIN_ID) ?? expect.unreachable('the brain id parses'),
+    },
+    server: 'http://127.0.0.1:4555',
+    name: 'Field notes',
+    folder: '/Users/a/notes',
+  });
+}
+
+function shellPage(): Response {
+  return new Response('<!doctype html><div id="root"></div>', {
+    status: 200,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  });
+}
+
+function legacyNotFound(): Response {
+  return new Response(
+    JSON.stringify({
+      type: 'urn:ok:error:not-found',
+      title: 'Not found.',
+      status: 404,
+      detail: 'No handler for /v1/brains/local/search',
+    }),
+    { status: 404, headers: { 'content-type': 'application/problem+json' } },
+  );
+}
+
+function unavailableReason(error: unknown): string | null {
+  return error instanceof BrainApiUnavailableError ? error.reason : null;
+}
+
+describe('a document search result opens the file it names', () => {
+  test.each([
+    ['notes/draft.mdx', '#/notes/draft.mdx'],
+    ['guides/setup.md', '#/guides/setup.md'],
+  ])('%s opens %s', (path, hash) => {
+    const [entry] = readBrainSearchAnswer({ items: [{ kind: 'document', path }] }).entries;
+    expect(entry && documentEntryHash(entry, UNLISTED_DOCUMENT_INDEX)).toBe(hash);
+  });
+
+  test('a page-list entry opens at the path the document index lists for it', () => {
+    const index = documentIndexOf(new Map([['beta.md', storedDocumentPath('beta.md.md')]]), true);
+    expect(documentEntryHash({ path: 'beta.md' }, index)).toBe('#/beta.md.md');
+    expect(documentEntryHash({ path: 'unlisted' }, index)).toBeNull();
+  });
+});
+
+describe('fetchBrainSearchEntries', () => {
+  afterEach(() => {
+    switchBrainScope({ brainPath: null });
+    setBrowserBrainId(null);
+    resetBrainApiReportsForTests();
+    vi.unstubAllGlobals();
+  });
+
+  test('posts a full-text search to the local brain and maps server rows to palette entries', async () => {
+    stubBrowserWindow();
+    const sent = stubSearchServer(() =>
+      searchResponse({
+        items: [
+          {
+            kind: 'document',
+            path: 'THIRD_PARTY_NOTICES.md',
+            title: 'Third Party Notices',
+            snippet: 'Homepage: https://example.test',
+          },
+          { kind: 'folder', path: 'docs', title: 'docs' },
+        ],
+      }),
+    );
+
+    const { entries } = await fetchBrainSearchEntries('homepage');
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.url).toBe(`${LOCAL_ORIGIN}/v1/brains/local/search`);
+    expect(sent[0]?.method).toBe('QUERY');
+    expect(sent[0]?.body).toEqual({
       query: 'homepage',
       intent: 'full_text',
       ranking: 'navigation',
-      scopes: ['page', 'folder', 'content', 'file'],
+      scopes: ['document', 'folder', 'content', 'asset'],
       limit: 50,
-      source: 'omnibar',
     });
     expect(entries).toEqual([
       {
         kind: 'file',
         path: 'THIRD_PARTY_NOTICES',
+        documentPath: 'THIRD_PARTY_NOTICES.md',
         name: 'THIRD_PARTY_NOTICES',
         title: 'Third Party Notices',
         snippet: 'Homepage: https://example.test',
-        score: 42,
       },
-      { kind: 'folder', path: 'docs', name: 'docs', title: 'docs', score: 12 },
+      { kind: 'folder', path: 'docs', name: 'docs', title: 'docs' },
     ]);
-    expect(truncated).toBe(false);
-    expect(semantic).toBeNull();
   });
 
-  test('semantic submit adds semantic:true (keeps full_text + scopes + source:omnibar)', async () => {
-    let requestBody: unknown = null;
-    globalThis.fetch = (async (_input, init) => {
-      requestBody = JSON.parse(String(init?.body));
-      return new Response(
-        JSON.stringify({
-          results: [],
-          semantic: {
-            capable: true,
-            applied: true,
-            outcome: 'applied',
-            coverage: { embedded: 3, total: 3 },
-          },
-        }),
-        { status: 200 },
-      );
-    }) as typeof fetch;
+  test('searches the project the server published once its id is known', async () => {
+    stubBrowserWindow();
+    setBrowserBrainId(BRAIN_ID);
+    const sent = stubSearchServer();
 
-    const result = await fetchWorkspaceSearchEntries('auth retries', { semantic: true });
+    await fetchBrainSearchEntries('homepage');
 
-    expect(requestBody).toEqual({
-      query: 'auth retries',
-      intent: 'full_text',
-      ranking: 'relevance',
-      scopes: ['page', 'folder', 'content', 'file'],
-      limit: 50,
-      source: 'omnibar',
-      semantic: true,
-    });
-    expect(result.semantic).toEqual({
-      capable: true,
-      applied: true,
-      outcome: 'applied',
-      coverage: { embedded: 3, total: 3 },
-    });
+    expect(sent.map((request) => request.url)).toEqual([
+      `${LOCAL_ORIGIN}/v1/brains/${BRAIN_ID}/search`,
+    ]);
   });
 
-  test('rejects an invalid semantic status at the response boundary', async () => {
+  test('a local Desktop window searches its own server before the brain id is known', async () => {
+    stubDesktopLocalWindow();
+    const sent = stubSearchServer();
+
+    const result = await fetchBrainSearchEntries('homepage');
+
+    expect(sent.map((request) => request.url)).toEqual([
+      `http://127.0.0.1:4555/v1/brains/${LOCAL_BRAIN_ID}/search`,
+    ]);
+    expect(result.entries).toEqual([]);
+  });
+
+  test('a Desktop cloud window never searches the local alias', async () => {
+    const endpoint = stubDesktopWindow();
+    endpoint.answerCloud('brains.search', () => searchResponse({}));
+    enterBrain({
+      brain: {
+        host: 'cloud',
+        account: { server: CLOUD_SERVER, accountId: 'account-a' },
+        workspaceId: 'wsp_atlas',
+        brainId: parseCloudBrainId(CLOUD_BRAIN_ID) ?? expect.unreachable('the brain id parses'),
+      },
+      name: 'Atlas',
+    });
+    const sent = stubSearchServer();
+
+    const result = await fetchBrainSearchEntries('homepage');
+
+    expect(endpoint.requests.map((request) => request.url.pathname)).toEqual([
+      `/v1/brains/${CLOUD_BRAIN_ID}/search`,
+    ]);
+    expect(sent).toEqual([]);
+    expect(result.entries).toEqual([]);
+  });
+
+  test('a cloud project tab fails as having no project id, not as an index still warming', async () => {
+    stubBrowserWindow('/projects/acme/notes');
+    const sent = stubSearchServer();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const failure = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+
+    expect(unavailableReason(failure)).toBe('no-project-id');
+    expect(sent).toEqual([]);
+  });
+
+  test('fails as having no project id outside a browser window', async () => {
+    const sent = stubSearchServer();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const failure = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+
+    expect(unavailableReason(failure)).toBe('no-project-id');
+    expect(sent).toEqual([]);
+  });
+
+  test('logs a missing project id once, however often search runs without one', async () => {
+    stubBrowserWindow('/projects/acme/notes');
+    stubSearchServer();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          results: [],
-          semantic: { capable: true, applied: false },
-        }),
-        { status: 200 },
-      )) as typeof fetch;
 
-    const result = await fetchWorkspaceSearchEntries('auth retries', { semantic: true });
+    await fetchBrainSearchEntries('first').catch(() => undefined);
+    await fetchBrainSearchEntries('second').catch(() => undefined);
 
-    expect(result.semantic).toBeNull();
-    expect(warn).toHaveBeenCalledWith(
-      '[semantic-search] response returned an invalid semantic status',
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      JSON.stringify({ event: 'brain-api-unavailable', reason: 'no-project-id' }),
     );
   });
 
-  test('maps a kind:file server row to a client kind:file name-only entry', async () => {
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          results: [
-            {
-              kind: 'file',
-              path: 'assets/photo.png',
-              title: 'assets/photo.png',
-              score: 7,
-            },
-          ],
-        }),
-        { status: 200 },
-      )) as typeof fetch;
+  test.each([
+    ['answers with its web app shell', shellPage],
+    ['answers with its own not-found problem', legacyNotFound],
+  ])(
+    'a local server without the /v1 project routes that %s is reported as needing a restart',
+    async (_label, respond) => {
+      stubDesktopLocalWindow();
+      const sent = stubSearchServer(respond);
+      const reported = vi.fn();
+      const stop = onServerWithoutBrainApi(reported);
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const { entries } = await fetchWorkspaceSearchEntries('csv');
+      const first = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+      const second = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+      stop();
+
+      expect(sent.map((request) => request.url)).toEqual([
+        `http://127.0.0.1:4555/v1/brains/${LOCAL_BRAIN_ID}/search`,
+        `http://127.0.0.1:4555/v1/brains/${LOCAL_BRAIN_ID}/search`,
+      ]);
+      expect(unavailableReason(first)).toBe('server-outdated');
+      expect(unavailableReason(second)).toBe('server-outdated');
+      expect(reported).toHaveBeenCalledOnce();
+    },
+  );
+
+  test('an unknown route on a server that serves the project API stays an ordinary failure', async () => {
+    stubDesktopLocalWindow();
+    stubSearchServer(() =>
+      searchResponse({ defined: false, code: 'NOT_FOUND', message: 'Route not found' }, 404),
+    );
+    const reported = vi.fn();
+    const stop = onServerWithoutBrainApi(reported);
+
+    const failure = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+    stop();
+
+    expect(failure).not.toBeInstanceOf(BrainApiUnavailableError);
+    expect(classifyPublicApiError(failure)).toMatchObject({ kind: 'not-found', source: 'api' });
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  test('a cloud project answered by a web page stays an ordinary failure', async () => {
+    stubBrowserWindow();
+    setBrowserBrainId(BRAIN_ID);
+    stubSearchServer(shellPage);
+    const reported = vi.fn();
+    const stop = onServerWithoutBrainApi(reported);
+
+    const failure = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+    stop();
+
+    expect(failure).not.toBeInstanceOf(BrainApiUnavailableError);
+    expect(reported).not.toHaveBeenCalled();
+  });
+
+  test('a blank query resolves locally without a request', async () => {
+    stubBrowserWindow();
+    const sent = stubSearchServer();
+
+    const result = await fetchBrainSearchEntries('   ');
+
+    expect(result).toEqual({
+      entries: [],
+      pageFiles: [],
+      rows: 0,
+    });
+    expect(sent).toEqual([]);
+  });
+
+  test('sends the requested limit unchanged and leaves its range to the project API contract', async () => {
+    stubBrowserWindow();
+    const sent = stubSearchServer();
+
+    await fetchBrainSearchEntries('widest', { limit: 100 });
+    const failure = await fetchBrainSearchEntries('wide', { limit: 101 }).catch(
+      (error: unknown) => error,
+    );
+
+    expect(sent.map((request) => (request.body as { limit: number }).limit)).toEqual([100]);
+    expect(classifyPublicApiError(failure)).toMatchObject({
+      kind: 'invalid-request',
+      source: 'client',
+    });
+  });
+
+  test('searches the first 200 characters of a longer query instead of failing', async () => {
+    stubBrowserWindow();
+    const sent = stubSearchServer();
+    const head = `${'a'.repeat(199)} `;
+    const query = `  ${head}${'b'.repeat(300)}  `;
+
+    const result = await fetchBrainSearchEntries(query);
+
+    expect(result.entries).toEqual([]);
+    expect(sent.map((request) => (request.body as { query: string }).query)).toEqual([
+      'a'.repeat(199),
+    ]);
+  });
+
+  test('keeps the rows it knows when a newer server returns a result kind it does not', async () => {
+    stubBrowserWindow();
+    stubSearchServer(() =>
+      searchResponse({
+        items: [
+          { kind: 'tag', path: 'tags/auth', title: 'auth' },
+          { kind: 'document', path: 'auth.md', title: 'Auth' },
+        ],
+      }),
+    );
+
+    const { entries } = await fetchBrainSearchEntries('auth');
+
+    expect(entries.map((entry) => entry.path)).toEqual(['auth']);
+  });
+
+  test('maps a kind:asset server row to a client kind:file name-only entry', async () => {
+    stubBrowserWindow();
+    stubSearchServer(() =>
+      searchResponse({
+        items: [
+          {
+            kind: 'asset',
+            path: 'assets/photo.png',
+            title: 'assets/photo.png',
+          },
+        ],
+      }),
+    );
+
+    const { entries } = await fetchBrainSearchEntries('csv');
 
     expect(entries).toEqual([
       {
@@ -512,17 +771,144 @@ describe('fetchWorkspaceSearchEntries', () => {
         name: 'photo.png',
         bodyIndexed: false,
         title: 'assets/photo.png',
-        score: 7,
       },
     ]);
   });
 
-  test('threads `truncated:true` from the server response into the result', async () => {
-    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ results: [], truncated: true }), {
-        status: 200,
-      })) as typeof fetch;
-    const { truncated } = await fetchWorkspaceSearchEntries('overflowing');
-    expect(truncated).toBe(true);
+  test('rejects when the project API answers with an error', async () => {
+    stubBrowserWindow();
+    stubSearchServer(() =>
+      searchResponse(
+        {
+          defined: true,
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Search is unavailable',
+        },
+        503,
+      ),
+    );
+
+    const failure = await fetchBrainSearchEntries('homepage').catch((error: unknown) => error);
+
+    expect(classifyPublicApiError(failure)).toMatchObject({
+      kind: 'unavailable',
+      code: 'SERVICE_UNAVAILABLE',
+      status: 503,
+    });
+  });
+
+  test('cancels the request when the caller aborts', async () => {
+    stubBrowserWindow();
+    let requestSignal: AbortSignal | null | undefined;
+    globalThis.fetch = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      requestSignal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      });
+    }) as typeof fetch;
+    const controller = new AbortController();
+
+    const pending = fetchBrainSearchEntries('homepage', { signal: controller.signal });
+    await vi.waitFor(() => expect(requestSignal).toBeDefined());
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect(requestSignal?.aborted).toBe(true);
+  });
+
+  test('leaves out a search row without a path and keeps the rest of the answer, without a warning', async () => {
+    stubBrowserWindow();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubSearchServer(() =>
+      searchResponse({
+        items: [
+          { kind: 'document', title: 'No path' },
+          { kind: 'document', path: 'notes.md', title: 'Notes' },
+        ],
+      }),
+    );
+
+    const { entries } = await fetchBrainSearchEntries('note');
+
+    expect(entries.map((entry) => entry.path)).toEqual(['notes']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test('an abort while reading the search answer reaches the caller as the abort', async () => {
+    stubBrowserWindow();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const abort = new DOMException('The operation was aborted.', 'AbortError');
+    stubSearchServer(() => {
+      const response = searchResponse({});
+      vi.spyOn(response, 'text').mockRejectedValue(abort);
+      return response;
+    });
+
+    await expect(fetchBrainSearchEntries('note')).rejects.toBe(abort);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  test('a local browser tab answered with a body that is not JSON fails as an answer from outside the project API', async () => {
+    stubBrowserWindow();
+    const reported = vi.fn();
+    const stop = onServerWithoutBrainApi(reported);
+    stubSearchServer(() => new Response('<html>', { status: 200 }));
+
+    const failure = await fetchBrainSearchEntries('note').catch((error: unknown) => error);
+    stop();
+
+    expect(failure).not.toBeInstanceOf(BrainApiUnavailableError);
+    expect(classifyPublicApiError(failure)).toMatchObject({
+      source: 'gateway',
+      kind: 'malformed-response',
+    });
+    expect(reported).not.toHaveBeenCalled();
+  });
+});
+
+describe('readMentionPages', () => {
+  const pages = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      kind: 'file' as const,
+      path: `page-${index}`,
+      name: `page-${index}`,
+    }));
+
+  test('exactly 50 pages are a complete list', () => {
+    const answer = readMentionPages({ entries: pages(50) });
+
+    expect(answer.entries).toHaveLength(50);
+    expect(answer.truncated).toBe(false);
+  });
+
+  test('a 51st page marks the list as cut and is not listed', () => {
+    const answer = readMentionPages({ entries: pages(51) });
+
+    expect(answer.entries).toHaveLength(50);
+    expect(answer.entries.at(0)?.path).toBe('page-0');
+    expect(answer.entries.at(-1)?.path).toBe('page-49');
+    expect(answer.truncated).toBe(true);
+  });
+
+  test('folders and stored files do not count toward the limit', () => {
+    const answer = readMentionPages({
+      entries: [
+        ...pages(50),
+        { kind: 'folder', path: 'usr_1', name: 'usr_1' },
+        { kind: 'file', path: 'usr_1/a.png', name: 'a.png', bodyIndexed: false },
+      ],
+    });
+
+    expect(answer.entries).toHaveLength(50);
+    expect(answer.truncated).toBe(false);
+  });
+
+  test('the request asks for one page more than the list shows, in page content only', () => {
+    expect(mentionPagesRequest('usr_1')).toMatchObject({
+      query: 'usr_1',
+      limit: 51,
+      ranking: 'relevance',
+      scopes: ['content'],
+    });
   });
 });

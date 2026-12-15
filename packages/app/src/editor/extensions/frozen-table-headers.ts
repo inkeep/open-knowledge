@@ -1,8 +1,11 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
-import { EDITOR_TOOLBAR_HEIGHT, editorToolbarOverlapPx } from '@/lib/editor-toolbar-overlap';
-
-export const TOOLBAR_HEIGHT = EDITOR_TOOLBAR_HEIGHT;
+import {
+  type FreezeRange,
+  freezableTables,
+  pinnedHeaderShiftPx,
+  setChunkRenderingSkipped,
+} from '@/editor/frozen-header-geometry';
 
 const FROZEN_SHADOW = '0 2px 4px rgba(0, 0, 0, 0.08)';
 
@@ -24,25 +27,6 @@ let viewTimelinesUsable = Boolean(ViewTimelineImpl);
 
 interface ScrollDrivenAnimationOptions extends KeyframeAnimationOptions {
   timeline?: AnimationTimeline | null;
-}
-
-export interface FreezeRange {
-  startOffset: number;
-  endOffset: number;
-  maxShift: number;
-}
-
-export function computeFreezeRange(
-  scrollTop: number,
-  containerTop: number,
-  tableTop: number,
-  tableHeight: number,
-  headerHeight: number,
-): FreezeRange | null {
-  const maxShift = tableHeight - headerHeight;
-  if (maxShift <= 0) return null;
-  const startOffset = scrollTop + tableTop - (containerTop + editorToolbarOverlapPx());
-  return { startOffset, endOffset: startOffset + maxShift, maxShift };
 }
 
 export interface WrapperFreeze {
@@ -79,9 +63,7 @@ interface AppliedFreeze {
 
 const appliedFreezes = new WeakMap<HTMLTableCellElement, AppliedFreeze>();
 
-const skippedChunks = new WeakSet<Element>();
-
-const wrapperTimelines = new WeakMap<HTMLElement, ViewTimelineLike | 'scroll-events'>();
+const wrapperTimelines = new WeakMap<HTMLElement, ViewTimelineLike | null>();
 
 function cancelFreeze(cell: HTMLTableCellElement): void {
   const prev = appliedFreezes.get(cell);
@@ -243,13 +225,13 @@ let nestedScrollerWarned = false;
 function wrapperTimeline(wrapper: HTMLElement, scrollEl: HTMLElement): ViewTimelineLike | null {
   if (!ViewTimelineImpl || !viewTimelinesUsable) return null;
   const cached = wrapperTimelines.get(wrapper);
-  if (cached) return cached === 'scroll-events' ? null : cached;
+  if (cached !== undefined) return cached;
   let timeline: ViewTimelineLike;
   try {
     timeline = new ViewTimelineImpl({
       subject: wrapper,
       axis: 'block',
-      inset: [CSS.px(editorToolbarOverlapPx()), CSS.px(0)],
+      inset: [CSS.px(0), CSS.px(0)],
     });
   } catch (error) {
     viewTimelinesUsable = false;
@@ -262,7 +244,7 @@ function wrapperTimeline(wrapper: HTMLElement, scrollEl: HTMLElement): ViewTimel
     return null;
   }
   if (timeline.source !== scrollEl) {
-    wrapperTimelines.set(wrapper, 'scroll-events');
+    wrapperTimelines.set(wrapper, null);
     if (import.meta.env.DEV && !nestedScrollerWarned) {
       nestedScrollerWarned = true;
       console.warn(
@@ -283,23 +265,12 @@ interface MeasuredHeader {
   headerHeight: number;
 }
 
-function computeAndApplyFrozenHeaders(
-  scrollEl: HTMLElement,
-  editorDom: HTMLElement,
-  isRenderingSkipped: (table: HTMLTableElement) => boolean,
-): boolean {
+function computeAndApplyFrozenHeaders(scrollEl: HTMLElement, editorDom: HTMLElement): boolean {
   const containerTop = scrollEl.getBoundingClientRect().top;
-  const scrollTop = scrollEl.scrollTop;
-  const scrollportHeight = scrollEl.clientHeight - editorToolbarOverlapPx();
+  const scrollportHeight = scrollEl.clientHeight;
   const measured: MeasuredHeader[] = [];
   let followsScrollEvents = false;
-  for (const table of editorDom.querySelectorAll<HTMLTableElement>('.tableWrapper > table')) {
-    const wrapper = table.parentElement;
-    const firstRow = table.querySelector('tbody')?.rows[0];
-    if (!wrapper || !firstRow || !Array.from(firstRow.cells).some((c) => c.tagName === 'TH')) {
-      continue;
-    }
-    if (isRenderingSkipped(table)) continue;
+  for (const { table, wrapper, headerRow: firstRow } of freezableTables(editorDom)) {
     measured.push({
       firstRow,
       wrapper,
@@ -331,15 +302,8 @@ function computeAndApplyFrozenHeaders(
     }
     followsScrollEvents = true;
 
-    const range = computeFreezeRange(
-      scrollTop,
-      containerTop,
-      tableRect.top,
-      tableRect.height,
-      headerHeight,
-    );
-    const shift = range ? Math.max(0, Math.min(scrollTop - range.startOffset, range.maxShift)) : 0;
-    if (shift <= 0 || tableRect.bottom <= containerTop + editorToolbarOverlapPx()) {
+    const shift = pinnedHeaderShiftPx(containerTop, tableRect, headerHeight);
+    if (shift <= 0) {
       resetHeaderCells(firstRow);
       continue;
     }
@@ -365,20 +329,9 @@ export const FrozenTableHeaders = Extension.create({
           let followsScrollEvents = false;
           const editorDom = editorView.dom as HTMLElement;
 
-          const isRenderingSkipped = (table: HTMLTableElement): boolean => {
-            for (let el = table.parentElement; el && el !== editorDom; el = el.parentElement) {
-              if (skippedChunks.has(el)) return true;
-            }
-            return false;
-          };
-
           const run = (): void => {
             if (destroyed || !scrollEl) return;
-            followsScrollEvents = computeAndApplyFrozenHeaders(
-              scrollEl,
-              editorDom,
-              isRenderingSkipped,
-            );
+            followsScrollEvents = computeAndApplyFrozenHeaders(scrollEl, editorDom);
           };
 
           const scheduleRun = (): void => {
@@ -392,11 +345,9 @@ export const FrozenTableHeaders = Extension.create({
           const onChunkVisibilityChange = (event: Event): void => {
             const chunk = event.target;
             if (!(chunk instanceof Element)) return;
-            if ((event as ContentVisibilityAutoStateChangeEvent).skipped) {
-              skippedChunks.add(chunk);
-              return;
-            }
-            skippedChunks.delete(chunk);
+            const { skipped } = event as ContentVisibilityAutoStateChangeEvent;
+            setChunkRenderingSkipped(chunk, skipped);
+            if (skipped) return;
             if (chunk.querySelector('table')) scheduleRun();
           };
           editorDom.addEventListener('contentvisibilityautostatechange', onChunkVisibilityChange, {

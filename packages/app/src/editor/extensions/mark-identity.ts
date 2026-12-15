@@ -1,5 +1,5 @@
 /**
- * Precedent #9 add-only schema preserved (bridgeId stored in PluginState rather than schema attr).
+ * Precedent #schema-is-add-only add-only schema preserved (bridgeId stored in PluginState rather than schema attr).
  */
 
 import type { Mark, Node as PmNode } from '@tiptap/pm/model';

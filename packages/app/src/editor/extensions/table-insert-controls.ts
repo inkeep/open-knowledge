@@ -4,13 +4,30 @@ import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
+import { isRenderedElement } from '../utils/rendered-element.ts';
 import { appendTableColumn, appendTableRow, findTablePosFromDom } from './table-insert-commands.ts';
+import { ROW_EDGE_CELL } from './table-row-edges';
 
 const PLUS_ICON = `<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>`;
+
+function containsTableWrapper(node: Node): boolean {
+  return (
+    node instanceof Element &&
+    (node.matches('.tableWrapper') || node.querySelector('.tableWrapper') !== null)
+  );
+}
+
+function movesTableWrapper(record: MutationRecord): boolean {
+  return (
+    Array.from(record.addedNodes).some(containsTableWrapper) ||
+    Array.from(record.removedNodes).some(containsTableWrapper)
+  );
+}
 
 function createBar(orientation: 'column' | 'row', label: string): HTMLButtonElement {
   const bar = document.createElement('button');
   bar.type = 'button';
+  bar.hidden = true;
   bar.className = `ok-table-insert-bar ok-table-insert-${orientation}`;
   bar.setAttribute('aria-label', label);
   bar.tabIndex = -1;
@@ -33,22 +50,47 @@ interface TableOverlay {
 
 class TableInsertControlsView {
   private readonly overlays = new Map<HTMLElement, TableOverlay>();
-  private readonly mount: HTMLElement;
   private lastEditable: boolean;
   private readonly view: EditorView;
   private readonly editor: Editor;
   private readonly resizeObserver: ResizeObserver | null;
+  private readonly styleObserver: MutationObserver | null;
+  private readonly wrapperObserver: MutationObserver | null;
   private positionFrame: number | null = null;
+  private readonly onContentVisibilityChange = (): void => this.schedulePositionAll();
 
   constructor(view: EditorView, editor: Editor) {
     this.view = view;
     this.editor = editor;
-    this.mount = view.dom.parentElement ?? view.dom;
     this.lastEditable = editor.isEditable;
     this.resizeObserver =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.positionAll());
     this.resizeObserver?.observe(view.dom);
+    this.styleObserver =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver(() => this.schedulePositionAll());
+    this.styleObserver?.observe(view.dom, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open'],
+    });
+    this.wrapperObserver =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver((records) => {
+            if (!records.some(movesTableWrapper)) return;
+            this.reconcile();
+            this.schedulePositionAll();
+          });
+    this.wrapperObserver?.observe(view.dom, { childList: true, subtree: true });
+    view.dom.addEventListener(
+      'contentvisibilityautostatechange',
+      this.onContentVisibilityChange,
+      true,
+    );
     this.reconcile();
+    this.schedulePositionAll();
   }
 
   update(_view: EditorView, prevState: EditorState): void {
@@ -62,6 +104,13 @@ class TableInsertControlsView {
   destroy(): void {
     this.removeAllOverlays();
     this.resizeObserver?.disconnect();
+    this.styleObserver?.disconnect();
+    this.wrapperObserver?.disconnect();
+    this.view.dom.removeEventListener(
+      'contentvisibilityautostatechange',
+      this.onContentVisibilityChange,
+      true,
+    );
     if (this.positionFrame != null) cancelAnimationFrame(this.positionFrame);
     this.positionFrame = null;
   }
@@ -76,13 +125,18 @@ class TableInsertControlsView {
 
   private positionAll(): void {
     const placements = Array.from(this.overlays, ([wrapper, overlay]) => {
+      if (!isRenderedElement(wrapper)) return { overlay, geometry: null };
       const table = wrapper.getBoundingClientRect();
       const origin = overlay.container.getBoundingClientRect();
       const left = table.left - origin.left;
       const top = table.top - origin.top;
-      return { overlay, left, top, width: table.width, height: table.height };
+      return { overlay, geometry: { left, top, width: table.width, height: table.height } };
     });
-    for (const { overlay, left, top, width, height } of placements) {
+    for (const { overlay, geometry } of placements) {
+      overlay.colBar.hidden = geometry === null;
+      overlay.rowBar.hidden = geometry === null;
+      if (geometry === null) continue;
+      const { left, top, width, height } = geometry;
       const placement = `${left}|${top}|${width}|${height}`;
       if (overlay.placement === placement) continue;
       overlay.placement = placement;
@@ -123,13 +177,17 @@ class TableInsertControlsView {
     colBar.addEventListener('click', () => this.insert(wrapper, appendTableColumn));
     rowBar.addEventListener('click', () => this.insert(wrapper, appendTableRow));
     container.append(colBar, rowBar);
-    this.mount.appendChild(container);
+    (this.view.dom.parentElement ?? this.view.dom).appendChild(container);
 
     const onPointerOver = (event: PointerEvent): void => {
       const cell =
         event.target instanceof Element ? event.target.closest<HTMLElement>('td, th') : null;
       const row = cell?.parentElement;
-      colBar.classList.toggle('is-active', !!cell && cell === row?.lastElementChild);
+      const next = cell?.nextElementSibling;
+      colBar.classList.toggle(
+        'is-active',
+        !!cell && (!next || next.classList.contains(ROW_EDGE_CELL)),
+      );
       rowBar.classList.toggle('is-active', !!row && row === row.parentElement?.lastElementChild);
     };
     const onPointerLeave = (): void => {
@@ -140,6 +198,7 @@ class TableInsertControlsView {
     wrapper.addEventListener('pointerleave', onPointerLeave);
 
     this.resizeObserver?.observe(wrapper);
+    this.styleObserver?.observe(wrapper, { attributes: true, attributeFilter: ['style'] });
     this.overlays.set(wrapper, {
       container,
       colBar,
@@ -169,6 +228,7 @@ class TableInsertControlsView {
     wrapper: HTMLElement,
     build: (state: EditorState, tablePos: number) => ReturnType<typeof appendTableColumn>,
   ): void {
+    if (!isRenderedElement(wrapper)) return;
     const table = wrapper.querySelector<HTMLElement>('table');
     if (!table) return;
     const pos = findTablePosFromDom(this.view, table);

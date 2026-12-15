@@ -13,7 +13,7 @@ function config(entry: unknown, theme = 'dark'): string {
     `  "theme": "${theme}",`,
     '  "mcpServers": {',
     '    "other": { "command": "other", "env": { "TOKEN": "keep" } },',
-    `    "open-knowledge": ${JSON.stringify(entry)}`,
+    `    "openknowledge": ${JSON.stringify(entry)}`,
     '  }',
     '}',
     '',
@@ -22,8 +22,8 @@ function config(entry: unknown, theme = 'dark'): string {
 
 describe('reconcileTrackedMcpConfig', () => {
   test('keeps incoming bytes when they already contain the selected launcher and unowned shell', () => {
-    const base = `${JSON.stringify({ mcpServers: { other: { command: 'keep-me' }, 'open-knowledge': v1 } })}\n`;
-    const incoming = `${JSON.stringify({ mcpServers: { other: { command: 'keep-me' }, 'open-knowledge': v2 } })}\n`;
+    const base = `${JSON.stringify({ mcpServers: { other: { command: 'keep-me' }, openknowledge: v1 } })}\n`;
+    const incoming = `${JSON.stringify({ mcpServers: { other: { command: 'keep-me' }, openknowledge: v2 } })}\n`;
     const plan = reconcileTrackedMcpConfig({
       target: '.mcp.json',
       layers: { base, head: base, index: base, worktree: base, incoming },
@@ -76,7 +76,7 @@ describe('reconcileTrackedMcpConfig', () => {
 
     expect(plan.kind).toBe('resolved');
     if (plan.kind !== 'resolved') return;
-    expect(parseJsonc(plan.raw).mcpServers['open-knowledge']).toMatchObject({
+    expect(parseJsonc(plan.raw).mcpServers.openknowledge).toMatchObject({
       env: { MODE: 'incoming' },
     });
     expect(plan.raw).toContain('# ok-mcp-v2');
@@ -93,7 +93,7 @@ describe('reconcileTrackedMcpConfig', () => {
 
     expect(plan.kind).toBe('resolved');
     if (plan.kind !== 'resolved') return;
-    expect(parseJsonc(plan.raw).mcpServers['open-knowledge']).toMatchObject({
+    expect(parseJsonc(plan.raw).mcpServers.openknowledge).toMatchObject({
       env: { MODE: 'local' },
     });
     expect(plan.raw).toContain('# ok-mcp-v2');
@@ -174,7 +174,7 @@ describe('reconcileTrackedMcpConfig', () => {
   test('reports a native TOML write failure as unparseable', () => {
     let upsertCalls = 0;
     const editor: NativeTomlMcpEditor = {
-      parseToObject: () => ({ mcp_servers: { 'open-knowledge': v1 } }),
+      parseToObject: () => ({ mcp_servers: { openknowledge: v1 } }),
       removeEntry: (raw) => ({ text: raw, existed: true }),
       upsertEntry: (raw) => {
         upsertCalls++;
@@ -182,7 +182,7 @@ describe('reconcileTrackedMcpConfig', () => {
         return { text: raw, existed: true };
       },
     };
-    const raw = '[mcp_servers.open-knowledge]\ncommand = "/bin/sh"\n';
+    const raw = '[mcp_servers.openknowledge]\ncommand = "/bin/sh"\n';
 
     expect(
       reconcileTrackedMcpConfig({
@@ -211,11 +211,11 @@ describe('reconcileTrackedMcpConfig', () => {
     const betaV2 = { command: '/bin/sh', args: ['-l', '-c', '# ok-mcp-beta-v2\nexit 127'] };
 
     function both(beta: unknown): string {
-      return `${JSON.stringify({ mcpServers: { 'open-knowledge': v1, 'open-knowledge-beta': beta } }, null, 2)}\n`;
+      return `${JSON.stringify({ mcpServers: { openknowledge: v1, 'openknowledge-beta': beta } }, null, 2)}\n`;
     }
 
     test('upgrades only its own JSON entry and leaves the Stable neighbour byte-for-byte', () => {
-      vi.stubEnv('OK_CHANNEL', 'beta');
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
       const base = both(betaV1);
       const plan = reconcileTrackedMcpConfig({
         target: '.mcp.json',
@@ -225,13 +225,37 @@ describe('reconcileTrackedMcpConfig', () => {
       expect(plan.kind).toBe('resolved');
       if (plan.kind !== 'resolved') return;
       const servers = parseJsonc(plan.raw).mcpServers;
-      expect(servers['open-knowledge']).toEqual(v1);
-      expect(servers['open-knowledge-beta']).toEqual(betaV2);
+      expect(servers.openknowledge).toEqual(v1);
+      expect(servers['openknowledge-beta']).toEqual(betaV2);
       expect(plan.winner.revision).toBe(2);
     });
 
+    test('picks the current Beta launcher over the one 0.80.0-beta.3 wrote with OK_CHANNEL', () => {
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
+      const beta3 = {
+        command: '/bin/sh',
+        args: ['-l', '-c', '# ok-mcp-beta-v2\nexport OK_CHANNEL=beta\nexit 127'],
+      };
+      const current = {
+        command: '/bin/sh',
+        args: ['-l', '-c', '# ok-mcp-beta-v3\nexport OPENKNOWLEDGE_CHANNEL=beta\nexit 127'],
+      };
+      const base = both(beta3);
+
+      const plan = reconcileTrackedMcpConfig({
+        target: '.mcp.json',
+        layers: { base, head: base, index: base, worktree: base, incoming: both(current) },
+      });
+
+      expect(plan).toMatchObject({
+        kind: 'resolved',
+        winner: { revision: 3, knowledge: 'known' },
+        winnerEntry: current,
+      });
+    });
+
     test('treats a config holding only the Stable entry as having no Beta entry', () => {
-      vi.stubEnv('OK_CHANNEL', 'beta');
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
       const raw = config(v2);
       expect(
         reconcileTrackedMcpConfig({
@@ -242,13 +266,13 @@ describe('reconcileTrackedMcpConfig', () => {
     });
 
     test('addresses only the Beta key in TOML', () => {
-      vi.stubEnv('OK_CHANNEL', 'beta');
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'beta');
       const touched: string[] = [];
       const editor: NativeTomlMcpEditor = {
         parseToObject: (raw) => ({
           mcp_servers: {
-            'open-knowledge': v1,
-            'open-knowledge-beta': raw.includes('beta-v2') ? betaV2 : betaV1,
+            openknowledge: v1,
+            'openknowledge-beta': raw.includes('beta-v2') ? betaV2 : betaV1,
           },
         }),
         removeEntry: (raw) => ({ text: raw, existed: true }),
@@ -257,8 +281,8 @@ describe('reconcileTrackedMcpConfig', () => {
           return { text: raw, existed: true };
         },
       };
-      const base = '[mcp_servers.open-knowledge-beta]\n# beta-v1\n';
-      const incoming = '[mcp_servers.open-knowledge-beta]\n# beta-v2\n';
+      const base = '[mcp_servers.openknowledge-beta]\n# beta-v1\n';
+      const incoming = '[mcp_servers.openknowledge-beta]\n# beta-v2\n';
       reconcileTrackedMcpConfig({
         target: '.codex/config.toml',
         layers: { base, head: base, index: base, worktree: base, incoming },
@@ -266,7 +290,7 @@ describe('reconcileTrackedMcpConfig', () => {
       });
 
       expect(touched.length).toBeGreaterThan(0);
-      expect(new Set(touched)).toEqual(new Set(['open-knowledge-beta']));
+      expect(new Set(touched)).toEqual(new Set(['openknowledge-beta']));
     });
   });
 });

@@ -2,7 +2,9 @@ import { context, trace } from '@opentelemetry/api';
 import type { LoggerOptions, Logger as PinoLoggerInstance, TransportSingleOptions } from 'pino';
 import pino from 'pino';
 import pinoPretty from 'pino-pretty';
-import { PinoFileSink, type PinoFileSinkOpts } from './telemetry-file-sink.ts';
+import { setRuntimeLoggerFactory } from './runtime-logger.ts';
+import { logAppenderOptions, PinoFileSink, type PinoFileSinkOpts } from './telemetry-file-sink.ts';
+import { createOtelLogStream } from './telemetry-logs.ts';
 
 function otelMixin(): Record<string, unknown> {
   const span = trace.getSpan(context.active());
@@ -38,16 +40,20 @@ export interface PinoLoggerConfig {
   options?: LoggerOptions;
   transportConfigs?: TransportSingleOptions[];
   fileSink?: PinoFileSinkOpts;
+  recordingEnabled?: () => boolean;
   redactPaths?: readonly string[];
+  consoleFormat?: 'pretty' | 'json';
   consoleDestination?: 1 | 2;
 }
 
 export class PinoLogger {
   private name: string;
+  private consoleFormat: 'pretty' | 'json' = 'pretty';
   private transportConfigs: TransportSingleOptions[] = [];
   private fileSinkOpts: PinoFileSinkOpts | undefined;
   private redactPaths: readonly string[] | undefined;
   private consoleDestination: 1 | 2 = 1;
+  private recordingEnabled?: () => boolean;
   private activeFileSink: PinoFileSink | undefined;
   private pinoInstance: PinoLoggerInstance;
   private options: LoggerOptions;
@@ -71,6 +77,10 @@ export class PinoLogger {
 
     if (config.fileSink) {
       this.fileSinkOpts = config.fileSink;
+      this.recordingEnabled = config.recordingEnabled;
+    }
+    if (config.consoleFormat) {
+      this.consoleFormat = config.consoleFormat;
     }
     if (config.consoleDestination !== undefined) {
       this.consoleDestination = config.consoleDestination;
@@ -84,6 +94,17 @@ export class PinoLogger {
     }
 
     this.pinoInstance = this.buildInstance();
+  }
+
+  private fileStream(options: PinoFileSinkOpts): pino.DestinationStream {
+    const appenderOptions = logAppenderOptions(options);
+    return {
+      write: (line) => {
+        if (this.recordingEnabled?.() === false) return;
+        this.activeFileSink ??= new PinoFileSink(appenderOptions);
+        this.activeFileSink.write(line);
+      },
+    };
   }
 
   private resolveStreamLevels(): {
@@ -109,26 +130,38 @@ export class PinoLogger {
 
     const { fileLevel, consoleLevel, instanceLevel } = this.resolveStreamLevels();
 
+    const otelStream = createOtelLogStream();
+    const otelEntry = otelStream ? [{ stream: otelStream, level: 'info' as const }] : [];
+
     if (this.transportConfigs.length > 0) {
       return pino(this.options, pino.transport({ targets: this.transportConfigs }));
     }
 
-    let prettyStream: ReturnType<typeof pinoPretty>;
+    const consoleStdStream = this.consoleDestination === 2 ? process.stderr : process.stdout;
+    let consoleStream: pino.DestinationStream;
     try {
-      prettyStream = pinoPretty({
-        colorize: shouldColorize(this.consoleDestination),
-        translateTime: 'HH:MM:ss',
-        ignore: 'pid,hostname',
-        destination: this.consoleDestination,
-      });
+      consoleStream =
+        this.consoleFormat === 'json'
+          ? consoleStdStream
+          : pinoPretty({
+              colorize: shouldColorize(this.consoleDestination),
+              translateTime: 'HH:MM:ss',
+              ignore: 'pid,hostname',
+              destination: this.consoleDestination,
+            });
     } catch (err) {
       console.warn('[PinoLogger] pino-pretty failed, falling back to JSON:', err);
       if (this.fileSinkOpts) {
-        const fileSink = new PinoFileSink(this.fileSinkOpts);
-        this.activeFileSink = fileSink;
+        const fileSink = this.fileStream(this.fileSinkOpts);
         return pino(
           { ...this.options, level: instanceLevel },
-          pino.multistream([{ stream: fileSink, level: fileLevel }]),
+          pino.multistream([{ stream: fileSink, level: fileLevel }, ...otelEntry]),
+        );
+      }
+      if (otelEntry.length > 0) {
+        return pino(
+          { ...this.options, level: consoleLevel },
+          pino.multistream([{ stream: consoleStdStream, level: consoleLevel }, ...otelEntry]),
         );
       }
       return pino(
@@ -138,17 +171,23 @@ export class PinoLogger {
     }
 
     if (this.fileSinkOpts) {
-      const fileSink = new PinoFileSink(this.fileSinkOpts);
-      this.activeFileSink = fileSink;
+      const fileSink = this.fileStream(this.fileSinkOpts);
       return pino(
         { ...this.options, level: instanceLevel },
         pino.multistream([
-          { stream: prettyStream, level: consoleLevel },
+          { stream: consoleStream, level: consoleLevel },
           { stream: fileSink, level: fileLevel },
+          ...otelEntry,
         ]),
       );
     }
-    return pino({ ...this.options, level: consoleLevel }, prettyStream);
+    if (otelEntry.length > 0) {
+      return pino(
+        { ...this.options, level: mostVerboseLevel(consoleLevel, 'info') },
+        pino.multistream([{ stream: consoleStream, level: consoleLevel }, ...otelEntry]),
+      );
+    }
+    return pino({ ...this.options, level: consoleLevel }, consoleStream);
   }
 
   private recreateInstance(): void {
@@ -188,6 +227,10 @@ export class PinoLogger {
     }
     if (config.fileSink) {
       this.fileSinkOpts = config.fileSink;
+      this.recordingEnabled = config.recordingEnabled;
+    }
+    if (config.consoleFormat) {
+      this.consoleFormat = config.consoleFormat;
     }
     if (config.consoleDestination !== undefined) {
       this.consoleDestination = config.consoleDestination;
@@ -296,3 +339,5 @@ export function installTestLoggers(): void {
     pinoConfig: { options: { level: 'silent' } },
   });
 }
+
+setRuntimeLoggerFactory(getLogger);

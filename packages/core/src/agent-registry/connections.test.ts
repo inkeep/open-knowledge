@@ -6,11 +6,11 @@ import {
   type ConnectionCell,
   type ConnectionRow,
   type ConnectionsView,
+  DISK_BACKED_SATISFIER_KINDS,
   EMPTY_DETECTION_SNAPSHOT,
   EMPTY_PROBE_SNAPSHOT,
   KNOWN_SURFACE_STATES,
   type ProbeSnapshot,
-  type SatisfierId,
   STATE_POLICY,
   type SurfaceState,
 } from './index.ts';
@@ -126,13 +126,18 @@ describe('what does and does not become a cell', () => {
     for (const id of sessionIds) expect(rendered.has(id)).toBe(false);
   });
 
-  it('renders every disk-backed satisfier the registry declares', () => {
-    const view = buildConnectionsView({});
-    const rendered = new Set(view.rows.flatMap(allCells).map((cell) => cell.satisfierId));
+  it('renders every disk-backed satisfier the registry declares except project skills', () => {
+    const rendered = new Set(
+      buildConnectionsView()
+        .rows.flatMap(allCells)
+        .map((cell) => cell.satisfierId),
+    );
 
     for (const satisfier of ALL_SATISFIERS) {
-      if (satisfier.kind === 'session-injection') continue;
-      expect(rendered.has(satisfier.id)).toBe(true);
+      if (!DISK_BACKED_SATISFIER_KINDS.includes(satisfier.kind)) continue;
+      expect(rendered.has(satisfier.id)).toBe(
+        satisfier.piece !== 'skill' || satisfier.scope !== 'project',
+      );
     }
   });
 
@@ -230,48 +235,6 @@ describe('a control the user may not use', () => {
     expect(cell.checked).toBe(false);
   });
 
-  it('names the artifact a gated cell is waiting on', () => {
-    const view = buildConnectionsView({
-      agentIds: ['claude'],
-      probes: snapshotOf({
-        [CLAUDE_PROJECT_MCP]: 'absent',
-        [CLAUDE_PROJECT_SKILL]: 'absent',
-      }),
-    });
-    const skill = cellFor(view, CLAUDE_PROJECT_SKILL);
-
-    expect(skill.enabled).toBe(true);
-    expect(skill.disabledReason).toBe(null);
-    expect(skill.unmetPrerequisites).toContain(CLAUDE_PROJECT_MCP as SatisfierId);
-  });
-
-  it('lets the prerequisite itself stay actionable, or the gate could never clear', () => {
-    const view = buildConnectionsView({
-      agentIds: ['claude'],
-      probes: snapshotOf({
-        [CLAUDE_PROJECT_MCP]: 'absent',
-        [CLAUDE_PROJECT_SKILL]: 'absent',
-      }),
-    });
-
-    expect(cellFor(view, CLAUDE_PROJECT_MCP).enabled).toBe(true);
-  });
-
-  it('opens the gate once the prerequisite is in place', () => {
-    const view = buildConnectionsView({
-      agentIds: ['claude'],
-      probes: snapshotOf({
-        [CLAUDE_PROJECT_MCP]: 'satisfied',
-        [CLAUDE_PROJECT_SKILL]: 'absent',
-      }),
-    });
-    const skill = cellFor(view, CLAUDE_PROJECT_SKILL);
-
-    expect(skill.unmetPrerequisites).toEqual([]);
-    expect(skill.enabled).toBe(true);
-    expect(skill.disabledReason).toBeNull();
-  });
-
   it('does not offer to install what OK has no way to install', () => {
     const view = buildConnectionsView({
       agentIds: ['lm-studio'],
@@ -317,9 +280,16 @@ describe('how a row and a scope read at a glance', () => {
     Object.fromEntries(AGENT_REGISTRY.claude.satisfiers.map((satisfier) => [satisfier.id, state]));
 
   it('reads as connected when everything actionable is in place', () => {
+    const satisfied = snapshotOf(everySatisfier('satisfied'));
     const view = buildConnectionsView({
       agentIds: ['claude'],
-      probes: snapshotOf(everySatisfier('satisfied')),
+      probes: {
+        ...satisfied,
+        satisfiers: {
+          ...satisfied.satisfiers,
+          'claude/cli/user/cli-route': { state: 'satisfied', strictness: ['command_functional'] },
+        },
+      },
     });
     const row = rowFor(view, 'claude');
 
@@ -391,5 +361,96 @@ describe('degraded input', () => {
       expect(cell.state).toBe('unprobed');
       expect(cell.checked).toBe(false);
     }
+  });
+});
+
+describe('explicit CLI connection cells', () => {
+  const cells = (functional = false) =>
+    buildConnectionsView({
+      agentIds: ['claude'],
+      probes: {
+        env: 'desktop',
+        satisfiers: {
+          'claude/cli/user/cli-route': {
+            state: 'satisfied',
+            ...(functional ? { strictness: ['command_functional'] as const } : {}),
+          },
+        },
+      },
+    }).rows.flatMap((row) => row.scopes.flatMap((scope) => scope.cells));
+  it('shows one CLI cell', () => {
+    expect(cells().filter((cell) => cell.piece === 'cli')).toHaveLength(1);
+  });
+  it('does not check a CLI cell from presence alone', () => {
+    expect(cells().find((cell) => cell.piece === 'cli')).toMatchObject({ checked: false });
+    expect(cells(true).find((cell) => cell.piece === 'cli')).toMatchObject({ checked: true });
+  });
+});
+
+describe('the CLI route', () => {
+  it('offers no project skill, whatever is in the project', () => {
+    const projectSkills = (probes: Parameters<typeof buildConnectionsView>[0]) =>
+      buildConnectionsView(probes)
+        .rows.flatMap(allCells)
+        .filter((cell) => cell.piece === 'skill' && cell.scope === 'project');
+
+    expect(projectSkills({ probes: EMPTY_PROBE_SNAPSHOT })).toEqual([]);
+    expect(
+      projectSkills({
+        probes: {
+          ...EMPTY_PROBE_SNAPSHOT,
+          satisfiers: { [CLAUDE_PROJECT_SKILL]: { state: 'satisfied' } },
+        },
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("Pi's native global MCP cell", () => {
+  const piCells = () =>
+    buildConnectionsView({
+      agentIds: ['pi'],
+      probes: snapshotOf({ 'pi/mcp/user/config-entry': 'satisfied' }),
+    }).rows.flatMap(allCells);
+
+  it('is a This machine cell', () => {
+    expect(piCells().filter((cell) => cell.piece === 'mcp' && cell.scope === 'user')).toMatchObject(
+      [{ satisfierId: 'pi/mcp/user/config-entry', checked: true }],
+    );
+  });
+});
+
+describe('an older skill the agent also loads', () => {
+  it('reaches the skill cell from its probe, and only that cell', () => {
+    const view = buildConnectionsView({
+      probes: {
+        env: 'desktop',
+        satisfiers: {
+          [CLAUDE_USER_SKILL]: {
+            state: 'satisfied',
+            alsoLoads: ['~/.claude/skills/open-knowledge/'],
+          },
+          [CLAUDE_USER_MCP]: { state: 'satisfied' },
+        },
+      },
+      detection: EMPTY_DETECTION_SNAPSHOT,
+    });
+
+    expect(cellFor(view, CLAUDE_USER_SKILL).alsoLoads).toEqual([
+      '~/.claude/skills/open-knowledge/',
+    ]);
+    expect(cellFor(view, CLAUDE_USER_MCP).alsoLoads).toEqual([]);
+  });
+
+  it('ignores a malformed list from an older host', () => {
+    const view = buildConnectionsView({
+      probes: {
+        env: 'desktop',
+        satisfiers: { [CLAUDE_USER_SKILL]: { state: 'satisfied', alsoLoads: [3, ''] } },
+      } as unknown as ProbeSnapshot,
+      detection: EMPTY_DETECTION_SNAPSHOT,
+    });
+
+    expect(cellFor(view, CLAUDE_USER_SKILL).alsoLoads).toEqual([]);
   });
 });

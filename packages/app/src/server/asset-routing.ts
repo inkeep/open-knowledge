@@ -1,9 +1,18 @@
+import { SHELL_BUNDLE_PREFIXES } from '@inkeep/openknowledge-server';
 import sirv from 'sirv';
 import type { Connect } from 'vite';
 
 export type AssetRouting =
   | { readonly kind: 'dev-server' }
   | { readonly kind: 'prebuilt'; readonly bundleDir: string };
+
+const PUBLIC_DIR_FILES: ReadonlySet<string> = new Set([
+  '/favicon.svg',
+  '/manifest.webmanifest',
+  '/app-icon-192.png',
+  '/app-icon-512.png',
+  '/app-icon-maskable-512.png',
+]);
 
 function servedByViteDevServer(url: string): boolean {
   const path = url.split('?')[0] ?? '';
@@ -17,15 +26,12 @@ function servedByViteDevServer(url: string): boolean {
     path === '/@react-refresh' ||
     path.startsWith('/node_modules/') ||
     path.startsWith('/src/') ||
-    path === '/favicon.svg' ||
+    PUBLIC_DIR_FILES.has(path) ||
     path === '/assets/preview-frame.html' ||
     params?.has('import') === true ||
     params?.has('html-proxy') === true
   );
 }
-
-// WARN: these are the bundle prefixes packages/server/src/http/content-dispatch.ts serves shell-first; keep them in step.
-const BUNDLE_FIRST_PREFIXES = ['/assets/', '/excalidraw-assets/'] as const;
 
 export function routeAssets(
   routing: AssetRouting,
@@ -38,8 +44,8 @@ export function routeAssets(
   const bundle = sirv(routing.bundleDir, { dev: true, etag: true });
   return (req, res, next) => {
     const path = req.url?.split('?')[0] ?? '';
-    if (path === '/favicon.svg') return next();
-    if (!BUNDLE_FIRST_PREFIXES.some((prefix) => path.startsWith(prefix))) {
+    if (PUBLIC_DIR_FILES.has(path)) return next();
+    if (!SHELL_BUNDLE_PREFIXES.some((prefix) => path.startsWith(prefix))) {
       return assetMiddleware(req, res, next);
     }
     bundle(req, res, () =>

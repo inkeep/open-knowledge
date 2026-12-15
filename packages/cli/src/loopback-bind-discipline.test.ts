@@ -47,6 +47,7 @@ function isCommentOnlyLine(line: string): boolean {
 }
 
 const LOOPBACK_HOST_LITERAL = /['"](?:127\.0\.0\.1|::1)['"]/;
+const IPC_PATH_OPTIONS = /^\.listen\(\s*\{\s*path(?:\s*:\s*[^{}()[\],]+)?\s*\}\s*[,)]/;
 
 export function findNonLoopbackListenCalls(lines: string[]): Array<{ line: number; text: string }> {
   const violations: Array<{ line: number; text: string }> = [];
@@ -61,7 +62,7 @@ export function findNonLoopbackListenCalls(lines: string[]): Array<{ line: numbe
     }
     const paren = window.indexOf(')');
     if (paren !== -1) window = window.slice(0, paren + 1);
-    if (!LOOPBACK_HOST_LITERAL.test(window)) {
+    if (!LOOPBACK_HOST_LITERAL.test(window) && !IPC_PATH_OPTIONS.test(window)) {
       violations.push({ line: i + 1, text: line.trim() });
     }
   }
@@ -97,7 +98,7 @@ describe('loopback bind discipline (cli test sources)', () => {
     expect(win32Files.some((f) => f.path.endsWith('commands/start.test.ts'))).toBe(true);
   });
 
-  test('every .listen( call binds an explicit loopback host literal', () => {
+  test('every TCP listen call binds an explicit loopback host literal', () => {
     const violations: string[] = [];
     for (const file of files) {
       for (const v of findNonLoopbackListenCalls(file.lines)) {
@@ -155,6 +156,15 @@ describe('loopback bind discipline (cli test sources)', () => {
     expect(findNonLoopbackListenCalls(['  s.listen(port, host, cb);']).length).toBe(1);
 
     expect(findNonLoopbackListenCalls(["  s.listen(0, '0.0.0.0', cb);"]).length).toBe(1);
+    expect(findNonLoopbackListenCalls(['  socket.listen({ path }, resolve);'])).toEqual([]);
+    expect(findNonLoopbackListenCalls(['  socket.listen({ path: socketPath }, resolve);'])).toEqual(
+      [],
+    );
+    expect(findNonLoopbackListenCalls(['  s.listen({ port: 0 }, resolve);']).length).toBe(1);
+    expect(findNonLoopbackListenCalls(['  s.listen({ path, port: 0 }, resolve);']).length).toBe(1);
+    expect(findNonLoopbackListenCalls(['  s.listen({ ...options, path }, resolve);']).length).toBe(
+      1,
+    );
   });
 
   test('dial predicate fires on planted violations and not on adjacent negatives', () => {

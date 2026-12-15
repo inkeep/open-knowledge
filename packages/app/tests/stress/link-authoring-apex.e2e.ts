@@ -37,14 +37,14 @@ test.describe('apex — cross-writer linkification never fires', () => {
     const pageB = await ctxB.newPage();
 
     try {
-      await Promise.all([pageA.goto(`/#/${docName}`), pageB.goto(`/#/${docName}`)]);
+      await Promise.all([pageA.goto(`/#/${docName}.md`), pageB.goto(`/#/${docName}.md`)]);
       await Promise.all([
         pageA.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
         pageB.waitForFunction(() => Boolean(window.__activeProvider), null, { timeout: 15_000 }),
       ]);
       await Promise.all([pageA.waitForSelector(EDITOR), pageB.waitForSelector(EDITOR)]);
 
-      await pageA.locator(EDITOR).click();
+      await pageA.locator(EDITOR).click({ position: { x: 4, y: 4 } });
       await pageA.keyboard.type('https://a-side.com');
       await waitForYTextToContain(pageB, 'a-side.com');
 
@@ -98,23 +98,23 @@ test.describe('apex — backgrounded editor never linkifies', () => {
     const pageM = await ctxM.newPage();
 
     try {
-      await pageH.goto(`/#/${docX}`);
+      await pageH.goto(`/#/${docX}.md`);
       await pageH.waitForFunction(() => Boolean(window.__activeProvider), null, {
         timeout: 15_000,
       });
       await pageH.waitForSelector(EDITOR);
-      await pageH.goto(`/#/${docY}`);
+      await pageH.goto(`/#/${docY}.md`);
       await pageH.waitForFunction(() => Boolean(window.__activeProvider), null, {
         timeout: 15_000,
       });
       await pageH.waitForSelector(EDITOR);
 
-      await pageM.goto(`/#/${docX}`);
+      await pageM.goto(`/#/${docX}.md`);
       await pageM.waitForFunction(() => Boolean(window.__activeProvider), null, {
         timeout: 15_000,
       });
       await pageM.waitForSelector(EDITOR);
-      await pageM.locator(EDITOR).click();
+      await pageM.locator(EDITOR).click({ position: { x: 4, y: 4 } });
       await pageM.keyboard.type('https://while-hidden.com');
       await waitForYTextToContain(pageM, 'while-hidden.com');
 
@@ -127,7 +127,7 @@ test.describe('apex — backgrounded editor never linkifies', () => {
         docX,
         { timeout: 10_000 },
       );
-      await pageH.goto(`/#/${docX}`);
+      await pageH.goto(`/#/${docX}.md`);
       await pageH.waitForFunction(() => Boolean(window.__activeProvider), null, {
         timeout: 15_000,
       });
@@ -148,7 +148,7 @@ test.describe('apex — ⌘K dual-role routing', () => {
   test.beforeEach(async ({ page, api }) => {
     docName = `test-link-apex-cmdk-${randomUUID().slice(0, 8)}`;
     await api.createPage(`${docName}.md`);
-    await page.goto(`/#/${docName}`);
+    await page.goto(`/#/${docName}.md`);
     await waitForActiveProviderSynced(page);
     await page.waitForSelector(EDITOR);
     await api.replaceDoc(
@@ -238,7 +238,7 @@ test.describe('apex — ⌘K dual-role routing', () => {
   });
 
   test('⌘K in the source pane routes to the palette (WYSIWYG lacks focus)', async ({ page }) => {
-    await page.getByRole('radio', { name: 'Markdown source' }).click();
+    await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
     const cm = page.locator('.cm-content');
     await expect(cm).toBeVisible({ timeout: 5_000 });
     await cm.click();
@@ -259,7 +259,7 @@ test.describe('apex — clipboard pre-fill under real permission denial', () => 
     try {
       const docName = `test-link-apex-clip-${randomUUID().slice(0, 8)}`;
       await api.createPage(`${docName}.md`);
-      await page.goto(`/#/${docName}`);
+      await page.goto(`/#/${docName}.md`);
       await waitForActiveProviderSynced(page);
       await page.waitForSelector(EDITOR);
       await api.replaceDoc(docName, 'select me and link\n');
@@ -303,19 +303,19 @@ for (const exactDottedIdentity of [false, true]) {
     ];
     if (exactDottedIdentity) docs.push({ name: `${target}.md`, markdown: `# Beta\n\n${marker}\n` });
     await api.seedDocs(docs);
-    await page.goto(`/#/${source}`);
+    await page.goto(`/#/${source}.md`);
     await waitForActiveProviderSynced(page);
 
     const chip = page.locator(`${EDITOR} [data-wiki-link][data-target="${target}"]`);
     await expect(chip).toHaveText('Open target');
     await expect(chip).toHaveAttribute('data-resolution-state', 'resolved');
     await chip.click();
-    await expect.poll(() => new URL(page.url()).hash).toBe(`#/${expected}#beta`);
+    await expect.poll(() => new URL(page.url()).hash).toBe(`#/${expected}.md#beta`);
     await expect(page.locator(EDITOR)).toContainText(marker);
 
-    await page.goto(`/#/${source}`);
+    await page.goto(`/#/${source}.md`);
     await waitForActiveProviderSynced(page);
-    await page.getByRole('radio', { name: 'Markdown source' }).click();
+    await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
     const sourceLink = page.locator('.cm-content .cm-wiki-link').filter({ hasText: target });
     await expect(
       page.locator('.cm-content .cm-wiki-link').filter({ hasText: missing }),
@@ -326,7 +326,7 @@ for (const exactDottedIdentity of [false, true]) {
     await sourceLink.click({ modifiers: ['ControlOrMeta'] });
     const destination = await openedPage;
     try {
-      await expect.poll(() => new URL(destination.url()).hash).toBe(`#/${expected}#beta`);
+      await expect.poll(() => new URL(destination.url()).hash).toBe(`#/${expected}.md#beta`);
       await waitForActiveProviderSynced(destination);
       await expect(
         destination

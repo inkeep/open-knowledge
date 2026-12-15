@@ -1,4 +1,4 @@
-/** Runs under the jsdom substrate (precedent #43). */
+/** Runs under the jsdom substrate (precedent #no-new-jsdom-tests). */
 
 import * as actualLinguiMacro from '@lingui/react/macro';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -16,7 +16,7 @@ vi.doMock('@lingui/react/macro', () => ({
   useLingui: () => ({ t: renderLinguiTemplate }),
 }));
 
-let mergedConfig: { appearance?: { sidebar?: { showOnlyMarkdownFiles?: boolean } } } | null = null;
+let mergedConfig: { appearance?: { sidebar?: { showHiddenFiles?: boolean } } } | null = null;
 vi.doMock('@/lib/config-provider', () => ({
   useConfigContext: () => ({
     merged: mergedConfig,
@@ -26,8 +26,8 @@ vi.doMock('@/lib/config-provider', () => ({
 }));
 
 vi.doMock('@/editor/components/Pdf', () => ({
-  Pdf: (props: { src?: string; title?: string; fillContainer?: boolean }) => (
-    <div data-testid="pdf-stub" data-src={props.src} data-fill={String(!!props.fillContainer)}>
+  PdfViewer: (props: { url?: string; title?: string; fillContainer?: boolean }) => (
+    <div data-testid="pdf-stub" data-src={props.url} data-fill={String(!!props.fillContainer)}>
       pdf:{props.title ?? ''}
     </div>
   ),
@@ -89,7 +89,7 @@ describe('AssetPreview — image loading-state placeholder (PRD-6638)', () => {
     expect(container.querySelector('a[href]')).toBeNull();
   });
 
-  test('dispatches to <Pdf fillContainer> for mediaKind="pdf"', () => {
+  test('dispatches to <PdfViewer fillContainer> for mediaKind="pdf"', () => {
     const { container } = render(<AssetPreview assetPath="assets/paper.pdf" mediaKind="pdf" />);
     const pdf = container.querySelector('[data-testid="pdf-stub"]') as HTMLElement | null;
     expect(pdf).not.toBeNull();
@@ -106,7 +106,7 @@ describe('AssetPreview — image loading-state placeholder (PRD-6638)', () => {
       /open file/i.test(b.textContent ?? ''),
     );
     expect(openFileBtn).not.toBeNull();
-    expect(container.querySelector('a[href*="/api/asset"]')).toBeNull();
+    expect(container.querySelector('a[href*="/assets/download"]')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('audio')).toBeNull();
     expect(container.querySelector('video')).toBeNull();
@@ -140,20 +140,5 @@ describe('AssetPreview — not-in-sidebar indicator', () => {
   test('a visible asset renders no indicator', () => {
     render(<AssetPreview assetPath="assets/data.csv" mediaKind={null} />);
     expect(screen.queryByTestId('not-in-sidebar-indicator')).toBeNull();
-  });
-
-  test('a dot-path asset names the hidden-files toggle above the preview', () => {
-    render(<AssetPreview assetPath=".scratch/data.csv" mediaKind={null} />);
-    expect(screen.queryByTestId('not-in-sidebar-indicator')).not.toBeNull();
-    expect(screen.queryByTestId('not-in-sidebar-flip-hidden-files')).not.toBeNull();
-    expect(screen.queryByTestId('not-in-sidebar-flip-only-markdown')).toBeNull();
-  });
-
-  test('only-markdown mode names its toggle for a visible non-markdown asset', () => {
-    mergedConfig = { appearance: { sidebar: { showOnlyMarkdownFiles: true } } };
-    render(<AssetPreview assetPath="assets/data.csv" mediaKind={null} />);
-    expect(screen.queryByTestId('not-in-sidebar-flip-only-markdown')).not.toBeNull();
-    expect(screen.queryByTestId('not-in-sidebar-flip-hidden-files')).toBeNull();
-    expect(screen.queryByTestId('asset-preview-open-as-text')).not.toBeNull();
   });
 });

@@ -9,7 +9,9 @@ export interface ServerVersionChange {
   readonly drifted: boolean;
 }
 
+// precedent #project-scope-as-one-unit app-wide: the server version this page's code loaded against; a switch reloads no code.
 let loaded: ServerVersion | null = null;
+// precedent #project-scope-as-one-unit app-wide: compared with loaded to tell that this page's code is out of date.
 let current: ServerVersion | null = null;
 const listeners = new Set<(change: ServerVersionChange) => void>();
 

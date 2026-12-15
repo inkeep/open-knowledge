@@ -25,7 +25,7 @@ async function replayCatalog(acquisitionFails: boolean, ctx: TestContext) {
       include: ['src/acp/launch-release-age.network.test.ts'],
       setupFiles: [...config.test.setupFiles, ${JSON.stringify(setup)}],
       testNamePattern: 'the acquisition catalog|fixture-live-adapter',
-      pool: 'threads', reporters: ['json'], outputFile: ${JSON.stringify(report)}
+      pool: 'threads', execArgv: [], reporters: ['json'], outputFile: ${JSON.stringify(report)}
     } };
   `,
   );

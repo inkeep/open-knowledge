@@ -1,6 +1,7 @@
 export interface UtilityForkEnvOptions {
   startupTraceparent?: string;
   otlpEndpoint?: string;
+  appVersion?: string;
 }
 
 export function buildUtilityForkEnv(
@@ -17,6 +18,9 @@ export function buildUtilityForkEnv(
   }
   if (opts.otlpEndpoint !== undefined) {
     env.OTEL_EXPORTER_OTLP_ENDPOINT = opts.otlpEndpoint;
+  }
+  if (opts.appVersion !== undefined) {
+    env.OK_DESKTOP_VERSION = opts.appVersion;
   }
   return env;
 }

@@ -7,7 +7,7 @@ import {
   type UninstallFeedbackAnswers,
   type UninstallFeedbackResult,
   type UninstallFeedbackSubmission,
-} from '@inkeep/open-knowledge-core';
+} from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runUninstall } from './uninstall.ts';
 import { collectUninstallFeedbackAnswers, promptUninstallFeedback } from './uninstall-feedback.ts';
@@ -217,16 +217,16 @@ describe('promptUninstallFeedback submission', () => {
   });
 });
 
-describe('ok uninstall feedback step', () => {
+describe('open-knowledge uninstall feedback step', () => {
   function uninstallFixture(): { home: string; cleanup: () => void } {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-fb-'));
-    write(join(home, '.ok', 'auth.yml'), 'x\n');
+    write(join(home, '.openknowledge', 'auth.yml'), 'x\n');
     return { home, cleanup: () => rmSync(home, { recursive: true, force: true }) };
   }
 
   const stubbedRemoval = {
     clearToken: async () => ({ touched: [] }),
-    clearEmbeddingsKey: async () => ({ touched: [] }),
+    clearHostSignIn: async () => ({ removed: 0 }),
     stopServer: () => ({ stopped: 0, failed: [] }),
   };
 
@@ -253,7 +253,7 @@ describe('ok uninstall feedback step', () => {
             submit: async (submission) => {
               await new Promise((resolve) => setTimeout(resolve, 0));
               order.push(
-                existsSync(join(home, '.ok', 'auth.yml'))
+                existsSync(join(home, '.openknowledge', 'auth.yml'))
                   ? `posted-before-cleanup:${submission.source}`
                   : 'posted-after-cleanup',
               );
@@ -265,7 +265,7 @@ describe('ok uninstall feedback step', () => {
       await result.runFeedbackAfterReport?.();
       expect(order).toEqual(['asked', 'posted-after-cleanup']);
       expect(result.status).toBe('done');
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
     } finally {
       cleanup();
     }
@@ -290,7 +290,7 @@ describe('ok uninstall feedback step', () => {
         isStdinTTY: true,
         confirmStream: Readable.from(['y\n']),
         deps: {
-          discoverLockDirs: async () => ['/some/proj/.ok/local'],
+          discoverLockDirs: async () => ['/some/proj/.openknowledge/local'],
           detectInstallMethods: () => [],
           runRemovalDeps: {
             ...stubbedRemoval,
@@ -332,7 +332,7 @@ describe('ok uninstall feedback step', () => {
       await result.runFeedbackAfterReport?.();
       expect(result.status).toBe('done');
       expect(result.exitCode).toBe(0);
-      expect(existsSync(join(home, '.ok', 'auth.yml'))).toBe(false);
+      expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
     } finally {
       cleanup();
     }

@@ -2,27 +2,23 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { getRequestListener, type HttpBindings } from '@hono/node-server';
 import { RESPONSE_ALREADY_SENT } from '@hono/node-server/utils/response';
 import { Hono } from 'hono';
-import {
-  buildIngressPolicy,
-  type IngressPolicy,
-  isHostAdmitted,
-  isPeerAdmitted,
-  tripsForwardedHeaderTripwire,
-  warnForwardedHeaderRefusalOnce,
-} from '../ingress-policy.ts';
+import { honoPath } from '../api-contract.ts';
+import { type ConfigApi, configApiPaths } from '../config-api.ts';
+import { tripsForwardedHeaderTripwire, warnForwardedHeaderRefusalOnce } from '../ingress-policy.ts';
 import type { PinoLogger } from '../logger.ts';
+import { BRAIN_MCP_PATH } from '../mcp/brain/shared/contract.ts';
+import { applyApiRequestBoundary, respondForbidden } from './api-boundary.ts';
+import { withApiRequestTelemetry } from './api-telemetry.ts';
+import { isUnanswered } from './client-disconnect.ts';
 import { errorResponse } from './error-response.ts';
 import type { McpDispatch } from './mcp-route.ts';
+import { REQUEST_ID_HEADER } from './request-id.ts';
 
-export type ReadinessState = 'pending' | 'ready' | 'failed' | 'draining';
+export const HEALTH_PROBE_PATH = '/healthz';
 
-export interface HealthProvider {
-  readiness: () => ReadinessState;
-  degraded: () => readonly string[];
-}
-
-export interface NativeApiHandle {
+interface NativeApiHandle {
   paths: readonly string[];
+  endpoints: readonly string[];
   dispatch: (req: IncomingMessage, res: ServerResponse) => Promise<boolean>;
 }
 
@@ -31,31 +27,21 @@ export type SurfaceAdmissionCaller = 'mcp-mount' | 'native-api-surface' | 'nativ
 export function admitRequestSurface(
   req: IncomingMessage,
   res: ServerResponse,
-  policy: IngressPolicy,
   handler: SurfaceAdmissionCaller,
   log?: PinoLogger,
 ): boolean {
-  if (tripsForwardedHeaderTripwire(req, policy)) {
+  if (tripsForwardedHeaderTripwire(req)) {
     if (log !== undefined) {
       warnForwardedHeaderRefusalOnce(log, handler);
     }
-    errorResponse(
+    respondForbidden(
+      req,
       res,
-      403,
-      'urn:ok:error:host-not-allowed',
-      'Proxied request refused: this server has not consented to external exposure. Set OK_EXTERNAL_URL to the public origin and OK_ALLOW_EXTERNAL=1 (or server.externalUrl + server.allowExternal in config), then restart the server.',
+      'host-not-allowed',
+      'Proxied request refused: a local server serves only this machine and refuses requests that carry a forwarding header such as X-Forwarded-For. To reach a brain from another machine, use OpenKnowledge Cloud.',
       { handler },
     );
     return false;
-  }
-  if (policy.allowExternal) {
-    const host = Array.isArray(req.headers.host) ? req.headers.host[0] : req.headers.host;
-    if (!isPeerAdmitted(req.socket.remoteAddress, policy) || !isHostAdmitted(host, policy)) {
-      errorResponse(res, 403, 'urn:ok:error:host-not-allowed', 'Host header not allowed.', {
-        handler,
-      });
-      return false;
-    }
   }
   return true;
 }
@@ -98,51 +84,34 @@ function isApiPath(url: string | undefined): boolean {
 }
 
 export interface CreateHttpAppOptions {
-  health?: HealthProvider;
+  configApi?: ConfigApi;
+  ephemeral?: boolean;
   legacyDispatch: (req: IncomingMessage, res: ServerResponse) => void;
   contentDispatch: (req: IncomingMessage, res: ServerResponse) => void;
   nativeApi?: NativeApiHandle;
-  mcpDispatch?: McpDispatch;
-  ingressPolicy?: IngressPolicy;
+  projectMcpDispatch?: McpDispatch;
   log: PinoLogger;
 }
 
 export interface HttpAppHandle {
   requestListener: (req: IncomingMessage, res: ServerResponse) => void;
+  mountedPaths: readonly string[];
 }
 
-function writeHealthResponse(
-  path: '/healthz' | '/readyz',
-  req: IncomingMessage,
-  res: ServerResponse,
-  health: HealthProvider | undefined,
-): void {
+export function writeHealthResponse(req: IncomingMessage, res: ServerResponse): void {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
-    errorResponse(res, 405, 'urn:ok:error:method-not-allowed', 'Method not allowed.', {
+    errorResponse(res, 405, 'urn:openknowledge:error:method-not-allowed', 'Method not allowed.', {
       handler: 'health',
       extraHeaders: { Allow: 'GET, HEAD' },
     });
     return;
   }
-  const probeHeaders = {
+  res.writeHead(200, {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
-  };
-  if (path === '/healthz') {
-    res.writeHead(200, { ...probeHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('ok');
-    return;
-  }
-  const readiness = health?.readiness() ?? 'ready';
-  const ready = readiness === 'ready';
-  res.writeHead(ready ? 200 : 503, { ...probeHeaders, 'Content-Type': 'application/json' });
-  res.end(
-    JSON.stringify({
-      ready,
-      status: readiness,
-      degraded: ready ? (health?.degraded() ?? []) : [],
-    }),
-  );
+    'Content-Type': 'text/plain; charset=utf-8',
+  });
+  res.end('ok');
 }
 
 export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
@@ -152,7 +121,7 @@ export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
     const res = c.env.outgoing;
     opts.log.error({ err }, 'Unhandled router handler error');
     if (!res.headersSent && !res.writableEnded && !res.destroyed) {
-      errorResponse(res, 500, 'urn:ok:error:internal-server-error', 'Internal server error.', {
+      errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Internal server error.', {
         handler: 'http-app',
         cause: err,
       });
@@ -162,14 +131,10 @@ export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
     return RESPONSE_ALREADY_SENT;
   });
 
-  for (const path of ['/healthz', '/readyz'] as const) {
-    app.all(path, (c) => {
-      writeHealthResponse(path, c.env.incoming, c.env.outgoing, opts.health);
-      return RESPONSE_ALREADY_SENT;
-    });
-  }
-
-  const ingressPolicy = opts.ingressPolicy ?? buildIngressPolicy({});
+  app.all(HEALTH_PROBE_PATH, (c) => {
+    writeHealthResponse(c.env.incoming, c.env.outgoing);
+    return RESPONSE_ALREADY_SENT;
+  });
 
   const dispatchFallback = (req: IncomingMessage, res: ServerResponse): void => {
     if (!isApiPath(req.url)) {
@@ -179,31 +144,67 @@ export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
     opts.legacyDispatch(req, res);
   };
 
-  const mcpDispatch = opts.mcpDispatch;
-  if (mcpDispatch !== undefined) {
-    app.all('/mcp', (c) => {
+  const brainMcpDispatch = opts.projectMcpDispatch;
+  if (brainMcpDispatch !== undefined) {
+    app.all(BRAIN_MCP_PATH, (c) => {
       const req = c.env.incoming;
       const res = c.env.outgoing;
-      const url = req.url?.split('?')[0];
-      if (url !== '/mcp') {
+      if (req.url?.split('?')[0] !== BRAIN_MCP_PATH) {
         dispatchFallback(req, res);
         return RESPONSE_ALREADY_SENT;
       }
-      if (!admitRequestSurface(req, res, ingressPolicy, 'native-mcp-surface', opts.log)) {
+      if (!admitRequestSurface(req, res, 'native-mcp-surface', opts.log)) {
         return RESPONSE_ALREADY_SENT;
       }
-      mcpDispatch(req, res);
+      brainMcpDispatch(req, res);
       return RESPONSE_ALREADY_SENT;
     });
+  }
+
+  if (opts.configApi !== undefined) {
+    for (const path of configApiPaths) {
+      app.use(path, async (c, next) => {
+        const req = c.env.incoming;
+        const res = c.env.outgoing;
+        if (!admitRequestSurface(req, res, 'native-api-surface', opts.log)) {
+          return RESPONSE_ALREADY_SENT;
+        }
+        const boundary = applyApiRequestBoundary(req, res, {
+          log: opts.log,
+          ephemeral: opts.ephemeral,
+          routeTemplate: path,
+          isApiRequest: true,
+          isMutating: false,
+          allowedMethods: 'GET, HEAD, OPTIONS',
+        });
+        if (boundary.handled) return RESPONSE_ALREADY_SENT;
+        if (boundary.requestId !== undefined) {
+          c.req.raw.headers.set(REQUEST_ID_HEADER, boundary.requestId);
+        }
+        await withApiRequestTelemetry(
+          req,
+          {
+            getStatus: () => c.res.status,
+            response: res,
+            method: boundary.method,
+            requestId: boundary.requestId,
+            routeTemplate: path,
+            url: req.url?.split('?')[0] ?? path,
+          },
+          next,
+        );
+      });
+    }
+    app.route('/', opts.configApi);
   }
 
   const nativeApi = opts.nativeApi;
   if (nativeApi !== undefined) {
     for (const path of nativeApi.paths) {
-      app.all(path, async (c) => {
+      app.all(honoPath(path), async (c) => {
         const req = c.env.incoming;
         const res = c.env.outgoing;
-        if (!admitRequestSurface(req, res, ingressPolicy, 'native-api-surface', opts.log)) {
+        if (!admitRequestSurface(req, res, 'native-api-surface', opts.log)) {
           return RESPONSE_ALREADY_SENT;
         }
         try {
@@ -211,17 +212,11 @@ export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
           if (!handled) dispatchFallback(req, res);
         } catch (err) {
           opts.log.error({ err }, 'Unhandled onRequest error');
-          if (!res.writableEnded && !res.headersSent) {
-            errorResponse(
-              res,
-              500,
-              'urn:ok:error:internal-server-error',
-              'Internal server error.',
-              {
-                handler: 'native-api-catch',
-                cause: err,
-              },
-            );
+          if (isUnanswered(res)) {
+            errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Internal server error.', {
+              handler: 'native-api-catch',
+              cause: err,
+            });
           } else if (!res.writableEnded) {
             res.end();
           }
@@ -237,9 +232,7 @@ export function createHttpApp(opts: CreateHttpAppOptions): HttpAppHandle {
   });
 
   return {
-    requestListener: getRequestListener(app.fetch, {
-      overrideGlobalObjects: false,
-      autoCleanupIncoming: false,
-    }),
+    requestListener: getRequestListener(app.fetch, { overrideGlobalObjects: false }),
+    mountedPaths: [...new Set(app.routes.map((route) => route.path))],
   };
 }

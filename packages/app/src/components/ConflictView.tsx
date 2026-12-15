@@ -1,8 +1,10 @@
 import {
+  dominantLineEnding,
+  type LineEnding,
   type SynthesisedConflictRegion,
   synthesiseConflictMarkersWithRegions,
-} from '@inkeep/open-knowledge-core/bridge';
-import type { SyncConflictContentSuccess } from '@inkeep/open-knowledge-core/schemas/api';
+} from '@inkeep/openknowledge-core/bridge';
+import type { ConflictContentSuccess } from '@inkeep/openknowledge-core/schemas/api';
 import { useLingui } from '@lingui/react/macro';
 import type {
   FileDiffMetadata,
@@ -11,21 +13,31 @@ import type {
   MergeConflictResolution,
 } from '@pierre/diffs';
 import { UnresolvedFile } from '@pierre/diffs';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useReducer, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
+import { Spinner } from '@/components/ui/spinner';
 import { useConflictFooterHeightVar } from '@/hooks/use-conflict-footer-height';
 import { okPierreTheme } from '@/lib/pierre-theme';
 import type { ConflictSnapshot } from './conflict-history';
 import { ConflictHistory } from './conflict-history';
+import {
+  type ConflictAnnouncement,
+  NEW_CONFLICT_RESOLUTION,
+  resolutionEditable,
+  transitionConflictResolution,
+} from './conflict-resolution-state';
 
 interface ConflictViewProps {
   fileName: string;
-  conflictKind?: SyncConflictContentSuccess['conflictKind'];
+  conflictKind?: ConflictContentSuccess['conflictKind'];
   ours: string;
   base: string;
   theirs: string;
+  fromCloud?: boolean;
+  footerActions?: ReactNode;
+  applyLabel?: string;
   onResolve: (content: string, selection?: MergeConflictResolution) => void | Promise<void>;
 }
 
@@ -34,6 +46,10 @@ interface ConflictControl {
   host: HTMLElement;
   conflict: MergeConflictRegion;
 }
+
+type EofConflictChoice =
+  | { selection: 'both' }
+  | { selection: 'current' | 'incoming'; content: string };
 
 const CONFLICT_WORD_DIFF_CSS = `
 [data-merge-conflict="current"] [data-diff-span] {
@@ -60,6 +76,13 @@ const CONFLICT_WORD_DIFF_CSS = `
 
 let _nextId = 0;
 
+const CLOUD_CONFLICT_LABEL_CSS = `
+[data-merge-conflict="marker-start"]::after,
+[data-merge-conflict="marker-end"]::after {
+  content: none;
+}
+`;
+
 function remainingConflictCount(contents: string): number {
   return contents.split('\n').filter((line) => line.startsWith('<<<<<<< ')).length;
 }
@@ -77,9 +100,52 @@ function parseAgreesWithSynthesis(
   );
 }
 
-function matchTrailingNewline(resolved: string, ours: string, theirs: string): string {
+function matchTrailingNewline(
+  resolved: string,
+  ours: string,
+  theirs: string,
+  eofChoice: EofConflictChoice | undefined,
+): string {
+  if (eofChoice !== undefined && eofChoice.selection !== 'both') {
+    const selected = eofChoice.selection === 'current' ? ours : theirs;
+    if (!selected.endsWith('\n') && resolved.endsWith(`${eofChoice.content}\n`)) {
+      return resolved.slice(0, -1);
+    }
+  }
   if (ours.endsWith('\n') || theirs.endsWith('\n')) return resolved;
   return resolved.endsWith('\n') ? resolved.slice(0, -1) : resolved;
+}
+
+function preserveUnterminatedBothSeparator(
+  resolved: ConflictSnapshot,
+  unresolved: ConflictSnapshot,
+  conflict: MergeConflictRegion,
+  lineEnding: LineEnding,
+  ours: string,
+): ConflictSnapshot {
+  if (lineEnding === '\n' || ours.endsWith('\n')) return resolved;
+  const lines = unresolved.file.contents.split('\n');
+  const finalConflict =
+    conflict.endLineIndex === lines.length - 1 ||
+    (conflict.endLineIndex === lines.length - 2 && lines.at(-1) === '');
+  if (!finalConflict) return resolved;
+  const currentEnd = conflict.baseMarkerLineIndex ?? conflict.separatorLineIndex;
+  const currentLines = lines.slice(conflict.startLineIndex + 1, currentEnd);
+  const incomingLines = lines.slice(conflict.separatorLineIndex + 1, conflict.endLineIndex);
+  if (currentLines.length === 0 || incomingLines.length === 0) return resolved;
+  const current = currentLines.join('\n');
+  if (current.endsWith('\r')) return resolved;
+  const prefixLines = lines.slice(0, conflict.startLineIndex);
+  const separatorOffset =
+    prefixLines.join('\n').length + (prefixLines.length === 0 ? 0 : 1) + current.length;
+  if (resolved.file.contents[separatorOffset] !== '\n') return resolved;
+  return {
+    ...resolved,
+    file: {
+      ...resolved.file,
+      contents: `${resolved.file.contents.slice(0, separatorOffset)}\r\n${resolved.file.contents.slice(separatorOffset + 1)}`,
+    },
+  };
 }
 
 function isSnapshotAllResolved(snapshot: ConflictSnapshot): boolean {
@@ -94,9 +160,14 @@ export function ConflictView({
   ours,
   base,
   theirs,
+  fromCloud = false,
+  footerActions,
+  applyLabel,
   onResolve,
 }: ConflictViewProps) {
   const { t } = useLingui();
+  const currentHeading = fromCloud ? t`On this computer` : undefined;
+  const incomingHeading = fromCloud ? t`In the cloud` : undefined;
   const containerRef = useRef<HTMLElement>(null);
   const onResolveRef = useRef(onResolve);
   const conflictFooterRef = useConflictFooterHeightVar(true);
@@ -110,15 +181,11 @@ export function ConflictView({
   const [identicalChoiceHandler, setIdenticalChoiceHandler] = useState<
     ((selection: MergeConflictResolution) => void) | null
   >(null);
-  const [canUndo, setCanUndo] = useState(false);
-  const [canRedo, setCanRedo] = useState(false);
-  const [allResolved, setAllResolved] = useState(false);
-  const [parseMismatch, setParseMismatch] = useState(false);
-  const [liveRemaining, setLiveRemaining] = useState<
-    number | 'all-resolved' | 'unavailable' | null
-  >(null);
+  const [resolution, sendResolution] = useReducer(
+    transitionConflictResolution,
+    NEW_CONFLICT_RESOLUTION,
+  );
   const applyingRef = useRef(false);
-  const [isApplying, setIsApplying] = useState(false);
   const [showBase, setShowBase] = useState(false);
   const identicalStaleVersions = conflictKind === 'stale-external-write' && ours === theirs;
 
@@ -145,12 +212,14 @@ export function ConflictView({
         includeBaseSection: showBase,
       },
     );
+    const lastLineIndex = markerText.split('\n').length - (markerText.endsWith('\n') ? 2 : 1);
+    const hasEofConflict = writtenRegions.some(
+      ({ endLineIndex }) => endLineIndex === lastLineIndex,
+    );
 
     const history = new ConflictHistory({ file: { name: fileName, contents: markerText } });
-    setCanUndo(false);
-    setCanRedo(false);
-    setAllResolved(false);
-    setParseMismatch(false);
+    const eofChoices = new WeakMap<ConflictSnapshot, EofConflictChoice>();
+    sendResolution({ kind: 'started' });
     let verifyParse = true;
     let parseMismatched = false;
 
@@ -158,21 +227,39 @@ export function ConflictView({
       const resolved =
         isSnapshotAllResolved(snapshot) &&
         (conflictKind !== 'stale-external-write' || snapshot.selection !== undefined);
-      setCanUndo(history.canUndo);
-      setCanRedo(history.canRedo);
-      setAllResolved(resolved);
       const remaining =
         conflictKind === 'stale-external-write' && !resolved
           ? 1
           : remainingConflictCount(history.current.file.contents);
-      setLiveRemaining(resolved ? 'all-resolved' : remaining);
+      sendResolution({
+        kind: 'shown',
+        resolved,
+        remaining,
+        canUndo: history.canUndo,
+        canRedo: history.canRedo,
+      });
     }
 
     const inst = new UnresolvedFile({
       theme: okPierreTheme(),
       overflow: 'wrap',
       lineDiffType: showBase ? 'none' : 'word-alt',
-      unsafeCSS: CONFLICT_WORD_DIFF_CSS,
+      unsafeCSS: CONFLICT_WORD_DIFF_CSS + (fromCloud ? CLOUD_CONFLICT_LABEL_CSS : ''),
+      onPostRender: (node, _instance, phase) => {
+        if (phase === 'unmount' || currentHeading === undefined || incomingHeading === undefined)
+          return;
+        const root = node.shadowRoot;
+        for (const marker of root?.querySelectorAll(
+          '[data-merge-conflict-marker-row][data-merge-conflict="marker-start"]',
+        ) ?? []) {
+          marker.textContent = `<<<<<<< ${currentHeading}`;
+        }
+        for (const marker of root?.querySelectorAll(
+          '[data-merge-conflict-marker-row][data-merge-conflict="marker-end"]',
+        ) ?? []) {
+          marker.textContent = `>>>>>>> ${incomingHeading}`;
+        }
+      },
       onMergeConflictAction: (payload) => {
         handleActionRef.current?.(payload.conflict, payload.resolution);
       },
@@ -196,7 +283,7 @@ export function ConflictView({
               },
             }),
           );
-          setParseMismatch(true);
+          sendResolution({ kind: 'parse-mismatched' });
           setControls([]);
           return host;
         }
@@ -230,8 +317,30 @@ export function ConflictView({
             resolution,
           }),
         );
-        setLiveRemaining('unavailable');
+        sendResolution({ kind: 'refused' });
         return;
+      }
+      const unresolved = history.current;
+      const lines = unresolved.file.contents.split('\n');
+      const lastLineIndex = lines.length - (unresolved.file.contents.endsWith('\n') ? 2 : 1);
+      let eofChoice = eofChoices.get(unresolved);
+      if (hasEofConflict && eofChoice === undefined && conflict.endLineIndex === lastLineIndex) {
+        eofChoice =
+          resolution === 'both'
+            ? { selection: resolution }
+            : {
+                selection: resolution,
+                content: lines
+                  .slice(
+                    resolution === 'current'
+                      ? conflict.startLineIndex + 1
+                      : conflict.separatorLineIndex + 1,
+                    resolution === 'current'
+                      ? (conflict.baseMarkerLineIndex ?? conflict.separatorLineIndex)
+                      : conflict.endLineIndex,
+                  )
+                  .join('\n'),
+              };
       }
       const resolved = inst.resolveConflict(conflict.conflictIndex, resolution);
       if (!resolved) {
@@ -243,11 +352,23 @@ export function ConflictView({
             resolution,
           }),
         );
-        setLiveRemaining('unavailable');
+        sendResolution({ kind: 'refused' });
         return;
       }
 
-      const snapshot: ConflictSnapshot = { ...resolved, selection: resolution };
+      const snapshot: ConflictSnapshot = {
+        ...(resolution === 'both'
+          ? preserveUnterminatedBothSeparator(
+              resolved,
+              history.current,
+              conflict,
+              dominantLineEnding(ours, dominantLineEnding(theirs, dominantLineEnding(base))),
+              ours,
+            )
+          : resolved),
+        selection: resolution,
+      };
+      if (eofChoice !== undefined) eofChoices.set(snapshot, eofChoice);
       history.push(snapshot);
 
       const done = isSnapshotAllResolved(snapshot);
@@ -282,7 +403,7 @@ export function ConflictView({
             resolution: selection,
           }),
         );
-        setLiveRemaining('unavailable');
+        sendResolution({ kind: 'refused' });
         return;
       }
       const snapshot: ConflictSnapshot = { ...history.current, selection };
@@ -293,7 +414,12 @@ export function ConflictView({
     setIdenticalChoiceHandler(() => handleIdenticalChoice);
 
     handleApplyRef.current = () => {
-      const content = matchTrailingNewline(history.current.file.contents, ours, theirs);
+      const content = matchTrailingNewline(
+        history.current.file.contents,
+        ours,
+        theirs,
+        eofChoices.get(history.current),
+      );
       return conflictKind === 'stale-external-write'
         ? onResolveRef.current(content, history.current.selection)
         : onResolveRef.current(content);
@@ -321,7 +447,10 @@ export function ConflictView({
         markerRows: initCache.markerRows,
       };
       history.reset(initial);
-      setAllResolved(conflictKind !== 'stale-external-write' && isSnapshotAllResolved(initial));
+      sendResolution({
+        kind: 'read',
+        resolved: conflictKind !== 'stale-external-write' && isSnapshotAllResolved(initial),
+      });
     }
 
     return () => {
@@ -332,15 +461,21 @@ export function ConflictView({
       setIdenticalChoiceHandler(null);
       handleApplyRef.current = null;
       setControls([]);
-      setCanUndo(false);
-      setCanRedo(false);
-      setAllResolved(false);
-      setParseMismatch(false);
     };
-  }, [fileName, ours, base, theirs, showBase, conflictKind]);
+  }, [
+    fileName,
+    ours,
+    base,
+    theirs,
+    showBase,
+    conflictKind,
+    fromCloud,
+    currentHeading,
+    incomingHeading,
+  ]);
 
   const absentStageBanner =
-    conflictKind === 'stale-external-write'
+    conflictKind === 'stale-external-write' || fromCloud
       ? null
       : !ours
         ? t`This file was deleted on the current branch (delete-modify conflict).`
@@ -350,6 +485,29 @@ export function ConflictView({
             ? t`No common ancestor — both branches added this file (add/add conflict).`
             : null;
 
+  const { session, saving } = resolution;
+  const editable = resolutionEditable(resolution);
+  const unreadable = session.kind === 'unreadable';
+  const readyToApply = session.kind === 'resolved';
+  const changedResolutions = editable !== null && (editable.canUndo || editable.canRedo);
+
+  function announcementCopy(announcement: ConflictAnnouncement | null): string {
+    switch (announcement?.kind) {
+      case undefined:
+        return '';
+      case 'all-resolved':
+        return applyLabel === undefined
+          ? t`All conflicts resolved. Apply changes to save.`
+          : t`All conflicts resolved. Choose ${applyLabel} to continue.`;
+      case 'unavailable':
+        return t`That conflict is no longer available.`;
+      case 'remaining': {
+        const liveRemaining = announcement.count;
+        return t`Conflicts remaining: ${liveRemaining}.`;
+      }
+    }
+  }
+
   return (
     <div className="flex h-full flex-col">
       {conflictKind === 'stale-external-write' && (
@@ -357,9 +515,9 @@ export function ConflictView({
           <Alert role="status">
             <AlertDescription>
               {t`The file was restored to an older version. Current is the version OpenKnowledge protected. Incoming is the restored version. Choose which version to keep, then apply your changes.`}
-              {identicalStaleVersions
-                ? ` ${t`Both versions are identical. Choosing Accept current leaves OpenKnowledge's protection on, so another save of the older version is refused again. Choosing Accept incoming turns that protection off.`}`
-                : null}
+              {identicalStaleVersions ? (
+                <span>{` ${t`Both versions are identical. Choosing Accept current leaves OpenKnowledge's protection on, so another save of the older version is refused again. Choosing Accept incoming turns that protection off.`}`}</span>
+              ) : null}
             </AlertDescription>
           </Alert>
         </div>
@@ -370,15 +528,9 @@ export function ConflictView({
         </p>
       )}
       <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {liveRemaining === null
-          ? ''
-          : liveRemaining === 'all-resolved'
-            ? t`All conflicts resolved. Apply changes to save.`
-            : liveRemaining === 'unavailable'
-              ? t`That conflict is no longer available.`
-              : t`Conflicts remaining: ${liveRemaining}.`}
+        {announcementCopy(session.announcement)}
       </div>
-      {parseMismatch && (
+      {unreadable && (
         <p role="status" className="shrink-0 border-b px-3 py-2 text-xs text-muted-foreground">
           {t`This file contains lines that look like conflict markers, so the conflict boundaries can't be read reliably. Resolve the markers in the file by hand.`}
         </p>
@@ -388,7 +540,7 @@ export function ConflictView({
           type="button"
           size="xs"
           variant="ghost"
-          disabled={parseMismatch || !canUndo}
+          disabled={editable === null || !editable.canUndo}
           onClick={() => handleUndoRef.current?.()}
         >
           {t`Undo`}
@@ -397,7 +549,7 @@ export function ConflictView({
           type="button"
           size="xs"
           variant="ghost"
-          disabled={parseMismatch || !canRedo}
+          disabled={editable === null || !editable.canRedo}
           onClick={() => handleRedoRef.current?.()}
         >
           {t`Redo`}
@@ -409,53 +561,57 @@ export function ConflictView({
             variant="ghost"
             aria-pressed={showBase}
             aria-label={t`Show original`}
-            title={canUndo || canRedo ? t`Undo your resolutions to change this.` : undefined}
-            disabled={parseMismatch || canUndo || canRedo}
+            title={changedResolutions ? t`Undo your resolutions to change this.` : undefined}
+            disabled={editable === null || changedResolutions}
             onClick={() => setShowBase((v) => !v)}
           >
             {showBase ? t`Hide original` : t`Show original`}
           </Button>
         ) : null}
       </div>
-      {identicalStaleVersions && identicalChoiceHandler && !parseMismatch && !allResolved && (
+      {identicalStaleVersions && identicalChoiceHandler && editable?.kind === 'resolving' && (
         <div className="shrink-0 px-3 py-2">
           <ConflictActions onSelect={identicalChoiceHandler} />
         </div>
       )}
       <section
         ref={containerRef}
-        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard-focusable scroll container — Chromium doesn't make overflow:auto elements focusable without tabIndex, and axe's scrollable-region-focusable requires the stop. Same pattern as SyncStatusBadge's scroll container.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard-focusable scroll container — Chromium doesn't make overflow:auto elements focusable without tabIndex, and axe's scrollable-region-focusable requires the stop.
         tabIndex={0}
         aria-label={t`Conflict diff for ${fileName}`}
         className="conflict-view min-h-0 flex-1 overflow-y-auto subtle-scrollbar"
       />
       <div
         ref={conflictFooterRef}
-        className="flex shrink-0 items-center justify-end gap-2 border-t px-3 py-2"
+        className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t px-3 py-2"
       >
-        {allResolved && !parseMismatch && (
+        {!readyToApply && footerActions}
+        {readyToApply && (
           <Button
             type="button"
             size="sm"
-            disabled={isApplying}
+            disabled={saving}
+            aria-busy={saving || undefined}
             onClick={() => {
               if (applyingRef.current) return;
               applyingRef.current = true;
-              setIsApplying(true);
+              sendResolution({ kind: 'apply-started' });
               void Promise.resolve(handleApplyRef.current?.()).finally(() => {
                 applyingRef.current = false;
-                setIsApplying(false);
+                sendResolution({ kind: 'apply-settled' });
               });
             }}
           >
-            {t`Apply changes`}
+            {saving ? <Spinner data-icon="inline-start" aria-hidden="true" /> : null}
+            {applyLabel ?? t`Apply changes`}
           </Button>
         )}
       </div>
-      {!parseMismatch &&
+      {!unreadable &&
         controls.map((control) =>
           createPortal(
             <ConflictActions
+              fromCloud={fromCloud}
               conflictIndex={control.conflict.conflictIndex}
               onSelect={(selection) => handleActionRef.current?.(control.conflict, selection)}
             />,
@@ -468,15 +624,17 @@ export function ConflictView({
 }
 
 function ConflictActions({
+  fromCloud = false,
   conflictIndex,
   onSelect,
 }: {
+  fromCloud?: boolean;
   conflictIndex?: number;
   onSelect: (selection: MergeConflictResolution) => void;
 }) {
   const { t } = useLingui();
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <Button
         type="button"
         size="xs"
@@ -484,11 +642,13 @@ function ConflictActions({
         aria-label={
           conflictIndex === undefined
             ? undefined
-            : t`Accept current version for conflict ${conflictIndex + 1}`
+            : fromCloud
+              ? t`Use this computer's change for conflict ${conflictIndex + 1}`
+              : t`Accept current version for conflict ${conflictIndex + 1}`
         }
         onClick={() => onSelect('current')}
       >
-        {t`Accept current`}
+        {fromCloud ? t`Use this computer's change` : t`Accept current`}
       </Button>
       <Button
         type="button"
@@ -497,21 +657,27 @@ function ConflictActions({
         aria-label={
           conflictIndex === undefined
             ? undefined
-            : t`Accept incoming version for conflict ${conflictIndex + 1}`
+            : fromCloud
+              ? t`Use the cloud change for conflict ${conflictIndex + 1}`
+              : t`Accept incoming version for conflict ${conflictIndex + 1}`
         }
         onClick={() => onSelect('incoming')}
       >
-        {t`Accept incoming`}
+        {fromCloud ? t`Use the cloud change` : t`Accept incoming`}
       </Button>
       {conflictIndex !== undefined && (
         <Button
           type="button"
           size="xs"
           variant="outline"
-          aria-label={t`Accept both versions for conflict ${conflictIndex + 1}`}
+          aria-label={
+            fromCloud
+              ? t`Combine both changes for conflict ${conflictIndex + 1}`
+              : t`Accept both versions for conflict ${conflictIndex + 1}`
+          }
           onClick={() => onSelect('both')}
         >
-          {t`Accept both`}
+          {fromCloud ? t`Combine both changes` : t`Accept both`}
         </Button>
       )}
     </div>

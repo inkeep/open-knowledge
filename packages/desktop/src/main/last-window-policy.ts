@@ -1,16 +1,65 @@
-export interface AllWindowsClosedInput {
-  platform: NodeJS.Platform;
-  lastClosedWasNavigator: boolean;
-  sessionEnding: boolean;
+export interface LastWindowClosedInput {
+  readonly platform: NodeJS.Platform;
+  readonly sessionEnding: boolean;
+  readonly showIcon: boolean;
 }
 
-export type AllWindowsClosedAction = 'stay' | 'quit' | 'open-navigator';
+export type LastWindowClosedAction = 'stay' | 'quit';
 
-export function decideAllWindowsClosed(input: AllWindowsClosedInput): AllWindowsClosedAction {
+export function decideLastWindowClosed(input: LastWindowClosedInput): LastWindowClosedAction {
   if (input.platform === 'darwin') return 'stay';
-  if (input.sessionEnding) return 'quit';
-  if (input.lastClosedWasNavigator) return 'quit';
-  return 'open-navigator';
+  return input.sessionEnding || !input.showIcon ? 'quit' : 'stay';
+}
+
+export interface WindowlessAppDeps {
+  readonly platform: NodeJS.Platform;
+  readonly sessionEnding: () => boolean;
+  readonly windowCount: () => number;
+  readonly iconSetting: {
+    read(): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+  };
+  readonly decided: (
+    action: LastWindowClosedAction,
+    showIcon: boolean,
+    trigger: WindowlessDecisionTrigger,
+  ) => void;
+}
+
+export type WindowlessDecisionTrigger = 'windows-closed' | 'icon-setting';
+
+export function followWindowlessApp(deps: WindowlessAppDeps): {
+  everyWindowClosed(showIcon: boolean): void;
+} {
+  let decidedShowIcon: boolean | undefined;
+  const settle = (showIcon: boolean, trigger: WindowlessDecisionTrigger) => {
+    decidedShowIcon = showIcon;
+    deps.decided(
+      decideLastWindowClosed({
+        platform: deps.platform,
+        sessionEnding: deps.sessionEnding(),
+        showIcon,
+      }),
+      showIcon,
+      trigger,
+    );
+  };
+  deps.iconSetting.subscribe(() => {
+    const showIcon = deps.iconSetting.read();
+    if (
+      decidedShowIcon === undefined ||
+      showIcon === undefined ||
+      showIcon === decidedShowIcon ||
+      deps.windowCount() > 0
+    )
+      return;
+    settle(showIcon, 'icon-setting');
+  });
+  return {
+    everyWindowClosed(showIcon) {
+      settle(showIcon, 'windows-closed');
+    },
+  };
 }
 
 export interface RelaunchWindowCandidate {
@@ -25,18 +74,18 @@ export interface RelaunchRevealInput<W extends RelaunchWindowCandidate> {
   firstWindowShown: boolean;
 }
 
-export type RelaunchRevealDecision<W extends RelaunchWindowCandidate> =
-  | { action: 'reveal'; window: W }
-  | { action: 'open-navigator' }
-  | { action: 'none' };
+export type RelaunchDecision<W extends RelaunchWindowCandidate> =
+  | { readonly action: 'reveal'; readonly window: W }
+  | { readonly action: 'open-window' }
+  | { readonly action: 'none' };
 
-export function decideRelaunchReveal<W extends RelaunchWindowCandidate>(
+export function decideRelaunch<W extends RelaunchWindowCandidate>(
   input: RelaunchRevealInput<W>,
-): RelaunchRevealDecision<W> {
+): RelaunchDecision<W> {
   const target = [input.lastFocusedWindow, ...input.windows].find(
     (win): win is W => win !== null && !win.isDestroyed() && (win.isVisible() || win.isMinimized()),
   );
   if (target) return { action: 'reveal', window: target };
-  if (input.firstWindowShown && input.windows.length === 0) return { action: 'open-navigator' };
+  if (input.firstWindowShown && input.windows.length === 0) return { action: 'open-window' };
   return { action: 'none' };
 }

@@ -1,8 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { currentCliCommandName } from '@inkeep/open-knowledge-core';
+import { currentDesktopProduct, DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import {
   HOST_NOT_ADMITTED_REMEDIATION,
-  type IngressPolicy,
   isHostAdmitted,
   isPeerAdmitted,
 } from '../ingress-policy.ts';
@@ -12,24 +11,33 @@ import { admitRequestSurface } from './http-app.ts';
 
 type ServingMiddleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
 
+export const SHELL_BUNDLE_PREFIXES = ['/assets/', '/excalidraw-assets/'] as const;
+
 export interface ContentDispatchOptions {
   contentAssetMiddleware?: ServingMiddleware;
   reactShellMiddleware?: ServingMiddleware;
   ephemeral?: boolean;
-  ingressPolicy: IngressPolicy;
   log: PinoLogger;
+}
+
+function noWebUiHint(): string {
+  const product = currentDesktopProduct();
+  const step =
+    product === DESKTOP_PRODUCTS.cloud
+      ? `Open this brain in ${product.productName} instead.`
+      : `Restart it with plain \`${product.cliCommandName} start\` to serve the editor.`;
+  return `This server is running without the web UI. ${step} `;
 }
 
 export function createContentDispatch({
   contentAssetMiddleware,
   reactShellMiddleware,
   ephemeral,
-  ingressPolicy,
   log,
 }: ContentDispatchOptions): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     const url = req.url?.split('?')[0];
-    if (!admitRequestSurface(req, res, ingressPolicy, 'mcp-mount', log)) return;
+    if (!admitRequestSurface(req, res, 'mcp-mount', log)) return;
     const runMiddleware = (
       middleware:
         | ((req: IncomingMessage, res: ServerResponse, next: () => void) => void)
@@ -49,7 +57,7 @@ export function createContentDispatch({
       } catch (err) {
         log.error({ err }, `Unhandled ${label} middleware error`);
         if (!res.writableEnded && !res.headersSent) {
-          errorResponse(res, 500, 'urn:ok:error:internal-server-error', 'Internal server error.', {
+          errorResponse(res, 500, 'urn:openknowledge:error:internal', 'Internal server error.', {
             handler: 'mcp-mount',
             cause: err,
           });
@@ -60,17 +68,29 @@ export function createContentDispatch({
     };
     const runContent = (onMiss: () => void): void => {
       if (ephemeral === true && contentAssetMiddleware !== undefined) {
-        if (!isPeerAdmitted(req.socket.remoteAddress, ingressPolicy)) {
-          errorResponse(res, 403, 'urn:ok:error:loopback-required', 'Loopback required.', {
-            handler: 'content-asset-gate',
-          });
+        if (!isPeerAdmitted(req.socket.remoteAddress)) {
+          errorResponse(
+            res,
+            403,
+            'urn:openknowledge:error:loopback-required',
+            'Loopback required.',
+            {
+              handler: 'content-asset-gate',
+            },
+          );
           return;
         }
-        if (!isHostAdmitted(req.headers.host, ingressPolicy)) {
-          errorResponse(res, 403, 'urn:ok:error:host-not-allowed', 'Host header not allowed.', {
-            handler: 'content-asset-gate',
-            detail: HOST_NOT_ADMITTED_REMEDIATION,
-          });
+        if (!isHostAdmitted(req.headers.host)) {
+          errorResponse(
+            res,
+            403,
+            'urn:openknowledge:error:host-not-allowed',
+            'Host header not allowed.',
+            {
+              handler: 'content-asset-gate',
+              detail: HOST_NOT_ADMITTED_REMEDIATION,
+            },
+          );
           return;
         }
       }
@@ -80,11 +100,8 @@ export function createContentDispatch({
       runMiddleware(reactShellMiddleware, 'react-shell', onMiss);
     const notFound = (): void => {
       if (res.writableEnded || res.headersSent) return;
-      const uiHint =
-        reactShellMiddleware === undefined
-          ? `This server is running without the web UI. Restart it with plain \`${currentCliCommandName()} start\` to serve the editor. `
-          : '';
-      errorResponse(res, 404, 'urn:ok:error:not-found', 'Not found.', {
+      const uiHint = reactShellMiddleware === undefined ? noWebUiHint() : '';
+      errorResponse(res, 404, 'urn:openknowledge:error:not-found', 'Not found.', {
         handler: 'mcp-mount',
         detail: `${uiHint}No handler for ${url ?? '/'}`,
       });
@@ -92,7 +109,7 @@ export function createContentDispatch({
 
     if (
       reactShellMiddleware !== undefined &&
-      (url?.startsWith('/assets/') || url?.startsWith('/excalidraw-assets/'))
+      SHELL_BUNDLE_PREFIXES.some((prefix) => url?.startsWith(prefix))
     ) {
       runShell(() => runContent(notFound));
       return;
@@ -101,9 +118,9 @@ export function createContentDispatch({
       runContent(() => runShell(notFound));
       return;
     }
-    errorResponse(res, 404, 'urn:ok:error:not-found', 'Not found.', {
+    errorResponse(res, 404, 'urn:openknowledge:error:not-found', 'Not found.', {
       handler: 'mcp-mount',
-      detail: `This server is running without the web UI. Restart it with plain \`${currentCliCommandName()} start\` to serve the editor. No handler for ${url ?? '/'}`,
+      detail: `${noWebUiHint()}No handler for ${url ?? '/'}`,
     });
   };
 }

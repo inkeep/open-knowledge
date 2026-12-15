@@ -1,3 +1,4 @@
+import { compareAppVersions } from '@inkeep/openknowledge-core/cloud-constants';
 import {
   betaChannel,
   createBetaResolver,
@@ -8,7 +9,9 @@ import { captureServerEvent, resolveDistinctId, userAgentProperties } from '@/li
 
 export const dynamic = 'force-dynamic';
 
-const RELEASES_BASE = 'https://github.com/inkeep/open-knowledge/releases';
+export const V1_OFFER_MIN_FROM_VERSION = '0.89.22-beta.0';
+
+const RELEASES_BASE = 'https://github.com/inkeep/openknowledge/releases';
 const BETA_PRODUCT_PREFIX = 'OpenKnowledge-Beta-';
 const MANIFEST_SUFFIXES = ['.yml', '-mac.yml', '-linux.yml', '-linux-arm64.yml'] as const;
 
@@ -23,6 +26,7 @@ const CHANNELS = {
     major: 0,
     tagPattern: stableChannel('latest-mac.yml', 0).tagPattern,
     fallbackTag: V0_STABLE_FALLBACK_TAG,
+    offerGateFeed: null,
   },
   beta: {
     manifestPrefix: 'beta',
@@ -31,6 +35,7 @@ const CHANNELS = {
     major: 0,
     tagPattern: betaChannel('beta-mac.yml', 0).tagPattern,
     fallbackTag: V0_BETA_FALLBACK_TAG,
+    offerGateFeed: null,
   },
   'beta-product': {
     manifestPrefix: 'beta-product',
@@ -39,6 +44,7 @@ const CHANNELS = {
     major: 0,
     tagPattern: betaChannel('beta-product-mac.yml', 0).tagPattern,
     fallbackTag: V0_BETA_FALLBACK_TAG,
+    offerGateFeed: null,
   },
   'v1-stable': {
     manifestPrefix: 'latest',
@@ -47,6 +53,7 @@ const CHANNELS = {
     major: 1,
     tagPattern: stableChannel('latest-mac.yml', 1).tagPattern,
     fallbackTag: null,
+    offerGateFeed: 'stable',
   },
   'v1-beta': {
     manifestPrefix: 'beta',
@@ -55,6 +62,7 @@ const CHANNELS = {
     major: 1,
     tagPattern: betaChannel('beta-mac.yml', 1).tagPattern,
     fallbackTag: null,
+    offerGateFeed: 'beta',
   },
   'v1-beta-product': {
     manifestPrefix: 'beta-product',
@@ -63,6 +71,7 @@ const CHANNELS = {
     major: 1,
     tagPattern: betaChannel('beta-product-mac.yml', 1).tagPattern,
     fallbackTag: null,
+    offerGateFeed: 'beta-product',
   },
 } as const;
 type UpdateChannel = keyof typeof CHANNELS;
@@ -164,6 +173,10 @@ function manifestFor(channel: UpdateChannel, filename: string, type: ArtifactTyp
   return `${prefix}-mac.yml`;
 }
 
+function releaseTagOf(url: string): string | undefined {
+  return TAG_FROM_URL.exec(url)?.[1];
+}
+
 async function latestChannelTag(
   channel: UpdateChannel,
   filename: string,
@@ -192,7 +205,7 @@ async function latestChannelTag(
     console.error(`[updates/${channel}] ${manifest} resolver fell back: ${redirect.cause}`);
     return { kind: 'error' };
   }
-  const tag = TAG_FROM_URL.exec(redirect.url)?.[1];
+  const tag = releaseTagOf(redirect.url);
   return tag ? { kind: 'ok', tag } : { kind: 'error' };
 }
 
@@ -215,6 +228,46 @@ function matchesChannelIdentity(
 
 function matchesChannelVersion(channel: UpdateChannel, version: string): boolean {
   return CHANNELS[channel].tagPattern.test(`v${version}`);
+}
+
+function atOrAboveOfferMinimum(version: string | undefined): boolean {
+  if (version === undefined) return false;
+  const order = compareAppVersions(version, V1_OFFER_MIN_FROM_VERSION);
+  return order !== null && order >= 0;
+}
+
+async function feedServesOfferMinimum(
+  channel: UpdateChannel,
+  feed: UpdateChannel,
+  manifest: string,
+): Promise<boolean> {
+  const resolve = channelResolvers.get(`${feed}:${manifest}`);
+  if (!resolve) return false;
+  const redirect = await resolve();
+  if (redirect.kind === 'fallback') {
+    if (redirect.notPublished !== true) {
+      console.error(
+        `[updates/${channel}] 1.0 offer gate left off: ${feed} ${manifest} lookup failed: ${redirect.cause}`,
+      );
+    }
+    return false;
+  }
+  const tag = releaseTagOf(redirect.url);
+  return tag !== undefined && atOrAboveOfferMinimum(VERSION_FROM_TAG.exec(tag)?.[1]);
+}
+
+async function withholdsV1Offer(
+  request: Request,
+  channel: string,
+  path: readonly string[],
+): Promise<boolean> {
+  if (!isUpdateChannel(channel)) return false;
+  const feed = CHANNELS[channel].offerGateFeed;
+  if (feed === null || path.length !== 1) return false;
+  const manifest = path.join('/');
+  if (!matchesChannelIdentity(channel, manifest, 'manifest')) return false;
+  if (atOrAboveOfferMinimum(fromVersion(request))) return false;
+  return feedServesOfferMinimum(channel, feed, manifest);
 }
 
 export async function GET(
@@ -272,4 +325,13 @@ export async function GET(
   }
 
   return redirect302(target);
+}
+
+export async function HEAD(
+  request: Request,
+  context: { params: Promise<{ channel: string; path: string[] }> },
+): Promise<Response> {
+  const { channel, path } = await context.params;
+  if (await withholdsV1Offer(request, channel, path)) return errorResponse(404);
+  return GET(request, context);
 }

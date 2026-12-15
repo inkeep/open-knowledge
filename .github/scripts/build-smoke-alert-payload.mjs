@@ -3,7 +3,8 @@
 import { pathToFileURL } from 'node:url';
 
 const ALERT_HEADLINE = 'RELEASE BLOCKED';
-const DEFAULT_REPO = 'inkeep/open-knowledge';
+const DEFAULT_REPO = 'inkeep/openknowledge';
+const POST_SIGN_SMOKE_STAGE = 'macOS post-sign smoke';
 
 export function describeVerdict(verdict) {
   if (verdict === 'fail') {
@@ -28,6 +29,14 @@ export function describeBlock({ verdict, blockedBy = '' } = {}) {
   }
 
   const smokePassed = verdict === 'pass';
+
+  if (other.includes(POST_SIGN_SMOKE_STAGE)) {
+    return {
+      subject: `blocked by ${other}`,
+      detail: `${other} failed. The post-sign smoke checks the signed app, so this may be a real app regression; check that job before re-running.`,
+      smokePassed,
+    };
+  }
 
   if (other) {
     return {

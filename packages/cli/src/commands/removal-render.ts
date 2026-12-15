@@ -1,3 +1,4 @@
+import type { DatabaseInspectionFailure } from '@inkeep/openknowledge-local-brain';
 import { accent, dim, error as errorColor, success, warning } from '../ui/colors.ts';
 import type { RemovalOp, RemovalOutcome, RemovalPlan } from './removal-plan.ts';
 
@@ -59,7 +60,7 @@ export function formatRemovalOutcome(outcome: RemovalOutcome): string {
 
   for (const s of skipped) {
     lines.push(
-      `  ${warning('·')} ${s.op.kind === 'stop-server' ? 'Skipped' : 'Left in place'}: ${s.op.label}${s.detail ? ` — ${dim(indentDetail(s.detail))}` : ''}`,
+      `  ${warning('·')} ${s.op.kind === 'stop-server' || s.op.kind === 'stop-background-host' ? 'Skipped' : 'Left in place'}: ${s.op.label}${s.detail ? ` — ${dim(indentDetail(s.detail))}` : ''}`,
     );
   }
   if (failed > 0) {
@@ -80,39 +81,68 @@ interface RemovalItem {
   detail?: string;
 }
 
-export type RemovalJson =
-  | {
-      scope: 'uninstall' | 'deinit';
-      mode: 'dry-run';
-      planned: RemovalItem[];
-      attachedClients: string[];
-    }
-  | {
-      scope: 'uninstall' | 'deinit';
-      mode: 'applied';
-      removed: RemovalItem[];
-      skipped: RemovalItem[];
-      failed: RemovalItem[];
-      blocked: RemovalItem[];
-      attachedClients: string[];
-    };
+export interface UninspectableDatabaseJson {
+  path: string;
+  reason: DatabaseInspectionFailure;
+}
 
-export function removalPlanToJson(plan: RemovalPlan, attachedClients: string[] = []): RemovalJson {
-  return {
-    scope: plan.scope,
+export type FolderDatabasesJson =
+  | {
+      databaseLookup: 'complete';
+      keptDatabases: string[];
+      uninspectableDatabases: UninspectableDatabaseJson[];
+    }
+  | { databaseLookup: 'failed'; keptDatabases: []; uninspectableDatabases: [] };
+
+interface NoFolderDatabasesJson {
+  databaseLookup?: never;
+  keptDatabases?: never;
+  uninspectableDatabases?: never;
+}
+
+type RemovalScopeJson =
+  | ({ scope: 'uninstall' } & NoFolderDatabasesJson)
+  | ({ scope: 'deinit' } & (FolderDatabasesJson | NoFolderDatabasesJson));
+
+export type RemovalJson = RemovalScopeJson &
+  (
+    | {
+        mode: 'dry-run';
+        planned: RemovalItem[];
+        attachedClients: string[];
+      }
+    | {
+        mode: 'applied';
+        removed: RemovalItem[];
+        skipped: RemovalItem[];
+        failed: RemovalItem[];
+        blocked: RemovalItem[];
+        attachedClients: string[];
+      }
+  );
+
+export function removalPlanToJson(
+  plan: RemovalPlan,
+  attachedClients: string[] = [],
+  folderDatabases?: FolderDatabasesJson,
+): RemovalJson {
+  const body = {
     mode: 'dry-run',
     planned: plan.ops.map((op) => ({ kind: op.kind, label: op.label })),
     attachedClients,
-  };
+  } as const;
+  return plan.scope === 'deinit'
+    ? { scope: 'deinit', ...body, ...folderDatabases }
+    : { scope: 'uninstall', ...body };
 }
 
 export function removalOutcomeToJson(
   scope: 'uninstall' | 'deinit',
   outcome: RemovalOutcome,
   attachedClients: string[] = [],
+  folderDatabases?: FolderDatabasesJson,
 ): RemovalJson {
-  return {
-    scope,
+  const body = {
     mode: 'applied',
     removed: outcome.removed.map((r) => ({
       kind: r.op.kind,
@@ -127,5 +157,8 @@ export function removalOutcomeToJson(
       .map((r) => ({ kind: r.op.kind, label: r.op.label, detail: r.detail })),
     failed: outcome.failed.map((r) => ({ kind: r.op.kind, label: r.op.label, detail: r.detail })),
     attachedClients,
-  };
+  } as const;
+  return scope === 'deinit'
+    ? { scope: 'deinit', ...body, ...folderDatabases }
+    : { scope: 'uninstall', ...body };
 }

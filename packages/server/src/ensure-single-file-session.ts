@@ -1,11 +1,5 @@
-import { type SpawnOptions, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { realpath as fsRealpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { sleep as defaultSleep } from '@inkeep/open-knowledge-core';
-import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
-import { isSupportedDocFile } from './doc-extensions.ts';
-import { createOffCwdResolverDeps, resolveOffCwdTarget } from './off-cwd-resolver.ts';
+import { sleep as defaultSleep } from '@inkeep/openknowledge-core';
 
 export interface EnsureSingleFileDeps {
   readonly spawnSession: (absFile: string) => void;
@@ -19,10 +13,6 @@ export interface EnsureSingleFileDeps {
 
 const DEFAULT_POLL_INTERVAL_MS = 500;
 const DEFAULT_TIMEOUT_MS = 15000;
-const SINGLE_FILE_SESSION_SPAWN_OPTIONS: Pick<SpawnOptions, 'detached' | 'stdio'> = {
-  detached: true,
-  stdio: 'ignore',
-};
 
 const inflight = new Map<string, Promise<boolean>>();
 
@@ -63,37 +53,4 @@ export function ensureSingleFileSession(
 
 export function __resetEnsureSingleFileInflightForTests(): void {
   inflight.clear();
-}
-
-export function createEnsureSingleFileSession(): (absFile: string) => Promise<boolean> {
-  const deps: EnsureSingleFileDeps = {
-    spawnSession: (absFile) => {
-      if (!isSupportedDocFile(absFile) || !existsSync(absFile)) return;
-      const entry = process.argv[1];
-      if (!entry) {
-        process.stderr.write(
-          '[ensure-single-file-session] process.argv[1] is empty — cannot spawn a single-file session\n',
-        );
-        return;
-      }
-      const env: NodeJS.ProcessEnv = {
-        ...process.env,
-        OK_SINGLE_FILE_NO_OPEN: '1',
-        ELECTRON_RUN_AS_NODE: '1',
-      };
-      const child = spawn(
-        process.execPath,
-        [entry, absFile],
-        withHiddenWindowsConsole({
-          ...SINGLE_FILE_SESSION_SPAWN_OPTIONS,
-          env,
-        }),
-      );
-      child.unref();
-    },
-    isServing: async (absFile) =>
-      (await resolveOffCwdTarget(absFile, createOffCwdResolverDeps())) !== null,
-    realpath: (p) => fsRealpath(p).catch(() => p),
-  };
-  return (absFile) => ensureSingleFileSession(absFile, deps);
 }

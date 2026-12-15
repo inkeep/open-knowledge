@@ -64,12 +64,12 @@ describe('tokenizePropertyInlineLinks — wiki-links', () => {
 
   test('PRD-7111 reported shape — wikilink + em-dash + parenthetical', () => {
     const input =
-      '[[public/open-knowledge/specs/2026-06-12-showall-truncation-ux/SPEC]] — which entries appear (cap), NOT horizontal density';
+      '[[public/openknowledge/specs/2026-06-12-showall-truncation-ux/SPEC]] — which entries appear (cap), NOT horizontal density';
     const segs = tokenizePropertyInlineLinks(input);
     expect(segs[0]).toEqual({
       type: 'wikilink',
-      raw: '[[public/open-knowledge/specs/2026-06-12-showall-truncation-ux/SPEC]]',
-      target: 'public/open-knowledge/specs/2026-06-12-showall-truncation-ux/SPEC',
+      raw: '[[public/openknowledge/specs/2026-06-12-showall-truncation-ux/SPEC]]',
+      target: 'public/openknowledge/specs/2026-06-12-showall-truncation-ux/SPEC',
       alias: null,
       anchor: null,
     });
@@ -115,6 +115,16 @@ describe('tokenizePropertyInlineLinks — markdown links', () => {
     const segs = tokenizePropertyInlineLinks(input);
     expect(segs).toEqual([
       { type: 'link', raw: '[doc](./folder/doc.md)', text: 'doc', url: './folder/doc.md' },
+    ]);
+  });
+
+  test('two links whose destinations hold raw spaces', () => {
+    const input = 'See [Notes](My Notes.md) and [Plan](Q1 Plan.md)';
+    expect(tokenizePropertyInlineLinks(input)).toEqual([
+      { type: 'text', value: 'See ' },
+      { type: 'link', raw: '[Notes](My Notes.md)', text: 'Notes', url: 'My Notes.md' },
+      { type: 'text', value: ' and ' },
+      { type: 'link', raw: '[Plan](Q1 Plan.md)', text: 'Plan', url: 'Q1 Plan.md' },
     ]);
   });
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { usePageList } from '../../components/PageListContext';
+import { useOptionalPageList } from '../../components/PageListContext';
 import {
   deriveContentFields,
   deriveFolderPath,
@@ -20,7 +20,7 @@ export function useInternalDocPreview({
   anchor,
   enabled,
 }: UseInternalDocPreviewParams): InternalDocPreview | null {
-  const { pageTitles, pageMeta } = usePageList();
+  const pageList = useOptionalPageList();
   const [contentEntry, setContentEntry] = useState<{
     docName: string;
     anchor: string | null;
@@ -59,9 +59,9 @@ export function useInternalDocPreview({
 
   return {
     docName,
-    title: pageTitles.get(docName) ?? docName,
+    title: pageList?.pageTitles.get(docName) ?? docName,
     folderPath: deriveFolderPath(docName),
-    lastEditedAt: pageMeta.get(docName)?.modified ?? null,
+    lastEditedAt: pageList?.pageMeta.get(docName)?.modified ?? null,
     tags: contentFields?.tags,
     excerpt: contentFields?.excerpt,
     backlinkCount: backlinkCount ?? undefined,

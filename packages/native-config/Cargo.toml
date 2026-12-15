@@ -2,6 +2,7 @@
 name = "open-knowledge-native-config"
 version = "0.0.0"
 edition = "2021"
+rust-version = "1.89"
 license = "GPL-3.0-or-later"
 publish = false
 description = "Native (toml_edit) parse/classify and format-preserving edit engine for OpenKnowledge harness MCP-config writes."
@@ -18,10 +19,15 @@ toml_edit = "0.24.0"
 # default `"""` multi-line form; keeps every newline in the document structural
 # for the JS EOL wrapper. Already in the tree as a toml_edit dependency.
 toml_writer = "1"
-# preserve_order keeps a fresh entry's keys in their JS-supplied order
-# (command, args) instead of alphabetizing them; the backing indexmap is
-# already in the tree via toml_edit, so this pulls in no new crate.
 serde_json = { version = "1", features = ["preserve_order"] }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7.0"
+security-framework-sys = "2.17.0"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO"] }
 
 [build-dependencies]
 napi-build = "2"

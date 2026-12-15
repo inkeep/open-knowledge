@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { projectDigest, scopedStorageKey } from '../lib/storage-scope';
 import { UNKNOWN_BRANCH_SENTINEL } from './client-persistence';
-import { ProviderPool } from './provider-pool';
+import { ProviderPool } from './provider-pool.test-helper';
 import { readReplayOutboxEntry, writeReplayOutboxEntry } from './replay-outbox';
+import { localBrainScope } from './stored-names.test-helper';
 
 vi.mock('./replay-outbox', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./replay-outbox')>();
@@ -52,7 +52,7 @@ describe('ProviderPool durable replay outbox', () => {
     const marker = `durable-recovered-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -70,7 +70,7 @@ describe('ProviderPool durable replay outbox', () => {
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
@@ -80,7 +80,7 @@ describe('ProviderPool durable replay outbox', () => {
     const marker = `once-only-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -103,7 +103,7 @@ describe('ProviderPool durable replay outbox', () => {
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
@@ -113,7 +113,7 @@ describe('ProviderPool durable replay outbox', () => {
     const marker = `single-fire-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -142,7 +142,7 @@ describe('ProviderPool durable replay outbox', () => {
     const real = buildSourceOnlyState('some real content that will be truncated');
     const truncated = real.fullState.slice(0, 4);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       {
         delta: truncated,
         fullState: truncated,
@@ -161,7 +161,7 @@ describe('ProviderPool durable replay outbox', () => {
         (await readReplayOutboxEntry({
           branch: UNKNOWN_BRANCH_SENTINEL,
           docName,
-          namespace: null,
+          storageScope: localBrainScope(),
         })) === null;
       if (!consumed) await wait(10);
     }
@@ -170,20 +170,22 @@ describe('ProviderPool durable replay outbox', () => {
   });
 });
 
-describe('ProviderPool durable replay outbox project scoping', () => {
-  const PROJECT_A = '/Users/dev/repo/.worktrees/a';
-  const PROJECT_B = '/Users/dev/repo/.worktrees/b';
+describe('ProviderPool durable replay outbox brain scoping', () => {
+  const BRAIN_A_PATH = '/Users/dev/repo/.worktrees/a';
+  const BRAIN_B_PATH = '/Users/dev/repo/.worktrees/b';
+  const BRAIN_A = localBrainScope('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa');
+  const BRAIN_B = localBrainScope('bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb');
 
-  it("recovers an edit written under the pool's own project namespace", async () => {
+  it("recovers an edit written under the pool's own brain namespace", async () => {
     const docName = uniqueDocName();
     const marker = `scoped-recovered-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: PROJECT_A },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: BRAIN_A },
       { delta, fullState },
     );
 
-    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: PROJECT_A });
+    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
     const entry = pool.open(docName);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
@@ -195,16 +197,16 @@ describe('ProviderPool durable replay outbox project scoping', () => {
     expect(recovered).toBe(true);
   });
 
-  it("never touches a sibling project's buffered edit", async () => {
+  it("never touches a sibling brain's buffered edit", async () => {
     const docName = uniqueDocName();
     const marker = `sibling-only-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: PROJECT_A },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: BRAIN_A },
       { delta, fullState },
     );
 
-    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: PROJECT_B });
+    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_B_PATH, storageScope: BRAIN_B });
     const entry = pool.open(docName);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
@@ -214,7 +216,7 @@ describe('ProviderPool durable replay outbox project scoping', () => {
     const replayRan = await waitFor(() =>
       vi
         .mocked(readReplayOutboxEntry)
-        .mock.calls.some(([key]) => key.docName === docName && key.namespace === PROJECT_B),
+        .mock.calls.some(([key]) => key.docName === docName && key.storageScope === BRAIN_B),
     );
     expect(replayRan).toBe(true);
 
@@ -223,13 +225,13 @@ describe('ProviderPool durable replay outbox project scoping', () => {
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: PROJECT_A,
+        storageScope: BRAIN_A,
       }),
     ).not.toBeNull();
   });
 
-  it('writes the outbox under the pool project namespace on a mismatch recycle', async () => {
-    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: PROJECT_A });
+  it('writes the outbox under the pool brain namespace on a mismatch recycle', async () => {
+    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
     pool.setExpectedServerInstanceId('durable-scoped-epoch');
     const docName = uniqueDocName();
     const entry = pool.open(docName);
@@ -246,28 +248,28 @@ describe('ProviderPool durable replay outbox project scoping', () => {
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: PROJECT_A,
+        storageScope: BRAIN_A,
       }),
     ).not.toBeNull();
     expect(
       await readReplayOutboxEntry({
         branch: UNKNOWN_BRANCH_SENTINEL,
         docName,
-        namespace: null,
+        storageScope: localBrainScope(),
       }),
     ).toBeNull();
   });
 
-  it('discards the outbox under the pool project namespace on close()', async () => {
+  it('retains the outbox under the pool brain namespace on close()', async () => {
     const docName = uniqueDocName();
     const marker = `discard-scoped-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: PROJECT_A },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: BRAIN_A },
       { delta, fullState },
     );
 
-    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: PROJECT_A });
+    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
     const entry = pool.open(docName);
     if (!entry) throw new Error('expected entry');
     entry.observerCleanup = () => {};
@@ -284,14 +286,14 @@ describe('ProviderPool durable replay outbox project scoping', () => {
         await readReplayOutboxEntry({
           branch: UNKNOWN_BRANCH_SENTINEL,
           docName,
-          namespace: PROJECT_A,
+          storageScope: BRAIN_A,
         }),
-      ).toBeNull();
+      ).not.toBeNull();
     });
   });
 
-  it('emits recovery telemetry carrying the project as a digest, not a path', async () => {
-    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: PROJECT_A });
+  it('emits recovery telemetry carrying the brain as a digest, not a path', async () => {
+    pool = new ProviderPool(3, DUMMY_WS, { storageNamespace: BRAIN_A_PATH, storageScope: BRAIN_A });
     pool.setExpectedServerInstanceId('telemetry-scoped-epoch');
     const docName = uniqueDocName();
     const entry = pool.open(docName);
@@ -316,11 +318,7 @@ describe('ProviderPool durable replay outbox project scoping', () => {
     expect(events.length).toBeGreaterThan(0);
 
     const event = events[0] as Record<string, string>;
-    expect(event.project).toBe(projectDigest(PROJECT_A));
-    expect(event.project).not.toContain('/');
-    expect(event.project).not.toBe(PROJECT_A);
-    expect(scopedStorageKey('ok-replay-outbox', PROJECT_A)).toBe(
-      `ok-replay-outbox:${event.project}`,
-    );
+    expect(event.project).toMatch(/^[0-9a-f]+$/);
+    expect(event.project).not.toBe(BRAIN_A_PATH);
   });
 });

@@ -4,7 +4,7 @@ interface DocQuiescenceCounters {
   lastUserTxGen: number;
   settledGen: number;
   /**
-   * Lives here (not server-observers.ts) per precedent #13(b)'s spirit — `Date.now()` calls flow
+   * Lives here (not server-observers.ts) per precedent #bridge-invariants-enforced(settlement-based-propagation)'s spirit — `Date.now()` calls flow
    * through this module so the bridge observer file stays clean of timer machinery.
    */
   lastUserTxAtMs: number | null;
@@ -25,7 +25,7 @@ function getCounters(doc: Y.Doc): DocQuiescenceCounters {
 /**
  * Matches the structural shape of `OBSERVER_SYNC_ORIGIN` rather than importing it, which would
  * make `server-observers.ts` circular. Origin objects are `LocalTransactionOrigin` shapes and a
- * structural match is the sanctioned form (precedent #1).
+ * structural match is the sanctioned form (precedent #typed-transaction-origins).
  */
 function isObserverSelfOrigin(origin: unknown): boolean {
   if (!origin || typeof origin !== 'object') return false;
@@ -59,11 +59,6 @@ export function isDocQuiescent(doc: Y.Doc): boolean {
   const c = counters.get(doc);
   if (!c) return true;
   return c.settledGen > c.lastUserTxGen;
-}
-
-export function __setQuiescentOverrideForTests(doc: Y.Doc, value: boolean | undefined): void {
-  if (value === undefined) overrides.delete(doc);
-  else overrides.set(doc, value);
 }
 
 export function getMsSinceLastUserTx(doc: Y.Doc, nowMs: number = Date.now()): number | null {

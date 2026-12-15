@@ -37,7 +37,7 @@ test.describe('sidebar file list fills the body', () => {
     api,
   }) => {
     await api.seedDocs([{ name: 'folder/note', markdown: '# Note\n' }]);
-    await page.goto('/#/folder/note');
+    await page.goto('/#/folder/note.md');
     await expect(page.locator(SIDEBAR).getByRole('treeitem', { name: 'note.md' })).toBeVisible({
       timeout: 20_000,
     });
@@ -59,7 +59,7 @@ test.describe('sidebar file list fills the body', () => {
   }) => {
     const names = Array.from({ length: 60 }, (_, i) => `bulk-${String(i).padStart(3, '0')}`);
     await api.seedDocs(names.map((name) => ({ name, markdown: `# ${name}\n` })));
-    await page.goto('/#/bulk-000');
+    await page.goto('/#/bulk-000.md');
 
     const sidebar = page.locator(SIDEBAR);
     await expect(sidebar.getByRole('treeitem', { name: 'bulk-000.md' })).toBeVisible({
@@ -78,42 +78,9 @@ test.describe('sidebar file list fills the body', () => {
     expect(scroll.y + scroll.height).toBeLessThanOrEqual(body.y + body.height + 1);
   });
 
-  test('a tall Conflicts section cannot squeeze the file list away', async ({ page, api }) => {
-    await page.route('**/api/sync/conflicts', async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          conflicts: Array.from({ length: 25 }, (_, i) => ({
-            file: `folder/conflicted-doc-number-${i}.md`,
-            detectedAt: '2026-08-05T00:00:00.000Z',
-            conflict: 'merge-native',
-            docName: `folder/conflicted-doc-number-${i}`,
-            revision: `reviewed-revision-${i}`,
-          })),
-        }),
-      });
-    });
-
-    await api.seedDocs([{ name: 'folder/note', markdown: '# Note\n' }]);
-    await page.goto('/#/folder/note');
-    await expect(page.locator(SIDEBAR).getByRole('treeitem', { name: 'note.md' })).toBeVisible({
-      timeout: 20_000,
-    });
-
-    await expect(async () => {
-      const pane = await boxOf(page, TREE_SCROLL);
-      expect(pane.height).toBeGreaterThan(ROW_HEIGHT * 4);
-      const bodyScrolls = await page
-        .locator('[data-slot="sidebar-content"]')
-        .evaluate((el) => el.scrollHeight > el.clientHeight);
-      expect(bodyScrolls).toBe(true);
-    }).toPass({ timeout: 15_000 });
-  });
-
   test('an empty footer takes no room below the Skills dock', async ({ page, api }) => {
     await api.seedDocs([{ name: 'folder/note', markdown: '# Note\n' }]);
-    await page.goto('/#/folder/note');
+    await page.goto('/#/folder/note.md');
     await expect(page.locator(SIDEBAR).getByRole('treeitem', { name: 'note.md' })).toBeVisible({
       timeout: 20_000,
     });
@@ -138,7 +105,7 @@ test.describe('sidebar file list fills the body', () => {
     }, savedHeight);
     await page.setViewportSize({ width: 1280, height: 700 });
     await api.seedDocs([{ name: 'folder/note', markdown: '# Note\n' }]);
-    await page.goto('/#/folder/note');
+    await page.goto('/#/folder/note.md');
     await expect(page.locator(SIDEBAR).getByRole('treeitem', { name: 'note.md' })).toBeVisible({
       timeout: 20_000,
     });
@@ -166,7 +133,7 @@ test.describe('sidebar file list fills the body', () => {
     api,
   }) => {
     await api.seedDocs([{ name: 'folder/note', markdown: '# Note\n' }]);
-    await page.goto('/#/folder/note');
+    await page.goto('/#/folder/note.md');
     await expect(page.locator(SIDEBAR).getByRole('treeitem', { name: 'note.md' })).toBeVisible({
       timeout: 20_000,
     });

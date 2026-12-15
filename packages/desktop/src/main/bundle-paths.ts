@@ -1,17 +1,28 @@
-import { dirname, join, win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
+import {
+  DESKTOP_VARIANT,
+  DESKTOP_VARIANTS,
+  type DesktopVariantName,
+} from '../shared/desktop-variant.ts';
 
 export function wrapperPathInBundle(
   executablePath: string,
   platform: 'darwin' | 'win32' | 'linux' | string = process.platform,
 ): string {
   if (platform === 'win32') {
-    return win32.join(win32.dirname(executablePath), 'resources', 'cli', 'bin', 'ok.cmd');
+    return win32.join(
+      win32.dirname(executablePath),
+      'resources',
+      'cli',
+      'bin',
+      `${DESKTOP_VARIANT.cliCommandName}.cmd`,
+    );
   }
   if (platform === 'linux') {
-    return join(dirname(executablePath), 'resources', 'cli', 'bin', 'ok.sh');
+    return posix.join(posix.dirname(executablePath), 'resources', 'cli', 'bin', 'ok.sh');
   }
   const bundleRoot = executablePath.replace(/\/Contents\/MacOS\/.*$/, '');
-  return join(bundleRoot, 'Contents', 'Resources', 'cli', 'bin', 'ok.sh');
+  return posix.join(bundleRoot, 'Contents', 'Resources', 'cli', 'bin', 'ok.sh');
 }
 
 export function appBundleRootFromExecutable(
@@ -23,5 +34,16 @@ export function appBundleRootFromExecutable(
     const bundleRoot = executablePath.replace(/\/Contents\/MacOS\/[^/]+$/, '');
     if (bundleRoot !== executablePath) return bundleRoot;
   }
-  return dirname(executablePath);
+  return posix.dirname(executablePath);
+}
+
+export function commandWrapperPathInBundle(
+  executablePath: string,
+  variant: DesktopVariantName,
+  platform: string = process.platform,
+): string {
+  const legacy = wrapperPathInBundle(executablePath, platform);
+  return platform === 'darwin'
+    ? posix.join(posix.dirname(legacy), `${DESKTOP_VARIANTS[variant].cliCommandName}.sh`)
+    : legacy;
 }

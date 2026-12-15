@@ -6,7 +6,7 @@ description: "Get meeting transcripts into your knowledge base as markdown, wher
 
 OpenKnowledge does not capture audio. It is the knowledge layer: the moment a meeting lands as a markdown doc it is searchable, linkable, and answerable like everything else in your knowledge base. Capture is bring-your-own, so any recorder that speaks MCP can feed OK.
 
-Meetings live in a `meetings/` folder. Any project can have one. The [Entity vault](./entity-vault.mdx) pack sets one up already and feeds each meeting into per-person dossiers.
+Meetings live in a `meetings/` folder. Any brain can have one. The [Entity vault guide](./entity-vault.mdx) shows how to turn meeting notes into per-person dossiers.
 
 There are two ways to get meetings in:
 
@@ -37,10 +37,10 @@ Keep the transcript verbatim. Notes and summaries are yours to edit; the transcr
 
 ## On demand
 
-1. Add your recorder's MCP server to your **editor's** config, next to `open-knowledge`. OK has no MCP client of its own, so this is editor config, not OK config.
+1. Add your recorder's MCP server to your **editor's** config, next to `openknowledge`. OK has no MCP client of its own, so this is editor config, not OK config.
 2. Ask your agent to write recent meetings into `meetings/`.
 
-The agent pulls the transcript, notes, attendees, and date from the recorder and writes one doc per meeting through OK's `write` tool. Indexing, backlinks, and the live preview all happen on write. Nothing new to install in OK.
+The agent pulls the transcript, notes, attendees, and date from the recorder and writes one doc per meeting through OK's `exec` tool. Indexing, backlinks, and the live preview all happen on write. Nothing new to install in OK.
 
 ## Which recorders work
 
@@ -62,16 +62,16 @@ Otter, Avoma, Teams (MS Graph), and Google Meet expose an API but no official MC
 Schedule the on-demand flow in whatever scheduler your agent already has. This prompt works verbatim in any of them:
 
 ```text
-Pull meetings from the recorder MCP since the last run. Write each new one into the meetings/ folder of this project, addressed as meetings/<source>-<source_meeting_id> so re-runs update in place. Do not duplicate meetings already present.
+Pull meetings from the recorder MCP since the last run. Write each new one into the meetings/ folder of this brain, addressed as meetings/<source>-<source_meeting_id> so re-runs update in place. Do not duplicate meetings already present.
 ```
 
 - **Claude Code.** Three tiers, from a local desktop task to a cloud routine that runs with your machine off. Each reaches a different set of files and MCP servers: [Scheduled runs](../integrations/claude-code.mdx#scheduled-runs).
 - **Codex.** The ChatGPT desktop app schedules it; Codex CLI runs it from OS cron: [Scheduled runs](../integrations/codex.mdx#scheduled-runs).
-- **[OpenClaw](../integrations/openclaw.mdx).** The gateway has a built-in scheduler. Register both MCP servers with it, `open-knowledge` via `ok init` and your recorder's MCP per the vendor's install guide, then create one cron job that wakes an agent with the prompt above:
+- **[OpenClaw](../integrations/openclaw.mdx).** The gateway has a built-in scheduler. Register both MCP servers with it, `openknowledge` as [OpenClaw → Install](../integrations/openclaw.mdx#install) describes and your recorder's MCP per the vendor's install guide, then create one cron job that wakes an agent with the prompt above:
 
 ```bash
 openclaw cron create "*/30 * * * *" \
-  "Pull meetings from the recorder MCP since the last run. Write each new one into the meetings/ folder of this project, addressed as meetings/<source>-<source_meeting_id> so re-runs update in place. Do not duplicate meetings already present." \
+  "Pull meetings from the recorder MCP since the last run. Write each new one into the meetings/ folder of this brain, addressed as meetings/<source>-<source_meeting_id> so re-runs update in place. Do not duplicate meetings already present." \
   --name "OK meeting sync" \
   --session isolated \
   --no-deliver

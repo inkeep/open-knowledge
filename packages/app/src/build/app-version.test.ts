@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLIENT_RUNTIME_VERSION_FALLBACK } from '@inkeep/open-knowledge-core';
 import { loadConfigFromFile } from 'vite';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -14,7 +13,7 @@ vi.mock('node:fs', async (importOriginal) => {
   const appPackageJson = toPath(new URL('../../package.json', import.meta.url));
   const readFileSync = ((path: Parameters<typeof actual.readFileSync>[0], ...rest: unknown[]) =>
     String(path) === appPackageJson
-      ? JSON.stringify({ name: '@inkeep/open-knowledge-app', version: stamped.version })
+      ? JSON.stringify({ name: '@inkeep/openknowledge-app', version: stamped.version })
       : Reflect.apply(actual.readFileSync, actual, [path, ...rest])) as typeof actual.readFileSync;
   return { ...actual, readFileSync };
 });
@@ -27,12 +26,6 @@ import {
 } from './app-version.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-
-describe('the unresolved-version sentinel', () => {
-  test('matches the core client-version fallback it is duplicated from', () => {
-    expect(APP_VERSION_UNKNOWN).toBe(CLIENT_RUNTIME_VERSION_FALLBACK);
-  });
-});
 
 describe('resolveAppVersion', () => {
   let fixtureDir = '';
@@ -91,7 +84,6 @@ describe('build-path version injection', () => {
     ).version;
     const configPath = resolve(here, '../..', 'vite.config.ts');
     vi.stubEnv(APP_VERSION_ENV_VAR, undefined);
-    vi.stubEnv('LINGUI_CONFIG', undefined);
     const result = await loadConfigFromFile(
       { command: 'build', mode: 'production' },
       configPath,

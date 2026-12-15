@@ -1,12 +1,19 @@
-import { describe, expect, test } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Browser, TestInfo } from '@playwright/test';
+import { describe, expect, test, vi } from 'vitest';
+import type { WorkerServer } from '../fixtures.ts';
 import {
   browserCoverageFiles,
   COVERAGE_RECORD_SCHEMA,
   coverageRecordLine,
+  recordingCoverage,
   specPath,
 } from './e2e-coverage.ts';
 
-const OK_ROOT = '/work/My Repo/public/open-knowledge';
+const OK_ROOT = '/work/My Repo/public/openknowledge';
 const APP_DIR = `${OK_ROOT}/packages/app`;
 const ran = (url: string, count = 1) => ({
   url,
@@ -24,7 +31,7 @@ describe('browser coverage to recorded files', () => {
           ran('http://127.0.0.1:4100/src/main.tsx?t=1'),
           ran('http://127.0.0.1:4100/src/main.tsx?t=2'),
           ran(
-            'http://127.0.0.1:4100/@fs/work/My%20Repo/public/open-knowledge/packages/core/src/index.ts',
+            'http://127.0.0.1:4100/@fs/work/My%20Repo/public/openknowledge/packages/core/src/index.ts',
           ),
           ran('http://127.0.0.1:4100/src/editor/Idle.tsx', 0),
           ran('http://127.0.0.1:4100/node_modules/.vite/deps/react.js'),
@@ -58,4 +65,48 @@ describe('coverage records', () => {
     expect(line.indexOf('\n')).toBe(line.length - 1);
     expect(JSON.parse(line)).toMatchObject({ schema: 'ok-e2e-coverage-record/1', server: null });
   });
+});
+
+describe('coverage recording errors', () => {
+  test.each(['mkdir', 'append'])(
+    'preserves the body outcome when %s cannot write',
+    async (operation) => {
+      const root = mkdtempSync(join(tmpdir(), 'e2e-coverage-write-'));
+      const path = join(root, 'coverage');
+      try {
+        if (operation === 'mkdir') {
+          writeFileSync(path, 'occupied by a file');
+        } else {
+          mkdirSync(join(path, `coverage-${process.pid}.jsonl`), { recursive: true });
+        }
+        vi.stubEnv('OK_E2E_COVERAGE_DIR', path);
+        const inputs = {
+          browser: { newContext: vi.fn() } as Browser,
+          workerServer: { baseURL: 'unavailable' } as WorkerServer,
+        };
+        const testInfo = {
+          file: fileURLToPath(import.meta.url),
+          titlePath: ['chromium', 'recorder test'],
+          retry: 0,
+          status: 'passed',
+        } as TestInfo;
+        const passingBody = vi.fn(async () => {});
+        await expect(recordingCoverage(inputs, passingBody, testInfo)).resolves.toBeUndefined();
+        expect(passingBody).toHaveBeenCalledTimes(1);
+        const bodyFailure = new Error('original body failure');
+        await expect(
+          recordingCoverage(
+            inputs,
+            async () => {
+              throw bodyFailure;
+            },
+            testInfo,
+          ),
+        ).rejects.toBe(bodyFailure);
+      } finally {
+        vi.unstubAllEnvs();
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });

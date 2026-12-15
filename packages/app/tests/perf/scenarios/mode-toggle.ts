@@ -1,8 +1,10 @@
 import { markerFor } from '../lib/doc-markers.ts';
 import { installLongtaskObserver } from '../lib/longtask-observer.ts';
+import { pageHash, pageNameOf } from '../lib/page-address.ts';
 import { defineScenario } from '../lib/scenario.ts';
 
-const BIG_DOC = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc';
+const BIG_DOC_PATH = process.env.OK_PERF_BIG_DOC ?? 'perf-fixtures/big-doc.md';
+const BIG_DOC = pageNameOf(BIG_DOC_PATH);
 const WAIT_CONTENT_MS = 90_000;
 const FALLBACK_PM_CHARS = 500;
 
@@ -16,7 +18,7 @@ export default defineScenario({
 
     await installLongtaskObserver(page);
 
-    await page.goto(`${opts.target}/#/${encodeURIComponent(BIG_DOC)}`, {
+    await page.goto(`${opts.target}/${pageHash(BIG_DOC_PATH)}`, {
       waitUntil: 'domcontentloaded',
       timeout: 60_000,
     });
@@ -53,8 +55,8 @@ export default defineScenario({
 
     await page.waitForTimeout(500);
 
-    const sourceToggle = page.getByRole('radio', { name: 'Markdown source' });
-    const visualToggle = page.getByRole('radio', { name: 'Visual editor' });
+    const sourceToggle = page.getByRole('button', { name: 'Markdown editor', pressed: false });
+    const visualToggle = page.getByRole('button', { name: 'Markdown editor', pressed: true });
 
     await sourceToggle.waitFor({ state: 'visible', timeout: 10_000 });
     const toSourceAt = Date.now();

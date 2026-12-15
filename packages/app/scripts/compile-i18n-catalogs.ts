@@ -224,10 +224,6 @@ function compileInto(scratchRoot: string, sources: Sources, appRoot: string): vo
       'compile',
       '--namespace',
       'json',
-      /* UPSTREAM(@lingui/cli@6.0.1): lingui's api/typedPool.js points the worker pool at
-         compileWorkerWrapper.jiti.js when NODE_ENV === 'test', and the published package ships only
-         the .prod.js build, so the pool dies under any caller vitest started. --workers 1 takes
-         lingui's single-threaded path instead. */
       '--workers',
       '1',
       '--config',

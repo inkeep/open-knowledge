@@ -1,11 +1,13 @@
 import { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, test } from 'vitest';
+import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
 import {
   getSelectionContext,
   INLINE_SELECTION_MAX_CHARS,
   lightRenderMarkdownPreview,
   publishSelectionContext,
+  readCurrentSelectionContext,
   type SelectionSnapshot,
   selectionChipLabel,
   selectionSnapshotFromFrontmatter,
@@ -74,6 +76,24 @@ describe('selection-context store', () => {
     try {
       publishSelectionContext('d', 'wysiwyg', null);
       expect(calls).toBe(0);
+    } finally {
+      unsub();
+    }
+  });
+
+  test("a brain switch forgets the last brain's selection and tells subscribers", () => {
+    publishSelectionContext('notes', 'source', snap({ surface: 'source', markdown: 'old' }));
+    expect(readCurrentSelectionContext('notes', 'source')?.markdown).toBe('old');
+    let calls = 0;
+    const unsub = subscribeSelectionContext(() => {
+      calls += 1;
+    });
+    try {
+      switchBrainScope(getBrainScope());
+
+      expect(getSelectionContext('notes', 'source')).toBeNull();
+      expect(readCurrentSelectionContext('notes', 'source')).toBeNull();
+      expect(calls).toBe(1);
     } finally {
       unsub();
     }

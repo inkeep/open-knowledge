@@ -1,10 +1,11 @@
-import type { BigIntStats, RmOptions, WriteFileOptions } from 'node:fs';
+import type { BigIntStats, RmOptions, WriteFileOptions, WriteStream } from 'node:fs';
 import {
   appendFileSync,
   chmodSync,
   closeSync,
   constants,
   cpSync,
+  createWriteStream,
   fstatSync,
   linkSync,
   mkdirSync,
@@ -19,35 +20,25 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs';
-import { appendFile, mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { basename, sep } from 'node:path';
-import type { AtomicWriteFsAdapter } from '@inkeep/open-knowledge-core/server';
+import {
+  appendFile,
+  copyFile,
+  cp,
+  link,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises';
+import type { AtomicWriteFsAdapter } from '@inkeep/openknowledge-core/server';
 import type { Attributes } from '@opentelemetry/api';
-import { withSpan, withSpanSync } from './telemetry.ts';
+import { SpanStatusCode } from '@opentelemetry/api';
+import { classifyFsPath, normalizeFsPath } from './fs-path-attributes.ts';
+import { getTracer, withSpan, withSpanSync } from './telemetry.ts';
 
-export function normalizeFsPath(p: string): string {
-  const segments = p.split(sep).filter(Boolean);
-  if (segments.length <= 2) return p;
-  return `...${sep}${segments.slice(-2).join(sep)}`;
-}
-
-export function classifyFsPath(p: string): string {
-  if (p.includes(`${sep}.git${sep}ok${sep}`) || p.includes('shadow-repo')) {
-    return 'shadow-repo';
-  }
-  if (p.includes(`${sep}.git${sep}`)) return 'git';
-  if (basename(p).endsWith('.lock') || basename(p) === 'lock') return 'lock';
-  if (basename(p) === 'principal.json') return 'principal';
-  if (
-    p.includes(`${sep}.ok${sep}`) &&
-    (basename(p) === 'conflicts.json' || p.includes(`${sep}conflicts${sep}`))
-  ) {
-    return 'conflict';
-  }
-  if (p.includes(`${sep}.ok${sep}`)) return 'ok-internal';
-  if (p.endsWith('.md') || p.endsWith('.mdx')) return 'content-md';
-  return 'other';
-}
+export { classifyFsPath, normalizeFsPath };
 
 function buildAttrs(operation: string, path: string, extra?: Attributes): Attributes {
   const attrs: Attributes = {
@@ -103,20 +94,72 @@ export async function tracedAppendFile(
   );
 }
 
-export async function tracedRm(path: string, options?: RmOptions): Promise<void> {
-  return withSpan('fs.rm', { attributes: buildAttrs('rm', path) }, async () => {
+export async function tracedRm(
+  path: string,
+  options?: RmOptions,
+  spanPath: string = path,
+): Promise<void> {
+  return withSpan('fs.rm', { attributes: buildAttrs('rm', spanPath) }, async () => {
     await rm(path, options);
   });
 }
 
-export async function tracedRename(from: string, to: string): Promise<void> {
+export async function tracedMkdtemp(prefix: string): Promise<string> {
+  return withSpan('fs.mkdtemp', { attributes: buildAttrs('mkdtemp', prefix) }, () =>
+    mkdtemp(prefix),
+  );
+}
+
+export async function tracedRmdir(path: string): Promise<void> {
+  return withSpan('fs.rmdir', { attributes: buildAttrs('rmdir', path) }, async () => {
+    await rmdir(path);
+  });
+}
+
+export async function tracedRename(
+  from: string,
+  to: string,
+  publish: (from: string, to: string) => Promise<void> = rename,
+): Promise<void> {
   return withSpan(
     'fs.rename',
     { attributes: buildAttrs('rename', to, { 'fs.source_path': normalizeFsPath(from) }) },
     async () => {
-      await rename(from, to);
+      await publish(from, to);
     },
   );
+}
+
+export async function tracedLink(existingPath: string, newPath: string): Promise<void> {
+  return withSpan(
+    'fs.link',
+    {
+      attributes: buildAttrs('link', newPath, { 'fs.source_path': normalizeFsPath(existingPath) }),
+    },
+    async () => {
+      await link(existingPath, newPath);
+    },
+  );
+}
+
+export async function tracedExchange(
+  from: string,
+  to: string,
+  exchange: () => Promise<boolean>,
+): Promise<boolean> {
+  return withSpan(
+    'fs.exchange',
+    { attributes: buildAttrs('exchange', to, { 'fs.source_path': normalizeFsPath(from) }) },
+    async (span) => {
+      const exchanged = await exchange();
+      span.setAttribute('fs.exchanged', exchanged);
+      return exchanged;
+    },
+  );
+}
+
+export async function tracedFlush(path: string, flush: () => Promise<void>): Promise<void> {
+  return withSpan('fs.flush', { attributes: buildAttrs('flush', path) }, flush);
 }
 
 export async function tracedMkdir(
@@ -216,6 +259,50 @@ export function tracedCpSync(
       cpSync(from, to, options);
     },
   );
+}
+
+export async function tracedCp(
+  from: string,
+  to: string,
+  options?: Parameters<typeof cp>[2],
+): Promise<void> {
+  return withSpan(
+    'fs.cp',
+    { attributes: buildAttrs('cp', to, { 'fs.source_path': normalizeFsPath(from) }) },
+    async () => {
+      await cp(from, to, options);
+    },
+  );
+}
+
+export async function tracedCopyFile(from: string, to: string, mode?: number): Promise<void> {
+  return withSpan(
+    'fs.copyFile',
+    { attributes: buildAttrs('copyFile', to, { 'fs.source_path': normalizeFsPath(from) }) },
+    async () => {
+      await copyFile(from, to, mode);
+    },
+  );
+}
+
+export function tracedCreateWriteStream(
+  path: string,
+  options?: Parameters<typeof createWriteStream>[1],
+): WriteStream {
+  const span = getTracer().startSpan('fs.createWriteStream', {
+    attributes: buildAttrs('createWriteStream', path),
+  });
+  const stream = createWriteStream(path, options);
+  stream.once('close', () => {
+    const err = stream.errored;
+    if (err) {
+      span.recordException(err);
+      span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
+    }
+    span.setAttribute('fs.bytes', stream.bytesWritten);
+    span.end();
+  });
+  return stream;
 }
 
 function tracedOpenSync(path: string, flags: string, mode: number): number {

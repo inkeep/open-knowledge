@@ -3,11 +3,17 @@
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { act, cleanup, render } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
-import { Suspense } from 'react';
+import { StrictMode, Suspense, useEffect, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { sharedExtensions } from './extensions/shared';
+import {
+  beginExplicitRenameFocus,
+  clearRenameFocusIdentity,
+  publishRenameFocusIdentity,
+  resolveExplicitRenameFocus,
+} from './rename-focus-intent';
 import {
   clearPendingWysiwygNavigationsForTest,
   peekPendingWysiwygNavigation,
@@ -40,7 +46,8 @@ vi.doMock('./mount-promise', () => ({
   mountTiptapEditorPromise: () => Promise.resolve(editorEntry),
 }));
 vi.doMock('./editor-cache', () => ({
-  parkTiptapEditor: () => {},
+  claimTiptapEditor: () => {},
+  releaseTiptapEditor: () => {},
   peekRenameSnapshot: () => null,
   clearRenameSnapshot: () => {},
   visibleEditorScrollContainer: () => null,
@@ -75,6 +82,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
 
   beforeEach(() => {
     clearPendingWysiwygNavigationsForTest();
+    clearRenameFocusIdentity();
     viewReady = false;
     host = document.createElement('div');
     document.body.appendChild(host);
@@ -103,6 +111,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
     editorEntry?.editor.destroy();
     editorEntry = null;
     clearPendingWysiwygNavigationsForTest();
+    clearRenameFocusIdentity();
     host.remove();
     portalTarget.remove();
   });
@@ -124,7 +133,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
   test('consumes a queued landing only once the view finishes mounting', async () => {
     rememberPendingWysiwygNavigation(DOC_NAME, {
       kind: 'selection-offset',
-      anchor: { blockIndex: 1, kind: 'paragraph', content: 'body' },
+      anchor: { space: 'source', blockIndex: 1, kind: 'paragraph', content: 'body' },
     });
 
     await renderVisual();
@@ -137,5 +146,80 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
     });
 
     expect(peekPendingWysiwygNavigation(DOC_NAME)).toBeNull();
+  });
+
+  test('focuses the visible destination before a parent layout effect sends the first key', async () => {
+    portalTarget.remove();
+    portalTarget = host;
+    viewReady = true;
+    publishRenameFocusIdentity({ docName: DOC_NAME, mode: 'wysiwyg' });
+    beginExplicitRenameFocus(DOC_NAME);
+    resolveExplicitRenameFocus([{ fromDocName: DOC_NAME, toDocName: DOC_NAME }]);
+    let keyTarget: EventTarget | null = null;
+    let passiveRan = false;
+    const onKeyDown = (event: KeyboardEvent) => {
+      keyTarget = event.target;
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+
+    function LayoutKeyProbe() {
+      useLayoutEffect(() => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'x', bubbles: true }),
+        );
+        expect(passiveRan).toBe(false);
+      }, []);
+      useEffect(() => {
+        passiveRan = true;
+      }, []);
+      return (
+        <TiptapEditor
+          provider={editorEntry?.provider as HocuspocusProvider}
+          isSourceMode={false}
+          portalTarget={portalTarget}
+          canClaimRenameFocus
+        />
+      );
+    }
+
+    try {
+      await act(async () => {
+        render(
+          <Suspense fallback={null}>
+            <LayoutKeyProbe />
+          </Suspense>,
+        );
+      });
+      expect(keyTarget).toBe(editorEntry?.editor.editorView?.dom);
+    } finally {
+      document.removeEventListener('keydown', onKeyDown, true);
+    }
+  });
+
+  test('keeps the focused portal attached through a StrictMode layout-effect replay', async () => {
+    portalTarget.remove();
+    portalTarget = host;
+    viewReady = true;
+    publishRenameFocusIdentity({ docName: DOC_NAME, mode: 'wysiwyg' });
+    beginExplicitRenameFocus(DOC_NAME);
+    resolveExplicitRenameFocus([{ fromDocName: DOC_NAME, toDocName: DOC_NAME }]);
+
+    await act(async () => {
+      render(
+        <StrictMode>
+          <Suspense fallback={null}>
+            <TiptapEditor
+              provider={editorEntry?.provider as HocuspocusProvider}
+              isSourceMode={false}
+              portalTarget={portalTarget}
+              canClaimRenameFocus
+            />
+          </Suspense>
+        </StrictMode>,
+      );
+    });
+
+    expect(editorEntry?.editor.editorView?.dom.isConnected).toBe(true);
+    expect(document.activeElement).toBe(editorEntry?.editor.editorView?.dom);
   });
 });

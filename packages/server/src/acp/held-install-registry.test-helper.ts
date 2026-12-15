@@ -5,16 +5,10 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { ZipFile } from 'yazl';
-import { AGENT_BROWSER_MCP_PACKAGE } from './browser-mcp.ts';
 import { withAcquisitionHome } from './package-acquisition.test-helper.ts';
 import type { RegistryBinaryTarget } from './registry.ts';
 
-type HeldArtifact =
-  | 'npm-package'
-  | 'npm-dependency'
-  | 'browser-dependency'
-  | 'wheel'
-  | 'binary-archive';
+type HeldArtifact = 'npm-package' | 'npm-dependency' | 'wheel' | 'binary-archive';
 
 export type HeldInstallRegistry = {
   home: string;
@@ -25,14 +19,12 @@ export type HeldInstallRegistry = {
   release: (artifact: HeldArtifact) => void;
   rearm: (artifact: HeldArtifact) => void;
   answerNotFound: (artifact: HeldArtifact) => void;
-  publishBrowser: (published: boolean) => void;
+  answerCorrupted: (artifact: HeldArtifact, corrupted: boolean) => void;
 };
 
 const AGENT_NAME = 'ok-held-install-agent';
 const DEPENDENCY_NAME = 'ok-held-install-dependency';
-const BROWSER_DEPENDENCY_NAME = 'ok-held-install-browser-dependency';
 const VERSION = '1.0.0';
-const UNPINNED_BROWSER_VERSION = '0.0.1';
 const PUBLISHED = '2020-01-01T00:00:00.000Z';
 const WHEEL_FILE = `ok_held_install_agent-${VERSION}-py3-none-any.whl`;
 
@@ -52,7 +44,7 @@ process.stdin.on('data', (chunk) => {
     if (line.trim() === '') continue;
     const msg = JSON.parse(line);
     if (msg.method === 'initialize') {
-      write({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+      write({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true } } });
     } else if (msg.method === 'session/new') {
       for (const server of msg.params.mcpServers ?? []) {
         if (typeof server.command !== 'string') continue;
@@ -61,6 +53,8 @@ process.stdin.on('data', (chunk) => {
         mcpServers.push(spawn(server.command, server.args ?? [], { env, stdio: ['pipe', 'ignore', 'ignore'] }));
       }
       write({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'held-install-session' } });
+    } else if (msg.method === 'session/prompt') {
+      write({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
     } else if (msg.id !== undefined && msg.method !== undefined) {
       write({ jsonrpc: '2.0', id: msg.id, result: {} });
     }
@@ -136,24 +130,23 @@ function packument(
   bytes: Buffer,
   manifest: Record<string, unknown>,
   published: string,
-  version: string = VERSION,
 ): string {
   return JSON.stringify({
     name,
-    'dist-tags': { latest: version },
+    'dist-tags': { latest: VERSION },
     versions: {
-      [version]: {
+      [VERSION]: {
         name,
-        version,
+        version: VERSION,
         ...manifest,
         dist: {
-          tarball: `http://${host}${tarballPath(name, version)}`,
+          tarball: `http://${host}${tarballPath(name, VERSION)}`,
           shasum: createHash('sha1').update(bytes).digest('hex'),
           integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
         },
       },
     },
-    time: { [version]: published },
+    time: { [VERSION]: published },
   });
 }
 
@@ -188,37 +181,6 @@ export async function withHeldInstallRegistry(
       },
       'package',
     );
-    const browserAt = AGENT_BROWSER_MCP_PACKAGE.lastIndexOf('@');
-    const browserName = AGENT_BROWSER_MCP_PACKAGE.slice(0, browserAt);
-    const browserVersion = AGENT_BROWSER_MCP_PACKAGE.slice(browserAt + 1);
-    let browserPublished = true;
-    const browserManifest = {
-      bin: { [browserName.slice(browserName.lastIndexOf('/') + 1)]: 'browser.js' },
-      dependencies: { [BROWSER_DEPENDENCY_NAME]: VERSION },
-    };
-    const browserTarball = tarball(
-      sources,
-      'npm-browser',
-      {
-        'package.json': JSON.stringify({
-          name: browserName,
-          version: browserVersion,
-          ...browserManifest,
-        }),
-        'browser.js':
-          "#!/usr/bin/env node\nrequire('node:fs').writeFileSync(require('node:path').join(__dirname, 'started'), '');\nprocess.stdin.resume();\n",
-      },
-      'package',
-    );
-    const browserDependencyTarball = tarball(
-      sources,
-      'npm-browser-dependency',
-      {
-        'package.json': JSON.stringify({ name: BROWSER_DEPENDENCY_NAME, version: VERSION }),
-        'index.js': 'module.exports = 1;\n',
-      },
-      'package',
-    );
     const binaryArchive = tarball(
       sources,
       'binary',
@@ -239,18 +201,19 @@ export async function withHeldInstallRegistry(
         count: number;
         released: boolean;
         notFound: boolean;
+        corrupted: boolean;
         open: () => void;
         opened: Promise<void>;
       }
     >();
-    for (const artifact of [
-      'npm-package',
-      'npm-dependency',
-      'browser-dependency',
-      'wheel',
-      'binary-archive',
-    ] as const) {
-      holds.set(artifact, { count: 0, released: false, notFound: false, ...gate() });
+    for (const artifact of ['npm-package', 'npm-dependency', 'wheel', 'binary-archive'] as const) {
+      holds.set(artifact, {
+        count: 0,
+        released: false,
+        notFound: false,
+        corrupted: false,
+        ...gate(),
+      });
     }
     const heldEntry = (artifact: HeldArtifact) => {
       const entry = holds.get(artifact);
@@ -279,7 +242,12 @@ export async function withHeldInstallRegistry(
           res.end();
           return;
         }
-        void entry.opened.then(() => send(bytes, contentType));
+        void entry.opened.then(() =>
+          send(
+            entry.corrupted ? Buffer.from(bytes.map((byte) => byte ^ 0xff)) : bytes,
+            contentType,
+          ),
+        );
       };
       if (path === `/${AGENT_NAME}`) {
         send(
@@ -299,31 +267,6 @@ export async function withHeldInstallRegistry(
           ),
           'application/json',
         );
-      } else if (path === `/${browserName}`) {
-        send(
-          Buffer.from(
-            packument(
-              host,
-              browserName,
-              browserTarball,
-              browserManifest,
-              PUBLISHED,
-              browserPublished ? browserVersion : UNPINNED_BROWSER_VERSION,
-            ),
-          ),
-          'application/json',
-        );
-      } else if (path === `/${BROWSER_DEPENDENCY_NAME}`) {
-        send(
-          Buffer.from(
-            packument(host, BROWSER_DEPENDENCY_NAME, browserDependencyTarball, {}, PUBLISHED),
-          ),
-          'application/json',
-        );
-      } else if (path === tarballPath(browserName, browserVersion)) {
-        send(browserTarball, 'application/octet-stream');
-      } else if (path === tarballPath(BROWSER_DEPENDENCY_NAME, VERSION)) {
-        sendHeld('browser-dependency', browserDependencyTarball, 'application/octet-stream');
       } else if (path === `/${AGENT_NAME}/-/${AGENT_NAME}-${VERSION}.tgz`) {
         sendHeld('npm-package', agentTarball, 'application/octet-stream');
       } else if (path === `/${DEPENDENCY_NAME}/-/${DEPENDENCY_NAME}-${VERSION}.tgz`) {
@@ -388,8 +331,8 @@ export async function withHeldInstallRegistry(
         answerNotFound: (artifact) => {
           heldEntry(artifact).notFound = true;
         },
-        publishBrowser: (published) => {
-          browserPublished = published;
+        answerCorrupted: (artifact, corrupted) => {
+          heldEntry(artifact).corrupted = corrupted;
         },
       });
     } finally {

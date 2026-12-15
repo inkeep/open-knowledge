@@ -5,26 +5,43 @@ import {
   pathShimFishConfFileName,
   pathShimHomeDirName,
   pathShimMarkerPath,
+  retiredPathShimBlockLabels,
+  retiredPathShimFishConfFileNames,
 } from './path-shim-layout.ts';
 
 describe('path shim layout', () => {
-  test('Stable keeps its historical names and paths', () => {
-    expect(pathShimHomeDirName('stable')).toBe('.ok');
-    expect(pathShimBinDir('stable', '/Users/a/')).toBe('/Users/a/.ok/bin');
+  test('Stable lives under ~/.openknowledge and keeps its marker, block and fish file', () => {
+    expect(pathShimHomeDirName('stable')).toBe('.openknowledge');
+    expect(pathShimBinDir('stable', '/Users/a/')).toBe('/Users/a/.openknowledge/bin');
     expect(pathShimMarkerPath('stable', '/Users/a')).toBe(
       '/Users/a/Library/Application Support/OpenKnowledge/path-install.json',
     );
-    expect(pathShimBlockLabel('stable')).toBe('open-knowledge cli');
-    expect(pathShimFishConfFileName('stable')).toBe('open-knowledge.fish');
+    expect(pathShimBlockLabel('stable')).toBe('openknowledge cli');
+    expect(pathShimFishConfFileName('stable')).toBe('openknowledge.fish');
   });
 
-  test('Beta lives under ~/.ok-beta with its own block and fish file', () => {
-    expect(pathShimHomeDirName('beta')).toBe('.ok-beta');
-    expect(pathShimBinDir('beta', '/Users/a')).toBe('/Users/a/.ok-beta/bin');
-    expect(pathShimMarkerPath('beta', '/Users/a')).toBe('/Users/a/.ok-beta/path-install.json');
-    expect(pathShimBlockLabel('beta')).toBe('open-knowledge beta cli');
-    expect(pathShimFishConfFileName('beta')).toBe('open-knowledge-beta.fish');
+  test('Beta lives under ~/.openknowledge-beta with its own block and fish file', () => {
+    expect(pathShimHomeDirName('beta')).toBe('.openknowledge-beta');
+    expect(pathShimBinDir('beta', '/Users/a')).toBe('/Users/a/.openknowledge-beta/bin');
+    expect(pathShimMarkerPath('beta', '/Users/a')).toBe(
+      '/Users/a/.openknowledge-beta/path-install.json',
+    );
+    expect(pathShimBlockLabel('beta')).toBe('openknowledge beta cli');
+    expect(pathShimFishConfFileName('beta')).toBe('openknowledge-beta.fish');
   });
+
+  test.each([
+    ['stable', 'open-knowledge cli', 'open-knowledge.fish'],
+    ['beta', 'open-knowledge beta cli', 'open-knowledge-beta.fish'],
+    ['cloud', 'open-knowledge cloud cli', 'open-knowledge-cloud.fish'],
+    ['dev', 'open-knowledge dev cli', 'open-knowledge-dev.fish'],
+  ] as const)(
+    '%s still recognizes the block and fish file the open-knowledge command wrote',
+    (channel, label, fish) => {
+      expect(retiredPathShimBlockLabels(channel)).toEqual([label]);
+      expect(retiredPathShimFishConfFileNames(channel)).toEqual([fish]);
+    },
+  );
 });
 
 describe('Stable Linux marker layout', () => {
@@ -44,10 +61,10 @@ describe('Stable Linux marker layout', () => {
       '/Users/a/Library/Application Support/OpenKnowledge/path-install.json',
     );
     expect(pathShimMarkerPath('beta', '/home/a', 'linux', '/settings')).toBe(
-      '/home/a/.ok-beta/path-install.json',
+      '/home/a/.openknowledge-beta/path-install.json',
     );
     expect(pathShimMarkerPath('dev', '/home/a', 'linux', '/settings')).toBe(
-      '/home/a/.ok-dev/path-install.json',
+      '/home/a/.openknowledge-dev/path-install.json',
     );
   });
 });

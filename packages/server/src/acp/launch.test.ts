@@ -1,6 +1,7 @@
 import { type ChildProcess, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -10,14 +11,24 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { OK_HOSTED_AGENT_ENV } from '@inkeep/open-knowledge-core';
+import { OK_HOSTED_AGENT_ENV } from '@inkeep/openknowledge-core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { pid1Reaps } from '../../../../test-support/capabilities.test-helper.ts';
 import { getLogger, type PinoLogger } from '../logger.ts';
+import { waitWithinTestBudget } from '../wait-within-test-budget.test-helper.ts';
 import { withLocalAcquisitionRegistry } from './acquisition-contract.test-helper.ts';
 import { createDiagnosticStderrCapture } from './diagnostics.ts';
+import {
+  expectTunnelledThrough,
+  recordingDispatchers,
+  startTunnelRecorder,
+  stubProxyEnv,
+} from './env-proxy.test-helper.ts';
+import { agentUpdatesSettled } from './install-store.ts';
 import {
   AgentLaunchError,
   brokenInterpreterHint,
@@ -30,14 +41,16 @@ import {
   mergedEnv,
   npxInstallRefused,
   overlaySetsPath,
+  type ProbeVerdict,
   packageAcquisitionFailure,
   preflightLaunch,
   probeInterpreterHealth,
   probeNpxNodeCompatibility,
   type ResolvedLaunch,
-  resolveCustomLaunch,
+  resetAcquisitionCache,
   resolveNpxNodeCommand,
   resolveRegistryLaunch,
+  resolveTestAgentLaunch,
   resolveWindowsCommand,
   spawnAcpAgent,
   staleNpxCacheEntry,
@@ -51,10 +64,10 @@ import {
 } from './launch.ts';
 import {
   registryPackage,
-  spawnNpxWithProjectCwd,
+  spawnNpxWithBrainCwd,
   withAcquisitionHome,
 } from './package-acquisition.test-helper.ts';
-import type { RegistryBinaryTarget } from './registry.ts';
+import type { RegistryAgent, RegistryBinaryTarget } from './registry.ts';
 
 describe('package acquisition descriptor boundaries', () => {
   test.each([
@@ -147,7 +160,7 @@ describe('package acquisition descriptor boundaries', () => {
 
   test('compatibility control: binary and custom launch contracts are outside package admission', async () => {
     expect(
-      resolveCustomLaunch({
+      resolveTestAgentLaunch({
         id: 'custom',
         name: 'Custom',
         command: 'node',
@@ -244,24 +257,43 @@ describe('mergedEnv PATH augmentation', () => {
   });
 
   test('keeps the dev channel away from agents, whose MCP children may run a CLI that predates it', () => {
-    const prior = process.env.OK_CHANNEL;
-    process.env.OK_CHANNEL = 'dev';
+    const prior = process.env.OPENKNOWLEDGE_CHANNEL;
+    process.env.OPENKNOWLEDGE_CHANNEL = 'dev';
     try {
-      expect(mergedEnv().OK_CHANNEL).toBeUndefined();
+      expect(mergedEnv().OPENKNOWLEDGE_CHANNEL).toBeUndefined();
     } finally {
-      if (prior === undefined) delete process.env.OK_CHANNEL;
-      else process.env.OK_CHANNEL = prior;
+      if (prior === undefined) delete process.env.OPENKNOWLEDGE_CHANNEL;
+      else process.env.OPENKNOWLEDGE_CHANNEL = prior;
     }
   });
 
   test('passes a shipped channel through to agents', () => {
-    const prior = process.env.OK_CHANNEL;
-    process.env.OK_CHANNEL = 'beta';
+    const prior = process.env.OPENKNOWLEDGE_CHANNEL;
+    process.env.OPENKNOWLEDGE_CHANNEL = 'beta';
     try {
-      expect(mergedEnv().OK_CHANNEL).toBe('beta');
+      expect(mergedEnv().OPENKNOWLEDGE_CHANNEL).toBe('beta');
     } finally {
-      if (prior === undefined) delete process.env.OK_CHANNEL;
-      else process.env.OK_CHANNEL = prior;
+      if (prior === undefined) delete process.env.OPENKNOWLEDGE_CHANNEL;
+      else process.env.OPENKNOWLEDGE_CHANNEL = prior;
+    }
+  });
+
+  test("keeps the host's release away from agents, whose shells may run another install of the CLI", () => {
+    vi.stubEnv('OK_RELEASE_VERSION', '0.89.21-cloud.22363');
+    try {
+      expect(mergedEnv().OK_RELEASE_VERSION).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  test('leaves the host its own release when it prepares an agent launch', () => {
+    vi.stubEnv('OK_RELEASE_VERSION', '0.89.21-cloud.22363');
+    try {
+      mergedEnv();
+      expect(process.env.OK_RELEASE_VERSION).toBe('0.89.21-cloud.22363');
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 
@@ -688,7 +720,55 @@ describe('ensureBinaryInstalled', () => {
       cause: expect.any(Error),
     });
     expect(existsSync(versionDir)).toBe(false);
-    expect(readdirSync(agentDir).some((name) => name.startsWith('.install-'))).toBe(false);
+    expect(
+      readdirSync(agentDir, { withFileTypes: true }).some(
+        (entry) => entry.isDirectory() && entry.name.startsWith('.install-'),
+      ),
+    ).toBe(false);
+  });
+
+  test('a checksum mismatch is remembered, so later launches do not download the archive again until the manifest changes', async () => {
+    const source = tmp();
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(source);
+    const mismatched = { ...artifact.target, sha256: '0'.repeat(64) };
+    let fetched = 0;
+    const countingFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      fetched += 1;
+      return binaryFetch(artifact.bytes)(input, init);
+    }) as typeof fetch;
+
+    await expect(
+      ensureBinaryInstalled('test-agent', '1.0.0', mismatched, cacheDir, log, {
+        fetchImpl: countingFetch,
+      }),
+    ).rejects.toThrow(/checksum mismatch/);
+    const remembered = await ensureBinaryInstalled(
+      'test-agent',
+      '1.0.0',
+      mismatched,
+      cacheDir,
+      log,
+      { fetchImpl: countingFetch },
+    ).catch((err: unknown) => err);
+
+    expect(remembered).toMatchObject({
+      name: 'AgentLaunchError',
+      code: 'install-failed',
+      message: expect.stringMatching(/checksum mismatch.*remembered from a recent attempt/),
+    });
+    expect(fetched, 'the second launch downloaded the mismatched archive again').toBe(1);
+
+    const installed = await ensureBinaryInstalled(
+      'test-agent',
+      '1.0.0',
+      { ...artifact.target, sha256: artifact.sha },
+      cacheDir,
+      log,
+      { fetchImpl: countingFetch },
+    );
+    expect(fetched).toBe(2);
+    expect(existsSync(join(installed, 'package', 'bin', 'agent'))).toBe(true);
   });
 
   test('reuses a valid cached binary without downloading again', async () => {
@@ -783,6 +863,29 @@ describe('ensureBinaryInstalled', () => {
     });
     expect(existsSync(join(installed, 'package', 'bin', 'agent'))).toBe(true);
   });
+
+  test.each(['not a URL', 'file:///tmp/agent.tgz'])(
+    'rejects a null-checksum archive URL before asking for approval: %s',
+    async (archive) => {
+      const artifact = buildBinaryTarball(tmp());
+      const target: RegistryBinaryTarget = JSON.parse(
+        JSON.stringify({ ...artifact.target, archive, sha256: null }),
+      );
+      const confirmUnverified = vi.fn(async () => true);
+      const downloads: string[] = [];
+      await expect(
+        ensureBinaryInstalled('test-agent', '1.0.0', target, tmp(), log, {
+          confirmUnverified,
+          fetchImpl: async (url) => {
+            downloads.push(String(url));
+            return binaryFetch(artifact.bytes)(url);
+          },
+        }),
+      ).rejects.toThrow(/invalid URL/i);
+      expect(confirmUnverified).not.toHaveBeenCalled();
+      expect(downloads).toEqual([]);
+    },
+  );
 
   test('waits for approval before downloading an unverified binary', async () => {
     const artifact = buildBinaryTarball(tmp());
@@ -908,6 +1011,101 @@ describe('ensureBinaryInstalled', () => {
     expect(existsSync(join(agentDir, '.install-failed-1.0.0'))).toBe(false);
   });
 
+  test('a remembered failure of an unverified binary refuses a reuse launch without asking for approval', async () => {
+    const artifact = buildBinaryTarball(tmp());
+    const cacheDir = tmp();
+    const badTarget = { ...artifact.target, cmd: './package/bin/missing' };
+
+    await expect(
+      ensureBinaryInstalled('test-agent', '1.0.0', badTarget, cacheDir, log, {
+        fetchImpl: binaryFetch(artifact.bytes),
+        confirmUnverified: async () => true,
+      }),
+    ).rejects.toThrow(/no usable command/i);
+
+    const confirmUnverified = vi.fn(async () => true);
+    const remembered = await ensureBinaryInstalled(
+      'test-agent',
+      '1.0.0',
+      badTarget,
+      cacheDir,
+      log,
+      {
+        fetchImpl: binaryFetch(artifact.bytes),
+        confirmUnverified,
+      },
+    ).catch((err: unknown) => err);
+    expect(remembered).toMatchObject({ code: 'install-failed', installReason: 'recent-failure' });
+    expect(confirmUnverified).not.toHaveBeenCalled();
+
+    await expect(
+      ensureBinaryInstalled('test-agent', '1.0.0', badTarget, cacheDir, log, {
+        fetchImpl: binaryFetch(artifact.bytes),
+        confirmUnverified,
+        retryRememberedInstallFailure: true,
+      }),
+    ).rejects.toThrow(/no usable command/i);
+    expect(confirmUnverified).toHaveBeenCalledTimes(1);
+  });
+
+  test('a launch that skipped approval for a remembered failure never downloads, even when the failure expires before its install starts', async () => {
+    const artifact = buildBinaryTarball(tmp());
+    const cacheDir = tmp();
+    const agentDir = join(cacheDir, 'test-agent');
+    mkdirSync(agentDir, { recursive: true });
+    writeFileSync(
+      join(agentDir, '.install-failed-1.0.0'),
+      JSON.stringify({
+        archive: artifact.target.archive,
+        cmd: artifact.target.cmd,
+        sha256: null,
+        reason: 'extracted agent archive has no usable command',
+        kind: 'deterministic',
+      }),
+    );
+    const now = Date.now();
+    const clock = vi
+      .spyOn(Date, 'now')
+      .mockReturnValueOnce(now)
+      .mockReturnValue(now + 25 * 60 * 60 * 1_000);
+    const confirmUnverified = vi.fn(async () => true);
+    const downloads: string[] = [];
+    let refused: unknown;
+    try {
+      refused = await ensureBinaryInstalled('test-agent', '1.0.0', artifact.target, cacheDir, log, {
+        confirmUnverified,
+        fetchImpl: async (url) => {
+          downloads.push(String(url));
+          return binaryFetch(artifact.bytes)(url);
+        },
+      }).catch((err: unknown) => err);
+    } finally {
+      clock.mockRestore();
+    }
+
+    expect(confirmUnverified).not.toHaveBeenCalled();
+    expect(downloads, 'downloaded an unverified binary nobody approved').toEqual([]);
+    expect(refused).toMatchObject({ code: 'install-failed', installReason: 'recent-failure' });
+  });
+
+  test('downloads the agent archive through the proxy the environment names', async () => {
+    const proxy = await startTunnelRecorder();
+    stubProxyEnv(proxy.url);
+    const artifact = buildBinaryTarball(tmp());
+    const recorded = recordingDispatchers(binaryFetch(artifact.bytes));
+
+    await ensureBinaryInstalled(
+      'test-agent',
+      '1.0.0',
+      { ...artifact.target, sha256: artifact.sha },
+      tmp(),
+      log,
+      { fetchImpl: recorded.fetchImpl },
+    );
+
+    await expectTunnelledThrough(recorded.dispatchers.get(artifact.target.archive), proxy);
+  });
+
   test('a failure marker past its day cap does not block a retry', async () => {
     const source = tmp();
     const cacheDir = tmp();
@@ -1023,7 +1221,7 @@ describe('spawnAcpAgent — cwd isolation for npx launches', () => {
     return script;
   }
 
-  test('npx-kind spawns use an isolated cwd without accepting a project cwd', async () => {
+  test('npx-kind spawns use an isolated cwd without accepting a brain cwd', async () => {
     const dir = tmp();
     const script = makeEchoCwdScript(dir);
     const launch: ResolvedLaunch = {
@@ -1034,14 +1232,14 @@ describe('spawnAcpAgent — cwd isolation for npx launches', () => {
       pathFromOverlay: false,
     };
     expect(() => {
-      spawnNpxWithProjectCwd(launch, dir);
+      spawnNpxWithBrainCwd(launch, dir);
     }).toThrow('spawnAcpAgent does not accept a project cwd for npx launches.');
     const child = spawnAcpAgent(launch);
     if (child.pid !== undefined) strayChildren.push(child);
     await waitFor(() => existsSync(`${script}.out`), 10_000, 'spawned agent to report its cwd');
     const observed = readFileSync(`${script}.out`, 'utf8');
     expect(observed).not.toBe(dir);
-    expect(observed.endsWith('/.ok/acp-npx-cwd')).toBe(true);
+    expect(observed.endsWith('/.openknowledge/acp-npx-cwd')).toBe(true);
   });
 
   test('the isolated cwd carries a private marker package.json so arborist walk terminates there', () => {
@@ -1055,7 +1253,12 @@ describe('spawnAcpAgent — cwd isolation for npx launches', () => {
       }).spawnargs === undefined
         ? ''
         : '';
-    const markerPath = join(process.env.HOME ?? homedir(), '.ok', 'acp-npx-cwd', 'package.json');
+    const markerPath = join(
+      process.env.HOME ?? homedir(),
+      '.openknowledge',
+      'acp-npx-cwd',
+      'package.json',
+    );
     const marker = JSON.parse(readFileSync(markerPath, 'utf8'));
     expect(marker.private).toBe(true);
     expect(marker.overrides).toBeUndefined();
@@ -1173,39 +1376,93 @@ describe.skipIf(process.platform === 'win32')('probeInterpreterHealth', () => {
   };
 
   test('an interpreter that answers --version is healthy', async () => {
-    await expect(probeInterpreterHealth(fakeNpx('exit 0'))).resolves.toBeNull();
+    await expect(probeInterpreterHealth(fakeNpx('exit 0'))).resolves.toEqual({ kind: 'healthy' });
   });
 
   test('a non-zero exit reports the code and the first stderr line', async () => {
-    const detail = await probeInterpreterHealth(fakeNpx('echo "cannot find module" >&2\nexit 3'));
-    expect(detail).toContain('exit code 3');
-    expect(detail).toContain('cannot find module');
+    const verdict = await probeInterpreterHealth(fakeNpx('echo "cannot find module" >&2\nexit 3'));
+    expect(verdict).toMatchObject({
+      kind: 'failed',
+      detail: expect.stringContaining('exit code 3'),
+    });
+    expect(verdict).toMatchObject({ detail: expect.stringContaining('cannot find module') });
   });
 
+  test('stderr written after the process exits still reaches the detail', async () => {
+    const verdict = await probeInterpreterHealth(
+      fakeNpx('(/bin/sleep 0.3; echo "cannot find module" >&2) &\nexit 3'),
+    );
+    expect(verdict).toEqual({ kind: 'failed', detail: 'exit code 3: cannot find module' });
+  });
+
+  test('a failed exit is still reported when another process keeps stderr open past the timeout', async () => {
+    const dir = tmp();
+    const pidFile = join(dir, 'npx.pid');
+    writeFileSync(join(dir, 'npx'), `#!/bin/sh\necho $$ > "${pidFile}"\n/bin/sleep 2 &\nexit 3\n`, {
+      mode: 0o755,
+    });
+    const launch: ResolvedLaunch = {
+      cmd: 'npx',
+      args: [],
+      env: { PATH: dir },
+      kind: 'npx',
+      pathFromOverlay: true,
+    };
+    const PROBE_TIMEOUT_MS = 500;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let settledEarly: ProbeVerdict | undefined;
+      const verdict = probeInterpreterHealth(launch, PROBE_TIMEOUT_MS).then(
+        (settled) => (settledEarly = settled),
+      );
+      const publishedPid = (): number =>
+        existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8').trim()) : 0;
+      await waitFor(() => publishedPid() > 0, 5_000, 'the fake interpreter to publish its pid');
+      await waitFor(
+        () => !isAlive(publishedPid()),
+        5_000,
+        'the fake interpreter to exit and be reaped',
+      );
+      expect(
+        settledEarly,
+        'the probe settled before its deadline although stderr was still held open',
+      ).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
+      await expect(verdict).resolves.toEqual({ kind: 'failed', detail: 'exit code 3' });
+    } finally {
+      await vi.runAllTimersAsync();
+      vi.useRealTimers();
+    }
+  }, 20_000);
+
   test('a crash reports the signal with the linker message', async () => {
-    const detail = await probeInterpreterHealth(
+    const verdict = await probeInterpreterHealth(
       fakeNpx('echo "dyld[1]: Library not loaded: libicui18n.74.dylib" >&2\nkill -ABRT $$'),
     );
-    expect(detail).toContain('SIGABRT');
-    expect(detail).toContain('libicui18n.74.dylib');
+    expect(verdict).toMatchObject({ kind: 'failed', detail: expect.stringContaining('SIGABRT') });
+    expect(verdict).toMatchObject({ detail: expect.stringContaining('libicui18n.74.dylib') });
   });
 
   test('a failure with a silent stderr still reports the exit code', async () => {
-    expect(await probeInterpreterHealth(fakeNpx('exit 9'))).toBe('exit code 9');
+    expect(await probeInterpreterHealth(fakeNpx('exit 9'))).toEqual({
+      kind: 'failed',
+      detail: 'exit code 9',
+    });
   });
 
   test('an unspawnable command reports the spawn error rather than throwing', async () => {
-    const detail = await probeInterpreterHealth({
+    const verdict = await probeInterpreterHealth({
       cmd: join(tmp(), 'not-a-real-npx'),
       args: [],
       env: {},
       kind: 'npx',
       pathFromOverlay: false,
     });
-    expect(detail).not.toBeNull();
+    expect(verdict.kind).toBe('failed');
   });
 
-  test('a hung probe times out as healthy and does not leak the process', async (ctx) => {
+  test('a hung probe times out unconfirmed rather than healthy and does not leak the process', async (ctx) => {
     ctx.skip(!pid1Reaps, 'PID 1 must reap the orphans this test waits on');
     const dir = tmp();
     const kidPidFile = join(dir, 'kid.pid');
@@ -1228,9 +1485,9 @@ describe.skipIf(process.platform === 'win32')('probeInterpreterHealth', () => {
     let kidPid = 0;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      let settledEarly: string | null | undefined;
+      let settledEarly: ProbeVerdict | undefined;
       const verdict = probeInterpreterHealth(launch, PROBE_TIMEOUT_MS).then(
-        (detail) => (settledEarly = detail),
+        (settled) => (settledEarly = settled),
       );
 
       await waitFor(
@@ -1257,7 +1514,7 @@ describe.skipIf(process.platform === 'win32')('probeInterpreterHealth', () => {
       ).toBe(true);
 
       await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS);
-      await expect(verdict).resolves.toBeNull();
+      await expect(verdict).resolves.toEqual({ kind: 'timed-out' });
     } finally {
       await vi.runAllTimersAsync();
       vi.useRealTimers();
@@ -1282,25 +1539,33 @@ describe.skipIf(process.platform === 'win32')('probeNpxNodeCompatibility', () =>
   test(`accepts Node ${MINIMUM_NPX_NODE_MAJOR}`, async () => {
     await expect(
       probeNpxNodeCompatibility(launchWithNodeVersion(`echo v${MINIMUM_NPX_NODE_MAJOR}.0.0`)),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({ kind: 'healthy' });
   });
 
   test('rejects a runnable Node 16 with the found and required versions', async () => {
-    const detail = await probeNpxNodeCompatibility(launchWithNodeVersion('echo v16.14.2'));
-    expect(detail).toContain('Node.js v16.14.2 is incompatible');
-    expect(detail).toContain(`Node.js ${MINIMUM_NPX_NODE_MAJOR} or newer is required`);
+    const verdict = await probeNpxNodeCompatibility(launchWithNodeVersion('echo v16.14.2'));
+    expect(verdict).toMatchObject({
+      kind: 'failed',
+      detail: expect.stringContaining('Node.js v16.14.2 is incompatible'),
+    });
+    expect(verdict).toMatchObject({
+      detail: expect.stringContaining(`Node.js ${MINIMUM_NPX_NODE_MAJOR} or newer is required`),
+    });
   });
 
   test('fails closed when the runtime does not report a recognizable version', async () => {
     await expect(
       probeNpxNodeCompatibility(launchWithNodeVersion('echo unknown')),
-    ).resolves.toContain('unrecognized version');
+    ).resolves.toMatchObject({
+      kind: 'failed',
+      detail: expect.stringContaining('unrecognized version'),
+    });
   });
 
   test('a hung version probe times out as unknown instead of incompatible', async () => {
     await expect(
       probeNpxNodeCompatibility(launchWithNodeVersion('while :; do /bin/sleep 1; done'), 100),
-    ).resolves.toBeNull();
+    ).resolves.toEqual({ kind: 'timed-out' });
   });
 
   test('fails closed when Node is missing from the selected PATH', async () => {
@@ -1311,14 +1576,15 @@ describe.skipIf(process.platform === 'win32')('probeNpxNodeCompatibility', () =>
       kind: 'npx',
       pathFromOverlay: true,
     };
-    await expect(probeNpxNodeCompatibility(launch)).resolves.toContain(
-      'Node.js version probe failed',
-    );
+    await expect(probeNpxNodeCompatibility(launch)).resolves.toMatchObject({
+      kind: 'failed',
+      detail: expect.stringContaining('Node.js version probe failed'),
+    });
   });
 
   test('fails closed when Node exits successfully without a version', async () => {
-    await expect(probeNpxNodeCompatibility(launchWithNodeVersion('exit 0'))).resolves.toContain(
-      'returned no version',
+    await expect(probeNpxNodeCompatibility(launchWithNodeVersion('exit 0'))).resolves.toMatchObject(
+      { kind: 'failed', detail: expect.stringContaining('returned no version') },
     );
   });
 
@@ -1356,7 +1622,7 @@ describe('brokenInterpreterHint', () => {
   test("a replacement that still won't run blames the machine, not the user", () => {
     const hint = unrepairableManagedRuntimeHint(
       {
-        cmd: '/home/u/.ok/runtimes/node/bin/npx',
+        cmd: '/home/u/.openknowledge/runtimes/node/bin/npx',
         args: [],
         env: {},
         kind: 'npx',
@@ -1372,7 +1638,7 @@ describe('brokenInterpreterHint', () => {
 
   test('the managed-runtime hints name uv for a uvx runtime', () => {
     const uvx: ResolvedLaunch = {
-      cmd: '/home/u/.ok/runtimes/uv/uvx',
+      cmd: '/home/u/.openknowledge/runtimes/uv/uvx',
       args: [],
       env: {},
       kind: 'uvx',
@@ -1391,7 +1657,7 @@ describe('brokenInterpreterHint', () => {
   test('the un-replaceable hint does not claim a fresh copy was tried', () => {
     const hint = undeletableManagedRuntimeHint(
       {
-        cmd: '/home/u/.ok/runtimes/node/bin/npx',
+        cmd: '/home/u/.openknowledge/runtimes/node/bin/npx',
         args: [],
         env: {},
         kind: 'npx',
@@ -1405,7 +1671,7 @@ describe('brokenInterpreterHint', () => {
 
   test('the declined-repair hint says damaged, not missing', () => {
     const hint = declinedRepairHint({
-      cmd: '/home/u/.ok/runtimes/node/bin/npx',
+      cmd: '/home/u/.openknowledge/runtimes/node/bin/npx',
       args: [],
       env: {},
       kind: 'npx',
@@ -1765,4 +2031,607 @@ test('diagnostic stderr flushes a final line without a newline', () => {
   capture.write('https://0123456789abcdef@pypi.company.com/simple');
   capture.end();
   expect(lines).toEqual(['https://***@pypi.company.com/simple']);
+});
+
+describe('a binary agent whose archive failed its checksum', () => {
+  const platformKey = 'test-platform';
+
+  test('automatic launches keep the remembered failure, and a retry downloads the archive again', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    let served: Buffer = Buffer.from('<html>sign in to the network</html>');
+    let requests = 0;
+    const server = createServer((_req, res) => {
+      requests += 1;
+      res.writeHead(200, { 'content-length': String(served.length) }).end(served);
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise<void>((resolveListen) => server.once('listening', resolveListen));
+    try {
+      const agent = {
+        id: 'test-agent',
+        name: 'Test Agent',
+        version: '1.0.0',
+        distribution: {
+          binary: {
+            [platformKey]: {
+              archive: `http://127.0.0.1:${(server.address() as AddressInfo).port}/agent.tar.gz`,
+              cmd: artifact.target.cmd,
+              sha256: artifact.sha,
+            },
+          },
+        },
+      };
+      const launchAgent = (retryRememberedInstallFailure: boolean) =>
+        resolveRegistryLaunch(agent, platformKey, log, cacheDir, async (launch) => launch, {
+          retryRememberedInstallFailure,
+        });
+
+      await expect(launchAgent(false)).rejects.toThrow(/checksum mismatch/);
+      served = artifact.bytes;
+      await expect(launchAgent(false)).rejects.toThrow(/remembered from a recent attempt/);
+      expect(requests, 'an automatic launch downloaded the archive again').toBe(1);
+
+      const retried = await launchAgent(true);
+      expect(requests).toBe(2);
+      expect(retried).toMatchObject({
+        kind: 'binary',
+        cmd: join(cacheDir, 'test-agent', '1.0.0', 'package', 'bin', 'agent'),
+      });
+      expect(existsSync(join(cacheDir, 'test-agent', '.install-failed-1.0.0'))).toBe(false);
+    } finally {
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    }
+  });
+});
+
+describe('a binary agent whose pinned version cannot be downloaded', () => {
+  const platformKey = 'test-platform';
+  const installVersion = (cacheDir: string, version: string): string => {
+    const bin = join(cacheDir, 'test-agent', version, 'package', 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'agent'), '#!/bin/sh\n');
+    chmodSync(join(bin, 'agent'), 0o755);
+    return join(bin, 'agent');
+  };
+  const withUnavailableArchive = async (run: (archive: string) => Promise<void>) => {
+    const server = createServer((_req, res) => {
+      res.writeHead(503).end();
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise<void>((resolveListen) => server.once('listening', resolveListen));
+    try {
+      await run(`http://127.0.0.1:${(server.address() as AddressInfo).port}/agent.tar.gz`);
+    } finally {
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    }
+  };
+  const agent = (archive: string, sha256: string | null = '0'.repeat(64)) => ({
+    id: 'test-agent',
+    name: 'Test Agent',
+    version: '2.0.0',
+    distribution: {
+      binary: {
+        [platformKey]: {
+          archive,
+          cmd: './package/bin/agent',
+          args: ['acp'],
+          ...(sha256 === null ? {} : { sha256 }),
+        },
+      },
+    },
+  });
+
+  test.each([undefined, async () => false])(
+    'never falls back to a cached binary without approval: %s',
+    async (confirmUnverifiedBinary) => {
+      const cacheDir = tmp();
+      installVersion(cacheDir, '1.9.0');
+      await withUnavailableArchive(async (archive) => {
+        await expect(
+          resolveRegistryLaunch(
+            agent(archive, null),
+            platformKey,
+            log,
+            cacheDir,
+            async (launch) => launch,
+            { confirmUnverifiedBinary },
+          ),
+        ).rejects.toThrow(/approval/i);
+      });
+    },
+  );
+
+  test('never falls back to a cached binary after a checksum mismatch', async () => {
+    const cacheDir = tmp();
+    installVersion(cacheDir, '1.9.0');
+    const artifact = buildBinaryTarball(tmp());
+    const server = createServer((_req, res) => res.writeHead(200).end(artifact.bytes));
+    server.listen(0, '127.0.0.1');
+    await new Promise<void>((resolveListen) => server.once('listening', resolveListen));
+    try {
+      const manifest = agent(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/agent.tar.gz`,
+      );
+      const target = manifest.distribution.binary[platformKey] as RegistryBinaryTarget;
+      target.sha256 = '0'.repeat(64);
+      await expect(resolveRegistryLaunch(manifest, platformKey, log, cacheDir)).rejects.toThrow(
+        /checksum mismatch/i,
+      );
+      await expect(
+        resolveRegistryLaunch(manifest, platformKey, log, cacheDir),
+      ).rejects.toMatchObject({
+        code: 'install-failed',
+        installReason: 'recent-failure',
+        message: expect.stringMatching(/checksum mismatch.*remembered from a recent attempt/),
+      });
+    } finally {
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    }
+  });
+
+  test('never substitutes an older unverified binary after approving the pinned download', async () => {
+    const cacheDir = tmp();
+    installVersion(cacheDir, '1.9.0');
+    await withUnavailableArchive(async (archive) => {
+      await expect(
+        resolveRegistryLaunch(
+          agent(archive, null),
+          platformKey,
+          log,
+          cacheDir,
+          async (launch) => launch,
+          {
+            confirmUnverifiedBinary: async () => true,
+          },
+        ),
+      ).rejects.toThrow('HTTP 503');
+    });
+  });
+
+  test('launches the newest version already installed', async () => {
+    const cacheDir = tmp();
+    installVersion(cacheDir, '1.9.0');
+    const newest = installVersion(cacheDir, '1.10.0');
+    await withUnavailableArchive(async (archive) => {
+      const launch = await resolveRegistryLaunch(
+        agent(archive),
+        platformKey,
+        log,
+        cacheDir,
+        async (launch) => launch,
+      );
+      expect(launch).toMatchObject({ kind: 'binary', cmd: newest, args: ['acp'] });
+    });
+  });
+
+  test('never launches an installed version newer than the pin', async () => {
+    const cacheDir = tmp();
+    const allowed = installVersion(cacheDir, '1.9.0');
+    installVersion(cacheDir, '2.0.1');
+    await withUnavailableArchive(async (archive) => {
+      const launch = await resolveRegistryLaunch(
+        agent(archive),
+        platformKey,
+        log,
+        cacheDir,
+        async (launch) => launch,
+      );
+      expect(launch).toMatchObject({ kind: 'binary', cmd: allowed });
+    });
+  });
+
+  test('skips installed prereleases, like the npm and uv paths', async () => {
+    const cacheDir = tmp();
+    const allowed = installVersion(cacheDir, '1.9.0');
+    installVersion(cacheDir, '2.0.0-rc.1');
+    await withUnavailableArchive(async (archive) => {
+      const launch = await resolveRegistryLaunch(
+        agent(archive),
+        platformKey,
+        log,
+        cacheDir,
+        async (launch) => launch,
+      );
+      expect(launch).toMatchObject({ kind: 'binary', cmd: allowed });
+    });
+  });
+
+  test('fails with the download error when only newer versions are installed', async () => {
+    const cacheDir = tmp();
+    installVersion(cacheDir, '2.0.1');
+    await withUnavailableArchive(async (archive) => {
+      await expect(
+        resolveRegistryLaunch(agent(archive), platformKey, log, cacheDir, async (launch) => launch),
+      ).rejects.toThrow('HTTP 503');
+    });
+  });
+
+  test('fails as before when no version is installed', async () => {
+    const cacheDir = tmp();
+    await withUnavailableArchive(async (archive) => {
+      await expect(
+        resolveRegistryLaunch(agent(archive), platformKey, log, cacheDir, async (launch) => launch),
+      ).rejects.toThrow('HTTP 503');
+    });
+  });
+});
+
+describe('a binary agent with a new version', () => {
+  const platformKey = 'test-platform';
+  const NEW_VERSION = '2.0.0';
+  const INSTALLED_VERSION = '1.9.0';
+  const commandOf = (cacheDir: string, version: string) =>
+    join(cacheDir, 'test-agent', version, 'package', 'bin', 'agent');
+  const withArchives = async (
+    bytes: Buffer,
+    run: (
+      archiveOf: (version: string) => string,
+      releaseNewVersion: () => void,
+      newVersionRequests: () => number,
+    ) => Promise<void>,
+  ) => {
+    const { promise: held, resolve: releaseNewVersion } = Promise.withResolvers<void>();
+    let requests = 0;
+    const server = createServer((req, res) => {
+      const respond = () => res.writeHead(200, { 'content-length': bytes.length }).end(bytes);
+      if (req.url?.includes(NEW_VERSION) !== true) {
+        respond();
+        return;
+      }
+      requests += 1;
+      void held.then(respond);
+    });
+    server.listen(0, '127.0.0.1');
+    await new Promise<void>((resolveListen) => server.once('listening', resolveListen));
+    try {
+      const { port } = server.address() as AddressInfo;
+      await run(
+        (version) => `http://127.0.0.1:${port}/agent-${version}.tar.gz`,
+        releaseNewVersion,
+        () => requests,
+      );
+    } finally {
+      releaseNewVersion();
+      await agentUpdatesSettled();
+      server.closeAllConnections();
+      await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+      resetAcquisitionCache();
+    }
+  };
+  const manifest = (version: string, archive: string, cmd: string, sha256?: string) => ({
+    id: 'test-agent',
+    name: 'Test Agent',
+    version,
+    distribution: {
+      binary: { [platformKey]: { archive, cmd, ...(sha256 === undefined ? {} : { sha256 }) } },
+    },
+  });
+  const open = (
+    agent: ReturnType<typeof manifest>,
+    cacheDir: string,
+    options: { onLaunchingInstalledVersion?: (version: string) => void } = {},
+  ) =>
+    resolveRegistryLaunch(agent, platformKey, log, cacheDir, async (launch) => launch, {
+      install: true,
+      ...options,
+    });
+
+  test('a verified update installs in the background while the verified copy starts', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, release) => {
+      const { cmd } = artifact.target;
+      await open(
+        manifest(INSTALLED_VERSION, archiveOf(INSTALLED_VERSION), cmd, artifact.sha),
+        cacheDir,
+      );
+      const agent = manifest(NEW_VERSION, archiveOf(NEW_VERSION), cmd, artifact.sha);
+      const launched: string[] = [];
+      const onLaunchingInstalledVersion = (version: string) => launched.push(version);
+
+      expect(await open(agent, cacheDir, { onLaunchingInstalledVersion })).toMatchObject({
+        kind: 'binary',
+        cmd: commandOf(cacheDir, INSTALLED_VERSION),
+      });
+      expect(launched).toEqual([INSTALLED_VERSION]);
+
+      release();
+      await agentUpdatesSettled();
+      expect(await open(agent, cacheDir, { onLaunchingInstalledVersion })).toMatchObject({
+        kind: 'binary',
+        cmd: commandOf(cacheDir, NEW_VERSION),
+      });
+      expect(launched).toEqual([INSTALLED_VERSION]);
+    });
+  });
+
+  test('a launch resolved only from an installed copy starts no update of an older install and resolves nothing', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, release, newVersionRequests) => {
+      const { cmd } = artifact.target;
+      await open(
+        manifest(INSTALLED_VERSION, archiveOf(INSTALLED_VERSION), cmd, artifact.sha),
+        cacheDir,
+      );
+      const agent = manifest(NEW_VERSION, archiveOf(NEW_VERSION), cmd, artifact.sha);
+
+      expect(
+        await resolveRegistryLaunch(agent, platformKey, log, cacheDir, async (launch) => launch, {
+          install: true,
+          installedOnly: true,
+        }),
+      ).toBeNull();
+
+      release();
+      await agentUpdatesSettled();
+      expect(newVersionRequests()).toBe(0);
+    });
+  });
+
+  test('a launch resolved only from an installed copy that may start updates starts the verified update of an older install and resolves nothing', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, release) => {
+      const { cmd } = artifact.target;
+      await open(
+        manifest(INSTALLED_VERSION, archiveOf(INSTALLED_VERSION), cmd, artifact.sha),
+        cacheDir,
+      );
+      const agent = manifest(NEW_VERSION, archiveOf(NEW_VERSION), cmd, artifact.sha);
+
+      expect(
+        await resolveRegistryLaunch(agent, platformKey, log, cacheDir, async (launch) => launch, {
+          install: true,
+          installedOnly: true,
+          startUpdates: true,
+        }),
+      ).toBeNull();
+
+      release();
+      await agentUpdatesSettled();
+      expect(await open(agent, cacheDir)).toMatchObject({
+        kind: 'binary',
+        cmd: commandOf(cacheDir, NEW_VERSION),
+      });
+    });
+  });
+
+  test('a launch resolved only from an installed copy starts the installed current version', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, release, newVersionRequests) => {
+      const agent = manifest(
+        NEW_VERSION,
+        archiveOf(NEW_VERSION),
+        artifact.target.cmd,
+        artifact.sha,
+      );
+      release();
+      await open(agent, cacheDir);
+      const requestsAfterInstall = newVersionRequests();
+
+      expect(
+        await resolveRegistryLaunch(agent, platformKey, log, cacheDir, async (launch) => launch, {
+          install: true,
+          installedOnly: true,
+        }),
+      ).toMatchObject({ kind: 'binary', cmd: commandOf(cacheDir, NEW_VERSION) });
+      expect(newVersionRequests()).toBe(requestsAfterInstall);
+    });
+  });
+
+  test('a launch resolved only from an installed copy downloads nothing for a binary agent that was never installed', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, _release, newVersionRequests) => {
+      const agent = manifest(
+        NEW_VERSION,
+        archiveOf(NEW_VERSION),
+        artifact.target.cmd,
+        artifact.sha,
+      );
+
+      expect(
+        await resolveRegistryLaunch(agent, platformKey, log, cacheDir, async (launch) => launch, {
+          install: true,
+          installedOnly: true,
+        }),
+      ).toBeNull();
+      await agentUpdatesSettled();
+      expect(newVersionRequests()).toBe(0);
+    });
+  });
+
+  test('a copy installed without a checksum never starts for a verified update', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, release, newVersionRequests) => {
+      const { cmd } = artifact.target;
+      await resolveRegistryLaunch(
+        manifest(INSTALLED_VERSION, archiveOf(INSTALLED_VERSION), cmd),
+        platformKey,
+        log,
+        cacheDir,
+        async (launch) => launch,
+        { install: true, confirmUnverifiedBinary: async () => true },
+      );
+      const launched: string[] = [];
+      let settled = false;
+      const opening = open(
+        manifest(NEW_VERSION, archiveOf(NEW_VERSION), cmd, artifact.sha),
+        cacheDir,
+        {
+          onLaunchingInstalledVersion: (version) => launched.push(version),
+        },
+      ).finally(() => {
+        settled = true;
+      });
+
+      await waitWithinTestBudget(
+        'the new version download to start',
+        () => newVersionRequests() === 1,
+        {
+          timeoutMs: 5_000,
+        },
+      );
+      expect(settled).toBe(false);
+
+      release();
+      expect(await opening).toMatchObject({
+        kind: 'binary',
+        cmd: commandOf(cacheDir, NEW_VERSION),
+      });
+      expect(launched).toEqual([]);
+    });
+  });
+
+  test('an unverified update asks first and never downloads or starts an installed copy on its own', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, _release, newVersionRequests) => {
+      const { cmd } = artifact.target;
+      await open(
+        manifest(INSTALLED_VERSION, archiveOf(INSTALLED_VERSION), cmd, artifact.sha),
+        cacheDir,
+      );
+      await expect(
+        resolveRegistryLaunch(
+          manifest(NEW_VERSION, archiveOf(NEW_VERSION), cmd),
+          platformKey,
+          log,
+          cacheDir,
+          async (launch) => launch,
+          { install: true, confirmUnverifiedBinary: async () => false },
+        ),
+      ).rejects.toThrow(/approval/i);
+      await agentUpdatesSettled();
+      expect(newVersionRequests()).toBe(0);
+    });
+  });
+
+  test('a checksum failure during the update stops the installed version from starting', async () => {
+    const cacheDir = tmp();
+    const artifact = buildBinaryTarball(tmp());
+    await withArchives(artifact.bytes, async (archiveOf, release) => {
+      const { cmd } = artifact.target;
+      await open(
+        manifest(INSTALLED_VERSION, archiveOf(INSTALLED_VERSION), cmd, artifact.sha),
+        cacheDir,
+      );
+      const agent = manifest(NEW_VERSION, archiveOf(NEW_VERSION), cmd, '0'.repeat(64));
+
+      expect(await open(agent, cacheDir)).toMatchObject({
+        cmd: commandOf(cacheDir, INSTALLED_VERSION),
+      });
+      release();
+      await agentUpdatesSettled();
+
+      await expect(open(agent, cacheDir)).rejects.toMatchObject({
+        message: expect.stringMatching(/checksum mismatch.*remembered from a recent attempt/),
+      });
+    });
+  });
+});
+
+describe('install failure reasons', () => {
+  const install = (cacheDir: string, target: RegistryBinaryTarget, fetchImpl: typeof fetch) =>
+    ensureBinaryInstalled('test-agent', '1.0.0', target, cacheDir, log, { fetchImpl }).catch(
+      (err: unknown) => err,
+    );
+
+  test('an archive whose checksum does not match is named a checksum mismatch', async () => {
+    const artifact = buildBinaryTarball(tmp());
+    const failure = await install(
+      tmp(),
+      { ...artifact.target, sha256: '0'.repeat(64) },
+      binaryFetch(artifact.bytes),
+    );
+    expect(failure).toMatchObject({ code: 'install-failed', installReason: 'checksum-mismatch' });
+  });
+
+  test('an archive the server refuses to serve is named a failed download', async () => {
+    const artifact = buildBinaryTarball(tmp());
+    const failure = await install(
+      tmp(),
+      { ...artifact.target, sha256: artifact.sha },
+      (async () => new Response('gone', { status: 404 })) as unknown as typeof fetch,
+    );
+    expect(failure).toMatchObject({ code: 'install-failed', installReason: 'download-failed' });
+  });
+
+  test('an archive with no usable command is named unusable, and the remembered retry says so', async () => {
+    const artifact = buildBinaryTarball(tmp());
+    const cacheDir = tmp();
+    const target = { ...artifact.target, cmd: './package/bin/missing', sha256: artifact.sha };
+    expect(await install(cacheDir, target, binaryFetch(artifact.bytes))).toMatchObject({
+      code: 'install-failed',
+      installReason: 'archive-unusable',
+    });
+    expect(await install(cacheDir, target, binaryFetch(artifact.bytes))).toMatchObject({
+      code: 'install-failed',
+      installReason: 'recent-failure',
+    });
+  });
+
+  test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'a cache folder it may not write is named a disk or permission problem',
+    async () => {
+      const artifact = buildBinaryTarball(tmp());
+      const cacheDir = tmp();
+      chmodSync(cacheDir, 0o500);
+      try {
+        expect(
+          await install(
+            cacheDir,
+            { ...artifact.target, sha256: artifact.sha },
+            binaryFetch(artifact.bytes),
+          ),
+        ).toMatchObject({ code: 'install-failed', installReason: 'disk-or-permission' });
+      } finally {
+        chmodSync(cacheDir, 0o700);
+      }
+    },
+  );
+
+  test('a release-date refusal from npm or uv is named a release too new', () => {
+    const npx: ResolvedLaunch = {
+      cmd: 'npx',
+      args: [],
+      env: {},
+      kind: 'npx',
+      pathFromOverlay: false,
+    };
+    expect(
+      packageAcquisitionFailure(
+        npx,
+        'npm error code ETARGET\nnpm error notarget No matching version found with a date before 1970-01-01',
+      ),
+    ).toMatchObject({ code: 'install-failed', installReason: 'release-too-new' });
+    expect(
+      packageAcquisitionFailure(
+        { ...npx, kind: 'uvx' },
+        'No solution found when resolving tool dependencies\nversions were filtered by `exclude-newer`',
+      ),
+    ).toMatchObject({ code: 'install-failed', installReason: 'release-too-new' });
+  });
+
+  test('marks unpinned npx registry launches as installsOnStart', async () => {
+    const cacheDir = tmp();
+    const manifest: RegistryAgent = {
+      id: 'unpinned-npx',
+      name: 'Unpinned NPX',
+      version: '1.0.0',
+      distribution: { npx: { package: '@fake/unpinned-agent' } },
+    };
+    const launch = await resolveRegistryLaunch(
+      manifest,
+      'darwin-aarch64',
+      log,
+      cacheDir,
+      async (raw) => raw,
+    );
+    expect(launch).toMatchObject({ kind: 'npx', installsOnStart: true });
+  });
 });

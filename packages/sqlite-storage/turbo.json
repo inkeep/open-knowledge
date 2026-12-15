@@ -1,0 +1,17 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "passThroughEnv": ["OK_TEST_WATCHDOG_FILE_EVENTS"]
+    },
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!README.md",
+        "!CHANGELOG.md",
+        "$TURBO_ROOT$/test-support/test-only-source-file.mjs"
+      ]
+    }
+  }
+}

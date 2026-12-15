@@ -1,29 +1,15 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import type { Server } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { defaultScheduler, LOCAL_DIR, OK_DIR } from '@inkeep/open-knowledge-core';
-import {
-  type BootedServer,
-  bootServer,
-  ConfigSchema,
-  ensureProjectGit,
-} from '@inkeep/open-knowledge-server';
+import { defaultScheduler } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
-import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import * as idleShutdown from '../../../server/src/idle-shutdown.ts';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
-import { waitForSync } from './test-harness.ts';
+import { prepareStoreBackedSandbox, type StoreBackedSandbox, waitForSync } from './test-harness.ts';
 
 const fixtureHome = vi.hoisted(() => ({ path: '' }));
 
@@ -35,9 +21,15 @@ vi.mock('node:os', async (importOriginal) => ({
 const IDLE_SHUTDOWN_MS = 400;
 const WS_CLOSE_SETTLE_MS = 150;
 
-let booted: BootedServer | null = null;
-let contentDir = '';
-let lockPath = '';
+interface IdleHost {
+  readonly port: number;
+  readonly httpServer: Server;
+  readonly lockPath: string;
+}
+
+let folderHost: { readonly close: () => Promise<void> } | null = null;
+let sandbox: StoreBackedSandbox | null = null;
+let served: IdleHost | null = null;
 let idleShutdownPromise: Promise<void> | undefined;
 const clientsSynced = Promise.withResolvers<void>();
 
@@ -56,55 +48,51 @@ beforeAll(async () => {
       },
     }),
   );
-  contentDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-idle-multi-')));
-  await ensureProjectGit(contentDir);
-  configureTestGitRepository(contentDir);
-  const okDir = join(contentDir, OK_DIR);
-  mkdirSync(okDir, { recursive: true });
-  writeFileSync(join(okDir, 'config.yml'), '', 'utf-8');
-  writeFileSync(join(okDir, '.gitignore'), '', 'utf-8');
-  booted = await bootServer({
-    host: '127.0.0.1',
-    config: ConfigSchema.parse({}),
-    contentDir,
-    port: 0,
-    quiet: true,
-    gitEnabled: false,
-    skipAutoInit: true,
-    configHomedirOverride: fixtureHome.path,
+  sandbox = prepareStoreBackedSandbox({}, 0, 'createTestServer');
+  const { startLocalFolderHost } = await import(
+    '@inkeep/openknowledge-node-sqlite-host/local-folder'
+  );
+  const host = await startLocalFolderHost({
+    ...sandbox.hostOptions,
     idleShutdownMs: IDLE_SHUTDOWN_MS,
-    idleShutdownHandler: (destroyServer) => () => {
-      idleShutdownPromise = destroyServer();
-      return idleShutdownPromise;
+    onIdle: () => {
+      idleShutdownPromise = host.close();
     },
   });
+  folderHost = host;
+  await host.opening;
+  await sandbox.seedDefaultDocument(host.port);
+  served = {
+    port: host.port,
+    httpServer: host.httpServer,
+    lockPath: join(host.lockDir, 'server.lock'),
+  };
   expect(attachSpy).toHaveBeenCalledOnce();
-  lockPath = resolve(contentDir, OK_DIR, LOCAL_DIR, 'server.lock');
 }, HARNESS_BOOT_TIMEOUT_MS);
 
 afterAll(async () => {
   try {
-    await booted?.destroy();
-    await idleShutdownPromise;
+    await (idleShutdownPromise ?? folderHost?.close());
   } finally {
     vi.restoreAllMocks();
-    rmSync(contentDir, { recursive: true, force: true });
+    await sandbox?.remove();
     rmSync(fixtureHome.path, { recursive: true, force: true });
   }
 });
 
 test('closing spawning editor leaves sibling editor connected; idle-shutdown fires only when both disconnect', async () => {
-  const server = booted;
+  const server = served;
   if (server === null) {
-    throw new Error('bootServer did not initialize');
+    throw new Error('the server under test did not initialize');
   }
-  const port = server.port;
+  const { port, lockPath } = server;
 
   const docA = `idle-multi-a-${crypto.randomUUID()}`;
   const docB = `idle-multi-b-${crypto.randomUUID()}`;
   const yDocA = new Y.Doc();
   const yDocB = new Y.Doc();
   const providerA = new HocuspocusProvider({
+    token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
     name: docA,
     document: yDocA,
@@ -117,6 +105,7 @@ test('closing spawning editor leaves sibling editor connected; idle-shutdown fir
     }
   });
   const providerB = new HocuspocusProvider({
+    token: JSON.stringify({ clientConnectionType: 'browser' }),
     url: `ws://127.0.0.1:${port}/collab`,
     name: docB,
     document: yDocB,

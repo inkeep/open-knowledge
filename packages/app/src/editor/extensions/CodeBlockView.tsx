@@ -1,5 +1,5 @@
 /**
- * Mirrors the JsxComponentView chrome pattern (precedent #30) so codeblocks compose visually with
+ * Mirrors the JsxComponentView chrome pattern (precedent #no-hidden-content) so codeblocks compose visually with
  * other rich blocks.
  */
 
@@ -9,9 +9,9 @@ import { NodeViewContent, NodeViewWrapper } from '@tiptap/react';
 import {
   Check,
   ChevronDown,
-  Copy,
   Eye,
   EyeOff,
+  MessageSquare,
   Pencil,
   Settings2,
   Sparkles,
@@ -19,7 +19,12 @@ import {
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useEffect, useId, useRef, useState } from 'react';
-import { emitStartComment } from '@/comments/store';
+import { emitStartComment } from '@/comments/thread-bus';
+import { canStartCommentAgents } from '@/comments/use-mentionable-agents';
+import { CopyButton } from '@/components/copy/CopyButton';
+import { CopyFailureLine } from '@/components/copy/CopyFailureLine';
+import { useCopyAction } from '@/components/copy/use-copy';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
 import {
   Command,
   CommandEmpty,
@@ -29,14 +34,18 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useIsEmbedded } from '@/hooks/use-is-embedded';
 import { subscribeColorThemeEpoch } from '@/lib/color-theme-epoch';
 import { cn } from '@/lib/utils';
 import { OPT_OUT_ATTR } from '../clipboard/index.ts';
-import { CodePreviewEditModal } from '../components/CodePreviewEditModal';
+import { InlineTextEdit } from '../components/InlineTextEdit.tsx';
+import {
+  LazyCodePreviewEditModal,
+  preloadCodePreviewEditModal,
+} from '../components/lazy-code-mirror-surfaces';
 import { PreviewBlockedNotice } from '../components/PreviewBlockedNotice';
 import { ResizeHandles } from '../components/ResizeHandles.tsx';
+import { useEditorTakesEdits } from '../document-access';
 import { CODE_BLOCK_LANGUAGES, normalizeCodeLanguage } from './code-block-languages';
 import {
   addMetaToken,
@@ -93,9 +102,9 @@ function useCursorInside(editor: NodeViewProps['editor'], getPos: NodeViewProps[
 
 export function CodeBlockView({ node, updateAttributes, editor, getPos, selected }: NodeViewProps) {
   const { t } = useLingui();
+  const commentReachesAgents = canStartCommentAgents();
+  const CommentIcon = commentReachesAgents ? Sparkles : MessageSquare;
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyResetRef = useRef<number | null>(null);
   const previewWrapperRef = useRef<HTMLDivElement | null>(null);
   const previewFrameRef = useRef<HTMLIFrameElement | null>(null);
   const [autoHeight, setAutoHeight] = useState<number | null>(null);
@@ -109,6 +118,11 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
   const [bakedTheme] = useState<PreviewTheme>(readAppTheme);
   const rawLanguage = (node.attrs.language as string | null) ?? null;
   const rawMeta = (node.attrs.meta as string | null) ?? null;
+  const updateFenceInfo = (info: { language?: string | null; meta?: string | null }) => {
+    updateAttributes(
+      node.attrs.sourceStyle === 'indented' ? { ...info, sourceStyle: 'fenced' } : info,
+    );
+  };
   const title = getMetaTitle(rawMeta);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -125,6 +139,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
   const baseId = useId();
   const titleInputId = `${baseId}-title-input`;
   const titleHelpId = `${baseId}-title-help`;
+  const codeId = `${baseId}-code`;
   const rawMetaRef = useRef(rawMeta);
   useEffect(() => {
     rawMetaRef.current = rawMeta;
@@ -144,15 +159,11 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
   const effectivePreviewHeight =
     previewHeight ?? (autoHeight !== null ? `${autoHeight}px` : undefined);
   const codeVisible = !previewActive;
+  const copyCode = useCopyAction(node.textContent, {
+    valueId: codeVisible ? codeId : undefined,
+  });
 
-  useEffect(
-    () => () => {
-      if (copyResetRef.current !== null) window.clearTimeout(copyResetRef.current);
-    },
-    [],
-  );
-
-  const editable = editor.isEditable;
+  const editable = useEditorTakesEdits(editor);
   const cursorInside = useCursorInside(editor, getPos);
 
   useEffect(() => {
@@ -181,20 +192,6 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
-  const handleCopy = () => {
-    const text = node.textContent;
-    const flipSuccess = () => {
-      setCopied(true);
-      if (copyResetRef.current !== null) window.clearTimeout(copyResetRef.current);
-      copyResetRef.current = window.setTimeout(() => setCopied(false), 1200);
-    };
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(text).then(flipSuccess, () => {});
-      }
-    } catch {}
-  };
-
   const handleDelete = () => {
     const pos = typeof getPos === 'function' ? getPos() : undefined;
     if (typeof pos !== 'number') return;
@@ -210,13 +207,13 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
     const next = previewToggled
       ? removeMetaToken(rawMeta, 'preview')
       : addMetaToken(rawMeta, 'preview');
-    updateAttributes({ meta: next });
+    updateFenceInfo({ meta: next });
   };
 
   const handleTitleChange = (raw: string) => {
     const newMeta = setMetaTitle(rawMeta, raw.length > 0 ? raw : null);
     if (newMeta === rawMeta) return;
-    updateAttributes({ meta: newMeta });
+    updateFenceInfo({ meta: newMeta });
   };
 
   const handleEditSave = (value: string) => {
@@ -238,7 +235,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
     const h = `${Math.round(size.height)}px`;
     const withHeight = setMetaKeyValue(rawMetaRef.current, 'h', h);
     const next = setMetaKeyValue(withHeight, 'w', w);
-    updateAttributes({ meta: next });
+    updateFenceInfo({ meta: next });
   };
 
   return (
@@ -257,6 +254,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
         // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- stopPropagation required so resize-handle drags don't bubble into PM
         <div
           ref={previewWrapperRef}
+          data-preview-host=""
           className={cn(
             'ok-codeblock-preview',
             codeVisible ? 'ok-codeblock-preview--with-code' : 'ok-codeblock-preview--solo',
@@ -271,7 +269,8 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
           <PreviewFrame
             title={t`HTML preview`}
             frameRef={previewFrameRef}
-            html={buildPreviewIframeHeader(bakedTheme) + node.textContent}
+            header={buildPreviewIframeHeader(bakedTheme)}
+            content={node.textContent}
             className="ok-codeblock-preview-frame"
             onLoad={() => {
               setBlockedRequests(null);
@@ -281,22 +280,24 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
               );
             }}
           />
-          <ResizeHandles
-            targetRef={previewWrapperRef}
-            bounds={{
-              minWidth: 192,
-              maxWidth: Math.round(window.innerWidth * 0.9),
-              minHeight: 128,
-              maxHeight: Math.round(window.innerHeight * 0.9),
-            }}
-            onResize={(size) => {
-              const el = previewWrapperRef.current;
-              if (!el) return;
-              el.style.width = `${size.width}px`;
-              el.style.height = `${size.height}px`;
-            }}
-            onResizeEnd={handleResizeEnd}
-          />
+          {editable ? (
+            <ResizeHandles
+              targetRef={previewWrapperRef}
+              bounds={{
+                minWidth: 192,
+                maxWidth: Math.round(window.innerWidth * 0.9),
+                minHeight: 128,
+                maxHeight: Math.round(window.innerHeight * 0.9),
+              }}
+              onResize={(size) => {
+                const el = previewWrapperRef.current;
+                if (!el) return;
+                el.style.width = `${size.width}px`;
+                el.style.height = `${size.height}px`;
+              }}
+              onResizeEnd={handleResizeEnd}
+            />
+          ) : null}
         </div>
       ) : null}
 
@@ -315,7 +316,17 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
           data-testid="ok-codeblock-title"
           title={title}
         >
-          <span className="ok-codeblock-title-text">{title}</span>
+          {editable ? (
+            <InlineTextEdit
+              editor={editor}
+              value={title}
+              ariaLabel={t`Title`}
+              className="ok-codeblock-title-text"
+              onCommit={handleTitleChange}
+            />
+          ) : (
+            <span className="ok-codeblock-title-text">{title}</span>
+          )}
         </div>
       ) : null}
 
@@ -329,6 +340,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
       >
         <NodeViewContent<'code'>
           as="code"
+          id={codeId}
           className={cn(
             'hljs block whitespace-pre bg-transparent p-0',
             rawLanguage ? `language-${rawLanguage}` : undefined,
@@ -336,23 +348,30 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
         />
       </pre>
 
+      <div className="mt-1 empty:hidden" contentEditable={false}>
+        <CopyFailureLine action={copyCode} />
+      </div>
+
       <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- stopPropagation required inside PM NodeView
         className="ok-codeblock-chrome"
+        data-copy-feedback={copyCode.state.phase === 'idle' ? undefined : copyCode.state.phase}
         contentEditable={false}
         onMouseDown={(e) => e.stopPropagation()}
         {...{ [OPT_OUT_ATTR]: 'true' }}
       >
         <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              disabled={!editable}
-              className="ok-codeblock-chrome-btn ok-codeblock-chrome-lang"
-              aria-label={t`Code block language: ${currentLabel}. Click to change.`}
-            >
-              <span>{currentLabel}</span>
-              {editable ? <ChevronDown className="size-3 opacity-60" aria-hidden="true" /> : null}
-            </button>
+          <PopoverTrigger
+            disabled={!editable}
+            render={
+              <button
+                type="button"
+                className="ok-codeblock-chrome-btn ok-codeblock-chrome-lang"
+                aria-label={t`Code block language: ${currentLabel}. Click to change.`}
+              />
+            }
+          >
+            <span>{currentLabel}</span>
+            {editable ? <ChevronDown className="size-3 opacity-60" aria-hidden="true" /> : null}
           </PopoverTrigger>
           <PopoverContent align="end" sideOffset={6} className="w-56 p-0">
             <Command
@@ -376,7 +395,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
                         value={`${displayLabel(lang)} ${lang.label} ${lang.value} ${lang.aliases?.join(' ') ?? ''}`}
                         onSelect={() => {
                           const next = lang.value === PLAIN_TEXT ? null : lang.value;
-                          updateAttributes({ language: next });
+                          updateFenceInfo({ language: next });
                           setOpen(false);
                           editor.commands.focus();
                         }}
@@ -398,6 +417,8 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
             className="ok-codeblock-chrome-btn"
             aria-label={t`Edit source`}
             data-testid="ok-codeblock-edit-btn"
+            onPointerEnter={preloadCodePreviewEditModal}
+            onFocus={preloadCodePreviewEditModal}
             onClick={() => setEditOpen(true)}
           >
             <Pencil className="size-3.5" aria-hidden="true" />
@@ -419,15 +440,17 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
 
         {editable ? (
           <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
-            <PopoverTrigger asChild>
-              <button
-                type="button"
-                className="ok-codeblock-chrome-btn"
-                data-active={title ? 'true' : undefined}
-                aria-label={t`Code block settings`}
-              >
-                <Settings2 className="size-3.5" aria-hidden="true" />
-              </button>
+            <PopoverTrigger
+              render={
+                <button
+                  type="button"
+                  className="ok-codeblock-chrome-btn"
+                  data-active={title ? 'true' : undefined}
+                  aria-label={t`Code block settings`}
+                />
+              }
+            >
+              <Settings2 className="size-3.5" aria-hidden="true" />
             </PopoverTrigger>
             <PopoverContent align="end" sideOffset={6} className="w-64 p-3">
               <div className="flex flex-col gap-1.5">
@@ -463,11 +486,15 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
           </Popover>
         ) : null}
 
-        {isEmbedded ? null : (
+        {isEmbedded || !editable ? null : (
           <button
             type="button"
             className="ok-codeblock-chrome-btn"
-            aria-label={t`Comment or ask AI about this code block`}
+            aria-label={
+              commentReachesAgents
+                ? t`Comment or ask AI about this code block`
+                : t`Comment on this code block`
+            }
             data-testid="ok-codeblock-ask-ai-btn"
             onClick={() => {
               if (!selectionIsInsideThisBlock()) {
@@ -481,25 +508,14 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
                   return;
                 }
               }
-              requestAnimationFrame(() => emitStartComment());
+              requestAnimationFrame(() => emitStartComment(editor));
             }}
           >
-            <Sparkles className="size-3.5" aria-hidden="true" />
+            <CommentIcon className="size-3.5" aria-hidden="true" />
           </button>
         )}
 
-        <button
-          type="button"
-          className="ok-codeblock-chrome-btn"
-          aria-label={copied ? t`Copied` : t`Copy code`}
-          onClick={handleCopy}
-        >
-          {copied ? (
-            <Check className="size-3.5" aria-hidden="true" />
-          ) : (
-            <Copy className="size-3.5" aria-hidden="true" />
-          )}
-        </button>
+        <CopyButton face="code-block" action={copyCode} label={t`Copy code`} />
 
         {editable ? (
           <button
@@ -513,7 +529,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
         ) : null}
       </div>
       {editable && previewActive ? (
-        <CodePreviewEditModal
+        <LazyCodePreviewEditModal
           open={editOpen}
           onOpenChange={setEditOpen}
           initialValue={node.textContent}
@@ -523,7 +539,8 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
             <PreviewFrame
               title={t`HTML preview`}
               className="size-full border-0"
-              html={buildPreviewIframeHeader(bakedTheme) + value}
+              header={buildPreviewIframeHeader(bakedTheme)}
+              content={value}
             />
           )}
           onSave={handleEditSave}

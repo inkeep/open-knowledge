@@ -7,7 +7,7 @@ import {
   SUCCESS_CACHE_CONTROL,
 } from '../../../lib/download-links.ts';
 
-const TEST_DMG_URL = `https://github.com/inkeep/open-knowledge/releases/download/v0.1.0-beta.1/${BETA_DMG_ASSET_NAME}`;
+const TEST_DMG_URL = `https://github.com/inkeep/openknowledge/releases/download/v0.1.0-beta.1/${BETA_DMG_ASSET_NAME}`;
 
 let _redirect: PrereleaseRedirect = { kind: 'fresh', url: TEST_DMG_URL };
 

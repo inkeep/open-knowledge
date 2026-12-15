@@ -62,7 +62,6 @@ async function mountProductionEditor(): Promise<Mounted> {
   globalThis.document.body.appendChild(parent);
   const mounted = mountSourceUndoEditor({
     ytext: client.ytext,
-    awareness: client.provider.awareness ?? undefined,
     wiring: 'production',
     parent,
   });

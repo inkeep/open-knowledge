@@ -1,0 +1,417 @@
+import type { OrphanMode } from '@inkeep/openknowledge-core';
+import type {
+  BacklinkCountsSuccess,
+  BacklinksSuccess,
+  DeadLinksSuccess,
+  KnownForwardLinkEntry,
+  KnownForwardLinksSuccess,
+  KnownHubEntry,
+  KnownHubsSuccess,
+  KnownLinkGraphNode,
+  KnownLinkGraphSuccess,
+  OrphansSuccess,
+  TagsForNameSuccess,
+  TagsListSuccess,
+} from '@inkeep/openknowledge-core/schemas/api';
+import {
+  isDerivedDocumentIndexClosedError,
+  isLocalTargetIndexNotReadyError,
+} from './derived-index-errors.ts';
+import { InvalidLinkQueryError, LinkIndexUnavailableError } from './link-graph-errors.ts';
+import {
+  type BacklinkEntry,
+  type DeadLinkEntry,
+  type ForwardLinkEntry,
+  type GraphNode,
+  type HubEntry,
+  type HubPosition,
+  type LinkGraphIndex,
+  parseSkillBundleDocAnyScope,
+} from './link-graph-index.ts';
+import type { NamePage, PathKeyed } from './link-list-keyset.ts';
+import { toForwardLinkAssets } from './local-target-assessment.ts';
+import type { LocalTargetSourceAssessments } from './local-target-index.ts';
+import type { FrontmatterMetadata } from './page-identity.ts';
+import { isInternalBundleSkillName } from './skill-bundles.ts';
+import type { UnindexedDocuments } from './stored-link-graph.ts';
+import type { TagDocMatch, TagSummaryEntry } from './tag-catalog.ts';
+
+export const LINK_VIEW_CHANNELS = ['backlinks', 'graph', 'tags'] as const;
+
+const NO_UNINDEXED_DOCUMENTS: UnindexedDocuments = { pages: [], total: 0 };
+
+export type LinkGraphFocus =
+  | { readonly docName: string; readonly degrees: number }
+  | { readonly docName?: never; readonly degrees?: never };
+
+type WholeList<Page> = { [Key in keyof Page as Key extends 'nextCursor' ? never : Key]: Page[Key] };
+
+export interface NamedRow<Item> {
+  readonly name: string;
+  readonly item: Item | undefined;
+}
+
+type NamedPage<Page extends { readonly items: readonly unknown[] }> = {
+  [Key in keyof Page as Key extends 'nextCursor' | 'items' ? never : Key]: Page[Key];
+} & { readonly items: readonly NamedRow<Page['items'][number]>[] };
+
+export interface LinkGraphReads {
+  backlinks(
+    docName: string,
+    options?: { readonly unindexed?: boolean },
+  ): Promise<WholeList<BacklinksSuccess>>;
+  backlinksPage(docName: string, page: NamePage): Promise<NamedPage<BacklinksSuccess>>;
+  backlinkCounts(docNames: readonly string[]): Promise<BacklinkCountsSuccess>;
+  forwardLinks(
+    docName: string,
+    options?: { readonly assets?: boolean },
+  ): Promise<WholeList<KnownForwardLinksSuccess>>;
+  graph(focus: LinkGraphFocus): Promise<KnownLinkGraphSuccess>;
+  deadLinks(sourceNames: readonly string[] | undefined): Promise<WholeList<DeadLinksSuccess>>;
+  orphans(mode: OrphanMode): Promise<WholeList<OrphansSuccess>>;
+  orphansPage(mode: OrphanMode, page: NamePage): Promise<NamedPage<OrphansSuccess>>;
+  hubs(limit: number, after?: HubPosition): Promise<WholeList<KnownHubsSuccess>>;
+  tags(): Promise<WholeList<TagsListSuccess>>;
+  tagsPage(page: NamePage): Promise<WholeList<TagsListSuccess>>;
+  taggedDocuments(name: string): Promise<WholeList<TagsForNameSuccess>>;
+  taggedDocumentsPage(name: string, page: NamePage): Promise<NamedPage<TagsForNameSuccess>>;
+}
+
+export type LinkGraph = ReturnType<LinkGraphIndex['getLinkGraph']>;
+
+export interface LinkGraphIndexPort {
+  readonly getBacklinks: (documentName: string) => Promise<BacklinkEntry[]>;
+  readonly getBacklinksPage: (
+    documentName: string,
+    page: NamePage,
+  ) => Promise<PathKeyed<BacklinkEntry>[]>;
+  readonly getBacklinkCounts: (documentNames: readonly string[]) => Promise<Record<string, number>>;
+  readonly getUnindexedDocuments: () => Promise<UnindexedDocuments>;
+  readonly getForwardLinkEntries: (documentName: string) => Promise<ForwardLinkEntry[]>;
+  readonly getLinkGraphNeighborhood: (documentName: string, degrees: number) => Promise<LinkGraph>;
+  readonly getLinkGraph: () => Promise<LinkGraph>;
+  readonly getHubs: (limit?: number, after?: HubPosition) => Promise<HubEntry[]>;
+  readonly getOrphans: (documentNames: string[], mode: OrphanMode) => Promise<string[]>;
+  readonly getOrphansPage: (mode: OrphanMode, page: NamePage) => Promise<PathKeyed<string>[]>;
+  readonly getDeadLinks: (
+    admittedDocuments: Iterable<string>,
+    sourceDocumentNames?: readonly string[],
+  ) => Promise<DeadLinkEntry[]>;
+  readonly getAllTags: () => Promise<TagSummaryEntry[]>;
+  readonly getTagsPage: (page: NamePage) => Promise<TagSummaryEntry[]>;
+  readonly getDocsForTagWithMatches: (tag: string) => Promise<TagDocMatch[]>;
+  readonly getDocsForTagPage: (tag: string, page: NamePage) => Promise<PathKeyed<TagDocMatch>[]>;
+  readonly getLocalTargetAssessmentsForSources?: (
+    sourceDocumentNames?: readonly string[],
+  ) => Promise<readonly LocalTargetSourceAssessments[]>;
+  readonly localTargetIdOf?: (path: string) => string | undefined;
+}
+
+export interface LinkedPage {
+  readonly id: string;
+  readonly path: string;
+  readonly title: string;
+  readonly metadata: FrontmatterMetadata;
+}
+
+export interface LinkGraphReadDeps {
+  linkIndex: LinkGraphIndexPort | undefined;
+  published?: (docName: string) => boolean;
+  listDocNames: () => Iterable<string> | Promise<Iterable<string>>;
+  isSafeDocName: (docName: string) => boolean;
+  pageOf: (docName: string) => LinkedPage | undefined;
+  folderOf: (target: string) => string | undefined;
+  resolveAlias: (docName: string) => string;
+}
+
+type LinkTarget =
+  | { readonly kind: 'resolved'; readonly target: string; readonly page: LinkedPage }
+  | { readonly kind: 'folder'; readonly target: string; readonly path: string }
+  | { readonly kind: 'missing'; readonly target: string };
+
+function byPath(a: { readonly path: string }, b: { readonly path: string }): number {
+  return a.path.localeCompare(b.path);
+}
+
+function managedSkill(docName: string): boolean {
+  const bundle = parseSkillBundleDocAnyScope(docName);
+  return bundle !== null && isInternalBundleSkillName(bundle.name);
+}
+
+export function createLinkGraphReads(deps: LinkGraphReadDeps): LinkGraphReads {
+  const { linkIndex, published, listDocNames, isSafeDocName, pageOf, folderOf, resolveAlias } =
+    deps;
+
+  const publishedDocName = (docName: string): string => {
+    if (published?.(docName) === false)
+      throw new LinkIndexUnavailableError(
+        'Link index is waiting for a document change to settle.',
+        true,
+      );
+    return docName;
+  };
+
+  const validDocName = (docName: string, field = 'docName'): string => {
+    if (!isSafeDocName(docName)) throw new InvalidLinkQueryError(`Invalid ${field}.`);
+    return docName;
+  };
+
+  const safeDocName = (docName: string, field = 'docName'): string =>
+    publishedDocName(validDocName(docName, field));
+
+  const fromIndex = async <T>(read: (index: LinkGraphIndexPort) => Promise<T>): Promise<T> => {
+    if (!linkIndex) throw new LinkIndexUnavailableError('Link index is not configured.', false);
+    try {
+      return await read(linkIndex);
+    } catch (error) {
+      if (isDerivedDocumentIndexClosedError(error))
+        throw new LinkIndexUnavailableError('Link index is shutting down.', true, {
+          cause: error,
+        });
+      throw error;
+    }
+  };
+
+  const documentRows = (names: Iterable<string>) =>
+    [...names]
+      .flatMap((name) => {
+        const page = pageOf(name);
+        return page === undefined ? [] : [{ id: page.id, path: page.path, title: page.title }];
+      })
+      .sort(byPath);
+
+  const linkTarget = (target: string, resolved = true): LinkTarget => {
+    const page = resolved ? pageOf(target) : undefined;
+    if (page !== undefined) return { kind: 'resolved', target, page };
+    const folder = folderOf(target);
+    if (folder !== undefined) return { kind: 'folder', target, path: folder };
+    return { kind: 'missing', target };
+  };
+
+  const forwardRow = (entry: ForwardLinkEntry): KnownForwardLinkEntry => {
+    if (entry.kind === 'external')
+      return { kind: 'external', url: entry.url, title: entry.label ?? entry.url };
+    const target = linkTarget(entry.target, entry.resolved);
+    switch (target.kind) {
+      case 'resolved':
+        return {
+          kind: 'document',
+          target: target.target,
+          id: target.page.id,
+          path: target.page.path,
+          title: target.page.title,
+          anchor: entry.anchor,
+        };
+      case 'folder':
+        return { kind: 'folder', target: target.target, path: target.path };
+      case 'missing':
+        return { kind: 'missing_document', target: target.target, anchor: entry.anchor };
+    }
+  };
+
+  const graphNode = (node: GraphNode): KnownLinkGraphNode => {
+    if (node.kind === 'external')
+      return { key: node.id, kind: 'external', url: node.url, title: node.label ?? node.url };
+    const target = linkTarget(node.docName);
+    switch (target.kind) {
+      case 'resolved':
+        return {
+          key: node.id,
+          kind: 'document',
+          target: target.target,
+          id: target.page.id,
+          path: target.page.path,
+          title: target.page.title,
+          anchor: node.anchor ?? null,
+          cluster: target.page.metadata.cluster ?? null,
+          category: target.page.metadata.category ?? null,
+          tags: target.page.metadata.tags ?? [],
+          managed: managedSkill(node.docName),
+        };
+      case 'folder':
+        return { key: node.id, kind: 'folder', target: target.target, path: target.path };
+      case 'missing':
+        return { key: node.id, kind: 'missing_document', target: target.target };
+    }
+  };
+
+  const hubRow = (hub: HubEntry): KnownHubEntry => {
+    const target = linkTarget(hub.docName);
+    switch (target.kind) {
+      case 'resolved':
+        return {
+          kind: 'document',
+          target: target.target,
+          id: target.page.id,
+          path: target.page.path,
+          title: target.page.title,
+          count: hub.count,
+        };
+      case 'folder':
+        return { kind: 'folder', target: target.target, path: target.path, count: hub.count };
+      case 'missing':
+        return { kind: 'missing_document', target: target.target, count: hub.count };
+    }
+  };
+
+  const forwardAssets = async (index: LinkGraphIndexPort, docName: string) => {
+    try {
+      const sources = await index.getLocalTargetAssessmentsForSources?.([docName]);
+      if (sources === undefined) return undefined;
+      return toForwardLinkAssets(
+        sources.flatMap((entry) => entry.assessments),
+        (path) => index.localTargetIdOf?.(path),
+      );
+    } catch (error) {
+      if (isLocalTargetIndexNotReadyError(error)) return undefined;
+      throw error;
+    }
+  };
+
+  const documentRow = (name: string) => {
+    const page = pageOf(name);
+    return page === undefined ? undefined : { id: page.id, path: page.path, title: page.title };
+  };
+
+  const backlinksOf = <Entry, Row>(
+    raw: string,
+    unindexedRead: boolean,
+    read: (index: LinkGraphIndexPort, docName: string) => Promise<Entry[]>,
+    rows: (entries: readonly Entry[]) => Row[],
+  ) =>
+    fromIndex(async (index) => {
+      const docName = safeDocName(raw);
+      const unindexed = unindexedRead
+        ? await index.getUnindexedDocuments()
+        : NO_UNINDEXED_DOCUMENTS;
+      return {
+        items: rows(await read(index, docName)),
+        unindexedDocuments: unindexed.pages.map((page) => ({ id: page.docId, path: page.path })),
+        unindexedDocumentCount: unindexed.total,
+      };
+    });
+
+  const backlinkItem = (entry: BacklinkEntry) => {
+    const row = documentRow(entry.source);
+    return row === undefined ? undefined : { ...row, anchor: entry.anchor };
+  };
+
+  const taggedItem = ({ docName, matchingTags }: TagDocMatch) => {
+    const row = documentRow(docName);
+    return row === undefined ? undefined : { ...row, matchingTags };
+  };
+
+  return {
+    backlinks: (raw, options) =>
+      backlinksOf(
+        raw,
+        options?.unindexed !== false,
+        (index, docName) => index.getBacklinks(docName),
+        (entries) =>
+          entries.flatMap((entry) => {
+            const item = backlinkItem(entry);
+            return item === undefined ? [] : [item];
+          }),
+      ),
+
+    backlinksPage: (raw, page) =>
+      backlinksOf(
+        raw,
+        true,
+        (index, docName) => index.getBacklinksPage(docName, page),
+        (entries) => entries.map(({ path, entry }) => ({ name: path, item: backlinkItem(entry) })),
+      ),
+
+    backlinkCounts: (raw) =>
+      fromIndex(async (index) => {
+        const docNames = raw
+          .map((docName) => docName.trim())
+          .filter((docName) => docName && isSafeDocName(docName) && published?.(docName) !== false);
+        return { counts: await index.getBacklinkCounts(docNames) };
+      }),
+
+    forwardLinks: (raw, options) =>
+      fromIndex(async (index) => {
+        const docName = safeDocName(raw);
+        const items = (await index.getForwardLinkEntries(docName)).map(forwardRow);
+        if (options?.assets === false) return { items };
+        const assets = await forwardAssets(index, docName);
+        return { items, ...(assets === undefined ? {} : { assets }) };
+      }),
+
+    graph: (focus) =>
+      fromIndex(async (index) => {
+        const { nodes, links } =
+          focus.docName === undefined
+            ? await index.getLinkGraph()
+            : await index.getLinkGraphNeighborhood(safeDocName(focus.docName), focus.degrees);
+        return {
+          nodes: nodes.map(graphNode),
+          links: links.map((link) => ({ from: link.source, to: link.target })),
+          truncated: false,
+        };
+      }),
+
+    deadLinks: (sourceNames) =>
+      fromIndex(async (index) => {
+        const filter =
+          sourceNames === undefined
+            ? undefined
+            : [
+                ...new Set(
+                  sourceNames.flatMap((docName) => {
+                    if (!isSafeDocName(docName))
+                      throw new InvalidLinkQueryError('Invalid sourcePaths.');
+                    return published?.(docName) === false ? [] : [resolveAlias(docName)];
+                  }),
+                ),
+              ];
+        if (filter !== undefined && filter.length === 0) return { items: [] };
+        const deadLinks = await index.getDeadLinks(await listDocNames(), filter);
+        return {
+          items: deadLinks.map((entry) => ({
+            target: entry.target,
+            sources: documentRows(entry.sources.map((source) => source.source)),
+          })),
+        };
+      }),
+
+    orphans: (mode) =>
+      fromIndex(async (index) => ({
+        items: documentRows(await index.getOrphans([...(await listDocNames())], mode)),
+      })),
+
+    orphansPage: (mode, page) =>
+      fromIndex(async (index) => ({
+        items: (await index.getOrphansPage(mode, page)).map(({ path, entry }) => ({
+          name: path,
+          item: documentRow(entry),
+        })),
+      })),
+
+    hubs: (limit, after) =>
+      fromIndex(async (index) => ({ items: (await index.getHubs(limit, after)).map(hubRow) })),
+
+    tags: () => fromIndex(async (index) => ({ items: await index.getAllTags() })),
+
+    tagsPage: (page) => fromIndex(async (index) => ({ items: await index.getTagsPage(page) })),
+
+    taggedDocuments: (name) =>
+      fromIndex(async (index) => ({
+        items: (await index.getDocsForTagWithMatches(name))
+          .flatMap((match) => {
+            const item = taggedItem(match);
+            return item === undefined ? [] : [item];
+          })
+          .sort(byPath),
+      })),
+
+    taggedDocumentsPage: (name, page) =>
+      fromIndex(async (index) => ({
+        items: (await index.getDocsForTagPage(name, page)).map(({ path, entry }) => ({
+          name: path,
+          item: taggedItem(entry),
+        })),
+      })),
+  };
+}

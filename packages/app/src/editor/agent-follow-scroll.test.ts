@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { changedRangeIsOnScreen } from './agent-follow-scroll';
+import { changedRangeIsOnScreen, followPlacement, scrollTargetOf } from './agent-follow-scroll';
 
 const REGION = { top: 56, bottom: 700 };
 
@@ -54,5 +54,31 @@ describe('changedRangeIsOnScreen', () => {
   test('unmeasurable geometry reports on-screen so the reader is never yanked on a guess', () => {
     expect(changedRangeIsOnScreen({ top: Number.NaN, bottom: Number.NaN }, REGION)).toBe(true);
     expect(changedRangeIsOnScreen({ top: 0, bottom: Number.POSITIVE_INFINITY }, REGION)).toBe(true);
+  });
+});
+
+describe('followPlacement', () => {
+  test('a change that fits in the region is centered', () => {
+    expect(followPlacement({ top: 20_000, bottom: 20_300 }, REGION)).toBe('center');
+  });
+
+  test('a change taller than the region lands with its start at the top', () => {
+    expect(followPlacement({ top: 20_000, bottom: 23_800 }, REGION)).toBe('top');
+  });
+});
+
+describe('scrollTargetOf', () => {
+  test('a change below the fold measures from the scroll origin of the container', () => {
+    expect(scrollTargetOf({ top: 20_100, bottom: 20_163 }, { top: 100, scrollTop: 0 })).toEqual({
+      top: 20_000,
+      height: 63,
+    });
+  });
+
+  test('a scrolled container adds its scroll offset to the change position', () => {
+    expect(scrollTargetOf({ top: 300, bottom: 340 }, { top: 100, scrollTop: 5_000 })).toEqual({
+      top: 5_200,
+      height: 40,
+    });
   });
 });

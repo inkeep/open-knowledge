@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, expect, test } from 'vitest';
-import { ProviderPool } from '@/editor/provider-pool';
+import { ProviderPool } from '@/editor/provider-pool.test-helper';
 import { invalidateSyncPromise, syncPromise, syncPromiseHasResolved } from '@/editor/sync-promise';
 import {
   driveHalfOpenForcedClose,
@@ -8,7 +8,12 @@ import {
   socketStatus,
   waitForTransport,
 } from '../half-open-forced-close.test-helper';
-import { createTestServer, seedPoolServerInstanceId, type TestServer } from './test-harness';
+import {
+  createDocument,
+  createTestServer,
+  seedPoolServerInstanceId,
+  type TestServer,
+} from './test-harness';
 
 let cleanup: (() => Promise<void>) | null = null;
 
@@ -35,6 +40,7 @@ async function arrangeSyncedDoc(): Promise<Arranged> {
     await server.cleanup();
   };
 
+  await createDocument(server, `${docName}.md`);
   await seedPoolServerInstanceId(server, pool);
   const entry = pool.open(docName);
   if (entry === null || entry.kind !== 'active') throw new Error('expected an active pool entry');

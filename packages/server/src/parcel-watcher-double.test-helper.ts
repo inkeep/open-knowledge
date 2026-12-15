@@ -14,7 +14,7 @@ interface Registration extends NativeSubscriptionDouble {
 }
 
 const registrations: Registration[] = [];
-const failingReleases = new Set<string>();
+const failingReleases = new Map<string, string | undefined>();
 
 function register(dir: string, callback: SubscribeCallback): Registration {
   let releases = 0;
@@ -34,8 +34,10 @@ function register(dir: string, callback: SubscribeCallback): Registration {
     release: async () => {
       releases += 1;
       for (const { events, error } of queuedForRelease.splice(0)) await deliver(events, error);
-      if (failingReleases.delete(dir)) {
-        throw new Error(`the watcher double failed to release ${dir}`);
+      if (failingReleases.has(dir)) {
+        const message = failingReleases.get(dir);
+        failingReleases.delete(dir);
+        throw new Error(message ?? `the watcher double failed to release ${dir}`);
       }
     },
   };
@@ -74,8 +76,8 @@ export function forgetNativeSubscriptions(): void {
   failingReleases.clear();
 }
 
-export function failNextNativeRelease(dir: string): void {
-  failingReleases.add(resolve(dir));
+export function failNextNativeRelease(dir: string, message?: string): void {
+  failingReleases.set(resolve(dir), message);
 }
 
 export function refuseNativeSubscriptions(dir: string, count: number): void {
@@ -92,7 +94,7 @@ export function latestNativeSubscriptionOn(dir: string): NativeSubscriptionDoubl
   return latest;
 }
 
-export function nativeSubscriptionDirs(): string[] {
+function nativeSubscriptionDirs(): string[] {
   return registrations.map((registration) => registration.dir);
 }
 

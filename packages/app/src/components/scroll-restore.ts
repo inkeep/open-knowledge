@@ -1,3 +1,5 @@
+import { OK_CHUNK_WRAPPER_CLASS } from '@/editor/extensions/chunk-wrapper-decoration';
+
 export type AnchorMeasurement =
   | { kind: 'measured'; contentPos: number }
   | { kind: 'unmeasurable' }
@@ -30,6 +32,37 @@ export function computeRestoreTarget(
     default:
       return assertNever(anchor);
   }
+}
+
+export interface BlockAnchor {
+  index: number;
+  offset: number;
+}
+
+export function measureBlockAnchor(container: HTMLElement): BlockAnchor | undefined {
+  const blocks = container.getElementsByClassName(OK_CHUNK_WRAPPER_CLASS);
+  const containerTop = container.getBoundingClientRect().top;
+  let low = 0;
+  let high = blocks.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (blocks[middle].getBoundingClientRect().bottom > containerTop) high = middle;
+    else low = middle + 1;
+  }
+  const block = blocks[low];
+  if (block === undefined || !block.checkVisibility()) return undefined;
+  return { index: low, offset: block.getBoundingClientRect().top - containerTop };
+}
+
+export function blockAnchorTarget(
+  container: HTMLElement,
+  anchor: BlockAnchor | undefined,
+): number | null {
+  if (anchor === undefined) return null;
+  const block = container.getElementsByClassName(OK_CHUNK_WRAPPER_CLASS)[anchor.index];
+  if (block === undefined || !block.checkVisibility()) return null;
+  const offset = block.getBoundingClientRect().top - container.getBoundingClientRect().top;
+  return container.scrollTop + offset - anchor.offset;
 }
 
 const CONTENT_SURFACE_SELECTOR = '[contenteditable]';

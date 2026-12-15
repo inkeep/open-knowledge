@@ -18,9 +18,9 @@ export interface StateManifestRecord {
   lastWriteBy?: StateManifestWriter & { at: string };
 }
 
-export type ProjectShape = 'fresh' | 'adopt';
+export type BrainShape = 'fresh' | 'adopt';
 
-export function detectProjectShape(opts: { lockDir: string; shadowRepoDir: string }): ProjectShape {
+export function detectBrainShape(opts: { lockDir: string; shadowRepoDir: string }): BrainShape {
   void opts.lockDir;
   if (existsSync(opts.shadowRepoDir)) return 'adopt';
   return 'fresh';
@@ -159,7 +159,7 @@ export function assertCompatibleStateManifest(
     }
   }
 
-  const shape = detectProjectShape({
+  const shape = detectBrainShape({
     lockDir: opts.lockDir,
     shadowRepoDir: opts.shadowRepoDir,
   });

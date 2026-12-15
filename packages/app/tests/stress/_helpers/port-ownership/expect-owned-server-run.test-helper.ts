@@ -1,11 +1,33 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { type OwnershipCase, runOwnershipCase } from './run-case.test-helper.ts';
+import { nestedRunHostingShortfall } from './owned-worker-deadlines.test-helper.ts';
+import { type OwnershipCase, type OwnershipRun, runOwnershipCase } from './run-case.test-helper.ts';
 
-export async function expectOwnedServerRun(ownershipCase: OwnershipCase): Promise<void> {
+function describeNestedVerdict(run: OwnershipRun): string {
+  const results = run.matchingSpecs.flatMap((spec) =>
+    spec.tests.flatMap((nestedTest) => nestedTest.results),
+  );
+  return JSON.stringify({
+    results: results.map((result) => ({
+      status: result.status,
+      errors: result.errors.map((error) => error.message),
+    })),
+    runErrors: run.errors?.map((error) => error.message),
+  });
+}
+
+export async function expectOwnedServerRun(
+  ownershipCase: OwnershipCase,
+  nestedRunDeadlineMs?: number,
+): Promise<void> {
+  if (nestedRunDeadlineMs !== undefined) {
+    const shortfall = nestedRunHostingShortfall(test.info().timeout, nestedRunDeadlineMs);
+    if (shortfall !== undefined) throw new Error(shortfall);
+  }
   const { run, scratchReleased } = await runOwnershipCase(ownershipCase);
   const testInfo = test.info();
-  expect(run.report, run.transcript).toBeDefined();
+  const diagnostics = `${run.transcript}\n${describeNestedVerdict(run)}`;
+  expect(run.report, diagnostics).toBeDefined();
   const reportPath = testInfo.outputPath('inner-report.json');
   const eventsPath = testInfo.outputPath('socket-events.json');
   const transcriptPath = testInfo.outputPath('inner-transcript.txt');
@@ -24,7 +46,7 @@ export async function expectOwnedServerRun(ownershipCase: OwnershipCase): Promis
     path: transcriptPath,
     contentType: 'text/plain',
   });
-  expect(run.eventFilePresent, run.transcript).toBe(true);
+  expect(run.eventFilePresent, diagnostics).toBe(true);
   expect(
     run.events.some(
       (event) =>
@@ -33,19 +55,19 @@ export async function expectOwnedServerRun(ownershipCase: OwnershipCase): Promis
         'event' in event &&
         (event.event === 'occupied' || event.event === 'vite-bind-takeover'),
     ),
-    `${run.transcript}\n${JSON.stringify(run.events)}`,
+    `${diagnostics}\n${JSON.stringify(run.events)}`,
   ).toBe(true);
-  expect(run.signal, run.transcript).toBeNull();
-  expect(run.stdioClosed, run.transcript).toBe(true);
-  expect(run.errors, run.transcript).toEqual([]);
-  expect(run.matchingSpecs, run.transcript).toHaveLength(1);
-  expect(run.matchingSpecs[0]?.tests, run.transcript).toHaveLength(1);
-  expect(run.matchingSpecs[0]?.tests[0]?.results, run.transcript).toHaveLength(1);
+  expect(run.signal, diagnostics).toBeNull();
+  expect(run.stdioClosed, diagnostics).toBe(true);
+  expect(run.errors, diagnostics).toEqual([]);
+  expect(run.matchingSpecs, diagnostics).toHaveLength(1);
+  expect(run.matchingSpecs[0]?.tests, diagnostics).toHaveLength(1);
+  expect(run.matchingSpecs[0]?.tests[0]?.results, diagnostics).toHaveLength(1);
   expect(
     run.matchingSpecs[0]?.tests[0]?.results[0]?.status,
-    `${run.transcript}\n${JSON.stringify(run.events)}`,
+    `${diagnostics}\n${JSON.stringify(run.events)}`,
   ).toBe('passed');
-  expect(run.exitCode, run.transcript).toBe(0);
+  expect(run.exitCode, diagnostics).toBe(0);
   await expectScratchReleased(scratchReleased);
 }
 

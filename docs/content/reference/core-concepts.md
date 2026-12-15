@@ -18,7 +18,7 @@ OpenKnowledge has three layers working together:
   <div class="tl-surfaces" id="surf"></div>
   <div class="tl-arrows">↓&nbsp;&nbsp;&nbsp;↓&nbsp;&nbsp;&nbsp;↓</div>
   <div class="tl-files" id="files">
-    <div class="tl-files-t">your-project/ &middot; *.md</div>
+    <div class="tl-files-t">your-brain/ &middot; *.md</div>
     <div class="tl-files-s">plain markdown, versioned by git</div>
   </div>
   <div class="cap">All three operate on the same files. Nothing locks you out.</div>
@@ -64,7 +64,7 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
     The framework underneath: an MCP server that lets any AI agent read and write your knowledge base while keeping front matter consistent, references intact, and the link graph healthy.
   </Card>
   <Card title="The content" href="#the-file-system-is-the-database">
-    The files underneath: plain markdown in your own project directory, version-controlled by git. This is the durable layer the other two operate on, described in detail below.
+    The files underneath: plain markdown in your own brain directory, version-controlled by git. This is the durable layer the other two operate on, described in detail below.
   </Card>
 </Cards>
 
@@ -74,7 +74,7 @@ Because the knowledge engine is exposed over [MCP](https://modelcontextprotocol.
 
 ## The file system is the database
 
-The third layer is the content itself. OpenKnowledge has **no database dependency**. Your knowledge base is plain markdown files in your own project directory, and the only persistence layer is the file system, version-controlled by git.
+The third layer is the content itself. A **brain** is one knowledge base that OpenKnowledge opens, kept on your computer or in OpenKnowledge Cloud; some file and folder names, such as the `project.sqlite` database file, use the name project. In a local brain folder (the default local setup), your knowledge base is plain markdown files in your own brain directory, which you can version-control with git. OpenKnowledge also keeps a brain database outside the folder, under `~/.openknowledge/brains/<brainId>/`, which holds the brain's history and writes every change back to the files. Cloud brains are the exception: their documents persist durably in the brain's database rather than as local files, and their history and timeline read from that database.
 
 This means:
 
@@ -82,11 +82,11 @@ This means:
 - **Almost nothing to install.** The recommended path is the desktop app (macOS 13 or later, Windows, or Linux); there is no separate database or service to run.
 - **The engine is a management layer, not a gatekeeper.** It maintains consistency when you go through it, but editing the raw files yourself is always allowed.
 
-The set of files the engine treats as your knowledge base is the configured content directory. See [Configuration](./configuration.mdx) for where that and other settings live.
+Your knowledge base is the Markdown files in your brain folder, the folder that holds `.openknowledge/`. That folder is also the brain's **content root**, where paths that start with `/` begin; in a [single-file session](/docs/features/editor#open-a-single-file) the content root is the folder that holds the file. See [Configuration](./configuration.mdx) for where settings live.
 
 ## Links and backlinks
 
-Internal cross-references are written with **standard markdown links**. The recommended form is **relative** — `[text](./sibling.md)`, `[text](../folder/doc.md)` — which stays portable across GitHub, Obsidian, VS Code, and published sites. A **root-absolute** form (`[text](/folder/doc.md)`, where the leading slash means the content root) is equally valid and convenient for cross-folder links. The two never mix: never glue `./` onto a content-root path, since `./folder/doc.md` written from a doc already inside `folder/` resolves to the doubled, broken `folder/folder/doc.md` — `write`/`edit` flag exactly this in their `brokenLinks` response. Whenever document A links to document B, OpenKnowledge automatically records the inverse on B: a **backlink** from B back to A.
+Internal cross-references are written with **standard markdown links**. The recommended form is **relative** — `[text](./sibling.md)`, `[text](../folder/doc.md)` — which stays portable across GitHub, Obsidian, VS Code, and published sites. A **root-absolute** form (`[text](/folder/doc.md)`, where the leading slash means the content root) is equally valid and convenient for cross-folder links. The two never mix: never glue `./` onto a content-root path, since `./folder/doc.md` written from a doc already inside `folder/` resolves to the doubled, broken `folder/folder/doc.md` — `exec` flags exactly this in the `brokenLinks` of its `advisories`. Whenever document A links to document B, OpenKnowledge automatically records the inverse on B: a **backlink** from B back to A.
 
 ### Review links after upgrading
 
@@ -94,13 +94,15 @@ A wiki link such as `[[notes/beta.md]]` first checks for a document whose path i
 
 After the original exact-path check, OpenKnowledge fully resolves the suffix-stripped spelling: exact path, case- and punctuation-insensitive slug, folder `index` page (or its same-named page), then matching basename when the link has no slash. Only if that finds nothing does it try the original spelling's fuzzy, folder-index, and basename fallbacks. Without a Markdown suffix, those checks run once on the original spelling. If multiple paths have the same fuzzy slug or basename, the path smallest in UTF-16 code-unit order wins. For example, with `reports/index.md` and `reports-md.md`, `[[reports.md]]` opens `reports/index` before trying the fuzzy match for `reports-md`. An exact, case-matching path avoids a fuzzy tie.
 
-Slugs keep the combining marks that change a letter outside Latin, Greek, Cyrillic, Arabic and Hebrew text, such as Japanese voicing marks and Hindi vowel signs. Earlier versions dropped them, and the editor saved that form into some links: a section link to `## ガラス` picked from the heading list became `#カラス`, and a link typed as `ガラス` before that page existed became `[[カラス|ガラス]]`. Such links now open the document at the top or show as missing, or, when a heading or page with the unmarked spelling exists, open that one instead; put the marks back in the link.
+The folder-index step looks for the folder's `index` page and then its same-named page, first by exact path and then by slug, so `[[Deep/Nested]]` opens `deep/nested/index`. A slug match counts only when the page sits inside a folder and its own name is `index` or the folder's last segment. A flat page such as `Deep Nested Index` never answers a folder link, even when its slug is the same.
+
+Slugs keep the combining marks that change a letter outside Latin, Greek, Cyrillic, Arabic and Hebrew text, such as Japanese voicing marks and Hindi vowel signs. A link saved without those marks, such as `#カラス` for the heading `## ガラス` or `[[カラス|ガラス]]` for the page `ガラス`, opens the document at the top or shows as missing, or, when a heading or page with the unmarked spelling exists, opens that one instead; put the marks back in the link.
 
 Every exact-path check, in every link form except wiki asset links and embeds (see below), compares names with one identity rule. Document and folder names match case-sensitively. File names (images, PDFs, and other non-markdown files) match case-insensitively. Names that differ only in Unicode normalization are the same name for every kind: `é` stored as one character (NFC) or as `e` plus a combining accent (NFD) matches either spelling, so a link typed on Linux opens a file whose name macOS stored decomposed. Characters that only compatibility normalization would merge, such as the `ﬁ` ligature and `fi`, stay distinct. When two stored names are equivalent, an exact spelling wins; otherwise the name smallest in UTF-16 code-unit order wins.
 
-Markdown and wiki asset links treat folder case differently. A Markdown asset link such as `![cat](./Images/cat.png)` matches each parent folder case-sensitively and only the file name case-insensitively, so it no longer finds `images/cat.png`. A wiki embed such as `![[Images/cat.png]]` still matches its whole path case-insensitively. On macOS and Windows, whose file systems ignore case, a Markdown asset link whose folder case differs from the folder on disk can show as broken after upgrading; correct the folder spelling in the link.
+Markdown and wiki asset links treat folder case differently. A Markdown asset link such as `![cat](./Images/cat.png)` matches each parent folder case-sensitively and only the file name case-insensitively, so it does not find `images/cat.png`. A wiki embed such as `![[Images/cat.png]]` matches its whole path case-insensitively. On macOS and Windows, whose file systems ignore case, a Markdown asset link whose folder case differs from the folder on disk can show as broken; correct the folder spelling in the link.
 
-After upgrading, review existing wiki links and shorthand targets that omit a folder, differ only by case or punctuation, or end in `.md` or `.mdx`. Open each link or use the MCP `links` tool with `kind: "forward"` to inspect its resolved destination. If a valid link now opens a different document, replace its target with the intended document's exact path. Use `audit` to find broken links, but do not rely on it to detect a link that still resolves to the wrong document. For new cross-document links, prefer the explicit relative or root-absolute Markdown paths above.
+After upgrading, review existing wiki links and shorthand targets that omit a folder, differ only by case or punctuation, or end in `.md` or `.mdx`. A link that matches a folder only by case or punctuation opens that folder's index page before any basename match: with `reports/index.md` and `archive/reports.md`, `[[Reports]]` opens `reports/index` instead of `archive/reports`. Open each link or use the MCP `links` tool with `op.kind` `list_forward` to inspect its resolved destination. If a link opens a document other than the one you meant, replace its target with the intended document's exact path. Use the `links` tool's dead-link list to find broken links, but do not rely on it to detect a link that still resolves to the wrong document. For new cross-document links, prefer the explicit relative or root-absolute Markdown paths above.
 
 You never write backlinks by hand. They are computed from the links you already write, and together they form the **link graph**: the network of relationships across your knowledge base.
 
@@ -142,7 +144,7 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches)setInterval(cycle,3200
 
 "Well-connected" is not a vibe; it has concrete substance:
 
-> **A well-connected knowledge base = backlinks + the link-graph tools (dead / orphans / hubs / suggest) + closed-loop grounding.**
+> **A well-connected knowledge base = backlinks + the link-graph tools (dead / orphans / hubs) + closed-loop grounding.**
 
 An agent puts all three to work when it retrieves: it searches, greps, and follows backlinks in a loop over your live files, with no vector database. That mechanism is [Agentic search](./agentic-search.mdx).
 
@@ -152,14 +154,13 @@ The automatic inverse relationships described above. They turn a pile of files i
 
 ### The link-graph tools
 
-The knowledge engine exposes a [`links`](./mcp.mdx) tool whose `kind` selects a view of the graph. Four of these views are how you keep the graph healthy:
+The knowledge engine exposes a [`links`](./mcp.mdx#link-reads) tool whose `op.kind` selects a view of the graph. Three of these views are how you keep the graph healthy:
 
 | View | What it surfaces |
 | --- | --- |
-| `dead` | Links that point at documents that don't exist: broken references to fix or remove. |
-| `orphans` | Documents nothing links to: knowledge that's effectively unreachable. |
-| `hubs` | The most-linked-to documents: the natural centers of gravity in your KB. |
-| `suggest` | Likely-missing links between related documents: connections worth adding. |
+| `list_dead` | Links that point at documents that don't exist: broken references to fix or remove. |
+| `list_orphans` | Documents nothing links to: knowledge that's effectively unreachable. |
+| `list_hubs` | The most-linked-to targets, including pages not written yet and folders: the natural centers of gravity in your KB. |
 
 Agents use these to repair and densify the graph as they work, instead of letting it rot.
 
@@ -185,8 +186,7 @@ var nodes=["README.md","auth.md","tokens.md","draft.md","old-notes.md"];
 var views=[
  {k:"dead",hot:{1:"&rarr; missing.md &#x2717;"},cap:"dead: links pointing at documents that don't exist."},
  {k:"orphans",hot:{3:"nothing links here"},cap:"orphans: documents nothing links to."},
- {k:"hubs",hot:{0:"most linked-to"},cap:"hubs: the natural centers of gravity."},
- {k:"suggest",hot:{1:"relates &rarr; tokens.md",2:"relates &rarr; auth.md"},cap:"suggest: likely-missing links worth adding."}
+ {k:"hubs",hot:{0:"most linked-to"},cap:"hubs: the natural centers of gravity."}
 ];
 var tabsEl=document.getElementById("gt-tabs"),nodesEl=document.getElementById("gt-nodes"),capEl=document.getElementById("gt-cap"),tabs=[];
 views.forEach(function(v,i){var t=document.createElement("div");t.className="tab";t.textContent=v.k;t.onclick=function(){pinned=true;set(i);};tabsEl.appendChild(t);tabs.push(t);});
@@ -206,12 +206,12 @@ Every factual claim should trace back to a source **inside** the knowledge base.
 
 ## Attribution and collaboration
 
-Every change made through OpenKnowledge is tracked, with **attribution** to whoever made it: a human author or a specific AI agent. The change history is persisted in the file system with no dependency beyond git.
+Every change made through OpenKnowledge is tracked, with **attribution** to whoever made it: a human author or a specific AI agent. A change that recorded no author shows as **Unknown**. The change history is kept in the brain database; history from before the [host upgrade](/docs/reference/local-host-upgrade#history-from-before-the-upgrade) stays in the shadow Git repository it was kept in.
 
 ```html preview
 <div style="padding:18px">
   <div id="attr"></div>
-  <div class="cap">Every edit is attributed — a human or a specific agent — and revertible, with nothing beyond git.</div>
+  <div class="cap">Every edit is attributed — a human or a specific agent — and revertible.</div>
 </div>
 <style>
 #attr{display:flex;flex-direction:column;gap:6px}

@@ -3,10 +3,8 @@ export interface BootTimings {
   httpListenMs?: number;
   seedWalkMs?: number;
   indexesMs?: number;
-  generatedIndexSweepMs?: number;
   readyMs?: number;
   fileCount?: number;
-  generatedIndexCount?: number;
 }
 
 let current: BootTimings | undefined;
@@ -23,14 +21,14 @@ export function bootElapsedMs(): number | undefined {
 }
 
 export function recordBootPhase(
-  name: Exclude<keyof BootTimings, 'startedAt' | 'fileCount' | 'generatedIndexCount'>,
+  name: Exclude<keyof BootTimings, 'startedAt' | 'fileCount'>,
   ms: number,
 ): void {
   if (!current) return;
   current[name] = ms;
 }
 
-export function setBootField(name: 'fileCount' | 'generatedIndexCount', value: number): void {
+export function setBootField(name: 'fileCount', value: number): void {
   if (!current) return;
   current[name] = value;
 }

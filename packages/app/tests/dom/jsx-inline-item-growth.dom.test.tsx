@@ -57,11 +57,7 @@ function Host({ ydoc, onEditor }: { ydoc: Y.Doc; onEditor: (editor: Editor) => v
     return () => portalTarget.remove();
   }, [portalTarget]);
   if (editor) onEditor(editor);
-  return createPortal(
-    // oxlint-disable-next-line ok/no-unportaled-editor-content -- portalled per the H6 contract, with a per-render exclusive target owned by this harness
-    <EditorContent editor={editor} />,
-    portalTarget,
-  );
+  return createPortal(<EditorContent editor={editor} />, portalTarget);
 }
 
 function mountJsxInlineEditor(ydoc: Y.Doc): Editor {

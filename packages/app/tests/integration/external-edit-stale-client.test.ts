@@ -3,13 +3,14 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import {
   clientIdsInDoc,
   createRestartableServer,
   pollDiskContentStable,
   pollUntil,
   seedPoolServerInstanceId,
+  withServerRestart,
 } from './test-harness';
 
 const CONTENT_A = `# Version A
@@ -49,7 +50,17 @@ describe('T9: External disk edit during server restart', () => {
     pool.setActive('test-doc');
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
     await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
-    await wait(150);
+    await pollUntil(
+      () =>
+        pool
+          .getActive()
+          ?.provider.document.getText('source')
+          .toString()
+          .includes('a-only-sibling') === true,
+      10_000,
+      50,
+      'initial disk content reaches the client',
+    );
 
     const firstProvider = pool.getActive()?.provider;
     if (!firstProvider) throw new Error('no provider post-sync');
@@ -61,14 +72,16 @@ describe('T9: External disk edit during server restart', () => {
 
     const contentDir = server.contentDir;
 
-    server.killNetwork();
+    server = await withServerRestart(pool.session.websocket, async () => {
+      server.killNetwork();
 
-    await pollUntil(() => pool.getActive()?.syncState === 'disconnected', 3000, 50);
+      await pollUntil(() => pool.getActive()?.syncState === 'disconnected', 3000, 50);
 
-    writeFileSync(join(contentDir, 'test-doc.md'), CONTENT_B, 'utf-8');
-    await wait(200);
+      writeFileSync(join(contentDir, 'test-doc.md'), CONTENT_B, 'utf-8');
+      await wait(200);
 
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 300 });
+      return server.killAndRestartOnSamePort({ downtimeMs: 300 });
+    });
     cleanups.unshift(() => server.shutdown());
 
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);

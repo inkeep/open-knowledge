@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import type { TestServer } from './test-harness';
-import { createTestServer } from './test-harness';
+import { createPageRequest, createTestServer } from './test-harness';
 
 let server: TestServer;
 
@@ -18,12 +18,14 @@ async function runSessionBatch(
   transactsPerSession: number,
 ): Promise<{ durationMs: number; heapDeltaBytes: number }> {
   const docName = `nfr7-${crypto.randomUUID()}`;
+  const created = await createPageRequest(server, { path: `${docName}.md` });
+  expect(created.status, await created.clone().text()).toBe(201);
 
   const heapBefore = process.memoryUsage().heapUsed;
   const start = performance.now();
 
   for (let i = 0; i < n; i++) {
-    const session = await server.instance.sessionManager.getSession(docName, `perf-agent-${i}`);
+    const session = await server.sessionManager.getSession(docName, `perf-agent-${i}`);
     for (let t = 0; t < transactsPerSession; t++) {
       session.dc.document.transact(() => {
         session.dc.document.getText('source').insert(0, 'x');
@@ -34,7 +36,7 @@ async function runSessionBatch(
   const durationMs = performance.now() - start;
   const heapDeltaBytes = process.memoryUsage().heapUsed - heapBefore;
 
-  await server.instance.sessionManager.closeAllForDoc(docName);
+  await server.sessionManager.closeAllForDoc(docName);
 
   return { durationMs, heapDeltaBytes };
 }

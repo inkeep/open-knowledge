@@ -1,10 +1,21 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { __resetStoresWrittenByServerInfoForTests } from './server-info-refresh.test-helper';
 import {
   __resetServerVersionStoreForTests,
   observeServerVersion,
   type ServerVersionChange,
   subscribeServerVersionChange,
 } from './server-version-store';
+
+function seedVersionObservedByPriorTestFile(): void {
+  observeServerVersion({ runtimeVersion: null, protocolVersion: null });
+}
+
+beforeAll(seedVersionObservedByPriorTestFile);
+
+beforeEach(() => {
+  __resetServerVersionStoreForTests();
+});
 
 afterEach(() => {
   __resetServerVersionStoreForTests();
@@ -21,6 +32,16 @@ function recordChanges(): ServerVersionChange[] {
 const loadedFrom = { runtimeVersion: '0.83.1', protocolVersion: 2 };
 
 describe('server version seen by this tab', () => {
+  test('resetting the stores server info writes also forgets the observed version', () => {
+    observeServerVersion({ runtimeVersion: null, protocolVersion: null });
+    __resetStoresWrittenByServerInfoForTests();
+    const changes = recordChanges();
+
+    observeServerVersion(loadedFrom);
+
+    expect(changes).toEqual([]);
+  });
+
   test('the first server version observed is the one the tab loaded from', () => {
     const changes = recordChanges();
 

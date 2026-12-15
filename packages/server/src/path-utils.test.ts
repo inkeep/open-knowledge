@@ -1,6 +1,7 @@
 import { posix, win32 } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { escapesRoot, isWithinDir, toPosix } from './path-utils.ts';
+import { withStubbedPlatform } from './platform-stub.test-helper.ts';
 
 describe('toPosix', () => {
   test('rewrites Windows backslashes to forward slashes', () => {
@@ -20,11 +21,25 @@ describe('toPosix', () => {
 });
 
 describe('isWithinDir', () => {
-  test('a child under a Windows parent is contained (the PRD-7140 regression)', () => {
-    const contentDir = 'C:\\Users\\mike\\Documents\\kb';
-    expect(isWithinDir('C:\\Users\\mike\\Documents\\kb\\asdf', contentDir)).toBe(true);
-    expect(isWithinDir('C:\\Users\\mike\\Documents\\kb/asdf', contentDir)).toBe(true);
-    expect(isWithinDir('C:\\Users\\mike\\Documents\\kb\\research\\a.md', contentDir)).toBe(true);
+  test('a child under a Windows parent is contained on win32', async () => {
+    await withStubbedPlatform('win32', async () => {
+      const { isWithinDir: withinOnWindows } = await import('./path-utils.ts');
+      const contentDir = 'C:\\Users\\mike\\Documents\\kb';
+      expect(withinOnWindows('C:\\Users\\mike\\Documents\\kb\\asdf', contentDir)).toBe(true);
+      expect(withinOnWindows('C:\\Users\\mike\\Documents\\kb/asdf', contentDir)).toBe(true);
+      expect(withinOnWindows('C:\\Users\\mike\\Documents\\kb\\research\\a.md', contentDir)).toBe(
+        true,
+      );
+    });
+  });
+
+  test('on POSIX a backslash in a sibling name cannot manufacture the parent prefix', async () => {
+    await withStubbedPlatform('linux', async () => {
+      const { isWithinDir: withinOnPosix } = await import('./path-utils.ts');
+      expect(withinOnPosix('/Users/mike/kb\\evil.png', '/Users/mike/kb')).toBe(false);
+      expect(withinOnPosix('/Users/mike/kb\\research/a.md', '/Users/mike/kb')).toBe(false);
+      expect(withinOnPosix('/Users/mike/kb/legit\\name.png', '/Users/mike/kb')).toBe(true);
+    });
   });
 
   test('the directory itself is within itself', () => {

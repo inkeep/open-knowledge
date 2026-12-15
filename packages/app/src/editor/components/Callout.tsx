@@ -1,9 +1,9 @@
 /**
- * Precedent #30 (all user content visible): children slot is ALWAYS rendered, never `display: none`
+ * Precedent #no-hidden-content (all user content visible): children slot is ALWAYS rendered, never `display: none`
  * via React.
  */
 
-import { Trans } from '@lingui/react/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -23,6 +23,7 @@ import {
   Quote,
   Zap,
 } from 'lucide-react';
+import { InlinePropText } from './InlineTextEdit.tsx';
 import { resolveLucideIcon } from './lucide-icon-allowlist.ts';
 
 const TYPE_ICON: Record<CalloutType, LucideIcon> = {
@@ -98,6 +99,7 @@ function normalizeType(raw: CalloutType | string | undefined): CalloutType {
 }
 
 export function Callout(props: CalloutProps) {
+  const { t } = useLingui();
   const type = normalizeType(props.type);
   const Icon = resolveIcon(props.icon, type);
   const rootStyle: React.CSSProperties = props.color
@@ -108,7 +110,15 @@ export function Callout(props: CalloutProps) {
     props.title || Icon ? (
       <span className="callout-header" contentEditable={false}>
         <Icon size={16} className="callout-icon" aria-hidden="true" />
-        {props.title ? <span className="callout-title">{props.title}</span> : null}
+        <InlinePropText
+          propName="title"
+          value={props.title}
+          className="callout-title"
+          ariaLabel={t`Title`}
+          placeholder={t`Add title`}
+          summaryPlaceholder={t`Double-click to add title`}
+          insideSummary={props.collapsible === true}
+        />
       </span>
     ) : null;
 

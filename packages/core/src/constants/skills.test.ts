@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'vitest';
-import { extractSkillRefs, isOpenKnowledgeSkillsSource, rewriteSkillRefs } from './skills.ts';
+import {
+  extractSkillRefs,
+  isOpenKnowledgeSkillRepo,
+  isOpenKnowledgeSkillsSource,
+  RENAMED_PACK_SKILLS,
+  renamedSkillName,
+  retiredBuiltinSkillNames,
+  rewriteSkillRefs,
+} from './skills.ts';
 
 describe('rewriteSkillRefs', () => {
   test('rewrites both forms the extractor reads', () => {
@@ -83,5 +91,56 @@ describe('isOpenKnowledgeSkillsSource', () => {
     ]) {
       expect(isOpenKnowledgeSkillsSource(source)).toBe(false);
     }
+  });
+});
+
+describe('isOpenKnowledgeSkillRepo', () => {
+  test('accepts both OpenKnowledge skill repositories, in any case', () => {
+    expect(isOpenKnowledgeSkillRepo('inkeep/open-knowledge-skills')).toBe(true);
+    expect(isOpenKnowledgeSkillRepo('Inkeep/OpenKnowledge-Plugins')).toBe(true);
+  });
+
+  test('accepts the plugins repository under its name before the openknowledge rename, which skill lockfiles record', () => {
+    expect(isOpenKnowledgeSkillRepo('inkeep/open-knowledge-plugins')).toBe(true);
+    expect(isOpenKnowledgeSkillRepo('Inkeep/Open-Knowledge-Plugins')).toBe(true);
+  });
+
+  test('refuses any other repository', () => {
+    expect(isOpenKnowledgeSkillRepo('inkeep/openknowledge')).toBe(false);
+    expect(isOpenKnowledgeSkillRepo('someone-else/open-knowledge-plugins')).toBe(false);
+    expect(isOpenKnowledgeSkillRepo('someone-else/openknowledge-plugins')).toBe(false);
+  });
+});
+
+describe('RENAMED_PACK_SKILLS', () => {
+  test('answers nothing for a name it does not list, including one every object inherits', () => {
+    expect(RENAMED_PACK_SKILLS['open-knowledge-pack-plain-notes']).toBe('note-taking');
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty'])
+      expect(RENAMED_PACK_SKILLS[name]).toBeUndefined();
+  });
+});
+
+describe('renamedSkillName', () => {
+  test('maps the retired built-in names to their hyphenless successors', () => {
+    expect(renamedSkillName('open-knowledge')).toBe('openknowledge');
+    expect(renamedSkillName('open-knowledge-discovery')).toBe('openknowledge');
+    expect(renamedSkillName('open-knowledge-write-skill')).toBe('openknowledge-write-skill');
+  });
+
+  test('keeps answering the pack renames and nothing for other names', () => {
+    expect(renamedSkillName('open-knowledge-pack-plain-notes')).toBe('note-taking');
+    expect(renamedSkillName('openknowledge')).toBeUndefined();
+    expect(renamedSkillName('constructor')).toBeUndefined();
+  });
+
+  test('lists the retired names a current built-in replaced', () => {
+    expect(retiredBuiltinSkillNames('openknowledge')).toEqual([
+      'open-knowledge',
+      'open-knowledge-discovery',
+    ]);
+    expect(retiredBuiltinSkillNames('openknowledge-write-skill')).toEqual([
+      'open-knowledge-write-skill',
+    ]);
+    expect(retiredBuiltinSkillNames('note-taking')).toEqual([]);
   });
 });

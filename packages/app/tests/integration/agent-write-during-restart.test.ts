@@ -1,13 +1,14 @@
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
-import { ProviderPool } from '../../src/editor/provider-pool';
+import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import {
   agentWriteMd,
   createRestartableServer,
   pollDiskContentStable,
   pollUntil,
   seedPoolServerInstanceId,
+  withServerRestart,
 } from './test-harness';
 
 const PRE_RESTART_MARKER = 'T6-PRE-RESTART-agent-write-alpha';
@@ -61,7 +62,9 @@ describe('T6: Agent write during restart', () => {
       { timeoutMs: 5000, settleMs: 300 },
     );
 
-    server = await server.killAndRestartOnSamePort({ downtimeMs: 500 });
+    server = await withServerRestart(pool.session.websocket, () =>
+      server.killAndRestartOnSamePort({ downtimeMs: 500 }),
+    );
     cleanups.unshift(() => server.shutdown());
 
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);

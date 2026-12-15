@@ -1,8 +1,14 @@
-export { applyFastDiff, applyIncrementalDiff } from './apply-diff.ts';
+export {
+  APPLY_FAST_DIFF_MAX_BYTES,
+  applyFastDiff,
+  applyIncrementalDiff,
+  replaceKeepingCommonEdges,
+} from './apply-diff.ts';
 export {
   bindFrontmatterDoc,
   FORM_WRITE_ORIGIN,
   type FrontmatterBinding,
+  type FrontmatterBindingOptions,
   type FrontmatterBindingPatchResult,
   type FrontmatterBindingPatchSuccess,
   type FrontmatterBindingPathResult,
@@ -11,8 +17,10 @@ export {
   type FrontmatterBindingRenameSuccess,
   type FrontmatterBindingReorderResult,
   type FrontmatterBindingReorderSuccess,
+  type FrontmatterChangeSource,
   type FrontmatterDocProvider,
   type FrontmatterSnapshot,
+  readFrontmatterSnapshot,
   type Unsubscribe as FrontmatterBindingUnsubscribe,
 } from './bind-frontmatter-doc.ts';
 export {
@@ -28,6 +36,7 @@ export {
   type ComposeAdjustment,
   composeWithDerivedBody,
   composeWithDerivedFrontmatter,
+  composeWithSourceHead,
 } from './compose.ts';
 export { type DiffChange, diffLinesFast } from './diff-lines.ts';
 export {
@@ -43,6 +52,7 @@ export {
   docEdgeRunsDiffer,
   type FmBoundarySlotSplit,
   type MergeBoundarySpace,
+  parsedBodyOf,
   splitFmBoundarySlot,
 } from './doc-boundary-space.ts';
 export {
@@ -89,7 +99,6 @@ export {
   findDroppedContent,
   findDroppedSourceContentInRange,
   mergeThreeWay,
-  tryLineLevelCombine,
 } from './merge-three-way.ts';
 export {
   addsBlankLines,
@@ -101,7 +110,10 @@ export {
 export {
   type BridgeToleranceSignal,
   isParseEquivalentBridge,
+  type MarkupSpan,
   PARSE_EQUIVALENCE_TOLERANCE,
+  type RespelledMarkup,
+  type RespelledMarkupReader,
 } from './parse-equivalence.ts';
 export {
   type ComparePmStructuralOptions,

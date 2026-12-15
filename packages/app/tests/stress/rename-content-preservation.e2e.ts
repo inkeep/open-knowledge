@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Page } from '@playwright/test';
-import { expect, test } from './_helpers';
+import { isBrainTreeListing } from '../brain-listing.test-helper';
+import { expect, readSourceCaretHead, routeBrainMutation, test } from './_helpers';
 
 const MARKER = 'zebra-marker-7892';
 const DOC_CONTENT = `# Hello
@@ -17,13 +18,19 @@ const folderRow = (page: Page, folderName: string) =>
   sidebar(page).getByRole('treeitem', { name: folderName, exact: true });
 
 test.describe('FileTree sidebar rename — content preservation', () => {
+  test.afterEach(({ workerServer }) => {
+    for (const path of ['renamed-doc.md', 'bar/something.md', 'source-mode-renamed.md']) {
+      rmSync(join(workerServer.contentDir, path), { force: true });
+    }
+  });
+
   test('content stays in editor and on disk; no orphan at old path', async ({
     page,
     api,
     workerServer,
   }) => {
     await api.seedDocs([{ name: 'source-doc', markdown: DOC_CONTENT }]);
-    await page.goto('/#/source-doc');
+    await page.goto('/#/source-doc.md');
     await page.waitForLoadState('domcontentloaded');
     await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(MARKER, {
       timeout: 15_000,
@@ -36,14 +43,33 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     await renameInput.fill('renamed-doc.md');
     await renameInput.press('Enter');
 
-    await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(MARKER, {
-      timeout: 15_000,
+    const destination = page.locator(
+      '[data-ok-activity-host="renamed-doc"] .ProseMirror[contenteditable="true"]',
+    );
+    await expect(destination).toBeVisible({ timeout: 15_000 });
+    await expect(destination).toContainText(MARKER);
+    await page.evaluate(() => {
+      document.addEventListener(
+        'keydown',
+        (event) => {
+          const editor = document.querySelector(
+            '[data-ok-activity-host="renamed-doc"] .ProseMirror[contenteditable="true"]',
+          );
+          document.body.dataset.renameFirstKeyTarget =
+            editor?.contains(event.target as Node) === true ? 'editor' : 'other';
+        },
+        { capture: true, once: true },
+      );
     });
+    await page.keyboard.type('visual-after-rename');
+    expect(await page.locator('body').getAttribute('data-rename-first-key-target')).toBe('editor');
+    await expect(destination).toContainText('visual-after-rename');
 
     await wait(PERSISTENCE_SETTLE_MS);
 
     const renamedContent = readFileSync(join(workerServer.contentDir, 'renamed-doc.md'), 'utf-8');
     expect(renamedContent).toContain(MARKER);
+    expect(renamedContent).toContain('visual-after-rename');
 
     const oldPath = join(workerServer.contentDir, 'source-doc.md');
     expect(existsSync(oldPath)).toBe(false);
@@ -61,53 +87,53 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     let serveLaggingPages = false;
     let laggingPagesServed = 0;
 
-    await page.route('**/api/pages', async (route) => {
+    await page.route(isBrainTreeListing, async (route) => {
       if (!serveLaggingPages) {
         await route.fallback();
         return;
       }
 
       laggingPagesServed++;
+      const response = await route.fetch();
+      const listing = (await response.json()) as {
+        items: Array<{ kind: string; path: string }>;
+      };
       await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          pages: [
-            {
-              docName: 'foo/index',
-              title: 'Foo index',
-              size: 11,
-              modified: '2026-05-08T00:00:00.000Z',
-              docExt: '.md',
-            },
-          ],
-        }),
+        response,
+        json: {
+          ...listing,
+          items: listing.items.filter(
+            (entry) => entry.kind !== 'document' || entry.path === 'foo/index.md',
+          ),
+        },
       });
     });
 
-    await page.route('**/api/rename-path', async (route) => {
+    await routeBrainMutation(page, 'rename-path', async (route) => {
       const body = route.request().postDataJSON() as {
         kind?: string;
         fromPath?: string;
         toPath?: string;
+        path?: string;
       } | null;
       const response = await route.fetch();
       if (
-        body?.kind === 'file' &&
-        body?.fromPath === 'bar/hello' &&
-        body?.toPath === 'bar/something.md'
+        (body?.kind === 'file' &&
+          body?.fromPath === 'bar/hello' &&
+          body?.toPath === 'bar/something.md') ||
+        body?.path === 'bar/something.md'
       ) {
         serveLaggingPages = true;
       }
       await route.fulfill({ response });
     });
 
-    await page.goto('/#/foo/index');
+    await page.goto('/#/foo/index.md');
     await expect(page.getByRole('button', { name: 'foo/index.md', exact: true })).toBeVisible({
       timeout: 10_000,
     });
 
-    await page.goto('/#/bar/hello');
+    await page.goto('/#/bar/hello.md');
     await expect(page.getByRole('button', { name: 'bar/hello.md', exact: true })).toBeVisible({
       timeout: 10_000,
     });
@@ -126,15 +152,55 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     await renameInput.press('Enter');
 
     await expect.poll(() => laggingPagesServed, { timeout: 10_000 }).toBeGreaterThan(0);
-    await expect(page).toHaveURL(/#\/bar\/something$/);
+    await expect(page).toHaveURL(/#\/bar\/something\.md$/);
     await expect(page.getByRole('button', { name: 'bar/something.md', exact: true })).toBeVisible({
       timeout: 10_000,
     });
-    await expect(page.locator('.ProseMirror:not(.composer-prosemirror)')).toContainText(
-      'rename-stays-here',
-      {
-        timeout: 15_000,
-      },
+    const destination = page.locator(
+      '[data-ok-activity-host="bar/something"] .ProseMirror[contenteditable="true"]',
+    );
+    await expect(destination).toBeVisible({ timeout: 15_000 });
+    await expect(destination).toContainText('rename-stays-here');
+    await page.keyboard.type('lagged-list-key');
+    await expect(destination).toContainText('lagged-list-key');
+  });
+
+  test('source mode regains its visible editor after an inline rename without a second click', async ({
+    page,
+    api,
+    workerServer,
+  }) => {
+    await api.seedDocs([{ name: 'source-mode-doc', markdown: '# Source mode\n\nsource-before' }]);
+    await page.goto('/#/source-mode-doc.md');
+    await page.getByRole('button', { name: 'Markdown editor', pressed: false }).click();
+    const source = page.locator(
+      '[data-ok-activity-host="source-mode-doc"] .cm-content[contenteditable="true"]',
+    );
+    await expect(source).toBeVisible({ timeout: 15_000 });
+    await expect(source).toContainText('source-before');
+    await source.focus();
+    await source.press('ControlOrMeta+End');
+    const sourceCaret = await readSourceCaretHead(page);
+    expect(sourceCaret).toBe('# Source mode\n\nsource-before'.length);
+
+    const sourceItem = page.getByRole('treeitem', { name: /source-mode-doc\.md/ });
+    await sourceItem.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /rename/i }).click({ timeout: 5_000 });
+    const renameInput = page.getByRole('textbox', { name: /rename source-mode-doc\.md/i });
+    await renameInput.fill('source-mode-renamed.md');
+    await renameInput.press('Enter');
+
+    await expect(page).toHaveURL(/#\/source-mode-renamed\.md$/);
+    const destination = page.locator(
+      '[data-ok-activity-host="source-mode-renamed"] .cm-content[contenteditable="true"]',
+    );
+    await expect(destination).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => readSourceCaretHead(page)).toBe(sourceCaret);
+    await page.keyboard.type('source-after-rename');
+    await expect(destination).toContainText('source-beforesource-after-rename');
+    await wait(PERSISTENCE_SETTLE_MS);
+    expect(readFileSync(join(workerServer.contentDir, 'source-mode-renamed.md'), 'utf-8')).toBe(
+      '# Source mode\n\nsource-beforesource-after-rename',
     );
   });
 
@@ -147,7 +213,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
       { name: 'bar/hello', markdown: '# Bar hello\n\nrename-stays-here' },
     ]);
 
-    await page.goto('/#/bar/hello');
+    await page.goto('/#/bar/hello.md');
     await expect(page.getByRole('button', { name: 'bar/hello.md', exact: true })).toBeVisible({
       timeout: 10_000,
     });
@@ -178,7 +244,7 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     await renameInput.fill('something.md');
     await renameInput.press('Enter');
 
-    await expect(page).toHaveURL(/#\/bar\/something$/);
+    await expect(page).toHaveURL(/#\/bar\/something\.md$/);
     await expect(page.getByRole('button', { name: 'bar/something.md', exact: true })).toBeVisible({
       timeout: 10_000,
     });
@@ -197,7 +263,9 @@ test.describe('FileTree sidebar rename — content preservation', () => {
     await page.waitForLoadState('domcontentloaded');
 
     await page.evaluate(async () => {
-      await fetch('/api/document?docName=nonexistent-ghost').then((r) => r.json());
+      await fetch('/v1/brains/local/documents/content?path=nonexistent-ghost.md', {
+        headers: { 'openknowledge-connection-type': 'browser' },
+      }).then((r) => r.json());
     });
 
     await wait(PERSISTENCE_SETTLE_MS);

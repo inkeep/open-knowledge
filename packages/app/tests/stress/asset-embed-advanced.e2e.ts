@@ -3,14 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
+  documentContentUrl,
   expect,
   test,
   type WorkerServer,
   waitForActiveProviderSynced as waitForProvider,
 } from './_helpers';
 
-async function readDocumentContent(page: Page, docName: string): Promise<string> {
-  const docRes = await page.request.get(`/api/document?docName=${encodeURIComponent(docName)}`);
+async function readDocumentContent(page: Page, pageName: string): Promise<string> {
+  const docRes = await page.request.get(documentContentUrl(`${pageName}.md`), {
+    headers: { 'openknowledge-connection-type': 'browser' },
+  });
   if (!docRes.ok()) return '';
   const body = (await docRes.json()) as { content?: string };
   return body.content ?? '';
@@ -32,11 +35,12 @@ test.describe('asset-embed — rename stability (SPEC §6 FR-7 / P5.1 / P5.1a / 
       .poll(() => readDocumentContent(page, `docs/${origDoc}`), { timeout: 10_000 })
       .toContain('![first draft](first-draft.png)');
 
-    await page.goto(`/#/docs/${origDoc}`);
+    await page.goto(`/#/docs/${origDoc}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
     const renameRes = await page.request.post('/api/rename-path', {
+      headers: { 'openknowledge-connection-type': 'browser' },
       data: {
         kind: 'file',
         fromPath: `docs/${origDoc}.md`,
@@ -67,11 +71,12 @@ test.describe('asset-embed — rename stability (SPEC §6 FR-7 / P5.1 / P5.1a / 
       .poll(() => readDiskFileContent(workerServer, `docs/${origDoc}.md`), { timeout: 10_000 })
       .toContain('![[first-draft.png]]');
 
-    await page.goto(`/#/docs/${origDoc}`);
+    await page.goto(`/#/docs/${origDoc}.md`);
     await waitForProvider(page);
     await page.waitForSelector('.ProseMirror:not(.composer-prosemirror)');
 
     const renameRes = await page.request.post('/api/rename-path', {
+      headers: { 'openknowledge-connection-type': 'browser' },
       data: {
         kind: 'file',
         fromPath: `docs/${origDoc}.md`,

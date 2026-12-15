@@ -1,38 +1,21 @@
-import type { OkBugReportSendResult } from '@inkeep/open-knowledge-core';
-import * as actualSonner from 'sonner';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { BugReportSendToastActions } from '@/components/BugReportSendToast';
+import type { OkBugReportSendResult } from '@inkeep/openknowledge-core';
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
 import {
   type BugReportSendBridge,
   type BugReportSendRequest,
   createBugReportSendManager,
 } from '@/lib/bug-report-send-manager';
+import { toast, toastId } from '@/lib/toast';
 
 const ZIP_PATH = '/Users/x/Library/ok/reports/ok-report-2026-08-18-120000.zip';
 const OPERATION_ID = 'ok-report-2026-08-18-120000.zip';
 const OTHER_ZIP_PATH = '/Users/x/Library/ok/reports/ok-report-2026-08-18-130000.zip';
 const OTHER_OPERATION_ID = 'ok-report-2026-08-18-130000.zip';
 
-const toast = {
-  custom: vi.fn((_render: (id: string | number) => unknown, _opts?: unknown) => 'toast-id'),
-  dismiss: vi.fn((_id?: unknown) => {}),
-};
-
-vi.doMock('sonner', () => ({ ...actualSonner, toast }));
+let show: MockInstance<typeof toast.show>;
 
 function mintedIds(): unknown[] {
-  return toast.custom.mock.calls.map((call) => (call[1] as { id?: unknown } | undefined)?.id);
-}
-
-function durationOf(index: number): number | undefined {
-  return (toast.custom.mock.calls[index]?.[1] as { duration?: number } | undefined)?.duration;
-}
-
-function actionsOf(index: number): BugReportSendToastActions {
-  const render = toast.custom.mock.calls[index]?.[0];
-  if (render === undefined) throw new Error(`no toast minted at index ${index}`);
-  const element = render('unused') as { props: { actions: BugReportSendToastActions } };
-  return element.props.actions;
+  return show.mock.calls.map(([notice]) => notice.id);
 }
 
 function createDeferredBridge() {
@@ -66,6 +49,7 @@ function request(zipPath = ZIP_PATH): BugReportSendRequest {
         level: 'full',
         systemWide: false,
         projectSlug: 'open-knowledge',
+        logSelection: 'matched',
         files: ['logs/app.log'],
         redactions: [],
         redactedLineCount: 0,
@@ -77,44 +61,24 @@ function request(zipPath = ZIP_PATH): BugReportSendRequest {
   };
 }
 
-function createShellRecorder() {
-  const openedExternal: string[] = [];
-  const revealed: string[] = [];
-  const desktop = {
-    shell: {
-      openExternal: (url: string) => {
-        openedExternal.push(url);
-        return Promise.resolve();
-      },
-      showItemInFolder: (zipPath: string) => {
-        revealed.push(zipPath);
-        return Promise.resolve();
-      },
-    },
-  };
-  return { openedExternal, revealed, desktop };
-}
-
-async function setup(desktop?: unknown) {
+async function setup() {
   const { installBugReportSendToasts } = await import('./install-bug-report-send-toasts');
   const deferred = createDeferredBridge();
   const manager = createBugReportSendManager(() => deferred.bridge);
-  const uninstall = installBugReportSendToasts({
-    manager,
-    ...(desktop === undefined ? {} : { bridge: desktop as never }),
-  });
+  const uninstall = installBugReportSendToasts({ manager });
   return { ...deferred, manager, uninstall };
 }
 
 describe('installBugReportSendToasts', () => {
   beforeEach(() => {
+    show = vi.spyOn(toast, 'show');
     vi.useFakeTimers();
   });
 
   afterEach(() => {
     vi.useRealTimers();
-    toast.custom.mockClear();
-    toast.dismiss.mockClear();
+    show.mockRestore();
+    toast.clearAll();
   });
 
   test('a started send mints one toast keyed by its operation id', async () => {
@@ -122,8 +86,8 @@ describe('installBugReportSendToasts', () => {
 
     manager.startBugReportSend(request());
 
-    expect(toast.custom).toHaveBeenCalledTimes(1);
-    expect(mintedIds()).toEqual([OPERATION_ID]);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(mintedIds()).toEqual([toastId(OPERATION_ID)]);
     uninstall();
   });
 
@@ -134,18 +98,18 @@ describe('installBugReportSendToasts', () => {
     await vi.advanceTimersByTimeAsync(2_000);
 
     expect(manager.get(OPERATION_ID)?.status).toBe('sending');
-    expect(toast.custom).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledTimes(1);
     uninstall();
   });
 
-  test('an outcome re-mints at the same id so sonner re-measures the new layout', async () => {
+  test('an outcome replaces the sending notice at the same id', async () => {
     const { manager, settle, uninstall } = await setup();
     manager.startBugReportSend(request());
 
     await settle({ ok: true, reference: 'OK-1234' });
 
     expect(manager.get(OPERATION_ID)?.status).toBe('sent');
-    expect(mintedIds()).toEqual([OPERATION_ID, OPERATION_ID]);
+    expect(mintedIds()).toEqual([toastId(OPERATION_ID), toastId(OPERATION_ID)]);
     uninstall();
   });
 
@@ -153,10 +117,9 @@ describe('installBugReportSendToasts', () => {
     const { manager, settle, uninstall } = await setup();
 
     manager.startBugReportSend(request());
-    expect(durationOf(0)).toBe(Number.POSITIVE_INFINITY);
+    expect(show.mock.calls[0]?.[0].lifetime).toEqual({ kind: 'until-closed' });
     await settle({ ok: true, reference: 'OK-1234' });
-    expect(durationOf(1)).toBeGreaterThan(0);
-    expect(durationOf(1)).toBeLessThan(Number.POSITIVE_INFINITY);
+    expect(show.mock.calls[1]?.[0].lifetime).toEqual({ kind: 'timed', ms: 8000 });
 
     manager.startBugReportSend(request(OTHER_ZIP_PATH));
     await settle({
@@ -166,43 +129,50 @@ describe('installBugReportSendToasts', () => {
     });
 
     expect(mintedIds()).toEqual([
-      OPERATION_ID,
-      OPERATION_ID,
-      OTHER_OPERATION_ID,
-      OTHER_OPERATION_ID,
+      toastId(OPERATION_ID),
+      toastId(OPERATION_ID),
+      toastId(OTHER_OPERATION_ID),
+      toastId(OTHER_OPERATION_ID),
     ]);
-    expect(durationOf(3)).toBe(Number.POSITIVE_INFINITY);
+    expect(show.mock.calls[3]?.[0].lifetime).toEqual({ kind: 'until-closed' });
     uninstall();
   });
 
-  test('retrying a send already in flight re-surfaces the toast the reporter dismissed', async () => {
+  test('retrying a send already in flight shows its toast again at the same id', async () => {
     const { calls, manager, uninstall } = await setup();
     manager.startBugReportSend(request());
-    actionsOf(0).dismiss();
-    expect(toast.dismiss).toHaveBeenCalledWith(OPERATION_ID);
 
     manager.startBugReportSend(request());
 
-    expect(mintedIds()).toEqual([OPERATION_ID, OPERATION_ID]);
+    expect(mintedIds()).toEqual([toastId(OPERATION_ID), toastId(OPERATION_ID)]);
     expect(calls).toHaveLength(1);
     uninstall();
   });
 
-  test('each toast action reaches the bridge method that action names', async () => {
-    const shell = createShellRecorder();
-    const { manager, settle, uninstall } = await setup(shell.desktop);
-    manager.startBugReportSend(request());
-    await settle({
-      ok: false,
-      reason: 'send-failed',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=failed' },
-    });
+  test('each outcome shows the typed toast for its severity', async () => {
+    const { manager, settle, uninstall } = await setup();
+    const outcomes: OkBugReportSendResult[] = [
+      { ok: true, reference: 'OK-1234' },
+      { ok: false, reason: 'email-draft', fallback: { mailtoUrl: 'mailto:a' } },
+      { ok: false, reason: 'send-failed', fallback: { mailtoUrl: 'mailto:b' } },
+      { ok: false, reason: 'send-in-flight', fallback: { mailtoUrl: 'mailto:c' } },
+    ];
 
-    actionsOf(1).openExternal('mailto:support@inkeep.com?subject=failed');
-    actionsOf(1).revealInFileManager(ZIP_PATH);
+    for (const outcome of outcomes) {
+      manager.startBugReportSend(request());
+      await settle(outcome);
+    }
 
-    expect(shell.openedExternal).toEqual(['mailto:support@inkeep.com?subject=failed']);
-    expect(shell.revealed).toEqual([ZIP_PATH]);
+    expect(show.mock.calls.map(([notice]) => notice.tone)).toEqual([
+      'info',
+      'success',
+      'info',
+      'info',
+      'info',
+      'error',
+      'info',
+      'info',
+    ]);
     uninstall();
   });
 
@@ -219,8 +189,8 @@ describe('installBugReportSendToasts', () => {
     manager.startBugReportSend(request());
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(durationOf(0)).toBe(Number.POSITIVE_INFINITY);
-    expect(mintedIds()).toEqual([OPERATION_ID, OPERATION_ID]);
+    expect(show.mock.calls[0]?.[0].lifetime).toEqual({ kind: 'until-closed' });
+    expect(mintedIds()).toEqual([toastId(OPERATION_ID), toastId(OPERATION_ID)]);
     expect(manager.get(OPERATION_ID)?.status).not.toBe('sending');
     uninstall();
   });
@@ -234,9 +204,7 @@ describe('installBugReportSendToasts', () => {
       fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=inflight' },
     });
 
-    const duration = durationOf(1);
-    expect(duration).toBeGreaterThan(0);
-    expect(Number.isFinite(duration)).toBe(true);
+    expect(show.mock.calls[1]?.[0].lifetime).toEqual({ kind: 'timed', ms: 8000 });
     uninstall();
   });
 
@@ -249,24 +217,7 @@ describe('installBugReportSendToasts', () => {
       fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=draft' },
     });
 
-    expect(durationOf(1)).toBe(Number.POSITIVE_INFINITY);
-    uninstall();
-  });
-
-  test('Try again on a failed send updates the same toast rather than adding one', async () => {
-    const { calls, manager, settle, uninstall } = await setup();
-    manager.startBugReportSend(request());
-    await settle({
-      ok: false,
-      reason: 'send-failed',
-      fallback: { mailtoUrl: 'mailto:support@inkeep.com?subject=failed' },
-    });
-
-    actionsOf(1).retry();
-
-    expect(manager.get(OPERATION_ID)?.status).toBe('sending');
-    expect(mintedIds()).toEqual([OPERATION_ID, OPERATION_ID, OPERATION_ID]);
-    expect(calls).toHaveLength(2);
+    expect(show.mock.calls[1]?.[0].lifetime).toEqual({ kind: 'until-closed' });
     uninstall();
   });
 
@@ -275,13 +226,17 @@ describe('installBugReportSendToasts', () => {
     manager.startBugReportSend(request());
     manager.startBugReportSend(request(OTHER_ZIP_PATH));
 
-    expect(mintedIds()).toEqual([OPERATION_ID, OTHER_OPERATION_ID]);
+    expect(mintedIds()).toEqual([toastId(OPERATION_ID), toastId(OTHER_OPERATION_ID)]);
 
     await settle({ ok: true, reference: 'OK-5678' }, 1);
 
     expect(manager.get(OPERATION_ID)?.status).toBe('sending');
     expect(manager.get(OTHER_OPERATION_ID)?.status).toBe('sent');
-    expect(mintedIds()).toEqual([OPERATION_ID, OTHER_OPERATION_ID, OTHER_OPERATION_ID]);
+    expect(mintedIds()).toEqual([
+      toastId(OPERATION_ID),
+      toastId(OTHER_OPERATION_ID),
+      toastId(OTHER_OPERATION_ID),
+    ]);
     uninstall();
   });
 });

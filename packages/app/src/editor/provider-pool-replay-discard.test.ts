@@ -3,8 +3,9 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { UNKNOWN_BRANCH_SENTINEL } from './client-persistence';
-import { ProviderPool } from './provider-pool';
+import { ProviderPool } from './provider-pool.test-helper';
 import { readReplayOutboxEntry, writeReplayOutboxEntry } from './replay-outbox';
+import { localBrainScope } from './stored-names.test-helper';
 
 const DUMMY_WS = 'ws://localhost:1/collab';
 
@@ -37,12 +38,12 @@ afterEach(() => {
 });
 
 describe('ProviderPool replay-buffer discard reaches the durable mirror', () => {
-  it('close() drops the durable record, so a reopen replays nothing', async () => {
+  it('close() retains the durable record so a reopen recovers pending edits', async () => {
     const docName = uniqueDocName();
     const marker = `closed-${randomUUID()}`;
     const { delta, fullState } = buildSourceOnlyState(marker);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 
@@ -58,15 +59,15 @@ describe('ProviderPool replay-buffer discard reaches the durable mirror', () => 
 
     pool.close(docName);
 
-    expect(pool.__test_hasBufferedUpdate(docName)).toBe(false);
+    expect(pool.__test_hasBufferedUpdate(docName)).toBe(true);
     await vi.waitFor(async () => {
       expect(
         await readReplayOutboxEntry({
           branch: UNKNOWN_BRANCH_SENTINEL,
           docName,
-          namespace: null,
+          storageScope: localBrainScope(),
         }),
-      ).toBeNull();
+      ).not.toBeNull();
     });
 
     const reopened = pool.open(docName);
@@ -74,33 +75,7 @@ describe('ProviderPool replay-buffer discard reaches the durable mirror', () => 
     reopened.observerCleanup = () => {};
     reopened.provider.emit('synced', { state: true });
     await wait(120);
-    expect(reopened.provider.document.getText('source').toString()).toBe('');
-  });
-
-  it('clearBufferedUpdates() drops the durable record under the branch it was captured on', async () => {
-    const docName = uniqueDocName();
-    const authoringBranch = `feature-${randomUUID()}`;
-    const { delta, fullState } = buildSourceOnlyState('branch-a edit');
-    await writeReplayOutboxEntry(
-      { branch: authoringBranch, docName, namespace: null },
-      { delta, fullState },
-    );
-
-    pool = new ProviderPool(3, DUMMY_WS);
-    pool.__test_seedBufferedUpdate(docName, delta, {
-      fullState,
-      durable: true,
-      branch: authoringBranch,
-    });
-
-    pool.clearBufferedUpdates();
-
-    expect(pool.__test_bufferedUpdatesSize()).toBe(0);
-    await vi.waitFor(async () => {
-      expect(
-        await readReplayOutboxEntry({ branch: authoringBranch, docName, namespace: null }),
-      ).toBeNull();
-    });
+    expect(reopened.provider.document.getText('source').toString()).toBe(marker);
   });
 
   it('a buffer with no durable mirror replays even when the outbox probe throws', async () => {
@@ -127,7 +102,7 @@ describe('ProviderPool replay-buffer discard reaches the durable mirror', () => 
     const docName = uniqueDocName();
     const { delta, fullState } = buildSourceOnlyState(`abandoned-${randomUUID()}`);
     await writeReplayOutboxEntry(
-      { branch: UNKNOWN_BRANCH_SENTINEL, docName, namespace: null },
+      { branch: UNKNOWN_BRANCH_SENTINEL, docName, storageScope: localBrainScope() },
       { delta, fullState },
     );
 

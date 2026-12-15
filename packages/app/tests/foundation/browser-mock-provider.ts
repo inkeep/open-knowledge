@@ -1,3 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { performance } from 'node:perf_hooks';
+import { types } from 'node:util';
 import {
   PlaywrightBrowserProvider,
   type PlaywrightProviderOptions,
@@ -9,6 +12,8 @@ import type { BrowserModuleMocker, BrowserProviderOption, TestProject } from 'vi
 type MockedModule = Parameters<BrowserModuleMocker['register']>[1];
 type ManualMockedModule = Extract<MockedModule, { type: 'manual' }>;
 type RouteHandler = Parameters<BrowserContext['route']>[1];
+type RouteMatcher = Parameters<BrowserContext['route']>[0];
+type UrlPredicate = (url: URL) => boolean;
 
 const CAUSE_DEPTH = 8;
 
@@ -59,13 +64,49 @@ function answerRejectedFactories(handler: RouteHandler, vite: ViteDevServer): Ro
 }
 
 const guardedContexts = new WeakSet<BrowserContext>();
+const registeringModulePath = new AsyncLocalStorage<string>();
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function modulePathMatcher(pathname: string): RegExp {
+  return new RegExp(`^[a-z]+://[^/]+${escapeRegExp(pathname)}(?:[?#]|$)`);
+}
+
+function narrowToModulePath(
+  predicate: UrlPredicate,
+  handler: RouteHandler,
+): { matcher: RouteMatcher; handler: RouteHandler } {
+  const pathname = registeringModulePath.getStore();
+  if (pathname === undefined) return { matcher: predicate, handler };
+  return {
+    matcher: modulePathMatcher(pathname),
+    handler: (route, request) =>
+      predicate(new URL(request.url())) ? handler(route, request) : route.fallback(),
+  };
+}
 
 function guardMockRoutes(context: BrowserContext, vite: ViteDevServer): void {
   if (guardedContexts.has(context)) return;
   guardedContexts.add(context);
   const route = context.route.bind(context);
-  context.route = (url, handler, options) =>
-    route(url, answerRejectedFactories(handler, vite), options);
+  const unroute = context.unroute.bind(context);
+  const narrowed = new Map<UrlPredicate, { matcher: RouteMatcher; handler: RouteHandler }>();
+  context.route = (url, handler, options) => {
+    const guarded = answerRejectedFactories(handler, vite);
+    if (typeof url !== 'function') return route(url, guarded, options);
+    const registered = narrowToModulePath(url, guarded);
+    if (registered.matcher !== url) narrowed.set(url, registered);
+    return route(registered.matcher, registered.handler, options);
+  };
+  context.unroute = (url, handler) => {
+    if (typeof url !== 'function') return unroute(url, handler);
+    const registered = narrowed.get(url);
+    if (registered === undefined) return unroute(url, handler);
+    narrowed.delete(url);
+    return unroute(registered.matcher, registered.handler);
+  };
 }
 
 async function moduleExportNames(
@@ -118,6 +159,160 @@ function moduleResponseHeaders(vite: ViteDevServer): Record<string, string> {
   return headers;
 }
 
+const COMMAND_OBSERVATION_MS = 5_000;
+
+type PendingCommand = {
+  id: number;
+  command: string;
+  file: string | null;
+  sessionId: string;
+  timeoutMs: number | null;
+  startedMs: number;
+  reported: boolean;
+};
+
+function observeBrowserCommands(project: TestProject, provider: PlaywrightBrowserProvider): void {
+  const browser = project.browser;
+  if (browser === undefined) throw new Error(`${project.name} has no browser command dispatcher`);
+  const trigger = browser.triggerCommand;
+  const dispatch = trigger.bind(browser);
+  const close = provider.close;
+  const pending = new Map<number, PendingCommand>();
+  let sequence = 0;
+  let active = true;
+  let sampling = true;
+  let sampledMs = performance.now();
+  let diagnosticFailures = 0;
+
+  function snapshot(command: PendingCommand, now: number) {
+    return {
+      id: command.id,
+      command: command.command,
+      file: command.file,
+      sessionId: command.sessionId,
+      timeoutMs: command.timeoutMs,
+      wait: 'provider-result',
+      elapsedMs: now - command.startedMs,
+    };
+  }
+
+  function report(observation: Record<string, unknown>): void {
+    try {
+      project.vitest.logger.warn(
+        `[browser-command] ${JSON.stringify({
+          ...observation,
+          ...('error' in observation ? { error: errorChain(observation.error) } : {}),
+          ...(diagnosticFailures > 0 ? { diagnosticFailures } : {}),
+        })}`,
+      );
+      diagnosticFailures = 0;
+    } catch {
+      diagnosticFailures++;
+    }
+  }
+
+  function observeDelay(now: number): void {
+    const expectedSampleMs = sampledMs + COMMAND_OBSERVATION_MS;
+    const delayMs = now - expectedSampleMs;
+    if (!sampling || pending.size === 0 || delayMs < COMMAND_OBSERVATION_MS) return;
+    sampledMs = now;
+    report({
+      event: 'coordinator-delayed',
+      method: 'timer-drift',
+      expectedSampleMs,
+      observedMs: now,
+      delayMs,
+      pending: [...pending.values()].map((command) => snapshot(command, now)),
+    });
+    for (const command of pending.values()) command.reported = true;
+  }
+
+  function flush(teardown = false): void {
+    const now = performance.now();
+    observeDelay(now);
+    sampledMs = now;
+    for (const command of pending.values()) {
+      if (teardown || (!command.reported && now - command.startedMs >= COMMAND_OBSERVATION_MS)) {
+        command.reported = true;
+        report({
+          event: teardown ? 'command-pending-at-close' : 'command-pending',
+          ...snapshot(command, now),
+        });
+      }
+    }
+  }
+
+  function finish(
+    command: PendingCommand,
+    outcome: 'fulfilled' | 'returned' | 'rejected' | 'threw',
+    error?: unknown,
+  ): void {
+    if (!active) return;
+    observeDelay(performance.now());
+    pending.delete(command.id);
+    if (command.reported || outcome === 'rejected' || outcome === 'threw') {
+      report({
+        event: 'command-settled',
+        ...snapshot(command, performance.now()),
+        outcome,
+        ...(outcome === 'rejected' || outcome === 'threw' ? { error } : {}),
+      });
+    }
+  }
+
+  browser.triggerCommand = (name, context, ...args) => {
+    const options: unknown = args.at(-1);
+    const command: PendingCommand = {
+      id: ++sequence,
+      command: name,
+      file: context.testPath ?? null,
+      sessionId: context.sessionId,
+      timeoutMs:
+        typeof options === 'object' &&
+        options !== null &&
+        'timeout' in options &&
+        typeof options.timeout === 'number'
+          ? options.timeout
+          : null,
+      startedMs: performance.now(),
+      reported: false,
+    };
+    if (pending.size === 0) sampledMs = command.startedMs;
+    pending.set(command.id, command);
+    try {
+      const result = dispatch(name, context, ...args);
+      if (types.isPromise(result)) {
+        void Promise.prototype.then.call(
+          result,
+          () => finish(command, 'fulfilled'),
+          (error: unknown) => finish(command, 'rejected', error),
+        );
+      } else {
+        finish(command, 'returned');
+      }
+      return result;
+    } catch (error) {
+      finish(command, 'threw', error);
+      throw error;
+    }
+  };
+  const timer = setInterval(flush, COMMAND_OBSERVATION_MS);
+  timer.unref();
+  provider.close = async () => {
+    flush(true);
+    sampling = false;
+    clearInterval(timer);
+    try {
+      return await close.call(provider);
+    } finally {
+      active = false;
+      pending.clear();
+      browser.triggerCommand = trigger;
+      provider.close = close;
+    }
+  };
+}
+
 export function withMockContracts(
   base: BrowserProviderOption<PlaywrightProviderOptions>,
 ): BrowserProviderOption<PlaywrightProviderOptions> {
@@ -133,8 +328,11 @@ export function withMockContracts(
         const vite = viteOf(project);
         guardMockRoutes(provider.getPage(sessionId).context(), vite);
         if (module.type === 'manual') completeFactoryExports(vite, module);
-        return register(sessionId, module);
+        return registeringModulePath.run(new URL(module.url, 'http://localhost').pathname, () =>
+          register(sessionId, module),
+        );
       };
+      observeBrowserCommands(project, provider);
       return provider;
     },
   };

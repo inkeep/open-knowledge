@@ -1,4 +1,4 @@
-import { UNINSTALL_FEEDBACK_REASONS } from '@inkeep/open-knowledge-core';
+import { UNINSTALL_FEEDBACK_REASONS } from '@inkeep/openknowledge-core';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -28,12 +28,13 @@ describe('uninstall churn survey', () => {
     ).toBeDefined();
     expect(screen.getByText('What you share is sent to the OpenKnowledge team.')).toBeDefined();
 
-    expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual(
-      UNINSTALL_FEEDBACK_REASONS.map((option) => option.value),
-    );
-    for (const option of UNINSTALL_FEEDBACK_REASONS) {
-      expect(screen.getByRole('radio', { name: option.label })).toBeDefined();
-    }
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(UNINSTALL_FEEDBACK_REASONS.length);
+    expect(
+      UNINSTALL_FEEDBACK_REASONS.map((option) =>
+        radios.indexOf(screen.getByRole('radio', { name: option.label })),
+      ),
+    ).toEqual(UNINSTALL_FEEDBACK_REASONS.map((_, index) => index));
   });
 
   test('nothing is answered until the user fills something in', async () => {

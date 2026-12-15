@@ -1,4 +1,15 @@
-import type { FmEditError } from '@inkeep/open-knowledge-core';
+import type { FmEditError } from '@inkeep/openknowledge-core';
+
+export function fmEditProblemInWords(error: FmEditError, otherwise: string): string {
+  switch (error.kind) {
+    case 'parse_failed':
+      return 'does not parse';
+    case 'region_too_large':
+      return 'is too large to edit';
+    default:
+      return otherwise;
+  }
+}
 
 export function describeFmEditError(error: FmEditError): string {
   switch (error.kind) {
@@ -12,6 +23,10 @@ export function describeFmEditError(error: FmEditError): string {
       return `${error.kind} ('${error.key}' appears more than once)`;
     case 'reorder_mismatch':
       return `${error.kind} (expected: ${error.expected.join(', ')}; got: ${error.got.join(', ')})`;
+    case 'reorder_changes_values':
+      return `${error.kind} (the order would change the value of a property)`;
+    case 'change_not_verified':
+      return `${error.kind} (the change could not be checked; make it in source mode)`;
     case 'region_too_large':
       return `${error.kind} (frontmatter region too large: ${error.bytes} > ${error.limit} bytes)`;
     case 'parse_failed':

@@ -1,8 +1,8 @@
 import { Bot } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ClaudeIcon } from '@/components/icons/claude';
-import { CodexBrandIcon } from '@/components/icons/codex';
-import { CursorIcon } from '@/components/icons/cursor';
+import ClaudeIcon from '@/components/icons/claude.svg?react';
+import CodexBrandIcon from '@/components/icons/codex-brand.svg?react';
+import CursorIcon from '@/components/icons/cursor.svg?react';
 import { cn } from '@/lib/utils';
 
 export function RegisteredAgentIcon({

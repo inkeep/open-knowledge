@@ -18,7 +18,7 @@ import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { mermaid } from 'codemirror-lang-mermaid';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogContent,
@@ -26,7 +26,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from '@/components/ui/dialog';
+} from '@/components/ui/base-dialog';
 import { Kbd } from '@/components/ui/kbd';
 import {
   codeMirrorContentAttributes,
@@ -76,6 +76,7 @@ export interface CodePreviewEditModalProps {
   title: string;
   description?: string;
   renderPreview?: (debouncedValue: string, setValue: (value: string) => void) => ReactNode;
+  renderSourcePicker?: (setValue: (value: string) => void) => ReactNode;
   previewDebounceMs?: number;
   onSave: (value: string) => void;
 }
@@ -88,6 +89,7 @@ export function CodePreviewEditModal({
   title,
   description,
   renderPreview,
+  renderSourcePicker,
   previewDebounceMs = 300,
   onSave,
 }: CodePreviewEditModalProps) {
@@ -210,32 +212,33 @@ export function CodePreviewEditModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[85vh] max-h-[900px] flex-col gap-3 p-4 sm:max-w-[1400px]">
+      <DialogContent className="flex h-[85dvh] [--ok-dialog-max-height:900px] flex-col gap-3 p-4 sm:max-w-[1400px]">
         <DialogHeader className="gap-1">
           <DialogTitle>{title}</DialogTitle>
           {description ? (
             <DialogDescription>{description}</DialogDescription>
           ) : (
-            <DialogDescription>
+            <DialogDescription className="max-sm:pointer-coarse:sr-only">
               <Trans>
                 Type to edit; <Kbd>Cmd/Ctrl+Enter</Kbd> saves, <Kbd>Esc</Kbd> cancels.
               </Trans>
             </DialogDescription>
           )}
         </DialogHeader>
+        {renderSourcePicker?.(applyPreviewEdit)}
         <div
           className={`flex min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain ${previewEnabled ? 'flex-col md:flex-row-reverse' : 'flex-col'}`}
           data-testid="ok-code-preview-edit-modal-body"
         >
           <div
             ref={setHostRef}
-            className="ok-codepreview-cm min-h-[260px] flex-1 overflow-hidden rounded-md border border-border md:min-h-0"
+            className="ok-codepreview-cm min-h-32 flex-1 overflow-hidden rounded-md border border-border md:min-h-0"
             data-testid="ok-code-preview-edit-modal-source"
             data-language={language}
           />
           {previewEnabled ? (
             <div
-              className="min-h-[260px] flex-1 overflow-auto rounded-md border border-border bg-muted/30 md:min-h-0"
+              className="min-h-32 flex-1 overflow-auto rounded-md border border-border bg-muted/30 md:min-h-0"
               data-testid="ok-code-preview-edit-modal-preview"
             >
               {renderPreview(debouncedDraft, applyPreviewEdit)}

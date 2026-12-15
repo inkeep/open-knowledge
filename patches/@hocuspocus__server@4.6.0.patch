@@ -1,0 +1,1451 @@
+diff --git a/dist/hocuspocus-server.cjs b/dist/hocuspocus-server.cjs
+index 39719e3862b1ff097c49f2673dafc445f90bd218..c3a52459a9bd43e3e52124b5bc0cf4390b58e90e 100644
+--- a/dist/hocuspocus-server.cjs	
++++ b/dist/hocuspocus-server.cjs
+@@ -229,16 +229,38 @@ var MessageReceiver = class {
+ 					source: "connection",
+ 					connection
+ 				} : this.defaultTransactionOrigin ?? { source: "local" };
+-				const scratchDoc = new yjs.Doc();
+-				const scratch = new y_protocols_awareness.Awareness(scratchDoc);
+-				try {
+-					(0, y_protocols_awareness.applyAwarenessUpdate)(scratch, update, null);
+-					await document.callbacks.beforeHandleAwareness(document, scratch.getStates(), origin);
+-					update = (0, y_protocols_awareness.encodeAwarenessUpdate)(scratch, [...scratch.getStates().keys()]);
+-				} finally {
+-					scratch.destroy();
+-					scratchDoc.destroy();
++				const decoder = lib0_decoding.createDecoder(update);
++				const count = lib0_decoding.readVarUint(decoder);
++				const clients = [];
++				const states = new Map();
++				const winners = new Map();
++				for (let index = 0; index < count; index++) {
++					const clientId = lib0_decoding.readVarUint(decoder);
++					const clock = lib0_decoding.readVarUint(decoder);
++					const stateJson = lib0_decoding.readVarString(decoder);
++					const state = JSON.parse(stateJson);
++					const winner = winners.get(clientId);
++					if (winner === undefined || clock > clients[winner].clock || (clock === clients[winner].clock && state === null)) winners.set(clientId, clients.length);
++					clients.push({ clientId, clock, removed: state === null, stateJson, state });
++				}
++				for (const [clientId, winner] of winners) {
++					const { state } = clients[winner];
++					if (state !== null) states.set(clientId, state);
++				}
++				const originalStates = new Map(
++					Array.from(states, ([clientId, state]) => [clientId, JSON.stringify(state)]),
++				);
++				await document.callbacks.beforeHandleAwareness(document, states, origin);
++				const encoder = lib0_encoding.createEncoder();
++				lib0_encoding.writeVarUint(encoder, clients.length);
++				for (const [index, { clientId, clock, removed, stateJson }] of clients.entries()) {
++					const nextState = JSON.stringify(states.get(clientId) ?? null);
++					lib0_encoding.writeVarUint(encoder, clientId);
++					lib0_encoding.writeVarUint(encoder, clock);
++					lib0_encoding.writeVarString(encoder, removed ? "null" : winners.get(clientId) === index && nextState === originalStates.get(clientId) ? stateJson : nextState);
+ 				}
++				update = lib0_encoding.toUint8Array(encoder);
++
+ 				(0, y_protocols_awareness.applyAwarenessUpdate)(document.awareness, update, origin);
+ 				break;
+ 			}
+@@ -824,6 +846,20 @@ function getParameters(request) {
+ * TODO-refactor:
+ * - use event handlers instead of calling hooks directly, hooks should probably be called from Hocuspocus.ts
+ */
++const unresolvedSubscriptionLoads = new WeakMap();
++function subscriptionLoads(provider) {
++ let loads = unresolvedSubscriptionLoads.get(provider);
++ if (!loads) { loads = new Map(); unresolvedSubscriptionLoads.set(provider, loads); }
++ return loads;
++}
++
++const unresolvedSubscriptionJobs = new WeakMap();
++function subscriptionJobs(provider) {
++ let jobs = unresolvedSubscriptionJobs.get(provider);
++ if (!jobs) { jobs = new Set(); unresolvedSubscriptionJobs.set(provider, jobs); }
++ return jobs;
++}
++
+ var ClientConnection = class {
+ 	/**
+ 	* The `ClientConnection` class receives incoming WebSocket connections,
+@@ -847,6 +883,9 @@ var ClientConnection = class {
+ 		this.incomingMessageQueueBytes = {};
+ 		this.documentConnectionsEstablished = /* @__PURE__ */ new Set();
+ 		this.hookPayloads = {};
++		this.pendingJobs = new Set();
++		this.serverPendingJobs = subscriptionJobs(documentProvider);
++		this.pendingLoads = subscriptionLoads(documentProvider);
+ 		this.callbacks = { onClose: [(document, payload) => {}] };
+ 		this.socketId = node_crypto.default.randomUUID();
+ 		this.lastMessageReceivedAt = Date.now();
+@@ -859,9 +898,59 @@ var ClientConnection = class {
+ 		};
+ 		this.setUpNewConnection = async (rawKey, documentName, sessionId) => {
+ 			const hookPayload = this.hookPayloads[rawKey];
+-			const document = await this.documentProvider.createDocument(documentName, hookPayload.request, hookPayload.socketId, hookPayload.connectionConfig, hookPayload.context);
++			const current = () => this.hookPayloads[rawKey] === hookPayload && !this.terminated;
++			if (!current()) return;
++			const provider = this.documentProvider;
++			const resident = provider.configuration.bindDocument === void 0 ? void 0 : provider.documents.get(documentName);
++			if (resident !== void 0) provider.configuration.bindDocument?.({
++				document: resident,
++				documentName,
++				transport: "socket"
++			});
++			let load = this.pendingLoads.get(documentName);
++			if (load && (load.status === "cleaning" || (load.waiters.size === 0 && (load.status === "loading" || !this.documentProvider.documents.get(documentName)?.getConnectionsCount())))) throw { reason: "temporarily-unavailable" };
++			if (!load) {
++			 if (!this.documentProvider.documents.has(documentName) && this.pendingLoads.size >= this.documentProvider.configuration.maxPendingDocumentLoads) throw { reason: "temporarily-unavailable" };
++			 const promise = this.documentProvider.createDocument(documentName, hookPayload.request, hookPayload.socketId, { ...hookPayload.connectionConfig, isCancelled: undefined }, hookPayload.context);
++			 load = { promise, waiters: new Set(), status: "loading" };
++			 this.pendingLoads.set(documentName, load);
++			 const captured = load;
++			 void promise.then((document) => {
++          captured.status = "settled";
++			  setTimeout(() => {
++			   void (async () => {
++			    if (provider.configuration.bindDocument !== void 0) {
++			     try {
++			      if (captured.waiters.size === 0 && !document.getConnectionsCount() && provider.documents.get(documentName) === document) { captured.status = "cleaning"; await provider.unloadDocument(document); }
++			     } finally {
++			      if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++			     }
++			     return;
++			    }
++			    if (captured.waiters.size === 0 && !document.getConnectionsCount()) { captured.status = "cleaning"; await this.documentProvider.unloadDocument(document); }
++			    if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++			   })().catch((error) => console.error("Hocuspocus: subscription document cleanup failed", { documentName, error }));
++			  }, 0);
++			 }, (error) => {
++          if (error?.subscriptionCleanupFailed) { captured.status = "cleaning"; return; }
++			  if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++			 });
++			}
++			load.waiters.add(hookPayload);
++			let document;
++			try { document = await load.promise; } finally { load.waiters.delete(hookPayload); }
++			if (!current()) {
++				
++				return;
++			}
++			provider.configuration.bindDocument?.({
++				document,
++				documentName,
++				transport: "socket"
++			});
+ 			const connection = this.createConnection(this.websocket, document, hookPayload, sessionId, hookPayload.providerVersion);
+ 			connection.onClose((document, event) => {
++				if (this.documentConnections[rawKey] !== connection) return;
+ 				delete this.hookPayloads[rawKey];
+ 				delete this.documentConnections[rawKey];
+ 				delete this.incomingMessageQueue[rawKey];
+@@ -877,6 +966,7 @@ var ClientConnection = class {
+ 						connection,
+ 						documentName
+ 					}, (contextAdditions) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions
+@@ -912,6 +1002,8 @@ var ClientConnection = class {
+ 			});
+ 		};
+ 		this.handleQueueingMessage = async (data, rawKey, documentName) => {
++			const attempt = this.hookPayloads[rawKey];
++			const current = () => this.hookPayloads[rawKey] === attempt && !this.terminated;
+ 			try {
+ 				const tmpMsg = new IncomingMessage(data);
+ 				lib0_decoding.readVarString(tmpMsg.decoder);
+@@ -938,33 +1030,41 @@ var ClientConnection = class {
+ 				const sessionId = sepIdx === -1 ? null : rawKey.substring(sepIdx + 1);
+ 				const responseAddress = rawKey;
+ 				try {
+-					const hookPayload = this.hookPayloads[rawKey];
++					const hookPayload = attempt;
++					if (this.pendingJobs.size >= this.maxPendingDocuments || this.serverPendingJobs.size >= this.documentProvider.configuration.maxPendingSubscriptionJobs) throw { reason: "temporarily-unavailable" };
++					this.pendingJobs.add(attempt);
++					this.serverPendingJobs.add(attempt);
+ 					hookPayload.providerVersion = providerVersion;
+ 					await this.hooks("onConnect", {
+ 						...hookPayload,
+ 						documentName
+ 					}, (contextAdditions) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions
+ 						};
+ 					});
++					if (!current()) return;
+ 					await this.hooks("onAuthenticate", {
+ 						token,
+ 						...hookPayload,
+ 						documentName
+ 					}, (contextAdditions) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions
+ 						};
+ 					});
++					if (!current()) return;
+ 					hookPayload.connectionConfig.isAuthenticated = true;
+ 					this.hasAuthenticated = true;
+ 					const message = new OutgoingMessage(responseAddress).writeAuthenticated(hookPayload.connectionConfig.readOnly);
+ 					this.websocket.send(message.toUint8Array());
+ 					await this.setUpNewConnection(rawKey, documentName, sessionId);
+ 				} catch (err) {
++					if (!current()) return;
+ 					const error = err || _hocuspocus_common.Forbidden;
+ 					const message = new OutgoingMessage(responseAddress).writePermissionDenied(error.reason ?? "permission-denied");
+ 					this.websocket.send(message.toUint8Array());
+@@ -972,6 +1072,9 @@ var ClientConnection = class {
+ 					delete this.hookPayloads[rawKey];
+ 					delete this.incomingMessageQueue[rawKey];
+ 					delete this.incomingMessageQueueBytes[rawKey];
++				} finally {
++					this.pendingJobs.delete(attempt);
++					this.serverPendingJobs.delete(attempt);
+ 				}
+ 			} catch (error) {
+ 				console.error(error);
+@@ -986,15 +1089,26 @@ var ClientConnection = class {
+ 				const rawKey = lib0_decoding.readVarString(tmpMsg.decoder);
+ 				const sepIdx = rawKey.indexOf("\0");
+ 				const documentName = sepIdx === -1 ? rawKey : rawKey.substring(0, sepIdx);
+-				const connection = this.documentConnections[rawKey] ?? this.documentConnections[documentName];
++				const type = lib0_decoding.readVarUint(tmpMsg.decoder);
++				const connection = this.documentConnections[rawKey];
++				if (type === MessageType.CLOSE) {
++					connection?.handleMessage(data);
++					const retired = this.hookPayloads[rawKey];
++					for (const load of this.pendingLoads.values()) load.waiters.delete(retired);
++					delete this.hookPayloads[rawKey];
++					delete this.incomingMessageQueue[rawKey];
++					delete this.incomingMessageQueueBytes[rawKey];
++					this.documentConnectionsEstablished.delete(rawKey);
++					return;
++				}
+ 				if (connection) {
+ 					connection.handleMessage(data);
+ 					return;
+ 				}
+ 				if (this.incomingMessageQueue[rawKey] === void 0) {
+-					if (this.getPendingDocumentCount() >= this.maxPendingDocuments) {
+-						console.warn(`Hocuspocus: closing connection ${this.socketId}: too many pending unauthenticated documents (maxPendingDocuments ${this.maxPendingDocuments}). Last requested document: "${documentName}".`);
+-						this.terminate(_hocuspocus_common.ResetConnection);
++					if (this.getPendingDocumentCount() >= this.maxPendingDocuments || this.pendingJobs.size >= this.maxPendingDocuments || this.serverPendingJobs.size >= this.documentProvider.configuration.maxPendingSubscriptionJobs) {
++						console.warn(`Hocuspocus: rejecting subscription on connection ${this.socketId}: pending subscription capacity exhausted.`);
++						this.websocket.send(new OutgoingMessage(rawKey).writePermissionDenied("temporarily-unavailable").toUint8Array());
+ 						return;
+ 					}
+ 					this.incomingMessageQueue[rawKey] = [];
+@@ -1013,6 +1127,8 @@ var ClientConnection = class {
+ 						providerVersion: null
+ 					};
+ 				}
++				const attempt = this.hookPayloads[rawKey];
++				attempt.connectionConfig.isCancelled = () => this.terminated || this.hookPayloads[rawKey] !== attempt;
+ 				this.handleQueueingMessage(data, rawKey, documentName);
+ 			} catch (closeError) {
+ 				console.error(closeError);
+@@ -1030,6 +1146,7 @@ var ClientConnection = class {
+ 	* when the WebSocket connection closes.
+ 	*/
+ 	handleClose(event) {
++		this.terminated = true;
+ 		this.close(event);
+ 		clearInterval(this.pingInterval);
+ 	}
+@@ -1039,7 +1156,10 @@ var ClientConnection = class {
+ 			delete this.incomingMessageQueue[rawKey];
+ 			delete this.incomingMessageQueueBytes[rawKey];
+ 		}
+-		for (const rawKey of Object.keys(this.hookPayloads)) delete this.hookPayloads[rawKey];
++		for (const rawKey of Object.keys(this.hookPayloads)) {
++			for (const load of this.pendingLoads.values()) load.waiters.delete(this.hookPayloads[rawKey]);
++			delete this.hookPayloads[rawKey];
++		}
+ 		this.documentConnectionsEstablished.clear();
+ 	}
+ 	/**
+@@ -1268,9 +1388,69 @@ const defaultConfiguration = {
+ 	maxUnauthenticatedQueueSize: 5 * 1024 * 1024,
+ 	maxUnauthenticatedQueueMessages: 1e3,
+ 	maxPendingDocuments: 100,
++	maxPendingSubscriptionJobs: 1_000,
++	maxPendingDocumentLoads: 100,
+ 	flushDelay: 0,
+ 	flushMaxBytes: 1024 * 1024
+ };
++const unloadingOwners = /* @__PURE__ */ new WeakMap();
++async function unloadBoundDocument(instance, document) {
++	const documentName = document.name;
++	if (!instance.shouldUnloadDocument(document)) return;
++	if (instance.documents.get(documentName) !== document) return;
++	const inFlight = instance.unloadingDocuments.get(documentName);
++	if (inFlight !== void 0 && unloadingOwners.get(inFlight) === document) return inFlight;
++	const unloading = (async () => {
++		try {
++			await instance.hooks("beforeUnloadDocument", {
++				instance,
++				documentName,
++				document
++			});
++		} catch (e) {
++			return;
++		}
++		if (!instance.shouldUnloadDocument(document)) return;
++		if (instance.documents.get(documentName) !== document) return;
++		instance.documents.delete(documentName);
++		document.destroy();
++		await instance.hooks("afterUnloadDocument", {
++			instance,
++			documentName
++		});
++	})();
++	unloadingOwners.set(unloading, document);
++	instance.unloadingDocuments.set(documentName, unloading);
++	try {
++		await unloading;
++	} finally {
++		if (instance.unloadingDocuments.get(documentName) === unloading) instance.unloadingDocuments.delete(documentName);
++	}
++}
++var UnreleasedDocumentError = class extends AggregateError {
++	constructor(document, errors) {
++		super(errors, `Refused document ${document.name} could not be released`);
++		this.name = "UnreleasedDocumentError";
++		Object.defineProperty(this, "document", { value: document });
++	}
++};
++async function releaseRefusedDocument(instance, document, refusal) {
++	const documentName = document.name;
++	const mapped = () => instance.documents.get(documentName) === document;
++	const faults = [];
++	const inFlight = instance.unloadingDocuments.get(documentName);
++	if (mapped() && document.getConnectionsCount() === 0 && (inFlight === void 0 || unloadingOwners.get(inFlight) !== document)) {
++		try {
++			await instance.unloadDocument(document);
++		} catch (error) {
++			faults.push(error);
++		}
++	}
++	if (!mapped() && !(document.isDestroyed && document.getConnectionsCount() === 0)) {
++		faults.push(new Error(`Refused document ${documentName} is no longer mapped but is still loaded or held`));
++	}
++	return faults.length === 0 ? refusal : new UnreleasedDocumentError(document, [refusal, ...faults]);
++}
+ var Hocuspocus = class {
+ 	constructor(configuration) {
+ 		this.configuration = {
+@@ -1509,8 +1689,14 @@ var Hocuspocus = class {
+ 				else if (loadedDocument instanceof Uint8Array) (0, yjs.applyUpdate)(document, loadedDocument);
+ 			});
+ 		} catch (e) {
+-			this.closeConnections(documentName);
+-			this.unloadDocument(document);
++			try {
++                await this.hooks("beforeUnloadDocument", { instance: this, documentName, document });
++                document.destroy();
++                await this.hooks("afterUnloadDocument", { instance: this, documentName });
++            } catch (cleanupError) {
++                console.error("Hocuspocus: failed document cleanup quarantined", { documentName, loadError: e, cleanupError });
++                throw Object.assign(new Error(`Document cleanup failed for "${documentName}"`), { cause: cleanupError, loadError: e, subscriptionCleanupFailed: true });
++            }
+ 			throw e;
+ 		}
+ 		document.isLoading = false;
+@@ -1518,7 +1704,19 @@ var Hocuspocus = class {
+ 			document.lastChangeTime = Date.now();
+ 			this.handleDocumentUpdate(document, origin, update);
+ 		});
+-		await this.hooks("afterLoadDocument", hookPayload);
++		try {
++			await this.hooks("afterLoadDocument", hookPayload);
++		} catch (error) {
++			try {
++                await this.hooks("beforeUnloadDocument", { instance: this, documentName, document });
++                document.destroy();
++                await this.hooks("afterUnloadDocument", { instance: this, documentName });
++            } catch (cleanupError) {
++                console.error("Hocuspocus: failed document cleanup quarantined", { documentName, loadError: error, cleanupError });
++                throw Object.assign(new Error(`Document cleanup failed for "${documentName}"`), { cause: cleanupError, loadError: error, subscriptionCleanupFailed: true });
++            }
++			throw error;
++		}
+ 		document.beforeBroadcastStateless((document, stateless) => {
+ 			const hookPayload = {
+ 				document,
+@@ -1590,7 +1788,10 @@ var Hocuspocus = class {
+ 		const { extensions } = this.configuration;
+ 		let chain = Promise.resolve();
+ 		extensions.filter((extension) => typeof extension[name] === "function").forEach((extension) => {
+-			chain = chain.then(() => extension[name]?.(payload)).catch((error) => {
++			chain = chain.then(() => {
++				if (payload.connectionConfig?.isCancelled?.()) return;
++				return extension[name]?.(payload);
++			}).catch((error) => {
+ 				if (error?.message) console.error(`[${name}]`, error.message);
+ 				throw error;
+ 			});
+@@ -1602,6 +1803,7 @@ var Hocuspocus = class {
+ 		return (this.debouncer.isDebounced(`onStoreDocument-${document.name}`) || this.debouncer.isCurrentlyExecuting(`onStoreDocument-${document.name}`) || document.saveMutex.isLocked()) === false && document.getConnectionsCount() === 0;
+ 	}
+ 	async unloadDocument(document) {
++		if (this.configuration.bindDocument !== void 0) return unloadBoundDocument(this, document);
+ 		const documentName = document.name;
+ 		if (!this.shouldUnloadDocument(document)) return;
+ 		if (!this.documents.has(documentName)) return;
+@@ -1630,10 +1832,20 @@ var Hocuspocus = class {
+ 		this.unloadingDocuments.delete(documentName);
+ 	}
+ 	async openDirectConnection(documentName, context) {
+-		return new DirectConnection(await this.createDocument(documentName, new Request("http://localhost"), node_crypto.default.randomUUID(), {
++		const document = await this.createDocument(documentName, new Request("http://localhost"), node_crypto.default.randomUUID(), {
+ 			isAuthenticated: true,
+ 			readOnly: false
+-		}, context), this, context);
++		}, context);
++		try {
++			this.configuration.bindDocument?.({
++				document,
++				documentName,
++				transport: "direct"
++			});
++		} catch (refusal) {
++			throw await releaseRefusedDocument(this, document, refusal);
++		}
++		return new DirectConnection(document, this, context);
+ 	}
+ };
+ 
+@@ -5833,6 +6045,7 @@ exports.MessageReceiver = MessageReceiver;
+ exports.MessageType = MessageType;
+ exports.OutgoingMessage = OutgoingMessage;
+ exports.Server = Server;
++exports.UnreleasedDocumentError = UnreleasedDocumentError;
+ exports.defaultConfiguration = defaultConfiguration;
+ exports.defaultServerConfiguration = defaultServerConfiguration;
+ exports.isTransactionOrigin = isTransactionOrigin;
+diff --git a/dist/hocuspocus-server.esm.js b/dist/hocuspocus-server.esm.js
+index 0fce8e277d9cb44197070c7e52c43586b65b306d..5d5e726a4f98f5642fcd379906972291acf8e3ae 100644
+--- a/dist/hocuspocus-server.esm.js	
++++ b/dist/hocuspocus-server.esm.js
+@@ -199,16 +199,38 @@ var MessageReceiver = class {
+ 					source: "connection",
+ 					connection
+ 				} : this.defaultTransactionOrigin ?? { source: "local" };
+-				const scratchDoc = new Y.Doc();
+-				const scratch = new Awareness(scratchDoc);
+-				try {
+-					applyAwarenessUpdate(scratch, update, null);
+-					await document.callbacks.beforeHandleAwareness(document, scratch.getStates(), origin);
+-					update = encodeAwarenessUpdate(scratch, [...scratch.getStates().keys()]);
+-				} finally {
+-					scratch.destroy();
+-					scratchDoc.destroy();
++				const decoder = decoding.createDecoder(update);
++				const count = decoding.readVarUint(decoder);
++				const clients = [];
++				const states = new Map();
++				const winners = new Map();
++				for (let index = 0; index < count; index++) {
++					const clientId = decoding.readVarUint(decoder);
++					const clock = decoding.readVarUint(decoder);
++					const stateJson = decoding.readVarString(decoder);
++					const state = JSON.parse(stateJson);
++					const winner = winners.get(clientId);
++					if (winner === undefined || clock > clients[winner].clock || (clock === clients[winner].clock && state === null)) winners.set(clientId, clients.length);
++					clients.push({ clientId, clock, removed: state === null, stateJson, state });
++				}
++				for (const [clientId, winner] of winners) {
++					const { state } = clients[winner];
++					if (state !== null) states.set(clientId, state);
++				}
++				const originalStates = new Map(
++					Array.from(states, ([clientId, state]) => [clientId, JSON.stringify(state)]),
++				);
++				await document.callbacks.beforeHandleAwareness(document, states, origin);
++				const encoder = createEncoder();
++				writeVarUint(encoder, clients.length);
++				for (const [index, { clientId, clock, removed, stateJson }] of clients.entries()) {
++					const nextState = JSON.stringify(states.get(clientId) ?? null);
++					writeVarUint(encoder, clientId);
++					writeVarUint(encoder, clock);
++					writeVarString(encoder, removed ? "null" : winners.get(clientId) === index && nextState === originalStates.get(clientId) ? stateJson : nextState);
+ 				}
++				update = toUint8Array(encoder);
++
+ 				applyAwarenessUpdate(document.awareness, update, origin);
+ 				break;
+ 			}
+@@ -794,6 +816,20 @@ function getParameters(request) {
+ * TODO-refactor:
+ * - use event handlers instead of calling hooks directly, hooks should probably be called from Hocuspocus.ts
+ */
++const unresolvedSubscriptionLoads = new WeakMap();
++function subscriptionLoads(provider) {
++ let loads = unresolvedSubscriptionLoads.get(provider);
++ if (!loads) { loads = new Map(); unresolvedSubscriptionLoads.set(provider, loads); }
++ return loads;
++}
++
++const unresolvedSubscriptionJobs = new WeakMap();
++function subscriptionJobs(provider) {
++ let jobs = unresolvedSubscriptionJobs.get(provider);
++ if (!jobs) { jobs = new Set(); unresolvedSubscriptionJobs.set(provider, jobs); }
++ return jobs;
++}
++
+ var ClientConnection = class {
+ 	/**
+ 	* The `ClientConnection` class receives incoming WebSocket connections,
+@@ -817,6 +853,9 @@ var ClientConnection = class {
+ 		this.incomingMessageQueueBytes = {};
+ 		this.documentConnectionsEstablished = /* @__PURE__ */ new Set();
+ 		this.hookPayloads = {};
++		this.pendingJobs = new Set();
++		this.serverPendingJobs = subscriptionJobs(documentProvider);
++		this.pendingLoads = subscriptionLoads(documentProvider);
+ 		this.callbacks = { onClose: [(document, payload) => {}] };
+ 		this.socketId = crypto.randomUUID();
+ 		this.lastMessageReceivedAt = Date.now();
+@@ -829,9 +868,59 @@ var ClientConnection = class {
+ 		};
+ 		this.setUpNewConnection = async (rawKey, documentName, sessionId) => {
+ 			const hookPayload = this.hookPayloads[rawKey];
+-			const document = await this.documentProvider.createDocument(documentName, hookPayload.request, hookPayload.socketId, hookPayload.connectionConfig, hookPayload.context);
++			const current = () => this.hookPayloads[rawKey] === hookPayload && !this.terminated;
++			if (!current()) return;
++			const provider = this.documentProvider;
++			const resident = provider.configuration.bindDocument === void 0 ? void 0 : provider.documents.get(documentName);
++			if (resident !== void 0) provider.configuration.bindDocument?.({
++				document: resident,
++				documentName,
++				transport: "socket"
++			});
++			let load = this.pendingLoads.get(documentName);
++			if (load && (load.status === "cleaning" || (load.waiters.size === 0 && (load.status === "loading" || !this.documentProvider.documents.get(documentName)?.getConnectionsCount())))) throw { reason: "temporarily-unavailable" };
++			if (!load) {
++			 if (!this.documentProvider.documents.has(documentName) && this.pendingLoads.size >= this.documentProvider.configuration.maxPendingDocumentLoads) throw { reason: "temporarily-unavailable" };
++			 const promise = this.documentProvider.createDocument(documentName, hookPayload.request, hookPayload.socketId, { ...hookPayload.connectionConfig, isCancelled: undefined }, hookPayload.context);
++			 load = { promise, waiters: new Set(), status: "loading" };
++			 this.pendingLoads.set(documentName, load);
++			 const captured = load;
++			 void promise.then((document) => {
++          captured.status = "settled";
++			  setTimeout(() => {
++			   void (async () => {
++			    if (provider.configuration.bindDocument !== void 0) {
++			     try {
++			      if (captured.waiters.size === 0 && !document.getConnectionsCount() && provider.documents.get(documentName) === document) { captured.status = "cleaning"; await provider.unloadDocument(document); }
++			     } finally {
++			      if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++			     }
++			     return;
++			    }
++			    if (captured.waiters.size === 0 && !document.getConnectionsCount()) { captured.status = "cleaning"; await this.documentProvider.unloadDocument(document); }
++			    if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++			   })().catch((error) => console.error("Hocuspocus: subscription document cleanup failed", { documentName, error }));
++			  }, 0);
++			 }, (error) => {
++          if (error?.subscriptionCleanupFailed) { captured.status = "cleaning"; return; }
++			  if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++			 });
++			}
++			load.waiters.add(hookPayload);
++			let document;
++			try { document = await load.promise; } finally { load.waiters.delete(hookPayload); }
++			if (!current()) {
++				
++				return;
++			}
++			provider.configuration.bindDocument?.({
++				document,
++				documentName,
++				transport: "socket"
++			});
+ 			const connection = this.createConnection(this.websocket, document, hookPayload, sessionId, hookPayload.providerVersion);
+ 			connection.onClose((document, event) => {
++				if (this.documentConnections[rawKey] !== connection) return;
+ 				delete this.hookPayloads[rawKey];
+ 				delete this.documentConnections[rawKey];
+ 				delete this.incomingMessageQueue[rawKey];
+@@ -847,6 +936,7 @@ var ClientConnection = class {
+ 						connection,
+ 						documentName
+ 					}, (contextAdditions) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions
+@@ -882,6 +972,8 @@ var ClientConnection = class {
+ 			});
+ 		};
+ 		this.handleQueueingMessage = async (data, rawKey, documentName) => {
++			const attempt = this.hookPayloads[rawKey];
++			const current = () => this.hookPayloads[rawKey] === attempt && !this.terminated;
+ 			try {
+ 				const tmpMsg = new IncomingMessage(data);
+ 				decoding.readVarString(tmpMsg.decoder);
+@@ -908,33 +1000,41 @@ var ClientConnection = class {
+ 				const sessionId = sepIdx === -1 ? null : rawKey.substring(sepIdx + 1);
+ 				const responseAddress = rawKey;
+ 				try {
+-					const hookPayload = this.hookPayloads[rawKey];
++					const hookPayload = attempt;
++					if (this.pendingJobs.size >= this.maxPendingDocuments || this.serverPendingJobs.size >= this.documentProvider.configuration.maxPendingSubscriptionJobs) throw { reason: "temporarily-unavailable" };
++					this.pendingJobs.add(attempt);
++					this.serverPendingJobs.add(attempt);
+ 					hookPayload.providerVersion = providerVersion;
+ 					await this.hooks("onConnect", {
+ 						...hookPayload,
+ 						documentName
+ 					}, (contextAdditions) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions
+ 						};
+ 					});
++					if (!current()) return;
+ 					await this.hooks("onAuthenticate", {
+ 						token,
+ 						...hookPayload,
+ 						documentName
+ 					}, (contextAdditions) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions
+ 						};
+ 					});
++					if (!current()) return;
+ 					hookPayload.connectionConfig.isAuthenticated = true;
+ 					this.hasAuthenticated = true;
+ 					const message = new OutgoingMessage(responseAddress).writeAuthenticated(hookPayload.connectionConfig.readOnly);
+ 					this.websocket.send(message.toUint8Array());
+ 					await this.setUpNewConnection(rawKey, documentName, sessionId);
+ 				} catch (err) {
++					if (!current()) return;
+ 					const error = err || Forbidden;
+ 					const message = new OutgoingMessage(responseAddress).writePermissionDenied(error.reason ?? "permission-denied");
+ 					this.websocket.send(message.toUint8Array());
+@@ -942,6 +1042,9 @@ var ClientConnection = class {
+ 					delete this.hookPayloads[rawKey];
+ 					delete this.incomingMessageQueue[rawKey];
+ 					delete this.incomingMessageQueueBytes[rawKey];
++				} finally {
++					this.pendingJobs.delete(attempt);
++					this.serverPendingJobs.delete(attempt);
+ 				}
+ 			} catch (error) {
+ 				console.error(error);
+@@ -956,15 +1059,26 @@ var ClientConnection = class {
+ 				const rawKey = decoding.readVarString(tmpMsg.decoder);
+ 				const sepIdx = rawKey.indexOf("\0");
+ 				const documentName = sepIdx === -1 ? rawKey : rawKey.substring(0, sepIdx);
+-				const connection = this.documentConnections[rawKey] ?? this.documentConnections[documentName];
++				const type = decoding.readVarUint(tmpMsg.decoder);
++				const connection = this.documentConnections[rawKey];
++				if (type === MessageType.CLOSE) {
++					connection?.handleMessage(data);
++					const retired = this.hookPayloads[rawKey];
++					for (const load of this.pendingLoads.values()) load.waiters.delete(retired);
++					delete this.hookPayloads[rawKey];
++					delete this.incomingMessageQueue[rawKey];
++					delete this.incomingMessageQueueBytes[rawKey];
++					this.documentConnectionsEstablished.delete(rawKey);
++					return;
++				}
+ 				if (connection) {
+ 					connection.handleMessage(data);
+ 					return;
+ 				}
+ 				if (this.incomingMessageQueue[rawKey] === void 0) {
+-					if (this.getPendingDocumentCount() >= this.maxPendingDocuments) {
+-						console.warn(`Hocuspocus: closing connection ${this.socketId}: too many pending unauthenticated documents (maxPendingDocuments ${this.maxPendingDocuments}). Last requested document: "${documentName}".`);
+-						this.terminate(ResetConnection);
++					if (this.getPendingDocumentCount() >= this.maxPendingDocuments || this.pendingJobs.size >= this.maxPendingDocuments || this.serverPendingJobs.size >= this.documentProvider.configuration.maxPendingSubscriptionJobs) {
++						console.warn(`Hocuspocus: rejecting subscription on connection ${this.socketId}: pending subscription capacity exhausted.`);
++						this.websocket.send(new OutgoingMessage(rawKey).writePermissionDenied("temporarily-unavailable").toUint8Array());
+ 						return;
+ 					}
+ 					this.incomingMessageQueue[rawKey] = [];
+@@ -983,6 +1097,8 @@ var ClientConnection = class {
+ 						providerVersion: null
+ 					};
+ 				}
++				const attempt = this.hookPayloads[rawKey];
++				attempt.connectionConfig.isCancelled = () => this.terminated || this.hookPayloads[rawKey] !== attempt;
+ 				this.handleQueueingMessage(data, rawKey, documentName);
+ 			} catch (closeError) {
+ 				console.error(closeError);
+@@ -1000,6 +1116,7 @@ var ClientConnection = class {
+ 	* when the WebSocket connection closes.
+ 	*/
+ 	handleClose(event) {
++		this.terminated = true;
+ 		this.close(event);
+ 		clearInterval(this.pingInterval);
+ 	}
+@@ -1009,7 +1126,10 @@ var ClientConnection = class {
+ 			delete this.incomingMessageQueue[rawKey];
+ 			delete this.incomingMessageQueueBytes[rawKey];
+ 		}
+-		for (const rawKey of Object.keys(this.hookPayloads)) delete this.hookPayloads[rawKey];
++		for (const rawKey of Object.keys(this.hookPayloads)) {
++			for (const load of this.pendingLoads.values()) load.waiters.delete(this.hookPayloads[rawKey]);
++			delete this.hookPayloads[rawKey];
++		}
+ 		this.documentConnectionsEstablished.clear();
+ 	}
+ 	/**
+@@ -1238,9 +1358,69 @@ const defaultConfiguration = {
+ 	maxUnauthenticatedQueueSize: 5 * 1024 * 1024,
+ 	maxUnauthenticatedQueueMessages: 1e3,
+ 	maxPendingDocuments: 100,
++	maxPendingSubscriptionJobs: 1_000,
++	maxPendingDocumentLoads: 100,
+ 	flushDelay: 0,
+ 	flushMaxBytes: 1024 * 1024
+ };
++const unloadingOwners = /* @__PURE__ */ new WeakMap();
++async function unloadBoundDocument(instance, document) {
++	const documentName = document.name;
++	if (!instance.shouldUnloadDocument(document)) return;
++	if (instance.documents.get(documentName) !== document) return;
++	const inFlight = instance.unloadingDocuments.get(documentName);
++	if (inFlight !== void 0 && unloadingOwners.get(inFlight) === document) return inFlight;
++	const unloading = (async () => {
++		try {
++			await instance.hooks("beforeUnloadDocument", {
++				instance,
++				documentName,
++				document
++			});
++		} catch (e) {
++			return;
++		}
++		if (!instance.shouldUnloadDocument(document)) return;
++		if (instance.documents.get(documentName) !== document) return;
++		instance.documents.delete(documentName);
++		document.destroy();
++		await instance.hooks("afterUnloadDocument", {
++			instance,
++			documentName
++		});
++	})();
++	unloadingOwners.set(unloading, document);
++	instance.unloadingDocuments.set(documentName, unloading);
++	try {
++		await unloading;
++	} finally {
++		if (instance.unloadingDocuments.get(documentName) === unloading) instance.unloadingDocuments.delete(documentName);
++	}
++}
++var UnreleasedDocumentError = class extends AggregateError {
++	constructor(document, errors) {
++		super(errors, `Refused document ${document.name} could not be released`);
++		this.name = "UnreleasedDocumentError";
++		Object.defineProperty(this, "document", { value: document });
++	}
++};
++async function releaseRefusedDocument(instance, document, refusal) {
++	const documentName = document.name;
++	const mapped = () => instance.documents.get(documentName) === document;
++	const faults = [];
++	const inFlight = instance.unloadingDocuments.get(documentName);
++	if (mapped() && document.getConnectionsCount() === 0 && (inFlight === void 0 || unloadingOwners.get(inFlight) !== document)) {
++		try {
++			await instance.unloadDocument(document);
++		} catch (error) {
++			faults.push(error);
++		}
++	}
++	if (!mapped() && !(document.isDestroyed && document.getConnectionsCount() === 0)) {
++		faults.push(new Error(`Refused document ${documentName} is no longer mapped but is still loaded or held`));
++	}
++	return faults.length === 0 ? refusal : new UnreleasedDocumentError(document, [refusal, ...faults]);
++}
+ var Hocuspocus = class {
+ 	constructor(configuration) {
+ 		this.configuration = {
+@@ -1479,8 +1659,14 @@ var Hocuspocus = class {
+ 				else if (loadedDocument instanceof Uint8Array) applyUpdate(document, loadedDocument);
+ 			});
+ 		} catch (e) {
+-			this.closeConnections(documentName);
+-			this.unloadDocument(document);
++			try {
++                await this.hooks("beforeUnloadDocument", { instance: this, documentName, document });
++                document.destroy();
++                await this.hooks("afterUnloadDocument", { instance: this, documentName });
++            } catch (cleanupError) {
++                console.error("Hocuspocus: failed document cleanup quarantined", { documentName, loadError: e, cleanupError });
++                throw Object.assign(new Error(`Document cleanup failed for "${documentName}"`), { cause: cleanupError, loadError: e, subscriptionCleanupFailed: true });
++            }
+ 			throw e;
+ 		}
+ 		document.isLoading = false;
+@@ -1488,7 +1674,19 @@ var Hocuspocus = class {
+ 			document.lastChangeTime = Date.now();
+ 			this.handleDocumentUpdate(document, origin, update);
+ 		});
+-		await this.hooks("afterLoadDocument", hookPayload);
++		try {
++			await this.hooks("afterLoadDocument", hookPayload);
++		} catch (error) {
++			try {
++                await this.hooks("beforeUnloadDocument", { instance: this, documentName, document });
++                document.destroy();
++                await this.hooks("afterUnloadDocument", { instance: this, documentName });
++            } catch (cleanupError) {
++                console.error("Hocuspocus: failed document cleanup quarantined", { documentName, loadError: error, cleanupError });
++                throw Object.assign(new Error(`Document cleanup failed for "${documentName}"`), { cause: cleanupError, loadError: error, subscriptionCleanupFailed: true });
++            }
++			throw error;
++		}
+ 		document.beforeBroadcastStateless((document, stateless) => {
+ 			const hookPayload = {
+ 				document,
+@@ -1560,7 +1758,10 @@ var Hocuspocus = class {
+ 		const { extensions } = this.configuration;
+ 		let chain = Promise.resolve();
+ 		extensions.filter((extension) => typeof extension[name] === "function").forEach((extension) => {
+-			chain = chain.then(() => extension[name]?.(payload)).catch((error) => {
++			chain = chain.then(() => {
++				if (payload.connectionConfig?.isCancelled?.()) return;
++				return extension[name]?.(payload);
++			}).catch((error) => {
+ 				if (error?.message) console.error(`[${name}]`, error.message);
+ 				throw error;
+ 			});
+@@ -1572,6 +1773,7 @@ var Hocuspocus = class {
+ 		return (this.debouncer.isDebounced(`onStoreDocument-${document.name}`) || this.debouncer.isCurrentlyExecuting(`onStoreDocument-${document.name}`) || document.saveMutex.isLocked()) === false && document.getConnectionsCount() === 0;
+ 	}
+ 	async unloadDocument(document) {
++		if (this.configuration.bindDocument !== void 0) return unloadBoundDocument(this, document);
+ 		const documentName = document.name;
+ 		if (!this.shouldUnloadDocument(document)) return;
+ 		if (!this.documents.has(documentName)) return;
+@@ -1600,10 +1802,20 @@ var Hocuspocus = class {
+ 		this.unloadingDocuments.delete(documentName);
+ 	}
+ 	async openDirectConnection(documentName, context) {
+-		return new DirectConnection(await this.createDocument(documentName, new Request("http://localhost"), crypto.randomUUID(), {
++		const document = await this.createDocument(documentName, new Request("http://localhost"), crypto.randomUUID(), {
+ 			isAuthenticated: true,
+ 			readOnly: false
+-		}, context), this, context);
++		}, context);
++		try {
++			this.configuration.bindDocument?.({
++				document,
++				documentName,
++				transport: "direct"
++			});
++		} catch (refusal) {
++			throw await releaseRefusedDocument(this, document, refusal);
++		}
++		return new DirectConnection(document, this, context);
+ 	}
+ };
+ 
+@@ -1770,5 +1982,5 @@ var Server = class {
+ };
+ 
+ //#endregion
+-export { Connection, Document, Hocuspocus, IncomingMessage, MessageReceiver, MessageType, OutgoingMessage, Server, defaultConfiguration, defaultServerConfiguration, isTransactionOrigin, shouldSkipStoreHooks, useDebounce };
++export { Connection, Document, Hocuspocus, IncomingMessage, MessageReceiver, MessageType, OutgoingMessage, Server, UnreleasedDocumentError, defaultConfiguration, defaultServerConfiguration, isTransactionOrigin, shouldSkipStoreHooks, useDebounce };
+ //# sourceMappingURL=hocuspocus-server.esm.js.map
+\ No newline at end of file
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index a23622934ca8129aa1368447f9302633f19cdc16..1cde074c447393c4905f70c12b24aa9a1100057c 100644
+--- a/dist/index.d.ts	
++++ b/dist/index.d.ts
+@@ -31,6 +31,9 @@ declare class ClientConnection<Context = any> {
+   timeout: number;
+   private readonly maxUnauthenticatedQueueSize;
+   private readonly maxUnauthenticatedQueueMessages;
++  private readonly pendingJobs;
++  private readonly serverPendingJobs;
++  private readonly pendingLoads;
+   private readonly maxPendingDocuments;
+   pingInterval: NodeJS.Timeout;
+   lastMessageReceivedAt: number;
+@@ -157,9 +160,15 @@ declare const defaultConfiguration: {
+   maxUnauthenticatedQueueSize: number;
+   maxUnauthenticatedQueueMessages: number;
+   maxPendingDocuments: number;
++  maxPendingSubscriptionJobs: number;
++  maxPendingDocumentLoads: number;
+   flushDelay: false | number;
+   flushMaxBytes: number;
+ };
++declare class UnreleasedDocumentError extends AggregateError {
++  readonly document: Document;
++  constructor(document: Document, errors: unknown[]);
++}
+ declare class Hocuspocus<Context = any> {
+   configuration: Configuration<Context>;
+   loadingDocuments: Map<string, Promise<Document>>;
+@@ -274,6 +283,7 @@ interface AwarenessUpdate {
+   removed: Array<any>;
+ }
+ interface ConnectionConfiguration {
++	isCancelled?: () => boolean;
+   readOnly: boolean;
+   isAuthenticated: boolean;
+ }
+@@ -395,6 +405,11 @@ interface FlushOptions {
+    */
+   flushMaxBytes: number;
+ }
++interface DocumentBindingCheck {
++  readonly document: Document;
++  readonly documentName: string;
++  readonly transport: "socket" | "direct";
++}
+ interface Configuration<Context = any> extends Extension<Context>, FlushOptions {
+   /**
+    * A name for the instance, used for logging.
+@@ -450,12 +465,14 @@ interface Configuration<Context = any> extends Extension<Context>, FlushOptions
+    * Maximum number of distinct documents a single connection may open before any of them is
+    * authenticated. Each pending document holds its own queue and hook payload, so an
+    * unauthenticated client fanning out across many document names could otherwise exhaust
+-   * memory even while staying under the per-connection queue limits. When the limit is
+-   * exceeded the connection is closed.
++   * memory even while staying under the per-connection queue limits.
+    *
+    * @default 100
+    */
+   maxPendingDocuments: number;
++  maxPendingSubscriptionJobs: number;
++  maxPendingDocumentLoads: number;
++  bindDocument?: (check: DocumentBindingCheck) => void;
+   /**
+    * options to pass to the ydoc document
+    */
+@@ -1061,4 +1078,4 @@ declare const useDebounce: () => {
+   executeNow: (id: string) => any;
+ };
+ //#endregion
+-export { AwarenessUpdate, Configuration, Connection, ConnectionConfiguration, ConnectionTransactionOrigin, DirectConnection, DisconnectOptions, Document, Extension, FlushOptions, Hocuspocus, HookName, HookPayloadByName, IncomingMessage, LocalTransactionOrigin, MessageReceiver, MessageType, OutgoingMessage, RedisTransactionOrigin, Server, ServerConfiguration, StatesArray, TransactionOrigin, WebSocketLike, afterHandleMessagePayload, afterLoadDocumentPayload, afterStoreDocumentPayload, afterUnloadDocumentPayload, beforeBroadcastStatelessPayload, beforeHandleAwarenessPayload, beforeHandleMessagePayload, beforeSyncPayload, beforeUnloadDocumentPayload, connectedPayload, defaultConfiguration, defaultServerConfiguration, fetchPayload, isTransactionOrigin, onAuthenticatePayload, onAwarenessUpdatePayload, onChangePayload, onConfigurePayload, onConnectPayload, onCreateDocumentPayload, onDestroyPayload, onDisconnectPayload, onListenPayload, onLoadDocumentPayload, onRequestPayload, onStatelessPayload, onStoreDocumentPayload, onTokenSyncPayload, onUpgradePayload, shouldSkipStoreHooks, storePayload, useDebounce };
+\ No newline at end of file
++export { AwarenessUpdate, Configuration, Connection, ConnectionConfiguration, ConnectionTransactionOrigin, DirectConnection, DisconnectOptions, Document, DocumentBindingCheck, Extension, FlushOptions, Hocuspocus, HookName, HookPayloadByName, IncomingMessage, LocalTransactionOrigin, MessageReceiver, MessageType, OutgoingMessage, RedisTransactionOrigin, Server, ServerConfiguration, StatesArray, TransactionOrigin, UnreleasedDocumentError, WebSocketLike, afterHandleMessagePayload, afterLoadDocumentPayload, afterStoreDocumentPayload, afterUnloadDocumentPayload, beforeBroadcastStatelessPayload, beforeHandleAwarenessPayload, beforeHandleMessagePayload, beforeSyncPayload, beforeUnloadDocumentPayload, connectedPayload, defaultConfiguration, defaultServerConfiguration, fetchPayload, isTransactionOrigin, onAuthenticatePayload, onAwarenessUpdatePayload, onChangePayload, onConfigurePayload, onConnectPayload, onCreateDocumentPayload, onDestroyPayload, onDisconnectPayload, onListenPayload, onLoadDocumentPayload, onRequestPayload, onStatelessPayload, onStoreDocumentPayload, onTokenSyncPayload, onUpgradePayload, shouldSkipStoreHooks, storePayload, useDebounce };
+\ No newline at end of file
+diff --git a/src/ClientConnection.ts b/src/ClientConnection.ts
+index 9ac688ae4c7038639cfd0ce6044e56cf926d2d7a..d38f355573803c989926e444da9e12a344766155 100644
+--- a/src/ClientConnection.ts	
++++ b/src/ClientConnection.ts
+@@ -30,7 +30,26 @@ import { getParameters } from "./util/getParameters.ts";
+  * TODO-refactor:
+  * - use event handlers instead of calling hooks directly, hooks should probably be called from Hocuspocus.ts
+  */
++type SharedLoad = { promise: Promise<Document>; waiters: Set<object>; status: "loading" | "settled" | "cleaning" };
++const unresolvedSubscriptionLoads = new WeakMap<object, Map<string, SharedLoad>>();
++function subscriptionLoads(provider: object): Map<string, SharedLoad> {
++ let loads = unresolvedSubscriptionLoads.get(provider);
++ if (!loads) { loads = new Map(); unresolvedSubscriptionLoads.set(provider, loads); }
++ return loads;
++}
++
++const unresolvedSubscriptionJobs = new WeakMap<object, Set<object>>();
++function subscriptionJobs(provider: object): Set<object> {
++ let jobs = unresolvedSubscriptionJobs.get(provider);
++ if (!jobs) { jobs = new Set(); unresolvedSubscriptionJobs.set(provider, jobs); }
++ return jobs;
++}
++
+ export class ClientConnection<Context = any> {
++	private readonly pendingJobs = new Set<object>();
++	private readonly serverPendingJobs: Set<object>;
++	private readonly pendingLoads: Map<string, SharedLoad>;
++
+ 	// Map of established document connections, keyed by rawKey (composite or plain)
+ 	private readonly documentConnections: Record<string, Connection<Context>> =
+ 		{};
+@@ -121,6 +140,8 @@ export class ClientConnection<Context = any> {
+ 		},
+ 		private readonly defaultContext: Context = {} as Context,
+ 	) {
++		this.serverPendingJobs = subscriptionJobs(documentProvider);
++		this.pendingLoads = subscriptionLoads(documentProvider);
+ 		this.timeout = opts.timeout;
+ 		this.maxUnauthenticatedQueueSize =
+ 			opts.maxUnauthenticatedQueueSize ?? 5 * 1024 * 1024;
+@@ -135,6 +156,7 @@ export class ClientConnection<Context = any> {
+ 	 * when the WebSocket connection closes.
+ 	 */
+ 	handleClose(event?: CloseEvent) {
++		this.terminated = true;
+ 		this.close(event);
+ 		clearInterval(this.pingInterval);
+ 	}
+@@ -152,6 +174,7 @@ export class ClientConnection<Context = any> {
+ 			delete this.incomingMessageQueueBytes[rawKey];
+ 		}
+ 		for (const rawKey of Object.keys(this.hookPayloads)) {
++			for (const load of this.pendingLoads.values()) load.waiters.delete(this.hookPayloads[rawKey]);
+ 			delete this.hookPayloads[rawKey];
+ 		}
+ 		this.documentConnectionsEstablished.clear();
+@@ -365,17 +388,53 @@ export class ClientConnection<Context = any> {
+ 	// Once all hooks are run, we'll fully establish the connection:
+ 	private setUpNewConnection = async (rawKey: string, documentName: string, sessionId: string | null) => {
+ 		const hookPayload = this.hookPayloads[rawKey];
++		const current = () => this.hookPayloads[rawKey] === hookPayload && !this.terminated;
++		if (!current()) return;
++		const provider = this.documentProvider as Hocuspocus;
++		const resident = provider.configuration.bindDocument === undefined ? undefined : provider.documents.get(documentName);
++		if (resident !== undefined) provider.configuration.bindDocument?.({ document: resident, documentName, transport: "socket" });
+ 		// If no hook interrupts, create a document and connection
+-		const document = await this.documentProvider.createDocument(
+-			documentName,
+-			hookPayload.request,
+-			hookPayload.socketId,
+-			hookPayload.connectionConfig,
+-			hookPayload.context,
+-		);
++		let load = this.pendingLoads.get(documentName);
++		if (load && (load.status === "cleaning" || (load.waiters.size === 0 && (load.status === "loading" || !(this.documentProvider as Hocuspocus).documents.get(documentName)?.getConnectionsCount())))) throw { reason: "temporarily-unavailable" };
++		if (!load) {
++		 if (!(this.documentProvider as Hocuspocus).documents.has(documentName) && this.pendingLoads.size >= (this.documentProvider as Hocuspocus).configuration.maxPendingDocumentLoads) throw { reason: "temporarily-unavailable" };
++		 const promise = this.documentProvider.createDocument(documentName, hookPayload.request, hookPayload.socketId, { ...hookPayload.connectionConfig, isCancelled: undefined }, hookPayload.context);
++		 load = { promise, waiters: new Set(), status: "loading" };
++		 this.pendingLoads.set(documentName, load);
++		 const captured = load;
++		 void promise.then((document) => {
++          captured.status = "settled";
++		  setTimeout(() => {
++		   void (async () => {
++		    if (provider.configuration.bindDocument !== undefined) {
++		     try {
++		      if (captured.waiters.size === 0 && !document.getConnectionsCount() && provider.documents.get(documentName) === document) { captured.status = "cleaning"; await provider.unloadDocument(document); }
++		     } finally {
++		      if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++		     }
++		     return;
++		    }
++		    if (captured.waiters.size === 0 && !document.getConnectionsCount()) { captured.status = "cleaning"; await (this.documentProvider as Hocuspocus).unloadDocument(document); }
++		    if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++		   })().catch((error) => console.error("Hocuspocus: subscription document cleanup failed", { documentName, error }));
++		  }, 0);
++		 }, (error) => {
++          if (error?.subscriptionCleanupFailed) { captured.status = "cleaning"; return; }
++		  if (this.pendingLoads.get(documentName) === captured) this.pendingLoads.delete(documentName);
++		 });
++		}
++		load.waiters.add(hookPayload);
++		let document: Document;
++		try { document = await load.promise; } finally { load.waiters.delete(hookPayload); }
++		if (!current()) {
++			
++			return;
++		}
++		provider.configuration.bindDocument?.({ document, documentName, transport: "socket" });
+ 		const connection = this.createConnection(this.websocket, document, hookPayload, sessionId, hookPayload.providerVersion);
+ 
+ 		connection.onClose((document, event) => {
++			if (this.documentConnections[rawKey] !== connection) return;
+ 			delete this.hookPayloads[rawKey];
+ 			delete this.documentConnections[rawKey];
+ 			delete this.incomingMessageQueue[rawKey];
+@@ -395,6 +454,7 @@ export class ClientConnection<Context = any> {
+ 						documentName,
+ 					},
+ 					(contextAdditions: Partial<Context>) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions,
+@@ -440,6 +500,8 @@ export class ClientConnection<Context = any> {
+ 
+ 	// This listener handles authentication messages and queues everything else.
+ 	private handleQueueingMessage = async (data: Uint8Array, rawKey: string, documentName: string) => {
++		const attempt = this.hookPayloads[rawKey];
++		const current = () => this.hookPayloads[rawKey] === attempt && !this.terminated;
+ 		try {
+ 			const tmpMsg = new SocketIncomingMessage(data);
+ 
+@@ -500,13 +562,17 @@ export class ClientConnection<Context = any> {
+ 			const responseAddress = rawKey;
+ 
+ 			try {
+-				const hookPayload = this.hookPayloads[rawKey];
++				const hookPayload = attempt;
++				if (this.pendingJobs.size >= this.maxPendingDocuments || this.serverPendingJobs.size >= (this.documentProvider as Hocuspocus).configuration.maxPendingSubscriptionJobs) throw { reason: "temporarily-unavailable" };
++					this.pendingJobs.add(attempt);
++					this.serverPendingJobs.add(attempt);
+ 				hookPayload.providerVersion = providerVersion;
+ 
+ 				await this.hooks(
+ 					"onConnect",
+ 					{ ...hookPayload, documentName },
+ 					(contextAdditions: Partial<Context>) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions,
+@@ -514,6 +580,7 @@ export class ClientConnection<Context = any> {
+ 					},
+ 				);
+ 
++				if (!current()) return;
+ 				await this.hooks(
+ 					"onAuthenticate",
+ 					{
+@@ -522,12 +589,14 @@ export class ClientConnection<Context = any> {
+ 						documentName,
+ 					},
+ 					(contextAdditions: Partial<Context>) => {
++						if (!current()) return;
+ 						hookPayload.context = {
+ 							...hookPayload.context,
+ 							...contextAdditions,
+ 						};
+ 					},
+ 				);
++				if (!current()) return;
+ 				// All `onAuthenticate` hooks passed.
+ 				hookPayload.connectionConfig.isAuthenticated = true;
+ 				this.hasAuthenticated = true;
+@@ -542,6 +611,7 @@ export class ClientConnection<Context = any> {
+ 				// Time to actually establish the connection.
+ 				await this.setUpNewConnection(rawKey, documentName, sessionId);
+ 			} catch (err: any) {
++				if (!current()) return;
+ 				const error = err || Forbidden;
+ 				const message = new OutgoingMessage(responseAddress).writePermissionDenied(
+ 					error.reason ?? "permission-denied",
+@@ -555,6 +625,9 @@ export class ClientConnection<Context = any> {
+ 				delete this.hookPayloads[rawKey];
+ 				delete this.incomingMessageQueue[rawKey];
+ 				delete this.incomingMessageQueueBytes[rawKey];
++			} finally {
++				this.pendingJobs.delete(attempt);
++					this.serverPendingJobs.delete(attempt);
+ 			}
+ 
+ 			// Catch errors due to failed decoding of data
+@@ -586,10 +659,18 @@ export class ClientConnection<Context = any> {
+ 			const sepIdx = rawKey.indexOf('\0');
+ 			const documentName = sepIdx === -1 ? rawKey : rawKey.substring(0, sepIdx);
+ 
+-			// Look up by rawKey first (session-aware providers), then fall back
+-			// to plain documentName for backward compatibility with old providers
+-			const connection = this.documentConnections[rawKey]
+-				?? this.documentConnections[documentName];
++			const type = decoding.readVarUint(tmpMsg.decoder);
++			const connection = this.documentConnections[rawKey];
++			if (type === MessageType.CLOSE) {
++				connection?.handleMessage(data);
++				const retired = this.hookPayloads[rawKey];
++				for (const load of this.pendingLoads.values()) load.waiters.delete(retired);
++				delete this.hookPayloads[rawKey];
++				delete this.incomingMessageQueue[rawKey];
++				delete this.incomingMessageQueueBytes[rawKey];
++				this.documentConnectionsEstablished.delete(rawKey);
++				return;
++			}
+ 			if (connection) {
+ 				connection.handleMessage(data);
+ 				return;
+@@ -601,11 +682,11 @@ export class ClientConnection<Context = any> {
+ 				// authenticating any of them. Each pending document allocates its own
+ 				// queue and hook payload, so this prevents memory amplification by
+ 				// fanning out across many document names (GHSA-xwhh-v746-pj9m).
+-				if (this.getPendingDocumentCount() >= this.maxPendingDocuments) {
++				if (this.getPendingDocumentCount() >= this.maxPendingDocuments || this.pendingJobs.size >= this.maxPendingDocuments || this.serverPendingJobs.size >= (this.documentProvider as Hocuspocus).configuration.maxPendingSubscriptionJobs) {
+ 					console.warn(
+-						`Hocuspocus: closing connection ${this.socketId}: too many pending unauthenticated documents (maxPendingDocuments ${this.maxPendingDocuments}). Last requested document: "${documentName}".`,
++						`Hocuspocus: rejecting subscription on connection ${this.socketId}: pending subscription capacity exhausted.`,
+ 					);
+-					this.terminate(ResetConnection);
++					this.websocket.send(new OutgoingMessage(rawKey).writePermissionDenied("temporarily-unavailable").toUint8Array());
+ 					return;
+ 				}
+ 
+@@ -631,7 +712,9 @@ export class ClientConnection<Context = any> {
+ 				};
+ 			}
+ 
+-			this.handleQueueingMessage(data, rawKey, documentName);
++			const attempt = this.hookPayloads[rawKey];
++				attempt.connectionConfig.isCancelled = () => this.terminated || this.hookPayloads[rawKey] !== attempt;
++				this.handleQueueingMessage(data, rawKey, documentName);
+ 		} catch (closeError) {
+ 			// catch is needed in case an invalid payload crashes the parsing of the Uint8Array
+ 			console.error(closeError);
+diff --git a/src/Hocuspocus.ts b/src/Hocuspocus.ts
+index 9f9087a59a90539bad36c36b218e76c1963a0dac..d470c2d183c9ef8105c834787daba95137e6adec 100644
+--- a/src/Hocuspocus.ts	
++++ b/src/Hocuspocus.ts
+@@ -37,10 +37,69 @@ export const defaultConfiguration = {
+ 	maxUnauthenticatedQueueSize: 5 * 1024 * 1024,
+ 	maxUnauthenticatedQueueMessages: 1_000,
+ 	maxPendingDocuments: 100,
++	maxPendingSubscriptionJobs: 1_000,
++	maxPendingDocumentLoads: 100,
+ 	flushDelay: 0 as false | number,
+ 	flushMaxBytes: 1024 * 1024,
+ };
+ 
++const unloadingOwners = new WeakMap<Promise<void>, Document>();
++
++async function unloadBoundDocument(instance: Hocuspocus, document: Document): Promise<void> {
++	const documentName = document.name;
++	if (!instance.shouldUnloadDocument(document)) return;
++	if (instance.documents.get(documentName) !== document) return;
++	const inFlight = instance.unloadingDocuments.get(documentName);
++	if (inFlight !== undefined && unloadingOwners.get(inFlight) === document) return inFlight;
++	const unloading = (async () => {
++		try {
++			await instance.hooks("beforeUnloadDocument", { instance, documentName, document });
++		} catch (e) {
++			return;
++		}
++		if (!instance.shouldUnloadDocument(document)) return;
++		if (instance.documents.get(documentName) !== document) return;
++		instance.documents.delete(documentName);
++		document.destroy();
++		await instance.hooks("afterUnloadDocument", { instance, documentName });
++	})();
++	unloadingOwners.set(unloading, document);
++	instance.unloadingDocuments.set(documentName, unloading);
++	try {
++		await unloading;
++	} finally {
++		if (instance.unloadingDocuments.get(documentName) === unloading) instance.unloadingDocuments.delete(documentName);
++	}
++}
++
++export class UnreleasedDocumentError extends AggregateError {
++	declare readonly document: Document;
++
++	constructor(document: Document, errors: unknown[]) {
++		super(errors, `Refused document ${document.name} could not be released`);
++		this.name = "UnreleasedDocumentError";
++		Object.defineProperty(this, "document", { value: document });
++	}
++}
++
++async function releaseRefusedDocument(instance: Hocuspocus, document: Document, refusal: unknown): Promise<unknown> {
++	const documentName = document.name;
++	const mapped = () => instance.documents.get(documentName) === document;
++	const faults: unknown[] = [];
++	const inFlight = instance.unloadingDocuments.get(documentName);
++	if (mapped() && document.getConnectionsCount() === 0 && (inFlight === undefined || unloadingOwners.get(inFlight) !== document)) {
++		try {
++			await instance.unloadDocument(document);
++		} catch (error) {
++			faults.push(error);
++		}
++	}
++	if (!mapped() && !(document.isDestroyed && document.getConnectionsCount() === 0)) {
++		faults.push(new Error(`Refused document ${documentName} is no longer mapped but is still loaded or held`));
++	}
++	return faults.length === 0 ? refusal : new UnreleasedDocumentError(document, [refusal, ...faults]);
++}
++
+ export class Hocuspocus<Context = any> {
+ 	configuration: Configuration<Context> = {
+ 		...defaultConfiguration,
+@@ -428,8 +487,14 @@ export class Hocuspocus<Context = any> {
+ 				},
+ 			);
+ 		} catch (e) {
+-			this.closeConnections(documentName);
+-			this.unloadDocument(document);
++			try {
++                await this.hooks("beforeUnloadDocument", { instance: this, documentName, document });
++                document.destroy();
++                await this.hooks("afterUnloadDocument", { instance: this, documentName });
++            } catch (cleanupError) {
++                console.error("Hocuspocus: failed document cleanup quarantined", { documentName, loadError: e, cleanupError });
++                throw Object.assign(new Error(`Document cleanup failed for "${documentName}"`), { cause: cleanupError, loadError: e, subscriptionCleanupFailed: true });
++            }
+ 			throw e;
+ 		}
+ 
+@@ -443,7 +508,19 @@ export class Hocuspocus<Context = any> {
+ 			},
+ 		);
+ 
+-		await this.hooks("afterLoadDocument", hookPayload);
++		try {
++			await this.hooks("afterLoadDocument", hookPayload);
++		} catch (error) {
++			try {
++                await this.hooks("beforeUnloadDocument", { instance: this, documentName, document });
++                document.destroy();
++                await this.hooks("afterUnloadDocument", { instance: this, documentName });
++            } catch (cleanupError) {
++                console.error("Hocuspocus: failed document cleanup quarantined", { documentName, loadError: error, cleanupError });
++                throw Object.assign(new Error(`Document cleanup failed for "${documentName}"`), { cause: cleanupError, loadError: error, subscriptionCleanupFailed: true });
++            }
++			throw error;
++		}
+ 
+ 		document.beforeBroadcastStateless(
+ 			(document: Document, stateless: string) => {
+@@ -570,7 +647,10 @@ export class Hocuspocus<Context = any> {
+ 			// run through all the configured hooks
+ 			.forEach((extension) => {
+ 				chain = chain
+-					.then(() => (extension[name] as any)?.(payload))
++					.then(() => {
++						if ("connectionConfig" in payload && payload.connectionConfig?.isCancelled?.()) return;
++						return (extension[name] as any)?.(payload);
++					})
+ 					.catch((error) => {
+ 						// make sure to log error messages
+ 						if (error?.message) {
+@@ -598,6 +678,8 @@ export class Hocuspocus<Context = any> {
+ 	}
+ 
+ 	async unloadDocument(document: Document): Promise<any> {
++		if (this.configuration.bindDocument !== undefined) return unloadBoundDocument(this, document);
++
+ 		const documentName = document.name;
+ 
+ 		if (!this.shouldUnloadDocument(document)) return;
+@@ -653,6 +735,12 @@ export class Hocuspocus<Context = any> {
+ 			context,
+ 		);
+ 
++		try {
++			this.configuration.bindDocument?.({ document, documentName, transport: "direct" });
++		} catch (refusal) {
++			throw await releaseRefusedDocument(this, document, refusal);
++		}
++
+ 		return new DirectConnection<Context>(document, this, context);
+ 	}
+ }
+diff --git a/src/MessageReceiver.ts b/src/MessageReceiver.ts
+index d6b185f516d1efe18f0f67aa6ff3bd1624f88fc1..74a527dc4ff83e93a3b74b66186f835477160743 100644
+--- a/src/MessageReceiver.ts	
++++ b/src/MessageReceiver.ts
+@@ -1,11 +1,8 @@
+ import { AuthMessageType } from "@hocuspocus/common";
+ import * as decoding from "lib0/decoding";
+ import { readVarString } from "lib0/decoding";
+-import {
+-	Awareness,
+-	applyAwarenessUpdate,
+-	encodeAwarenessUpdate,
+-} from "y-protocols/awareness";
++import * as encoding from "lib0/encoding";
++import { applyAwarenessUpdate } from "y-protocols/awareness";
+ import {
+ 	messageYjsSyncStep1,
+ 	messageYjsSyncStep2,
+@@ -79,30 +76,37 @@ export class MessageReceiver {
+ 						} satisfies ConnectionTransactionOrigin)
+ 					: (this.defaultTransactionOrigin ?? { source: "local" });
+ 
+-				// Decode the inbound update into a scratch Awareness so the hook
+-				// chain sees a high-level Map<clientId, state>. Mutations to that
+-				// map (including `set`, `delete`, and field changes on each state
+-				// object) are picked up by the re-encode below and forwarded as
+-				// the broadcast payload. Hooks may also throw to reject the
+-				// update entirely.
+-				const scratchDoc = new Y.Doc();
+-				const scratch = new Awareness(scratchDoc);
+-				try {
+-					applyAwarenessUpdate(scratch, update, null);
+-
+-					await document.callbacks.beforeHandleAwareness(
+-						document,
+-						scratch.getStates(),
+-						origin,
+-					);
+-
+-					update = encodeAwarenessUpdate(scratch, [
+-						...scratch.getStates().keys(),
+-					]);
+-				} finally {
+-					scratch.destroy();
+-					scratchDoc.destroy();
++				const decoder = decoding.createDecoder(update);
++				const count = decoding.readVarUint(decoder);
++				const clients: Array<{ clientId: number; clock: number; removed: boolean; stateJson: string; state: Record<string, unknown> | null }> = [];
++				const states = new Map<number, Record<string, unknown>>();
++				const winners = new Map<number, number>();
++				for (let index = 0; index < count; index++) {
++					const clientId = decoding.readVarUint(decoder);
++					const clock = decoding.readVarUint(decoder);
++					const stateJson = decoding.readVarString(decoder);
++					const state: Record<string, unknown> | null = JSON.parse(stateJson);
++					const winner = winners.get(clientId);
++					if (winner === undefined || clock > clients[winner].clock || (clock === clients[winner].clock && state === null)) winners.set(clientId, clients.length);
++					clients.push({ clientId, clock, removed: state === null, stateJson, state });
++				}
++				for (const [clientId, winner] of winners) {
++					const { state } = clients[winner];
++					if (state !== null) states.set(clientId, state);
++				}
++				const originalStates = new Map(
++					Array.from(states, ([clientId, state]) => [clientId, JSON.stringify(state)]),
++				);
++				await document.callbacks.beforeHandleAwareness(document, states, origin);
++				const encoder = encoding.createEncoder();
++				encoding.writeVarUint(encoder, clients.length);
++				for (const [index, { clientId, clock, removed, stateJson }] of clients.entries()) {
++					const nextState = JSON.stringify(states.get(clientId) ?? null);
++					encoding.writeVarUint(encoder, clientId);
++					encoding.writeVarUint(encoder, clock);
++					encoding.writeVarString(encoder, removed ? "null" : winners.get(clientId) === index && nextState === originalStates.get(clientId) ? stateJson : nextState);
+ 				}
++				update = encoding.toUint8Array(encoder);
+ 
+ 				applyAwarenessUpdate(document.awareness, update, origin);
+ 
+diff --git a/src/types.ts b/src/types.ts
+index 3c4b98c9f32ad5e85f9e9acef8be0fbee1a44b71..1247c342e8b385aa851f5ddac1331bae113aecd7 100644
+--- a/src/types.ts	
++++ b/src/types.ts
+@@ -80,6 +80,7 @@ export interface AwarenessUpdate {
+ }
+ 
+ export interface ConnectionConfiguration {
++	isCancelled?: () => boolean;
+ 	readOnly: boolean;
+ 	isAuthenticated: boolean;
+ }
+@@ -236,6 +237,12 @@ export interface FlushOptions {
+ 	flushMaxBytes: number;
+ }
+ 
++export interface DocumentBindingCheck {
++	readonly document: Document;
++	readonly documentName: string;
++	readonly transport: "socket" | "direct";
++}
++
+ export interface Configuration<Context = any>
+ 	extends Extension<Context>,
+ 		FlushOptions {
+@@ -294,12 +301,14 @@ export interface Configuration<Context = any>
+ 	 * Maximum number of distinct documents a single connection may open before any of them is
+ 	 * authenticated. Each pending document holds its own queue and hook payload, so an
+ 	 * unauthenticated client fanning out across many document names could otherwise exhaust
+-	 * memory even while staying under the per-connection queue limits. When the limit is
+-	 * exceeded the connection is closed.
++	 * memory even while staying under the per-connection queue limits.
+ 	 *
+ 	 * @default 100
+ 	 */
+ 	maxPendingDocuments: number;
++  maxPendingSubscriptionJobs: number;
++  maxPendingDocumentLoads: number;
++  bindDocument?: (check: DocumentBindingCheck) => void;
+ 
+ 	/**
+ 	 * options to pass to the ydoc document

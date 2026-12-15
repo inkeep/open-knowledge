@@ -1,33 +1,21 @@
+import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import type { EditorActiveTargetSnapshot } from '../shared/ipc-channels.ts';
+import { WindowSnapshotRegistry } from './window-snapshot-registry.ts';
 
 export function createEmptyActiveTarget(): EditorActiveTargetSnapshot {
   return { kind: null };
 }
 
-export class EditorActiveTargetRegistry {
-  readonly #targets = new Map<number, EditorActiveTargetSnapshot>();
-  #selectedWindowId: number | null = null;
-
-  update(windowId: number, target: EditorActiveTargetSnapshot): void {
-    this.#targets.set(windowId, target);
-    this.#selectedWindowId = windowId;
-  }
-
-  get(windowId: number): EditorActiveTargetSnapshot {
-    return this.#targets.get(windowId) ?? createEmptyActiveTarget();
-  }
-
-  current(focusedWindowId: number | null = null): EditorActiveTargetSnapshot {
-    const windowId = focusedWindowId ?? this.#selectedWindowId;
-    return windowId === null ? createEmptyActiveTarget() : this.get(windowId);
-  }
-
-  delete(windowId: number): void {
-    this.#targets.delete(windowId);
-    if (this.#selectedWindowId === windowId) this.#selectedWindowId = null;
+export class EditorActiveTargetRegistry extends WindowSnapshotRegistry<EditorActiveTargetSnapshot> {
+  constructor() {
+    super(createEmptyActiveTarget);
   }
 }
 
-export function docNameFromActiveTarget(target: EditorActiveTargetSnapshot): string | null {
-  return target.kind === 'doc' && target.identifier.length > 0 ? target.identifier : null;
+export function documentPathFromActiveTarget(
+  target: EditorActiveTargetSnapshot,
+): DocumentPath | null {
+  if (target.kind !== 'doc') return null;
+  const path = DocumentPathSchema.safeParse(target.identifier);
+  return path.success ? path.data : null;
 }

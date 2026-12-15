@@ -3,53 +3,20 @@ import { basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ContentBlock, PromptCapabilities } from '@agentclientprotocol/sdk';
 import {
+  type AttachmentDropReason,
   type AttachmentPart,
   isTextishMime,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+  passageNoteText,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { passageNoteForAgent } from '@inkeep/openknowledge-core/comments-api';
+import { fileRouteOfName, isDocumentName } from '@inkeep/openknowledge-core/route-admit';
+import type { DocExtensions } from '../doc-extensions.ts';
+import { assetContentTypeForPath } from '../services/asset-classification.ts';
 
-function mimeFromExtension(path: string): string | null {
-  const dot = path.lastIndexOf('.');
-  if (dot < 0) return null;
-  const ext = path.slice(dot + 1).toLowerCase();
-  const map: Readonly<Record<string, string>> = {
-    md: 'text/markdown',
-    mdx: 'text/markdown',
-    txt: 'text/plain',
-    log: 'text/plain',
-    csv: 'text/csv',
-    tsv: 'text/tab-separated-values',
-    html: 'text/html',
-    htm: 'text/html',
-    xml: 'application/xml',
-    json: 'application/json',
-    yaml: 'application/yaml',
-    yml: 'application/yaml',
-    toml: 'application/toml',
-    js: 'application/javascript',
-    mjs: 'application/javascript',
-    cjs: 'application/javascript',
-    ts: 'application/typescript',
-    tsx: 'application/typescript',
-    py: 'text/x-python',
-    rs: 'text/x-rust',
-    go: 'text/x-go',
-    java: 'text/x-java',
-    rb: 'text/x-ruby',
-    php: 'text/x-php',
-    sh: 'application/x-sh',
-    css: 'text/css',
-    scss: 'text/x-scss',
-    sql: 'application/sql',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    webp: 'image/webp',
-    svg: 'image/svg+xml',
-    pdf: 'application/pdf',
-    zip: 'application/zip',
-  };
-  return map[ext] ?? null;
+function mimeTypeOf(path: string): string | null {
+  const type = assetContentTypeForPath(path);
+  if (!isDocumentName(path)) return type;
+  return isTextishMime(type) ? type : null;
 }
 
 function fileUri(absPath: string): string {
@@ -60,25 +27,60 @@ const EMBED_MAX_BYTES = 512 * 1024;
 
 export type AttachmentPathResolver = (
   requestedPath: string,
-) => Promise<{ abs: string; rel: string }>;
+) => Promise<{ abs: string; rel: string; docName: string | null }>;
 
-export interface ConversionDeps {
+interface ConversionDepsCommon {
   readonly readFile?: typeof readFile;
   readonly stat?: typeof stat;
+}
+
+export type ConversionDeps = ConversionDepsCommon &
+  (
+    | {
+        readonly attachmentSources: 'project';
+        readonly docExtensions: DocExtensions;
+        readonly readDocText?: (docName: string) => Promise<string | null>;
+      }
+    | {
+        readonly attachmentSources: 'embedded';
+        readonly docExtensions?: never;
+        readonly readDocText?: never;
+      }
+  );
+
+function passageProvenance(part: AttachmentPart & { readonly kind: 'blob' }): string | null {
+  if (part.source === undefined) return null;
+  const { docName, selection } = part.source;
+  const selectionLabel =
+    selection.kind === 'lines'
+      ? `lines ${selection.startLine}-${selection.endLine}`
+      : selection.kind === 'inline'
+        ? 'inline selection'
+        : 'anchored selection';
+  return `Source document: ${docName} (${selectionLabel})`;
 }
 
 export async function partToBlock(
   part: AttachmentPart,
   capabilities: PromptCapabilities | null | undefined,
   resolve: AttachmentPathResolver,
-  deps: ConversionDeps = {},
-): Promise<{ readonly block: ContentBlock } | { readonly dropped: true; readonly reason: string }> {
+  deps: ConversionDeps,
+): Promise<
+  | { readonly block: ContentBlock }
+  | { readonly dropped: true; readonly reason: AttachmentDropReason }
+> {
   const readFileImpl = deps.readFile ?? readFile;
   const statImpl = deps.stat ?? stat;
 
+  if (part.kind === 'path') {
+    return { block: { type: 'text', text: part.path } };
+  }
+
   if (part.kind === 'image') {
     if (capabilities?.image !== true) {
-      return { dropped: true, reason: `agent does not accept images (${part.name})` };
+      return part.path === undefined
+        ? { dropped: true, reason: 'images-not-supported' }
+        : { block: { type: 'text', text: part.path } };
     }
     return {
       block: { type: 'image', data: part.data, mimeType: part.mimeType },
@@ -89,7 +91,7 @@ export async function partToBlock(
     if (!part.textPayload) {
       return {
         dropped: true,
-        reason: `binary files can't be sent with the message (${part.name})`,
+        reason: 'binary-not-supported',
       };
     }
     if (capabilities?.embeddedContext !== true) {
@@ -100,14 +102,44 @@ export async function partToBlock(
         },
       };
     }
+    let uri = `attachment:///${encodeURIComponent(part.name || 'attachment')}`;
+    if (part.source !== undefined && deps.attachmentSources === 'project') {
+      const docPath = deps.docExtensions.docNameToRelativePath(part.source.docName);
+      try {
+        uri = fileUri((await resolve(docPath)).abs);
+      } catch {
+        return { dropped: true, reason: 'path-refused' };
+      }
+    }
     return {
       block: {
         type: 'resource',
         resource: {
-          uri: `attachment:///${encodeURIComponent(part.name || 'attachment')}`,
+          uri,
           text: part.data,
           ...(part.mimeType !== '' ? { mimeType: part.mimeType } : {}),
         },
+      },
+    };
+  }
+
+  if (part.kind === 'project-file') {
+    let target: { abs: string; rel: string };
+    try {
+      target = await resolve(part.path);
+    } catch {
+      return { dropped: true, reason: 'path-refused' };
+    }
+    const mimeType = mimeTypeOf(target.rel);
+    return {
+      block: {
+        type: 'resource_link',
+        uri:
+          deps.attachmentSources === 'embedded'
+            ? `openknowledge:///${target.rel.split('/').map(encodeURIComponent).join('/')}`
+            : fileUri(target.abs),
+        name: target.rel,
+        ...(mimeType !== null ? { mimeType } : {}),
       },
     };
   }
@@ -116,8 +148,8 @@ export async function partToBlock(
     let abs: string;
     try {
       ({ abs } = await resolve(part.path));
-    } catch (err) {
-      return { dropped: true, reason: pathEscapeReason(part.path, err) };
+    } catch {
+      return { dropped: true, reason: 'path-refused' };
     }
     return {
       block: {
@@ -130,27 +162,33 @@ export async function partToBlock(
   }
 
   let abs: string;
+  let docName: string | null;
   try {
-    ({ abs } = await resolve(part.path));
-  } catch (err) {
-    return { dropped: true, reason: pathEscapeReason(part.path, err) };
+    ({ abs, docName } = await resolve(part.path));
+  } catch {
+    return { dropped: true, reason: 'path-refused' };
   }
+
+  if (docName !== null && deps.readDocText !== undefined) {
+    return docPartToBlock(part, docName, abs, capabilities, deps.readDocText);
+  }
+
   let sizeBytes: number | null = null;
   try {
     const info = await statImpl(abs);
     sizeBytes = info.size;
-  } catch (err) {
-    return { dropped: true, reason: `file unavailable: ${errMessage(err)}` };
+  } catch {
+    return { dropped: true, reason: 'file-unavailable' };
   }
 
-  const mimeType = mimeFromExtension(part.path);
+  const mimeType = mimeTypeOf(part.path);
   const name = part.name || basename(part.path) || part.path;
   const uri = fileUri(abs);
 
   const canEmbedText =
     capabilities?.embeddedContext === true &&
     sizeBytes <= EMBED_MAX_BYTES &&
-    isTextishMime(mimeType);
+    isDocumentName(part.path);
   if (!canEmbedText) {
     return {
       block: {
@@ -165,8 +203,54 @@ export async function partToBlock(
   let text: string;
   try {
     text = await readFileImpl(abs, 'utf8');
-  } catch (err) {
-    return { dropped: true, reason: `file read failed: ${errMessage(err)}` };
+  } catch {
+    return { dropped: true, reason: 'file-read-failed' };
+  }
+  return {
+    block: {
+      type: 'resource',
+      resource: {
+        uri,
+        text,
+        ...(mimeType !== null ? { mimeType } : {}),
+      },
+    },
+  };
+}
+
+async function docPartToBlock(
+  part: AttachmentPart & { readonly kind: 'file' },
+  docName: string,
+  abs: string,
+  capabilities: PromptCapabilities | null | undefined,
+  readDocText: (docName: string) => Promise<string | null>,
+): Promise<
+  | { readonly block: ContentBlock }
+  | { readonly dropped: true; readonly reason: AttachmentDropReason }
+> {
+  let text: string | null;
+  try {
+    text = await readDocText(docName);
+  } catch {
+    return { dropped: true, reason: 'file-read-failed' };
+  }
+  if (text === null) {
+    return { dropped: true, reason: 'file-unavailable' };
+  }
+  const sizeBytes = Buffer.byteLength(text, 'utf8');
+  const mimeType = mimeTypeOf(part.path);
+  const name = part.name || basename(part.path) || part.path;
+  const uri = fileUri(abs);
+  if (capabilities?.embeddedContext !== true || sizeBytes > EMBED_MAX_BYTES) {
+    return {
+      block: {
+        type: 'resource_link',
+        uri,
+        name,
+        ...(mimeType !== null ? { mimeType } : {}),
+        size: sizeBytes,
+      },
+    };
   }
   return {
     block: {
@@ -185,39 +269,56 @@ export async function buildPromptBlocks(
   attachments: readonly AttachmentPart[] | undefined,
   capabilities: PromptCapabilities | null | undefined,
   resolve: AttachmentPathResolver,
-  deps: ConversionDeps = {},
+  deps: ConversionDeps,
 ): Promise<{
   readonly blocks: readonly ContentBlock[];
-  readonly dropped: ReadonlyArray<{ readonly part: AttachmentPart; readonly reason: string }>;
+  readonly dropped: ReadonlyArray<{
+    readonly part: AttachmentPart;
+    readonly reason: AttachmentDropReason;
+  }>;
 }> {
-  const markers: string[] = [];
-  for (const part of attachments ?? []) {
-    if (part.kind === 'file' || part.kind === 'folder') {
-      markers.push(`[${part.name || part.path}](${part.path})`);
-    }
-  }
-  const agentText =
-    markers.length > 0
-      ? text === ''
-        ? markers.join(' ')
-        : `${markers.join(' ')}\n\n${text}`
-      : text;
-  const blocks: ContentBlock[] = [{ type: 'text', text: agentText }];
-  const dropped: Array<{ part: AttachmentPart; reason: string }> = [];
+  const markers = new Set<string>();
+  let openMarker: string | null = null;
+  const contentBlocks: ContentBlock[] = [];
+  const dropped: Array<{ part: AttachmentPart; reason: AttachmentDropReason }> = [];
   for (const part of attachments ?? []) {
     const outcome = await partToBlock(part, capabilities, resolve, deps);
-    if ('block' in outcome) blocks.push(outcome.block);
-    else dropped.push({ part, reason: outcome.reason });
+    if (!('block' in outcome)) {
+      dropped.push({ part, reason: outcome.reason });
+      continue;
+    }
+    if (part.kind === 'project-file' && part.open === true) {
+      const label = fileRouteOfName(part.path) === 'page' ? 'Open page' : 'Open file';
+      openMarker = `${label}: [${part.name || part.path}](${part.path})`;
+    } else if (part.kind === 'file' || part.kind === 'folder' || part.kind === 'project-file') {
+      markers.add(`[${part.name || part.path}](${part.path})`);
+    } else if (part.path !== undefined) {
+      markers.add(part.path);
+    }
+    if (part.kind !== 'path' && !(part.kind === 'image' && outcome.block.type === 'text')) {
+      contentBlocks.push(outcome.block);
+    }
+    const provenance =
+      part.kind === 'blob' && deps.attachmentSources === 'embedded'
+        ? passageProvenance(part)
+        : null;
+    if (provenance !== null) {
+      contentBlocks.push({ type: 'text', text: `\n\n${provenance}` });
+    }
+    const note = part.kind === 'blob' ? passageNoteText(part.note) : undefined;
+    if (part.kind === 'blob' && note !== undefined) {
+      contentBlocks.push({
+        type: 'text',
+        text: `\n\nNote on the passage above: ${passageNoteForAgent(note, part.noteMentions)}`,
+      });
+    }
   }
-  return { blocks, dropped };
-}
-
-function pathEscapeReason(requested: string, err: unknown): string {
-  const msg = errMessage(err);
-  return `attachment path refused: ${requested} (${msg})`;
-}
-
-function errMessage(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  return String(err);
+  const mentions = [...markers].join(' ');
+  if (text.startsWith('/')) {
+    const agentText = mentions === '' ? text : `${text}\n\n${mentions}`;
+    return { blocks: [{ type: 'text', text: agentText }, ...contentBlocks], dropped };
+  }
+  const prefix = [openMarker ?? '', mentions].filter((line) => line !== '').join('\n');
+  const agentText = prefix === '' ? text : text === '' ? prefix : `${prefix}\n\n${text}`;
+  return { blocks: [{ type: 'text', text: agentText }, ...contentBlocks], dropped };
 }

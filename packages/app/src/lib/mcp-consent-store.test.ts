@@ -91,13 +91,13 @@ describe('createMcpConsentStore — install', () => {
     expect(store.getSnapshot()).toBeNull();
   });
 
-  test('subscribes to onShow + calls signalReady exactly once', () => {
+  test('subscribes to onShow without claiming the dialog for this window', () => {
     const store = createMcpConsentStore();
     const bridge = makeBridge();
     const unsubscribe = store.install({ bridge });
     expect(typeof unsubscribe).toBe('function');
     expect(bridge.mcpWiring.onShow.mock.calls.length).toBe(1);
-    expect(bridge.mcpWiring.signalReady.mock.calls.length).toBe(1);
+    expect(bridge.mcpWiring.signalReady.mock.calls.length).toBe(0);
   });
 
   test('idempotent — a second install with same bridge does not re-subscribe', () => {
@@ -106,7 +106,26 @@ describe('createMcpConsentStore — install', () => {
     store.install({ bridge });
     store.install({ bridge });
     expect(bridge.mcpWiring.onShow.mock.calls.length).toBe(1);
+  });
+});
+
+describe('createMcpConsentStore — signalReady', () => {
+  test('tells main this window can show the dialog once installed', () => {
+    const store = createMcpConsentStore();
+    const bridge = makeBridge();
+    store.install({ bridge });
+    store.signalReady();
     expect(bridge.mcpWiring.signalReady.mock.calls.length).toBe(1);
+  });
+
+  test('is a no-op before install and after uninstall', () => {
+    const store = createMcpConsentStore();
+    const bridge = makeBridge();
+    store.signalReady();
+    const unsubscribe = store.install({ bridge });
+    unsubscribe?.();
+    store.signalReady();
+    expect(bridge.mcpWiring.signalReady.mock.calls.length).toBe(0);
   });
 
   test('returned unsubscribe detaches the bridge listener + clears snapshot', () => {

@@ -14,12 +14,17 @@ import {
   promptForExistingMarkdownFile,
   resolvePickedPathForIndex,
 } from './dialog-helpers.ts';
+import { translateEnglish } from './menu-translator.ts';
 
 type PickerHost = Parameters<typeof promptForExistingFolder>[0];
 type PickerOpts = Partial<Parameters<typeof promptForExistingFolder>[1]>;
 
 function pickFolder(host: PickerHost, opts: PickerOpts = {}) {
-  return promptForExistingFolder(host, { errorParent: () => null, ...opts });
+  return promptForExistingFolder(host, {
+    errorParent: () => null,
+    translate: translateEnglish,
+    ...opts,
+  });
 }
 
 function pickMarkdownFile(host: PickerHost, opts: PickerOpts = {}) {
@@ -62,8 +67,17 @@ describe('promptForExistingFolder', () => {
     });
     expect(result).toBe('/picked');
     expect(showOpenDialog).toHaveBeenCalledWith({
+      title: 'Choose folder',
       properties: ['openDirectory', 'createDirectory', 'showHiddenFiles'],
     });
+  });
+
+  test('the folder picker title is in the app language', async () => {
+    const picker = pickerReturning({ canceled: false, filePaths: ['/picked'] });
+    await pickFolder(picker, { translate: (message) => `[fr] ${message}` });
+    expect(picker.showOpenDialog).toHaveBeenCalledWith(
+      expect.objectContaining({ title: '[fr] Choose folder' }),
+    );
   });
 
   test('a cancel returns null silently', async () => {
@@ -75,6 +89,20 @@ describe('promptForExistingFolder', () => {
       { outcome: 'canceled', target: 'folder' },
       expect.any(String),
     );
+  });
+
+  test('extra renderer options cannot replace the folder picker owner or options', async () => {
+    const picker = pickerReturning({ canceled: false, filePaths: ['/picked'] });
+    const opts = {
+      errorParent: () => null,
+      translate: translateEnglish,
+      parent: { properties: ['openFile'] },
+    };
+    expect(await promptForExistingFolder(picker, opts)).toBe('/picked');
+    expect(picker.showOpenDialog).toHaveBeenCalledWith({
+      title: 'Choose folder',
+      properties: ['openDirectory', 'createDirectory', 'showHiddenFiles'],
+    });
   });
 
   test.each([
@@ -169,6 +197,7 @@ describe('promptForExistingFolder', () => {
       { defaultPath: '/project/root' },
     );
     expect(showOpenDialog).toHaveBeenCalledWith({
+      title: 'Choose folder',
       properties: ['openDirectory', 'createDirectory', 'showHiddenFiles'],
       defaultPath: '/project/root',
     });
@@ -178,6 +207,7 @@ describe('promptForExistingFolder', () => {
     const showOpenDialog = vi.fn(async () => ({ canceled: false, filePaths: ['/picked'] }));
     await pickFolder({ showOpenDialog, showMessageBox: messageBoxAcknowledged() });
     expect(showOpenDialog).toHaveBeenCalledWith({
+      title: 'Choose folder',
       properties: ['openDirectory', 'createDirectory', 'showHiddenFiles'],
     });
   });

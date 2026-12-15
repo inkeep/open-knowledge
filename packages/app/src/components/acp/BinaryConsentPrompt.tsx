@@ -9,8 +9,8 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { Button } from '@/components/ui/button';
+} from '@/components/ui/base-alert-dialog';
+import { Button } from '@/components/ui/base-button';
 import { getAgentThreadClient } from '@/lib/acp/thread-client';
 import type { RenderedItem } from '@/lib/acp/thread-event-model';
 

@@ -3,8 +3,11 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readAsarHeader } from './lib/asar-header.mjs';
-
-const REQUIRED_PACKAGES = ['pino', 'electron-updater', 'node-pty'];
+import {
+  findMissingRequirements,
+  REQUIRED_PACKAGES,
+  REQUIRED_WORKSPACE_ENTRIES,
+} from './lib/asar-required.mjs';
 
 function findAsars(root) {
   if (!existsSync(root)) return [];
@@ -58,8 +61,8 @@ for (const asarPath of asarPaths) {
   }
 
   const top = header.files ?? {};
-  const nodeModules = top.node_modules;
-  if (nodeModules == null) {
+  const result = findMissingRequirements(header);
+  if (result.nodeModulesMissing) {
     console.error(
       `::error::${label}: app.asar contains NO node_modules directory — the packaged app ` +
         `cannot start (bare imports fail before app.ready, with no window and no dialog). ` +
@@ -69,12 +72,23 @@ for (const asarPath of asarPaths) {
     continue;
   }
 
-  const packages = Object.keys(nodeModules.files ?? {});
-  const missing = REQUIRED_PACKAGES.filter((name) => !packages.includes(name));
-  if (missing.length > 0) {
+  const packages = Object.keys(top.node_modules.files ?? {});
+  if (result.missingPackages.length > 0) {
     console.error(
       `::error::${label}: app.asar node_modules is missing required package(s): ` +
-        `${missing.join(', ')}. Present: ${packages.length} package(s). asar: ${asarPath}`,
+        `${result.missingPackages.join(', ')}. Present: ${packages.length} package(s). asar: ${asarPath}`,
+    );
+    failed = true;
+    continue;
+  }
+
+  if (result.missingEntries.length > 0) {
+    console.error(
+      `::error::${label}: app.asar ships workspace package(s) without their built entry — ` +
+        `the packaged app fails at import time with ERR_MODULE_NOT_FOUND (PRD-8798 class). ` +
+        `Build every desktop dependency before packaging ` +
+        `(pnpm exec turbo run build --filter='@inkeep/open-knowledge-desktop^...'). ` +
+        `Missing: ${result.missingEntries.join('; ')}. asar: ${asarPath}`,
     );
     failed = true;
     continue;
@@ -82,7 +96,8 @@ for (const asarPath of asarPaths) {
 
   console.log(
     `asar completeness OK (${label}): ${asarPath} (${sizeMb} MB), ` +
-      `node_modules with ${packages.length} package(s), required present: ${REQUIRED_PACKAGES.join(', ')}`,
+      `node_modules with ${packages.length} package(s), required present: ${REQUIRED_PACKAGES.join(', ')}, ` +
+      `workspace entries present: ${Object.keys(REQUIRED_WORKSPACE_ENTRIES).length}`,
   );
 }
 

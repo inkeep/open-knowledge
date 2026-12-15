@@ -1,12 +1,11 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { expect, test } from 'vitest';
-import type { ViteUserConfig } from 'vitest/config';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { expect, onTestFailed, test } from 'vitest';
+import { mergeConfig, type ViteUserConfig } from 'vitest/config';
 import { createVitest, type Reporter, type TestModule } from 'vitest/node';
 import type {} from './fixtures/server-authority-observation.test-helper.ts';
 import { withTempDir } from './temp-dir.test-helper.ts';
-import { trackedFiles } from './vitest-configs.test-helper.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const ownerPreload = new URL('./fixtures/server-authority-owner.test-helper.mjs', import.meta.url)
@@ -31,7 +30,25 @@ const helperFixture = relative(
   .split(sep)
   .join('/');
 
-function createRegistryRunner(
+type DeclaredProject = ViteUserConfig & {
+  extends?: unknown;
+  test: NonNullable<ViteUserConfig['test']> & { name?: string; include?: string[] };
+};
+
+async function owningProject(configPath: string, file: string): Promise<DeclaredProject | null> {
+  const loaded: { default: ViteUserConfig } = await import(pathToFileURL(configPath).href);
+  const projects = loaded.default.test?.projects;
+  if (!Array.isArray(projects)) return null;
+  const declared = projects as DeclaredProject[];
+  const relativeFile = relative(dirname(configPath), join(root, file)).split(sep).join('/');
+  const owner =
+    declared.find((project) => project.test.include?.includes(relativeFile)) ??
+    declared.find((project) => project.test.name === 'shared');
+  if (owner === undefined) throw new Error(`${configPath} declares no project that runs ${file}`);
+  return owner;
+}
+
+async function createRegistryRunner(
   temp: string,
   file: string,
   testNamePattern: string,
@@ -40,10 +57,12 @@ function createRegistryRunner(
 ) {
   const configPath = join(root, config);
   const projectRoot = dirname(configPath);
+  const project = await owningProject(configPath, file);
+  const { extends: _extends, ...projectConfig } = project ?? {};
   return createVitest(
     {
       root: projectRoot,
-      config: configPath,
+      config: project === null ? configPath : false,
       watch: false,
       include: [relative(projectRoot, join(root, file)).split(sep).join('/')],
       testNamePattern,
@@ -54,7 +73,7 @@ function createRegistryRunner(
       env: { TMPDIR: temp, TMP: temp, TEMP: temp },
       reporters: [reporter],
     },
-    observationOverrides,
+    project === null ? observationOverrides : mergeConfig(projectConfig, observationOverrides),
   );
 }
 
@@ -66,14 +85,51 @@ async function runConsumer(
 ): Promise<Set<string>> {
   const allocated = new Set<string>();
   let testModules: TestModule[] = [];
-  const runner = await createRegistryRunner(temp, file, `^${name}$`, config, {});
+  const started = performance.now();
+  let phase = 'creating runner';
+  onTestFailed(({ signal }) => {
+    console.error('Registry lifecycle failure', {
+      file,
+      config,
+      name,
+      phase,
+      elapsedMs: Math.round(performance.now() - started),
+      aborted: signal.aborted,
+    });
+  });
+  const runner = await createRegistryRunner(temp, file, `^${name}$`, config, {
+    onTestModuleCollected: () => {
+      phase = 'module collected';
+    },
+    onTestCaseReady: () => {
+      phase = 'consumer running';
+    },
+    onTestCaseResult: () => {
+      phase = 'consumer finished';
+    },
+    onHookStart: ({ name: hookName }) => {
+      phase = `${hookName} running`;
+    },
+    onHookEnd: ({ name: hookName }) => {
+      phase = `${hookName} finished`;
+    },
+  });
   try {
+    phase = 'starting runner';
     const result = await runner.start();
     expect(result.unhandledErrors).toEqual([]);
     testModules = result.testModules;
   } finally {
+    phase = 'closing runner';
     await runner.close();
+    phase = 'runner closed';
   }
+  expect(
+    testModules.map((module) => ({
+      file: relative(root, module.moduleId).split(sep).join('/'),
+      errors: module.errors().map(({ message }) => message),
+    })),
+  ).toEqual([{ file, errors: [] }]);
   const executed = testModules
     .flatMap((module) => [...module.children.allTests()])
     .filter((testCase) => testCase.name === name);
@@ -94,9 +150,9 @@ async function runConsumer(
 
 test.each([
   {
-    consumer: 'composition rig',
+    consumer: 'folder host',
     file: helperFixture,
-    name: 'composition rig uses the shared authority registry',
+    name: 'folder host acquires in the authority registry it is given',
     config: scriptsConfig,
   },
   {
@@ -113,9 +169,9 @@ test.each([
   },
   {
     consumer: 'nested project authority',
-    file: 'packages/server/src/nested-project-authority.test.ts',
-    name: 'missing cached documents wait for offline removal reconciliation, not existing documents',
-    config: serverConfig,
+    file: 'packages/node-sqlite-host/src/nested-content-authority.test.ts',
+    name: 'hosts whose content folders nest refuse each other until the first closes, parent host first',
+    config: 'packages/node-sqlite-host/vitest.config.ts',
   },
 ])(
   'Vitest releases the shared authority registry after $consumer completes',
@@ -127,17 +183,6 @@ test.each([
     });
   },
 );
-
-test('native upload fixture remains usable through the composition rig', async () => {
-  await withTempDir('ok-registry-native-consumer-', async (temp) => {
-    await runConsumer(
-      temp,
-      'packages/server/src/api-skill-import-composition.test.ts',
-      'disconnect during an incomplete multipart request retains staging while the listener stays usable',
-      serverConfig,
-    );
-  });
-});
 
 test('Vitest leaves no authority directory when every importing fixture test is filtered out', async () => {
   await withTempDir('ok-registry-filtered-', async (temp) => {
@@ -168,7 +213,10 @@ test('Vitest leaves no authority directory when every importing fixture test is 
           state: 'skipped',
           errors: [],
           cases: [
-            { name: 'composition rig uses the shared authority registry', state: 'skipped' },
+            {
+              name: 'folder host acquires in the authority registry it is given',
+              state: 'skipped',
+            },
             { name: 'integration server uses the shared authority registry', state: 'skipped' },
             { name: 'restartable server uses the shared authority registry', state: 'skipped' },
           ],
@@ -232,7 +280,6 @@ test('Vitest leaves no authority directory after an importing fixture fails coll
 });
 
 test.each([
-  ...trackedFiles(root, ['vitest.config.ts']),
   scriptsConfig,
   serverConfig,
   'packages/app/vitest.config.ts',
@@ -242,7 +289,7 @@ test.each([
     const allocated = await runConsumer(
       temp,
       helperFixture,
-      'composition rig uses the shared authority registry',
+      'folder host acquires in the authority registry it is given',
       config,
     );
     expect(allocated.size).toBeGreaterThan(0);

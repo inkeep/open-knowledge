@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { marked } from 'marked';
+import { Marked } from 'marked';
 
-const REPO = 'inkeep/open-knowledge';
+const REPO = 'inkeep/openknowledge';
 const REPO_URL = `https://github.com/${REPO}`;
 const RELEASES_API = `https://api.github.com/repos/${REPO}/releases`;
 
@@ -46,10 +46,47 @@ const VERSION_HEADING = /^## (\d+\.\d+\.\d+)\s*$/;
 
 const HASH_PREFIX = /^(\s*[-*] )[0-9a-f]{6,40}: /gm;
 
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function safeReleaseUrl(href: string, allowMailto = false): string | null {
+  const protocol = URL.parse(href, REPO_URL)?.protocol;
+  return protocol === 'https:' || protocol === 'http:' || (allowMailto && protocol === 'mailto:')
+    ? escapeHtml(href)
+    : null;
+}
+
+function titleAttribute(title: string | null | undefined): string {
+  return title ? ` title="${escapeHtml(title)}"` : '';
+}
+
+const releaseMarkdown = new Marked({
+  renderer: {
+    html({ text }) {
+      return /^<\/?kbd>$/i.test(text) ? text.toLowerCase() : escapeHtml(text);
+    },
+    link({ href, title, tokens }) {
+      const label = this.parser.parseInline(tokens);
+      const url = safeReleaseUrl(href, true);
+      return url === null ? label : `<a href="${url}"${titleAttribute(title)}>${label}</a>`;
+    },
+    image({ href, title, tokens }) {
+      const alt = escapeHtml(this.parser.parseInline(tokens, this.parser.textRenderer));
+      const url = safeReleaseUrl(href);
+      return url === null ? alt : `<img src="${url}" alt="${alt}"${titleAttribute(title)}>`;
+    },
+  },
+});
+
 function renderNotes(markdown: string): string {
   const body = markdown.trim();
   if (!body) return '';
-  return marked.parse(body, { gfm: true, async: false });
+  return releaseMarkdown.parse(body, { gfm: true, async: false });
 }
 
 export function parseChangelog(

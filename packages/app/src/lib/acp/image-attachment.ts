@@ -1,7 +1,4 @@
-import {
-  type AttachmentPart,
-  isTextishMime,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import { type AttachmentPart, isTextishMime } from '@inkeep/openknowledge-core/acp/thread-protocol';
 import { i18n } from '@lingui/core';
 import { plural, t } from '@lingui/core/macro';
 import { formatToolList } from '@/lib/tool-list-format';
@@ -111,25 +108,25 @@ function describeRefusedFiles(first: AttachmentRefusal, names: readonly string[]
   if (first.kind === 'not-text') {
     if (first.location === 'outside-project') {
       return t`${plural(count, {
-        one: `${files} isn't a text file, so it can't be sent with the message. Add it to your project, then mention it with @.`,
-        other: `${files} aren't text files, so they can't be sent with the message. Add them to your project, then mention them with @.`,
+        one: `${files} isn't a text file, so it can't be sent with the message. Add it to your brain, then mention it with @.`,
+        other: `${files} aren't text files, so they can't be sent with the message. Add them to your brain, then mention them with @.`,
       })}`;
     }
     return t`${plural(count, {
-      one: `${files} isn't a text file, so it can't be sent with the message. Mention it with @ once it's in your project.`,
-      other: `${files} aren't text files, so they can't be sent with the message. Mention them with @ once they're in your project.`,
+      one: `${files} isn't a text file, so it can't be sent with the message. Mention it with @ once it's in your brain.`,
+      other: `${files} aren't text files, so they can't be sent with the message. Mention them with @ once they're in your brain.`,
     })}`;
   }
   const capKb = Math.round(first.limitBytes / 1024);
   if (first.location === 'outside-project') {
     return t`${plural(count, {
-      one: `${files} is larger than ${capKb} KB, so it can't be sent with the message. Add it to your project, then mention it with @.`,
-      other: `${files} are each larger than ${capKb} KB, so they can't be sent with the message. Add them to your project, then mention them with @.`,
+      one: `${files} is larger than ${capKb} KB, so it can't be sent with the message. Add it to your brain, then mention it with @.`,
+      other: `${files} are each larger than ${capKb} KB, so they can't be sent with the message. Add them to your brain, then mention them with @.`,
     })}`;
   }
   return t`${plural(count, {
-    one: `${files} is larger than ${capKb} KB, so it can't be sent with the message. Mention it with @ once it's in your project.`,
-    other: `${files} are each larger than ${capKb} KB, so they can't be sent with the message. Mention them with @ once they're in your project.`,
+    one: `${files} is larger than ${capKb} KB, so it can't be sent with the message. Mention it with @ once it's in your brain.`,
+    other: `${files} are each larger than ${capKb} KB, so they can't be sent with the message. Mention them with @ once they're in your brain.`,
   })}`;
 }
 
@@ -232,12 +229,8 @@ export const shrinkImageToFit: ImageShrinker = async (file, limits) => {
   try {
     bitmap = await createImageBitmap(file);
     return await fitBitmapToFirstLimit(bitmap, limits);
-  } catch (error) {
-    console.warn(
-      '[acp-attachment] could not resize an image',
-      { sizeBytes: file.size, mimeType: file.type || '' },
-      error,
-    );
+  } catch {
+    console.warn('[acp-attachment] could not resize an image', { kind: 'resize-failed' });
     return null;
   } finally {
     bitmap?.close();
@@ -247,6 +240,7 @@ export const shrinkImageToFit: ImageShrinker = async (file, limits) => {
 export interface ImageAttachmentOptions {
   readonly budgetBytes?: number | undefined;
   readonly shrink?: ImageShrinker;
+  readonly resizeAnimated?: boolean;
 }
 
 export async function fileToImageAttachment(
@@ -262,7 +256,7 @@ export async function fileToImageAttachment(
   }
   const name = file.name || 'image';
   const budget = Math.max(0, Math.min(MAX_IMAGE_BYTES, options.budgetBytes ?? MAX_IMAGE_BYTES));
-  if (file.size > budget && mimeType !== 'image/gif') {
+  if (file.size > budget && (mimeType !== 'image/gif' || options.resizeAnimated === true)) {
     const limits: number[] = budget > 0 ? [budget] : [];
     if (file.size > MAX_IMAGE_BYTES && budget < MAX_IMAGE_BYTES) limits.push(MAX_IMAGE_BYTES);
     const shrink = options.shrink ?? shrinkImageToFit;
@@ -295,7 +289,13 @@ export async function fileToImageAttachment(
   }
   return {
     ok: true,
-    part: { kind: 'image', data: await base64Of(file), mimeType, name, sizeBytes: file.size },
+    part: {
+      kind: 'image',
+      data: await base64Of(file),
+      mimeType,
+      name,
+      sizeBytes: file.size,
+    },
   };
 }
 
@@ -337,7 +337,10 @@ export function collectImageFiles(dataTransfer: DataTransfer | null): File[] {
 }
 
 export function collectAllFiles(dataTransfer: DataTransfer | null): File[] {
-  return collectFiles(dataTransfer, (file) => file.size > 0);
+  return collectFiles(
+    dataTransfer,
+    (file) => (typeof window !== 'undefined' && window.okDesktop !== undefined) || file.size > 0,
+  );
 }
 
 function collectFiles(dataTransfer: DataTransfer | null, accept: (file: File) => boolean): File[] {
@@ -374,6 +377,7 @@ export interface FileToAttachmentDeps {
   readonly workspaceContentDir?: string;
   readonly pathSeparator?: '/' | '\\';
   readonly imageBudgetBytes?: number;
+  readonly stagePath?: (file: File) => Promise<string>;
 }
 
 function workspaceRelativePath(abs: string, root: string, sep: '/' | '\\'): string | null {
@@ -386,7 +390,7 @@ function workspaceRelativePath(abs: string, root: string, sep: '/' | '\\'): stri
   return sep === '\\' ? rel.replaceAll('\\', '/') : rel;
 }
 
-function projectPathOf(
+function brainPathOf(
   file: File,
   deps: FileToAttachmentDeps,
 ): { readonly path: string } | RefusedFileLocation {
@@ -445,11 +449,56 @@ export async function fileToAttachment(
   | { readonly ok: true; readonly part: AttachmentPart }
   | { readonly ok: false; readonly error: FileAttachmentError }
 > {
+  if (deps.stagePath !== undefined) {
+    const originalPath = deps.absPathOf?.(file);
+    const relativePath =
+      originalPath && deps.workspaceContentDir
+        ? workspaceRelativePath(originalPath, deps.workspaceContentDir, deps.pathSeparator ?? '/')
+        : null;
+    const budget = Math.max(0, deps.imageBudgetBytes ?? MAX_IMAGE_BYTES);
+    const prepareImage = () =>
+      ALLOWED_IMAGE_MIMES.has(file.type)
+        ? fileToImageAttachment(file, { budgetBytes: budget, resizeAnimated: true })
+        : null;
+    const stagedFromItsPath = relativePath === null && Boolean(originalPath);
+    const [path, image] = stagedFromItsPath
+      ? [await deps.stagePath(file), await prepareImage()]
+      : await Promise.all([relativePath ?? deps.stagePath(file), prepareImage()]);
+    const name = file.name || 'attachment';
+    const pathPart: AttachmentPart = {
+      kind: 'path',
+      path,
+      name,
+      attachmentKind: file.type.startsWith('image/') ? 'image' : 'file',
+      sizeBytes: file.size,
+    };
+    if (image !== null) {
+      if (
+        image.ok &&
+        image.part.kind === 'image' &&
+        embeddedAttachmentBytes(image.part) <= budget
+      ) {
+        return { ok: true, part: { ...image.part, path } };
+      }
+      return { ok: true, part: pathPart };
+    }
+    if (file.type.startsWith('image/') || file.size === 0) return { ok: true, part: pathPart };
+    if (relativePath !== null) return { ok: true, part: { kind: 'file', path, name } };
+    if (
+      file.size <= MAX_EMBEDDED_FILE_BYTES &&
+      file.size <= (deps.imageBudgetBytes ?? MAX_EMBEDDED_FILE_BYTES)
+    ) {
+      const embedded = await fileToEmbeddedAttachment(file, 'unknown');
+      if (embedded.ok && embedded.part.kind === 'blob')
+        return { ok: true, part: { ...embedded.part, path } };
+    }
+    return { ok: true, part: pathPart };
+  }
   const mime = file.type || '';
   if (mime.startsWith('image/')) {
     return fileToImageAttachment(file, { budgetBytes: deps.imageBudgetBytes });
   }
-  const found = projectPathOf(file, deps);
+  const found = brainPathOf(file, deps);
   if (typeof found === 'string') return fileToEmbeddedAttachment(file, found);
   return {
     ok: true,

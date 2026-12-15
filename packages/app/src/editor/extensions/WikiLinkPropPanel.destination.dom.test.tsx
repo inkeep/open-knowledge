@@ -1,9 +1,16 @@
 import { cleanup, render } from '@testing-library/react';
 import type { Editor } from '@tiptap/core';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { buildPagesByBasenameIndex, buildPagesBySlugIndex } from '../page-list-cache';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
+import {
+  __resetPageListCacheForTests,
+  buildPagesByBasenameIndex,
+  buildPagesBySlugIndex,
+} from '../page-list-cache';
 import { toWikiLinkSlug } from './wiki-link-helpers';
 
 const PAGES = new Set(['index', 'notes/acp.daemon', 'notes/roadmap']);
@@ -20,23 +27,28 @@ vi.doMock('../../components/InteractionPropPanel', () => ({
 }));
 
 vi.doMock('../../components/PageListContext', () => ({
-  usePageList: () => ({
-    addPage: () => {},
-    assetPaths: ASSET_PATHS,
-    filePaths: new Set<string>(),
-    folderPaths: new Set<string>(['notes', 'files']),
-    pages: PAGES,
-    pagesBySlug: buildPagesBySlugIndex(PAGES, toWikiLinkSlug),
-    pagesByBasename: buildPagesByBasenameIndex(PAGES, toWikiLinkSlug),
-    pageTitles: new Map<string, string>(),
-    pageMeta: new Map(),
-    loading: false,
-    error: null,
-    refetch: () => {},
-  }),
+  usePageList: () =>
+    pageListDouble({
+      assetPaths: ASSET_PATHS,
+      folderPaths: new Set(['notes', 'files']),
+      pages: PAGES,
+      pagesBySlug: buildPagesBySlugIndex(PAGES, toWikiLinkSlug),
+      pagesByBasename: buildPagesByBasenameIndex(PAGES, toWikiLinkSlug),
+    }),
 }));
 
-afterEach(cleanup);
+beforeEach(() => {
+  publishListedDocuments({
+    index: 'index.md',
+    'notes/acp.daemon': 'notes/acp.daemon.md',
+    'notes/roadmap': 'notes/roadmap.md',
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  __resetPageListCacheForTests();
+});
 
 function makeEditor(target: string): Editor {
   const node = { attrs: { target, alias: null, anchor: null }, nodeSize: 1 };
@@ -52,6 +64,7 @@ async function renderPanel(target: string) {
     <TooltipProvider>
       <WikiLinkPropPanel
         editor={makeEditor(target)}
+        nodeId="wiki-link-under-test"
         getPos={() => 1}
         onClose={() => {}}
         onNavigate={() => true}
@@ -70,13 +83,13 @@ describe('WikiLinkPropPanel destination', () => {
   test('a target naming a dotted-filename document points at that document', async () => {
     const { href } = await renderPanel('acp.daemon');
 
-    expect(href).toBe('#/notes/acp.daemon');
+    expect(href).toBe('#/notes/acp.daemon.md');
   });
 
   test('a dot-free bare name still points at its subfolder document', async () => {
     const { href } = await renderPanel('roadmap');
 
-    expect(href).toBe('#/notes/roadmap');
+    expect(href).toBe('#/notes/roadmap.md');
   });
 
   test('a target naming a real asset still points at the asset viewer', async () => {
@@ -91,3 +104,5 @@ describe('WikiLinkPropPanel destination', () => {
     expect(href).toBe('#/__asset__/absent.pdf');
   });
 });
+
+expectPageListDoublesToConform('usePageList');

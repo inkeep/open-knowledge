@@ -1,12 +1,20 @@
+import { createHash } from 'node:crypto';
 import { createReadStream, existsSync } from 'node:fs';
 import { readdir, readFile, realpath } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
-import type {
-  BrowserUnavailableReason,
-  ThreadEvent,
-  ThreadInfo,
-} from '@inkeep/open-knowledge-core/acp/thread-protocol';
+import {
+  FIRST_MESSAGE_UNSEEN,
+  firstMessageWaiting,
+  isThreadSavedLogFailureReason,
+  nextFirstMessageState,
+  type ThreadEvent,
+  type ThreadInfo,
+  type ThreadSavedLogFailureReason,
+} from '@inkeep/openknowledge-core/acp/thread-protocol';
+import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { resolveExistingNativeAncestor } from '../directory-root.ts';
+import { classifyFilesystemErrno, type FilesystemErrnoClass } from '../fs-errno.ts';
 import {
   tracedAppendFile,
   tracedMkdir,
@@ -15,6 +23,17 @@ import {
   tracedWriteFile,
 } from '../fs-traced.ts';
 import type { PinoLogger } from '../logger.ts';
+import { isWithin } from './archive.ts';
+import {
+  stepThreadSavedLog,
+  THREAD_SAVED_LOG_OPEN,
+  type ThreadSavedLogEvent,
+  type ThreadSavedLogFailure,
+  type ThreadSavedLogState,
+  type ThreadSavedLogStateKind,
+  type ThreadSavedLogStep,
+} from './thread-saved-log-machine.ts';
+import { reportAcpRefusal, reportAcpTransition } from './transition-telemetry.ts';
 
 const THREADS_SUBDIR = 'threads';
 const META_VERSION = 1;
@@ -28,6 +47,7 @@ export function acpThreadStoreRoots(globalDir: string | null, localDir: string |
   return [globalDir, localDir].filter((dir) => dir !== null);
 }
 
+// oxlint-disable-next-line ok/no-raw-uuid-validator -- an agent chat thread ID is minted and stored on this machine, outside the Cloud registry
 const MINTED_THREAD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isMintedThreadId(threadId: string): boolean {
@@ -39,39 +59,79 @@ export interface PersistedThreadMeta {
   info: ThreadInfo;
   sessionId: string | null;
   cwd: string;
+  owner?: string;
+  additionalDirectories?: string[];
   agentRef: { source: 'registry' | 'custom'; id: string };
   docName?: string;
-  contextWindow?: number | null;
-  browserNotice?: BrowserUnavailableReason | null;
+  envFingerprint?: string | null;
+  savedLogFailure?: ThreadSavedLogFailure;
+  untitledTitle?: string;
 }
 
 export interface ResolvedEventLog {
   count: number;
   midTurn: boolean;
+  firstMessageUnsettled: boolean;
+  userMessageDigests: ReadonlyMap<number, string>;
+}
+
+export function userMessageDigest(event: Extract<ThreadEvent, { kind: 'user_message' }>): string {
+  return createHash('sha256')
+    .update(JSON.stringify([event.content.trim(), event.shownAs ?? null, event.attachments ?? []]))
+    .digest('base64');
 }
 
 export interface ThreadPersistenceStoreOptions {
   primaryDir: string;
   legacyDir?: string | null;
   cwd?: string | null;
+  legacyCwds?: readonly string[];
+  owner?: string;
+  cwdRoots?: readonly string[];
   log: PinoLogger;
+  onSavedLogBroken?: (threadId: string, failure: ThreadSavedLogFailure) => void;
 }
+
+interface SavedLogEntry {
+  state: ThreadSavedLogState;
+  since: number;
+  tail: Promise<void>;
+  removal: Promise<ThreadSavedLogStateKind>;
+}
+
+const APPEND: ThreadSavedLogEvent = { kind: 'append' };
+const WRITE_META: ThreadSavedLogEvent = { kind: 'write-meta' };
+
+const SAVED_LOG_REASON_BY_ERRNO_CLASS = {
+  full: 'disk-full',
+  readonly: 'not-writable',
+  error: 'write-failed',
+} as const satisfies Record<FilesystemErrnoClass, ThreadSavedLogFailureReason>;
 
 export class ThreadPersistenceStore {
   private readonly primaryThreadsDir: string;
   private readonly legacyThreadsDir: string | null;
   private readonly cwd: string | null;
+  private readonly legacyCwds: ReadonlySet<string>;
+  private readonly owner: string | null;
+  private readonly cwdRoots: readonly string[];
   private readonly log: PinoLogger;
+  private readonly onSavedLogBroken:
+    | ((threadId: string, failure: ThreadSavedLogFailure) => void)
+    | null;
   private writeThreadsDir: string;
   private readonly homeByThread = new Map<string, string>();
-  private readonly writeQueues = new Map<string, Promise<void>>();
-  private readonly appendBroken = new Set<string>();
+  private readonly savedLogs = new Map<string, SavedLogEntry>();
 
   constructor(opts: ThreadPersistenceStoreOptions) {
     this.primaryThreadsDir = acpThreadsDir(opts.primaryDir);
     this.legacyThreadsDir = opts.legacyDir != null ? acpThreadsDir(opts.legacyDir) : null;
     this.cwd = opts.cwd ?? null;
+    this.legacyCwds = new Set(opts.legacyCwds);
+    this.owner = opts.owner ?? null;
+    this.cwdRoots = opts.cwdRoots ?? [];
     this.log = opts.log;
+    this.onSavedLogBroken = opts.onSavedLogBroken ?? null;
     this.writeThreadsDir = this.primaryThreadsDir;
   }
 
@@ -83,14 +143,76 @@ export class ThreadPersistenceStore {
     if (!this.homeByThread.has(threadId)) this.homeByThread.set(threadId, this.writeThreadsDir);
   }
 
-  private enqueue(threadId: string, task: () => Promise<void>): void {
-    const prev = this.writeQueues.get(threadId) ?? Promise.resolve();
-    this.writeQueues.set(threadId, prev.then(task));
+  private entry(threadId: string): SavedLogEntry {
+    let entry = this.savedLogs.get(threadId);
+    if (entry === undefined) {
+      entry = {
+        state: THREAD_SAVED_LOG_OPEN,
+        since: Date.now(),
+        tail: Promise.resolve(),
+        removal: Promise.resolve('open'),
+      };
+      this.savedLogs.set(threadId, entry);
+    }
+    return entry;
+  }
+
+  private step(
+    threadId: string,
+    entry: SavedLogEntry,
+    event: ThreadSavedLogEvent,
+  ): ThreadSavedLogStep {
+    const { step, next } = stepThreadSavedLog(entry.state, event);
+    if (step.kind === 'move') {
+      const now = Date.now();
+      reportAcpTransition(this.log, 'saved_log', {
+        threadId,
+        trigger: event.kind,
+        from: entry.state.kind,
+        to: next.kind,
+        ...(next.kind === 'broken' ? { reason: next.failure.reason } : {}),
+        durationMs: now - entry.since,
+      });
+      entry.state = next;
+      entry.since = now;
+    } else if (step.kind === 'refuse' && step.refusal !== 'log-broken') {
+      reportAcpRefusal(this.log, 'saved_log', {
+        threadId,
+        trigger: event.kind,
+        state: entry.state.kind,
+        refusal: step.refusal,
+      });
+    }
+    return step;
+  }
+
+  private admit(threadId: string, event: ThreadSavedLogEvent): SavedLogEntry | null {
+    const entry = this.entry(threadId);
+    return this.step(threadId, entry, event).kind === 'refuse' ? null : entry;
+  }
+
+  private chain(
+    threadId: string,
+    entry: SavedLogEntry,
+    event: ThreadSavedLogEvent,
+    write: () => Promise<void>,
+  ): void {
+    entry.tail = entry.tail.then(async () => {
+      if (this.step(threadId, entry, event).kind === 'refuse') return;
+      await write();
+    });
+  }
+
+  savedLogState(threadId: string): ThreadSavedLogState {
+    return this.savedLogs.get(threadId)?.state ?? THREAD_SAVED_LOG_OPEN;
   }
 
   async init(): Promise<void> {
     try {
-      await tracedMkdir(this.primaryThreadsDir, { recursive: true });
+      await tracedMkdir(this.primaryThreadsDir, {
+        recursive: true,
+        mode: cloudStateDirectoryMode(this.primaryThreadsDir),
+      });
     } catch (err) {
       this.log.warn(
         { err, dir: this.primaryThreadsDir },
@@ -119,59 +241,98 @@ export class ThreadPersistenceStore {
   }
 
   appendEvents(threadId: string, events: readonly ThreadEvent[]): void {
-    if (events.length === 0 || this.appendBroken.has(threadId)) return;
+    if (events.length === 0) return;
+    const entry = this.admit(threadId, APPEND);
+    if (entry === null) return;
     this.pinHome(threadId);
     const lines = `${events.map((e) => JSON.stringify(e)).join('\n')}\n`;
-    this.enqueue(threadId, async () => {
-      if (this.appendBroken.has(threadId)) return;
+    this.chain(threadId, entry, APPEND, async () => {
       try {
         await tracedAppendFile(this.eventsPath(threadId), lines);
       } catch (err) {
-        this.appendBroken.add(threadId);
+        const failure: ThreadSavedLogFailure = {
+          reason: SAVED_LOG_REASON_BY_ERRNO_CLASS[classifyFilesystemErrno(err)],
+          since: Date.now(),
+        };
         this.log.error(
-          { err, threadId },
-          '[acp-persist] event append failed; thread continues memory-only',
+          { err, threadId, reason: failure.reason },
+          '[acp-persist] event append failed; the thread keeps later events in memory only',
         );
+        const step = this.step(threadId, entry, { kind: 'append-failed', failure });
+        if (step.kind === 'move') this.onSavedLogBroken?.(threadId, failure);
       }
     });
   }
 
   queueMetaWrite(threadId: string, meta: PersistedThreadMeta): void {
+    void this.writeMeta(threadId, meta);
+  }
+
+  writeMeta(threadId: string, meta: PersistedThreadMeta): Promise<boolean> {
+    const entry = this.admit(threadId, WRITE_META);
+    if (entry === null) return Promise.resolve(false);
     this.pinHome(threadId);
     const body = `${JSON.stringify(meta, null, 1)}\n`;
-    this.enqueue(threadId, async () => {
+    const { promise: written, resolve } = Promise.withResolvers<boolean>();
+    this.chain(threadId, entry, WRITE_META, async () => {
       const path = this.metaPath(threadId);
       const tmp = `${path}.tmp`;
       try {
         await tracedWriteFile(tmp, body);
         await tracedRename(tmp, path);
+        resolve(true);
       } catch (err) {
-        this.log.warn({ err, threadId }, '[acp-persist] meta write failed');
+        resolve(false);
+        this.log.warn(
+          { err, threadId, savedLog: entry.state.kind },
+          '[acp-persist] meta write failed',
+        );
         try {
           await tracedRm(tmp, { force: true });
         } catch {}
       }
     });
+    const unsaved = () => resolve(false);
+    void entry.tail.then(unsaved, unsaved);
+    return written;
   }
 
   whenIdle(threadId: string): Promise<void> {
-    return this.writeQueues.get(threadId) ?? Promise.resolve();
+    return this.savedLogs.get(threadId)?.tail ?? Promise.resolve();
   }
 
   async scan(): Promise<PersistedThreadMeta[]> {
     const metas: PersistedThreadMeta[] = [];
     const seen = new Set<string>();
     const canonCwd = this.cwd !== null ? await canonicalPath(this.cwd) : null;
-    await this.scanDir(this.primaryThreadsDir, canonCwd, metas, seen);
+    const roots = canonCwd === null ? [] : this.cwdRoots.map(locatedPath);
+    await this.scanDir(this.primaryThreadsDir, canonCwd, roots, metas, seen);
     if (this.legacyThreadsDir !== null && this.legacyThreadsDir !== this.primaryThreadsDir) {
-      await this.scanDir(this.legacyThreadsDir, null, metas, seen);
+      await this.scanDir(this.legacyThreadsDir, null, [], metas, seen);
     }
     return metas;
+  }
+
+  private async owns(
+    meta: PersistedThreadMeta,
+    threadId: string,
+    canonCwd: string,
+    roots: readonly string[],
+  ): Promise<boolean> {
+    if (this.owner !== null && meta.owner !== undefined) return meta.owner === this.owner;
+    if (isOwnThreadCwd(canonCwd, threadId, await canonicalPath(meta.cwd))) return true;
+    if (this.cwd !== null && isOwnThreadCwd(resolve(this.cwd), threadId, resolve(meta.cwd))) {
+      return true;
+    }
+    if (roots.length === 0) return false;
+    const located = locatedPath(meta.cwd);
+    return roots.some((root) => isWithin(root, located));
   }
 
   private async scanDir(
     dir: string,
     canonCwd: string | null,
+    roots: readonly string[],
     out: PersistedThreadMeta[],
     seen: Set<string>,
   ): Promise<void> {
@@ -220,38 +381,78 @@ export class ThreadPersistenceStore {
         );
         parsed.sessionId = null;
       }
-      const window = parsed.contextWindow;
-      if (window !== undefined && window !== null) {
-        if (typeof window !== 'number' || !Number.isFinite(window) || window <= 0) {
+      if (
+        parsed.additionalDirectories !== undefined &&
+        (!Array.isArray(parsed.additionalDirectories) ||
+          !parsed.additionalDirectories.every(
+            (directory) =>
+              typeof directory === 'string' && isAbsolute(directory) && !directory.includes('\0'),
+          ))
+      ) {
+        this.log.warn(
+          { kind: 'invalid-session-directories' },
+          '[acp-persist] skipping unreadable session directories',
+        );
+        continue;
+      }
+      if (parsed.owner !== undefined && typeof parsed.owner !== 'string') {
+        this.log.warn(
+          { path, invalidOwner: parsed.owner },
+          '[acp-persist] thread meta has an unusable owner; matching it to a project by its folder',
+        );
+        delete parsed.owner;
+      }
+      if (parsed.savedLogFailure !== undefined) {
+        if (isSavedLogFailure(parsed.savedLogFailure)) {
+          const { reason, since } = parsed.savedLogFailure;
+          parsed.savedLogFailure = { reason, since };
+        } else {
           this.log.warn(
-            { path, invalidContextWindow: window },
-            '[acp-persist] thread meta has an unusable context window; relaunching on the agent default',
+            { path, invalidSavedLogFailure: parsed.savedLogFailure },
+            '[acp-persist] thread meta has an unusable saved log failure; reading the chat without it',
           );
-          parsed.contextWindow = null;
+          delete parsed.savedLogFailure;
         }
       }
       const meta = parsed as PersistedThreadMeta;
       const threadId = meta.info.threadId;
       if (seen.has(threadId)) continue;
-      if (canonCwd !== null && (await canonicalPath(meta.cwd)) !== canonCwd) continue;
+      const migratedCwd = this.cwd !== null && this.legacyCwds.has(meta.cwd);
+      if (canonCwd !== null && !migratedCwd && !(await this.owns(meta, threadId, canonCwd, roots)))
+        continue;
       seen.add(threadId);
       if (!this.homeByThread.has(threadId)) this.homeByThread.set(threadId, dir);
-      out.push(meta);
+      out.push(migratedCwd && this.cwd !== null ? { ...meta, cwd: this.cwd } : meta);
     }
   }
 
   async resolveEventLog(threadId: string): Promise<ResolvedEventLog> {
     const path = this.eventsPath(threadId);
-    if (!existsSync(path)) return { count: 0, midTurn: false };
+    const userMessageDigests = new Map<number, string>();
+    if (!existsSync(path)) {
+      return { count: 0, midTurn: false, firstMessageUnsettled: false, userMessageDigests };
+    }
     let count = 0;
     let midTurn = false;
+    let first = FIRST_MESSAGE_UNSEEN;
     await this.forEachCompleteLine(path, (line) => {
+      const waiting = firstMessageWaiting(first);
+      if (line.startsWith('{"kind":"turn_started"')) {
+        midTurn = true;
+        if (waiting) first = nextFirstMessageState(first, parseEventLine(line), count);
+      } else if (line.startsWith('{"kind":"turn_ended"')) midTurn = false;
+      else if (line.startsWith('{"kind":"user_message"')) {
+        const event = parseEventLine(line);
+        if (event.kind === 'user_message') userMessageDigests.set(count, userMessageDigest(event));
+        first = nextFirstMessageState(first, event, count);
+      } else if (waiting && line.startsWith('{"kind":"status"')) {
+        first = nextFirstMessageState(first, parseEventLine(line), count);
+      }
       count += 1;
-      if (line.startsWith('{"kind":"turn_started"')) midTurn = true;
-      else if (line.startsWith('{"kind":"turn_ended"')) midTurn = false;
       return true;
     });
-    return { count, midTurn };
+    const firstMessageUnsettled = firstMessageWaiting(first);
+    return { count, midTurn, firstMessageUnsettled, userMessageDigests };
   }
 
   async readEvents(
@@ -283,12 +484,21 @@ export class ThreadPersistenceStore {
     flush();
   }
 
-  async delete(threadId: string): Promise<void> {
-    this.appendBroken.delete(threadId);
-    this.writeQueues.delete(threadId);
+  delete(threadId: string): Promise<ThreadSavedLogStateKind> {
+    const entry = this.entry(threadId);
+    if (this.step(threadId, entry, { kind: 'delete' }).kind === 'move') {
+      entry.removal = this.removeFiles(threadId, entry);
+    }
+    return entry.removal;
+  }
+
+  private async removeFiles(
+    threadId: string,
+    entry: SavedLogEntry,
+  ): Promise<ThreadSavedLogStateKind> {
+    await entry.tail;
     const paths = [this.eventsPath(threadId), this.metaPath(threadId)];
     const results = await Promise.allSettled(paths.map((p) => tracedRm(p, { force: true })));
-    this.homeByThread.delete(threadId);
     for (const [i, result] of results.entries()) {
       if (result.status === 'rejected') {
         this.log.warn(
@@ -297,6 +507,10 @@ export class ThreadPersistenceStore {
         );
       }
     }
+    const removed = results.every((result) => result.status === 'fulfilled');
+    if (removed) this.homeByThread.delete(threadId);
+    this.step(threadId, entry, { kind: removed ? 'removed' : 'remove-failed' });
+    return entry.state.kind;
   }
 
   private async forEachCompleteLine(
@@ -332,6 +546,14 @@ export class ThreadPersistenceStore {
   }
 }
 
+function isSavedLogFailure(value: unknown): value is ThreadSavedLogFailure {
+  if (typeof value !== 'object' || value === null) return false;
+  const { reason, since } = value as Partial<Record<keyof ThreadSavedLogFailure, unknown>>;
+  return (
+    isThreadSavedLogFailureReason(reason) && typeof since === 'number' && Number.isFinite(since)
+  );
+}
+
 async function fileEndsWithNewline(path: string): Promise<boolean> {
   const { open } = await import('node:fs/promises');
   const handle = await open(path, 'r');
@@ -360,4 +582,17 @@ async function canonicalPath(p: string): Promise<string> {
   } catch {
     return resolve(p);
   }
+}
+
+function locatedPath(p: string): string {
+  try {
+    const { ancestor, missingSegments } = resolveExistingNativeAncestor(p);
+    return join(ancestor, ...missingSegments);
+  } catch {
+    return resolve(p);
+  }
+}
+
+function isOwnThreadCwd(root: string, threadId: string, cwd: string): boolean {
+  return cwd === root || isWithin(join(root, threadId), cwd);
 }

@@ -1,18 +1,15 @@
-import {
-  hashFromDocName,
-  hashFromSkillPreview,
-  isSameHash,
-  type SkillPreviewHashTarget,
-} from '@/lib/doc-hash';
+import { docNavigationTarget, hashFromDocNavigationTarget } from '@/components/navigation-targets';
+import { hashFromSkillPreview, isSameHash, type SkillPreviewHashTarget } from '@/lib/doc-hash';
+import { currentRoute, pushRoute } from './app-route';
 
 export function openManagedArtifactTab(docName: string): void {
   if (typeof window === 'undefined') return;
-  const hash = hashFromDocName(docName);
-  if (!isSameHash(window.location.hash, hash)) window.location.hash = hash;
+  const hash = hashFromDocNavigationTarget(docNavigationTarget(docName, 'studio'));
+  if (hash !== null && !isSameHash(currentRoute(), hash)) pushRoute(hash);
 }
 
 export function openSkillPreviewTab(target: SkillPreviewHashTarget): void {
   if (typeof window === 'undefined') return;
   const hash = hashFromSkillPreview(target);
-  if (window.location.hash !== hash) window.location.hash = hash;
+  if (currentRoute() !== hash) pushRoute(hash);
 }

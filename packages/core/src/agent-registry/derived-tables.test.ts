@@ -227,15 +227,6 @@ describe('project MCP consent classes', () => {
 describe('handoff targets', () => {
   const PRE_FOLD_KNOWN_TARGETS = [
     {
-      id: 'claude-cowork',
-      displayName: 'Claude Cowork',
-      appBrandName: 'Claude Desktop',
-      schemes: ['claude:'],
-      installUrl: 'https://claude.com/download',
-      platforms: ['darwin', 'win32', 'linux'],
-      tagline: "Conversational pairing in Claude Desktop's Cowork tab.",
-    },
-    {
       id: 'claude-code',
       displayName: 'Claude',
       appBrandName: 'Claude Desktop',
@@ -327,11 +318,6 @@ describe('handoff targets', () => {
     ]);
   });
 
-  it('keeps claude-cowork dispatchable by id while rendering it nowhere', () => {
-    expect(KNOWN_HANDOFF_TARGETS.some((target) => target.id === 'claude-cowork')).toBe(true);
-    expect(VISIBLE_HANDOFF_TARGETS.some((target) => target.id === 'claude-cowork')).toBe(false);
-  });
-
   it('holds the visible entries by reference, not by copy', () => {
     for (const target of VISIBLE_HANDOFF_TARGETS) {
       expect(KNOWN_HANDOFF_TARGETS).toContain(target);
@@ -349,7 +335,8 @@ describe('handoff targets', () => {
     expect(new Set(orders).size).toBe(orders.length);
   });
 
-  it('leaves the two agents OK cannot open without a target', () => {
+  it('leaves the three agents OK cannot open without a target', () => {
+    expect(AGENT_REGISTRY['claude-desktop']?.external).toBeUndefined();
     expect(AGENT_REGISTRY['lm-studio']?.external).toBeUndefined();
     expect(AGENT_REGISTRY.gemini?.external).toBeUndefined();
   });
@@ -397,7 +384,6 @@ describe('dispatch-id reverse lookup', () => {
     for (const target of KNOWN_HANDOFF_TARGETS) {
       expect(agentIdForHandoffTarget(target.id)).toBeDefined();
     }
-    expect(agentIdForHandoffTarget('claude-cowork')).toBe('claude-desktop');
     expect(agentIdForHandoffTarget('claude-code')).toBe('claude');
   });
 

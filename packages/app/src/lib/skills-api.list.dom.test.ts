@@ -1,23 +1,30 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { listSkills } from './skills-api';
 
-const originalFetch = globalThis.fetch;
+const brain = vi.hoisted(() => ({ callBrainSkills: vi.fn(), callDeviceSkills: vi.fn() }));
 
-const respond = (body: unknown) =>
-  vi.fn().mockResolvedValue(
-    new Response(JSON.stringify(body), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }),
-  );
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainSkills: brain.callBrainSkills,
+  callDeviceSkills: brain.callDeviceSkills,
+}));
+
+const jsonResponse = (body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const respond = (body: unknown) => brain.callBrainSkills.mockResolvedValue(jsonResponse(body));
 
 describe('listSkills', () => {
   afterEach(() => {
-    globalThis.fetch = originalFetch;
+    brain.callBrainSkills.mockReset();
+    brain.callDeviceSkills.mockReset();
   });
 
   test('accepts a well-formed body despite the envelope flag getJson adds', async () => {
-    globalThis.fetch = respond({
+    respond({
       skills: [
         {
           scope: 'project',
@@ -46,8 +53,40 @@ describe('listSkills', () => {
     });
   });
 
+  test('ignores keys a newer server adds to the payload and to each entry', async () => {
+    respond({
+      skills: [
+        {
+          scope: 'project',
+          name: 'pdf',
+          path: '.claude/skills/pdf',
+          installed: true,
+          hosts: ['claude'],
+          unservableReason: 'binary_asset',
+          fieldFromTheFuture: { nested: true },
+        },
+      ],
+      truncated: false,
+      cursorFromTheFuture: 'next',
+    });
+
+    expect(await listSkills('project')).toEqual({
+      ok: true,
+      skills: [
+        {
+          scope: 'project',
+          name: 'pdf',
+          path: '.claude/skills/pdf',
+          installed: true,
+          hosts: ['claude'],
+          unservableReason: 'binary_asset',
+        },
+      ],
+    });
+  });
+
   test('still rejects a body that actually drifted from the schema', async () => {
-    globalThis.fetch = respond({ skills: [{ scope: 'project' }], truncated: false });
+    respond({ skills: [{ scope: 'project' }], truncated: false });
 
     expect(await listSkills('project')).toEqual({
       ok: false,
@@ -56,13 +95,19 @@ describe('listSkills', () => {
   });
 
   test('scopes the request when asked, and omits the param otherwise', async () => {
-    const fetchMock = respond({ skills: [], truncated: false });
-    globalThis.fetch = fetchMock;
+    brain.callDeviceSkills.mockResolvedValue(jsonResponse({ skills: [], truncated: false }));
+    respond({ skills: [], truncated: false });
 
     await listSkills('global');
+    await listSkills('project');
     await listSkills();
 
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/skills?scope=global');
-    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/skills');
+    expect(brain.callDeviceSkills.mock.calls.map(([operation]) => operation)).toEqual(['list']);
+    expect(
+      brain.callBrainSkills.mock.calls.map(([operation, { query }]) => [operation, query]),
+    ).toEqual([
+      ['list', { scope: 'project' }],
+      ['list', undefined],
+    ]);
   });
 });

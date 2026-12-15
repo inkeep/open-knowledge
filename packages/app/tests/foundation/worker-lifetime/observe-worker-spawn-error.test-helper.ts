@@ -1,6 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -43,7 +42,7 @@ const contractSchema = z.object({
   close: terminalSchema,
 });
 const resourcesSchema = z.object({
-  contentDir: z.string(),
+  sandboxRoot: z.string(),
   viteCacheDir: z.string(),
   receiptDir: z.string(),
   logPath: z.string(),
@@ -117,13 +116,14 @@ async function runFailedSpawnActor(
   const { removeAllDuringTeardown, runTeardownPhases } = await import(
     '../../stress/_helpers/teardown-fs.ts'
   );
+  const { createWorkerSandbox } = await import('../../stress/_helpers/worker-sandbox.ts');
   const request = createViteStartupRequest('127.0.0.1');
-  const contentDir = mkdtempSync(join(tmpdir(), 'ok-w412-spawn-error-'));
+  const sandbox = createWorkerSandbox('ok-w412-spawn-error-');
   const viteCacheDir = prepareViteCacheDir('w412');
   const serverLog = openServerLog('w412-spawn-error');
-  const emptyPath = join(contentDir, 'empty-bin');
+  const emptyPath = join(sandbox.root, 'empty-bin');
   mkdirSync(emptyPath);
-  const outputDir = join(contentDir, 'prebuilt');
+  const outputDir = join(sandbox.root, 'prebuilt');
   if (mode === 'prebuilt') {
     const { prebuiltManifest } = await import('../test-server-inputs.ts');
     const { PREBUILT_BUILD_OPTIONS, PREBUILT_MANIFEST_FILE } = await import(
@@ -141,7 +141,7 @@ async function runFailedSpawnActor(
       : fixture.spawnWorkerDevServer(
           request,
           { PATH: emptyPath },
-          contentDir,
+          sandbox,
           viteCacheDir,
           serverLog,
           mode === 'prebuilt' ? { kind: 'prebuilt', outputDir } : { kind: 'dev-server' },
@@ -159,7 +159,7 @@ async function runFailedSpawnActor(
     proc.once('close', (code, signal) => resolve({ code, signal })),
   );
   const resources = {
-    contentDir,
+    sandboxRoot: sandbox.root,
     viteCacheDir,
     receiptDir: request.receiptDir,
     logPath: serverLog.path,
@@ -184,7 +184,7 @@ async function runFailedSpawnActor(
         workerProc === undefined ? killNative(proc, 5_000) : stopWorkerServer(workerProc, 5_000),
       () => {
         closeServerLog(serverLog);
-        removeAllDuringTeardown(contentDir, viteCacheDir, request.receiptDir, serverLog.path);
+        removeAllDuringTeardown(sandbox.root, viteCacheDir, request.receiptDir, serverLog.path);
       },
       () => (workerProc === undefined ? undefined : completeWorkerServerRelease(workerProc)),
     );

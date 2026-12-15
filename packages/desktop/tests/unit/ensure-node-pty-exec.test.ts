@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -46,12 +54,17 @@ describe('ensureNodePtySpawnHelperExecutable', () => {
   test('promotes the shipped darwin-arm64 spawn-helper from 0644 to executable 0755', () => {
     const resourcesDir = makeResourcesFixture(['darwin-arm64']);
     const helper = helperPath(resourcesDir, 'darwin-arm64');
-    expect(statSync(helper).mode & 0o111).toBe(0);
+    if (process.platform !== 'win32') {
+      expect(statSync(helper).mode & 0o111).toBe(0);
+    }
 
     const chmodded = ensureNodePtySpawnHelperExecutable(resourcesDir);
 
     expect(chmodded).toContain(helper);
-    expect(statSync(helper).mode & 0o777).toBe(0o755);
+    expect(readFileSync(helper, 'utf8')).toBe('fake-mach-o');
+    if (process.platform !== 'win32') {
+      expect(statSync(helper).mode & 0o777).toBe(0o755);
+    }
   });
 
   test('chmods every prebuild arch the unpack rule extracted, not just the shipped one', () => {
@@ -61,7 +74,12 @@ describe('ensureNodePtySpawnHelperExecutable', () => {
 
     expect(chmodded.length).toBe(2);
     for (const arch of ['darwin-arm64', 'darwin-x64']) {
-      expect(statSync(helperPath(resourcesDir, arch)).mode & 0o777).toBe(0o755);
+      const helper = helperPath(resourcesDir, arch);
+      expect(chmodded).toContain(helper);
+      expect(readFileSync(helper, 'utf8')).toBe('fake-mach-o');
+      if (process.platform !== 'win32') {
+        expect(statSync(helperPath(resourcesDir, arch)).mode & 0o777).toBe(0o755);
+      }
     }
   });
 
@@ -94,12 +112,17 @@ describe('ensureNodePtySpawnHelperExecutableInNodeModules', () => {
   test('promotes the shipped darwin-arm64 spawn-helper from 0644 to executable 0755', () => {
     const nodePtyDir = makeNodeModulesFixture(['darwin-arm64']);
     const helper = nodeModulesHelperPath(nodePtyDir, 'darwin-arm64');
-    expect(statSync(helper).mode & 0o111).toBe(0);
+    if (process.platform !== 'win32') {
+      expect(statSync(helper).mode & 0o111).toBe(0);
+    }
 
     const chmodded = ensureNodePtySpawnHelperExecutableInNodeModules(nodePtyDir);
 
     expect(chmodded).toContain(helper);
-    expect(statSync(helper).mode & 0o777).toBe(0o755);
+    expect(readFileSync(helper, 'utf8')).toBe('fake-mach-o');
+    if (process.platform !== 'win32') {
+      expect(statSync(helper).mode & 0o777).toBe(0o755);
+    }
   });
 
   test('chmods every prebuild arch present in node_modules, not just the shipped one', () => {
@@ -109,7 +132,12 @@ describe('ensureNodePtySpawnHelperExecutableInNodeModules', () => {
 
     expect(chmodded.length).toBe(2);
     for (const arch of ['darwin-arm64', 'darwin-x64']) {
-      expect(statSync(nodeModulesHelperPath(nodePtyDir, arch)).mode & 0o777).toBe(0o755);
+      const helper = nodeModulesHelperPath(nodePtyDir, arch);
+      expect(chmodded).toContain(helper);
+      expect(readFileSync(helper, 'utf8')).toBe('fake-mach-o');
+      if (process.platform !== 'win32') {
+        expect(statSync(nodeModulesHelperPath(nodePtyDir, arch)).mode & 0o777).toBe(0o755);
+      }
     }
   });
 
@@ -129,7 +157,12 @@ describe('ensureNodePtySpawnHelperExecutableInNodeModulesSafe', () => {
     if (result.ok) {
       expect(result.chmodded).toContain(nodeModulesHelperPath(nodePtyDir, 'darwin-arm64'));
     }
-    expect(statSync(nodeModulesHelperPath(nodePtyDir, 'darwin-arm64')).mode & 0o777).toBe(0o755);
+    expect(readFileSync(nodeModulesHelperPath(nodePtyDir, 'darwin-arm64'), 'utf8')).toBe(
+      'fake-mach-o',
+    );
+    if (process.platform !== 'win32') {
+      expect(statSync(nodeModulesHelperPath(nodePtyDir, 'darwin-arm64')).mode & 0o777).toBe(0o755);
+    }
   });
 
   test('does NOT throw when the shipped helper is absent — returns ok:false so postinstall stays exit-0', () => {

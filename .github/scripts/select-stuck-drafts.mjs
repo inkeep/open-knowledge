@@ -1,4 +1,3 @@
-/* biome-ignore-all lint/suspicious/noUndeclaredEnvVars: GitHub Actions invokes this entrypoint outside Turbo. */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { releaseTagMajor } from './release-line.mjs';
