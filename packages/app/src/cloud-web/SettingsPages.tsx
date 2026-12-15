@@ -87,7 +87,6 @@ import { SettingsSearchResultsPage } from './SettingsSearch';
 import { SettingsStorage } from './SettingsStorage';
 import { ShellLoadError } from './ShellLoadError';
 import { ShellPage, ShellPageColumn } from './ShellPage';
-import { ShellSignedOutPage } from './ShellPageState';
 import { ShellPageError } from './ShellUnavailablePage';
 import { useSettingsLayerLabel } from './settings-layer-label';
 import {
@@ -118,6 +117,7 @@ import { useBrainThroughRemoval } from './use-brain-through-removal';
 import { useRouteWorkspace } from './use-route-workspace';
 import { WorkspaceGate } from './WorkspaceGate';
 import { WorkspaceSettingsSkeleton } from './WorkspaceSettingsSkeleton';
+import { WorkspaceSignedOutPage } from './WorkspaceSignedOutPage';
 
 type WorkspaceEntry = PublicApiOutputs['workspaces']['list']['items'][number];
 
@@ -938,14 +938,14 @@ export function WorkspaceSettingsPage({
   const searching = useSettingsSearching();
   const section = findSettingsSection('workspace', sectionId);
   if (section === null) return null;
-  if (ended)
+  if (ended) {
+    const arrivalPath = workspaceSettingsPath(alias, section.id);
     return (
-      <ShellSignedOutPage>
-        <SettingsPageHeading arrivalPath={workspaceSettingsPath(alias, section.id)}>
-          {t(section.label)}
-        </SettingsPageHeading>
-      </ShellSignedOutPage>
+      <WorkspaceSignedOutPage arrivalPath={arrivalPath}>
+        <SettingsPageHeading arrivalPath={arrivalPath}>{t(section.label)}</SettingsPageHeading>
+      </WorkspaceSignedOutPage>
     );
+  }
   const keptUnderSearch = section.id === WORKSPACE_BILLING_SECTION.id;
   return (
     <>

@@ -10,10 +10,10 @@ export type SignInLanding =
 export function signInLanding(
   listedBrains: readonly LocalListedBrain[] | undefined,
   arrival: ThisMacArrival | undefined,
-  atCloudBrainByIdentity: boolean,
+  atCloudAddress: boolean,
 ): SignInLanding {
   if (arrival?.kind === 'folder-needs-sign-in')
     return { kind: 'cloud-brain', brain: arrival.brain };
-  if (atCloudBrainByIdentity) return { kind: 'stay' };
+  if (atCloudAddress) return { kind: 'stay' };
   return listedBrains?.length === 0 ? { kind: 'where-a-new-window-opens' } : { kind: 'stay' };
 }

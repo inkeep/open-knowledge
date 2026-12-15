@@ -42,7 +42,7 @@ import { ShellCreateBrainDialog } from './ShellCreateBrainDialog';
 import { ShellInviteDialog } from './ShellInviteDialog';
 import { ShellLoadError } from './ShellLoadError';
 import { ShellPage, ShellPageColumn } from './ShellPage';
-import { ShellPageLoading, ShellSignedOutPage } from './ShellPageState';
+import { ShellPageLoading } from './ShellPageState';
 import { ShellPageError } from './ShellUnavailablePage';
 import { writingMoveEligibility } from './setup-writing-move';
 import { useGuestWorkspace, useSharedFiles } from './shared-files';
@@ -60,6 +60,7 @@ import { useReopeningBrains } from './use-reopening-brains';
 import { WorkspaceAccessNotice } from './WorkspaceAccessNotice';
 import { WorkspaceActions } from './WorkspaceActions';
 import { WorkspaceGate } from './WorkspaceGate';
+import { WorkspaceSignedOutPage } from './WorkspaceSignedOutPage';
 import { WorkspaceStorageNotice } from './WorkspaceStorageNotice';
 import { classifyWorkspaceHome } from './workspace-home-state';
 
@@ -401,12 +402,13 @@ function HomeContent({
 
 function SignedOutHome({ alias }: { alias: string }) {
   const greeting = useGreeting('');
+  const arrivalPath = workspaceHomePath(alias);
   return (
-    <ShellSignedOutPage>
-      <ArrivalHeading brainPath={workspaceHomePath(alias)} className={HOME_GREETING_CLASS}>
+    <WorkspaceSignedOutPage arrivalPath={arrivalPath}>
+      <ArrivalHeading brainPath={arrivalPath} className={HOME_GREETING_CLASS}>
         {greeting}
       </ArrivalHeading>
-    </ShellSignedOutPage>
+    </WorkspaceSignedOutPage>
   );
 }
 

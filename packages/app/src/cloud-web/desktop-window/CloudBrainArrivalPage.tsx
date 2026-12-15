@@ -9,7 +9,6 @@ import { backgroundProcessRunning } from './background-process-status';
 import type { UnshownCloudBrain } from './cloud-brain-entry';
 import { DoorwayWaitsForBackgroundProcessPage } from './DoorwayWaitsForBackgroundProcessPage';
 import { SignedOutPage } from './SignedOutPage';
-import { useAccountSignInAction } from './sign-in-action';
 
 function CloudBrainRefused({
   arrivalPath,
@@ -39,11 +38,6 @@ function CloudBrainRefused({
       workspaceAlias={null}
     />
   );
-}
-
-function SignedOutArrival({ arrivalPath }: { arrivalPath: string }) {
-  const signIn = useAccountSignInAction();
-  return <SignedOutPage arrivalPath={arrivalPath} signIn={signIn} />;
 }
 
 export function CloudBrainArrivalPage({
@@ -98,7 +92,7 @@ export function CloudBrainArrivalPage({
   }, [arrival.kind, router]);
   switch (arrival.kind) {
     case 'signed-out':
-      return <SignedOutArrival arrivalPath={arrivalPath} />;
+      return <SignedOutPage arrivalPath={arrivalPath} />;
     case 'refused':
       return <CloudBrainRefused arrivalPath={arrivalPath} namesPage={namesPage} />;
     case 'background-process-needs-you':
