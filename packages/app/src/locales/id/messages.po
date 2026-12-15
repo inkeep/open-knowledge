@@ -11071,11 +11071,11 @@ msgstr "Orang yang punya akses"
 msgid "People with direct access"
 msgstr "Orang dengan akses langsung"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "Orang yang saat ini memiliki file yang dibagikan langsung dengan mereka dan ada di {target}"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "Orang yang saat ini memiliki file yang dibagikan langsung dengan mereka dan merupakan anggota {target}, atau tamu di sana yang telah menerima undangan ke {brain}"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "Orang yang saat ini memiliki file yang dibagikan langsung dengan mereka dan tidak ada di {target}"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "Orang yang saat ini memiliki file yang dibagikan langsung dengan mereka dan bukan anggota {target}, juga bukan tamu di sana yang telah menerima undangan ke {brain}"
 
 msgid "Percolating…"
 msgstr "Mengendap…"

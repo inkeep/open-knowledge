@@ -11071,11 +11071,11 @@ msgstr "접근 권한이 있는 사람"
 msgid "People with direct access"
 msgstr "직접 접근 권한이 있는 사람"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "현재 파일을 직접 공유받고 있고 {target}에 있는 사람"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "현재 파일을 직접 공유받고 있고 {target}의 멤버이거나, {brain} 초대를 수락한 {target}의 게스트인 사람"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "현재 파일을 직접 공유받고 있지만 {target}에 없는 사람"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "현재 파일을 직접 공유받고 있지만 {target}의 멤버도 아니고, {brain} 초대를 수락한 {target}의 게스트도 아닌 사람"
 
 msgid "Percolating…"
 msgstr "전파 중…"

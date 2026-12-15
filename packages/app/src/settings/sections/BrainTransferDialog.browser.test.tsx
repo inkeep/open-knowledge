@@ -90,6 +90,7 @@ const GIA_GUEST_OF_BOTH = {
   role: null,
   workspaceIds: [],
   guestOf: [ACME, GLOBEX],
+  acceptedFileInvitation: true,
   files: 1,
 } as const;
 const RAVI_GUEST_OF_ACME = {
@@ -238,12 +239,12 @@ describe('Transfer to another workspace: the four cases', () => {
     expect(whoKeepsAccess(dialog)).toEqual([
       ['People currently added to Docs who are in Globex', 'Keep their roles'],
       [
-        'People with files currently shared with them directly who are in Globex',
+        'People with files currently shared with them directly who are members of Globex, or Guests there who accepted an invitation to Docs',
         'Keep access to those files',
       ],
       ["People currently added to Docs who aren't in Globex", 'Lose access'],
       [
-        "People with files currently shared with them directly who aren't in Globex",
+        'People with files currently shared with them directly who are neither members of Globex nor Guests there who accepted an invitation to Docs',
         'Lose access to those files',
       ],
     ]);
@@ -285,7 +286,7 @@ describe('Transfer to another workspace: the four cases', () => {
         ['Everyone in Globex', 'Can open and edit it'],
         ["People currently added to Docs who aren't in Globex", 'Lose access'],
         [
-          "People with files currently shared with them directly who aren't in Globex",
+          'People with files currently shared with them directly who are neither members of Globex nor Guests there who accepted an invitation to Docs',
           'Lose access to those files',
         ],
       ]),
@@ -313,7 +314,7 @@ describe('Transfer to another workspace: the four cases', () => {
       ['Everyone in Globex', 'Can open and edit it'],
       ["Everyone in Acme who isn't in Globex", 'Loses access'],
       [
-        "People with files currently shared with them directly who aren't in Globex",
+        'People with files currently shared with them directly who are neither members of Globex nor Guests there who accepted an invitation to Docs',
         'Lose access to those files',
       ],
     ]);
@@ -342,13 +343,13 @@ describe('Transfer to another workspace: the four cases', () => {
       expect(whoKeepsAccess(dialog)).toEqual([
         ['People currently added to Docs who are in Globex', 'Keep their roles'],
         [
-          'People with files currently shared with them directly who are in Globex',
+          'People with files currently shared with them directly who are members of Globex, or Guests there who accepted an invitation to Docs',
           'Keep access to those files',
         ],
         ["People currently added to Docs who aren't in Globex", 'Lose access'],
         ["Everyone in Acme who isn't currently added to Docs", 'Loses access'],
         [
-          "People with files currently shared with them directly who aren't in Globex",
+          'People with files currently shared with them directly who are neither members of Globex nor Guests there who accepted an invitation to Docs',
           'Lose access to those files',
         ],
       ]),
@@ -365,12 +366,30 @@ describe('Transfer to another workspace: the four cases', () => {
     await vi.waitFor(() =>
       expect(whoKeepsAccess(dialog)).toEqual([
         [
-          'People with files currently shared with them directly who are in Globex',
+          'People with files currently shared with them directly who are members of Globex, or Guests there who accepted an invitation to Docs',
           'Keep access to those files',
         ],
         ["Everyone in Acme who isn't currently added to Docs", 'Loses access'],
       ]),
     );
+  });
+
+  test('Private to Private: a Guest of the target who accepted no invitation to the brain loses the files shared with them', async () => {
+    const h = mountTransfer({
+      docs: {
+        ...PRIVATE_DOCS,
+        people: [{ ...GIA_GUEST_OF_BOTH, acceptedFileInvitation: false }],
+      },
+    });
+    const dialog = await openTransfer(h);
+    await ready(dialog);
+
+    expect(whoKeepsAccess(dialog)).toEqual([
+      [
+        'People with files currently shared with them directly who are neither members of Globex nor Guests there who accepted an invitation to Docs',
+        'Lose access to those files',
+      ],
+    ]);
   });
 });
 

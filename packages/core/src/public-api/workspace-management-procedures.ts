@@ -630,7 +630,7 @@ export const deleteBrainProcedure = procedure(
   .output(BrainLifecycleSchema);
 
 const transferAccessText =
-  'Only target workspace members keep brain roles and shares stay only for its members and Guests; everyone else loses access. You stay an Owner, and no invitations are sent.';
+  'Only target workspace members keep brain roles; direct shares stay for them and Guests who accepted an invitation to this brain; everyone else loses access. You stay an Owner, and no invitations are sent.';
 
 export const previewBrainTransfer = procedure(
   {

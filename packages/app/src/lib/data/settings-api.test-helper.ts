@@ -341,6 +341,7 @@ interface SettingsApiBrainPerson {
   readonly workspaceIds: readonly string[];
   readonly files?: number;
   readonly guestOf?: readonly string[];
+  readonly acceptedFileInvitation?: boolean;
 }
 
 export interface SettingsApiBrainSeed {
@@ -1903,6 +1904,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     const openToSource = (state.brain.audience ?? 'team') === 'team';
     const participant = (person: SettingsApiBrainPerson, workspaceId: string) =>
       person.workspaceIds.includes(workspaceId) || (person.guestOf ?? []).includes(workspaceId);
+    const keepsShares = (person: SettingsApiBrainPerson, workspaceId: string) =>
+      person.workspaceIds.includes(workspaceId) ||
+      ((person.guestOf ?? []).includes(workspaceId) && person.acceptedFileInvitation === true);
     return state.people.flatMap((person): [string, TransferEffect][] => {
       const inSource = person.workspaceIds.includes(sourceId);
       const inTarget = person.workspaceIds.includes(target.id);
@@ -1914,7 +1918,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       else if (throughAudience && !opensAfter) effects.push('loses_workspace_access');
       const shared = person.files !== undefined && participant(person, sourceId);
       if (shared && !(hasRole && inTarget) && !opensAfter) {
-        if (participant(person, target.id)) effects.unshift('keeps_documents');
+        if (keepsShares(person, target.id)) effects.unshift('keeps_documents');
         else if (!hasRole && !throughAudience) effects.push('loses_documents');
       }
       return effects.map((effect) => [person.userId, effect]);

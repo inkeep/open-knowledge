@@ -732,7 +732,10 @@ function WhoKeepsAccess({
       case 'keeps_documents':
         return {
           who: (
-            <Trans>People with files currently shared with them directly who are in {target}</Trans>
+            <Trans>
+              People with files currently shared with them directly who are members of {target}, or
+              Guests there who accepted an invitation to {brain}
+            </Trans>
           ),
           what: <Trans>Keep access to those files</Trans>,
         };
@@ -763,7 +766,8 @@ function WhoKeepsAccess({
         return {
           who: (
             <Trans>
-              People with files currently shared with them directly who aren't in {target}
+              People with files currently shared with them directly who are neither members of{' '}
+              {target} nor Guests there who accepted an invitation to {brain}
             </Trans>
           ),
           what: <Trans>Lose access to those files</Trans>,

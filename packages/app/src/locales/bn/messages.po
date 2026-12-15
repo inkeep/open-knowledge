@@ -11071,11 +11071,11 @@ msgstr "যাদের অ্যাক্সেস আছে"
 msgid "People with direct access"
 msgstr "যাদের সরাসরি অ্যাক্সেস আছে"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "যাদের সাথে এখন সরাসরি ফাইল শেয়ার করা আছে এবং যারা {target}-এ আছেন"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "যাদের সাথে এখন সরাসরি ফাইল শেয়ার করা আছে এবং যারা {target}-এর সদস্য, অথবা সেখানকার অতিথি যারা {brain}-এর আমন্ত্রণ গ্রহণ করেছেন"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "যাদের সাথে এখন সরাসরি ফাইল শেয়ার করা আছে এবং যারা {target}-এ নেই"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "যাদের সাথে এখন সরাসরি ফাইল শেয়ার করা আছে এবং যারা {target}-এর সদস্য নন, বা সেখানকার এমন অতিথিও নন যারা {brain}-এর আমন্ত্রণ গ্রহণ করেছেন"
 
 msgid "Percolating…"
 msgstr "ছেঁকে দেখা হচ্ছে…"

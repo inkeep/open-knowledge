@@ -11071,11 +11071,11 @@ msgstr "पहुँच वाले लोग"
 msgid "People with direct access"
 msgstr "सीधी पहुँच वाले लोग"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "वे लोग जिनके साथ अभी सीधे फ़ाइलें साझा हैं और जो {target} में हैं"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "वे लोग जिनके साथ अभी सीधे फ़ाइलें साझा हैं और जो {target} के सदस्य हैं, या वहाँ के ऐसे अतिथि जिन्होंने {brain} का आमंत्रण स्वीकार किया है"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "वे लोग जिनके साथ अभी सीधे फ़ाइलें साझा हैं और जो {target} में नहीं हैं"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "वे लोग जिनके साथ अभी सीधे फ़ाइलें साझा हैं और जो न {target} के सदस्य हैं, न वहाँ के ऐसे अतिथि जिन्होंने {brain} का आमंत्रण स्वीकार किया है"
 
 msgid "Percolating…"
 msgstr "छाना जा रहा है…"

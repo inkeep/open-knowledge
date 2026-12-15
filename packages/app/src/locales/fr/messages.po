@@ -11071,11 +11071,11 @@ msgstr "Personnes ayant accès"
 msgid "People with direct access"
 msgstr "Personnes ayant un accès direct"
 
-msgid "People with files currently shared with them directly who are in {target}"
-msgstr "Personnes avec qui des fichiers sont actuellement partagés directement et qui sont dans {target}"
+msgid "People with files currently shared with them directly who are members of {target}, or Guests there who accepted an invitation to {brain}"
+msgstr "Personnes avec qui des fichiers sont actuellement partagés directement et qui sont membres de {target}, ou invités de cet espace ayant accepté une invitation à {brain}"
 
-msgid "People with files currently shared with them directly who aren't in {target}"
-msgstr "Personnes avec qui des fichiers sont actuellement partagés directement et qui ne sont pas dans {target}"
+msgid "People with files currently shared with them directly who are neither members of {target} nor Guests there who accepted an invitation to {brain}"
+msgstr "Personnes avec qui des fichiers sont actuellement partagés directement et qui ne sont ni membres de {target}, ni invités de cet espace ayant accepté une invitation à {brain}"
 
 msgid "Percolating…"
 msgstr "Macération…"
