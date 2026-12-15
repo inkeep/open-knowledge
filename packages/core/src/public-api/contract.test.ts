@@ -388,7 +388,7 @@ describe('public API contract', () => {
     },
   );
 
-  it('lists each brain route once, by ID, with workspaces_brains_get as the one alias lookup of a Cloud brain', () => {
+  it('lists each brain route once, with workspaces_brains_get accepting IDs or aliases', () => {
     const aliasForm = procedures.filter(({ route }) =>
       route.path.startsWith('/v1/workspaces/{workspaceId}/brains/{brainId}'),
     );
@@ -417,7 +417,6 @@ describe('public API contract', () => {
     );
     expect(Object.keys(lookup?.input?.shape ?? {}).sort()).toEqual([
       'brainId',
-      'by',
       'includeUsage',
       'workspaceId',
     ]);
