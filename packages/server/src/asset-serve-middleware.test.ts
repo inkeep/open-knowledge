@@ -76,7 +76,6 @@ const excludeAll: AssetServeFilter = { isPathIgnored: () => true };
 
 const INLINE = new Set(['png', 'jpg', 'pdf', 'mp4', 'm4v', 'svg']);
 const ASSETS = new Set([...INLINE, 'docx', 'csv', 'json', 'txt', 'zip', 'html', 'htm']);
-const BLOCKLIST = new Set(['exe', 'dmg', 'sh', 'html', 'htm']);
 
 const SERVABLE_FIXTURES = [
   'photo.png',
@@ -121,7 +120,6 @@ function buildMiddleware(
     contentSirv: sirv,
     inlineExtensions: INLINE,
     assetExtensions: ASSETS,
-    blocklistExtensions: BLOCKLIST,
     resolveTrackedFile,
   });
 }
@@ -176,6 +174,26 @@ describe('createAssetServeMiddleware', () => {
       });
       expect(nextCalled).toBe(true);
     });
+
+    test.each(['/release.dmg/', '/scripts/deploy.sh/', '/payload.dmg/'])(
+      'trailing-slash app route %s with a blocklisted suffix falls through before the filter runs',
+      (url) => {
+        const filter: AssetServeFilter = {
+          isPathIgnored: () => {
+            throw new Error('app route should not reach the content filter');
+          },
+        };
+        let nextCalled = false;
+        const middleware = buildMiddleware(sirvServes, filter);
+        const { res, captured } = makeRes();
+        middleware(makeReq(url), res, () => {
+          nextCalled = true;
+        });
+        expect(nextCalled).toBe(true);
+        expect(captured.status).toBe(0);
+        expect(captured.ended).toBe(false);
+      },
+    );
 
     test.each(['//photo.png', '/./photo.png', '/photo.png/'])(
       'invalid relative path %s returns 404 before the filter runs',
