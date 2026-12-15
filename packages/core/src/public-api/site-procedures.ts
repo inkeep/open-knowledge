@@ -57,8 +57,7 @@ const SitePageSchema = z
     title: z.string().meta({ description: 'Page title at the last publish.' }),
     status: responseEnum(SITE_PAGE_STATUSES, { description: 'The page state on the site.' }),
     liveSnapshotId: SiteSnapshotIdSchema.nullable().meta({
-      description:
-        'ID of the last snapshot confirmed live, or `null` if none. Reading the page can confirm a completed build.',
+      description: 'ID of the last snapshot confirmed live, or `null` if none.',
     }),
     liveSourceHash: z.string().nullable().meta({
       description:
@@ -187,7 +186,7 @@ export const getBrainSite = procedure(
     operationId: 'brains_site_get',
     summary: 'Get a brain’s site',
     description:
-      'Returns the site’s address and status. Use `brains_site_pages_list` to list its pages. A site can exist before its first page goes live. Returns `404` if the brain has no site.\n\nThis request can complete a pending publish or takedown. For a build to go live, both you and the person who started it need `can_delete` on the brain.',
+      'Returns the site’s address and status. Use `brains_site_pages_list` to list its pages. A site can exist before its first page goes live. Returns `404` if the brain has no site.',
   },
   { credentials: 'api-client', permission: readPermission, stability: 'beta', effect: 'read' },
 )
@@ -195,16 +194,14 @@ export const getBrainSite = procedure(
   .input(z.strictObject({ brainId: BrainPathIdSchema }))
   .output(SiteSchema);
 
-const SITE_READ_SETTLES =
-  'Like `brains_site_get`, this request can complete a pending publish or takedown.';
-
 export const listSitePages = procedure(
   {
     method: 'GET',
     path: '/v1/brains/{brainId}/site/pages',
     operationId: 'brains_site_pages_list',
     summary: 'List site pages',
-    description: `Lists site pages, including unpublished ones. Pass \`documentId\` to find a single document’s page. Returns an empty list if the brain has no site or no page matches. \`status\` shows the last confirmed state. The server does not check the public site. Pages can change between requests. Start again without a cursor to refresh earlier results. ${SITE_READ_SETTLES}`,
+    description:
+      'Lists site pages, including unpublished ones. Pass `documentId` to find a single document’s page. Returns an empty list if the brain has no site or no page matches. `status` shows the last confirmed state. The server does not check the public site. Pages can change between requests. Start again without a cursor to refresh earlier results.',
   },
   {
     credentials: 'api-client',
@@ -233,7 +230,8 @@ export const getSitePage = procedure(
     path: '/v1/brains/{brainId}/site/pages/{pageId}',
     operationId: 'brains_site_pages_get',
     summary: 'Get a site page',
-    description: `Returns a page and its last confirmed \`status\`, as in \`brains_site_pages_list\`. The server does not check the public site. ${SITE_READ_SETTLES}`,
+    description:
+      'Returns a page and its last confirmed `status`, as in `brains_site_pages_list`. The server does not check the public site.',
   },
   { credentials: 'api-client', permission: pageReadPermission, stability: 'beta', effect: 'read' },
 )
@@ -248,7 +246,7 @@ export const publishBrainPage = procedure(
     operationId: 'brains_site_pages_publish',
     summary: 'Publish a page',
     description:
-      'Queues a public static page and returns `201` with its snapshot; the first creates the site; republishing keeps the URL. One build runs per brain at a time.\n\nPoll `brains_site_snapshots_get` every 1 to 2 seconds until `status` is `ready` (live), `failed`, `retained` or `cancelled`; the publisher must still have `can_delete` then. After a server error or lost response, retry with the same `idempotencyKey` and body, waiting on `409` (`CONCURRENT_OPERATION`). Without a key, filter `brains_site_pages_list` by `documentId` and check `lastSnapshotId` first.',
+      'Queues a public static page and returns its snapshot (`201`). The first publish creates the site. Republishing keeps the URL. Only one build runs per brain. The publisher must still have `can_delete` when the page goes live.\n\nPoll `brains_site_snapshots_get` every 1 to 2 seconds while `status` is `queued` or `building`. After a server error or lost response, retry with the same `idempotencyKey` and body, waiting on `409` (`CONCURRENT_OPERATION`). Without a key, filter `brains_site_pages_list` by `documentId` and check `lastSnapshotId` first.',
     successStatus: 201,
   },
   {
@@ -281,7 +279,7 @@ export const getSiteSnapshot = procedure(
     operationId: 'brains_site_snapshots_get',
     summary: 'Get a site build’s status',
     description:
-      'Poll every 1 to 2 seconds, with a time limit, while `status` is `queued` or `building`. If the limit passes and you lack `can_delete`, ask a brain Owner to check the build.\n\nThis request can make a build live within 10 minutes of completion if both you and the publisher still have `can_delete` on the brain.\n\nIf `status` is `failed`, check `errorCode`: `activation_expired` means the build missed that deadline, and `job_unreadable` that its status could not be read.',
+      'Poll every 1 to 2 seconds, with a time limit, while `status` is `queued` or `building`. Publishing continues without polling.\n\nIf `status` is `failed`, check `errorCode`. `activation_expired` means the page missed the 10-minute deadline to go live after the build finished. `job_unreadable` means the build status could not be read.',
   },
   { credentials: 'api-client', permission: readPermission, stability: 'beta', effect: 'read' },
 )
