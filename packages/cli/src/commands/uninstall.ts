@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -19,11 +19,12 @@ import {
 import {
   brainDirOfLockDir,
   findEnclosingBrainRoot,
+  isFilesystemRoot,
   isHomeDir,
   withHiddenWindowsConsole,
 } from '@inkeep/openknowledge-server';
 import checkbox from '@inquirer/checkbox';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import { PACKAGE_VERSION } from '../constants.ts';
 import { desktopUserDataDir, readDesktopRecentBrains } from '../integrations/desktop-state.ts';
 import { readPathInstallMarker } from '../integrations/path-shim.ts';
@@ -35,12 +36,15 @@ import {
 } from '../output-format.ts';
 import { accent, dim, error as errorColor, info, success, warning } from '../ui/colors.ts';
 import { confirmDestructive } from '../ui/confirm.ts';
+import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 import { discoverLockDirs } from '../utils/process-scan.ts';
 import { desktopProductsVisibleTo, runningDesktopProduct } from './desktop-dispatch.ts';
 import { addRetiredOption } from './previous-option-names.ts';
 import {
   buildUninstallPlan,
   describeAttachedClients,
+  folderCleanupOps,
+  type RemovalOp,
   type RunRemovalDeps,
   runRemoval,
   sharedHomeEntriesList,
@@ -247,9 +251,17 @@ interface BrainCandidate {
   current: boolean;
 }
 
-function isDeinitableBrain(dir: string, home: string): boolean {
-  if (isHomeDir(dir, home)) return false;
-  return existsSync(join(brainStateRoot(dir), OPENKNOWLEDGE_DIR));
+function isCleanupCandidate(dir: string, home: string): boolean {
+  if (isHomeDir(dir, home) || isFilesystemRoot(dir)) return false;
+  try {
+    return (
+      lstatSync(join(brainStateRoot(dir, home), OPENKNOWLEDGE_DIR), {
+        throwIfNoEntry: false,
+      })?.isDirectory() === true
+    );
+  } catch {
+    return false;
+  }
 }
 
 export interface ResolveRecentBrainsInput {
@@ -267,9 +279,7 @@ export interface ResolveRecentBrainsInput {
   findRoot?: typeof findEnclosingBrainRoot;
 }
 
-export async function resolveRecentDeinitBrains(
-  input: ResolveRecentBrainsInput,
-): Promise<string[]> {
+export async function resolveRecentBrains(input: ResolveRecentBrainsInput): Promise<string[]> {
   const findRoot = input.findRoot ?? findEnclosingBrainRoot;
   const readRecents = input.readRecents ?? readDesktopRecentBrains;
 
@@ -287,11 +297,11 @@ export async function resolveRecentDeinitBrains(
   if (currentRoot) recentPaths.delete(currentRoot);
 
   const candidates: BrainCandidate[] = [];
-  if (currentRoot && isDeinitableBrain(currentRoot, input.home)) {
+  if (currentRoot && isCleanupCandidate(currentRoot, input.home)) {
     candidates.push({ path: currentRoot, running: runningRoots.has(currentRoot), current: true });
   }
   for (const p of recentPaths) {
-    if (!isDeinitableBrain(p, input.home)) continue;
+    if (!isCleanupCandidate(p, input.home)) continue;
     candidates.push({ path: p, running: runningRoots.has(p), current: false });
   }
   if (candidates.length === 0) return [];
@@ -325,7 +335,7 @@ async function defaultBrainCheckbox(candidates: BrainCandidate[]): Promise<strin
 
 interface UninstallDeps {
   discoverLockDirs?: () => Promise<string[]>;
-  resolveRecentBrains?: typeof resolveRecentDeinitBrains;
+  resolveRecentBrains?: typeof resolveRecentBrains;
   detectInstallMethods?: typeof detectInstallMethods;
   runRemovalDeps?: RunRemovalDeps;
   feedback?: Pick<UninstallFeedbackPromptDeps, 'collect' | 'submit'>;
@@ -342,6 +352,7 @@ export interface UninstallOptions {
   dryRun?: boolean;
   json?: boolean;
   purgeContent?: boolean;
+  brainPaths?: readonly string[];
   allBrains?: boolean;
   isTTY?: boolean;
   isStdinTTY?: boolean;
@@ -375,43 +386,72 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
   const purgeContent = opts.purgeContent ?? false;
 
   const discoverLocks = opts.deps?.discoverLockDirs ?? discoverLockDirs;
-  const resolveRecents = opts.deps?.resolveRecentBrains ?? resolveRecentDeinitBrains;
+  const resolveRecents = opts.deps?.resolveRecentBrains ?? resolveRecentBrains;
   const detectInstall = opts.deps?.detectInstallMethods ?? detectInstallMethods;
 
-  const lockDirs = await discoverLocks();
+  const explicitRoots = new Set<string>();
+  const refusals: RemovalOp[] = [];
+  for (const path of opts.brainPaths ?? []) {
+    const root = resolve(cwd, path);
+    if (path.trim() && isCleanupCandidate(root, home)) {
+      explicitRoots.add(root);
+      continue;
+    }
+    const folderPath = path.trim() ? root : '(empty path)';
+    refusals.push({
+      kind: 'refuse-folder',
+      group: 'Invalid folder selection',
+      folderPath,
+      requiresStoppedServers: [],
+      label: isHomeDir(root, home)
+        ? 'Refusing to clean your home directory.'
+        : `No OpenKnowledge brain found at ${escapeDisplayPath(folderPath)}.`,
+    });
+  }
+  const partial = refusals.length > 0;
+  if (partial && !explicitRoots.size) {
+    const message = `${refusals.map((op) => op.label).join(' ')} Global cleanup skipped.`;
+    return {
+      status: 'failed',
+      exitCode: 64,
+      message: opts.json ? JSON.stringify({ type: 'error', message }) : errorColor(message),
+    };
+  }
+  const lockDirs = partial ? [] : await discoverLocks();
   const marker = readPathInstallMarker(home, undefined, platform, env);
-  const recentDeinitBrainRoots = await resolveRecents({
-    home,
-    platform,
-    env,
-    cwd,
-    lockDirs,
-    yes: opts.yes,
-    allBrains: opts.allBrains,
-    dryRun: opts.dryRun,
-    isTTY: opts.isTTY,
-  });
+  const selectedBrainRoots = explicitRoots.size
+    ? [...explicitRoots]
+    : await resolveRecents({
+        home,
+        platform,
+        env,
+        cwd,
+        lockDirs,
+        yes: opts.yes,
+        allBrains: opts.allBrains,
+        dryRun: opts.dryRun,
+        isTTY: opts.isTTY,
+      });
 
-  const plan = buildUninstallPlan({
-    home,
-    platform,
-    env,
-    host,
-    lockDirs,
-    markers: marker === null ? [] : [marker],
-    recentDeinitBrainRoots,
-    purgeContent,
-  });
+  const plan = partial
+    ? { ops: [...refusals, ...selectedBrainRoots.flatMap((root) => folderCleanupOps(root, home))] }
+    : buildUninstallPlan({
+        home,
+        platform,
+        env,
+        host,
+        lockDirs,
+        markers: marker === null ? [] : [marker],
+        selectedBrainRoots,
+        purgeContent,
+      });
 
   const attached = await describeAttachedClients(plan, opts.deps?.probeClients);
   const attachedBlock =
     attached.length > 0 ? `\n\n${attached.map((l) => warning(l)).join('\n')}` : '';
 
   const fallbackNote = dim(
-    'Individual brains are only removed when you select them (or pass --all-brains).' +
-      (currentCliCommandName() === DESKTOP_PRODUCTS.cloud.cliCommandName
-        ? ''
-        : ` To remove OpenKnowledge from one brain, run \`${currentCliCommandName()} deinit\` inside it.`),
+    'Folder cleanup only applies to folders you select, name with --brain-path or include with --all-brains.',
   );
   const binaryBlock = (cleanup: CleanupState = 'finished'): string =>
     formatInstallInstructions(
@@ -435,9 +475,11 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
           '',
           fallbackNote,
           '',
-          binaryBlock(),
+          partial
+            ? warning('Global cleanup skipped because a selected folder is invalid.')
+            : binaryBlock(),
         ].join('\n');
-    return { status: 'dry-run', message: body, exitCode: 0 };
+    return { status: 'dry-run', message: body, exitCode: partial ? 64 : 0 };
   }
 
   if (opts.json && !opts.yes) {
@@ -457,8 +499,11 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
         exitCode: 1,
       };
     }
+    const heading = partial
+      ? 'Only valid folders will be cleaned. Global cleanup will be skipped.'
+      : 'This will remove OpenKnowledge from your machine:';
     process.stderr.write(
-      `${accent('This will remove OpenKnowledge from your machine:')}\n\n${formatRemovalPlan(plan)}${attachedBlock}\n\n${warning('This cannot be undone.')}\n\n`,
+      `${accent(heading)}\n\n${formatRemovalPlan(plan)}${attachedBlock}\n\n${warning('This cannot be undone.')}\n\n`,
     );
     const confirmed = await confirmDestructive(
       `${accent('Remove all of the above?')} ${dim('[y/N] ')}`,
@@ -505,7 +550,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
 
   const parts = [
     opts.json
-      ? JSON.stringify(removalOutcomeToJson('uninstall', outcome, attached), null, 2)
+      ? JSON.stringify(removalOutcomeToJson(outcome, attached), null, 2)
       : formatRemovalOutcome(outcome),
   ];
   if (!opts.json) {
@@ -534,16 +579,24 @@ export function uninstallCommand(): Command {
     )
     .option(
       '-y, --yes',
-      'Skip the confirmation prompt (removes the global footprint only; add --all-brains to also deinit brains)',
+      'Skip confirmation. Without --brain-path or --all-brains, only clean up the global installation.',
     )
     .option('--dry-run', 'Print the removal plan and exit without changing anything')
     .option(
       '--purge-content',
       `Also remove this channel's local backups and the user-authored skills, SQLite brains and backups in ~/${OPENKNOWLEDGE_DIR}/skills, ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAINS_FOLDER}, ~/${OPENKNOWLEDGE_DIR}/${EARLIER_LOCAL_PROJECTS_FOLDER} and ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAIN_BACKUPS_FOLDER} (shared by every channel). Still keeps ${sharedHomeEntriesList(true)}, shared by every channel`,
     )
+    .addOption(
+      new Option(
+        '--brain-path <path>',
+        'Also remove OpenKnowledge setup from this folder. Repeat for each folder.',
+      )
+        .argParser((path: string, paths: string[] = []) => [...paths, path])
+        .conflicts('allBrains'),
+    )
     .option(
       '--all-brains',
-      'Also deinit every recent/running brain (by default no brain is removed — you pick them interactively)',
+      'Also clean up the current folder and each recent or running brain folder',
     )
     .action(
       async (
@@ -552,6 +605,7 @@ export function uninstallCommand(): Command {
           dryRun?: boolean;
           purgeContent?: boolean;
           allBrains?: boolean;
+          brainPath?: string[];
         },
       ) => {
         const result = await runUninstall({
@@ -560,6 +614,7 @@ export function uninstallCommand(): Command {
           json: outputFormat(options) === 'json',
           purgeContent: options.purgeContent,
           allBrains: options.allBrains === true,
+          brainPaths: options.brainPath,
         });
         process.stdout.write(`${result.message}\n`);
         await result.runFeedbackAfterReport?.();

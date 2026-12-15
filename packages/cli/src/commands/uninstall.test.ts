@@ -13,7 +13,7 @@ import { ensurePiBridge } from './pi-acp-bridge.ts';
 import type { BackgroundHostStop } from './stop-background-host-for-removal.ts';
 import {
   detectInstallMethods,
-  resolveRecentDeinitBrains,
+  resolveRecentBrains,
   runUninstall,
   uninstallCommand,
 } from './uninstall.ts';
@@ -352,7 +352,7 @@ describe('detectInstallMethods', () => {
   });
 });
 
-describe('resolveRecentDeinitBrains', () => {
+describe('resolveRecentBrains', () => {
   function twoBrains(): { home: string; a: string; b: string } {
     const home = mkdtempSync(join(tmpdir(), 'ok-recent-'));
     const a = join(home, 'projA');
@@ -365,7 +365,7 @@ describe('resolveRecentDeinitBrains', () => {
   test('--yes alone selects NO brains (opt-in — global only)', async () => {
     const { home, a, b } = twoBrains();
     try {
-      const selected = await resolveRecentDeinitBrains({
+      const selected = await resolveRecentBrains({
         home,
         platform: 'darwin',
         cwd: a,
@@ -383,7 +383,7 @@ describe('resolveRecentDeinitBrains', () => {
   test('--all-brains selects current + recents', async () => {
     const { home, a, b } = twoBrains();
     try {
-      const selected = await resolveRecentDeinitBrains({
+      const selected = await resolveRecentBrains({
         home,
         platform: 'darwin',
         cwd: a,
@@ -403,7 +403,7 @@ describe('resolveRecentDeinitBrains', () => {
   test('--dry-run selects nothing by default (opt-in preview)', async () => {
     const { home, a, b } = twoBrains();
     try {
-      const selected = await resolveRecentDeinitBrains({
+      const selected = await resolveRecentBrains({
         home,
         platform: 'darwin',
         cwd: a,
@@ -421,7 +421,7 @@ describe('resolveRecentDeinitBrains', () => {
   test('interactive: only the ticked brains are selected (default is none)', async () => {
     const { home, a, b } = twoBrains();
     try {
-      const selected = await resolveRecentDeinitBrains({
+      const selected = await resolveRecentBrains({
         home,
         platform: 'darwin',
         cwd: a,
@@ -440,7 +440,7 @@ describe('resolveRecentDeinitBrains', () => {
   test('--all-brains skips recent entries whose dir no longer exists / is not an OpenKnowledge brain', async () => {
     const { home, a } = twoBrains();
     try {
-      const selected = await resolveRecentDeinitBrains({
+      const selected = await resolveRecentBrains({
         home,
         platform: 'darwin',
         cwd: a,
@@ -498,7 +498,7 @@ describe('uninstall when an earlier desktop opened the home folder', () => {
     const { home, notes, misc } = homeOpenedByEarlierDesktop();
     try {
       let offered: string[] = [];
-      const selected = await resolveRecentDeinitBrains({
+      const selected = await resolveRecentBrains({
         home,
         platform: 'linux',
         env: {},
@@ -531,8 +531,7 @@ describe('uninstall when an earlier desktop opened the home folder', () => {
         allBrains: true,
         deps: {
           discoverLockDirs: async () => [],
-          resolveRecentBrains: (input) =>
-            resolveRecentDeinitBrains({ ...input, findRoot: () => null }),
+          resolveRecentBrains: (input) => resolveRecentBrains({ ...input, findRoot: () => null }),
           detectInstallMethods: () => [],
           probeClients: async () => null,
           runRemovalDeps: {
@@ -776,6 +775,10 @@ describe('runUninstall', () => {
         expect(result.exitCode).toBe(exitCode);
         expect(result.message).toMatch(npxLine);
         expect(result.message).toMatch(heading);
+        if (failed.length > 0) {
+          expect(result.message).toContain('Global cleanup failed.');
+          expect(result.message).not.toContain('Global cleanup skipped');
+        }
         expect(
           result.message.includes("OpenKnowledge's files have been removed from this machine."),
         ).toBe(finished);
@@ -1002,6 +1005,14 @@ test('--purge-content names what it removes', () => {
 describe('uninstallCommand', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  test('refuses to combine explicit and bulk folder selection', () => {
+    const command = uninstallCommand();
+    command.exitOverride().configureOutput({ writeErr: () => {} });
+    expect(() =>
+      command.parse(['--all-brains', '--brain-path', 'notes', '--dry-run'], { from: 'user' }),
+    ).toThrow(/cannot be used with/);
   });
 
   test('refuses the earlier --all-projects spelling with only a sentence naming --all-brains, without listing it in help', () => {

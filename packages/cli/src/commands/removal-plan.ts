@@ -67,6 +67,7 @@ import {
 } from '../sharing/git-exclude.ts';
 import { asSentence } from '../utils/as-sentence.ts';
 import { configFileDeclineDetail, configFileDeclineReason } from '../utils/config-file-error.ts';
+import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 import { ALL_EDITOR_IDS, EDITOR_TARGETS, type EditorId, userMcpTarget } from './editors.ts';
 import { endProcessAdvice } from './end-process-advice.ts';
 import { existingFileMode } from './jsonc-surgical.ts';
@@ -90,6 +91,7 @@ import { stopServerForRemoval } from './stop-for-removal.ts';
 export type RemovalGroup = string;
 
 export type RemovalOp = (
+  | { kind: 'refuse-folder'; group: RemovalGroup; label: string; folderPath: string }
   | {
       kind: 'stop-server';
       group: RemovalGroup;
@@ -138,10 +140,9 @@ export type RemovalOp = (
       containWithin?: string;
       requiresSuccessfulCleanup?: boolean;
     }
-) & { requiresStoppedServers?: readonly string[] };
+) & { folderPath?: string; requiresStoppedServers?: readonly string[] };
 
 export interface RemovalPlan {
-  scope: 'uninstall' | 'deinit';
   ops: RemovalOp[];
 }
 
@@ -179,10 +180,10 @@ function toPosix(p: string): string {
   return sep === '/' ? p : p.split(sep).join('/');
 }
 
-export function deinitOps(
+export function folderCleanupOps(
   brainRoot: string,
   home: string,
-  group: RemovalGroup = 'This brain',
+  group: RemovalGroup = `Brain: ${escapeDisplayPath(brainRoot)}`,
 ): RemovalOp[] {
   const ops: RemovalOp[] = [];
 
@@ -190,7 +191,7 @@ export function deinitOps(
   ops.push({
     kind: 'stop-server',
     group,
-    label: 'Stop the brain server (if running)',
+    label: `Stop the brain server at ${escapeDisplayPath(brainRoot)} (if running)`,
     lockDir,
   });
 
@@ -274,7 +275,7 @@ export function deinitOps(
     });
   } catch {}
 
-  const brainStatePath = join(brainStateRoot(brainRoot), OPENKNOWLEDGE_DIR);
+  const brainStatePath = join(brainStateRoot(brainRoot, home), OPENKNOWLEDGE_DIR);
   ops.sort(
     (left, right) =>
       Number(left.kind === 'remove-path' && left.path === brainStatePath) -
@@ -282,17 +283,14 @@ export function deinitOps(
   );
   return ops.map((op) =>
     op.kind === 'stop-server'
-      ? op
+      ? { ...op, folderPath: brainRoot }
       : {
           ...op,
+          folderPath: brainRoot,
           requiresStoppedServers: [lockDir],
           ...(op.kind === 'remove-path' ? { requiresSuccessfulCleanup: true } : {}),
         },
   );
-}
-
-export function buildDeinitPlan(brainRoot: string, home: string): RemovalPlan {
-  return { scope: 'deinit', ops: deinitOps(brainRoot, home) };
 }
 
 export interface UninstallPlanInput {
@@ -302,12 +300,12 @@ export interface UninstallPlanInput {
   host: string;
   lockDirs: string[];
   markers: readonly PathInstallMarker[];
-  recentDeinitBrainRoots: string[];
+  selectedBrainRoots: string[];
   purgeContent: boolean;
 }
 
 export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
-  const { home, platform, host, lockDirs, markers, recentDeinitBrainRoots, purgeContent } = input;
+  const { home, platform, host, lockDirs, markers, selectedBrainRoots, purgeContent } = input;
   const ops: RemovalOp[] = [];
 
   for (const lockDir of lockDirs) {
@@ -318,6 +316,10 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
       lockDir,
       preserveBrainState: true,
     });
+  }
+
+  for (const brainRoot of selectedBrainRoots) {
+    ops.push(...folderCleanupOps(brainRoot, home));
   }
 
   const product = currentDesktopProduct();
@@ -399,10 +401,6 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
     });
   }
 
-  for (const brainRoot of recentDeinitBrainRoots) {
-    ops.push(...deinitOps(brainRoot, home, `Brain: ${basename(brainRoot)}`));
-  }
-
   ops.push(
     ...applicationDataOps(home, platform, input.env).map((op) =>
       op.kind === 'remove-path' ? { ...op, requiresSuccessfulCleanup: true } : op,
@@ -411,7 +409,7 @@ export function buildUninstallPlan(input: UninstallPlanInput): RemovalPlan {
 
   ops.push(...globalDirectoryOps(home, product, purgeContent));
 
-  return { scope: 'uninstall', ops };
+  return { ops };
 }
 
 const KEPT_USER_CONTENT = [SKILLS_STORE_DIRNAME, EARLIER_LOCAL_PROJECTS_FOLDER] as const;
@@ -623,7 +621,7 @@ export async function runRemoval(
   }
   const clearToken = deps.clearToken ?? clearTokenFromAllBackends;
   const clearHostSignIn = deps.clearHostSignIn ?? clearHostSignInCredentials;
-  const deinitLockDirs = new Set(
+  const selectedLockDirs = new Set(
     plan.ops.flatMap((op) =>
       op.kind === 'stop-server' && !op.preserveBrainState ? [resolve(op.lockDir)] : [],
     ),
@@ -635,7 +633,7 @@ export async function runRemoval(
     deps.stopServer ??
     ((lockDir: string) =>
       stopServerForRemoval(lockDir, {
-        preserveBrainState: plan.scope === 'uninstall' && !deinitLockDirs.has(resolve(lockDir)),
+        preserveBrainState: !selectedLockDirs.has(resolve(lockDir)),
         probe: runProbe,
         scanProcesses: () => (processScan ??= scan()),
       }));
@@ -666,6 +664,19 @@ export async function runRemoval(
     if (op.kind === 'stop-server') {
       const result = stops.get(resolve(op.lockDir));
       if (result) results.push({ ...result, op });
+      continue;
+    }
+    if (
+      !op.folderPath &&
+      results.some(
+        ({ op, status }) => op.folderPath && (status === 'failed' || status === 'blocked'),
+      )
+    ) {
+      results.push({
+        op,
+        status: 'blocked',
+        detail: 'Global cleanup skipped because folder cleanup failed.',
+      });
       continue;
     }
     const required = op.requiresStoppedServers ?? [...stops.keys()];
@@ -744,6 +755,8 @@ type ResolvedDeps = Required<Omit<RunRemovalDeps, 'scanProcesses'>>;
 
 async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpResult> {
   switch (op.kind) {
+    case 'refuse-folder':
+      return { op, status: 'failed' };
     case 'stop-server': {
       const { stopped, failed, skipped } = await deps.stopServer(op.lockDir);
       if (failed.length > 0) {

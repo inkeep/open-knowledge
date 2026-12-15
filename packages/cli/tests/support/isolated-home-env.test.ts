@@ -55,7 +55,7 @@ function uninstallPlanFor(home: string) {
     host: 'github.com',
     lockDirs: [],
     markers: [],
-    recentDeinitBrainRoots: [],
+    selectedBrainRoots: [],
     purgeContent: false,
   });
 }

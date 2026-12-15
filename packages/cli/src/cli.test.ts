@@ -601,7 +601,7 @@ describe('a relative --cwd', () => {
 describe('Cloud CLI keeps its brain files out of the folder', () => {
   function runIn(
     dir: string,
-    args: readonly ['init' | 'deinit' | 'start', ...string[]],
+    args: readonly ['init' | 'uninstall' | 'start', ...string[]],
     channel: 'stable' | 'cloud',
     site = 'runIn',
   ) {
@@ -663,9 +663,13 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
       const before = traceWait('list project files before start', () =>
         readdirSync(dir, { recursive: true }).sort(),
       );
-      expect(
-        (await runIn(dir, ['deinit', '--dry-run'], 'cloud', 'before start')).stdout.toString(),
-      ).toContain('Nothing to');
+      const beforePlan = await runIn(
+        dir,
+        ['uninstall', '--brain-path', '.', '--dry-run', '--json'],
+        'cloud',
+        'before start',
+      );
+      expect(beforePlan.exitCode, beforePlan.stderr.toString()).toBe(64);
 
       const result = await runIn(
         dir,
@@ -694,9 +698,13 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
           state.flatMap((entry) => readdirSync(entry, { recursive: true })),
         ),
       ).not.toContain(join('.openknowledge', 'config.yml'));
-      expect(
-        (await runIn(dir, ['deinit', '--dry-run'], 'cloud', 'after start')).stdout.toString(),
-      ).not.toContain('Nothing to');
+      const afterPlan = await runIn(
+        dir,
+        ['uninstall', '--brain-path', '.', '--dry-run', '--json'],
+        'cloud',
+        'after start',
+      );
+      expect(afterPlan.exitCode, afterPlan.stderr.toString()).toBe(0);
     },
     90_000,
   );

@@ -16,7 +16,6 @@ import {
   delegateToMainCli,
 } from './brain-delegate.ts';
 import { bugReportCommand } from './bug-report.ts';
-import { deinitCommand } from './deinit.ts';
 import { diagnoseCommand } from './diagnose.ts';
 import { buildManagedServerEntry } from './editors.ts';
 import { mcpCommand } from './mcp.ts';
@@ -194,7 +193,6 @@ describe('the Cloud main CLI hands brain commands to the brain CLI', () => {
         bugReportCommand(),
         migrateCommand(),
         previewCommand(),
-        deinitCommand(),
         uninstallCommand(),
       ].map((command) => [command.name(), command.description()]),
     );
@@ -375,13 +373,13 @@ describe('the Cloud main CLI hands brain commands to the brain CLI', () => {
       diagnoseCommand(),
       bugReportCommand(),
       previewCommand(),
-      deinitCommand(),
     ].map((command) => command.name());
     for (const argv of [
       ...mainCommands.flatMap((name) => [[name], [name, '--help'], ['help', name]]),
       ['nonsense'],
       ['notes.md'],
       ['--log-level', 'debug', 'start'],
+      ['deinit'],
       ['--cwd', 'notes', 'deinit', '--yes'],
       ['--bogus'],
     ])

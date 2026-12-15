@@ -23,7 +23,7 @@ import { isProcessAlive } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { hasLsof } from '../../../../test-support/capabilities.test-helper.ts';
 import { startDefunctProcess } from './defunct-process.test-helper.ts';
-import { buildDeinitPlan, runRemoval } from './removal-plan.ts';
+import { folderCleanupOps, runRemoval } from './removal-plan.ts';
 import { stopServerForRemoval } from './stop-for-removal.ts';
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -224,7 +224,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(isProcessAlive(defunct.pid)).toBe(true);
       installHost({ processes: [{ pid: defunct.pid, command: 'open-knowledge-server notes' }] });
 
-      const outcome = await runRemoval(buildDeinitPlan(brain, home));
+      const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) });
 
       expect(detailOf(outcome.failed)).toBe('');
       expect(outcome.failed).toEqual([]);
@@ -247,7 +247,7 @@ describe.skipIf(process.platform === 'win32')(
         ],
       });
 
-      const outcome = await runRemoval(buildDeinitPlan(brain, home));
+      const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) });
 
       expect(detailOf(outcome.failed)).toBe('');
       expect(outcome.failed).toEqual([]);
@@ -271,7 +271,7 @@ describe.skipIf(process.platform === 'win32')(
       );
       installHost({ processes: [] });
 
-      const outcome = await runRemoval(buildDeinitPlan(brain, home));
+      const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) });
 
       expect(detailOf(outcome.failed)).toBe('');
       expect(outcome.failed).toEqual([]);
@@ -285,7 +285,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(isProcessAlive(server)).toBe(true);
       installHost({ processes: [{ pid: server, command: 'open-knowledge-server notes' }] });
 
-      const outcome = await runRemoval(buildDeinitPlan(brain, home));
+      const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) });
 
       expect(detailOf(outcome.failed)).toContain('live process candidates');
       expect(detailOf(outcome.failed)).toContain(String(server));
@@ -311,7 +311,7 @@ describe.skipIf(process.platform === 'win32')(
       process.env.PATH = `${binDir}:${originalPath ?? ''}`;
       let outcome: Awaited<ReturnType<typeof runRemoval>>;
       try {
-        outcome = await runRemoval(buildDeinitPlan(brain, home));
+        outcome = await runRemoval({ ops: folderCleanupOps(brain, home) });
       } finally {
         process.env.PATH = originalPath;
         vi.restoreAllMocks();
@@ -334,7 +334,7 @@ describe.skipIf(process.platform === 'win32')(
         cwdQueries: [{ pids: String(opaque), result: spawnResult({ stdout: '' }) }],
       });
 
-      const outcome = await runRemoval(buildDeinitPlan(brain, home));
+      const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) });
 
       expect(detailOf(outcome.failed)).toContain(String(opaque));
       expect(existsSync(join(brain, '.openknowledge', 'local', 'server.lock'))).toBe(true);

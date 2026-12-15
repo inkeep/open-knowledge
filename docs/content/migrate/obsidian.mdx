@@ -7,7 +7,7 @@ description: How to open an existing Obsidian vault in OpenKnowledge, which mark
 OpenKnowledge and Obsidian are both editors over a [folder of plain markdown](/docs/reference/core-concepts#the-file-system-is-the-database). This means that you can point OpenKnowledge at your existing vault and your notes, links, tags, and frontmatter work out of the box.
 
 <Callout type="info">
-  OpenKnowledge opens the vault in place and ignores `.obsidian/`. To stop using the folder as a brain, preview the cleanup with `openknowledge deinit --dry-run`. See [Remove OpenKnowledge](/docs/reference/cli#remove-openknowledge) for what it keeps.
+  OpenKnowledge opens the vault in place and ignores `.obsidian/`. If you uninstall OpenKnowledge from your computer, you can also select the vault for cleanup. Preview both steps from the vault root with `openknowledge uninstall --dry-run --brain-path .`. See [Remove OpenKnowledge](/docs/reference/cli#remove-openknowledge) for what it keeps.
 </Callout>
 
 ## Open your vault

@@ -48,7 +48,6 @@ const MAIN_CLI_COMMANDS = `Also available:
   bug-report     Generate a diagnostic bundle for bug reporting
   migrate        Migrate content from other tools into OpenKnowledge
   preview        Show what content the watcher will track (read-only)
-  deinit         Remove OpenKnowledge from this brain
   uninstall      Remove OpenKnowledge from your machine
 Add --help to any of these for its options and what it changes or keeps.`;
 

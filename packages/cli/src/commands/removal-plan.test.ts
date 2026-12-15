@@ -51,8 +51,8 @@ import { cliCloudKeyringService, retiredCliCloudKeyringServices } from './pointe
 import {
   applicationDataOps,
   buildUninstallPlan,
-  deinitOps,
   describeAttachedClients,
+  folderCleanupOps,
   type RemovalOp,
   type RunRemovalDeps,
   runRemoval,
@@ -188,20 +188,20 @@ function baseInput(home: string, over: Partial<UninstallPlanInput> = {}): Uninst
     host: 'github.com',
     lockDirs: [],
     markers: [markerFor(home)],
-    recentDeinitBrainRoots: [],
+    selectedBrainRoots: [],
     purgeContent: false,
     ...over,
   };
 }
 
 describe('buildUninstallPlan ordering', () => {
-  test('stops servers first and removes ~/.openknowledge last, with recent-brain deinits before it', () => {
+  test('stops servers first and removes ~/.openknowledge last, with selected folders before it', () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-'));
     try {
       const plan = buildUninstallPlan(
         baseInput(home, {
           lockDirs: ['/some/project/.openknowledge/local'],
-          recentDeinitBrainRoots: ['/recent/proj'],
+          selectedBrainRoots: ['/recent/proj'],
         }),
       );
       const kinds = plan.ops.map((o) => o.kind);
@@ -209,7 +209,7 @@ describe('buildUninstallPlan ordering', () => {
       const last = plan.ops[plan.ops.length - 1];
       expect(last.kind).toBe('remove-path');
       expect((last as { path: string }).path).toBe(join(home, '.openknowledge'));
-      const recentIdx = plan.ops.findIndex((o) => o.group === 'Brain: proj');
+      const recentIdx = plan.ops.findIndex((o) => o.group === 'Brain: /recent/proj');
       expect(recentIdx).toBeGreaterThan(-1);
       expect(recentIdx).toBeLessThan(plan.ops.length - 1);
     } finally {
@@ -264,7 +264,7 @@ describe('buildUninstallPlan ordering', () => {
       host: 'github.com',
       lockDirs: [],
       markers: [],
-      recentDeinitBrainRoots: [],
+      selectedBrainRoots: [],
       purgeContent: false,
     });
 
@@ -293,7 +293,7 @@ describe('buildUninstallPlan ordering', () => {
         host: 'github.com',
         lockDirs: [],
         markers: [],
-        recentDeinitBrainRoots: [],
+        selectedBrainRoots: [],
         purgeContent: false,
       });
       expect(plan.ops.some((o) => o.group === 'Application data')).toBe(true);
@@ -404,7 +404,7 @@ describe('runRemoval — git-exclude write failure', () => {
         label: 'Remove OpenKnowledge paths from .git/info/exclude',
         brainRoot,
       };
-      const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+      const outcome = await runRemoval({ ops: [op] }, stubDeps());
       expect(outcome.failed).toHaveLength(1);
       expect(outcome.failed[0].detail).toContain('inaccessible');
     } finally {
@@ -431,7 +431,7 @@ describe('runRemoval — inherited Git exclusions', () => {
       label: 'Update Git exclusions',
       brainRoot,
     };
-    const plan = { scope: 'deinit' as const, ops: [op] };
+    const plan = { ops: [op] };
 
     const outcome = await runRemoval(plan, stubDeps());
 
@@ -464,7 +464,7 @@ describe('runRemoval — brain path containment guard', () => {
         path: join(brainRoot, '.claude', 'skills', 'openknowledge'),
         containWithin: brainRoot,
       };
-      const outcome = await runRemoval({ scope: 'deinit', ops: [escaping] }, stubDeps());
+      const outcome = await runRemoval({ ops: [escaping] }, stubDeps());
       expect(outcome.failed).toHaveLength(1);
       expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
     } finally {
@@ -490,7 +490,7 @@ describe('runRemoval — brain path containment guard', () => {
         path: join(brainRoot, '.claude', 'skills', 'pack-kb'),
         containWithin: brainRoot,
       };
-      const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+      const outcome = await runRemoval({ ops: [op] }, stubDeps());
       expect(outcome.failed).toHaveLength(0);
       expect(outcome.removed).toHaveLength(1);
       expect(
@@ -521,7 +521,7 @@ describe('runRemoval — brain path containment guard', () => {
         path: join(brainRoot, '.claude', 'skills', 'already-swept'),
         containWithin: brainRoot,
       };
-      const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+      const outcome = await runRemoval({ ops: [op] }, stubDeps());
       expect(outcome.removed).toHaveLength(1);
       expect(
         lstatSync(join(brainRoot, '.claude', 'skills', 'already-swept'), {
@@ -549,7 +549,7 @@ describe('runRemoval — brain path containment guard', () => {
         path: join(brainRoot, '.claude', 'skills', 'planted'),
         containWithin: brainRoot,
       };
-      const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+      const outcome = await runRemoval({ ops: [op] }, stubDeps());
       expect(outcome.removed).toHaveLength(1);
       expect(existsSync(join(outside, 'keep.txt'))).toBe(true);
     } finally {
@@ -1109,11 +1109,11 @@ describe('runRemoval — uninstall end to end', () => {
   });
 });
 
-describe('deinitOps', () => {
+describe('folderCleanupOps', () => {
   test('emits stop + surgical MCP + launch + git-exclude + whole-remove + shadow ops', () => {
-    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-deinit-'));
+    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-cleanup-'));
     try {
-      const ops = deinitOps(brainRoot, '/home/x');
+      const ops = folderCleanupOps(brainRoot, '/home/x');
       const kinds = ops.map((o) => o.kind);
       expect(kinds[0]).toBe('stop-server');
       expect(kinds).toContain('mcp-entry');
@@ -1136,9 +1136,9 @@ describe('deinitOps', () => {
   });
 });
 
-describe('deinitOps — project skill folders under the current and retired names', () => {
+describe('folderCleanupOps — project skill folders under the current and retired names', () => {
   test('removes the copies OpenKnowledge wrote and leaves a committed v0 team skill', async () => {
-    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-deinit-skills-'));
+    const brainRoot = mkdtempSync(join(tmpdir(), 'ok-cleanup-skills-'));
     onTestFinished(() => rmSync(brainRoot, { recursive: true, force: true }));
     const current = join(brainRoot, '.claude', 'skills', 'openknowledge');
     const ours = join(brainRoot, '.agents', 'skills', 'open-knowledge');
@@ -1146,13 +1146,13 @@ describe('deinitOps — project skill folders under the current and retired name
     write(join(current, 'SKILL.md'), OK_WRITTEN_SKILL);
     write(join(ours, 'SKILL.md'), OK_RENDERED_SKILL);
     write(join(team, 'SKILL.md'), '---\nname: open-knowledge\ndescription: team\n---\n# ours\n');
-    const skillOps = deinitOps(brainRoot, '/home/x').filter(
+    const skillOps = folderCleanupOps(brainRoot, '/home/x').filter(
       (op) =>
         op.kind === 'stop-server' ||
         (op.kind === 'remove-path' && op.path.includes(join('skills', ''))),
     );
 
-    const outcome = await runRemoval({ scope: 'deinit', ops: skillOps }, stubDeps());
+    const outcome = await runRemoval({ ops: skillOps }, stubDeps());
 
     expect(outcome.failed).toHaveLength(0);
     expect(existsSync(current)).toBe(false);
@@ -1203,7 +1203,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
       expect(outcome.results[0]?.detail).toContain('will not revoke it on later cleanup runs');
       expect(probePiBridgeState(cwd, home).trust).toBe('trusted');
       expect(formatRemovalOutcome(outcome)).toContain('folder trust');
-      const json = removalOutcomeToJson('deinit', outcome);
+      const json = removalOutcomeToJson(outcome);
       expect(json.mode === 'applied' && json.removed[0]?.detail).toContain('folder trust');
     } finally {
       rmSync(cwd, { recursive: true, force: true });
@@ -1238,7 +1238,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
       expect(detail).toContain('has relinquished this grant');
       expect(detail).toContain('will not revoke it on later cleanup runs');
       expect(formatRemovalOutcome(outcome)).toContain(detail?.replaceAll('\n', '\n      '));
-      const json = removalOutcomeToJson('deinit', outcome);
+      const json = removalOutcomeToJson(outcome);
       expect(json.mode === 'applied' && json.failed[0]?.detail).toBe(detail);
       expect(readFileSync(sharedTrust, 'utf8')).toBe(before);
       expect(existsSync(piOp(cwd, home).configPath)).toBe(true);
@@ -1280,7 +1280,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
           expect(JSON.parse(readFileSync(trustPath, 'utf8'))).toEqual({});
         }
         expect(formatRemovalOutcome(outcome)).toContain(detail?.replaceAll('\n', '\n      '));
-        const json = removalOutcomeToJson('deinit', outcome);
+        const json = removalOutcomeToJson(outcome);
         expect(json.mode === 'applied' && json.failed[0]?.detail).toBe(detail);
         expect(listPiTrustGrants(home, cwd)).toHaveLength(0);
         expect(existsSync(piOp(cwd, home).configPath)).toBe(true);
@@ -1382,7 +1382,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
         expect(detail).toContain(JSON.stringify(cwd));
         expect(detail).toContain('remove only');
         expect(formatRemovalOutcome(outcome)).toContain(detail);
-        const json = removalOutcomeToJson('deinit', outcome);
+        const json = removalOutcomeToJson(outcome);
         expect(json.mode === 'applied' && json.removed[0]?.detail).toBe(detail);
         expect(readFileSync(trustPath, 'utf8')).toBe(before);
         expect(existsSync(piOp(cwd, home).configPath)).toBe(false);
@@ -1424,7 +1424,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
         const trust = readFileSync(trustPath, 'utf8');
         rmSync(op.configPath);
         symlinkSync(join(home, 'missing-bridge.ts'), op.configPath);
-        const outcome = await runRemoval({ ops: deinitOps(cwd, home) }, stubDeps());
+        const outcome = await runRemoval({ ops: folderCleanupOps(cwd, home) }, stubDeps());
         expect(outcome.failed[0]?.op).toMatchObject({ kind: 'mcp-entry', editorId: 'pi' });
         expect(outcome.failed[0]?.detail).toContain('missing symlink target');
         expect(outcome.failed[0]?.detail).toContain(
@@ -1437,7 +1437,7 @@ describe('pi trust revocation surfaces through the removal plan', () => {
         expect(readFileSync(trustPath, 'utf8')).toBe(trust);
         expect(readFileSync(join(cwd, '.openknowledge', 'config.yml'), 'utf8')).toBe('{}');
         writeFileSync(join(home, 'missing-bridge.ts'), bridge);
-        const retry = await runRemoval({ ops: deinitOps(cwd, home) }, stubDeps());
+        const retry = await runRemoval({ ops: folderCleanupOps(cwd, home) }, stubDeps());
         expect(retry.failed).toHaveLength(0);
         expect(probePiBridgeState(cwd, home).trust).toBe('untrusted');
         expect(existsSync(op.configPath)).toBe(false);
@@ -1513,7 +1513,7 @@ describe.each(['mcp', 'launch', 'shell'] as const)(
         const { op, path } = configOp(dir);
         mkdirSync(path);
         writeFileSync(join(path, 'keep'), 'user data');
-        const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+        const outcome = await runRemoval({ ops: [op] }, stubDeps());
         expect(outcome.failed[0]?.detail).toContain('not a regular file');
         expect(outcome.failed[0]?.detail).toContain('restore the intended configuration file');
         expect(readFileSync(join(path, 'keep'), 'utf8')).toBe('user data');
@@ -1531,7 +1531,7 @@ describe.each(['mcp', 'launch', 'shell'] as const)(
         writeFileSync(path, raw);
         chmodSync(path, 0o000);
         try {
-          const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+          const outcome = await runRemoval({ ops: [op] }, stubDeps());
           expect(outcome.failed[0]?.detail).toContain('permission denied');
           expect(outcome.failed[0]?.detail).toContain(
             'check file and parent-directory permissions',
@@ -1552,12 +1552,12 @@ describe.each(['mcp', 'launch', 'shell'] as const)(
         try {
           const { op, path } = configOp(dir);
           symlinkSync(kind === 'cycle' ? path : join(dir, 'missing'), path);
-          const outcome = await runRemoval({ scope: 'deinit', ops: [op] }, stubDeps());
+          const outcome = await runRemoval({ ops: [op] }, stubDeps());
           if (kind === 'dangling') {
             expect(outcome.failed).toHaveLength(0);
             expect(outcome.results[0]?.status).toBe('skipped');
             expect(formatRemovalOutcome(outcome)).toContain('left the dangling');
-            const json = removalOutcomeToJson('deinit', outcome);
+            const json = removalOutcomeToJson(outcome);
             expect(json.mode === 'applied' && json.skipped[0]?.detail).toContain('no target file');
           } else {
             expect(outcome.failed[0]?.detail).toContain('symlink cycle');
@@ -1598,16 +1598,13 @@ describe('configuration repair guidance', () => {
             ? `{"mcpServers":{},"history":"${'x'.repeat(11 * 1024 * 1024)}"}`
             : '{"mcpServers":{"one":{"command":"one"}},"mcpServers":{"two":{"command":"two"}}}';
         writeFileSync(configPath, raw);
-        const outcome = await runRemoval(
-          { scope: 'deinit', ops: [mcpOp(dir, 'claude', configPath)] },
-          stubDeps(),
-        );
+        const outcome = await runRemoval({ ops: [mcpOp(dir, 'claude', configPath)] }, stubDeps());
         const remedy =
           reason === 'oversize'
             ? 'back up the file and reduce its size to 10 MiB or less while preserving needed settings'
             : 'combine the duplicate blocks';
         expect(formatRemovalOutcome(outcome)).toContain(remedy);
-        const json = removalOutcomeToJson('deinit', outcome);
+        const json = removalOutcomeToJson(outcome);
         expect(json.mode === 'applied' && json.failed[0]?.detail).toContain(remedy);
         expect(readFileSync(configPath, 'utf8')).toBe(raw);
       } finally {
@@ -1623,7 +1620,7 @@ describe('configuration repair guidance', () => {
       const raw = `[mcp_servers.${MCP_SERVER_NAME}]\ncommand = "/bin/sh"\nargs = ${JSON.stringify(OWN_ENTRY.args)}\n`;
       writeFileSync(configPath, raw);
       setTomlConfigEngineForTesting(createTomlConfigEngine(() => null));
-      const plan = { scope: 'deinit' as const, ops: [mcpOp(dir, 'codex', configPath)] };
+      const plan = { ops: [mcpOp(dir, 'codex', configPath)] };
       const outcome = await runRemoval(plan, stubDeps());
       expect(outcome.failed[0]?.detail).toContain('no format-preserving TOML writer');
       expect(outcome.failed[0]?.detail).toContain(
@@ -1662,7 +1659,7 @@ describe('configuration repair guidance', () => {
         removeEntry: (text) => ({ text, existed: false }),
         removeEntryKey: (text) => ({ text, existed: false }),
       });
-      const plan = { scope: 'deinit' as const, ops: [mcpOp(dir, 'codex', configPath)] };
+      const plan = { ops: [mcpOp(dir, 'codex', configPath)] };
       const outcome = await runRemoval(plan, stubDeps());
       expect(outcome.failed[0]?.detail).toContain('file disappeared');
       expect(outcome.failed[0]?.detail).toContain('retry to check its current state');
@@ -1679,7 +1676,7 @@ describe('configuration repair guidance', () => {
 });
 
 describe('describeAttachedClients', () => {
-  const plan = { scope: 'deinit' as const, ops: deinitOps('/proj', '/home/u') };
+  const plan = { ops: folderCleanupOps('/proj', '/home/u') };
 
   test('names the attached clients and that restart will not recover them', async () => {
     const lines = await describeAttachedClients(plan, async () => 3);
@@ -1719,12 +1716,12 @@ describe('safe uninstall cleanup', () => {
           }
         }
         const outcome = await runRemoval(
-          { ops: brains.flatMap((brain) => deinitOps(brain, home)) },
+          { ops: brains.flatMap((brain) => folderCleanupOps(brain, home)) },
           stubDeps(),
         );
         expect(outcome.failed).toHaveLength(0);
         const text = formatRemovalOutcome(outcome);
-        const json = removalOutcomeToJson('uninstall', outcome);
+        const json = removalOutcomeToJson(outcome);
         for (const path of paths) {
           expect(text).toContain(path);
           expect(
@@ -1751,7 +1748,7 @@ describe('safe uninstall cleanup', () => {
           mkdirSync(dirname(path), { recursive: true });
           symlinkSync(join(home, 'missing-config.json'), path);
         }
-        const outcome = await runRemoval({ ops: deinitOps(brain, home) }, stubDeps());
+        const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) }, stubDeps());
         expect(outcome.failed).toHaveLength(0);
         expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
         expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# My notes\n');
@@ -1772,12 +1769,12 @@ describe('safe uninstall cleanup', () => {
       write(join(brain, '.openknowledge', 'config.yml'), '{}');
       write(join(brain, 'notes.md'), '# My notes\n');
       write(pointer, rawPointer);
-      const outcome = await runRemoval({ ops: deinitOps(brain, home) }, stubDeps());
+      const outcome = await runRemoval({ ops: folderCleanupOps(brain, home) }, stubDeps());
       expect(outcome.failed[0]?.op.kind).toBe('git-exclude');
       expect(formatRemovalOutcome(outcome)).toContain('restoring permissions or access');
       expect(formatRemovalOutcome(outcome)).toContain('including any mounted volume');
       expect(formatRemovalOutcome(outcome)).toContain('git worktree repair');
-      const json = removalOutcomeToJson('deinit', outcome);
+      const json = removalOutcomeToJson(outcome);
       expect(json.mode === 'applied' && json.failed[0]?.detail).toContain(
         'If the repository is permanently gone, back up and remove only the stale .git pointer file',
       );
@@ -1786,7 +1783,7 @@ describe('safe uninstall cleanup', () => {
       const backup = join(home, 'git-pointer.backup');
       writeFileSync(backup, readFileSync(pointer));
       rmSync(pointer);
-      const retry = await runRemoval({ ops: deinitOps(brain, home) }, stubDeps());
+      const retry = await runRemoval({ ops: folderCleanupOps(brain, home) }, stubDeps());
       expect(retry.failed).toHaveLength(0);
       expect(existsSync(join(brain, '.openknowledge'))).toBe(false);
       expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# My notes\n');
@@ -1817,7 +1814,7 @@ describe('safe uninstall cleanup', () => {
         exclude,
         '# personal rules\r\n/.mcp.json\r\n.cursor/mcp.json\r\n.claude/launch.json\r\n.codex/config.toml\r\n.openknowledge/\r\nprivate.env\r\n',
       );
-      await runRemoval({ scope: 'deinit', ops: deinitOps(brain, home) }, stubDeps());
+      await runRemoval({ ops: folderCleanupOps(brain, home) }, stubDeps());
       expect(readFileSync(exclude, 'utf-8')).toBe(
         '# personal rules\r\n/.mcp.json\r\n.cursor/mcp.json\r\n.claude/launch.json\r\nprivate.env\r\n',
       );
@@ -1850,7 +1847,7 @@ describe('safe uninstall cleanup', () => {
           buildUninstallPlan(
             baseInput(home, {
               lockDirs: [blockedLock],
-              recentDeinitBrainRoots: [blocked, independent],
+              selectedBrainRoots: [blocked, independent],
             }),
           ),
           stubDeps({
@@ -1917,7 +1914,6 @@ describe('shell configuration symlinks', () => {
         symlinkSync(target, rcFile);
         const outcome = await runRemoval(
           {
-            scope: 'uninstall',
             ops: [{ kind: 'shell-block', group: 'Shell PATH', label: 'Remove PATH block', rcFile }],
           },
           stubDeps(),
@@ -2581,7 +2577,7 @@ describe('uninstall owns only its own channel', () => {
       expect(result.status).toBe('blocked');
       expect(result.detail).toMatch(/kept because the background process refused to stop/);
     }
-    expect(removalOutcomeToJson('uninstall', outcome)).toMatchObject({
+    expect(removalOutcomeToJson(outcome)).toMatchObject({
       blocked: expect.arrayContaining(
         kept.map((result) =>
           expect.objectContaining({ kind: result.op.kind, detail: result.detail }),

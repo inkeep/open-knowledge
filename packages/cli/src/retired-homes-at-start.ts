@@ -13,6 +13,8 @@ import type {
   RetiredHomesReport,
 } from '@inkeep/openknowledge-server/retired-home-move';
 
+import { mainRootOptionLength } from './main-root-options.ts';
+
 const NO_HOME_ARGUMENTS: ReadonlySet<string> = new Set(['--version', '-V', '--help', '-h', 'help']);
 
 function describeHolder(holder: RetiredHomeHolder): string {
@@ -99,6 +101,14 @@ export async function settleRetiredHomesAtStart(
 ): Promise<boolean> {
   if (argv.length > 0 && argv.every((arg) => NO_HOME_ARGUMENTS.has(arg))) return true;
   if (argv.includes('--dry-run')) return true;
+  let index = 0;
+  for (
+    let step = mainRootOptionLength(argv, index);
+    step > 0;
+    step = mainRootOptionLength(argv, index)
+  )
+    index += step;
+  if (argv[index] === 'deinit') return true;
   let product: DesktopProduct;
   try {
     product = DESKTOP_PRODUCTS[resolveDesktopProductName()];
