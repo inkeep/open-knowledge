@@ -1,7 +1,7 @@
 import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/base-button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/base-popover';
+import { TextLinkButton } from '@/components/ui/text-link';
 
 export function RowDisclosure({
   title,
@@ -16,11 +16,9 @@ export function RowDisclosure({
     <Popover>
       <PopoverTrigger
         render={
-          <Button
-            type="button"
-            variant="link-muted"
-            size="sm"
-            className="absolute end-3 top-2 px-1 text-1sm font-normal underline decoration-dotted decoration-muted-foreground/50 underline-offset-4 hover:decoration-foreground"
+          <TextLinkButton
+            underline="dotted"
+            className="absolute end-3 top-2 px-1 py-1 text-1sm text-muted-foreground pointer-coarse:min-h-10"
             data-testid={testId}
           />
         }

@@ -3197,6 +3197,9 @@ msgstr "Pode editar"
 msgid "Can open and edit it"
 msgstr "Podem abri-lo e editá-lo"
 
+msgid "Can still appear"
+msgstr "Ainda pode aparecer"
+
 msgid "Can view"
 msgstr "Pode ver"
 
@@ -3671,8 +3674,8 @@ msgstr "Limpar busca do histórico"
 msgid "Clear menu"
 msgstr "Limpar menu"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "Limpar diagnóstico detalhado registrado"
+msgid "Clear recording so far"
+msgstr "Limpar a gravação até agora"
 
 msgid "Clear selection"
 msgstr "Limpar seleção"
@@ -5448,8 +5451,8 @@ msgstr "Exclui um arquivo"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "Exclusões ou renomeações no disco que o OpenKnowledge não consegue aplicar"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "Exclui o que este navegador registrou até agora"
+msgid "Deletes what this browser has recorded"
+msgstr "Exclui o que este navegador registrou"
 
 msgid "Deleting"
 msgstr "Excluindo"
@@ -6186,6 +6189,9 @@ msgstr "Os detalhes do erro são incluídos no relatório. O nome do documento s
 
 msgid "Error: {error}"
 msgstr "Erro: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "Erros, eventos de sincronização, tempos, as telas que você abre e cliques, atalhos e rolagem. As edições são registradas por tipo, tamanho e posição, nunca pelo texto."
 
 msgid "Escape"
 msgstr "Esc"
@@ -6986,6 +6992,9 @@ msgstr "Da conta com que você fez login por último"
 
 msgid "From the brain"
 msgstr "Do cérebro"
+
+msgid "Full details"
+msgstr "Detalhes completos"
 
 msgid "Full path"
 msgstr "Caminho completo"
@@ -9174,6 +9183,9 @@ msgstr "Erro de rede — tente de novo"
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "erro de rede (o `{cliCommand} start` está em execução?)"
 
+msgid "Never recorded"
+msgstr "Nunca registrado"
+
 msgid "New"
 msgstr "Novo"
 
@@ -10843,6 +10855,9 @@ msgstr "Página criada"
 msgid "Page link"
 msgstr "Link para página"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "Nomes de páginas e palavras de uma página dentro de mensagens e erros."
+
 msgid "Page not found"
 msgstr "Página não encontrada"
 
@@ -11585,8 +11600,8 @@ msgstr "Registrar diagnósticos neste computador"
 msgid "Record screen"
 msgstr "Gravar tela"
 
-msgid "Recorded detailed diagnostics"
-msgstr "Diagnóstico detalhado registrado"
+msgid "Recorded"
+msgstr "Registrado"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "Não foi possível excluir o diagnóstico detalhado registrado. Tente novamente em instantes."
@@ -11596,6 +11611,9 @@ msgstr "Diagnóstico detalhado registrado excluído"
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "Gravando {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "Gravação até agora"
 
 msgid "Recording the screen"
 msgstr "Gravando a tela"
@@ -14761,9 +14779,6 @@ msgstr "A publicação não terminou. Tente de novo."
 msgid "The recording could not be read, so it may not be added."
 msgstr "Não foi possível ler o registro, então ele pode não ser adicionado."
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "A gravação permanece neste dispositivo, a menos que você a selecione em um relatório de erro. Enquanto ela está ativada, em um navegador baseado no Chromium 145 ou posterior, como o Chrome ou o Edge, o estado mais recente da aba, nunca o seu conteúdo, é adicionado ao aviso de falha que o navegador pode enviar ao OpenKnowledge Cloud se a aba falhar. Desativar a gravação interrompe apenas esse registro de estado: um navegador baseado no Chromium 139 ou posterior pode enviar o próprio aviso de falha de qualquer forma."
-
 msgid "The report could not be confirmed."
 msgstr "Não foi possível confirmar o relatório."
 
@@ -16250,14 +16265,11 @@ msgstr "A fazer"
 msgid "To do."
 msgstr "A fazer."
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "Para ajudar a distinguir uma falha de um fechamento normal, também registra o estado da aba. A cada 30 segundos e quando você muda para outra aba ou janela, registra o uso de memória da aba, o número de elementos e os editores que ela mantém na memória. Registra quando a aba é ocultada ou exibida, quando o navegador a congela, retoma ou restaura, e quando você a fecha, recarrega ou abre outro endereço nela. Quando a aba carrega, registra como ela foi aberta e se o navegador a havia descarregado para economizar memória. Também registra se o último carregamento da aba terminou sem que você a fechasse, recarregasse ou fosse para outro lugar, e quando esse carregamento começou, foi visto pela última vez e congelou, seu uso de memória quando foi visto pela última vez, e o tamanho da pesquisa, o número de correspondências, o tamanho do documento e quando começou e terminou seu último Buscar no editor visual. Cada Buscar no editor visual, no visualizador de habilidades ou na prévia de uma habilidade é registrado pelo tamanho da pesquisa e pelo número de correspondências, nunca o texto pesquisado, com o tamanho do documento e, no editor visual, se Diferenciar maiúsculas ou Palavra inteira estava ativado."
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "Para ajudar a distinguir uma falha de um fechamento normal, também registra o estado da janela. A cada 30 segundos e quando a janela é ocultada, registra o uso de memória, o número de elementos e os editores que ela mantém na memória. Registra quando a janela é ocultada ou exibida, congelada, retomada ou restaurada, e quando ela fecha, recarrega ou vai para outro endereço. Quando a janela carrega, registra como ela foi aberta e se havia sido descarregada para economizar memória. Também registra se o último carregamento da janela terminou sem fechar, recarregar ou ir para outro lugar, e quando esse carregamento começou, foi visto pela última vez e congelou, seu uso de memória quando foi visto pela última vez, e o tamanho da pesquisa, o número de correspondências, o tamanho do documento e a duração do seu último Buscar no editor visual. Cada Buscar no editor visual, no visualizador de habilidades ou na prévia de uma habilidade é registrado pelo tamanho da pesquisa e pelo número de correspondências, nunca o texto pesquisado, com o tamanho do documento e, no editor visual, se Diferenciar maiúsculas ou Palavra inteira estava ativado."
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "Para ajudar a rastrear um erro, o OpenKnowledge mantém um registro detalhado de como funciona neste navegador: a última meia hora de mensagens do console e erros, eventos de conexão e sincronização, tempos, as telas exibidas, as edições feitas nas páginas por tipo, tamanho e posição, nunca o texto, e saltos repentinos de rolagem, além dos últimos 10 minutos de cliques, atalhos, das teclas Home, End, Page Up e Page Down, das setas pressionadas com uma tecla modificadora, das teclas F ou G pressionadas com Control ou Command, rolagem, e copiar e colar. Teclas que digitam texto, os rótulos do que você clica e o conteúdo da área de transferência nunca são registrados. Nas mensagens e nos erros, os segredos reconhecidos são removidos e os nomes das páginas abertas nesta aba são substituídos por rótulos quando reconhecidos, mas nomes de páginas e outros textos ainda podem aparecer, e um rótulo às vezes pode confirmar um nome de página adivinhado. O OpenKnowledge não o envia a lugar nenhum por conta própria, exceto o estado mais recente da aba descrito abaixo."
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "Para ajudar a rastrear erros, o OpenKnowledge mantém uma gravação de 30 minutos de como ele funciona neste navegador. Ela só é enviada se você a adicionar a um relato de erro, ou como uma breve nota de estado se uma aba travar."
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "Para instalá-la, baixe a versão mais recente em {releasesUrl}."
@@ -17376,17 +17388,26 @@ msgstr "O que você gostaria de criar?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "O que você compartilha é enviado para a equipe do OpenKnowledge."
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "O que você digita, copia, cola ou pesquisa, e o que você pergunta em Perguntar à IA."
+
 msgid "What's included"
 msgstr "O que está incluído"
 
 msgid "What's new"
 msgstr "Novidades"
 
+msgid "What's recorded"
+msgstr "O que é registrado"
+
 msgid "What's your email?"
 msgstr "Qual é o seu e-mail?"
 
 msgid "Wheee!"
 msgstr "Uhuuu!"
+
+msgid "When it's sent"
+msgstr "Quando é enviado"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "Na última vez que o OpenKnowledge verificou, havia outra pasta neste local. Nada é sincronizado e nada é excluído na nuvem até você escolher o que fazer."
@@ -17399,6 +17420,9 @@ msgstr "Na última vez que o OpenKnowledge verificou, a pasta deste cérebro nã
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "Quando alguém compartilhar uma página com você aqui, ela vai aparecer nesta página."
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "Quando você marca Diagnóstico detalhado em Relatar um erro. Se uma aba travar, uma breve nota de estado, como o uso de memória, pode ser enviada com o aviso de falha do navegador."
 
 msgid "Where are we going?"
 msgstr "Aonde a gente vai?"

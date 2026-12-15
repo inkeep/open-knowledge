@@ -3197,6 +3197,9 @@ msgstr "संपादित कर सकते हैं"
 msgid "Can open and edit it"
 msgstr "इसे खोल और संपादित कर सकते हैं"
 
+msgid "Can still appear"
+msgstr "फिर भी दिख सकता है"
+
 msgid "Can view"
 msgstr "देख सकते हैं"
 
@@ -3671,8 +3674,8 @@ msgstr "इतिहास खोज मिटाएँ"
 msgid "Clear menu"
 msgstr "मेन्यू साफ़ करें"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "रिकॉर्ड किए गए विस्तृत निदान साफ़ करें"
+msgid "Clear recording so far"
+msgstr "अब तक की रिकॉर्डिंग साफ़ करें"
 
 msgid "Clear selection"
 msgstr "चयन साफ़ करें"
@@ -5448,8 +5451,8 @@ msgstr "एक फ़ाइल हटाता है"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "डिस्क पर हुए ऐसे डिलीट या नाम बदलाव जिन्हें OpenKnowledge लागू नहीं कर सकता"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "यह ब्राउज़र अब तक जो रिकॉर्ड कर चुका है, उसे मिटा देता है"
+msgid "Deletes what this browser has recorded"
+msgstr "यह ब्राउज़र जो रिकॉर्ड कर चुका है, उसे मिटा देता है"
 
 msgid "Deleting"
 msgstr "हटाया जा रहा है"
@@ -6186,6 +6189,9 @@ msgstr "त्रुटि का विवरण रिपोर्ट मे�
 
 msgid "Error: {error}"
 msgstr "त्रुटि: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "त्रुटियाँ, सिंक इवेंट, समय, आपकी खोली गई स्क्रीन, और क्लिक, शॉर्टकट और स्क्रॉलिंग। संपादन प्रकार, आकार और स्थिति से दर्ज होते हैं, उनका टेक्स्ट कभी नहीं।"
 
 msgid "Escape"
 msgstr "Escape"
@@ -6986,6 +6992,9 @@ msgstr "उस खाते से जिससे आपने पिछली 
 
 msgid "From the brain"
 msgstr "ब्रेन से"
+
+msgid "Full details"
+msgstr "पूरा विवरण"
 
 msgid "Full path"
 msgstr "पूरा पथ"
@@ -9174,6 +9183,9 @@ msgstr "नेटवर्क त्रुटि — कृपया फिर �
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "नेटवर्क त्रुटि (क्या `{cliCommand} start` चल रहा है?)"
 
+msgid "Never recorded"
+msgstr "कभी रिकॉर्ड नहीं होता"
+
 msgid "New"
 msgstr "नया"
 
@@ -10843,6 +10855,9 @@ msgstr "पेज बनाया गया"
 msgid "Page link"
 msgstr "पेज लिंक"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "पेज के नाम और संदेशों व त्रुटियों में किसी पेज के शब्द।"
+
 msgid "Page not found"
 msgstr "पेज नहीं मिला"
 
@@ -11585,8 +11600,8 @@ msgstr "इस कंप्यूटर पर निदान रिकॉर�
 msgid "Record screen"
 msgstr "स्क्रीन रिकॉर्ड करें"
 
-msgid "Recorded detailed diagnostics"
-msgstr "रिकॉर्ड किए गए विस्तृत निदान"
+msgid "Recorded"
+msgstr "रिकॉर्ड होता है"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "रिकॉर्ड किए गए विस्तृत निदान मिटाए नहीं जा सके। कुछ देर बाद फिर से कोशिश करें।"
@@ -11596,6 +11611,9 @@ msgstr "रिकॉर्ड किए गए विस्तृत निद�
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "रिकॉर्डिंग {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "अब तक की रिकॉर्डिंग"
 
 msgid "Recording the screen"
 msgstr "स्क्रीन रिकॉर्ड हो रही है"
@@ -14761,9 +14779,6 @@ msgstr "प्रकाशन पूरा नहीं हुआ। फिर �
 msgid "The recording could not be read, so it may not be added."
 msgstr "रिकॉर्ड पढ़ा नहीं जा सका, इसलिए हो सकता है कि इसे जोड़ा न जाए।"
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "रिकॉर्डिंग इसी डिवाइस पर रहती है, जब तक आप इसे किसी बग रिपोर्ट में नहीं चुनते। इसके चालू रहते, Chromium 145 या उसके बाद के संस्करण पर बने किसी ब्राउज़र में, जैसे Chrome या Edge, टैब क्रैश होने पर ब्राउज़र जो क्रैश सूचना OpenKnowledge Cloud को भेज सकता है, उसमें टैब की ताज़ा सेहत जोड़ी जाती है, उसकी सामग्री कभी नहीं। रिकॉर्डिंग बंद करने से सिर्फ़ सेहत की वह जानकारी रुकती है: Chromium 139 या उसके बाद के संस्करण पर बना ब्राउज़र क्रैश सूचना खुद तो दोनों ही स्थितियों में भेज सकता है।"
-
 msgid "The report could not be confirmed."
 msgstr "रिपोर्ट की पुष्टि नहीं हो सकी।"
 
@@ -16250,14 +16265,11 @@ msgstr "करना है"
 msgid "To do."
 msgstr "करना है।"
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "क्रैश को सामान्य रूप से बंद करने से अलग पहचानने में मदद के लिए, यह टैब की सेहत भी दर्ज करता है। हर 30 सेकंड में और जब आप किसी दूसरे टैब या विंडो पर जाते हैं, यह टैब का मेमोरी उपयोग, एलिमेंट की संख्या और मेमोरी में रखे गए संपादक दर्ज करता है। यह दर्ज करता है कि टैब कब छिपाया या दिखाया गया, ब्राउज़र ने उसे कब फ़्रीज़ किया, फिर से चालू किया या बहाल किया, और आपने उसे कब बंद किया, रीलोड किया या उसमें कोई दूसरा पता खोला। टैब लोड होने पर यह दर्ज करता है कि वह कैसे खोला गया और क्या ब्राउज़र ने मेमोरी बचाने के लिए उसे अनलोड किया था। यह यह भी दर्ज करता है कि क्या टैब का पिछला लोड आपके बंद किए, रीलोड किए या कहीं और गए बिना खत्म हुआ, और वह लोड कब शुरू हुआ, आखिरी बार कब दिखा और कब फ़्रीज़ हुआ, आखिरी बार दिखने पर उसका मेमोरी उपयोग, और दृश्य संपादक में खोजें से की गई उसकी पिछली खोज की लंबाई, मिलानों की संख्या, दस्तावेज़ का आकार और वह कब शुरू और खत्म हुई। दृश्य संपादक, स्किल व्यूअर या किसी स्किल के पूर्वावलोकन में खोजें से की गई हर खोज आपकी खोज की लंबाई और मिलानों की संख्या से दर्ज होती है, खोजा गया टेक्स्ट कभी नहीं, साथ में दस्तावेज़ का आकार और, दृश्य संपादक में, यह कि अक्षरों का आकार मिलाएँ या पूरा शब्द चालू था या नहीं।"
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "क्रैश को सामान्य रूप से बंद होने से अलग पहचानने में मदद के लिए, यह विंडो की सेहत भी दर्ज करता है। हर 30 सेकंड में और जब विंडो छिपाई जाती है, यह उसका मेमोरी उपयोग, एलिमेंट की संख्या और मेमोरी में रखे गए संपादक दर्ज करता है। यह दर्ज करता है कि विंडो कब छिपाई या दिखाई गई, फ़्रीज़ हुई, फिर से चालू हुई या बहाल हुई, और कब बंद हुई, रीलोड हुई या किसी दूसरे पते पर गई। विंडो लोड होने पर यह दर्ज करता है कि वह कैसे खोली गई और क्या मेमोरी बचाने के लिए उसे अनलोड किया गया था। यह यह भी दर्ज करता है कि क्या विंडो का पिछला लोड बंद हुए, रीलोड हुए या कहीं और गए बिना खत्म हुआ, और वह लोड कब शुरू हुआ, आखिरी बार कब दिखा और कब फ़्रीज़ हुआ, आखिरी बार दिखने पर उसका मेमोरी उपयोग, और दृश्य संपादक में खोजें से की गई उसकी पिछली खोज की लंबाई, मिलानों की संख्या, दस्तावेज़ का आकार और समय। दृश्य संपादक, स्किल व्यूअर या किसी स्किल के पूर्वावलोकन में खोजें से की गई हर खोज खोज की लंबाई और मिलानों की संख्या से दर्ज होती है, खोजा गया टेक्स्ट कभी नहीं, साथ में दस्तावेज़ का आकार और, दृश्य संपादक में, यह कि अक्षरों का आकार मिलाएँ या पूरा शब्द चालू था या नहीं।"
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "बग का पता लगाने में मदद के लिए, OpenKnowledge इस ब्राउज़र में अपने चलने का विस्तृत रिकॉर्ड रखता है: पिछले आधे घंटे के कंसोल संदेश और त्रुटियाँ, कनेक्शन और सिंक इवेंट, समय-माप, दिखाई गई स्क्रीन, पेजों में किए गए संपादनों का प्रकार, आकार और स्थान (उनका टेक्स्ट कभी नहीं), और स्क्रॉल में अचानक आई छलांगें, साथ ही पिछले 10 मिनट के क्लिक, शॉर्टकट, Home, End, Page Up और Page Down कुंजियाँ, किसी मॉडिफ़ायर कुंजी के साथ दबाई गई तीर कुंजियाँ, Control या Command के साथ दबाई गई F या G कुंजियाँ, स्क्रॉलिंग, और कॉपी और पेस्ट। टेक्स्ट टाइप करने वाली कुंजियाँ, आपके क्लिक किए गए हिस्सों के लेबल और क्लिपबोर्ड की सामग्री कभी रिकॉर्ड नहीं की जातीं। संदेशों और त्रुटियों में पहचाने गए सीक्रेट हटा दिए जाते हैं और इस टैब में खोले गए पेजों के नाम जहाँ पहचाने जाते हैं वहाँ लेबल से बदल दिए जाते हैं, लेकिन पेजों के नाम और बाकी टेक्स्ट फिर भी दिख सकते हैं, और कोई लेबल कभी-कभी अनुमान लगाए गए पेज नाम की पुष्टि कर सकता है। नीचे बताई गई टैब की ताज़ा सेहत के अलावा, OpenKnowledge इसे अपने आप कहीं नहीं भेजता।"
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "बग का पता लगाने में मदद के लिए, OpenKnowledge इस ब्राउज़र में अपने चलने के तरीके की 30 मिनट की रिकॉर्डिंग रखता है। यह तभी भेजी जाती है जब आप इसे बग रिपोर्ट में जोड़ते हैं, या टैब क्रैश होने पर एक छोटे स्थिति नोट के रूप में।"
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "इसे इंस्टॉल करने के लिए {releasesUrl} से नवीनतम बिल्ड डाउनलोड करें।"
@@ -17376,17 +17388,26 @@ msgstr "आप क्या बनाना चाहेंगे?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "आप जो साझा करते हैं वह OpenKnowledge टीम को भेजा जाता है।"
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "आप जो टाइप, कॉपी, पेस्ट या खोजते हैं, और AI से पूछें में जो पूछते हैं।"
+
 msgid "What's included"
 msgstr "क्या शामिल है"
 
 msgid "What's new"
 msgstr "नया क्या है"
 
+msgid "What's recorded"
+msgstr "क्या रिकॉर्ड होता है"
+
 msgid "What's your email?"
 msgstr "आपका ईमेल क्या है?"
 
 msgid "Wheee!"
 msgstr "व्हीईई!"
+
+msgid "When it's sent"
+msgstr "कब भेजा जाता है"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "जब OpenKnowledge ने पिछली बार देखा, तब इस जगह पर कोई दूसरा फ़ोल्डर था। जब तक आप यह नहीं चुनते कि क्या करना है, कुछ भी सिंक नहीं होता और क्लाउड में कुछ भी नहीं मिटाया जाता।"
@@ -17399,6 +17420,9 @@ msgstr "जब OpenKnowledge ने पिछली बार देखा, त�
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "जब कोई यहाँ आपके साथ कोई पेज साझा करेगा, तो वह इस पेज पर दिखेगा।"
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "जब आप बग की रिपोर्ट करें में विस्तृत निदान चुनते हैं। अगर कोई टैब क्रैश होता है, तो ब्राउज़र की क्रैश सूचना के साथ एक छोटा स्थिति नोट, जैसे मेमोरी का उपयोग, भेजा जा सकता है।"
 
 msgid "Where are we going?"
 msgstr "हम कहाँ जा रहे हैं?"

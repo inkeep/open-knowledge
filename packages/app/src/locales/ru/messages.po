@@ -3199,6 +3199,9 @@ msgstr "Может редактировать"
 msgid "Can open and edit it"
 msgstr "Могут открывать и изменять его"
 
+msgid "Can still appear"
+msgstr "Всё же может попасть"
+
 msgid "Can view"
 msgstr "Может просматривать"
 
@@ -3673,8 +3676,8 @@ msgstr "Очистить поиск по истории"
 msgid "Clear menu"
 msgstr "Очистить меню"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "Очистить записанную подробную диагностику"
+msgid "Clear recording so far"
+msgstr "Очистить запись на данный момент"
 
 msgid "Clear selection"
 msgstr "Снять выделение"
@@ -5450,8 +5453,8 @@ msgstr "Удаляет файл"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "Удаления или переименования на диске, которые OpenKnowledge не может применить"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "Удаляет всё, что этот браузер уже записал"
+msgid "Deletes what this browser has recorded"
+msgstr "Удаляет всё, что этот браузер записал"
 
 msgid "Deleting"
 msgstr "Удаление"
@@ -6188,6 +6191,9 @@ msgstr "Сведения об ошибке включаются в отчёт. �
 
 msgid "Error: {error}"
 msgstr "Ошибка: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "Ошибки, события синхронизации, замеры времени, открываемые вами экраны, а также щелчки, сочетания клавиш и прокрутка. Правки учитываются по типу, размеру и положению, но никогда по тексту."
 
 msgid "Escape"
 msgstr "Клавиша Escape"
@@ -6988,6 +6994,9 @@ msgstr "Из аккаунта, через который вы входили в 
 
 msgid "From the brain"
 msgstr "Доступ через мозг"
+
+msgid "Full details"
+msgstr "Все подробности"
 
 msgid "Full path"
 msgstr "Полный путь"
@@ -9176,6 +9185,9 @@ msgstr "Ошибка сети — повторите попытку"
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "ошибка сети (запущена ли команда `{cliCommand} start`?)"
 
+msgid "Never recorded"
+msgstr "Никогда не записывается"
+
 msgid "New"
 msgstr "Новый"
 
@@ -10845,6 +10857,9 @@ msgstr "Страница создана"
 msgid "Page link"
 msgstr "Ссылка на страницу"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "Названия страниц и слова со страницы внутри сообщений и ошибок."
+
 msgid "Page not found"
 msgstr "Страница не найдена"
 
@@ -11587,8 +11602,8 @@ msgstr "Записывать диагностику на этом компьют
 msgid "Record screen"
 msgstr "Записать экран"
 
-msgid "Recorded detailed diagnostics"
-msgstr "Записанная подробная диагностика"
+msgid "Recorded"
+msgstr "Записывается"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "Не удалось удалить записанную подробную диагностику. Повторите попытку чуть позже."
@@ -11598,6 +11613,9 @@ msgstr "Записанная подробная диагностика удал�
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "Запись {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "Запись на данный момент"
 
 msgid "Recording the screen"
 msgstr "Идёт запись экрана"
@@ -14763,9 +14781,6 @@ msgstr "Публикация не завершена. Повторите поп�
 msgid "The recording could not be read, so it may not be added."
 msgstr "Не удалось прочитать запись, поэтому она может не попасть в отчёт."
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "Запись остаётся на этом устройстве, если вы не выберете её в отчёте об ошибке. Пока она включена, в браузере на основе Chromium 145 или новее, например Chrome или Edge, последнее состояние вкладки, но никогда не её содержимое, добавляется в уведомление о сбое, которое браузер может отправить в OpenKnowledge Cloud при сбое вкладки. Выключение записи останавливает только эти сведения о состоянии: браузер на основе Chromium 139 или новее может отправить само уведомление о сбое в любом случае."
-
 msgid "The report could not be confirmed."
 msgstr "Не удалось подтвердить отправку отчёта."
 
@@ -16252,14 +16267,11 @@ msgstr "Задача"
 msgid "To do."
 msgstr "Осталось сделать."
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "Чтобы помочь отличить сбой от обычного закрытия, также отмечается состояние вкладки. Каждые 30 секунд и когда вы переключаетесь на другую вкладку или окно, отмечаются объём памяти, занятой вкладкой, число её элементов и редакторы, которые она держит в памяти. Отмечается, когда вкладка скрыта или показана, когда браузер замораживает, возобновляет или восстанавливает её и когда вы закрываете её, перезагружаете или открываете в ней другой адрес. Когда вкладка загружается, отмечается, как она была открыта и выгружал ли её браузер, чтобы сэкономить память. Также отмечается, завершилась ли последняя загрузка вкладки без того, чтобы вы её закрыли, перезагрузили или ушли в другое место, и когда эта загрузка началась, когда была видна в последний раз и когда была заморожена, объём занятой ею памяти, когда она была видна в последний раз, а также длина запроса, число совпадений, размер документа и время начала и окончания её последнего поиска через «Найти» в визуальном редакторе. Каждый поиск через «Найти» в визуальном редакторе, просмотрщике навыков или предпросмотре навыка отмечается по длине запроса и числу совпадений, но никогда не сам искомый текст, вместе с размером документа и, в визуальном редакторе, тем, были ли включены «С учётом регистра» или «Слово целиком»."
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "Чтобы помочь отличить сбой от обычного закрытия, также отмечается состояние окна. Каждые 30 секунд и когда окно скрыто, отмечаются объём занятой им памяти, число его элементов и редакторы, которые оно держит в памяти. Отмечается, когда окно скрыто или показано, заморожено, возобновлено или восстановлено и когда оно закрывается, перезагружается или переходит на другой адрес. Когда окно загружается, отмечается, как оно было открыто и выгружалось ли оно, чтобы сэкономить память. Также отмечается, завершилась ли последняя загрузка окна без закрытия, перезагрузки или перехода в другое место, и когда эта загрузка началась, когда была видна в последний раз и когда была заморожена, объём занятой ею памяти, когда она была видна в последний раз, а также длина запроса, число совпадений, размер документа и время её последнего поиска через «Найти» в визуальном редакторе. Каждый поиск через «Найти» в визуальном редакторе, просмотрщике навыков или предпросмотре навыка отмечается по длине запроса и числу совпадений, но никогда не сам искомый текст, вместе с размером документа и, в визуальном редакторе, тем, были ли включены «С учётом регистра» или «Слово целиком»."
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "Чтобы помочь отследить ошибку, OpenKnowledge ведёт в этом браузере подробную запись своей работы: последние полчаса сообщений и ошибок консоли, событий подключения и синхронизации, замеров времени, показанных экранов, правок на страницах по виду, размеру и положению, но никогда не их текста, и внезапных скачков прокрутки, а также последние 10 минут щелчков, сочетаний клавиш, клавиш Home, End, Page Up и Page Down, клавиш со стрелками, нажатых вместе с клавишей-модификатором, клавиш F или G, нажатых вместе с Control или Command, прокрутки, копирования и вставки. Клавиши, которыми набирается текст, подписи элементов, по которым вы щёлкаете, и содержимое буфера обмена никогда не записываются. В сообщениях и ошибках распознанные секреты удаляются, а названия страниц, открытых в этой вкладке, заменяются метками, когда их удаётся распознать, но названия страниц и другой текст всё равно могут встречаться, а метка иногда позволяет подтвердить угаданное название страницы. Сам OpenKnowledge никуда эту запись не отправляет, за исключением последнего состояния вкладки, описанного ниже."
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "Чтобы помочь найти причину ошибок, OpenKnowledge хранит 30-минутную запись того, как он работает в этом браузере. Она отправляется, только если вы добавите её в отчёт об ошибке, или в виде краткой заметки о состоянии при сбое вкладки."
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "Чтобы установить обновление, скачайте последнюю сборку: {releasesUrl}."
@@ -17378,17 +17390,26 @@ msgstr "Что вы хотите создать?"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "Ваш ответ будет отправлен команде OpenKnowledge."
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "То, что вы вводите, копируете, вставляете или ищете, и то, о чём вы спрашиваете в «Спросить ИИ»."
+
 msgid "What's included"
 msgstr "Что будет включено"
 
 msgid "What's new"
 msgstr "Что нового"
 
+msgid "What's recorded"
+msgstr "Что записывается"
+
 msgid "What's your email?"
 msgstr "Какой у вас адрес электронной почты?"
 
 msgid "Wheee!"
 msgstr "Уиии!"
+
+msgid "When it's sent"
+msgstr "Когда отправляется"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "При последней проверке OpenKnowledge в этом расположении находилась другая папка. Пока вы не решите, что делать, ничего не синхронизируется и ничего не удаляется в облаке."
@@ -17401,6 +17422,9 @@ msgstr "При последней проверке OpenKnowledge папки эт
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "Когда с вами поделятся страницей в этом рабочем пространстве, она появится здесь."
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "Когда вы отмечаете «Подробная диагностика» в «Сообщить об ошибке». При сбое вкладки вместе с уведомлением браузера о сбое может быть отправлена краткая заметка о состоянии, например об использовании памяти."
 
 msgid "Where are we going?"
 msgstr "Куда мы?"

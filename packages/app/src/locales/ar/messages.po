@@ -3197,6 +3197,9 @@ msgstr "يمكنه التعديل"
 msgid "Can open and edit it"
 msgstr "يمكنهم فتحه وتعديله"
 
+msgid "Can still appear"
+msgstr "قد يظهر مع ذلك"
+
 msgid "Can view"
 msgstr "يمكنه العرض"
 
@@ -3671,8 +3674,8 @@ msgstr "مسح البحث في السجل"
 msgid "Clear menu"
 msgstr "مسح القائمة"
 
-msgid "Clear recorded detailed diagnostics"
-msgstr "مسح التشخيصات المفصّلة المسجّلة"
+msgid "Clear recording so far"
+msgstr "مسح التسجيل حتى الآن"
 
 msgid "Clear selection"
 msgstr "مسح التحديد"
@@ -5448,8 +5451,8 @@ msgstr "يحذف ملفًا"
 msgid "Deletes or renames on disk that OpenKnowledge can't apply"
 msgstr "عمليات حذف أو إعادة تسمية على القرص لا يمكن لـ OpenKnowledge تطبيقها"
 
-msgid "Deletes what this browser has recorded so far"
-msgstr "يحذف ما سجّله هذا المتصفح حتى الآن"
+msgid "Deletes what this browser has recorded"
+msgstr "يحذف ما سجّله هذا المتصفح"
 
 msgid "Deleting"
 msgstr "يجري الحذف"
@@ -6186,6 +6189,9 @@ msgstr "تُضمَّن تفاصيل الخطأ في التقرير. لا يُض�
 
 msgid "Error: {error}"
 msgstr "الخطأ: {error}"
+
+msgid "Errors, sync events, timings, the screens you open, and clicks, shortcuts and scrolling. Edits are noted by kind, size and position, never their text."
+msgstr "الأخطاء، وأحداث المزامنة، والتوقيتات، والشاشات التي تفتحها، والنقرات والاختصارات والتمرير. تُسجَّل التعديلات بنوعها وحجمها وموضعها، دون نصها أبدًا."
 
 msgid "Escape"
 msgstr "إفلات"
@@ -6986,6 +6992,9 @@ msgstr "من الحساب الذي سجّلت الدخول به آخر مرة"
 
 msgid "From the brain"
 msgstr "من الدماغ"
+
+msgid "Full details"
+msgstr "التفاصيل الكاملة"
 
 msgid "Full path"
 msgstr "المسار الكامل"
@@ -9174,6 +9183,9 @@ msgstr "خطأ في الشبكة — يرجى المحاولة مرة أخرى"
 msgid "network error (is `{cliCommand} start` running?)"
 msgstr "خطأ في الشبكة (هل `{cliCommand} start` يعمل؟)"
 
+msgid "Never recorded"
+msgstr "لا يُسجَّل أبدًا"
+
 msgid "New"
 msgstr "جديد"
 
@@ -10843,6 +10855,9 @@ msgstr "تم إنشاء الصفحة"
 msgid "Page link"
 msgstr "رابط صفحة"
 
+msgid "Page names and words from a page inside messages and errors."
+msgstr "أسماء الصفحات وكلمات من صفحة داخل الرسائل والأخطاء."
+
 msgid "Page not found"
 msgstr "الصفحة غير موجودة"
 
@@ -11585,8 +11600,8 @@ msgstr "تسجيل التشخيصات على هذا الكمبيوتر"
 msgid "Record screen"
 msgstr "سجّل الشاشة"
 
-msgid "Recorded detailed diagnostics"
-msgstr "التشخيصات المفصّلة المسجّلة"
+msgid "Recorded"
+msgstr "يُسجَّل"
 
 msgid "Recorded detailed diagnostics could not be deleted. Try again in a moment."
 msgstr "تعذّر حذف التشخيصات المفصّلة المسجّلة. حاول مرة أخرى بعد قليل."
@@ -11596,6 +11611,9 @@ msgstr "تم حذف التشخيصات المفصّلة المسجّلة"
 
 msgid "Recording {elapsed} / {limit}"
 msgstr "جارٍ التسجيل {elapsed} / {limit}"
+
+msgid "Recording so far"
+msgstr "التسجيل حتى الآن"
 
 msgid "Recording the screen"
 msgstr "جارٍ تسجيل الشاشة"
@@ -14761,9 +14779,6 @@ msgstr "لم يكتمل النشر. حاول مرة أخرى."
 msgid "The recording could not be read, so it may not be added."
 msgstr "تعذّرت قراءة التسجيل، لذا قد لا تتم إضافته."
 
-msgid "The recording stays on this device unless you select it in a bug report. While it is on, in a browser built on Chromium 145 or later, such as Chrome or Edge, the tab's latest health, never its content, is added to the crash notice the browser may send OpenKnowledge Cloud if the tab crashes. Turning the recording off stops only that health entry: a browser built on Chromium 139 or later may send the crash notice itself either way."
-msgstr "يبقى التسجيل على هذا الجهاز ما لم تختر إرفاقه بتقرير خطأ. أثناء تشغيله، في متصفح مبني على Chromium 145 أو أحدث، مثل Chrome أو Edge، تُضاف أحدث حالة لعلامة التبويب، دون محتواها أبدًا، إلى إشعار التعطّل الذي قد يرسله المتصفح إلى OpenKnowledge Cloud إذا تعطّلت علامة التبويب. إيقاف التسجيل يوقف تلك الحالة فقط: فالمتصفح المبني على Chromium 139 أو أحدث قد يرسل إشعار التعطّل نفسه في الحالتين."
-
 msgid "The report could not be confirmed."
 msgstr "تعذّر تأكيد التقرير."
 
@@ -16250,14 +16265,11 @@ msgstr "للقيام به"
 msgid "To do."
 msgstr "للقيام به."
 
-msgid "To help tell a crash from a normal close, it also notes the tab's health. Every 30 seconds and when you switch away, it notes the tab's memory use, element count and the editors it keeps in memory. It notes when the tab is hidden or shown, when the browser freezes, resumes or restores it, and when you close it, reload it or go to another address in it. When the tab loads, it notes how it was opened and whether the browser had unloaded it to save memory. It also notes whether the tab's last load ended without you closing it, reloading it or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of your search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
-msgstr "وللمساعدة في التمييز بين التعطّل والإغلاق العادي، يسجّل أيضًا حالة علامة التبويب. كل 30 ثانية وعند انتقالك إلى علامة تبويب أو نافذة أخرى، يسجّل استخدام علامة التبويب للذاكرة وعدد عناصرها والمحررات التي تبقيها في الذاكرة. ويسجّل متى أُخفيت علامة التبويب أو ظهرت، ومتى جمّدها المتصفح أو استأنفها أو استعادها، ومتى أغلقتها أو أعدت تحميلها أو فتحت فيها عنوانًا آخر. وعند تحميل علامة التبويب، يسجّل كيف فُتحت وما إذا كان المتصفح قد أفرغها من الذاكرة لتوفيرها. ويسجّل أيضًا ما إذا كان آخر تحميل لعلامة التبويب قد انتهى دون أن تغلقها أو تعيد تحميلها أو تنتقل إلى مكان آخر، ومتى بدأ ذلك التحميل وآخر وقت شوهد فيه ووقت تجميده، واستخدامه للذاكرة عندما شوهد آخر مرة، وطول آخر «بحث» فيه في المحرر المرئي وعدد نتائجه المطابقة وحجم المستند ووقت بدئه وانتهائه. ويُسجَّل كل «بحث» في المحرر المرئي أو عارض المهارات أو معاينة مهارة بطول بحثك وعدد نتائجه المطابقة، دون النص المبحوث عنه أبدًا، مع حجم المستند، وفي المحرر المرئي ما إذا كان «مطابقة حالة الأحرف» أو «الكلمة كاملة» مفعّلًا."
-
 msgid "To help tell a crash from a normal close, it also notes the window's health. Every 30 seconds and when the window is hidden, it notes its memory use, element count and the editors it keeps in memory. It notes when the window is hidden or shown, frozen, resumed or restored, and when it closes, reloads or goes to another address. When the window loads, it notes how it was opened and whether it had been unloaded to save memory. It also notes whether the window's last load ended without closing, reloading or going elsewhere, and when that load started, was last seen and froze, its memory use when last seen, and the length, match count, document size and timing of its last Find in the visual editor. Each Find in the visual editor, the skill viewer or a skill's preview is noted by the length of the search and its match count, never what you searched for, with the document's size and, in the visual editor, whether Match case or Whole word was on."
 msgstr "وللمساعدة في التمييز بين التعطّل والإغلاق العادي، يسجّل أيضًا حالة النافذة. كل 30 ثانية وعند إخفاء النافذة، يسجّل استخدامها للذاكرة وعدد عناصرها والمحررات التي تبقيها في الذاكرة. ويسجّل متى أُخفيت النافذة أو ظهرت أو جُمّدت أو استؤنفت أو استُعيدت، ومتى أُغلقت أو أُعيد تحميلها أو انتقلت إلى عنوان آخر. وعند تحميل النافذة، يسجّل كيف فُتحت وما إذا كانت قد أُفرغت من الذاكرة لتوفيرها. ويسجّل أيضًا ما إذا كان آخر تحميل للنافذة قد انتهى دون إغلاق أو إعادة تحميل أو انتقال إلى مكان آخر، ومتى بدأ ذلك التحميل وآخر وقت شوهد فيه ووقت تجميده، واستخدامه للذاكرة عندما شوهد آخر مرة، وطول آخر «بحث» فيه في المحرر المرئي وعدد نتائجه المطابقة وحجم المستند وتوقيته. ويُسجَّل كل «بحث» في المحرر المرئي أو عارض المهارات أو معاينة مهارة بطول البحث وعدد نتائجه المطابقة، دون النص المبحوث عنه أبدًا، مع حجم المستند، وفي المحرر المرئي ما إذا كان «مطابقة حالة الأحرف» أو «الكلمة كاملة» مفعّلًا."
 
-msgid "To help trace a bug, OpenKnowledge keeps a detailed recording of how it runs in this browser: the last half hour of console messages and errors, connection and sync events, timings, the screens shown, the edits made in pages by kind, size and position, never their text, and sudden scroll jumps, plus the last 10 minutes of clicks, shortcuts, the Home, End, Page Up and Page Down keys, arrow keys held with a modifier key, F or G held with Control or Command, scrolling, and copy and paste. Keys that type text, the labels of what you click and clipboard contents are never recorded. In messages and errors, recognized secrets are removed and the names of pages opened in this tab are replaced by labels where they are recognized, but page names and other text can still appear, and a label can sometimes confirm a guessed page name. OpenKnowledge does not send it anywhere on its own, apart from the tab's latest health described below."
-msgstr "للمساعدة في تتبّع علة، يحتفظ OpenKnowledge بتسجيل مفصّل لكيفية عمله في هذا المتصفح: آخر نصف ساعة من رسائل وحدة التحكم والأخطاء، وأحداث الاتصال والمزامنة، والتوقيتات، والشاشات المعروضة، والتعديلات التي تُجرى على الصفحات بنوعها وحجمها وموضعها دون نصها أبدًا، وقفزات التمرير المفاجئة، إضافة إلى آخر 10 دقائق من النقرات والاختصارات ومفاتيح Home وEnd وPage Up وPage Down ومفاتيح الأسهم المضغوطة مع مفتاح تعديل ومفتاح F أو G المضغوط مع Control أو Command والتمرير والنسخ واللصق. لا تُسجَّل أبدًا المفاتيح التي تكتب نصًا، ولا تسميات ما تنقر عليه، ولا محتوى الحافظة. وفي الرسائل والأخطاء، تُزال الأسرار المعروفة وتُستبدل بأسماء الصفحات التي فُتحت في علامة التبويب هذه تسمياتٌ حيثما تم التعرف عليها، لكن أسماء الصفحات وبقية النص قد تظل تظهر، وقد تؤكد التسمية أحيانًا اسم صفحة جرى تخمينه. ولا يرسله OpenKnowledge إلى أي مكان من تلقاء نفسه، باستثناء أحدث حالة لعلامة التبويب الموضّحة أدناه."
+msgid "To help trace bugs, OpenKnowledge keeps a 30-minute recording of how it runs in this browser. It's sent only if you add it to a bug report, or as a short health note if a tab crashes."
+msgstr "للمساعدة في تتبّع العلل، يحتفظ OpenKnowledge بتسجيل مدته 30 دقيقة لطريقة عمله في هذا المتصفح. لا يُرسَل إلا إذا أضفته إلى بلاغ عن علة، أو كملاحظة حالة قصيرة إذا تعطّلت علامة تبويب."
 
 msgid "To install it, download the latest build from {releasesUrl}."
 msgstr "لتثبيته، نزّل أحدث إصدار من {releasesUrl}."
@@ -17376,17 +17388,26 @@ msgstr "ماذا تود أن تنشئ؟"
 msgid "What you share is sent to the OpenKnowledge team."
 msgstr "ما تشاركه يُرسل إلى فريق OpenKnowledge."
 
+msgid "What you type, copy, paste or search for, or ask Ask AI."
+msgstr "ما تكتبه أو تنسخه أو تلصقه أو تبحث عنه، وما تسأله في اسأل الذكاء الاصطناعي."
+
 msgid "What's included"
 msgstr "ما الذي يتم تضمينه"
 
 msgid "What's new"
 msgstr "ما الجديد"
 
+msgid "What's recorded"
+msgstr "ما الذي يُسجَّل"
+
 msgid "What's your email?"
 msgstr "ما بريدك الإلكتروني؟"
 
 msgid "Wheee!"
 msgstr "ووووي!"
+
+msgid "When it's sent"
+msgstr "متى يُرسَل"
 
 msgid "When OpenKnowledge last looked, a different folder was at this location. Nothing syncs, and nothing is deleted in the cloud, until you choose what to do."
 msgstr "عندما تحقّق OpenKnowledge آخر مرة، كان هناك مجلد آخر في هذا الموقع. لا تتم مزامنة أي شيء، ولا يُحذف أي شيء في السحابة، إلى أن تختار ما يجب فعله."
@@ -17399,6 +17420,9 @@ msgstr "عندما تحقّق OpenKnowledge آخر مرة، لم يكن مجلد
 
 msgid "When someone shares a page with you here, it will show up on this page."
 msgstr "عندما يشارك شخص ما صفحة معك هنا، ستظهر في هذه الصفحة."
+
+msgid "When you tick Detailed diagnostics in Report a bug. If a tab crashes, a short health note, such as memory use, may be sent with the browser's crash notice."
+msgstr "عندما تحدد تشخيصات مفصّلة في الإبلاغ عن علة. إذا تعطّلت علامة تبويب، فقد تُرسَل ملاحظة حالة قصيرة، مثل استخدام الذاكرة، مع إشعار التعطّل من المتصفح."
 
 msgid "Where are we going?"
 msgstr "إلى أين نذهب؟"

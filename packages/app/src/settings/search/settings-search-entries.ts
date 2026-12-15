@@ -87,8 +87,8 @@ export const SETTINGS_SEARCH_ENTRIES = {
     description: msg`Off stops recording and deletes what was recorded`,
   },
   'accountDiagnostics.clear': {
-    label: msg`Recorded detailed diagnostics`,
-    description: msg`Deletes what this browser has recorded so far`,
+    label: msg`Recording so far`,
+    description: msg`Deletes what this browser has recorded`,
   },
 
   'deviceAgents.tools': {
