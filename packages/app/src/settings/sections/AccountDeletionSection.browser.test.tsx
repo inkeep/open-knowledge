@@ -362,9 +362,7 @@ describe('deleting the account from Profile', () => {
     ]);
     expect(
       within(dialog).getByRole('link', { name: 'How account deletion works' }).getAttribute('href'),
-    ).toBe(
-      'https://open-knowledge-docs-git-research-ok-cloud.preview.inkeep.com/docs/features/account-deletion',
-    );
+    ).toBe('https://openknowledge.com/docs/features/account-deletion');
     expect(within(dialog).getByRole('button', { name: 'Email me a code' })).toBeTruthy();
     expect(dialog).toHaveAccessibleDescription(
       expect.stringContaining('You will be signed out everywhere'),
