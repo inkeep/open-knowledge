@@ -37,6 +37,20 @@ test.each([
   }
 });
 
+test.each(['/docs/plugins/okf', '/docs/workflows/supporting-open-knowledge-format'])(
+  'redirects %s to the OKF retirement notice and its Markdown versions',
+  (from) => {
+    const target = '/docs/reference/local-host-upgrade';
+    for (const suffix of pageSuffixes) {
+      const source = from + suffix;
+      expect(bySource.get(source), source).toMatchObject({
+        destination: target + (suffix.startsWith('.') ? suffix : '#editor-and-brain-settings'),
+        permanent: false,
+      });
+    }
+  },
+);
+
 test.each([
   'ai-tools/agent-guide',
   'ai-tools/agent-memory',

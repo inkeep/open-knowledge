@@ -30,6 +30,38 @@ const APEX = 'openknowledge.ai';
 const WWW = 'www.openknowledge.ai';
 const AASA = '/.well-known/apple-app-site-association';
 
+describe('v0 Desktop return', () => {
+  const preview = 'open-knowledge-git-feat.vercel.app';
+  const query = '?port=12345&nonce=abc';
+
+  test.each([
+    ['GET', APEX, `/continue${query}`, APEX],
+    ['GET', WWW, `/continue${query}`, APEX],
+    ['GET', preview, `/continue${query}`, preview],
+    ['HEAD', APEX, `/continue${query}`, APEX],
+    ['GET', APEX, '/continue/', APEX],
+    ['GET', WWW, `/continue/${query}`, APEX],
+  ])('cleans %s https://%s%s in one hop', (method, host, path, destination) => {
+    const res = proxy(new NextRequest(`https://${host}${path}`, { method, headers: { host } }));
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe(`https://${destination}/continue`);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+  });
+
+  test.each([
+    new NextRequest(`https://${APEX}/continue`),
+    new NextRequest(`https://${APEX}/continue?_rsc=next`, { headers: { rsc: '1' } }),
+    new NextRequest(`https://${APEX}/continue${query}`, { method: 'POST' }),
+    new NextRequest(`https://${APEX}/docs/overview${query}`),
+  ])('passes through $method $url', (request) => {
+    const res = proxy(request);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-middleware-next')).toBe('1');
+    expect(res.headers.get('location')).toBeNull();
+  });
+});
+
 describe('proxy: www -> apex canonicalization', () => {
   test('www + AASA passes through (no redirect) so Apple gets a direct 200', () => {
     const res = run(WWW, AASA);

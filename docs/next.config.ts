@@ -103,6 +103,14 @@ const nextConfig: NextConfig = {
       ...RENAMED_PAGES.flatMap(([source, destination]) =>
         temporaryPageRedirects(source, destination),
       ),
+      ...['/docs/plugins/okf', '/docs/workflows/supporting-open-knowledge-format'].flatMap(
+        (source) =>
+          temporaryPageRedirects(
+            source,
+            '/docs/reference/local-host-upgrade#editor-and-brain-settings',
+            '/docs/reference/local-host-upgrade',
+          ),
+      ),
       ...CLOUD_DOCS_BRIDGE_PAGES.flatMap((slug) => {
         const root = 'https://docs.openknowledge.com/';
         const page = root + slug;
