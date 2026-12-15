@@ -22,10 +22,6 @@ const publicHosts = [
   'openknowledge.com',
   'www.openknowledge.ai',
   'www.openknowledge.com',
-  'ok-marketing.preview.inkeep.com',
-  'ok-marketing-prod.preview.inkeep.com',
-  'open-knowledge-docs.preview.inkeep.com',
-  'open-knowledge-docs-prod.preview.inkeep.com',
 ];
 const baseline =
   "base-uri 'none'; object-src 'none'; script-src-attr 'none'; frame-ancestors 'none'";
