@@ -1,5 +1,5 @@
 > [!NOTE]
-> This repo is moving to V1. The desktop apps, docs, and website haven't caught up yet.
+> This repo and the [docs](https://openknowledge.ai/docs) are on upcoming V1; stable desktop app downloads and the website remain on v0. For v0 docs and source, see the [`v0` branch](https://github.com/inkeep/openknowledge/tree/v0) and [v0 docs](https://github.com/inkeep/openknowledge/tree/v0/docs/content).
 
 <p>
   <a  href="https://openknowledge.ai"><picture>
@@ -18,7 +18,7 @@
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
   <a href="https://openknowledge.ai/download">desktop app (v0)</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
-  <a href="https://openknowledge.ai/docs">docs (v0)</a>
+  <a href="https://openknowledge.ai/docs">docs (v1)</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
   <a href="https://x.com/OpenKnowledge">𝕏</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
