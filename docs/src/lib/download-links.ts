@@ -371,8 +371,12 @@ const defaultReleasesPageCache = createReleasesPageCache();
 async function findLatestAssetUrlViaMatchingRefs(
   fetchImpl: typeof fetch,
   channel: ReleaseChannel,
-): Promise<{ url: string | null; checkedTags: number }> {
-  if (!channel.tagRefPrefix) return { url: null, checkedTags: 0 };
+): Promise<string> {
+  if (!channel.tagRefPrefix) {
+    throw new Error(
+      `incomplete ${channel.name} lookup: reached the limit of ${MAX_RELEASE_PAGES} release pages`,
+    );
+  }
   const rawRefs = await fetchGithubJson(
     fetchImpl,
     `${MATCHING_TAG_REFS_API_URL}/${encodeURIComponent(channel.tagRefPrefix)}`,
@@ -395,9 +399,9 @@ async function findLatestAssetUrlViaMatchingRefs(
   }
   candidates.sort((a, b) => comparePrereleaseRank(b.rank, a.rank));
 
-  let checkedTags = 0;
-  for (const { tag } of candidates.slice(0, MAX_TAG_FALLBACK_LOOKUPS)) {
-    checkedTags++;
+  const checkedTags = candidates.slice(0, MAX_TAG_FALLBACK_LOOKUPS);
+  let skippedMalformedRelease = false;
+  for (const { tag } of checkedTags) {
     const res = await fetchGithubResponse(
       fetchImpl,
       `${RELEASES_API_URL}/tags/${encodeURIComponent(tag)}`,
@@ -420,12 +424,19 @@ async function findLatestAssetUrlViaMatchingRefs(
       console.warn(
         `[download-links] release payload for tag ${tag} failed schema validation: ${parsed.error.message}`,
       );
+      skippedMalformedRelease = true;
       continue;
     }
     const url = matchingAssetUrl(parsed.data, channel);
-    if (url) return { url, checkedTags };
+    if (url) return url;
   }
-  return { url: null, checkedTags };
+  const lookup = `via ${channel.tagRefPrefix} tag lookup (${checkedTags.length} matching tag(s) checked)`;
+  if (skippedMalformedRelease || checkedTags.length < candidates.length) {
+    throw new Error(`incomplete ${channel.name} release search ${lookup}`);
+  }
+  throw new NoPublishedReleaseError(
+    `no published ${channel.name} release carries ${channel.assetName} in the newest ${MAX_RELEASE_PAGES * RELEASES_PER_PAGE} releases or ${lookup}`,
+  );
 }
 
 async function findLatestReleaseAssetUrl(
@@ -433,7 +444,6 @@ async function findLatestReleaseAssetUrl(
   channel: ReleaseChannel,
   getPage: (page: number) => Promise<unknown>,
 ): Promise<string> {
-  let exhaustedAllPages = true;
   for (let page = 1; page <= MAX_RELEASE_PAGES; page++) {
     const payload = await getPage(page);
     const parsed = releasesSchema.safeParse(payload);
@@ -446,20 +456,12 @@ async function findLatestReleaseAssetUrl(
     const url = pickLatestFromParsedReleases(parsed.data, channel);
     if (url) return url;
     if (parsed.data.length < RELEASES_PER_PAGE) {
-      exhaustedAllPages = false;
-      break;
+      throw new NoPublishedReleaseError(
+        `no published ${channel.name} release carries ${channel.assetName} in the newest ${MAX_RELEASE_PAGES * RELEASES_PER_PAGE} releases`,
+      );
     }
   }
-  if (exhaustedAllPages && channel.tagRefPrefix) {
-    const fallback = await findLatestAssetUrlViaMatchingRefs(fetchImpl, channel);
-    if (fallback.url) return fallback.url;
-    throw new NoPublishedReleaseError(
-      `no published ${channel.name} release carries ${channel.assetName} in the newest ${MAX_RELEASE_PAGES * RELEASES_PER_PAGE} releases or via ${channel.tagRefPrefix} tag lookup (${fallback.checkedTags} matching tag(s) checked)`,
-    );
-  }
-  throw new NoPublishedReleaseError(
-    `no published ${channel.name} release carries ${channel.assetName} in the newest ${MAX_RELEASE_PAGES * RELEASES_PER_PAGE} releases`,
-  );
+  return findLatestAssetUrlViaMatchingRefs(fetchImpl, channel);
 }
 
 function createReleaseResolver(
@@ -500,6 +502,7 @@ function createReleaseResolver(
         checkedAt: now(),
         notPublished: err instanceof NoPublishedReleaseError,
       };
+      if (miss.notPublished) lkg = null;
       return afterMiss(miss.refreshError, miss.notPublished);
     }
   }
