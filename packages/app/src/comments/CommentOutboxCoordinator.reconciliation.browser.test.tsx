@@ -16,26 +16,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({
   scope: { backendId: '', brainKey: '', principalId: 'me', branch: 'main' },
-  mintsPrefixed: false,
-  servesPrefixed: false,
 }));
-vi.mock('@inkeep/openknowledge-core/comments-api', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@inkeep/openknowledge-core/comments-api')>();
-  const { resourceIdFromUuid } = await import('@inkeep/openknowledge-core/resource-ids');
-  return {
-    ...actual,
-    commentOperationTarget: (operation: Parameters<typeof actual.commentOperationTarget>[0]) => {
-      const target = actual.commentOperationTarget(operation);
-      if (operation.kind !== 'reply') return target;
-      return {
-        ...target,
-        messageId: fixture.mintsPrefixed
-          ? resourceIdFromUuid('commentMessage', operation.operationId)
-          : operation.operationId,
-      };
-    },
-  };
-});
 vi.mock('./use-comment-draft', () => ({ useCommentDraftScope: () => fixture.scope }));
 vi.mock('./v1-lifecycle', () => ({
   attachPendingCommentAnchor: () => false,
@@ -127,9 +108,7 @@ function thread(withReply: boolean): CommentThread {
             {
               brainId: FIXTURE_BRAIN_ID,
               documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
-              id: fixture.servesPrefixed
-                ? resourceIdFromUuid('commentMessage', messageId)
-                : messageId,
+              id: resourceIdFromUuid('commentMessage', messageId),
               threadId: 'thread',
               createdBy: { userId: 'me', name: '', image: null, email: '' },
               actor: null,
@@ -236,8 +215,6 @@ async function queueReply() {
 }
 
 beforeEach(async () => {
-  fixture.mintsPrefixed = false;
-  fixture.servesPrefixed = false;
   vi.mocked(coordinatorListCommentOutbox).mockClear();
   vi.mocked(claimCommentOutbox).mockClear();
   vi.mocked(listCommentThreads).mockClear();
@@ -318,36 +295,27 @@ test('a confirmed reply keeps its text in a stale brain list while the document 
   ).toHaveLength(1);
 });
 
-test.each([
-  { mints: 'UUID', serves: 'prefixed', mintsPrefixed: false, servesPrefixed: true },
-  { mints: 'prefixed', serves: 'UUID', mintsPrefixed: true, servesPrefixed: false },
-  { mints: 'prefixed', serves: 'prefixed', mintsPrefixed: true, servesPrefixed: true },
-])(
-  'a confirmed reply is recognised in the server thread when this build derives its message id in the $mints form and the server names it in the $serves form',
-  async ({ mintsPrefixed, servesPrefixed }) => {
-    fixture.mintsPrefixed = mintsPrefixed;
-    fixture.servesPrefixed = servesPrefixed;
-    const session = await queueReply();
-    staleBrain = true;
-    renderWithI18n(<Application brain />);
-    await waitFor(() => expect(threadReads).toBeGreaterThan(0));
-    await waitFor(async () => {
-      const [record] = await listCommentOutbox(session);
-      expect(record?.claim).toBeUndefined();
-      expect(record?.status).toBe('confirmed');
-      expect(record?.nextAttemptAt).toBeGreaterThan(Date.now());
-      expect(screen.getAllByText(replyText)).toHaveLength(2);
-    });
-
-    staleBrain = false;
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.now() + 120_000);
-    window.dispatchEvent(new Event('focus'));
-
-    await waitFor(async () => expect(await listCommentOutbox(session)).toEqual([]));
+test('a confirmed reply is recognised in the server thread by the message id its operation id maps to', async () => {
+  const session = await queueReply();
+  staleBrain = true;
+  renderWithI18n(<Application brain />);
+  await waitFor(() => expect(threadReads).toBeGreaterThan(0));
+  await waitFor(async () => {
+    const [record] = await listCommentOutbox(session);
+    expect(record?.claim).toBeUndefined();
+    expect(record?.status).toBe('confirmed');
+    expect(record?.nextAttemptAt).toBeGreaterThan(Date.now());
     expect(screen.getAllByText(replyText)).toHaveLength(2);
-  },
-);
+  });
+
+  staleBrain = false;
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.now() + 120_000);
+  window.dispatchEvent(new Event('focus'));
+
+  await waitFor(async () => expect(await listCommentOutbox(session)).toEqual([]));
+  expect(screen.getAllByText(replyText)).toHaveLength(2);
+});
 
 async function confirmedReply() {
   const session = await queueReply();

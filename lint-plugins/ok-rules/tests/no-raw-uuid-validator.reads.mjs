@@ -3,6 +3,7 @@ const RULE = 'no-raw-uuid-validator';
 export const EXEMPT_SITES = {
   'packages/app/src/build/test-server-startup-plugin.ts': 1,
   'packages/core/src/acp/thread-protocol.ts': 1,
+  'packages/core/src/cloud-auth/native-account-auth.ts': 1,
   'packages/core/src/principal-id.ts': 1,
   'packages/core/src/schemas/api/_shared.ts': 1,
   'packages/core/src/slides-preview.ts': 1,

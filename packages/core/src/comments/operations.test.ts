@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isResourceId, isResourceIdOfUuid } from '../resource-ids.ts';
+import { isResourceId, resourceIdFromUuid } from '../resource-ids.ts';
 import {
   type CommentOperation,
   CommentOperationSchema,
@@ -23,9 +23,9 @@ describe('commentOperationTarget', () => {
       payload,
     });
     expect(isResourceId('commentThread', target.threadId)).toBe(true);
-    expect(isResourceIdOfUuid('commentThread', target.threadId, operationId)).toBe(true);
+    expect(target.threadId).toBe(resourceIdFromUuid('commentThread', operationId));
     expect(isResourceId('commentMessage', target.messageId)).toBe(true);
-    expect(isResourceIdOfUuid('commentMessage', target.messageId, operationId)).toBe(true);
+    expect(target.messageId).toBe(resourceIdFromUuid('commentMessage', operationId));
   });
 
   test('a reply names its message by its operation ID in the thread it answers', () => {
@@ -38,7 +38,7 @@ describe('commentOperationTarget', () => {
     });
     expect(target.threadId).toBe('thread');
     expect(isResourceId('commentMessage', target.messageId)).toBe(true);
-    expect(isResourceIdOfUuid('commentMessage', target.messageId, operationId)).toBe(true);
+    expect(target.messageId).toBe(resourceIdFromUuid('commentMessage', operationId));
   });
 
   test('an edit names the message it changes', () => {

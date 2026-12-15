@@ -335,7 +335,7 @@ describe('cloud startup answer', () => {
       answer([
         ...ANSWER.filter((sent) => sent.path !== config),
         {
-          ...part(config, { error: 'brain-moving' }, 503),
+          ...part(config, { error: 'brain-setting-up' }, 503),
           headers: [
             ['content-type', 'application/json'],
             ['retry-after', '3'],

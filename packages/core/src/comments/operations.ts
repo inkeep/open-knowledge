@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import type { ConnectionType } from '../client-version.ts';
 import { DEPRECATED_FIELD_SUNSET, deprecatedUntil } from '../public-api/deprecation.ts';
-import { CommentOperationIdSchema, mintedResourceIdFromUuid } from '../resource-ids.ts';
+import { CommentOperationIdSchema, resourceIdFromUuid } from '../resource-ids.ts';
 import {
   CommentMessageInputSchema,
   CommentReplyInputSchema,
@@ -14,8 +14,7 @@ const operationId = CommentOperationIdSchema.meta({
   description:
     'UUID the client mints once per operation and reuses when it replays the same operation.',
 });
-const DERIVED_IDS =
-  'Once Cloud issues prefixed IDs, they are this UUID written as a `thr_` thread ID and a `cmt_` message ID.';
+const DERIVED_IDS = 'They are this UUID written as a `thr_` thread ID and a `cmt_` message ID.';
 const clientCreatedAt = z
   .number()
   .int()
@@ -66,7 +65,7 @@ export const CommentOperationSchema = z
   .meta({
     id: 'CommentOperation',
     description:
-      'A queued offline comment create, reply or edit. A create makes a thread whose `threadId` and first `messageId` are its `operationId`, and a reply makes a message whose `messageId` is its `operationId`, written as prefixed IDs once Cloud issues them, so reading that thread shows whether the operation applied. The operation ID keeps naming the thread or message it created after a delete: replaying a create after its thread was deleted answers that the thread is gone, and replaying a reply after its message was deleted succeeds without bringing the message back while its thread remains. An edit has no revision and is not deduplicated: a replay applies its body again, over any later edit.',
+      'A queued offline comment create, reply or edit. A create makes a thread whose `threadId` and first `messageId` are its `operationId`, and a reply makes a message whose `messageId` is its `operationId`, written as prefixed IDs, so reading that thread shows whether the operation applied. The operation ID keeps naming the thread or message it created after a delete: replaying a create after its thread was deleted answers that the thread is gone, and replaying a reply after its message was deleted succeeds without bringing the message back while its thread remains. An edit has no revision and is not deduplicated: a replay applies its body again, over any later edit.',
   });
 
 export type CommentOperation = z.infer<typeof CommentOperationSchema>;
@@ -80,13 +79,13 @@ export function commentOperationTarget(operation: CommentOperation): CommentOper
   switch (operation.kind) {
     case 'create':
       return {
-        threadId: mintedResourceIdFromUuid('commentThread', operation.operationId),
-        messageId: mintedResourceIdFromUuid('commentMessage', operation.operationId),
+        threadId: resourceIdFromUuid('commentThread', operation.operationId),
+        messageId: resourceIdFromUuid('commentMessage', operation.operationId),
       };
     case 'reply':
       return {
         threadId: operation.threadId,
-        messageId: mintedResourceIdFromUuid('commentMessage', operation.operationId),
+        messageId: resourceIdFromUuid('commentMessage', operation.operationId),
       };
     case 'edit':
       return { threadId: operation.threadId, messageId: operation.messageId };

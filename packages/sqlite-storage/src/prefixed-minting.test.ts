@@ -1,6 +1,6 @@
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
 import { generateResourceId, parseResourceId } from '@inkeep/openknowledge-core/resource-ids';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { ARCHIVE_OFF } from './archive/archive-mode.ts';
 import { parseBrainId } from './brain-id.ts';
@@ -9,8 +9,6 @@ import { createCommentsService } from './comments-service.ts';
 import { applyLocalBrainMigrations } from './db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from './db/open.ts';
 import { appendAssetVersion } from './registry/catalog/asset-versions.ts';
-
-vi.mock('../../core/src/resource-id-minting.ts', () => ({ RESOURCE_ID_MINTING: 'prefixed' }));
 
 type Persistence = BrainStorageBundle['collaborationPersistence'];
 type LoadPayload = Parameters<NonNullable<Persistence['extension']['onLoadDocument']>>[0];
@@ -60,11 +58,10 @@ async function load(persistence: Persistence, name: string): Promise<Y.Doc> {
 }
 
 function kindOf(id: string | undefined) {
-  const parsed = id === undefined ? undefined : parseResourceId(id);
-  return parsed?.form === 'prefixed' ? parsed.kind : parsed;
+  return id === undefined ? undefined : parseResourceId(id);
 }
 
-test('with the switch on, a brn_ brain mints prefixed rows and its documents load, edit and reload under their doc_ id', async () => {
+test('a brn_ brain mints prefixed rows and its documents load, edit and reload under their doc_ id', async () => {
   const { db, storage, projectId: brainId } = await openPrefixedBrain();
   expect(kindOf(brainId)).toBe('brain');
 
@@ -119,7 +116,7 @@ test('with the switch on, a brn_ brain mints prefixed rows and its documents loa
   ]);
 });
 
-test('with the switch on, a new file, its folder and its first version get ast_, fld_ and aver_ ids', async () => {
+test('a new file, its folder and its first version get ast_, fld_ and aver_ ids', async () => {
   const { db, storage } = await openPrefixedBrain();
   const created = await storage.docRegistry.createAsset({
     folder: 'media',
@@ -159,7 +156,7 @@ test('with the switch on, a new file, its folder and its first version get ast_,
   expect(folders.rows.map((row) => kindOf(row.folder_id))).toEqual(['folder']);
 });
 
-test('with the switch on, a new comment thread and its first message get thr_ and cmt_ ids', async () => {
+test('a new comment thread and its first message get thr_ and cmt_ ids', async () => {
   const { db, storage, projectId: brainId } = await openPrefixedBrain();
   const doc = await storage.docRegistry.create('notes');
   if (!doc.ok) throw new Error('could not create notes');

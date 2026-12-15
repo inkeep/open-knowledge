@@ -292,7 +292,7 @@ function windowedFetch(
   });
 }
 
-export async function assemblePayload(
+async function assemblePayload(
   archive: ArchiveReader,
   plan: Pick<ArchiveReadPlan, 'docId' | 'epoch'>,
   fragments: readonly ArchivedObjectRef[],

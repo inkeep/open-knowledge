@@ -10,7 +10,7 @@ import {
   listPublicApiProcedures,
   publicApiContract,
 } from '@inkeep/openknowledge-core/public-api';
-import { isResourceIdOfUuid, resourceIdFormsOfUuid } from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server';
 import type { DocumentRequestAccess } from '../brain-action-authority.ts';
 import {
@@ -278,9 +278,8 @@ export function createBrainCommentsPublicApi(options: BrainCommentsPublicApiOpti
     who: ReturnType<typeof caller>,
     operationId: string,
   ): Promise<boolean> => {
-    for (const threadId of resourceIdFormsOfUuid('commentThread', operationId))
-      if ((await options.providers.read(who, { threadId })).ok) return true;
-    return false;
+    const threadId = resourceIdFromUuid('commentThread', operationId);
+    return (await options.providers.read(who, { threadId })).ok;
   };
 
   const withPassages = async (
@@ -428,9 +427,8 @@ export function createBrainCommentsPublicApi(options: BrainCommentsPublicApiOpti
                   options.projectId,
                   result.thread.documentId,
                 );
-              return presentedMessage(errors, result.thread, (message) =>
-                isResourceIdOfUuid('commentMessage', message.id, operationId),
-              );
+              const messageId = resourceIdFromUuid('commentMessage', operationId);
+              return presentedMessage(errors, result.thread, ({ id }) => id === messageId);
             },
           ),
           get: api.brains.comments.messages.get.handler(async ({ context, input, errors }) => {

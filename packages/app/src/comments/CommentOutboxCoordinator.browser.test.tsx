@@ -1,4 +1,5 @@
 import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { refreshedOutboxPosts } from './comment-outbox-refresh.test-helper';
 import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-helper';
@@ -388,7 +389,7 @@ async function queueNote(
   });
 }
 
-function threadWithRequest(operationId: string): CommentThread {
+function threadWithRequest(messageId: string): CommentThread {
   return {
     brainId: FIXTURE_BRAIN_ID,
     id: 'thread',
@@ -406,7 +407,7 @@ function threadWithRequest(operationId: string): CommentThread {
       {
         brainId: FIXTURE_BRAIN_ID,
         documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
-        id: operationId,
+        id: messageId,
         threadId: 'thread',
         createdBy: { userId: 'me', name: 'Me', image: null, email: '' },
         actor: null,
@@ -455,9 +456,15 @@ test('a posted comment that asks one of your agents starts it once the post is c
   const { session, operationId } = await queueAgentRequest();
   fixture.apply.mockResolvedValue({
     ok: true,
-    value: { state: 'applied', thread: threadWithRequest(operationId) },
+    value: {
+      state: 'applied',
+      thread: threadWithRequest(resourceIdFromUuid('commentMessage', operationId)),
+    },
   });
-  fixture.read.mockResolvedValue({ ok: true, value: threadWithRequest(operationId) });
+  fixture.read.mockResolvedValue({
+    ok: true,
+    value: threadWithRequest(resourceIdFromUuid('commentMessage', operationId)),
+  });
 
   render(<CommentOutboxCoordinator />);
 
@@ -478,9 +485,15 @@ test('a confirmed reply starts its requested agent while list reconciliation is 
   });
   fixture.apply.mockResolvedValue({
     ok: true,
-    value: { state: 'applied', thread: threadWithRequest(operationId) },
+    value: {
+      state: 'applied',
+      thread: threadWithRequest(resourceIdFromUuid('commentMessage', operationId)),
+    },
   });
-  fixture.read.mockResolvedValue({ ok: true, value: threadWithRequest(operationId) });
+  fixture.read.mockResolvedValue({
+    ok: true,
+    value: threadWithRequest(resourceIdFromUuid('commentMessage', operationId)),
+  });
 
   render(<CommentOutboxCoordinator />);
 
@@ -492,7 +505,7 @@ test('a confirmed reply starts its requested agent while list reconciliation is 
   );
 });
 
-function threadWithFollowUp(operationId: string): CommentThread {
+function threadWithFollowUp(messageId: string): CommentThread {
   const asked = threadWithRequest('request-1');
   return {
     ...asked,
@@ -501,7 +514,7 @@ function threadWithFollowUp(operationId: string): CommentThread {
       {
         brainId: FIXTURE_BRAIN_ID,
         documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
-        id: operationId,
+        id: messageId,
         threadId: 'thread',
         createdBy: { userId: 'me', name: 'Me', image: null, email: '' },
         actor: null,
@@ -527,9 +540,15 @@ test('your follow-up to your agent is posted as queued, also when retried, and g
     .mockResolvedValueOnce({ ok: false, reason: 'unreachable', status: null, problem: null })
     .mockResolvedValue({
       ok: true,
-      value: { state: 'applied', thread: threadWithFollowUp(operationId) },
+      value: {
+        state: 'applied',
+        thread: threadWithFollowUp(resourceIdFromUuid('commentMessage', operationId)),
+      },
     });
-  fixture.read.mockResolvedValue({ ok: true, value: threadWithFollowUp(operationId) });
+  fixture.read.mockResolvedValue({
+    ok: true,
+    value: threadWithFollowUp(resourceIdFromUuid('commentMessage', operationId)),
+  });
 
   render(<CommentOutboxCoordinator />);
   await waitFor(async () => expect((await listCommentOutbox(session))[0]?.status).toBe('unknown'));
@@ -556,11 +575,17 @@ test('your follow-up is confirmed and shown in its thread before its agent run i
   const { session, operationId } = await queueReply({ body: 'Annual, please.', mentions: [] });
   fixture.apply.mockResolvedValue({
     ok: true,
-    value: { state: 'applied', thread: threadWithFollowUp(operationId) },
+    value: {
+      state: 'applied',
+      thread: threadWithFollowUp(resourceIdFromUuid('commentMessage', operationId)),
+    },
   });
   fixture.read.mockImplementation(async () => {
     await held;
-    return { ok: true, value: threadWithFollowUp(operationId) };
+    return {
+      ok: true,
+      value: threadWithFollowUp(resourceIdFromUuid('commentMessage', operationId)),
+    };
   });
 
   render(<CommentOutboxCoordinator />);
@@ -597,7 +622,10 @@ test('a window that cannot run agents leaves a comment asking for one to a windo
   await queueNote(session, 'just a note');
   fixture.apply.mockResolvedValue({
     ok: true,
-    value: { state: 'applied', thread: threadWithRequest(operationId) },
+    value: {
+      state: 'applied',
+      thread: threadWithRequest(resourceIdFromUuid('commentMessage', operationId)),
+    },
   });
 
   render(<CommentOutboxCoordinator />);

@@ -3,7 +3,6 @@ import {
   commentDocName,
   commentOperationTarget,
 } from '@inkeep/openknowledge-core/comments-api';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { Trans, useLingui } from '@lingui/react/macro';
 import {
   createContext,
@@ -724,9 +723,7 @@ function threadsCarryEdit(
   edit: Extract<CommentOutboxRecord['operation'], { kind: 'edit' }>,
 ): boolean {
   return threads.some(
-    (candidate) =>
-      isSameResourceId('commentThread', candidate.id, edit.threadId) &&
-      messagesCarryPost(edit, candidate.messages),
+    (candidate) => candidate.id === edit.threadId && messagesCarryPost(edit, candidate.messages),
   );
 }
 
@@ -736,9 +733,7 @@ function threadDrawsOperation(
 ): boolean {
   return (
     operation.kind === 'reply' ||
-    thread.messages.some((message) =>
-      isSameResourceId('commentMessage', message.id, operation.messageId),
-    )
+    thread.messages.some((message) => message.id === operation.messageId)
   );
 }
 
@@ -1198,13 +1193,11 @@ export function CommentOutboxStatus({
   focusFallback,
 }: CommentOutboxProps) {
   const listsThread = (ids: readonly string[], threadId: string) =>
-    ids.some((id) => isSameResourceId('commentThread', id, threadId));
+    ids.some((id) => id === threadId);
   function drawnInThread(record: CommentOutboxRecord): boolean {
     const { operation } = record;
     if (operation.kind === 'create') return false;
-    const drawn = threadsDrawnInPlace.find((candidate) =>
-      isSameResourceId('commentThread', candidate.id, operation.threadId),
-    );
+    const drawn = threadsDrawnInPlace.find((candidate) => candidate.id === operation.threadId);
     return drawn !== undefined && threadDrawsOperation(drawn, operation);
   }
   function belongsHere(record: CommentOutboxRecord): boolean {
@@ -1314,7 +1307,7 @@ export function useThreadOutbox(
   function belongsHere(record: CommentOutboxRecord): boolean {
     const { operation } = record;
     if (record.docId !== thread.documentId || operation.kind === 'create') return false;
-    if (!isSameResourceId('commentThread', operation.threadId, thread.id)) return false;
+    if (operation.threadId !== thread.id) return false;
     if (!threadDrawsOperation(thread, operation)) return false;
     if (operation.kind === 'reply') return !messagesCarryPost(operation, thread.messages);
     return record.status !== 'confirmed' || !messagesCarryPost(operation, thread.messages);
@@ -1325,9 +1318,7 @@ export function useThreadOutbox(
 
   const edit = (messageId: string): PendingMessageEdit | undefined => {
     const entries = outbox.shown.filter(
-      ({ record }) =>
-        record.operation.kind === 'edit' &&
-        isSameResourceId('commentMessage', record.operation.messageId, messageId),
+      ({ record }) => record.operation.kind === 'edit' && record.operation.messageId === messageId,
     );
     const newest = entries.at(-1);
     if (newest === undefined) return undefined;

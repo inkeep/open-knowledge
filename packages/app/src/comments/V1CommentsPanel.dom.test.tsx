@@ -790,7 +790,7 @@ test.each(['failed', 'confirmed'] as const)(
       displayDraft: { body: 'Recover this reply', mentions: [] },
       operation: {
         kind: 'reply',
-        operationId: 'queued-reply',
+        operationId: '0198a3c2-7b4e-7c1d-9a2b-3c4d5e6f7a8c',
         clientCreatedAt: 1,
         threadId: 'attached',
         payload: { body: 'Recover this reply' },
@@ -798,11 +798,15 @@ test.each(['failed', 'confirmed'] as const)(
     };
     outboxEntries.mockResolvedValue({ records: [record], unreadable: [] });
     renderPanel({ view: 'project' });
-    const optimistic = await screen.findByTestId('comment-outbox-queued-reply');
+    const optimistic = await screen.findByTestId(
+      'comment-outbox-0198a3c2-7b4e-7c1d-9a2b-3c4d5e6f7a8c',
+    );
     expect(screen.getByTestId('comment-thread-attached').contains(optimistic)).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'doc-1', exact: true }));
     await waitFor(() => expect(screen.queryByTestId('comment-thread-attached')).toBeNull());
-    const collapsedReply = await screen.findByTestId('comment-outbox-queued-reply');
+    const collapsedReply = await screen.findByTestId(
+      'comment-outbox-0198a3c2-7b4e-7c1d-9a2b-3c4d5e6f7a8c',
+    );
     expect(within(collapsedReply).getByText('Reply')).toBeTruthy();
     expect(within(collapsedReply).getByText('doc-1')).toBeTruthy();
     expect(within(collapsedReply).getByText('“attached body”')).toBeTruthy();

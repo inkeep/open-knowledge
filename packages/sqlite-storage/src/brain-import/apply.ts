@@ -23,7 +23,6 @@ import {
   docUpdates,
   folders,
   principals,
-  ROOT_PARENT_SENTINEL,
   skillBaselineChunks,
   skillBaselines,
   skillImports,
@@ -33,11 +32,7 @@ import type { WriterAttribution } from '../db/writer-attribution.ts';
 import { appendLogRowAtSeq, appendLogRowChunk } from '../doclog/append.ts';
 import { type ReplayedKeyframeWrite, writeReplayedKeyframe } from '../doclog/keyframes.ts';
 import { readLiveDocumentLogHeads, storedLogHeadSql } from '../doclog/log-state.ts';
-import {
-  applyLogPending,
-  type PreparedLogPending,
-  recomputeLogPending,
-} from '../doclog/pending.ts';
+import { recomputeLogPending } from '../doclog/pending.ts';
 import { pauseBrainFeedStamping, resumeBrainFeedAfterReset } from '../feed/brain-feed.ts';
 import { keyframeDue } from '../persistence/keyframe.ts';
 import { isReservedDocName, splitDocFileName } from '../registry/catalog/names.ts';
@@ -64,13 +59,10 @@ import {
 } from './principals.ts';
 import { recordFieldOf, recordKindOf } from './records.ts';
 
-export type ImportedContentRules = 'refuse' | 'carry';
-
 export interface BrainImportApplyContext {
   readonly brainId: string;
   readonly principals: ImportPrincipalContext;
   readonly chargeGrowth?: (bytes: number) => void;
-  readonly contentRules?: ImportedContentRules;
 }
 
 const TABLES: Record<BrainImportTable, Table> = {
@@ -307,10 +299,6 @@ function importedEntryPath(
   return { path: table === 'folders' ? fileName : splitDocFileName(fileName).leaf, fileName };
 }
 
-function refusesContent(context: { readonly contentRules?: ImportedContentRules }): boolean {
-  return (context.contentRules ?? 'refuse') === 'refuse';
-}
-
 function refuseImportedPath(
   table: 'folders' | 'docs',
   row: DecodedRow,
@@ -337,7 +325,7 @@ function refuseImportedPath(
 
 function ensurePrincipalRow(tx: BrainTransaction, mapped: MappedPrincipal): void {
   if (mapped.kind === 'system' || mapped.kind === 'agent') return;
-  if (mapped.kind === 'owner' || mapped.kind === 'verbatim') {
+  if (mapped.kind === 'owner') {
     tx.query(
       'INSERT INTO principals (principal_id, display_name, display_email, source) VALUES (?, NULL, NULL, ?) ON CONFLICT(principal_id) DO NOTHING',
       [mapped.id, 'okcloud'],
@@ -425,25 +413,12 @@ function applyRow(
   switch (table) {
     case 'principals': {
       if (isAgentWriterId(text(row, 'principal_id'))) return;
-      if (map.mode === 'verbatim') {
-        tx.query(
-          'INSERT INTO principals (principal_id, display_name, display_email, source, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(principal_id) DO NOTHING',
-          [
-            text(row, 'principal_id'),
-            nullableText(row, 'display_name'),
-            nullableText(row, 'display_email'),
-            text(row, 'source'),
-            integer(row, 'created_at'),
-          ],
-        );
-        return;
-      }
       ensurePrincipalRow(tx, mapImportPrincipal(text(row, 'principal_id'), map));
       return;
     }
     case 'folders':
     case 'docs': {
-      if (table === 'docs' && refusesContent(context)) {
+      if (table === 'docs') {
         const docId = text(row, 'doc_id');
         if (
           !isSafePathSegment(docId) ||
@@ -457,14 +432,14 @@ function applyRow(
           );
       }
       const { path, fileName } = importedEntryPath(tx, table, row);
-      if (refusesContent(context)) refuseImportedPath(table, row, path, fileName);
+      refuseImportedPath(table, row, path, fileName);
       row.brain_id = context.brainId;
       insertRow(tx, table, row);
       return;
     }
     case 'symlinks': {
       const path = importedRowPath(tx, row);
-      if (refusesContent(context)) refuseImportedSymlink(row, path);
+      refuseImportedSymlink(row, path);
       row.brain_id = context.brainId;
       insertRow(tx, table, row);
       return;
@@ -534,8 +509,7 @@ function applyRow(
       const mapped = mapImportPrincipal(text(row, 'created_by'), map);
       const visibility = text(row, 'visibility');
       const creator =
-        leftOut ||
-        (visibility === 'private' && mapped.kind !== 'owner' && mapped.kind !== 'verbatim')
+        leftOut || (visibility === 'private' && mapped.kind !== 'owner')
           ? mapImportPrincipal(map.ownerSubject, map)
           : mapped;
       ensurePrincipalRow(tx, creator);
@@ -685,23 +659,12 @@ function assertImportedNamesDistinct(tx: BrainTransaction, brainId: string): voi
 
 export function sealBrainImport(
   tx: BrainTransaction,
-  context: {
-    readonly brainId: string;
-    readonly now: number;
-    readonly contentRules?: ImportedContentRules;
-    readonly preparedPending?: ReadonlyMap<string, PreparedLogPending>;
-  },
+  context: { readonly brainId: string; readonly now: number },
 ): { readonly documents: number } {
-  if (refusesContent(context)) assertImportedNamesDistinct(tx, context.brainId);
+  assertImportedNamesDistinct(tx, context.brainId);
   dropLeftOutCommentThreads(tx);
   const heads = readLiveDocumentLogHeads(tx);
-  const prepared: PreparedLogPending[] = [];
-  for (const head of heads) {
-    const pending = context.preparedPending?.get(head.docId);
-    if (pending?.epoch === head.epoch) prepared.push(pending);
-    else recomputeLogPending(tx, head.docId, head.epoch);
-  }
-  applyLogPending(tx, prepared);
+  for (const head of heads) recomputeLogPending(tx, head.docId, head.epoch);
   HeadMirrorProjection.enqueueMany(tx, heads, context.now);
   tx.query(
     'UPDATE brains SET namespace_revision = namespace_revision + 1, search_initialized = 0 WHERE brain_id = ?',
@@ -711,48 +674,9 @@ export function sealBrainImport(
   return { documents: heads.length };
 }
 
-export interface FolderContentTime {
-  readonly folder_id: string;
-  readonly content_modified_at: number;
-}
-
-export function readFolderContentTimes(tx: BrainTransaction): readonly FolderContentTime[] {
-  return tx.query<FolderContentTime>('SELECT folder_id, content_modified_at FROM folders').rows;
-}
-
-export function restoreFolderContentTimes(
-  tx: BrainTransaction,
-  times: readonly FolderContentTime[],
-): void {
-  for (const time of times)
-    tx.query('UPDATE folders SET content_modified_at = ? WHERE folder_id = ?', [
-      time.content_modified_at,
-      time.folder_id,
-    ]);
-}
-
-export function recountImportedDirectoryChildren(tx: BrainTransaction): void {
-  tx.query(
-    `UPDATE directory_revisions SET child_count = (
-       SELECT (SELECT COUNT(*) FROM folders WHERE parent_folder_id IS p.id AND deleted_at IS NULL) +
-              (SELECT COUNT(*) FROM docs WHERE parent_folder_id IS p.id AND deleted_at IS NULL) +
-              (SELECT COUNT(*) FROM assets WHERE parent_folder_id IS p.id AND deleted_at IS NULL) +
-              (SELECT COUNT(*) FROM symlinks WHERE parent_folder_id IS p.id AND deleted_at IS NULL)
-         FROM (SELECT CASE WHEN directory_revisions.parent_folder_key = ? THEN NULL
-                      ELSE directory_revisions.parent_folder_key END AS id) p)`,
-    [ROOT_PARENT_SENTINEL],
-  );
-}
-
-export interface DocumentRange {
-  readonly after: string;
-  readonly through: string;
-}
-
 export function writeImportedHeadKeyframes(
   tx: BrainTransaction,
   chargeGrowth?: (bytes: number) => void,
-  range?: DocumentRange,
 ): void {
   const tails = tx.query<{
     doc_id: string;
@@ -771,9 +695,8 @@ export function writeImportedHeadKeyframes(
                            WHERE doc_id = d.doc_id AND epoch = d.current_epoch)
        JOIN doc_updates u ON u.doc_id = d.doc_id AND u.epoch = d.current_epoch
         AND u.seq > COALESCE(k.upto_seq, -1)
-      WHERE d.deleted_at IS NULL${range === undefined ? '' : ' AND d.doc_id > ? AND d.doc_id <= ?'}
+      WHERE d.deleted_at IS NULL
       GROUP BY d.doc_id, d.current_epoch`,
-    range === undefined ? [] : [range.after, range.through],
   ).rows;
   for (const tail of tails) {
     const due = keyframeDue({

@@ -1,5 +1,4 @@
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
-import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import type { CommentsFailure, CommentsResult } from './v1-client';
@@ -1017,7 +1016,7 @@ describe('a change shown before the server answers', () => {
 
     const first = store.showCommentThreadChange(doc, both, {
       kind: 'delete-message',
-      messageId: resourceIdFromUuid('commentMessage', uuid),
+      messageId: uuid,
     });
     first.answered('applied');
     const second = store.showCommentThreadChange(doc, both, {

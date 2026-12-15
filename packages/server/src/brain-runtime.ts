@@ -19,7 +19,6 @@ import {
   fragmentFormatNotice,
 } from '@inkeep/openknowledge-core/protocol-version';
 import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import type { BrainOpenPhase, KnownFolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
 import type * as Y from 'yjs';
 import { AgentPresenceBroadcaster } from './agent-presence.ts';
@@ -1479,7 +1478,7 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
           if (
             parsed?.expectedBrainId &&
             options.projectId !== undefined &&
-            !isSameResourceId('brain', parsed.expectedBrainId, options.projectId)
+            parsed.expectedBrainId !== options.projectId
           ) {
             getLogger('brain').warn(
               {

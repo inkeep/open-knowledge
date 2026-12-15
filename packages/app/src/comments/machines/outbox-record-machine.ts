@@ -1,5 +1,5 @@
 import type { CommentOperation } from '@inkeep/openknowledge-core/comments-api';
-import { isResourceIdOfUuid, isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import type { CommentOutboxRecord } from '../comment-draft-repository';
 
 export const PARK_AFTER_ATTEMPTS = 8;
@@ -468,8 +468,8 @@ export function editsSameMessage(candidate: CommentOperation, edit: CommentOpera
     candidate.kind === 'edit' &&
     edit.kind === 'edit' &&
     candidate.operationId !== edit.operationId &&
-    isSameResourceId('commentThread', candidate.threadId, edit.threadId) &&
-    isSameResourceId('commentMessage', candidate.messageId, edit.messageId)
+    candidate.threadId === edit.threadId &&
+    candidate.messageId === edit.messageId
   );
 }
 
@@ -492,14 +492,12 @@ export function messagesCarryPost(
     case 'create':
       return true;
     case 'reply':
-      return messages.some((message) =>
-        isResourceIdOfUuid('commentMessage', message.id, operation.operationId),
+      return messages.some(
+        (message) => message.id === resourceIdFromUuid('commentMessage', operation.operationId),
       );
     case 'edit':
       return messages.some(
-        (message) =>
-          isSameResourceId('commentMessage', message.id, operation.messageId) &&
-          message.body === operation.payload.body,
+        (message) => message.id === operation.messageId && message.body === operation.payload.body,
       );
   }
 }

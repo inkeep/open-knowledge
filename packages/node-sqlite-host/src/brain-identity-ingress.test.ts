@@ -7,11 +7,6 @@ import {
   createPublicApiClient,
   publicApiCallMayHaveApplied,
 } from '@inkeep/openknowledge-core/public-api';
-import {
-  parseResourceId,
-  resourceIdFromUuid,
-  uuidFromResourceId,
-} from '@inkeep/openknowledge-core/resource-ids';
 import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { getLogger, PinoLogger } from '../../server/src/logger.ts';
@@ -67,12 +62,6 @@ function recorded(spy: { mock: { calls: unknown[][] } }, event: string, requestI
 
 function ownBrain() {
   return rig.host.localBrain.project.projectId;
-}
-
-function ownBrainForms() {
-  const own = ownBrain();
-  const uuid = parseResourceId(own)?.form === 'prefixed' ? uuidFromResourceId('brain', own) : own;
-  return [...new Set([own, uuid, uuid.toUpperCase(), resourceIdFromUuid('brain', uuid)])];
 }
 
 function docPath(brain: string, name: string) {
@@ -219,34 +208,33 @@ test('a file query names its brain and neither a header nor another query can ov
   );
 });
 
-test('the server accepts its own id in equivalent written forms in headers, queries and v1 paths', async () => {
-  for (const [index, brain] of ownBrainForms().entries()) {
-    const headers = { 'openknowledge-brain-id': brain };
-    for (const path of [
-      docPath(brain, 'hello'),
-      '/hello.md',
-      '/v1/brains/local/assets/download?path=attachment.txt',
-      '/api/config',
-    ]) {
-      const response = await rawRequest(rig.port, path, { headers });
-      expect(response.status, response.body).toBe(200);
-    }
-    const response = await rawRequest(rig.port, `/hello.md?openknowledge-brain-id=${brain}`, {
-      headers,
-    });
+test('the server accepts its own id in headers, queries and v1 paths', async () => {
+  const brain = ownBrain();
+  const headers = { 'openknowledge-brain-id': brain };
+  for (const path of [
+    docPath(brain, 'hello'),
+    '/hello.md',
+    '/v1/brains/local/assets/download?path=attachment.txt',
+    '/api/config',
+  ]) {
+    const response = await rawRequest(rig.port, path, { headers });
     expect(response.status, response.body).toBe(200);
-    for (const [path, status, name] of [
-      ['/api/create-page', 200, `same-api-${index}`],
-      [`/v1/brains/${brain}/documents`, 201, `same-v1-${index}`],
-    ] as const) {
-      const created = await rawRequest(rig.port, path, {
-        method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
-        body: JSON.stringify({ path: `${name}.md`, content: '' }),
-      });
-      expect(created.status, created.body).toBe(status);
-      expect((await rawRequest(rig.port, docPath(brain, name))).status).toBe(200);
-    }
+  }
+  const response = await rawRequest(rig.port, `/hello.md?openknowledge-brain-id=${brain}`, {
+    headers,
+  });
+  expect(response.status, response.body).toBe(200);
+  for (const [path, status, name] of [
+    ['/api/create-page', 200, 'same-api'],
+    [`/v1/brains/${brain}/documents`, 201, 'same-v1'],
+  ] as const) {
+    const created = await rawRequest(rig.port, path, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ path: `${name}.md`, content: '' }),
+    });
+    expect(created.status, created.body).toBe(status);
+    expect((await rawRequest(rig.port, docPath(brain, name))).status).toBe(200);
   }
 });
 
@@ -326,10 +314,9 @@ test('a local operation naming another brain produces no client log entry', asyn
     const positive = await send('positive client log');
     expect(positive.status, positive.body).toBe(200);
     expect(info.mock.calls.some(([, message]) => message === 'positive client log')).toBe(true);
-    for (const brain of ownBrainForms()) {
-      const identified = await send('identified client log', { 'openknowledge-brain-id': brain });
-      expect(identified.status, identified.body).toBe(200);
-    }
+    const brain = ownBrain();
+    const identified = await send('identified client log', { 'openknowledge-brain-id': brain });
+    expect(identified.status, identified.body).toBe(200);
     expectV1Mismatch(await send('refused client log', { 'openknowledge-brain-id': OTHER_BRAIN }));
     expect(info.mock.calls.some(([, message]) => message === 'refused client log')).toBe(false);
   } finally {
@@ -380,19 +367,18 @@ test('/brain-mcp cannot write for another brain', async () => {
   const read = await rawRequest(rig.port, docPath(ownBrain(), `${prefix}-positive`));
   expect(read.status, read.body).toBe(200);
   expect(JSON.parse(read.body).content).toBe('MCP content\n');
-  for (const [index, brain] of ownBrainForms().entries()) {
-    const identified = await post(`${prefix}-same-${index}`, { 'openknowledge-brain-id': brain });
-    expect(identified.status, identified.body).toBe(200);
-    const found = await rawRequest(rig.port, docPath(ownBrain(), `${prefix}-same-${index}`));
-    expect(found.status, found.body).toBe(200);
-    expect(JSON.parse(found.body).content).toBe('MCP content\n');
-    const queryName = `${prefix}-query-${index}`;
-    const queryIdentified = await post(queryName, { Origin: 'ok-app://localhost' }, brain);
-    expect(queryIdentified.status, queryIdentified.body).toBe(200);
-    const queryFound = await rawRequest(rig.port, docPath(ownBrain(), queryName));
-    expect(queryFound.status, queryFound.body).toBe(200);
-    expect(JSON.parse(queryFound.body).content).toBe('MCP content\n');
-  }
+  const brain = ownBrain();
+  const identified = await post(`${prefix}-same`, { 'openknowledge-brain-id': brain });
+  expect(identified.status, identified.body).toBe(200);
+  const found = await rawRequest(rig.port, docPath(ownBrain(), `${prefix}-same`));
+  expect(found.status, found.body).toBe(200);
+  expect(JSON.parse(found.body).content).toBe('MCP content\n');
+  const queryName = `${prefix}-query`;
+  const queryIdentified = await post(queryName, { Origin: 'ok-app://localhost' }, brain);
+  expect(queryIdentified.status, queryIdentified.body).toBe(200);
+  const queryFound = await rawRequest(rig.port, docPath(ownBrain(), queryName));
+  expect(queryFound.status, queryFound.body).toBe(200);
+  expect(JSON.parse(queryFound.body).content).toBe('MCP content\n');
   expectMismatch(await post(`${prefix}-refused`, { 'openknowledge-brain-id': OTHER_BRAIN }));
   const missing = await rawRequest(rig.port, docPath(ownBrain(), `${prefix}-refused`));
   expect(missing.status, missing.body).toBe(404);

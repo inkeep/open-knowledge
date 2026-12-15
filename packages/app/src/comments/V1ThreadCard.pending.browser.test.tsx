@@ -1,3 +1,4 @@
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-helper';
 import 'fake-indexeddb/auto';
@@ -403,7 +404,7 @@ test('a reply is shown once, from the Reply click through sending until the list
 
   const listedWithReply = thread([
     message('message-root', 'Ship it on Friday.', 1000),
-    message(operation.operationId, text, 2000),
+    message(resourceIdFromUuid('commentMessage', operation.operationId), text, 2000),
   ]);
   server.answer(listedWithReply);
   await waitFor(() => expect(fixture.refresh).toHaveBeenCalled());
@@ -742,7 +743,11 @@ test('a person mentioned in a reply keeps the same chip when the list takes over
     thread([
       message('message-root', 'Ship it on Friday.', 1000),
       {
-        ...message(operation.operationId, operation.payload.body, 2000),
+        ...message(
+          resourceIdFromUuid('commentMessage', operation.operationId),
+          operation.payload.body,
+          2000,
+        ),
         resolvedMentions: [{ userId: person, name: 'Alex', image: null, email: '' }],
       },
     ]),

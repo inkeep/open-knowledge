@@ -65,7 +65,7 @@
     },
     {
       "name": "Importing a brain",
-      "description": "Import an OpenKnowledge export into a new cloud brain. To add individual Markdown files, use the document API.\n\n1. **Create an empty brain** with `POST /v1/workspaces/{workspaceId}/brains` and `contentSource` set to `local_import`.\n2. **Register the import.** Choose a UUID for `importId` and send the manifest to `PUT /v1/brains/{brainId}/imports/{importId}`. The export’s `migrationTag` must match the destination.\n3. **Send the batches.** Call `PUT …/imports/{importId}/batches/{batchNumber}` in order, starting at 1.\n4. **Send the assets** to `PUT …/imports/{importId}/asset`.\n5. **Seal the import.** Calculate `expectedDigest` from the source using [Import receipt](#tag/import-receipt). Send it to `POST …/imports/{importId}/seal`.\n\nTo cancel the import and remove its data, call `DELETE …/imports/{importId}`.\n\n- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.\n- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.\n- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.\n- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.\n- **After cancellation.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, repeat the cancellation to finish cleanup.\n\nIf the brain has no import or the `importId` is wrong, batch, asset and seal requests return `404` `import-not-found`. Cancellation does too unless the brain is sealed or another import is active.\n\n### Import conflicts (`409`)\n\n| Type | Meaning |\n| --- | --- |\n| `not-importing` | The import was cancelled, or you tried to cancel a brain copy that manages its own cleanup. |\n| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |\n| `attempt-mismatch` | This `importId` was registered with a different manifest. |\n| `copy-in-progress` | A brain copy is in progress. Once complete, requests return `already-sealed`. After cancellation, you can register a new import. Other requests return `not-importing`. |\n| `already-sealed` | The import is finished. |\n| `cleanup-pending` | Cleanup for the cancelled import is in progress. |\n\n**Verifying the import**\n\nCalculate `expectedDigest` from the normalized catalog, history, comments and folders. Exclude assets and request metadata. If sealing returns `receipt-mismatch`, check the source data and calculation. Never substitute the server’s digest."
+      "description": "Import an OpenKnowledge export into a new cloud brain. To add individual Markdown files, use the document API.\n\n1. **Create an empty brain** with `POST /v1/workspaces/{workspaceId}/brains` and `contentSource` set to `local_import`.\n2. **Register the import.** Choose a UUID for `importId` and send the manifest to `PUT /v1/brains/{brainId}/imports/{importId}`. The export’s `migrationTag` must match the destination.\n3. **Send the batches.** Call `PUT …/imports/{importId}/batches/{batchNumber}` in order, starting at 1.\n4. **Send the assets** to `PUT …/imports/{importId}/asset`.\n5. **Seal the import.** Calculate `expectedDigest` from the source using [Import receipt](#tag/import-receipt). Send it to `POST …/imports/{importId}/seal`.\n\nTo cancel the import and remove its data, call `DELETE …/imports/{importId}`.\n\n- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.\n- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.\n- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.\n- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.\n- **After cancellation.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, repeat the cancellation to finish cleanup.\n\nIf the brain has no import or the `importId` is wrong, batch, asset and seal requests return `404` `import-not-found`. Cancellation does too unless the brain is sealed or another import is active.\n\n### Import conflicts (`409`)\n\n| Type | Meaning |\n| --- | --- |\n| `not-importing` | The import was cancelled. |\n| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |\n| `attempt-mismatch` | This `importId` was registered with a different manifest. |\n| `already-sealed` | The import is finished. |\n| `cleanup-pending` | Cleanup for the cancelled import is in progress. |\n\n**Verifying the import**\n\nCalculate `expectedDigest` from the normalized catalog, history, comments and folders. Exclude assets and request metadata. If sealing returns `receipt-mismatch`, check the source data and calculation. Never substitute the server’s digest."
     },
     {
       "name": "Import receipt",
@@ -2030,7 +2030,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200,
-                "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                "description": "Brain ID. Opaque; new IDs start with `brn_`."
               },
               {
                 "type": "null"
@@ -2204,7 +2204,7 @@
           },
           "documentId": {
             "type": "string",
-            "description": "Document ID from `me_sharedDocuments_list`. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID from `me_sharedDocuments_list`. Opaque; new IDs start with `doc_`."
           }
         },
         "required": ["kind", "documentId"],
@@ -2252,7 +2252,7 @@
           },
           "invitationId": {
             "type": "string",
-            "description": "The invitation. Prefixed `inv_` ID, or an unprefixed ID."
+            "description": "The invitation. Opaque; new IDs start with `inv_`."
           }
         },
         "required": ["kind", "invitationId"],
@@ -2454,7 +2454,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200,
-                  "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID. Opaque; new IDs start with `brn_`."
                 },
                 "role": {
                   "type": "string",
@@ -2584,7 +2584,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "grantVersion": {
             "type": "string",
@@ -5801,7 +5801,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200,
-                  "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID. Opaque; new IDs start with `brn_`."
                 }
               },
               "required": ["brainId"]
@@ -5819,7 +5819,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "name": {
             "type": "string",
@@ -6068,7 +6068,7 @@
               "properties": {
                 "brainId": {
                   "type": "string",
-                  "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
                 },
                 "role": {
                   "type": "string",
@@ -6097,11 +6097,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
-            "description": "ID of the shared document. Prefixed `doc_` ID, or a UUID."
+            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
           },
           "email": {
             "type": "string",
@@ -6143,11 +6143,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
-            "description": "ID of the shared document. Prefixed `doc_` ID, or a UUID."
+            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
           },
           "email": {
             "type": "string",
@@ -6487,11 +6487,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
-            "description": "ID of the shared document. Prefixed `doc_` ID, or a UUID."
+            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
           },
           "email": {
             "type": "string",
@@ -6583,7 +6583,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200,
-                  "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID. Opaque; new IDs start with `brn_`."
                 },
                 "role": {
                   "type": "string",
@@ -6620,7 +6620,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "workspaceId": {
             "type": "string",
@@ -6947,7 +6947,7 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 200,
-                  "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID. Opaque; new IDs start with `brn_`."
                 },
                 "role": {
                   "type": "string",
@@ -7111,11 +7111,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
-            "description": "ID of the shared document. Prefixed `doc_` ID, or a UUID."
+            "description": "ID of the shared document. Opaque; new IDs start with `doc_`."
           },
           "url": {
             "type": "string",
@@ -7185,7 +7185,7 @@
               "properties": {
                 "brainId": {
                   "type": "string",
-                  "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
                 },
                 "role": {
                   "type": "string",
@@ -7209,7 +7209,7 @@
                   "properties": {
                     "brainId": {
                       "type": "string",
-                      "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID."
+                      "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
                     },
                     "role": {
                       "type": "string",
@@ -7227,7 +7227,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID."
+                  "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
                 }
               }
             },
@@ -7451,11 +7451,11 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -7700,7 +7700,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           }
         },
         "required": ["brainId"],
@@ -7894,7 +7894,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           }
         },
         "required": ["brainId"],
@@ -7955,7 +7955,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "workspaceId": {
             "type": "string",
@@ -8015,7 +8015,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "canonicalHost": {
             "type": "string",
@@ -8072,11 +8072,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Page ID. Prefixed `page_` ID, or a UUID."
+            "description": "Page ID. Opaque; new IDs start with `page_`."
           },
           "documentId": {
             "type": "string",
-            "description": "ID of the published document. Renaming the document preserves its ID. Prefixed `doc_` ID, or a UUID."
+            "description": "ID of the published document. Renaming the document preserves its ID. Opaque; new IDs start with `doc_`."
           },
           "documentPath": {
             "description": "Document path in the brain when the page last went live, including the extension (for example, `guides/setup.md`). `null` until the first successful publish.",
@@ -8101,7 +8101,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "description": "ID of a single page build. Prefixed `snap_` ID, or a UUID."
+                "description": "ID of a single page build. Opaque; new IDs start with `snap_`."
               },
               {
                 "type": "null"
@@ -8117,7 +8117,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "description": "ID of a single page build. Prefixed `snap_` ID, or a UUID."
+                "description": "ID of a single page build. Opaque; new IDs start with `snap_`."
               },
               {
                 "type": "null"
@@ -8188,7 +8188,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "ID of a single page build. Prefixed `snap_` ID, or a UUID."
+            "description": "ID of a single page build. Opaque; new IDs start with `snap_`."
           },
           "siteId": {
             "type": "string",
@@ -8196,7 +8196,7 @@
           },
           "pageId": {
             "type": "string",
-            "description": "Page ID. Prefixed `page_` ID, or a UUID."
+            "description": "Page ID. Opaque; new IDs start with `page_`."
           },
           "status": {
             "type": "string",
@@ -8757,7 +8757,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "path": {
             "type": "string",
@@ -8790,7 +8790,7 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "ID of the asset, preserved on rename. Prefixed `ast_` ID, or a UUID."
+            "description": "ID of the asset, preserved on rename. Opaque; new IDs start with `ast_`."
           },
           "path": {
             "type": "string",
@@ -9017,7 +9017,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
@@ -9220,7 +9220,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
@@ -9501,7 +9501,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
@@ -9794,7 +9794,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the discussion. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
@@ -9880,7 +9880,7 @@
         "properties": {
           "documentId": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID. Use the `id` from `brains_documents_lookup` or the `documentId` from a comment thread. Paths are invalid here."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`. Use the `id` from `brains_documents_lookup` or the `documentId` from a comment thread. Paths are invalid here."
           },
           "generalAccess": {
             "type": "string",
@@ -10100,7 +10100,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "remainingAccess": {
             "$ref": "#/components/schemas/DocumentAccessRemainingAccess"
@@ -10202,7 +10202,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+            "description": "Brain ID. Opaque; new IDs start with `brn_`."
           },
           "generalAccess": {
             "type": "string",
@@ -13221,11 +13221,11 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "previousVersion": {
             "anyOf": [
@@ -13399,11 +13399,11 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "documentId": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "previousVersion": {
             "anyOf": [
@@ -13755,11 +13755,11 @@
           },
           "id": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Prefixed `ast_` ID, or a UUID."
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -13937,11 +13937,11 @@
           },
           "id": {
             "type": "string",
-            "description": "Folder ID. Stays the same after a move or rename. Prefixed `fld_` ID, or a UUID."
+            "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the folder. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the folder. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -13976,11 +13976,11 @@
           },
           "id": {
             "type": "string",
-            "description": "ID of the symbolic link itself. Prefixed `sym_` ID, or a UUID."
+            "description": "ID of the symbolic link itself. Opaque; new IDs start with `sym_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the link. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the link. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -14054,7 +14054,7 @@
           },
           "documentId": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           }
         },
         "required": ["kind", "documentId"],
@@ -14070,7 +14070,7 @@
           },
           "assetId": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Prefixed `ast_` ID, or a UUID."
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
           }
         },
         "required": ["kind", "assetId"],
@@ -14086,7 +14086,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Folder ID. Stays the same after a move or rename. Prefixed `fld_` ID, or a UUID."
+            "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
           }
         },
         "required": ["kind", "folderId"],
@@ -14188,11 +14188,11 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the document. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -14268,11 +14268,11 @@
           },
           "id": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Prefixed `ast_` ID, or a UUID."
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -14429,7 +14429,7 @@
               "properties": {
                 "folderId": {
                   "type": "string",
-                  "description": "Folder ID. Stays the same after a move or rename. Prefixed `fld_` ID, or a UUID."
+                  "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
                 },
                 "revision": {
                   "anyOf": [
@@ -15219,11 +15219,11 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "assetId": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Prefixed `ast_` ID, or a UUID."
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
           },
           "name": {
             "type": "string",
@@ -15744,7 +15744,7 @@
           "id": {
             "type": "string",
             "minLength": 1,
-            "description": "ID of the matching document. It stays the same after a rename. Prefixed `doc_` ID, or a UUID."
+            "description": "ID of the matching document. It stays the same after a rename. Opaque; new IDs start with `doc_`."
           },
           "path": {
             "type": "string",
@@ -15775,7 +15775,7 @@
           "id": {
             "type": "string",
             "minLength": 1,
-            "description": "ID of the matching folder. It stays the same after a rename. Prefixed `fld_` ID, or a UUID."
+            "description": "ID of the matching folder. It stays the same after a rename. Opaque; new IDs start with `fld_`."
           },
           "path": {
             "type": "string",
@@ -15806,7 +15806,7 @@
           "id": {
             "type": "string",
             "minLength": 1,
-            "description": "ID of the matching asset. It stays the same after a rename. Prefixed `ast_` ID, or a UUID."
+            "description": "ID of the matching asset. It stays the same after a rename. Opaque; new IDs start with `ast_`."
           },
           "path": {
             "type": "string",
@@ -16042,7 +16042,7 @@
           },
           "assetId": {
             "type": "string",
-            "description": "ID of the asset to replace. Prefixed `ast_` ID, or a UUID."
+            "description": "ID of the asset to replace. Opaque; new IDs start with `ast_`."
           },
           "ifMatch": {
             "type": "string",
@@ -16100,7 +16100,7 @@
         "properties": {
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -16109,7 +16109,7 @@
           },
           "batchId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "operationId": {
             "type": "string",
@@ -16132,7 +16132,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "status": {
             "type": "string",
@@ -16386,11 +16386,11 @@
           },
           "id": {
             "type": "string",
-            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Prefixed `ast_` ID, or a UUID."
+            "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the asset. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "path": {
             "type": "string",
@@ -17154,7 +17154,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "status": {
             "type": "string",
@@ -17430,7 +17430,7 @@
           },
           "brainId": {
             "type": "string",
-            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+            "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
           },
           "status": {
             "type": "string",
@@ -17578,7 +17578,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "path": {
             "type": "string",
@@ -17678,7 +17678,7 @@
             "description": "Asset target from the document, resolved relative to its folder when possible."
           },
           "id": {
-            "description": "ID of the referenced asset or text document. Prefixed `ast_` or `doc_` ID, or a UUID.",
+            "description": "ID of the referenced asset or text document. Opaque; new IDs start with `ast_` or `doc_`.",
             "type": "string"
           },
           "path": {
@@ -17821,7 +17821,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "path": {
             "type": "string",
@@ -17965,7 +17965,7 @@
           },
           "id": {
             "type": "string",
-            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
           },
           "path": {
             "type": "string",
@@ -18141,7 +18141,7 @@
         "properties": {
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "clientBindingId": {
             "type": "string",
@@ -18264,7 +18264,7 @@
         "properties": {
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "clientBindingId": {
             "type": "string",
@@ -18308,11 +18308,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -18539,7 +18539,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_`, `ast_`, `sym_` or `fld_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_`, `ast_`, `sym_` or `fld_`.",
                 "type": "string"
               }
             },
@@ -18628,7 +18628,7 @@
             "x-openknowledge-closed-enum": true
           },
           "itemId": {
-            "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+            "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
             "type": "string"
           }
         },
@@ -18693,7 +18693,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `fld_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
           }
         },
         "required": ["kind", "folderId"],
@@ -18735,7 +18735,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -18857,11 +18857,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -18935,11 +18935,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -19156,7 +19156,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -19468,7 +19468,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `fld_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
           },
           "path": {
             "type": "string",
@@ -20103,7 +20103,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -20735,11 +20735,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -20812,11 +20812,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -20893,11 +20893,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -21359,7 +21359,7 @@
           },
           "uploadId": {
             "type": "string",
-            "description": "ID of a `folder_sync` upload for this operation. Send all parts before executing the operation. The upload must match the registered digest, size and type. Prefixed `upl_` ID, or a UUID."
+            "description": "ID of a `folder_sync` upload for this operation. Send all parts before executing the operation. The upload must match the registered digest, size and type. Opaque; new IDs start with `upl_`."
           }
         },
         "required": ["kind", "uploadId"],
@@ -22687,7 +22687,6 @@
               "urn:openknowledge:error:attempt-active",
               "urn:openknowledge:error:destination-not-empty",
               "urn:openknowledge:error:cleanup-pending",
-              "urn:openknowledge:error:copy-in-progress",
               "urn:openknowledge:error:payload-too-large",
               "urn:openknowledge:error:format-version",
               "urn:openknowledge:error:source-schema-newer",
@@ -22834,7 +22833,6 @@
               "urn:openknowledge:error:not-importing",
               "urn:openknowledge:error:already-sealed",
               "urn:openknowledge:error:attempt-active",
-              "urn:openknowledge:error:copy-in-progress",
               "urn:openknowledge:error:storage-error"
             ],
             "description": "Error URN formed by appending the error name to `urn:openknowledge:error:`. See the [error list](https://docs.openknowledge.com/errors)."
@@ -22980,7 +22978,6 @@
               "urn:openknowledge:error:batch-conflict",
               "urn:openknowledge:error:out-of-order",
               "urn:openknowledge:error:unexpected-batch",
-              "urn:openknowledge:error:copy-in-progress",
               "urn:openknowledge:error:payload-too-large",
               "urn:openknowledge:error:invalid-record",
               "urn:openknowledge:error:orphaned-folder",
@@ -23133,7 +23130,6 @@
               "urn:openknowledge:error:already-sealed",
               "urn:openknowledge:error:batches-incomplete",
               "urn:openknowledge:error:asset-path-taken",
-              "urn:openknowledge:error:copy-in-progress",
               "urn:openknowledge:error:payload-too-large",
               "urn:openknowledge:error:invalid-asset-path",
               "urn:openknowledge:error:rate-limited",
@@ -23282,7 +23278,6 @@
               "urn:openknowledge:error:already-sealed",
               "urn:openknowledge:error:batches-incomplete",
               "urn:openknowledge:error:receipt-mismatch",
-              "urn:openknowledge:error:copy-in-progress",
               "urn:openknowledge:error:payload-too-large",
               "urn:openknowledge:error:invalid-record",
               "urn:openknowledge:error:batch-rejected",
@@ -23446,7 +23441,7 @@
             "$ref": "#/components/schemas/FileTransferGuardProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_016f22"
+            "$ref": "#/components/schemas/UnlistedProblem_6d161f"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation."
@@ -23460,7 +23455,7 @@
             "$ref": "#/components/schemas/FileTransferGuardProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_e48e19"
+            "$ref": "#/components/schemas/UnlistedProblem_39b5a2"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation."
@@ -23474,7 +23469,7 @@
             "$ref": "#/components/schemas/FileTransferGuardProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_7671c1"
+            "$ref": "#/components/schemas/UnlistedProblem_fbb778"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation."
@@ -23488,7 +23483,7 @@
             "$ref": "#/components/schemas/FileTransferGuardProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_2ee9de"
+            "$ref": "#/components/schemas/UnlistedProblem_b2ffea"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation."
@@ -23502,7 +23497,7 @@
             "$ref": "#/components/schemas/FileTransferGuardProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_ecf10a"
+            "$ref": "#/components/schemas/UnlistedProblem_f91a59"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation."
@@ -29177,7 +29172,7 @@
         ],
         "description": "Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added."
       },
-      "UnlistedProblem_016f22": {
+      "UnlistedProblem_6d161f": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29205,7 +29200,6 @@
                     "urn:openknowledge:error:attempt-active",
                     "urn:openknowledge:error:destination-not-empty",
                     "urn:openknowledge:error:cleanup-pending",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:format-version",
                     "urn:openknowledge:error:source-schema-newer",
@@ -29229,7 +29223,7 @@
         ],
         "description": "A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema."
       },
-      "UnlistedProblem_8f7f3a": {
+      "UnlistedProblem_86b6ad": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29257,7 +29251,6 @@
                     "urn:openknowledge:error:attempt-active",
                     "urn:openknowledge:error:destination-not-empty",
                     "urn:openknowledge:error:cleanup-pending",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:format-version",
                     "urn:openknowledge:error:source-schema-newer",
@@ -29276,12 +29269,12 @@
             "$ref": "#/components/schemas/FileTransferImportRegisterProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_8f7f3a"
+            "$ref": "#/components/schemas/UnlistedProblem_86b6ad"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added."
       },
-      "UnlistedProblem_e48e19": {
+      "UnlistedProblem_39b5a2": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29308,7 +29301,6 @@
                     "urn:openknowledge:error:not-importing",
                     "urn:openknowledge:error:already-sealed",
                     "urn:openknowledge:error:attempt-active",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:storage-error",
                     "urn:openknowledge:error:forbidden",
                     "urn:openknowledge:error:not-found",
@@ -29330,7 +29322,7 @@
         ],
         "description": "A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema."
       },
-      "UnlistedProblem_ee036a": {
+      "UnlistedProblem_2aeba3": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29357,7 +29349,6 @@
                     "urn:openknowledge:error:not-importing",
                     "urn:openknowledge:error:already-sealed",
                     "urn:openknowledge:error:attempt-active",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:storage-error"
                   ]
                 }
@@ -29373,12 +29364,12 @@
             "$ref": "#/components/schemas/FileTransferImportCancelProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_ee036a"
+            "$ref": "#/components/schemas/UnlistedProblem_2aeba3"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added."
       },
-      "UnlistedProblem_7671c1": {
+      "UnlistedProblem_fbb778": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29407,7 +29398,6 @@
                     "urn:openknowledge:error:batch-conflict",
                     "urn:openknowledge:error:out-of-order",
                     "urn:openknowledge:error:unexpected-batch",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:invalid-record",
                     "urn:openknowledge:error:orphaned-folder",
@@ -29434,7 +29424,7 @@
         ],
         "description": "A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema."
       },
-      "UnlistedProblem_7e728b": {
+      "UnlistedProblem_927dc8": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29463,7 +29453,6 @@
                     "urn:openknowledge:error:batch-conflict",
                     "urn:openknowledge:error:out-of-order",
                     "urn:openknowledge:error:unexpected-batch",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:invalid-record",
                     "urn:openknowledge:error:orphaned-folder",
@@ -29485,12 +29474,12 @@
             "$ref": "#/components/schemas/FileTransferImportBatchProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_7e728b"
+            "$ref": "#/components/schemas/UnlistedProblem_927dc8"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added."
       },
-      "UnlistedProblem_2ee9de": {
+      "UnlistedProblem_b2ffea": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29520,7 +29509,6 @@
                     "urn:openknowledge:error:already-sealed",
                     "urn:openknowledge:error:batches-incomplete",
                     "urn:openknowledge:error:asset-path-taken",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:invalid-asset-path",
                     "urn:openknowledge:error:rate-limited",
@@ -29545,7 +29533,7 @@
         ],
         "description": "A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema."
       },
-      "UnlistedProblem_2f51bc": {
+      "UnlistedProblem_b2dada": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29575,7 +29563,6 @@
                     "urn:openknowledge:error:already-sealed",
                     "urn:openknowledge:error:batches-incomplete",
                     "urn:openknowledge:error:asset-path-taken",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:invalid-asset-path",
                     "urn:openknowledge:error:rate-limited",
@@ -29595,12 +29582,12 @@
             "$ref": "#/components/schemas/FileTransferImportAssetProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_2f51bc"
+            "$ref": "#/components/schemas/UnlistedProblem_b2dada"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added."
       },
-      "UnlistedProblem_ecf10a": {
+      "UnlistedProblem_f91a59": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29628,7 +29615,6 @@
                     "urn:openknowledge:error:already-sealed",
                     "urn:openknowledge:error:batches-incomplete",
                     "urn:openknowledge:error:receipt-mismatch",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:invalid-record",
                     "urn:openknowledge:error:batch-rejected",
@@ -29654,7 +29640,7 @@
         ],
         "description": "A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema."
       },
-      "UnlistedProblem_3d1a1f": {
+      "UnlistedProblem_e1d3bb": {
         "allOf": [
           {
             "$ref": "#/components/schemas/UnlistedProblem"
@@ -29682,7 +29668,6 @@
                     "urn:openknowledge:error:already-sealed",
                     "urn:openknowledge:error:batches-incomplete",
                     "urn:openknowledge:error:receipt-mismatch",
-                    "urn:openknowledge:error:copy-in-progress",
                     "urn:openknowledge:error:payload-too-large",
                     "urn:openknowledge:error:invalid-record",
                     "urn:openknowledge:error:batch-rejected",
@@ -29703,7 +29688,7 @@
             "$ref": "#/components/schemas/FileTransferImportSealProblem"
           },
           {
-            "$ref": "#/components/schemas/UnlistedProblem_3d1a1f"
+            "$ref": "#/components/schemas/UnlistedProblem_e1d3bb"
           }
         ],
         "description": "Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added."
@@ -29876,7 +29861,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -29905,7 +29890,7 @@
             "x-openknowledge-closed-enum": true
           },
           "itemId": {
-            "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+            "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
             "type": "string"
           }
         },
@@ -29953,7 +29938,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -29989,7 +29974,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `fld_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
           }
         },
         "required": ["kind", "folderId"],
@@ -30344,31 +30329,31 @@
       }
     },
     "parameters": {
-      "AssetId_5d03cd": {
+      "AssetId_68253b": {
+        "in": "path",
+        "required": true,
+        "name": "assetId",
+        "schema": {
+          "type": "string",
+          "description": "Asset ID. Use `id` from `brains_assets_lookup` or `assetId` from `read_asset`. Opaque; new IDs start with `ast_`."
+        }
+      },
+      "AssetId_affbb6": {
+        "in": "path",
+        "required": true,
+        "name": "assetId",
+        "schema": {
+          "type": "string",
+          "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Opaque; new IDs start with `ast_`."
+        }
+      },
+      "AssetId_d832aa": {
         "in": "path",
         "name": "assetId",
         "required": true,
-        "description": "Asset ID. Stays the same when the file moves or changes name. Prefixed `ast_` ID, or a UUID.",
+        "description": "Asset ID. Stays the same when the file moves or changes name. Opaque; new IDs start with `ast_`.",
         "schema": {
           "type": "string"
-        }
-      },
-      "AssetId_7ee49c": {
-        "in": "path",
-        "required": true,
-        "name": "assetId",
-        "schema": {
-          "type": "string",
-          "description": "Asset ID. Stays the same when the upload finishes or the file is moved or renamed. Prefixed `ast_` ID, or a UUID."
-        }
-      },
-      "AssetId_e37b28": {
-        "in": "path",
-        "required": true,
-        "name": "assetId",
-        "schema": {
-          "type": "string",
-          "description": "Asset ID. Use `id` from `brains_assets_lookup` or `assetId` from `read_asset`. Prefixed `ast_` ID, or a UUID."
         }
       },
       "BatchId": {
@@ -30377,7 +30362,7 @@
         "name": "batchId",
         "schema": {
           "type": "string",
-          "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+          "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
         }
       },
       "BindingId": {
@@ -30386,10 +30371,10 @@
         "name": "bindingId",
         "schema": {
           "type": "string",
-          "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+          "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
         }
       },
-      "BrainId_043bba": {
+      "BrainId_1b32e4": {
         "in": "path",
         "required": true,
         "name": "brainId",
@@ -30397,10 +30382,10 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID. To use aliases, use the workspace path `/v1/workspaces/{workspaceId}/brains/{brainId}`. Both parameters accept IDs or aliases there."
+          "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`. To use aliases, use the workspace path `/v1/workspaces/{workspaceId}/brains/{brainId}`. Both parameters accept IDs or aliases there."
         }
       },
-      "BrainId_ccd77a": {
+      "BrainId_32a875": {
         "in": "path",
         "required": true,
         "name": "brainId",
@@ -30408,28 +30393,28 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "Cloud requests accept a brain ID only. Prefixed `brn_` ID, or a UUID. To use an ID or alias for either segment, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. Local servers accept only their own brain ID or `local`."
-        }
-      },
-      "BrainId_d662bd": {
-        "in": "path",
-        "required": true,
-        "name": "brainId",
-        "schema": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 200,
-          "description": "Cloud requests accept a brain ID only. Prefixed `brn_` ID, or a UUID. To use an ID or alias for either segment, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. Local servers accept only their own brain ID or `local`."
+          "description": "Cloud requests accept a brain ID only. Opaque; new IDs start with `brn_`. To use an ID or alias for either segment, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. Local servers accept only their own brain ID or `local`."
         },
         "example": "3f6c2a1e-8b4d-4c7a-9e2f-5d1b7a0c9e84"
       },
-      "BrainId_f442f4": {
+      "BrainId_69d0b3": {
         "in": "path",
         "name": "brainId",
         "required": true,
-        "description": "Brain ID only. Prefixed `brn_` ID, or a UUID. For aliases, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. See [File transfer](#tag/file-transfer) for authentication requirements.",
+        "description": "Brain ID only. Opaque; new IDs start with `brn_`. For aliases, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. See [File transfer](#tag/file-transfer) for authentication requirements.",
         "schema": {
           "type": "string"
+        }
+      },
+      "BrainId_8028aa": {
+        "in": "path",
+        "required": true,
+        "name": "brainId",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Cloud requests accept a brain ID only. Opaque; new IDs start with `brn_`. To use an ID or alias for either segment, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. Local servers accept only their own brain ID or `local`."
         }
       },
       "ContentLength": {
@@ -30464,43 +30449,43 @@
           "enum": ["inline", "attachment"]
         }
       },
-      "DocumentId_63edee": {
+      "DocumentId_70cfd0": {
         "in": "path",
         "required": true,
         "name": "documentId",
         "schema": {
           "type": "string",
-          "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID. Look up a path with `brains_documents_lookup` to get `id` or `brains_documents_content_lookup` to get `document.id`."
+          "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`. Look up a path with `brains_documents_lookup` to get `id` or `brains_documents_content_lookup` to get `document.id`."
         }
       },
-      "DocumentId_6937db": {
-        "in": "path",
-        "required": true,
-        "name": "documentId",
-        "schema": {
-          "type": "string",
-          "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID. Use the `id` from `brains_documents_lookup` or the `documentId` from a comment thread. Paths are invalid here."
-        }
-      },
-      "DocumentId_904d8d": {
-        "in": "path",
-        "required": true,
-        "name": "documentId",
-        "schema": {
-          "type": "string",
-          "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID. Look up a path with `brains_documents_lookup` to get `id` or `brains_documents_content_lookup` to get `document.id`."
-        },
-        "example": "b7e2c4a9-1f3d-4a86-8c5e-9d0f2a6b3e71"
-      },
-      "DocumentId_d089e3": {
+      "DocumentId_8435e0": {
         "in": "query",
         "name": "documentId",
         "schema": {
-          "description": "Limit the list to invitations for this document. Prefixed `doc_` ID, or a UUID.",
+          "description": "Limit the list to invitations for this document. Opaque; new IDs start with `doc_`.",
           "type": "string"
         },
         "allowEmptyValue": true,
         "allowReserved": true
+      },
+      "DocumentId_e6ed22": {
+        "in": "path",
+        "required": true,
+        "name": "documentId",
+        "schema": {
+          "type": "string",
+          "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`. Look up a path with `brains_documents_lookup` to get `id` or `brains_documents_content_lookup` to get `document.id`."
+        },
+        "example": "b7e2c4a9-1f3d-4a86-8c5e-9d0f2a6b3e71"
+      },
+      "DocumentId_ed7306": {
+        "in": "path",
+        "required": true,
+        "name": "documentId",
+        "schema": {
+          "type": "string",
+          "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`. Use the `id` from `brains_documents_lookup` or the `documentId` from a comment thread. Paths are invalid here."
+        }
       },
       "EntryId": {
         "in": "path",
@@ -30527,7 +30512,7 @@
         "name": "folderId",
         "schema": {
           "type": "string",
-          "description": "Folder ID. Stays the same after a move or rename. Prefixed `fld_` ID, or a UUID."
+          "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
         }
       },
       "IfNoneMatch": {
@@ -30818,7 +30803,7 @@
         "name": "pageId",
         "schema": {
           "type": "string",
-          "description": "Page ID. Prefixed `page_` ID, or a UUID."
+          "description": "Page ID. Opaque; new IDs start with `page_`."
         }
       },
       "Path": {
@@ -30881,7 +30866,7 @@
         "name": "symlinkId",
         "schema": {
           "type": "string",
-          "description": "ID of the symbolic link itself. Prefixed `sym_` ID, or a UUID."
+          "description": "ID of the symbolic link itself. Opaque; new IDs start with `sym_`."
         }
       },
       "ThemeId": {
@@ -30931,7 +30916,7 @@
         "name": "uploadId",
         "schema": {
           "type": "string",
-          "description": "Upload ID from the create response (`id`) or an active MCP `path` upload (`uploadId`). Prefixed `upl_` ID, or a UUID."
+          "description": "Upload ID from the create response (`id`) or an active MCP `path` upload (`uploadId`). Opaque; new IDs start with `upl_`."
         }
       },
       "UserId": {
@@ -36699,7 +36684,7 @@
                     "description": "Describe what you tried, what happened and what you expected. Include relevant requests or tool calls, responses, errors, trace IDs, request IDs and document excerpts. Limit the description to 50000 characters."
                   },
                   "brainId": {
-                    "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID. If the issue affected a specific brain, include its ID to add its name and ID to the report.",
+                    "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`. If the issue affected a specific brain, include its ID to add its name and ID to the report.",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 200
@@ -40892,13 +40877,13 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "Brain ID only, not an alias. Prefixed `brn_` ID, or a UUID."
+              "description": "Brain ID only, not an alias. Opaque; new IDs start with `brn_`."
             },
             "allowEmptyValue": true,
             "allowReserved": true
           },
           {
-            "$ref": "#/components/parameters/DocumentId_d089e3"
+            "$ref": "#/components/parameters/DocumentId_8435e0"
           },
           {
             "in": "query",
@@ -42893,7 +42878,7 @@
         "tags": ["invitations"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "in": "query",
@@ -42910,7 +42895,7 @@
             "$ref": "#/components/parameters/Status"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_d089e3"
+            "$ref": "#/components/parameters/DocumentId_8435e0"
           },
           {
             "$ref": "#/components/parameters/Limit_2ffc35"
@@ -43030,7 +43015,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -43157,7 +43142,7 @@
         "tags": ["members"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "in": "query",
@@ -43312,7 +43297,7 @@
         "tags": ["members"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -43459,7 +43444,7 @@
         "tags": ["members"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -43559,7 +43544,7 @@
         "tags": ["members"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -43706,7 +43691,7 @@
         "tags": ["members"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -43844,7 +43829,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -44537,7 +44522,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -44668,7 +44653,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -44884,7 +44869,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "in": "query",
@@ -45058,7 +45043,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -45085,7 +45070,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                      "description": "Brain ID. Opaque; new IDs start with `brn_`."
                     },
                     "audience": {
                       "type": "string",
@@ -45196,7 +45181,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -45229,7 +45214,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 200,
-                      "description": "Brain ID. Prefixed `brn_` ID, or a UUID."
+                      "description": "Brain ID. Opaque; new IDs start with `brn_`."
                     },
                     "audience": {
                       "type": "string",
@@ -45429,7 +45414,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -45648,7 +45633,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "in": "query",
@@ -45813,7 +45798,7 @@
         "tags": ["publish"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -45906,14 +45891,14 @@
         "tags": ["publish"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "in": "query",
             "name": "documentId",
             "schema": {
               "type": "string",
-              "description": "ID of the published document. Renaming the document preserves its ID. Prefixed `doc_` ID, or a UUID."
+              "description": "ID of the published document. Renaming the document preserves its ID. Opaque; new IDs start with `doc_`."
             },
             "allowEmptyValue": true,
             "allowReserved": true
@@ -46036,7 +46021,7 @@
         "tags": ["publish"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/PageId"
@@ -46132,7 +46117,7 @@
         "tags": ["publish"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -46285,7 +46270,7 @@
                 "properties": {
                   "documentId": {
                     "type": "string",
-                    "description": "ID of the published document. Renaming the document preserves its ID. Prefixed `doc_` ID, or a UUID."
+                    "description": "ID of the published document. Renaming the document preserves its ID. Opaque; new IDs start with `doc_`."
                   },
                   "card": {
                     "description": "Base64-encoded PNG for link previews (1200 × 630 pixels, up to 1 MiB). Omit it to generate a card from the page title and description.",
@@ -46373,7 +46358,7 @@
         "tags": ["publish"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "$ref": "#/components/parameters/PageId"
@@ -46534,7 +46519,7 @@
         "tags": ["publish"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
             "in": "path",
@@ -46542,7 +46527,7 @@
             "name": "snapshotId",
             "schema": {
               "type": "string",
-              "description": "ID of a single page build. Prefixed `snap_` ID, or a UUID."
+              "description": "ID of a single page build. Opaque; new IDs start with `snap_`."
             }
           },
           {
@@ -46636,7 +46621,7 @@
         "tags": ["settings"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -46742,7 +46727,7 @@
         "tags": ["settings"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -46962,7 +46947,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -47147,7 +47132,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -47285,7 +47270,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "path",
@@ -47293,7 +47278,7 @@
             "name": "documentId",
             "schema": {
               "type": "string",
-              "description": "Document ID from `brains_space_documents_list` or `brains_documents_lookup`. Prefixed `doc_` ID, or a UUID."
+              "description": "Document ID from `brains_space_documents_list` or `brains_documents_lookup`. Opaque; new IDs start with `doc_`."
             }
           },
           {
@@ -47393,7 +47378,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -47531,7 +47516,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "path",
@@ -47539,7 +47524,7 @@
             "name": "assetId",
             "schema": {
               "type": "string",
-              "description": "Asset ID from `brains_space_assets_list`, `brains_files_list` or `brains_assets_lookup`. Prefixed `ast_` ID, or a UUID."
+              "description": "Asset ID from `brains_space_assets_list`, `brains_files_list` or `brains_assets_lookup`. Opaque; new IDs start with `ast_`."
             }
           },
           {
@@ -47639,7 +47624,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -47741,7 +47726,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -47908,7 +47893,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_d662bd"
+            "$ref": "#/components/parameters/BrainId_32a875"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -48170,7 +48155,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/ThreadId"
@@ -48269,7 +48254,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/ThreadId"
@@ -48402,7 +48387,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/ThreadId"
@@ -48526,7 +48511,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_d662bd"
+            "$ref": "#/components/parameters/BrainId_32a875"
           },
           {
             "in": "path",
@@ -48715,7 +48700,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/ThreadId"
@@ -48817,7 +48802,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/ThreadId"
@@ -48960,7 +48945,7 @@
         "tags": ["comments"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/ThreadId"
@@ -49087,10 +49072,10 @@
         "tags": ["share"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_6937db"
+            "$ref": "#/components/parameters/DocumentId_ed7306"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -49275,10 +49260,10 @@
         "tags": ["share"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_6937db"
+            "$ref": "#/components/parameters/DocumentId_ed7306"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -49491,10 +49476,10 @@
         "tags": ["share"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_6937db"
+            "$ref": "#/components/parameters/DocumentId_ed7306"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -49638,10 +49623,10 @@
         "tags": ["share"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_6937db"
+            "$ref": "#/components/parameters/DocumentId_ed7306"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -49797,10 +49782,10 @@
         "tags": ["share"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_043bba"
+            "$ref": "#/components/parameters/BrainId_1b32e4"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_6937db"
+            "$ref": "#/components/parameters/DocumentId_ed7306"
           },
           {
             "$ref": "#/components/parameters/UserId"
@@ -49938,10 +49923,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_d662bd"
+            "$ref": "#/components/parameters/BrainId_32a875"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_904d8d"
+            "$ref": "#/components/parameters/DocumentId_e6ed22"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -50052,10 +50037,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/Permanent"
@@ -50186,7 +50171,7 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Path"
@@ -50284,10 +50269,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_d662bd"
+            "$ref": "#/components/parameters/BrainId_32a875"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_904d8d"
+            "$ref": "#/components/parameters/DocumentId_e6ed22"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -50404,7 +50389,7 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Path"
@@ -50502,10 +50487,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_f66900"
@@ -50839,10 +50824,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_f66900"
@@ -51287,10 +51272,10 @@
         "tags": ["properties"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_f66900"
@@ -51658,10 +51643,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -51778,7 +51763,7 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -52071,10 +52056,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -52304,10 +52289,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -52444,10 +52429,10 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -52582,10 +52567,10 @@
         "tags": ["versions"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -52717,10 +52702,10 @@
         "tags": ["versions"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/Version_f916cf"
@@ -52867,10 +52852,10 @@
         "tags": ["versions"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/DocumentId_63edee"
+            "$ref": "#/components/parameters/DocumentId_70cfd0"
           },
           {
             "$ref": "#/components/parameters/Version_f916cf"
@@ -53129,7 +53114,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -53442,7 +53427,7 @@
         "tags": ["shared_with_me"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -53624,7 +53609,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/FolderId"
@@ -53724,7 +53709,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/FolderId"
@@ -53868,7 +53853,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -53979,7 +53964,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -54058,7 +54043,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "description": "Folder ID. Stays the same after a move or rename. Prefixed `fld_` ID, or a UUID."
+                      "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
                     },
                     "description": "IDs of the folders to read."
                   }
@@ -54102,7 +54087,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -54238,7 +54223,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/FolderId"
@@ -54388,7 +54373,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/FolderId"
@@ -54536,7 +54521,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/SymlinkId"
@@ -54636,7 +54621,7 @@
         "tags": ["brains"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/SymlinkId"
@@ -54767,7 +54752,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -54951,7 +54936,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_4c17f5"
@@ -55067,7 +55052,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_0c19bc"
@@ -55244,7 +55229,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_0c19bc"
@@ -55390,7 +55375,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_4c17f5"
@@ -55552,7 +55537,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_4c17f5"
@@ -55713,7 +55698,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_4c17f5"
@@ -55850,7 +55835,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_0c19bc"
@@ -55996,7 +55981,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_0c19bc"
@@ -56179,7 +56164,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -56398,7 +56383,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_697584"
@@ -56554,7 +56539,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_697584"
@@ -56717,7 +56702,7 @@
         "tags": ["skills"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Name_697584"
@@ -56870,7 +56855,7 @@
         "tags": ["read_asset"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -57016,10 +57001,10 @@
         "tags": ["versions"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_e37b28"
+            "$ref": "#/components/parameters/AssetId_68253b"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -57164,10 +57149,10 @@
         "tags": ["versions"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_e37b28"
+            "$ref": "#/components/parameters/AssetId_68253b"
           },
           {
             "$ref": "#/components/parameters/Version_15c217"
@@ -57282,10 +57267,10 @@
         "tags": ["versions"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_e37b28"
+            "$ref": "#/components/parameters/AssetId_68253b"
           },
           {
             "$ref": "#/components/parameters/Version_15c217"
@@ -57488,7 +57473,7 @@
         "tags": ["read_asset"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "path",
@@ -57496,7 +57481,7 @@
             "name": "assetId",
             "schema": {
               "type": "string",
-              "description": "Asset ID from `brains_files_list` or `brains_assets_lookup` (`id`), or from an upload (`asset.id`). Prefixed `ast_` ID, or a UUID."
+              "description": "Asset ID from `brains_files_list` or `brains_assets_lookup` (`id`), or from an upload (`asset.id`). Opaque; new IDs start with `ast_`."
             }
           },
           {
@@ -57600,10 +57585,10 @@
         "tags": ["read_asset"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_7ee49c"
+            "$ref": "#/components/parameters/AssetId_affbb6"
           },
           {
             "$ref": "#/components/parameters/Permanent"
@@ -57734,10 +57719,10 @@
         "tags": ["read_asset"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_7ee49c"
+            "$ref": "#/components/parameters/AssetId_affbb6"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -57888,10 +57873,10 @@
         "tags": ["read_asset"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_7ee49c"
+            "$ref": "#/components/parameters/AssetId_affbb6"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -58026,7 +58011,7 @@
         "tags": ["search"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_d662bd"
+            "$ref": "#/components/parameters/BrainId_32a875"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -58293,7 +58278,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -58515,7 +58500,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -58655,7 +58640,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/UploadId"
@@ -58758,7 +58743,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/UploadId"
@@ -58881,7 +58866,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/UploadId"
@@ -59040,7 +59025,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/UploadId"
@@ -59162,7 +59147,7 @@
         "tags": ["upload"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/UploadId"
@@ -59206,7 +59191,7 @@
                     },
                     "brainId": {
                       "type": "string",
-                      "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Prefixed `brn_` ID, or a UUID."
+                      "description": "ID of the brain containing the upload. Always returns the ID, even if you used an alias. Opaque; new IDs start with `brn_`."
                     },
                     "status": {
                       "type": "string",
@@ -59426,7 +59411,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -59478,7 +59463,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+                            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
                           },
                           "path": {
                             "type": "string",
@@ -59516,7 +59501,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+                            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
                           },
                           "path": {
                             "type": "string",
@@ -59641,7 +59626,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -59786,7 +59771,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -59979,7 +59964,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -60155,7 +60140,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -60204,7 +60189,7 @@
                               "properties": {
                                 "id": {
                                   "type": "string",
-                                  "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+                                  "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
                                 },
                                 "path": {
                                   "type": "string",
@@ -60356,7 +60341,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -60407,7 +60392,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+                            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
                           },
                           "path": {
                             "type": "string",
@@ -60535,7 +60520,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -60691,7 +60676,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -60857,7 +60842,7 @@
         "tags": ["links"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -60908,7 +60893,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "description": "Document ID, preserved on rename. Prefixed `doc_` ID, or a UUID."
+                            "description": "Document ID, preserved on rename. Opaque; new IDs start with `doc_`."
                           },
                           "path": {
                             "type": "string",
@@ -61044,7 +61029,7 @@
         "tags": ["trash"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/Cursor"
@@ -61200,7 +61185,7 @@
         "tags": ["trash"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeSessionId_dfde9a"
@@ -61346,7 +61331,7 @@
         "tags": ["trash"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/EntryId"
@@ -61452,7 +61437,7 @@
         "tags": ["trash"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/EntryId"
@@ -61593,7 +61578,7 @@
         "tags": ["trash"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/EntryId"
@@ -61758,7 +61743,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -61860,7 +61845,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -62060,7 +62045,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -62256,7 +62241,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -62451,7 +62436,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -62643,7 +62628,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -62835,7 +62820,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -63057,7 +63042,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -63266,7 +63251,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -63374,7 +63359,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -63571,7 +63556,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -63782,7 +63767,7 @@
         "tags": ["folder_sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -64081,7 +64066,7 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeExpectedPrincipalId"
@@ -64288,13 +64273,13 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "in": "path",
             "name": "uploadId",
             "required": true,
-            "description": "Upload ID from the create response (`id`). Prefixed `upl_` ID, or a UUID.",
+            "description": "Upload ID from the create response (`id`). Opaque; new IDs start with `upl_`.",
             "schema": {
               "type": "string"
             }
@@ -64656,7 +64641,7 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "$ref": "#/components/parameters/ImportId"
@@ -64770,7 +64755,7 @@
             "$ref": "#/components/responses/Status405"
           },
           "409": {
-            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, already-sealed, attempt-mismatch, attempt-active, destination-not-empty, cleanup-pending, copy-in-progress, principal-mismatch.",
+            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, already-sealed, attempt-mismatch, attempt-active, destination-not-empty, cleanup-pending, principal-mismatch.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -64796,8 +64781,7 @@
                 "attempt-mismatch",
                 "attempt-active",
                 "destination-not-empty",
-                "cleanup-pending",
-                "copy-in-progress"
+                "cleanup-pending"
               ],
               "guard": ["principal-mismatch"]
             }
@@ -64913,7 +64897,7 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "$ref": "#/components/parameters/ImportId"
@@ -65007,7 +64991,7 @@
             "$ref": "#/components/responses/Status405"
           },
           "409": {
-            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, attempt-active, copy-in-progress, principal-mismatch.",
+            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, attempt-active, principal-mismatch.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65031,8 +65015,7 @@
                 "brain-creation-failed",
                 "not-importing",
                 "already-sealed",
-                "attempt-active",
-                "copy-in-progress"
+                "attempt-active"
               ],
               "guard": ["principal-mismatch"]
             }
@@ -65125,7 +65108,7 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "$ref": "#/components/parameters/ImportId"
@@ -65239,7 +65222,7 @@
             "$ref": "#/components/responses/Status405"
           },
           "409": {
-            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, batch-conflict, out-of-order, unexpected-batch, copy-in-progress, principal-mismatch.",
+            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, batch-conflict, out-of-order, unexpected-batch, principal-mismatch.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65265,8 +65248,7 @@
                 "already-sealed",
                 "batch-conflict",
                 "out-of-order",
-                "unexpected-batch",
-                "copy-in-progress"
+                "unexpected-batch"
               ],
               "guard": ["principal-mismatch"]
             }
@@ -65390,7 +65372,7 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "$ref": "#/components/parameters/ImportId"
@@ -65539,7 +65521,7 @@
             }
           },
           "409": {
-            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, batches-incomplete, asset-path-taken, copy-in-progress, principal-mismatch.",
+            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, batches-incomplete, asset-path-taken, principal-mismatch.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65564,8 +65546,7 @@
                 "not-importing",
                 "already-sealed",
                 "batches-incomplete",
-                "asset-path-taken",
-                "copy-in-progress"
+                "asset-path-taken"
               ],
               "guard": ["principal-mismatch"]
             }
@@ -65699,7 +65680,7 @@
         "x-stability-level": "beta",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_f442f4"
+            "$ref": "#/components/parameters/BrainId_69d0b3"
           },
           {
             "$ref": "#/components/parameters/ImportId"
@@ -65803,7 +65784,7 @@
             "$ref": "#/components/responses/Status405"
           },
           "409": {
-            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, batches-incomplete, receipt-mismatch, copy-in-progress, principal-mismatch.",
+            "description": "Possible error names include workspace-read-only, brain-setting-up, brain-reopening, brain-creation-failed, not-importing, already-sealed, batches-incomplete, receipt-mismatch, principal-mismatch.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -65828,8 +65809,7 @@
                 "not-importing",
                 "already-sealed",
                 "batches-incomplete",
-                "receipt-mismatch",
-                "copy-in-progress"
+                "receipt-mismatch"
               ],
               "guard": ["principal-mismatch"]
             }
@@ -66046,7 +66026,7 @@
         },
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "in": "query",
@@ -66134,10 +66114,10 @@
         "description": "Downloads the current asset by ID, even after a move or rename. Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. To use a path from a document, see `brains_assets_path_download`. Local servers always send the file directly.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_5d03cd"
+            "$ref": "#/components/parameters/AssetId_d832aa"
           },
           {
             "$ref": "#/components/parameters/Disposition"
@@ -66279,10 +66259,10 @@
         "description": "Downloads a specific asset version. Use a `version` from the asset’s version history. Cloud downloads redirect to a temporary signed URL by default. Send `openknowledge-asset-delivery: bytes` for a direct download. `HEAD` returns the same status and headers without a body. Local servers do not keep asset versions and always return `404`.\n\n### Required permissions\n\nOn Cloud, `can_view` on the brain. A local server takes no credential.",
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId_ccd77a"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
-            "$ref": "#/components/parameters/AssetId_5d03cd"
+            "$ref": "#/components/parameters/AssetId_d832aa"
           },
           {
             "in": "path",

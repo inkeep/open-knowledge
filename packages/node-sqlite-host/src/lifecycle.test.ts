@@ -24,7 +24,7 @@ import { attachNodeBrain, listenNodeBrain } from './listener.ts';
 import { nativeBindingFor } from './native-binding.ts';
 import { closeHttpServer, ShutdownTimeoutError } from './shutdown.ts';
 import { localTokenResolver } from './token-resolver.ts';
-import { documentAt, writeDocumentAt } from './write-document.test-helper.ts';
+import { writeDocumentAt } from './write-document.test-helper.ts';
 
 const brainId = '12345678-1234-4234-8234-123456789012';
 const principalResolver = localTokenResolver('local-secret', 'local-user');
@@ -65,34 +65,6 @@ test('close is idempotent and each restart is a new server instance', async () =
   expect(second.brainId).toBe(brainId);
   expect(new Set([brainId, first.serverInstanceId, second.serverInstanceId]).size).toBe(3);
   await second.close();
-});
-
-test('reopening a legacy brain with its earlier accepted spelling keeps the stored identity', async () => {
-  const options = {
-    diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
-    databasePath: await databasePath(),
-    principalResolver,
-  };
-  const storedId = '6c1f7a0e-1111-4222-8333-444455556666';
-  const brainUrl = `http://127.0.0.1/v1/brains/${storedId}`;
-  const headers = { authorization: 'Bearer local-secret' };
-  const first = await startNodeBrain({ ...options, brainId: storedId });
-  const document = await documentAt(brainUrl, 'kept.md', {
-    headers,
-    send: (url, init) => first.fetch(new Request(url, init)),
-  }).finally(() => first.close());
-  expect(document.found).toBe(true);
-
-  const reopened = await startNodeBrain({ ...options, brainId: ` ${storedId.toUpperCase()} ` });
-  hosts.push(reopened);
-  expect(reopened.brainId).toBe(storedId);
-  await expect(
-    documentAt(brainUrl, 'kept.md', {
-      headers,
-      create: false,
-      send: (url, init) => reopened.fetch(new Request(url, init)),
-    }),
-  ).resolves.toEqual(document);
 });
 
 test('a second host is refused without interrupting the live writer', async () => {

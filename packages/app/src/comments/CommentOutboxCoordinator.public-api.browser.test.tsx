@@ -2,7 +2,7 @@ import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { refreshedOutboxPosts } from './comment-outbox-refresh.test-helper';
 import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-helper';
 import 'fake-indexeddb/auto';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 
@@ -26,10 +26,7 @@ vi.mock('./v1-lifecycle', () => ({
   releasePendingCommentAnchor: fixture.releaseAnchor,
 }));
 
-import {
-  mintedResourceIdFromUuid,
-  resourceIdFromUuid,
-} from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { reportAppUpdateRequired, resetAppUpdateRequiredForTests } from '@/lib/app-update-required';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { switchBrainScope } from '@/lib/brain-scope';
@@ -55,12 +52,7 @@ const EDIT_PATH = `${REPLY_PATH}/message`;
 const fetchMock = vi.fn<typeof fetch>();
 
 function createdThreadId(operationId: string): string {
-  return mintedResourceIdFromUuid('commentThread', operationId);
-}
-
-function otherThreadIdForm(operationId: string): string {
-  const created = createdThreadId(operationId);
-  return created === operationId ? resourceIdFromUuid('commentThread', operationId) : operationId;
+  return resourceIdFromUuid('commentThread', operationId);
 }
 
 const appliedThread = {
@@ -722,7 +714,10 @@ test('says a reply whose answer it cannot read is unconfirmed, then settles it f
     }
     if (pathOf(input) !== THREAD_PATH) return notFound();
     const record = (await listCommentOutbox(session))[0];
-    const messageId = record?.operation.kind === 'reply' ? record.operation.operationId : 'message';
+    const messageId =
+      record?.operation.kind === 'reply'
+        ? resourceIdFromUuid('commentMessage', record.operation.operationId)
+        : 'message';
     return Response.json({
       ...appliedThread,
       messages: [{ id: messageId, body: 'queued reply' }],
@@ -787,57 +782,6 @@ test('says an anchored comment whose answer it cannot read is unconfirmed, keeps
   expect(operationCalls()).toBe(1);
   expect(fixture.releaseAnchor).toHaveBeenCalledExactlyOnceWith(operationId);
   await waitFor(() => expect(screen.queryByText(UNCONFIRMED_TEXT)).toBeNull());
-});
-
-test('confirms an anchored comment against the thread ID the server reports in the other form, and hides it once the thread lists in either form', async () => {
-  const { session, operationId } = await queueAnchoredComment();
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
-  fixture.attachAnchor.mockReturnValue('missing');
-  const serverThreadId = otherThreadIdForm(operationId);
-  let created = false;
-  fetchMock.mockImplementation(async (input) => {
-    if (created) {
-      if (pathOf(input) !== `${COMMENTS_PATH}/${createdThreadId(operationId)}`) return notFound();
-      return Response.json({ ...appliedThread, id: serverThreadId, messages: [] });
-    }
-    created = true;
-    return Response.json({});
-  });
-
-  const app = renderOutbox();
-  await waitFor(async () =>
-    expect(await onlyRecord(session)).toMatchObject({ unconfirmed: 'read-back' }),
-  );
-  window.dispatchEvent(new Event('focus'));
-
-  await waitFor(() =>
-    expect(fixture.attachAnchor).toHaveBeenCalledWith(operationId, serverThreadId),
-  );
-  await waitFor(async () =>
-    expect(await onlyRecord(session)).toMatchObject({
-      status: 'confirmed',
-      threadId: serverThreadId,
-    }),
-  );
-  app.unmount();
-
-  const card = `comment-outbox-${operationId}`;
-  renderWithI18n(
-    <CommentOutboxProvider>
-      <section data-testid="unlisted">
-        <CommentOutboxStatus docId="doc" threadIds={[]} />
-      </section>
-      <section data-testid="listed-as-uuid">
-        <CommentOutboxStatus docId="doc" threadIds={[operationId]} />
-      </section>
-      <section data-testid="listed-as-prefixed">
-        <CommentOutboxStatus docId="doc" threadIds={[serverThreadId]} />
-      </section>
-    </CommentOutboxProvider>,
-  );
-  expect(await within(screen.getByTestId('unlisted')).findByTestId(card)).toBeTruthy();
-  expect(within(screen.getByTestId('listed-as-uuid')).queryByTestId(card)).toBeNull();
-  expect(within(screen.getByTestId('listed-as-prefixed')).queryByTestId(card)).toBeNull();
 });
 
 test('dismissing an unconfirmed comment removes only its local copy', async () => {

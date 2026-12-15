@@ -216,7 +216,6 @@ export async function exportNamedBrainForCloud(
   try {
     await applyLocalBrainMigrations(db);
     const plan = await planCloudImport(db, {
-      localProjectId: brain.brainId,
       documents: await liveCloudDocuments(db),
       exclusions: NO_CLOUD_EXCLUSIONS,
       ownerLocalIds: options.ownerLocalIds,

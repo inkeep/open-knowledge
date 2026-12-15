@@ -15,7 +15,7 @@ import {
   BRAIN_ACCESS_CAUSE_CODES,
   BrainActionDeniedError,
 } from '@inkeep/openknowledge-core/public-api';
-import { isResourceIdOfUuid } from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { ORPCError } from '@orpc/server';
 import {
   assertBrainMutationAuthority,
@@ -615,7 +615,7 @@ export function createAuthorizedCommentsProviders(
                 operation.kind === 'create' ? 'created' : 'replied',
                 result.thread,
                 (message) =>
-                  isResourceIdOfUuid('commentMessage', message.id, operation.operationId),
+                  message.id === resourceIdFromUuid('commentMessage', operation.operationId),
                 context.actor.id,
                 result.committedBy,
               )

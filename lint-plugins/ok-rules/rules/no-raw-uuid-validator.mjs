@@ -2,7 +2,7 @@ import { docsUrl } from '../docs.mjs';
 
 const URL = docsUrl('no-raw-uuid-validator');
 
-const MESSAGE = `Raw UUID validator outside the id module. New Cloud resource IDs are prefixed (\`brn_…\`, \`doc_…\`) while records made earlier keep bare UUIDs, so a check that accepts only a UUID refuses every new ID. Validate a resource ID with \`ResourceIdSchemas[kind]\` or \`isResourceId(kind, value)\` from @inkeep/openknowledge-core/resource-ids. For a value that stays a UUID, a token compared but never looked up, use the module's named token schema (\`RequestIdSchema\`, \`IdempotencyKeySchema\`, \`DocumentEpochSchema\` and the rest), or put \`// oxlint-disable-next-line ok/no-raw-uuid-validator -- <why this value stays a UUID>\` above it. See ${URL}`;
+const MESSAGE = `Raw UUID validator outside the id module. Cloud resource IDs are prefixed (\`brn_…\`, \`doc_…\`), so a check that accepts only a UUID refuses every one of them. Validate a resource ID with \`ResourceIdSchemas[kind]\` or \`isResourceId(kind, value)\` from @inkeep/openknowledge-core/resource-ids. For a value that stays a UUID, a token compared but never looked up, use the module's named token schema (\`RequestIdSchema\`, \`IdempotencyKeySchema\`, \`DocumentEpochSchema\` and the rest), or put \`// oxlint-disable-next-line ok/no-raw-uuid-validator -- <why this value stays a UUID>\` above it. See ${URL}`;
 
 export const UUID_METHODS = ['uuid', 'guid', 'uuidv4', 'uuidv6', 'uuidv7'];
 

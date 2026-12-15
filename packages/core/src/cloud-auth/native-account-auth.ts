@@ -194,10 +194,15 @@ function pendingRevocationRecord({
 }
 
 const LEGACY_NATIVE_PROJECT_PATH = new RegExp(`^/${CLOUD_BRAIN_ROOT_PATTERN}/([^/]+)$`);
+// oxlint-disable-next-line ok/no-raw-uuid-validator -- an earlier app stored these credentials under a brain's UUID, and retiring them has to recognise it
+const LEGACY_NATIVE_BRAIN_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isLegacyNativeProjectPath(pathname: string): boolean {
   const brainId = LEGACY_NATIVE_PROJECT_PATH.exec(pathname)?.[1];
-  return brainId !== undefined && isResourceId('brain', brainId);
+  return (
+    brainId !== undefined &&
+    (isResourceId('brain', brainId) || LEGACY_NATIVE_BRAIN_UUID.test(brainId))
+  );
 }
 
 function isLegacyNativeResource(resource: URL): boolean {

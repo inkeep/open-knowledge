@@ -1,8 +1,6 @@
 const ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 const SUFFIX_LENGTH = 26;
-export const UUID_PATTERN =
-  '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
-const UUID = new RegExp(`^${UUID_PATTERN}$`);
+const UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 const UNIX_MS_SHIFT = 80n;
 const UUID_V7_VERSION_BITS = 0x7n << 76n;
@@ -33,10 +31,7 @@ export function decodeResourceIdSuffix(suffix: string): string {
   if (!SUFFIX.test(suffix)) throw new TypeError('Expected a resource ID suffix to decode.');
   let value = 0n;
   for (const char of suffix) value = (value << 5n) | BigInt(ALPHABET.indexOf(char));
-  return dashedUuidOfHex(value.toString(16).padStart(32, '0'));
-}
-
-export function dashedUuidOfHex(hex: string): string {
+  const hex = value.toString(16).padStart(32, '0');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 

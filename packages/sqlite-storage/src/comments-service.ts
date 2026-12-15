@@ -28,11 +28,7 @@ import {
 } from '@inkeep/openknowledge-core/comments-api';
 import { isEmailAddress } from '@inkeep/openknowledge-core/public-api';
 import type { User, WriterCredit } from '@inkeep/openknowledge-core/public-api/schemas';
-import {
-  generateResourceId,
-  isResourceIdOfUuid,
-  resourceIdFormsOfUuid,
-} from '@inkeep/openknowledge-core/resource-ids';
+import { generateResourceId, resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { presentCredit, type StoredCredit } from '@inkeep/openknowledge-core/utils/identity';
 import type { CommentMentionScope } from '@inkeep/openknowledge-server/comments-api';
 import {
@@ -438,11 +434,7 @@ function readOperationThread(
   operationId: string,
   workspaceId: string,
 ): StoredThread | null {
-  for (const threadId of resourceIdFormsOfUuid('commentThread', operationId)) {
-    const thread = readScopedThread(tx, threadId, workspaceId);
-    if (thread) return thread;
-  }
-  return null;
+  return readScopedThread(tx, resourceIdFromUuid('commentThread', operationId), workspaceId);
 }
 
 interface DeletedOperationThread {
@@ -458,8 +450,8 @@ function readDeletedOperationThread(
   operationId: string,
 ): DeletedOperationThread | undefined {
   return tx.query<DeletedOperationThread>(
-    'SELECT thread_id AS threadId, created_by AS createdBy, doc_id AS docId, visibility, target FROM comment_threads WHERE thread_id IN (?, ?) AND deleted_at IS NOT NULL',
-    [...resourceIdFormsOfUuid('commentThread', operationId)],
+    'SELECT thread_id AS threadId, created_by AS createdBy, doc_id AS docId, visibility, target FROM comment_threads WHERE thread_id = ? AND deleted_at IS NOT NULL',
+    [resourceIdFromUuid('commentThread', operationId)],
   ).rows[0];
 }
 
@@ -495,8 +487,8 @@ function readOperationMessage(
     `SELECT message_id AS messageId, thread_id AS threadId, created_by AS createdBy,
             original_body_hash AS originalBodyHash,
             CASE WHEN original_body_hash IS NULL AND updated_at = created_at THEN body END AS legacyBody
-     FROM comment_messages WHERE message_id IN (?, ?)`,
-    [...resourceIdFormsOfUuid('commentMessage', operationId)],
+     FROM comment_messages WHERE message_id = ?`,
+    [resourceIdFromUuid('commentMessage', operationId)],
   ).rows[0];
 }
 
@@ -1290,7 +1282,7 @@ function createScopedCommentsService(
               if (
                 previous.threadId !== thread.threadId ||
                 previous.createdBy !== actor ||
-                isResourceIdOfUuid('commentThread', thread.threadId, operation.operationId) ||
+                thread.threadId === resourceIdFromUuid('commentThread', operation.operationId) ||
                 !matchesOriginalBody(previous, operation.payload.body)
               )
                 return { ok: false, reason: 'operation-conflict' };

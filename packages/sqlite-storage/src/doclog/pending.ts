@@ -1,6 +1,5 @@
 import { type DocId, parseDocId } from '@inkeep/openknowledge-server/storage-core';
 import type { BrainTransaction } from '../db/contract.ts';
-import { jsonArrayBatches } from '../db/json-batches.ts';
 
 export interface LogPending {
   readonly bytes: number;
@@ -41,61 +40,6 @@ export function recomputeLogPending(tx: BrainTransaction, doc: DocId, epoch: str
      WHERE doc_id = ? AND epoch = ?`,
     [doc, epoch],
   );
-}
-
-export interface PreparedLogPending {
-  readonly docId: string;
-  readonly epoch: string;
-  readonly bytes: number;
-  readonly since: number | null;
-  readonly lastEditAt: number | null;
-}
-
-export function readLogPendingInRange(
-  tx: BrainTransaction,
-  range: { readonly after: string; readonly through: string },
-): PreparedLogPending[] {
-  return tx
-    .query<{
-      doc_id: string;
-      epoch: string;
-      bytes: number;
-      since: number | null;
-      last_edit_at: number | null;
-    }>(
-      `SELECT s.doc_id AS doc_id, s.epoch AS epoch, COALESCE(SUM(u.total_bytes), 0) AS bytes,
-              MIN(u.actor_timestamp) AS since, MAX(u.actor_timestamp) AS last_edit_at
-         FROM docs d
-         JOIN doc_log_state s ON s.doc_id = d.doc_id AND s.epoch = d.current_epoch
-         LEFT JOIN doc_updates u ON u.doc_id = s.doc_id AND u.epoch = s.epoch
-          AND u.seq > s.archived_through
-        WHERE d.deleted_at IS NULL AND d.doc_id > ? AND d.doc_id <= ?
-        GROUP BY s.doc_id, s.epoch`,
-      [range.after, range.through],
-    )
-    .rows.map((row) => ({
-      docId: row.doc_id,
-      epoch: row.epoch,
-      bytes: Number(row.bytes),
-      since: row.since === null ? null : Number(row.since),
-      lastEditAt: row.last_edit_at === null ? null : Number(row.last_edit_at),
-    }));
-}
-
-export function applyLogPending(
-  tx: BrainTransaction,
-  pending: readonly PreparedLogPending[],
-): void {
-  for (const batch of jsonArrayBatches(
-    pending.map((entry) => [entry.docId, entry.epoch, entry.bytes, entry.since, entry.lastEditAt]),
-  ))
-    tx.query(
-      `UPDATE doc_log_state
-          SET pending_bytes = j.value ->> 2, pending_since = j.value ->> 3, last_edit_at = j.value ->> 4
-         FROM json_each(?) j
-        WHERE doc_log_state.doc_id = j.value ->> 0 AND doc_log_state.epoch = j.value ->> 1`,
-      [batch],
-    );
 }
 
 export function suspendLogPending(tx: BrainTransaction, doc: DocId): void {

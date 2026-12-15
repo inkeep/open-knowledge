@@ -14,7 +14,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { CustodyStore, seedImportedBinding } from '@inkeep/openknowledge-daemon';
 import { acquireServerLock, releaseServerLock } from '@inkeep/openknowledge-server';
 import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
@@ -433,7 +432,7 @@ test('export after the server stopped captures offline edits and replays into a 
   expect(scratch.receipt.counts).toMatchObject({ docs: 3, threads: 1, messages: 1 });
   expect(scratch.threads).toEqual([
     {
-      thread_id: resourceIdFromUuid('commentThread', V1_THREAD),
+      thread_id: V1_THREAD,
       visibility: 'shared',
       created_by: OWNER_SUBJECT,
     },

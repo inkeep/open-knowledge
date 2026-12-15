@@ -7,15 +7,12 @@ export { isSystemWriterId };
 export const IMPORTED_CONTRIBUTOR_DISPLAY_NAME = 'Imported contributor';
 export const IMPORTED_CONTRIBUTOR_SOURCE = 'local-import';
 
-export type ImportPrincipalMode = 'local' | 'verbatim';
-
 export interface ImportPrincipalContext {
   readonly ownerSubject: string;
   readonly ownerLocalIds: ReadonlySet<string>;
-  readonly mode?: ImportPrincipalMode;
 }
 
-export type ImportPrincipalClass = 'owner' | 'system' | 'agent' | 'imported' | 'verbatim';
+export type ImportPrincipalClass = 'owner' | 'system' | 'agent' | 'imported';
 
 export interface MappedPrincipal {
   readonly id: string;
@@ -47,7 +44,6 @@ export function isImportedContributorId(id: string): boolean {
 
 export function mapImportPrincipal(id: string, context: ImportPrincipalContext): MappedPrincipal {
   if (id === context.ownerSubject) return { id, kind: 'owner', original: id };
-  if (context.mode === 'verbatim') return { id, kind: 'verbatim', original: id };
   const carried = carryLocalPrincipalId(id);
   if (carried && context.ownerLocalIds.has(carried))
     return { id: context.ownerSubject, kind: 'owner', original: id };
