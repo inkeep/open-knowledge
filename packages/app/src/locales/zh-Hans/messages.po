@@ -7429,6 +7429,9 @@ msgstr "如果终端找不到 Claude，说明 Claude 适配器安装不完整。
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "如果一直出现这种情况，请使用你登录所用的电子邮件地址发送电子邮件至 {cancelEmail}。"
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "关闭后，你可以稍后在该云端大脑的“文件夹同步”设置中启动文件夹同步。"
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "关闭后，将无法在此处重试。如需重新开始，请在此应用中删除该云端大脑，然后打开文件夹，再次将其移到云端。"
 
@@ -14386,6 +14389,9 @@ msgstr "所选项已不在列表中。"
 msgid "The CLI works better with the Skill."
 msgstr "CLI 搭配技能效果更好。"
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "云端大脑已就绪，但文件夹同步无法启动。请重试。"
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "云端大脑已就绪，但无法打开它的窗口。请打开它以完成设置。"
 
@@ -15604,6 +15610,9 @@ msgstr "这个文件夹是空的。"
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "此文件夹位于 Git 子模块内，文件夹同步不支持子模块。"
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "此文件夹已链接，但文件夹同步无法启动。"
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "此文件夹仍处于链接状态，但同步已暂停。选择“停止同步”以释放它，然后选择“选择文件夹”并选中此文件夹，即可恢复同步。"

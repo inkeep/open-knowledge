@@ -332,6 +332,25 @@ describe('bind admission', () => {
     });
   });
 
+  test('a picked folder whose host cannot start stays linked and is reported as not started under its linked path', async () => {
+    const picked = '/Users/me/Documents/Picked';
+    const linked = '/private/Users/me/Documents/Picked';
+    const h = makeHarness({
+      forkHost: unforkable().forkHost,
+      realpath: (folder) => (folder === picked ? linked : folder),
+    });
+    onTestFinished(() => h.manager.stopAll());
+
+    expect(await h.manager.bind(URL_A, 'Notes', picked)).toEqual({
+      ok: false,
+      reason: 'not-started',
+      folder: linked,
+      message: 'spawn EAGAIN',
+    });
+    expect(h.bindings).toEqual([{ projectUrl: URL_A, folder: linked, principalId: PRINCIPAL_A }]);
+    expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'error', startRetry: 'waiting' });
+  });
+
   test('a cancelled picker is a silent refusal', async () => {
     const h = makeHarness({ promptFolder: async () => null });
     expect(await h.manager.bind(URL_A, 'w')).toMatchObject({ ok: false, reason: 'cancelled' });
@@ -755,7 +774,11 @@ describe('bind admission', () => {
 
   test('a folder that does not exist yet is created', async () => {
     const mkdir = vi.fn(() => {});
-    const h = makeHarness({ folderState: () => 'free', mkdir });
+    const h = makeHarness({
+      folderState: () => 'free',
+      mkdir,
+      custodyState: async () => 'present',
+    });
     expect(await h.manager.bind(URL_A, 'w')).toMatchObject({ ok: true });
     expect(mkdir).toHaveBeenCalledWith('/Users/me/Documents/Notes');
   });
@@ -1239,6 +1262,85 @@ describe('prepared bind admission', () => {
     });
     expect(mkdir).not.toHaveBeenCalled();
     expect(h.bindings).toEqual([]);
+  });
+
+  test('a prepared folder whose host cannot start stays linked and is reported as not started, and the same attempt starts it later', async () => {
+    const forks = unforkable();
+    const { h } = preparedHarness(stampFor(), { forkHost: forks.forkHost });
+    onTestFinished(() => h.manager.stopAll());
+
+    expect(
+      await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, { attemptId: 'attempt-1' }),
+    ).toEqual({ ok: false, reason: 'not-started', folder: REAL, message: 'spawn EAGAIN' });
+    expect(h.bindings).toEqual([{ projectUrl: URL_A, folder: REAL, principalId: PRINCIPAL_A }]);
+    expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'error', startRetry: 'waiting' });
+
+    expect(
+      await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, { attemptId: 'attempt-1' }),
+    ).toMatchObject({ ok: false, reason: 'not-started' });
+
+    forks.recover();
+    expect(
+      await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, { attemptId: 'attempt-1' }),
+    ).toEqual({ ok: true, folder: REAL });
+    expect(forks.hosts).toHaveLength(1);
+    settle(forks.hosts[0] as FakeHost);
+    expect(h.manager.getState(URL_A)).toMatchObject({ phase: 'up-to-date', lastError: null });
+  });
+
+  test('a prepared bind repeated while the automatic retry is starting the folder answers success', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => vi.useRealTimers());
+    const forks = unforkable();
+    const { h } = preparedHarness(stampFor(), { forkHost: forks.forkHost });
+    onTestFinished(async () => {
+      const stopped = h.manager.stopAll();
+      for (const host of forks.hosts) host.exit();
+      await stopped;
+      h.manager.dispose();
+    });
+    const options = { attemptId: 'attempt-1' };
+
+    expect(await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, options)).toMatchObject({
+      ok: false,
+      reason: 'not-started',
+    });
+    forks.recover();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(forks.hosts).toHaveLength(1);
+    expect(h.manager.getState(URL_A)).toMatchObject({ lastError: 'spawn EAGAIN' });
+
+    expect(await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, options)).toEqual({
+      ok: true,
+      folder: REAL,
+    });
+    expect(forks.hosts).toHaveLength(1);
+  });
+
+  test('repeating a prepared bind whose folder already syncs answers success and leaves its host running', async () => {
+    const { h } = preparedHarness(stampFor());
+    const options = { attemptId: 'attempt-1' };
+    await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, options);
+    settle(h.hosts[0] as FakeHost);
+
+    expect(await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, options)).toEqual({
+      ok: true,
+      folder: REAL,
+    });
+    expect(h.hosts).toHaveLength(1);
+    expect(h.hosts[0]?.received).not.toContainEqual({ type: 'shutdown' });
+    expect(h.manager.getState(URL_A)?.phase).toBe('up-to-date');
+  });
+
+  test('a prepared bind from another attempt is refused while the folder keeps its link', async () => {
+    const { h } = preparedHarness(stampFor());
+    await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, { attemptId: 'attempt-1' });
+
+    expect(
+      await h.manager.bindPrepared(URL_A, 'Converted', PREPARED, { attemptId: 'attempt-2' }),
+    ).toMatchObject({ ok: false });
+    expect(h.bindings).toEqual([{ projectUrl: URL_A, folder: REAL, principalId: PRINCIPAL_A }]);
+    expect(h.hosts).toHaveLength(1);
   });
 
   test('a prepared bind and a picker bind racing for one brain settle on one folder', async () => {
@@ -5181,6 +5283,29 @@ describe('resume, unbind, open and quit', () => {
 });
 
 describe('changing the folder', () => {
+  test('a new folder whose host cannot start is linked and reported as not started, not as folder sync being off', async () => {
+    const h = makeHarness();
+    onTestFinished(() => h.manager.stopAll());
+    await bindAndSettle(h);
+    h.deps.promptFolder = async () => '/Users/me/Documents/Elsewhere';
+    h.deps.forkHost = unforkable().forkHost;
+
+    expect(await h.manager.change(URL_A, 'My Project')).toEqual({
+      ok: false,
+      reason: 'not-started',
+      folder: '/Users/me/Documents/Elsewhere',
+      message: 'spawn EAGAIN',
+    });
+    expect(h.bindings).toEqual([
+      { projectUrl: URL_A, folder: '/Users/me/Documents/Elsewhere', principalId: PRINCIPAL_A },
+    ]);
+    expect(h.manager.getState(URL_A)).toMatchObject({
+      folder: '/Users/me/Documents/Elsewhere',
+      phase: 'error',
+      startRetry: 'waiting',
+    });
+  });
+
   test('moves syncing to a new empty folder and leaves the old one alone', async () => {
     const h = makeHarness();
     const first = await bindAndSettle(h);
@@ -7916,6 +8041,23 @@ describe('a synced folder whose daemon has work left', () => {
     expect(h.undrainedWrites).toEqual([true]);
   });
 });
+
+function unforkable() {
+  const hosts: FakeHost[] = [];
+  let recovered = false;
+  return {
+    hosts,
+    recover: () => {
+      recovered = true;
+    },
+    forkHost: (): FakeHost => {
+      if (!recovered) throw new Error('spawn EAGAIN');
+      const host = new FakeHost();
+      hosts.push(host);
+      return host;
+    },
+  };
+}
 
 function destinationFixture() {
   const locations = new Map<string, string>();

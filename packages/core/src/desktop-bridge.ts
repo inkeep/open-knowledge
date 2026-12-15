@@ -1870,6 +1870,7 @@ export type CloudFolderBindFailureReason =
   | 'not-original'
   | 'unsafe-location'
   | 'unsupported-project-filesystem'
+  | 'not-started'
   | 'error';
 
 export const CLOUD_FOLDER_UNSAFE_LOCATIONS = [
@@ -2134,6 +2135,7 @@ export type CloudConvertProblem =
   | 'local-busy'
   | 'cloud-unavailable'
   | 'cloud-open-failed'
+  | 'folder-sync-not-started'
   | 'network'
   | 'unexpected';
 
@@ -2260,14 +2262,30 @@ export type CloudFolderBindResult =
           readonly unsafeLocation?: never;
         }
       | {
+          readonly reason: 'not-started';
+          readonly folder: string;
+          readonly unsafeLocation?: never;
+        }
+      | {
           readonly reason: Exclude<
             CloudFolderBindFailureReason,
-            'cancelled' | 'unsafe-location' | 'unsupported-project-filesystem'
+            'cancelled' | 'unsafe-location' | 'unsupported-project-filesystem' | 'not-started'
           >;
           readonly folder?: string;
           readonly unsafeLocation?: never;
         }
     ));
+
+export type CloudFolderLinkedResult = Extract<
+  CloudFolderBindResult,
+  { readonly ok: true } | { readonly reason: 'not-started' }
+>;
+
+export function cloudFolderLinked(
+  result: CloudFolderBindResult,
+): result is CloudFolderLinkedResult {
+  return result.ok || result.reason === 'not-started';
+}
 
 export const TRASH_ITEM_REFUSAL_REASONS = [
   'not-found',

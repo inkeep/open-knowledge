@@ -7429,6 +7429,9 @@ msgstr "터미널에서 Claude를 찾을 수 없다면 Claude 어댑터가 완�
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "계속 이런 일이 생기면 로그인할 때 쓰는 이메일 주소에서 {cancelEmail}(으)로 이메일을 보내세요."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "이 창을 닫아도 나중에 클라우드 브레인의 폴더 동기화 설정에서 폴더 동기화를 시작할 수 있습니다."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "이 창을 닫으면 여기서 다시 시도할 수 없습니다. 처음부터 다시 하려면 이 앱에서 클라우드 브레인을 삭제한 다음 폴더를 열고 다시 옮기세요."
 
@@ -14386,6 +14389,9 @@ msgstr "선택한 항목이 더 이상 목록에 없습니다."
 msgid "The CLI works better with the Skill."
 msgstr "CLI는 스킬과 함께 쓰면 더 잘 작동합니다."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "클라우드 브레인이 준비되었지만 폴더 동기화를 시작할 수 없습니다. 다시 시도하세요."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "클라우드 브레인이 준비되었지만 창을 열 수 없습니다. 브레인을 열어 설정을 완료하세요."
 
@@ -15604,6 +15610,9 @@ msgstr "이 폴더는 비어 있습니다."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "이 폴더는 Git 서브모듈 안에 있으며, 폴더 동기화는 서브모듈을 지원하지 않습니다."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "이 폴더는 연결되었지만 폴더 동기화를 시작할 수 없습니다."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "이 폴더는 여전히 연결되어 있지만 동기화가 일시 중지되었습니다. 동기화 중지를 선택해 연결을 해제한 다음 폴더 선택을 눌러 이 폴더를 고르면 동기화가 다시 시작됩니다."

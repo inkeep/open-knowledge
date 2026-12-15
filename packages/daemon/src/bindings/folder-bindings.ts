@@ -52,7 +52,9 @@ import {
   CLOUD_FOLDER_LOSS_NOTICE_REASON,
   type CloudFolderBindAdvice,
   type CloudFolderCommandFailureReason,
+  type CloudFolderLinkedResult,
   cloudFolderActivityKeptUntilDismissed,
+  cloudFolderLinked,
   cloudFolderStuckNeedsAttention,
   isCloudFolderCommandFailureReason,
   isCloudFolderSyncStateProblem,
@@ -410,6 +412,12 @@ export const ACCOUNT_CHANGED_REFUSAL = {
   message: 'The signed-in account changed while the folder was being set up. Try again.',
 } as const satisfies CloudFolderBindResult;
 
+const ALREADY_BOUND_REFUSAL = {
+  ok: false,
+  reason: 'already-bound',
+  message: 'This brain already keeps a local folder.',
+} as const satisfies CloudFolderBindResult;
+
 const BRANCHES_CANCELLED = {
   ok: false,
   reason: 'cancelled',
@@ -454,7 +462,7 @@ function bindAdvice(failure: CloudDocumentsProbeFailure): BindRefusalAdvice {
     : BIND_ADVICE_BY_UNANSWERED_PROBE[failure.kind];
 }
 
-function bindRefusal(failure: CloudDocumentsProbeFailure): CloudFolderBindResult {
+function bindRefusal(failure: CloudDocumentsProbeFailure): BindRefusal {
   const advice = bindAdvice(failure);
   if (advice === 'sign-in') return SIGN_IN_REFUSAL;
   return { ok: false, reason: 'error', message: BIND_REFUSAL_MESSAGES[advice], advice };
@@ -512,7 +520,7 @@ const UNREADABLE_FOLDER_REFUSAL = {
   message: 'That folder could not be read.',
 } as const satisfies CloudFolderBindResult;
 
-type BindRefusal = Extract<CloudFolderBindResult, { ok: false }>;
+type BindRefusal = Exclude<CloudFolderBindResult, CloudFolderLinkedResult>;
 
 function isFolderPath(requested: unknown): requested is string {
   return typeof requested === 'string' && isAbsolute(requested) && !requested.includes('\0');
@@ -762,7 +770,10 @@ export type FolderPreflight =
   | { readonly ok: true; readonly folder: string; readonly populated: boolean }
   | {
       readonly ok: false;
-      readonly reason: CloudFolderBindFailureReason | 'folder-missing' | 'not-a-folder';
+      readonly reason:
+        | Exclude<CloudFolderBindFailureReason, 'not-started'>
+        | 'folder-missing'
+        | 'not-a-folder';
       readonly message: string;
       readonly unsafeLocation?: CloudFolderUnsafeLocation;
     };
@@ -2874,6 +2885,13 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     return enqueue(runtime, () => doStart(runtime));
   }
 
+  function linkedAnswer(runtime: BindingRuntime): CloudFolderLinkedResult {
+    const { folder, hostState, lastError } = runtime;
+    return lastError === null || folderHostRunning(hostState)
+      ? { ok: true, folder }
+      : { ok: false, reason: 'not-started', folder, message: lastError };
+  }
+
   function stopBinding(runtime: BindingRuntime): Promise<void> {
     runtime.desiredRunning = false;
     cancelCredentialResume(runtime);
@@ -3352,22 +3370,25 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     requestedFolder?: string,
   ): Promise<CloudFolderBindResult> {
     const attempt: FolderSetupAttempt = { created: [], picked: requestedFolder };
-    let committed = false;
+    let linked = false;
     let reason: Extract<CloudFolderBindResult, { ok: false }>['reason'] | undefined = 'error';
     try {
       const result = await run(attempt);
-      committed = result.ok;
       reason = result.ok ? undefined : result.reason;
-      if (!result.ok && result.reason !== 'cancelled' && typeof attempt.picked === 'string')
+      if (cloudFolderLinked(result)) {
+        linked = true;
+        return result;
+      }
+      if (result.reason !== 'cancelled' && typeof attempt.picked === 'string')
         return { ...result, folder: attempt.picked };
       return result;
     } finally {
-      if (!committed) cleanupFolders(brainUrl, attempt.created);
+      if (!linked) cleanupFolders(brainUrl, attempt.created);
       deps.logger.info(
         {
           projectUrl: brainUrl,
           choice: requestedFolder === undefined ? 'picked' : 'suggested',
-          outcome: committed ? 'success' : 'failure',
+          outcome: reason === undefined ? 'success' : 'failure',
           ...(reason === undefined ? {} : { reason }),
         },
         'cloud folder bind',
@@ -3393,7 +3414,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
         };
         readonly original?: OriginalFolder;
       }
-    | Extract<CloudFolderBindResult, { ok: false }>;
+    | BindRefusal;
 
   function insideItsOwnBrain(original: OriginalFolder | null): boolean {
     return original?.kind === 'linked' && original.binding.projectDir !== undefined;
@@ -3732,13 +3753,13 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     }
     const runtime = await adoptBinding({ projectUrl: brainUrl, folder, principalId: principal });
     await startBinding(runtime);
-    return { ok: true, folder };
+    return linkedAnswer(runtime);
   }
 
   async function turnRetiredBackOn(
     record: RetiredCloudFolderBinding,
     principal: string,
-  ): Promise<Extract<CloudFolderBindResult, { ok: false }> | null> {
+  ): Promise<BindRefusal | null> {
     let outcome: ReenabledCustodyOutcome;
     try {
       outcome = await deps.reenableCustody({
@@ -3766,7 +3787,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     brainUrl: string,
     folder: string,
     principal: string,
-  ): Promise<Extract<CloudFolderBindResult, { ok: false }> | null> {
+  ): Promise<BindRefusal | null> {
     const record = retiredRecordFor(brainUrl, folder);
     if (record === null) return null;
     if (record.principalId !== null && record.principalId !== principal)
@@ -4195,7 +4216,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
         readonly selections: readonly CloudFolderBranchSelection[];
         readonly proposal: CloudFolderBranchProposal;
       }
-    | Extract<CloudFolderBindResult, { ok: false }>;
+    | BindRefusal;
 
   const NO_SETUP_BRANCHES: SetupBranches = { ok: true, selections: null };
 
@@ -4335,13 +4356,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     const headers = credentialHeaders(deps.currentCredential(brainUrl));
     const principal = deps.currentPrincipal(brainUrl);
     if (headers === null || principal === null) return SIGN_IN_REFUSAL;
-    if (persistedFolder(brainUrl) !== null) {
-      return {
-        ok: false,
-        reason: 'already-bound',
-        message: 'This brain already keeps a local folder.',
-      };
-    }
+    if (persistedFolder(brainUrl) !== null) return ALREADY_BOUND_REFUSAL;
     const choice = await chooseFolder(
       brainUrl,
       brainName,
@@ -4354,13 +4369,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     if (!choice.ok) return choice;
     const branches = await chooseSetupBranches(brainUrl, brainName, choice.folder, answers);
     if (!branches.ok) return branches;
-    if (persistedFolder(brainUrl) !== null) {
-      return {
-        ok: false,
-        reason: 'already-bound',
-        message: 'This brain already keeps a local folder.',
-      };
-    }
+    if (persistedFolder(brainUrl) !== null) return ALREADY_BOUND_REFUSAL;
     if (choice.original?.kind === 'retired') {
       const refused = await relocateRetired(
         brainUrl,
@@ -4371,7 +4380,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
       if (refused !== null) return refused;
     }
     const result = await commitFolder(brainUrl, choice.folder, principal);
-    if (result.ok) {
+    if (cloudFolderLinked(result)) {
       rememberPick(brainUrl, choice);
       afterSetup(brainUrl, branches);
     }
@@ -4433,11 +4442,12 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
       );
       throw new Error(changeFailedMessage(messageOf(err), previous));
     }
-    if (result.ok) {
+    if (cloudFolderLinked(result)) {
       rememberPick(brainUrl, choice);
       afterSetup(brainUrl, branches);
+      return result;
     }
-    if (result.ok || previous === null) return result;
+    if (previous === null) return result;
     deps.logger.warn(
       { projectUrl: brainUrl, reason: result.message },
       'cloud folder change failed; the previous folder stays off',
@@ -4540,12 +4550,13 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
         if (runtime !== undefined && runtimes.get(brainUrl) === runtime) runtimes.delete(brainUrl);
         moveHandoffs(brainUrl, binding.folder, folder);
       }
-      await startBinding(await adoptBinding(next));
+      const adopted = await adoptBinding(next);
+      await startBinding(adopted);
       deps.logger.info(
         { projectUrl: brainUrl, moved: binding.folder !== folder },
         'the original folder was found again and linked',
       );
-      return { ok: true, folder };
+      return linkedAnswer(adopted);
     } catch (error) {
       deps.logger.warn(
         { projectUrl: brainUrl, relinked, reason: messageOf(error) },
@@ -4625,13 +4636,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     if (credentialHeaders(deps.currentCredential(brainUrl)) === null || principal === null) {
       return SIGN_IN_REFUSAL;
     }
-    if (persistedFolder(brainUrl) !== null) {
-      return {
-        ok: false,
-        reason: 'already-bound',
-        message: 'This brain already keeps a local folder.',
-      };
-    }
+    const linked = persistedFolder(brainUrl);
     if (deps.folderState(requestedFolder) === 'free') {
       return {
         ok: false,
@@ -4651,6 +4656,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
       };
     }
     const { folder } = target;
+    if (linked !== null && linked !== folder) return ALREADY_BOUND_REFUSAL;
 
     let brainDir: string | undefined;
     if (options.projectDir !== undefined) {
@@ -4716,19 +4722,22 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
       };
     }
 
+    if (linked !== null) {
+      const branches = await preparedSetupBranches(brainUrl, folder, options.branches);
+      await resumeBound(brainUrl);
+      const runtime = persistedRuntime(brainUrl);
+      if (runtime === null) return ACCOUNT_CHANGED_REFUSAL;
+      afterSetup(brainUrl, branches);
+      return linkedAnswer(runtime);
+    }
+
     const reclaimed = await reclaimRetiredPaused(brainUrl, folder, principal);
     if (reclaimed !== null) return reclaimed;
 
     const overlap = overlappingBinding(folder, principal, brainUrl);
     if (overlap !== null) return overlap;
 
-    if (persistedFolder(brainUrl) !== null) {
-      return {
-        ok: false,
-        reason: 'already-bound',
-        message: 'This brain already keeps a local folder.',
-      };
-    }
+    if (persistedFolder(brainUrl) !== null) return ALREADY_BOUND_REFUSAL;
 
     if (deps.currentPrincipal(brainUrl) !== principal) return ACCOUNT_CHANGED_REFUSAL;
     const branches = await preparedSetupBranches(brainUrl, folder, options.branches);
@@ -4741,7 +4750,7 @@ export function createFolderBindingManager(deps: FolderBindingManagerDeps): Fold
     await startBinding(runtime);
     afterSetup(brainUrl, branches);
     deps.logger.info({ projectUrl: brainUrl }, 'cloud folder bound for a converted project');
-    return { ok: true, folder };
+    return linkedAnswer(runtime);
   }
 
   function ownBinding(

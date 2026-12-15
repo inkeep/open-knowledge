@@ -782,15 +782,16 @@ export function startHostSync(options: HostSyncOptions): HostSync {
         env: folderHostEnv(process.env),
         stdio: ['ignore', options.logFd, options.logFd, 'ipc'],
       });
-      if (child.pid !== undefined) {
-        const pid = child.pid;
-        forked.set(pid, new Date().toISOString());
-        options.registry?.add(pid, 'folder-sync');
-        child.once('exit', () => {
-          forked.delete(pid);
-          options.registry?.remove(pid);
-        });
-      }
+      child.on('error', (error) => log(`folder sync child failed: ${error.message}`));
+      const { pid } = child;
+      if (pid === undefined)
+        throw new Error('This computer could not start a process for folder sync.');
+      forked.set(pid, new Date().toISOString());
+      options.registry?.add(pid, 'folder-sync');
+      child.once('exit', () => {
+        forked.delete(pid);
+        options.registry?.remove(pid);
+      });
       let unsaved: (() => void) | undefined;
       const saved = () => {
         unsaved?.();
@@ -801,10 +802,6 @@ export function startHostSync(options: HostSyncOptions): HostSync {
         else if (reported(message, 'shutdown-settled')) saved();
       });
       child.once('exit', saved);
-      child.on('error', (error) => {
-        log(`folder sync child failed: ${error.message}`);
-        if (child.pid === undefined) child.emit('exit', null, null);
-      });
       return {
         postMessage: (message) => {
           if (!child.connected) return;

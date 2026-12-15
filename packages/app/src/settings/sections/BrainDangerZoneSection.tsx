@@ -237,7 +237,7 @@ function sentences(first: string, second: string | null): string {
 
 type MovedFolderRelease = 'none' | 'freed' | 'pending';
 
-type SyncAfterFailure = 'back-on' | 'still-off';
+type SyncAfterFailure = 'back-on' | 'not-started' | 'still-off';
 
 type FolderTrashOutcome = 'trashed' | 'not-moved' | 'unknown';
 
@@ -347,6 +347,7 @@ function BrainDeletionDialog({
         answer.reason,
         answer.message,
       );
+      if (answer.reason === 'not-started') return 'not-started';
     } catch (error) {
       console.warn('[BrainDeletionDialog] turning folder sync back on failed:', error);
     }
@@ -519,6 +520,8 @@ function BrainDeletionDialog({
         return null;
       case 'back-on':
         return t`Folder sync was turned back on, and your folder is still on this computer.`;
+      case 'not-started':
+        return t`This folder is linked, but folder sync couldn't start.`;
       case 'still-off':
         return outcomeUnknown
           ? t`Folder sync is now off, and your folder is still on this computer.`

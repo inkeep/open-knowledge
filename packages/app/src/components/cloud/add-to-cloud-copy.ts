@@ -125,6 +125,7 @@ export const PROBLEM_COPY: Record<CloudConvertProblem, MessageDescriptor> = {
   'local-busy': msg`Another app or tool is using this brain on this computer. Close it, then try again.`,
   'cloud-unavailable': msg`The cloud service isn't available right now. Try again in a few minutes.`,
   'cloud-open-failed': msg`The cloud brain is ready, but its window couldn't open. Open it to finish setup.`,
+  'folder-sync-not-started': msg`The cloud brain is ready, but folder sync couldn't start. Try again.`,
   network: msg`Couldn't reach the cloud. Check your connection, then try again.`,
   unexpected: msg`Something went wrong while moving this brain to the cloud. Try again.`,
 };

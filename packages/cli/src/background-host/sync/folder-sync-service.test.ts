@@ -608,6 +608,22 @@ test('a folder that gains files between the check and the bind sends the agent b
   expect(r.uploads).toEqual([]);
 });
 
+test('a new brain whose folder is linked but could not start syncing is reported as blocked, not as a brain the folder still has to be bound to', async () => {
+  const { r, service, pending, alreadySynced } = rig();
+  alreadySynced([]);
+  r.bindAnswers = [{ ok: false, reason: 'not-started', folder, message: 'spawn EAGAIN' }];
+  r.afterPass = state({ phase: 'error', lastError: 'spawn EAGAIN', startRetry: 'waiting' });
+  expect(reportOf(await service(create(true), signal))).toMatchObject({
+    result: 'blocked',
+    created: true,
+    folder,
+    phase: 'error',
+    blocked: { code: 'error', message: expect.stringContaining('folder-sync status') },
+  });
+  expect(r.binds).toHaveLength(1);
+  expect(pending.get(folder)).toBeNull();
+});
+
 test('binding a folder with files to an empty brain without consent uploads nothing and asks with its size; with consent it uploads', async () => {
   const { r, service } = rig();
   expect(await service(bind(false), signal)).toMatchObject({

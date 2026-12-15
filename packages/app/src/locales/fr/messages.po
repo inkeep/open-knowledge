@@ -7429,6 +7429,9 @@ msgstr "Si le terminal ne trouve pas Claude, l’installation de l’adaptateur 
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "Si cela persiste, écrivez à {cancelEmail} depuis l’adresse e-mail avec laquelle vous vous connectez."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "Si vous fermez ceci, vous pourrez démarrer la synchronisation du dossier plus tard dans les paramètres de Synchronisation du dossier du cerveau cloud."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Si vous fermez ceci, vous ne pourrez plus réessayer d’ici. Pour recommencer, supprimez le cerveau cloud dans cette app, puis ouvrez le dossier et déplacez-le à nouveau."
 
@@ -14386,6 +14389,9 @@ msgstr "L’élément choisi ne figure plus dans la liste."
 msgid "The CLI works better with the Skill."
 msgstr "La CLI fonctionne mieux avec la compétence."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "Le cerveau cloud est prêt, mais la synchronisation du dossier n’a pas pu démarrer. Réessayez."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "Le cerveau cloud est prêt, mais sa fenêtre n’a pas pu s’ouvrir. Ouvrez-le pour terminer la configuration."
 
@@ -15604,6 +15610,9 @@ msgstr "Ce dossier est vide."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "Ce dossier se trouve dans un sous-module Git, que la synchronisation du dossier ne prend pas en charge."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "Ce dossier est lié, mais la synchronisation du dossier n’a pas pu démarrer."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "Ce dossier est toujours lié, mais la synchronisation est en pause. Choisissez Arrêter la synchronisation pour le libérer, puis Choisir un dossier, et sélectionnez ce dossier pour reprendre la synchronisation."

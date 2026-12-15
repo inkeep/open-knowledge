@@ -1755,6 +1755,46 @@ test('Change folder shows nothing in between, and waits for the new folder even 
   expect(inBetween()).toEqual([]);
 });
 
+test('Change folder to a folder whose sync could not start waits for the new folder, then shows its error and retry', async () => {
+  const answer = Promise.withResolvers<CloudFolderBindResult>();
+  const bridge = mount(folderState({ safety: safety() }), (bridge) =>
+    bridge.changeFolder.mockReturnValue(answer.promise),
+  );
+  const change = await screen.findByRole('button', { name: 'Change folder' });
+  await userEvent.click(change);
+  await act(async () =>
+    answer.resolve({
+      ok: false,
+      reason: 'not-started',
+      folder: ELSEWHERE,
+      message: RAW_FOLDER_ERROR,
+    }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    "This folder is linked, but folder sync couldn't start.",
+  );
+  expect(screen.queryByText(RAW_FOLDER_ERROR)).toBeNull();
+  expect(shownPath()).toBe(FOLDER);
+  expect(change).toHaveAttribute('aria-busy', 'true');
+  act(() =>
+    bridge.emit({
+      projectUrl: BRAIN_URL,
+      state: folderState({
+        folder: ELSEWHERE,
+        phase: 'error',
+        lastError: 'This computer could not start a process for folder sync.',
+        startRetry: 'waiting',
+      }),
+    }),
+  );
+  await expect.poll(shownPath).toBe(ELSEWHERE);
+  expect(screen.getByTestId('cloud-folder-retrying-hint')).toHaveTextContent(
+    'OpenKnowledge keeps trying on its own',
+  );
+  expect(screen.getByRole('button', { name: 'Retry now' })).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 test('a refusal goes away when the folder turns out to be missing', async () => {
   const bridge = mount(folderState({ safety: safety() }), (bridge) =>
     bridge.changeFolder.mockResolvedValue(REFUSED),

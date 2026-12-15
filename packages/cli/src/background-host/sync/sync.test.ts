@@ -24,7 +24,12 @@ import {
   findCloudFolderBinding,
   serveControlSocket,
 } from '@inkeep/openknowledge-core/server';
-import { BindingSafetyGate, bindingStateDir, CustodyStore } from '@inkeep/openknowledge-daemon';
+import {
+  BindingSafetyGate,
+  bindingStateDir,
+  CustodyStore,
+  IMPORT_STAMP_FILE,
+} from '@inkeep/openknowledge-daemon';
 import {
   createStagingRoots,
   FolderShutdownHeldError,
@@ -1991,6 +1996,59 @@ test('disconnect during removal restores sync and the next removal renames the f
   ).toEqual({ value: { ok: true } });
   expect(existsSync(join(home, 'Moved'))).toBe(true);
   expect(readRegistry(paths).retired).toMatchObject([{ folder, cause: 'removed' }]);
+});
+
+test('a prepared folder whose sync process cannot be created is reported as not started, linked and waiting to retry, with the cause in the log', async () => {
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  onTestFinished(() => vi.unstubAllEnvs());
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const brainUrl = `https://cloud.example.com/brains/${workspaceId}`;
+  const folder = join(home, 'Notes');
+  mkdirSync(folder);
+  const stateDir = bindingStateDir(brainUrl, folder);
+  mkdirSync(stateDir, { recursive: true });
+  writeFileSync(
+    join(stateDir, IMPORT_STAMP_FILE),
+    JSON.stringify({
+      version: 1,
+      attemptId: 'attempt-1',
+      workspaceId,
+      folder,
+      seededAt: '2026-10-01T00:00:00.000Z',
+      documents: 1,
+      assets: 0,
+    }),
+  );
+  const logged: string[] = [];
+  const { paths, sync: started } = start(
+    undefined,
+    {
+      ...credentials,
+      currentPrincipal: () => 'principal-a',
+      currentCredential: () => ({ mode: 'bearer', accessToken: 'test', expiresAt: 0 }),
+    },
+    (message) => logged.push(message),
+  );
+  const { execPath } = process;
+  onTestFinished(() => {
+    process.execPath = execPath;
+  });
+  await started.start();
+  process.execPath = join(home, 'missing-node');
+
+  expect(
+    await started.manager.bindPrepared(brainUrl, 'Notes', folder, { attemptId: 'attempt-1' }),
+  ).toMatchObject({ ok: false, reason: 'not-started', folder });
+  expect(started.manager.getState(brainUrl)).toMatchObject({
+    folder,
+    phase: 'error',
+    startRetry: 'waiting',
+  });
+  expect(readRegistry(paths).bindings).toMatchObject([{ projectUrl: brainUrl, folder }]);
+  await vi.waitFor(() =>
+    expect(logged).toContainEqual(expect.stringMatching(/folder sync child failed: .*ENOENT/)),
+  );
 });
 
 test('a folder removal sent by a control client other than the connected app is refused as a bad request and never asks the app to move the folder', async () => {

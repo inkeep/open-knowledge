@@ -26,12 +26,15 @@ function renderRefusal(maximum: number) {
   return renderWithI18n(<AddToCloudProgress status={status} showFolderStage={false} />);
 }
 
-function renderUnfinishedSetup(canResume: boolean) {
+function renderUnfinishedSetup(
+  canResume: boolean,
+  problem: CloudConvertStatus['problem'] = 'unexpected',
+) {
   const status: CloudConvertStatus = {
     attemptId: 'sample-attempt',
     stage: 'needs-attention',
     progress: null,
-    problem: 'unexpected',
+    problem,
     planLimit: null,
     message: null,
     projectUrl: 'https://cloud.example/brains/sample',
@@ -95,5 +98,18 @@ test('setup that cannot be resumed says nobody can open the cloud brain yet', as
 test('setup that can be resumed does not claim the cloud brain is closed, because its window is already open', async () => {
   const view = renderUnfinishedSetup(true);
   expect(view.getByTestId('add-to-cloud-needs-attention')).not.toBeNull();
+  expect(view.queryByText(BRAIN_CLOSED)).toBeNull();
+});
+
+test('a moved brain whose folder sync could not start says so and where to start it later, never to delete the cloud brain', async () => {
+  const view = renderUnfinishedSetup(true, 'folder-sync-not-started');
+  const panel = view.getByTestId('add-to-cloud-needs-attention');
+  expect(view.getByTestId('add-to-cloud-problem').textContent).toBe(
+    "The cloud brain is ready, but folder sync couldn't start. Try again.",
+  );
+  expect(panel.textContent).toContain(
+    "If you close this, you can start folder sync later in the cloud brain's Folder sync settings.",
+  );
+  expect(panel.textContent).not.toMatch(/delete the cloud brain/i);
   expect(view.queryByText(BRAIN_CLOSED)).toBeNull();
 });

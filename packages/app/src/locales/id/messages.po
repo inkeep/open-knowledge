@@ -7429,6 +7429,9 @@ msgstr "Jika terminal tidak dapat menemukan Claude, berarti instalasi adaptor Cl
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "Jika terus terjadi, kirim email ke {cancelEmail} dari alamat email yang Anda gunakan untuk masuk."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "Jika Anda menutup ini, Anda dapat memulai sinkronisasi folder nanti di pengaturan Sinkronisasi folder otak cloud tersebut."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Jika Anda menutup ini, Anda tidak bisa mencoba lagi dari sini. Untuk memulai ulang, hapus otak cloud di aplikasi ini, lalu buka folder dan pindahkan lagi."
 
@@ -14386,6 +14389,9 @@ msgstr "Item yang dipilih tidak lagi ada dalam daftar."
 msgid "The CLI works better with the Skill."
 msgstr "CLI bekerja lebih baik dengan keterampilan."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "Otak cloud sudah siap, tetapi sinkronisasi folder tidak dapat dimulai. Coba lagi."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "Otak cloud sudah siap, tetapi jendelanya tidak dapat dibuka. Buka untuk menyelesaikan penyiapan."
 
@@ -15604,6 +15610,9 @@ msgstr "Folder ini kosong."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "Folder ini berada di dalam submodul Git, yang tidak didukung oleh sinkronisasi folder."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "Folder ini sudah ditautkan, tetapi sinkronisasi folder tidak dapat dimulai."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "Folder ini masih tertaut, tetapi sinkronisasi dijeda. Pilih Hentikan sinkronisasi untuk melepasnya, lalu Pilih folder dan pilih folder ini untuk melanjutkan sinkronisasi."

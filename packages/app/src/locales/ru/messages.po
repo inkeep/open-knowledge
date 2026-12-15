@@ -7431,6 +7431,9 @@ msgstr "Если терминал не может найти Claude, значи�
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "Если проблема повторяется, напишите на {cancelEmail} с адреса, который вы используете для входа."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "Если закрыть это окно, синхронизацию папок можно будет запустить позже в настройках синхронизации папок облачного мозга."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Если закрыть это окно, повторить попытку отсюда будет нельзя. Чтобы начать заново, удалите облачный мозг в этом приложении, затем откройте папку и снова перенесите мозг в облако."
 
@@ -14388,6 +14391,9 @@ msgstr "Выбранного элемента больше нет в списк�
 msgid "The CLI works better with the Skill."
 msgstr "CLI лучше работает вместе с навыком."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "Облачный мозг готов, но синхронизацию папок не удалось запустить. Повторите попытку."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "Облачный мозг готов, но его окно не удалось открыть. Откройте мозг, чтобы завершить настройку."
 
@@ -15606,6 +15612,9 @@ msgstr "Эта папка пуста."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "Эта папка находится внутри подмодуля Git, а синхронизация папок не поддерживает подмодули."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "Эта папка связана, но синхронизацию папок не удалось запустить."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "Эта папка по-прежнему связана, но синхронизация приостановлена. Выберите «Остановить синхронизацию», чтобы освободить её, затем «Выбрать папку» и укажите эту папку, чтобы возобновить синхронизацию."

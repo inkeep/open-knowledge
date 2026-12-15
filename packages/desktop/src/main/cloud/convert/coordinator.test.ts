@@ -14,6 +14,7 @@ import type {
   CloudConvertStartInput,
   CloudConvertStatus,
   CloudConvertWaiting,
+  CloudFolderBindResult,
   CloudOpenResult,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
@@ -1508,6 +1509,50 @@ describe('cloud convert coordinator', () => {
     expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
     expect(rig.calls.filter((call) => call.startsWith('open:'))).toHaveLength(2);
     expect(rig.calls.filter((call) => call === 'host:seed')).toHaveLength(2);
+    expect(rig.removedDirs).toEqual(['/tmp/out']);
+  });
+
+  test('a folder that is linked but could not start syncing needs attention, and a resume refused for another reason neither seeds it again nor offers to start the move over', async () => {
+    const rig = createRig();
+    const bindPrepared = rig.deps.bindPrepared;
+    const outcomes: CloudFolderBindResult[] = [
+      {
+        ok: false,
+        reason: 'not-started',
+        folder: '/work/notes',
+        message: 'spawn EAGAIN /private/detail',
+      },
+      { ok: false, reason: 'unavailable', message: 'Sign in first.' },
+    ];
+    Object.assign(rig.deps, {
+      bindPrepared: async (input: Parameters<typeof bindPrepared>[0]) => {
+        const bound = await bindPrepared(input);
+        return outcomes.shift() ?? bound;
+      },
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'needs-attention',
+      problem: 'folder-sync-not-started',
+      message: 'The cloud brain is ready, but folder sync could not start.',
+      projectUrl: BRAIN_URL,
+      canResume: true,
+    });
+    expect(rig.cloud.deleted).toBe(false);
+    expect(rig.removedDirs).toEqual([]);
+
+    await rig.coordinator.resume(rig.event);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'needs-attention',
+      problem: 'folder-sync-not-started',
+      canResume: true,
+    });
+
+    await rig.coordinator.resume(rig.event);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null, canResume: false });
+    expect(rig.calls.filter((call) => call.startsWith('bind:'))).toHaveLength(3);
+    expect(rig.calls.filter((call) => call === 'host:seed')).toHaveLength(1);
+    expect(rig.calls.filter((call) => call.startsWith('open:'))).toHaveLength(1);
     expect(rig.removedDirs).toEqual(['/tmp/out']);
   });
 

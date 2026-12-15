@@ -31,6 +31,7 @@ import type {
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
   cloudConvertWaitingFileCount,
+  cloudFolderLinked,
   isCloudFolderPolicyRootFailureReason,
   mergeCloudConvertWaiting,
 } from '@inkeep/openknowledge-core/desktop-bridge';
@@ -210,6 +211,7 @@ interface Attempt extends ConvertWindowBrain {
   localWindow: 'open' | 'closed';
   cloudWindow: 'unopened' | 'opened';
   assetIds: Map<string, string>;
+  folderLinked: boolean;
   waiting: CloudConvertWaiting;
 }
 
@@ -882,7 +884,7 @@ export function createCloudConvertCoordinator(
     if (attempt.project.kind !== 'folder' || folder === null) return;
     if (brainUrl === null || brainId === null) return;
     const target = await deps.bindingTarget(brainUrl, folder);
-    if (exported.seedFile !== null) {
+    if (exported.seedFile !== null && !attempt.folderLinked) {
       const assets = exported.attachments.map((attachment) => ({
         relPath: attachment.relPath,
         assetId: attempt.assetIds.get(attachment.relPath) ?? null,
@@ -932,7 +934,18 @@ export function createCloudConvertCoordinator(
       attemptId: attempt.id,
       ...(attempt.input.branches === undefined ? {} : { branches: attempt.input.branches }),
     });
+    if (cloudFolderLinked(bound)) attempt.folderLinked = true;
     if (!bound.ok) {
+      if (attempt.folderLinked) {
+        deps.logger.warn(
+          { attemptId: attempt.id, reason: bound.reason },
+          'cloud.convert.folder-sync-not-started',
+        );
+        throw new ConvertProblemError(
+          'folder-sync-not-started',
+          'The cloud brain is ready, but folder sync could not start.',
+        );
+      }
       const policyMessage = isCloudFolderPolicyRootFailureReason(bound.policyRootFailure)
         ? BRAIN_POLICY_ROOT_FAILURE_MESSAGES[bound.policyRootFailure]
         : undefined;
@@ -1762,6 +1775,7 @@ export function createCloudConvertCoordinator(
           localWindow: 'open',
           cloudWindow: 'unopened',
           assetIds: new Map(),
+          folderLinked: false,
           waiting: [],
         };
         current = attempt;

@@ -208,7 +208,14 @@ export function AddToCloudProgress({ status, showFolderStage }: AddToCloudProgre
               <Trans>Nobody can open the cloud brain until setup finishes.</Trans>
             </p>
           )}
-          {status.canResume && problem !== 'cloud-open-failed' ? (
+          {problem === 'folder-sync-not-started' ? (
+            <p className="text-muted-foreground">
+              <Trans>
+                If you close this, you can start folder sync later in the cloud brain's Folder sync
+                settings.
+              </Trans>
+            </p>
+          ) : status.canResume && problem !== 'cloud-open-failed' ? (
             <p className="text-muted-foreground">
               <Trans>
                 If you close this, you can't try again from here. To start over, delete the cloud
