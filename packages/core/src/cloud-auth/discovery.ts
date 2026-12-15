@@ -39,11 +39,13 @@ export interface IssuerMetadata {
   readonly authorizationResponseIssParameterSupported: boolean;
 }
 
-export interface DiscoveryResult {
+export type DiscoveryResult = {
   readonly issuer: string;
-  readonly issuerTrusted: boolean;
   readonly metadata: IssuerMetadata;
-}
+} & (
+  | { readonly issuerTrusted: true; readonly apiResource: string }
+  | { readonly issuerTrusted: false; readonly apiResource: null }
+);
 
 export interface DiscoveryDeps {
   readonly fetchImpl?: FetchLike;
@@ -83,6 +85,26 @@ export function isTrustedIssuer(
 
   const host = url.hostname.toLowerCase();
   return TRUSTED_ISSUER_HOSTS.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+}
+
+function trustedApiResource(
+  resource: string,
+  issuer: string,
+  env: Record<string, string | undefined>,
+): string | null {
+  if (!isSecureTransportUrl(resource) || !isTrustedIssuer(issuer, env)) return null;
+  const origin = new URL(resource).origin;
+  const issuerOrigin = new URL(issuer).origin;
+  if (origin === issuerOrigin) return `${origin}/v1`;
+  if (issuerOrigin === CLOUD_BASE_URL) return null;
+
+  const configuredIssuer = envIssuer(env);
+  const configuredPair =
+    configuredIssuer &&
+    trimTrailingSlash(configuredIssuer) === issuer &&
+    URL.parse(env.OK_CLOUD_ORIGIN?.trim() ?? '')?.origin === origin;
+  if (KNOWN_ISSUERS[origin] === issuer || configuredPair) return `${issuerOrigin}/v1`;
+  return null;
 }
 
 function asString(value: unknown): string | null {
@@ -233,9 +255,8 @@ export async function discoverIssuer(
 ): Promise<DiscoveryResult> {
   const issuer = await resolveIssuer(brainUrl, deps);
   const metadata = await fetchIssuerMetadata(issuer, deps);
-  return {
-    issuer: metadata.issuer,
-    issuerTrusted: isTrustedIssuer(metadata.issuer, deps.env ?? {}),
-    metadata,
-  };
+  const apiResource = trustedApiResource(brainUrl, metadata.issuer, deps.env ?? {});
+  return apiResource === null
+    ? { issuer: metadata.issuer, metadata, issuerTrusted: false, apiResource }
+    : { issuer: metadata.issuer, metadata, issuerTrusted: true, apiResource };
 }

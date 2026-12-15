@@ -5,8 +5,8 @@ import type { StoredCloudCredential } from './credentials.ts';
 import { createNativeAccountAuth } from './native-account-auth.ts';
 import { acceptEveryOrigin } from './trusted-origin.ts';
 
-const ORIGIN = 'https://app.openknowledge.com';
-const OLD_ISSUER = 'https://control.inkeep.com/auth';
+const ORIGIN = 'https://control.inkeep.com';
+const OLD_ISSUER = `${ORIGIN}/old-auth`;
 const NEW_ISSUER = `${ORIGIN}/auth`;
 const UNTRUSTED_ISSUER = 'https://issuer.example.net/auth';
 const ISSUERS = [OLD_ISSUER, NEW_ISSUER, UNTRUSTED_ISSUER];
@@ -132,13 +132,13 @@ async function signedInAtOldIssuer() {
   const h = movingIssuer();
   await expect(h.auth.ensure(ORIGIN, { interactive: true })).resolves.toBe(true);
   const token = await h.auth.apiToken(ORIGIN, { interactive: false }).then(accountTokenOrThrow);
-  expect(h.authorizeUrls.map((url) => url.origin)).toEqual([new URL(OLD_ISSUER).origin]);
+  expect(h.authorizeUrls.map((url) => url.pathname)).toEqual(['/old-auth/authorize']);
   return { ...h, expireToken: () => h.auth.rejectToken(ORIGIN, token?.accessToken ?? '') };
 }
 
 async function expectSignInAtNewIssuer(h: Awaited<ReturnType<typeof signedInAtOldIssuer>>) {
   await expect(h.auth.ensure(ORIGIN, { interactive: true })).resolves.toBe(true);
-  expect(h.authorizeUrls.at(-1)?.origin).toBe(ORIGIN);
+  expect(h.authorizeUrls.at(-1)?.pathname).toBe('/auth/authorize');
   expect(h.authorizeUrls.at(-1)?.searchParams.get('resource')).toBe(`${ORIGIN}/v1`);
   expect(h.records.get(`${NEW_ISSUER}|${ORIGIN}/v1/mcp`)?.refreshToken).toBeTruthy();
 }
@@ -181,7 +181,7 @@ describe('an account whose issuer moved while the app ran', () => {
 
     await expect(h.auth.ensure(ORIGIN, { interactive: false })).resolves.toBe(false);
     await expect(h.auth.ensure(ORIGIN, { interactive: true })).resolves.toBe(false);
-    expect(h.authorizeUrls.map((url) => url.origin)).toEqual([new URL(OLD_ISSUER).origin]);
+    expect(h.authorizeUrls.map((url) => url.pathname)).toEqual(['/old-auth/authorize']);
 
     h.moveIssuer(INVALID_GRANT);
     await expectSignInAtNewIssuer(h);

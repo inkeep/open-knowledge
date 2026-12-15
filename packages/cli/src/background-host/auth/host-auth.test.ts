@@ -630,15 +630,15 @@ test('the host accepts the app cancelling a sign-in it relayed', async () => {
   ).resolves.toEqual({ value: null });
 });
 
-async function signedInHost() {
+async function signedInHost(publishedIssuer?: string) {
   const origin = 'https://cloud.example';
   const resource = `${origin}/v1/mcp`;
-  const issuer = `${origin}/auth`;
+  const issuer = publishedIssuer ?? `${origin}/auth`;
   const keyringService = 'openknowledge-cloud-host';
   const accountId = 'usr_test';
   const env = {
     OK_CLOUD_ORIGIN: origin,
-    OK_CLOUD_ISSUER: issuer,
+    OK_CLOUD_ISSUER: publishedIssuer ? undefined : issuer,
   };
   const openHostStore = () =>
     createCloudCredentialStore({
@@ -716,6 +716,19 @@ async function signedInHost() {
     },
   };
 }
+
+test('a configured host cannot renew a saved production sign-in for another origin', async () => {
+  try {
+    const h = await signedInHost('https://app.openknowledge.com/auth');
+    expect(await h.host.frontDoor.apiToken(h.origin, { interactive: false })).toEqual({
+      kind: 'signed-out',
+    });
+    expect(h.renewals).toEqual([]);
+    expect(readFederatedMcpPointer(home)).toBeUndefined();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test('stopping the host saves a renewed sign-in that was waiting for secure storage once storage works again', async () => {
   try {

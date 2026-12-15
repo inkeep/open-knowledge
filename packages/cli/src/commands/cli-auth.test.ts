@@ -13,6 +13,7 @@ import {
   type KeyringEntryLike,
   type NativeAccountAuth,
   type StoredCloudCredential,
+  type StoredSignIn,
 } from '@inkeep/openknowledge-core/cloud-auth';
 import { writeFederatedMcpPointer } from '@inkeep/openknowledge-core/server';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
@@ -245,7 +246,7 @@ it('fails status with the keyring error and its cause, signed in before or not, 
   });
 });
 
-const ISSUER = 'https://control.inkeep.com/auth';
+const ISSUER = 'https://ok-cloud-control-plane.preview.inkeep.com/auth';
 
 function revocationStore(initial: Record<string, StoredCloudCredential>) {
   const records = new Map(Object.entries(initial));
@@ -275,7 +276,7 @@ function pendingRevocation(refreshToken: string): StoredCloudCredential {
   };
 }
 
-function signedIn(refreshToken: string): StoredCloudCredential {
+function signedIn(refreshToken: string): StoredSignIn {
   return {
     clientId: 'cli-client',
     refreshToken,
@@ -372,8 +373,55 @@ function issuerCli(
   });
 }
 
-const SERVER_A = 'https://a.example';
-const SERVER_B = 'https://b.example';
+const SERVER_A = 'https://ok-cloud-text-pilot.openknowledge-pilot.workers.dev';
+const SERVER_B = 'https://openknowledge-app.openknowledge-pilot.workers.dev';
+
+it('refuses a server that advertises another deployment’s trusted issuer before opening the browser', async () => {
+  const directory = await home();
+  const { store, records } = revocationStore({});
+  const server = issuerServer(() => 200);
+  const openExternal = vi.fn(server.openExternal);
+  const auth = issuerCli(directory, store, { ...server, openExternal });
+
+  expect(await auth.login('https://other.example')).toBe(false);
+  expect(openExternal).not.toHaveBeenCalled();
+  expect(readCliCloudPointer(directory)).toBeUndefined();
+  expect(records.size).toBe(0);
+});
+
+it('withholds a saved CLI sign-in from an unrelated server for both token requests', async () => {
+  const directory = await home();
+  const resource = 'https://other.example/v1/mcp';
+  const { store } = revocationStore({
+    [resource]: {
+      ...signedIn('old-refresh'),
+      accessToken: { token: 'old-access', expiresAt: Date.now() + 600_000 },
+    },
+  });
+  await writeCliPointer(directory, resource);
+  const auth = issuerCli(
+    directory,
+    store,
+    issuerServer(() => 200),
+  );
+
+  expect(await auth.token(resource)).toBeUndefined();
+  expect(await auth.token(`${new URL(ISSUER).origin}/v1`)).toBeUndefined();
+});
+
+it('revokes a saved sign-in at its original issuer even when the server is now refused', async () => {
+  const directory = await home();
+  const resource = 'https://other.example/v1/mcp';
+  const { records, store } = revocationStore({ [resource]: signedIn('old-refresh') });
+  await writeCliPointer(directory, resource);
+  const server = issuerServer(() => 200);
+  const auth = issuerCli(directory, store, server);
+
+  expect(await auth.logout()).toBe('revoked');
+  expect(server.revoked).toEqual(['old-refresh']);
+  expect(records.has(resource)).toBe(false);
+  expect(readCliCloudPointer(directory)).toBeUndefined();
+});
 
 it.each([200, 401, 503])(
   'logout reports revocation status %s and removes the account pointer, keeping only a pending revocation to retry',
@@ -645,8 +693,8 @@ it('a CLI login clears cached brain names, so an account switch on the same Clou
 
 async function browserLoginFixture(launch: (done: (error: Error | null) => void) => () => void) {
   const directory = await home();
-  const origin = 'https://cloud.example';
-  const issuer = 'https://control.inkeep.com/auth';
+  const origin = 'https://control.inkeep.com';
+  const issuer = `${origin}/auth`;
   const resource = `${origin}/v1/mcp`;
   const code = Promise.withResolvers<string>();
   const waiting = Promise.withResolvers<void>();
@@ -865,8 +913,8 @@ it.each([false, true])(
   'retries legacy cleanup on the next one-shot CLI login (restart: %s)',
   async (restart) => {
     const directory = await home();
-    const origin = 'https://cloud.example';
-    const issuer = 'https://control.inkeep.com/auth';
+    const origin = 'https://control.inkeep.com';
+    const issuer = `${origin}/auth`;
     const legacyResource = `${origin}/projects/00000000-0000-0000-0000-000000000001`;
     const records = new Map<string, StoredCloudCredential>([
       [
