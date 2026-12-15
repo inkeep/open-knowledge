@@ -10,6 +10,7 @@ import { type AppendInput, UpdateAppender } from './append.ts';
 import { captureAgentWrite, createSocketCaptureHook } from './capture.ts';
 import { replayDocState } from './replay.ts';
 import { attachResidualListener, CaptureWindowRegistry } from './residual.ts';
+import { SOCKET_EDITOR_CONTEXT } from './socket-context.test-helper.ts';
 
 const SYNC_STEP_2 = 1;
 const CONNECTION_ORIGIN = { source: 'connection' };
@@ -207,7 +208,7 @@ test('a socket frame typed into the seed commits with it, before the frame reach
     type: SYNC_STEP_2,
     payload: frame,
     documentName: 'notes',
-    context: undefined,
+    context: SOCKET_EDITOR_CONTEXT,
     document: doc,
   });
 

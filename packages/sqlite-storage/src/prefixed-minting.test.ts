@@ -8,6 +8,7 @@ import { type BrainStorageBundle, createBrainStorageProviders } from './brain-st
 import { createCommentsService } from './comments-service.ts';
 import { applyLocalBrainMigrations } from './db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from './db/open.ts';
+import { SOCKET_EDITOR_CONTEXT } from './persistence/socket-context.test-helper.ts';
 import { appendAssetVersion } from './registry/catalog/asset-versions.ts';
 
 type Persistence = BrainStorageBundle['collaborationPersistence'];
@@ -83,7 +84,7 @@ test('a brn_ brain mints prefixed rows and its documents load, edit and reload u
     payload: Y.encodeStateAsUpdate(typist, Y.encodeStateVector(resident)),
     documentName: 'notes/plan',
     document: resident,
-    context: undefined,
+    context: SOCKET_EDITOR_CONTEXT,
     connection: { readOnly: false },
   } as unknown as SyncPayload);
   await persistence.drain?.(5000);

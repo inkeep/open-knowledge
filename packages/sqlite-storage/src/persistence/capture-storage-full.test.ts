@@ -7,6 +7,7 @@ import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { UpdateAppender } from './append.ts';
 import { createSocketCaptureHook } from './capture.ts';
+import { SOCKET_EDITOR_CONTEXT } from './socket-context.test-helper.ts';
 
 const YJS_UPDATE = 2;
 
@@ -68,7 +69,7 @@ function typed(text: string) {
     type: YJS_UPDATE,
     payload: Y.encodeStateAsUpdate(edit),
     documentName: 'notes',
-    context: undefined,
+    context: SOCKET_EDITOR_CONTEXT,
     document: new Y.Doc(),
   };
 }
