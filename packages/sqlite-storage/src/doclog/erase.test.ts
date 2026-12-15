@@ -1577,11 +1577,6 @@ describe('the record an erase keeps of each item', () => {
       now: new Date(now),
     });
     if (!created.ok) throw new Error(`upload ${filename} failed: ${created.reason}`);
-    await run(
-      `UPDATE catalog_events SET principal_id = $1, actor_connection_type = 'browser'
-        WHERE asset_id = $2 AND op = 'create'`,
-      [uploadedBy, created.record.assetId],
-    );
     return created.record.assetId;
   }
 

@@ -2340,6 +2340,13 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           uploadedVia: request.uploadedVia ?? null,
           timestamp,
         });
+        const uploader = {
+          principalId: request.uploadedBy,
+          clientId: null,
+          connectionType: null,
+          sessionId: null,
+          sessionName: null,
+        };
         insertCatalogEvent(this.catalog, conn, {
           docId: null,
           folderId: null,
@@ -2351,6 +2358,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
             actor: request.uploadedBy,
             session: request.uploadedVia ?? 'upload',
             summary: undefined,
+            writer: uploader,
           },
         });
         if (this.recordsAssetVersions)
@@ -2367,7 +2375,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
             ...NEW_ASSET_FILE_FIELDS,
             source: 'upload',
             session: request.uploadedVia ?? 'upload',
-            writer: undefined,
+            writer: uploader,
             createdAt: timestamp,
           });
       });
