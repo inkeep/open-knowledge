@@ -1568,23 +1568,20 @@ describe('bootStartServer — no auto git-init from openknowledge start (US-004)
   });
 });
 
-describe('bootStartServer — rejects with init-required when .openknowledge/config.yml is absent', () => {
+describe('bootStartServer — starting a folder that is not yet a brain', () => {
+  let home: string;
   let tmpDir: string;
-  let originalHome: string | undefined;
 
   beforeEach(async () => {
-    tmpDir = await mkdtemp(resolve(tmpdir(), 'ok-start-no-scaffold-'));
-    originalHome = process.env.HOME;
-    process.env.HOME = tmpDir;
+    home = await mkdtemp(resolve(tmpdir(), 'ok-start-no-scaffold-'));
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    tmpDir = join(home, 'notes');
+    mkdirSync(tmpDir);
   });
 
   afterEach(async () => {
-    if (originalHome === undefined) {
-      delete process.env.HOME;
-    } else {
-      process.env.HOME = originalHome;
-    }
-    await rm(tmpDir, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
   });
 
   test('fresh dir (no .openknowledge/) → bootStartServer throws OpenKnowledgeDirMissingError', async () => {

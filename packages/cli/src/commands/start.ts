@@ -22,7 +22,6 @@ import {
   CLI_NAME,
   cloudMoveRefusalLines,
   currentCliCommandName,
-  currentDesktopProduct,
   currentSetUpRoutes,
   DEFAULT_LOOPBACK_IDLE_SHUTDOWN,
   DEFAULT_SERVER_HOST,
@@ -30,7 +29,6 @@ import {
   IDLE_SHUTDOWN_DURATION_RE,
   idleShutdownToMs,
   OPENKNOWLEDGE_DIR,
-  resolveDesktopProductName,
   SERVER_PROCESS_TITLE,
   SINGLE_FILE_PARENT_STOP,
 } from '@inkeep/openknowledge-core';
@@ -187,22 +185,26 @@ export function deriveServerProcessTitle(cwd: string): string {
   return `${SERVER_PROCESS_TITLE} ${brainName}`;
 }
 
-export class CloudFolderRefusedError extends Error {
+class BrainFolderRefusedError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'CloudFolderRefusedError';
+    this.name = 'BrainFolderRefusedError';
   }
 }
 
-async function setUpCloudFolder(cwd: string): Promise<void> {
+async function prepareUninitializedFolder(
+  cwd: string,
+  startedByBackgroundProcess: boolean,
+): Promise<void> {
   const discovery = await discoverBrain(cwd, { dirSizeProbe: null });
   switch (discovery.kind) {
     case 'fresh':
+      if (!startedByBackgroundProcess) throw new OpenKnowledgeDirMissingError(cwd);
       initContent(cwd);
       return;
     case 'managed':
     case 'managed-requires-confirmation':
-      throw new CloudFolderRefusedError(
+      throw new BrainFolderRefusedError(
         `This folder is inside the brain at ${discovery.projectDir}. Run '${currentCliCommandName()} start' there instead.`,
       );
     case 'rejected':
@@ -210,7 +212,7 @@ async function setUpCloudFolder(cwd: string): Promise<void> {
       if (discovery.reason === 'filesystem-root') {
         throw new FilesystemRootBrainError(pathResolve(cwd));
       }
-      throw new CloudFolderRefusedError(REJECTION_REASON_COPY[discovery.reason]);
+      throw new BrainFolderRefusedError(REJECTION_REASON_COPY[discovery.reason]);
   }
 }
 
@@ -616,13 +618,8 @@ export async function bootStartServer(opts: BootStartServerOptions): Promise<Boo
     if (!skipAutoInit) {
       if (isProjectRoot(cwd)) {
         refuseExistingBrainToStart(pathResolve(cwd));
-      } else if (
-        resolveDesktopProductName() !== 'cloud' &&
-        !(opts.startedByBackgroundProcess && currentDesktopProduct().backgroundHost)
-      ) {
-        throw new OpenKnowledgeDirMissingError(cwd);
       } else {
-        await setUpCloudFolder(cwd);
+        await prepareUninitializedFolder(cwd, opts.startedByBackgroundProcess === true);
       }
     }
     logCliPhase('project-root-checked');
@@ -981,7 +978,7 @@ export async function runStartCommand(opts: StartCommandOptions): Promise<void> 
       err instanceof OpenKnowledgeDirMissingError ||
       err instanceof HomeBrainRootError ||
       err instanceof FilesystemRootBrainError ||
-      err instanceof CloudFolderRefusedError ||
+      err instanceof BrainFolderRefusedError ||
       err instanceof UnsafeBrainFolderError ||
       isNewerBrainLocatorError(err)
     )
@@ -1304,7 +1301,7 @@ export function startCommand(): Command {
     .addOption(
       new Option(
         '--ok-cloud-host-child <pid>',
-        'Marks a brain server the OpenKnowledge Cloud background host started',
+        'Marks a brain server started by the OpenKnowledge background process',
       ).hideHelp(),
     )
     .addOption(

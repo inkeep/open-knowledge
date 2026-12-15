@@ -38,7 +38,9 @@ It creates `.openknowledge/` in that folder, including a sub-folder of a git rep
 
 OpenKnowledge refuses to make a brain in your home directory, at the top of a drive (`/`, `C:\`, a network share root), in a system folder such as `/usr`, `C:\Windows` or the folder that holds your home directory, at the top of a mounted disk, disk image or network share (on Linux, one mounted under `/media`, `/run/media` or `/mnt`), in an app (`.app`) or a folder inside one on macOS, or in the Trash or Recycle Bin. Make a folder for the brain and set that up instead; a folder inside a mounted disk is fine. The desktop app's **Open folder** refuses the same folders.
 
-Once the folder is a brain, launch the app in your browser:
+Your AI tools can now use the brain through `openknowledge mcp`. Even with only the npm package installed, the background process starts the brain’s server when a tool needs it or reuses the running server.
+
+Use `openknowledge start` to run the server in the foreground. It uses the nearest enclosing brain when you run it from a subfolder. If the folder isn’t part of a brain, the command exits with status 1 and shows how to set one up with `brains create_local`.
 
 ```bash
 openknowledge start
@@ -147,6 +149,7 @@ Upgrading a v0 brain? Give your agent the [v0 to v1 migration guide](/docs/refer
 
 | Command | What it does |
 | --- | --- |
+| `openknowledge diagnose` | Run `diagnose health` to check your environment, `diagnose process <pid>` to inspect a process, or `diagnose bundle` to collect a support ZIP. |
 | `openknowledge preview` | Show what content the watcher will track (read-only) — the quick check after a `.gitignore` change |
 | `openknowledge migrate notion [dir]` | Preview [Notion cleanup](https://docs.openknowledge.com/migrate/notion). Add `--strip-ids` to simplify names and `--apply` to write changes. Exit `3` means review the report, even if no files changed. |
 | `openknowledge skills installed` | List every skill installed across your agents (read-only, cross-harness) |

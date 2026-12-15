@@ -51,33 +51,35 @@ test("on Windows an agent's cold start launches the folder's server outside the 
   }
 });
 
-test('a folder server that cannot start sends a Cloud agent to the app, and other agents to start', async () => {
+test('a folder server launch failure names the start command for the running CLI', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-folder-server-url-')));
   onTestFinished(async () => {
     vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true });
   });
-  const failure = async (channel: string) => {
+  for (const [channel, command] of [
+    ['stable', 'openknowledge'],
+    ['beta', 'openknowledge-beta'],
+    ['cloud', 'openknowledge-cloud'],
+  ] as const) {
     vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
-    const error: unknown = await resolveFolderServerUrl(
-      {
-        projectDir: root,
-        lockDir: join(root, '.openknowledge/local'),
-        readLock: () => null,
-        openErrorLog: () => 0,
-        closeFd: () => undefined,
-        readErrorLog: () => '',
-        sleep: async () => undefined,
-      },
-      () => {
-        throw new Error('launch failed');
-      },
-    ).catch((caught: unknown) => caught);
-    return (error as Error).message;
-  };
-  expect(await failure('beta')).toContain('Run `openknowledge-beta start` in the target brain');
-  const cloud = await failure('cloud');
-  expect(cloud).toContain('launch failed');
-  expect(cloud).toContain('Open OpenKnowledge Cloud, then retry this tool. Do not fall back');
-  expect(cloud).not.toContain('openknowledge-cloud start');
+    await expect(
+      resolveFolderServerUrl(
+        {
+          projectDir: root,
+          lockDir: join(root, '.openknowledge/local'),
+          readLock: () => null,
+          openErrorLog: () => 0,
+          closeFd: () => undefined,
+          readErrorLog: () => '',
+          sleep: async () => undefined,
+        },
+        () => {
+          throw new Error('launch failed');
+        },
+      ),
+    ).rejects.toThrow(
+      `launch failed\nRun \`${command} start\` in the target brain, then retry this tool.`,
+    );
+  }
 });

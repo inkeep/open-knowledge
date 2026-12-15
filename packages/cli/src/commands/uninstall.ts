@@ -318,11 +318,10 @@ export async function resolveRecentBrains(input: ResolveRecentBrainsInput): Prom
 async function defaultBrainCheckbox(candidates: BrainCandidate[]): Promise<string[]> {
   return checkbox({
     message:
-      'Also remove OpenKnowledge from these brains? (space to toggle; none selected by default)\n' +
-      `  Removes each brain's ${OPENKNOWLEDGE_DIR}/ config, editor MCP entries, and OpenKnowledge history from before the upgrade\n` +
-      (currentCliCommandName() === DESKTOP_PRODUCTS.cloud.cliCommandName
-        ? '  (.git/ok/). Your markdown content is kept.\n'
-        : `  (.git/ok/). Your markdown content is kept. To set up a folder again, run \`${currentSetUpCommand()}\` there.\n`),
+      'Also remove OpenKnowledge from these brains? (Space to toggle, none selected by default)\n' +
+      '  This removes local records and settings for the selected folders. It affects all editions that use those records on this computer.\n' +
+      `  It also removes any ${OPENKNOWLEDGE_DIR}/ directory in those folders, editor MCP entries and pre-upgrade history (.git/ok/).\n` +
+      `  Your Markdown notes are kept. To set up a folder again, run \`${currentSetUpCommand()}\` there.\n`,
     required: false,
     theme: { icon: { checked: '[x]', unchecked: '[ ]' } },
     choices: candidates.map((c) => ({

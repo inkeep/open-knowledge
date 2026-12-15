@@ -9,12 +9,7 @@ import { brainToolDefinitions } from '@inkeep/openknowledge-server/brain-tool-de
 import { afterAll, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { createBrainCommand } from '../brain/generator/index.ts';
 import { runBrainCli } from '../brain-cli.ts';
-import {
-  brainCliCommands,
-  cloudCliCommands,
-  delegateToBrainCli,
-  delegateToMainCli,
-} from './brain-delegate.ts';
+import { brainCliCommands, delegateToBrainCli, delegateToMainCli } from './brain-delegate.ts';
 import { bugReportCommand } from './bug-report.ts';
 import { diagnoseCommand } from './diagnose.ts';
 import { buildManagedServerEntry } from './editors.ts';
@@ -58,8 +53,6 @@ function stubHandOff(platform: NodeJS.Platform = 'linux') {
 
 type Delegate = (...args: Parameters<typeof delegateToBrainCli>) => Promise<number | null>;
 
-const asCloud: Delegate = (argv, cli, handOff) => delegateToMainCli(argv, cli, handOff, 'cloud');
-
 async function handedArgv(delegate: Delegate, argv: readonly string[]) {
   const { handOff, child, spawned, spawnedArgs } = stubHandOff();
   const exit = delegate(argv, fakeBrainCli, handOff);
@@ -69,7 +62,7 @@ async function handedArgv(delegate: Delegate, argv: readonly string[]) {
   return spawnedArgs;
 }
 
-describe('the Cloud main CLI hands brain commands to the brain CLI', () => {
+describe('command ownership across CLI entry points', () => {
   test('brain tools and the Cloud app commands are brain commands', async () => {
     const commands = await brainCliCommands();
     for (const name of [
@@ -166,40 +159,44 @@ describe('the Cloud main CLI hands brain commands to the brain CLI', () => {
     expect([...(await brainCliCommands())].sort()).toEqual([...registered, 'version'].sort());
   });
 
-  test('the brain CLI lists the main CLI commands in the words the main CLI registers and no longer points at a cloud group', async () => {
-    const out: string[] = [];
-    await runBrainCli(['--help'], {
-      cwd: scratch,
-      home: scratch,
-      env: {},
-      io: { out: (text) => out.push(text), err: () => {} },
-    });
-    const help = out.join('');
-    expect(help).not.toMatch(/^ {2}cloud /m);
-    const listed = new Map(
-      (help.split('\nAlso available:\n')[1] ?? '')
-        .split('\n')
-        .filter((line) => line.startsWith('  '))
-        .map((line) => {
-          const [name = '', summary = ''] = line.trim().split(/ {2,}/);
-          return [name, summary] as const;
-        }),
-    );
-    const registered = new Map(
-      [
-        startCommand(),
-        mcpCommand(),
-        diagnoseCommand(),
-        bugReportCommand(),
-        migrateCommand(),
-        previewCommand(),
-        uninstallCommand(),
-      ].map((command) => [command.name(), command.description()]),
-    );
-    expect([...listed.keys()]).toEqual([...registered.keys()]);
-    for (const [name, summary] of listed)
-      expect(registered.get(name)?.startsWith(summary), `${name}: ${summary}`).toBe(true);
-  });
+  test.each(['stable', 'beta', 'cloud', 'dev'] as const)(
+    '%s root help lists all public main commands with their registered descriptions',
+    async (product) => {
+      const out: string[] = [];
+      await runBrainCli(['--help'], {
+        product,
+        cwd: scratch,
+        home: scratch,
+        env: {},
+        io: { out: (text) => out.push(text), err: () => {} },
+      });
+      const help = out.join('');
+      expect(help).not.toMatch(/^ {2}(cloud|host) /m);
+      const listed = new Map(
+        (help.split('\nAlso available:\n')[1] ?? '')
+          .split('\n')
+          .filter((line) => line.startsWith('  '))
+          .map((line) => {
+            const [name = '', summary = ''] = line.trim().split(/ {2,}/);
+            return [name, summary] as const;
+          }),
+      );
+      const registered = new Map(
+        [
+          startCommand(),
+          mcpCommand(),
+          diagnoseCommand(),
+          bugReportCommand(),
+          migrateCommand(),
+          previewCommand(),
+          uninstallCommand(),
+        ].map((command) => [command.name(), command.description()]),
+      );
+      expect([...listed.keys()]).toEqual([...registered.keys()]);
+      for (const [name, summary] of listed)
+        expect(registered.get(name)?.startsWith(summary), `${name}: ${summary}`).toBe(true);
+    },
+  );
 
   test('a brain command runs in the brain CLI with its arguments and exit code', async () => {
     expect(await delegateToBrainCli(['exec', 'ls', '--json'], fakeBrainCli)).toBe(7);
@@ -322,33 +319,41 @@ describe('the Cloud main CLI hands brain commands to the brain CLI', () => {
     expect(await delegateToBrainCli([], fakeBrainCli)).toBeNull();
   });
 
-  test('the Cloud CLI lists mcp, host, migrate and uninstall beside its brain commands and hands those four to the main CLI', async () => {
-    const projectCommands = await brainCliCommands();
-    const listed = await cloudCliCommands();
-    expect([...listed].filter((name) => !projectCommands.has(name)).sort()).toEqual([
-      'host',
+  test('the project entry forwards main commands and their help without changing arguments', async () => {
+    for (const name of [
+      'start',
+      'diagnose',
+      'bug-report',
+      'preview',
       'mcp',
       'migrate',
       'uninstall',
-    ]);
-    for (const argv of [
-      ['mcp'],
-      ['mcp', '--brain-id', 'b'],
-      ['host', 'mcp-proxy', '--resource', 'https://cloud.example/mcp'],
-      ['--cwd', 'notes', 'mcp'],
-      ['mcp', '--help'],
-      ['help', 'mcp'],
-      ['host', '--help'],
-      ['migrate', 'notion', 'export', '--remove-csv', '--apply'],
-      ['help', 'migrate'],
-      ['--cwd', 'notes', 'uninstall', '--yes'],
-      ['help', 'uninstall'],
     ]) {
-      expect(await handedArgv(asCloud, argv), argv.join(' ')).toEqual([fakeBrainCli, ...argv]);
+      for (const argv of [[name], [name, '--help'], ['help', name]]) {
+        expect(await handedArgv(delegateToMainCli, argv), argv.join(' ')).toEqual([
+          fakeBrainCli,
+          ...argv,
+        ]);
+        expect(await handedArgv(delegateToBrainCli, argv)).toBeNull();
+      }
     }
   });
 
-  test('the MCP launcher the app writes into AI tools runs a command the Cloud CLI lists', async () => {
+  test('the main CLI handles file paths, removed commands and unknown names but not unknown flags', async () => {
+    for (const argv of [
+      ['notes.md'],
+      ['nonsense'],
+      ['--cwd', 'notes', 'deinit', '--yes'],
+      ['--cwd', 'notes', 'mcp'],
+      ['host', 'mcp-proxy', '--resource', 'https://cloud.example/mcp'],
+      ['migrate', 'notion', 'export', '--remove-csv', '--apply'],
+      ['--cwd', 'notes', 'uninstall', '--yes'],
+    ])
+      expect(await handedArgv(delegateToMainCli, argv)).toEqual([fakeBrainCli, ...argv]);
+    expect(await handedArgv(delegateToMainCli, ['--bogus'])).toBeNull();
+  });
+
+  test('the MCP launcher the app writes into AI tools invokes the main MCP command', async () => {
     vi.stubEnv(OK_CHANNEL_ENV, 'cloud');
     onTestFinished(() => vi.unstubAllEnvs());
     const launchers = (['darwin', 'linux', 'win32'] as const)
@@ -358,91 +363,7 @@ describe('the Cloud main CLI hands brain commands to the brain CLI', () => {
       [...script.matchAll(/(?:exec "\$1"|& \$\S+) (\S+?);/g)].map((match) => match[1]),
     );
     expect(passed.length).toBeGreaterThanOrEqual(launchers.length);
-    const listed = await cloudCliCommands();
-    for (const command of passed) expect(listed, command).toContain(command);
-  });
-
-  test('the Cloud CLI keeps a root version request with the main CLI, which prints the licence notice', async () => {
-    for (const argv of [['--version'], ['-V'], ['--no-color', '--version']])
-      expect(await handedArgv(asCloud, argv), argv.join(' ')).toEqual([fakeBrainCli, ...argv]);
-  });
-
-  test('the Cloud CLI never starts the main CLI for a command or root option it does not list', async () => {
-    const mainCommands = [
-      startCommand(),
-      diagnoseCommand(),
-      bugReportCommand(),
-      previewCommand(),
-    ].map((command) => command.name());
-    for (const argv of [
-      ...mainCommands.flatMap((name) => [[name], [name, '--help'], ['help', name]]),
-      ['nonsense'],
-      ['notes.md'],
-      ['--log-level', 'debug', 'start'],
-      ['deinit'],
-      ['--cwd', 'notes', 'deinit', '--yes'],
-      ['--bogus'],
-    ])
-      expect(await handedArgv(asCloud, argv), argv.join(' ')).toBeNull();
-  });
-
-  test('the Cloud CLI answers every command it does not list as an unknown command, with one exit code', async () => {
-    const answers = [];
-    for (const name of ['start', 'diagnose', 'deinit', 'nonsense']) {
-      const err: string[] = [];
-      const code = await runBrainCli([name], {
-        cwd: scratch,
-        home: scratch,
-        env: {},
-        product: 'cloud',
-        io: { out: () => {}, err: (text) => err.push(text) },
-      });
-      expect(err.join('')).toContain(`error: unknown command '${name}'`);
-      answers.push(code);
-    }
-    expect(answers).toEqual([64, 64, 64, 64]);
-  });
-
-  test('the Cloud CLI root help lists mcp and migrate in the words the main CLI registers, uninstall in a short form, and neither host nor a command it does not run', async () => {
-    const out: string[] = [];
-    const code = await runBrainCli(['--help'], {
-      cwd: scratch,
-      home: scratch,
-      env: {},
-      product: 'cloud',
-      io: { out: (text) => out.push(text), err: () => {} },
-    });
-    expect(code).toBe(0);
-    const help = out.join('');
-    const also = (help.split('\nAlso available:\n')[1] ?? '')
-      .split('\n')
-      .filter((line) => line.startsWith('  '))
-      .map((line) => line.trim().split(/ {2,}/));
-    expect(also).toEqual([
-      ['mcp', mcpCommand().description()],
-      ['migrate', migrateCommand().description()],
-      ['uninstall', 'Remove OpenKnowledge from your machine'],
-    ]);
-    const registered = (help.split('\nCommands:\n')[1]?.split('\n\n')[0] ?? '')
-      .split('\n')
-      .flatMap((line) => /^ {2}(\S+)/.exec(line)?.[1] ?? [])
-      .filter((name) => name !== 'help');
-    expect(registered).toContain('exec');
-    expect(registered).not.toContain('host');
-    const listed = await cloudCliCommands();
-    for (const name of registered) expect(listed, name).toContain(name);
-  });
-
-  test('outside Cloud, the project CLI still hands every command it does not own to the main CLI', async () => {
-    for (const product of ['stable', 'beta', 'dev'] as const)
-      for (const argv of [['start'], ['uninstall', '--yes'], ['notes.md'], ['help', 'diagnose']])
-        expect(
-          await handedArgv(
-            (args, cli, handOff) => delegateToMainCli(args, cli, handOff, product),
-            argv,
-          ),
-          `${product} ${argv.join(' ')}`,
-        ).toEqual([fakeBrainCli, ...argv]);
+    for (const command of passed) expect(command).toBe(mcpCommand().name());
   });
 
   test('a hand-off that cannot start names the CLI and the error on stderr and exits 69', async () => {

@@ -649,7 +649,7 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
       },
     ],
   ])(
-    'start sets up %s itself and leaves it untouched',
+    'only the background host can set up %s, leaving its contents untouched',
     async (_folder, extra: Record<string, string>) => {
       const dir = traceWait('create Cloud start fixture', () => {
         const dir = mkdtempSync(join(tmpdir(), 'ok-cloud-cli-folder-'));
@@ -663,6 +663,16 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
       const before = traceWait('list project files before start', () =>
         readdirSync(dir, { recursive: true }).sort(),
       );
+      const direct = await runIn(
+        dir,
+        ['start', '--only', 'server', '--port', '0', '--idle-shutdown', '1s'],
+        'cloud',
+        'standalone start',
+      );
+      expect(direct.exitCode, direct.stderr.toString()).toBe(1);
+      expect(direct.stderr.toString()).toContain(
+        'openknowledge-cloud brains create_local --op.source existing --op.folder .',
+      );
       const beforePlan = await runIn(
         dir,
         ['uninstall', '--brain-path', '.', '--dry-run', '--json'],
@@ -673,7 +683,17 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
 
       const result = await runIn(
         dir,
-        ['start', '--only', 'server', '--no-open-browser', '--port', '0', '--idle-shutdown', '1s'],
+        [
+          'start',
+          `--ok-cloud-host-child=${process.pid}`,
+          '--only',
+          'server',
+          '--no-open-browser',
+          '--port',
+          '0',
+          '--idle-shutdown',
+          '1s',
+        ],
         'cloud',
         'start server and wait for idle shutdown',
       );
