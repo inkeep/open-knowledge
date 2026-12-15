@@ -1,6 +1,7 @@
-import type {
-  CloudFolderBindResult,
-  CloudFolderState,
+import {
+  type CloudFolderBindResult,
+  type CloudFolderState,
+  cloudFolderLinked,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { registerBrainScopeReset } from '@/lib/brain-scope';
@@ -20,7 +21,7 @@ export const SETTLED: FolderLinkOutcome = { kind: 'settled' };
 export const UNLINKED: FolderLinkOutcome = { kind: 'unlinked' };
 
 export function linkedOutcome(result: CloudFolderBindResult): FolderLinkOutcome {
-  return result.ok ? { kind: 'linked', folder: result.folder } : SETTLED;
+  return cloudFolderLinked(result) ? { kind: 'linked', folder: result.folder } : SETTLED;
 }
 
 export interface FolderLinkHold {

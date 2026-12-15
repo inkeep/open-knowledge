@@ -7429,6 +7429,9 @@ msgstr "If the terminal can't find Claude, the Claude adapter installation is in
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 
@@ -14386,6 +14389,9 @@ msgstr "The chosen item is no longer in the list."
 msgid "The CLI works better with the Skill."
 msgstr "The CLI works better with the Skill."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "The cloud brain is ready, but folder sync couldn't start. Try again."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 
@@ -15604,6 +15610,9 @@ msgstr "This folder is empty."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "This folder is inside a Git submodule, which folder sync doesn't support."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "This folder is linked, but folder sync couldn't start."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."

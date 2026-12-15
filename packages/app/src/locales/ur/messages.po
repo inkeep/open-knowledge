@@ -7429,6 +7429,9 @@ msgstr "اگر ٹرمینل کو Claude نہیں ملتا تو Claude اڈاپٹ
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "اگر ایسا ہوتا رہے تو جس ای میل پتے سے آپ سائن ان کرتے ہیں اسی سے {cancelEmail} پر ای میل کریں۔"
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "اگر آپ اسے بند کریں تو بعد میں کلاؤڈ دماغ کی فولڈر کی مطابقت پذیری کی ترتیبات میں فولڈر کی مطابقت پذیری شروع کر سکتے ہیں۔"
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "اگر آپ اسے بند کریں تو یہاں سے دوبارہ کوشش نہیں کر سکیں گے۔ نئے سرے سے شروع کرنے کے لیے اس ایپ میں کلاؤڈ دماغ حذف کریں، پھر فولڈر کھولیں اور اسے دوبارہ منتقل کریں۔"
 
@@ -14386,6 +14389,9 @@ msgstr "منتخب کردہ آئٹم اب فہرست میں نہیں ہے۔"
 msgid "The CLI works better with the Skill."
 msgstr "CLI مہارت کے ساتھ بہتر کام کرتا ہے۔"
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "کلاؤڈ دماغ تیار ہے، لیکن فولڈر کی مطابقت پذیری شروع نہیں ہو سکی۔ دوبارہ کوشش کریں۔"
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "کلاؤڈ دماغ تیار ہے، لیکن اس کی ونڈو نہیں کھل سکی۔ سیٹ اپ مکمل کرنے کے لیے اسے کھولیں۔"
 
@@ -15604,6 +15610,9 @@ msgstr "یہ فولڈر خالی ہے۔"
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "یہ فولڈر ایک Git سب ماڈیول کے اندر ہے، جسے فولڈر کی مطابقت پذیری سپورٹ نہیں کرتی۔"
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "یہ فولڈر لنک ہے، لیکن فولڈر کی مطابقت پذیری شروع نہیں ہو سکی۔"
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "یہ فولڈر اب بھی لنک ہے، لیکن مطابقت پذیری رکی ہوئی ہے۔ اسے آزاد کرنے کے لیے مطابقت پذیری روکیں منتخب کریں، پھر مطابقت پذیری دوبارہ شروع کرنے کے لیے فولڈر منتخب کریں اور یہی فولڈر چنیں۔"

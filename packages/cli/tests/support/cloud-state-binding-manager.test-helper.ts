@@ -91,7 +91,12 @@ export async function runBindingManagerCreator(home: string) {
     assert.notEqual(folder, canonicalFolder);
     assert.equal(existsSync(join(home, '.openknowledge-cloud')), false);
     const result = await running.manager.bind(brainUrl, 'Cloud project', folder);
-    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.deepEqual(result, {
+      ok: false,
+      reason: 'not-started',
+      folder: canonicalFolder,
+      message: 'Fixture has no folder-host executable',
+    });
     assert.equal(forkAttempted, true);
     assert.equal(existsSync(bindingStateDir(brainUrl, canonicalFolder)), true);
   } finally {

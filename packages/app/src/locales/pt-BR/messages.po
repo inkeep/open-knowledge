@@ -7429,6 +7429,9 @@ msgstr "Se o terminal não encontrar o Claude, a instalação do adaptador do Cl
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "Se continuar acontecendo, envie um e-mail para {cancelEmail} a partir do endereço de e-mail que você usa para entrar."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "Se você fechar isto, poderá iniciar a sincronização de pasta depois nas configurações de Sincronização de pasta do cérebro na nuvem."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Se você fechar isto, não poderá tentar de novo daqui. Para recomeçar, exclua o cérebro na nuvem neste app, depois abra a pasta e mova-o de novo."
 
@@ -14386,6 +14389,9 @@ msgstr "O item escolhido não está mais na lista."
 msgid "The CLI works better with the Skill."
 msgstr "A CLI funciona melhor com a habilidade."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "O cérebro na nuvem está pronto, mas a sincronização de pasta não pôde ser iniciada. Tente de novo."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "O cérebro na nuvem está pronto, mas a janela dele não pôde ser aberta. Abra-o para concluir a configuração."
 
@@ -15604,6 +15610,9 @@ msgstr "Esta pasta está vazia."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "Esta pasta está dentro de um submódulo Git, que a sincronização de pasta não suporta."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "Esta pasta está vinculada, mas a sincronização de pasta não pôde ser iniciada."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "Esta pasta continua vinculada, mas a sincronização está pausada. Escolha Parar de sincronizar para liberá-la, depois Escolher pasta e selecione esta pasta para retomar a sincronização."

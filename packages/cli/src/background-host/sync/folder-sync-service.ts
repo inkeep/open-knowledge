@@ -5,13 +5,15 @@ import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseCloudBrainUrl } from '@inkeep/openknowledge-core';
 import { isReservedConfigSegment } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
-import type {
-  CloudFolderBindAdvice,
-  CloudFolderBindResult,
-  CloudFolderBranchProposal,
-  CloudFolderBranchSelection,
-  CloudFolderGitBlocker,
-  CloudFolderState,
+import {
+  type CloudFolderBindAdvice,
+  type CloudFolderBindResult,
+  type CloudFolderBranchProposal,
+  type CloudFolderBranchSelection,
+  type CloudFolderGitBlocker,
+  type CloudFolderLinkedResult,
+  type CloudFolderState,
+  cloudFolderLinked,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import type {
   FolderSyncBlocked,
@@ -392,7 +394,7 @@ export function createFolderSyncService(deps: FolderSyncServiceDeps): FolderSync
   });
 
   const bindRefusal = (
-    bound: Extract<CloudFolderBindResult, { ok: false }>,
+    bound: Exclude<CloudFolderBindResult, CloudFolderLinkedResult>,
     consentWithheld: boolean,
     branchesBlockedText: string | null,
   ): {
@@ -439,7 +441,7 @@ export function createFolderSyncService(deps: FolderSyncServiceDeps): FolderSync
           return choice.kind === 'selections' ? choice.selections : null;
         },
       });
-      if (!bound.ok) {
+      if (!cloudFolderLinked(bound)) {
         const failure = bindRefusal(bound, consentWithheld, branchesBlockedText);
         if (!created) {
           if (failure.code === 'upload-consent-required')

@@ -7429,6 +7429,9 @@ msgstr "Si el terminal no encuentra Claude, la instalación del adaptador de Cla
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "Si sigue ocurriendo, escribe a {cancelEmail} desde la dirección de correo con la que inicias sesión."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "Si cierras esto, podrás iniciar la sincronización de carpeta más tarde en los ajustes de Sincronización de carpeta del cerebro en la nube."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Si cierras esto, ya no podrás volver a intentarlo desde aquí. Para empezar de nuevo, elimina el cerebro en la nube en esta app, abre la carpeta y vuelve a moverlo."
 
@@ -14386,6 +14389,9 @@ msgstr "El elemento elegido ya no está en la lista."
 msgid "The CLI works better with the Skill."
 msgstr "La CLI funciona mejor con la habilidad."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "El cerebro en la nube está listo, pero la sincronización de carpeta no pudo iniciarse. Inténtalo de nuevo."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "El cerebro en la nube está listo, pero su ventana no se pudo abrir. Ábrelo para terminar la configuración."
 
@@ -15604,6 +15610,9 @@ msgstr "Esta carpeta está vacía."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "Esta carpeta está dentro de un submódulo de Git, que la sincronización de carpeta no admite."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "Esta carpeta está enlazada, pero la sincronización de carpeta no pudo iniciarse."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "Esta carpeta sigue enlazada, pero la sincronización está en pausa. Elige Dejar de sincronizar para liberarla, luego Elegir carpeta y selecciona esta carpeta para reanudar la sincronización."

@@ -782,6 +782,20 @@ describe('Deleting a folder-synced brain from the desktop app', () => {
     },
   );
 
+  test('after a failed delete, a folder that is linked again but could not start syncing is reported as neither on nor off', async () => {
+    const { h } = mountOnDesktop({
+      turnedBackOn: { ok: false, reason: 'not-started', folder: FOLDER, message: 'spawn EAGAIN' },
+    });
+    const dialog = await openDialog(h);
+    h.fake.failNext('brains.delete', { status: 403 });
+
+    await submitName(h, dialog);
+
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      `${REFUSED} This folder is linked, but folder sync couldn't start.`,
+    );
+  });
+
   test('when the app cannot confirm whether the brain was deleted and folder sync stays off, the dialog says so without sending you to its settings', async () => {
     const deleted = vi.fn();
     const { h, steps } = mountOnDesktop({

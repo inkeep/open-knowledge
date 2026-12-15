@@ -7429,6 +7429,9 @@ msgstr "Jeśli terminal nie może znaleźć Claude, instalacja adaptera Claude j
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "Jeśli to się powtarza, napisz na {cancelEmail} z adresu e-mail, którym się logujesz."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "Jeśli to zamkniesz, możesz uruchomić synchronizację folderu później w ustawieniach Synchronizacji folderu mózgu w chmurze."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "Jeśli to zamkniesz, nie będzie można spróbować ponownie stąd. Aby zacząć od nowa, usuń mózg w chmurze w tej aplikacji, a potem otwórz folder i przenieś go ponownie."
 
@@ -14386,6 +14389,9 @@ msgstr "Wybranego elementu nie ma już na liście."
 msgid "The CLI works better with the Skill."
 msgstr "CLI działa lepiej z umiejętnością."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "Mózg w chmurze jest gotowy, ale nie udało się uruchomić synchronizacji folderu. Spróbuj ponownie."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "Mózg w chmurze jest gotowy, ale nie udało się otworzyć jego okna. Otwórz go, aby dokończyć konfigurację."
 
@@ -15604,6 +15610,9 @@ msgstr "Ten folder jest pusty."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "Ten folder znajduje się w submodule Git, którego synchronizacja folderu nie obsługuje."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "Ten folder jest połączony, ale nie udało się uruchomić synchronizacji folderu."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "Ten folder jest nadal połączony, ale synchronizacja jest wstrzymana. Wybierz Zatrzymaj synchronizację, aby go zwolnić, potem Wybierz folder i wskaż ten folder, aby wznowić synchronizację."

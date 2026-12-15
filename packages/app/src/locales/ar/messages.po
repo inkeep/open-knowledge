@@ -7429,6 +7429,9 @@ msgstr "إذا تعذّر على الطرفية العثور على Claude، ف�
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "إذا استمر ذلك، فراسل {cancelEmail} من عنوان البريد الإلكتروني الذي تسجّل الدخول به."
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "إذا أغلقت هذا، فيمكنك بدء مزامنة المجلد لاحقًا من إعدادات مزامنة المجلد للدماغ السحابي."
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "إذا أغلقت هذا، فلن تتمكن من إعادة المحاولة من هنا. للبدء من جديد، احذف الدماغ السحابي في هذا التطبيق، ثم افتح المجلد وانقله مرة أخرى."
 
@@ -14386,6 +14389,9 @@ msgstr "العنصر المختار لم يعد في القائمة."
 msgid "The CLI works better with the Skill."
 msgstr "يعمل CLI بشكل أفضل مع المهارة."
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "الدماغ السحابي جاهز، لكن تعذّر بدء مزامنة المجلد. حاول مرة أخرى."
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "الدماغ السحابي جاهز، لكن تعذّر فتح نافذته. افتحه لإنهاء الإعداد."
 
@@ -15604,6 +15610,9 @@ msgstr "هذا المجلد فارغ."
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "هذا المجلد داخل وحدة Git فرعية، ومزامنة المجلد لا تدعم الوحدات الفرعية."
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "هذا المجلد مرتبط، لكن تعذّر بدء مزامنة المجلد."
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "لا يزال هذا المجلد مرتبطًا، لكن المزامنة متوقفة مؤقتًا. اختر إيقاف المزامنة لتحريره، ثم اختر مجلدًا وحدّد هذا المجلد لاستئناف المزامنة."

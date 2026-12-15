@@ -7429,6 +7429,9 @@ msgstr "अगर टर्मिनल को Claude नहीं मिलत�
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "अगर ऐसा होता रहे, तो जिस ईमेल पते से आप साइन इन करते हैं, उसी से {cancelEmail} पर ईमेल करें।"
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "अगर आप इसे बंद करते हैं, तो बाद में क्लाउड ब्रेन की फ़ोल्डर सिंक सेटिंग्स में फ़ोल्डर सिंक शुरू कर सकते हैं।"
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "अगर आप इसे बंद करते हैं, तो यहाँ से फिर कोशिश नहीं कर पाएँगे। फिर से शुरू करने के लिए, इस ऐप में क्लाउड ब्रेन हटाएँ, फिर फ़ोल्डर खोलें और उसे दोबारा ले जाएँ।"
 
@@ -14386,6 +14389,9 @@ msgstr "चुना गया आइटम अब सूची में नह
 msgid "The CLI works better with the Skill."
 msgstr "CLI स्किल के साथ बेहतर काम करता है।"
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "क्लाउड ब्रेन तैयार है, लेकिन फ़ोल्डर सिंक शुरू नहीं हो सका। फिर से कोशिश करें।"
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "क्लाउड ब्रेन तैयार है, लेकिन उसकी विंडो नहीं खुल सकी। सेटअप पूरा करने के लिए इसे खोलें।"
 
@@ -15604,6 +15610,9 @@ msgstr "यह फ़ोल्डर खाली है।"
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "यह फ़ोल्डर एक Git सबमॉड्यूल के अंदर है, जिसे फ़ोल्डर सिंक सपोर्ट नहीं करता।"
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "यह फ़ोल्डर लिंक है, लेकिन फ़ोल्डर सिंक शुरू नहीं हो सका।"
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "यह फ़ोल्डर अब भी लिंक है, लेकिन सिंक रुका हुआ है। इसे छोड़ने के लिए सिंक बंद करें चुनें, फिर सिंक दोबारा शुरू करने के लिए फ़ोल्डर चुनें चुनकर यही फ़ोल्डर चुनें।"

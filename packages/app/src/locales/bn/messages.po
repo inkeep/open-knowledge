@@ -7429,6 +7429,9 @@ msgstr "টার্মিনাল Claude খুঁজে না পেলে �
 msgid "If this keeps happening, email {cancelEmail} from the email address you sign in with."
 msgstr "এটি চলতে থাকলে, যে ইমেল ঠিকানা দিয়ে সাইন ইন করেন সেটি থেকে {cancelEmail}-এ ইমেল করুন।"
 
+msgid "If you close this, you can start folder sync later in the cloud brain's Folder sync settings."
+msgstr "এটি বন্ধ করলে পরে ক্লাউড ব্রেইনের ফোল্ডার সিঙ্ক সেটিংসে ফোল্ডার সিঙ্ক শুরু করতে পারবেন।"
+
 msgid "If you close this, you can't try again from here. To start over, delete the cloud brain in this app, then open the folder and move it again."
 msgstr "এটি বন্ধ করলে এখান থেকে আর আবার চেষ্টা করতে পারবেন না। নতুন করে শুরু করতে, এই অ্যাপে ক্লাউড ব্রেইনটি মুছে ফেলুন, তারপর ফোল্ডারটি খুলে আবার সরান।"
 
@@ -14386,6 +14389,9 @@ msgstr "বেছে নেওয়া আইটেমটি আর তাল�
 msgid "The CLI works better with the Skill."
 msgstr "স্কিলের সঙ্গে CLI আরও ভালো কাজ করে।"
 
+msgid "The cloud brain is ready, but folder sync couldn't start. Try again."
+msgstr "ক্লাউড ব্রেইন প্রস্তুত, কিন্তু ফোল্ডার সিঙ্ক শুরু করা যায়নি। আবার চেষ্টা করুন।"
+
 msgid "The cloud brain is ready, but its window couldn't open. Open it to finish setup."
 msgstr "ক্লাউড ব্রেইন প্রস্তুত, কিন্তু এর উইন্ডো খোলা যায়নি। সেটআপ শেষ করতে এটি খুলুন।"
 
@@ -15604,6 +15610,9 @@ msgstr "এই ফোল্ডারটি খালি।"
 
 msgid "This folder is inside a Git submodule, which folder sync doesn't support."
 msgstr "এই ফোল্ডারটি একটি Git সাবমডিউলের ভেতরে আছে, যা ফোল্ডার সিঙ্ক সমর্থন করে না।"
+
+msgid "This folder is linked, but folder sync couldn't start."
+msgstr "এই ফোল্ডারটি লিংক করা আছে, কিন্তু ফোল্ডার সিঙ্ক শুরু করা যায়নি।"
 
 msgid "This folder is still linked, but syncing is paused. Choose Stop syncing to release it, then Choose folder and pick this folder to resume syncing."
 msgstr "এই ফোল্ডারটি এখনও লিংক করা আছে, তবে সিঙ্ক থেমে আছে। এটি ছেড়ে দিতে সিঙ্ক বন্ধ করুন বাছুন, তারপর আবার সিঙ্ক শুরু করতে ফোল্ডার বাছুন বেছে এই ফোল্ডারটি নির্বাচন করুন।"

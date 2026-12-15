@@ -123,6 +123,8 @@ export function cloudFolderBindFailureCopy(failure: CloudFolderBindFailure): str
       return cloudFolderUnsafeLocationCopy(failure.unsafeLocation);
     case 'unsupported-project-filesystem':
       return t`The drive containing ${failure.folder} can't safely save pages. Choose a folder on an APFS, ext4, or NTFS drive.`;
+    case 'not-started':
+      return t`This folder is linked, but folder sync couldn't start.`;
     case 'error':
       return t`Folder sync couldn't do that. Try again.`;
   }
@@ -143,6 +145,7 @@ export function cloudFolderBindChoosePrimary(failure: CloudFolderBindFailure): b
     'not-original': true,
     'unsafe-location': true,
     'unsupported-project-filesystem': true,
+    'not-started': false,
     error: false,
   } satisfies Record<CloudFolderBindFailureReason, boolean>;
   return reasons[failure.reason];
