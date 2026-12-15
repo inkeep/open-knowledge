@@ -21,12 +21,11 @@ export function selectionShowsBubbleMenu({
   editor,
   view,
 }: Pick<BubbleMenuShowProps, 'editor' | 'view'>): boolean {
-  if (view?.dragging) return false;
+  if (view?.dragging || editor.state.selection.empty) return false;
   if (findOwnsSelection(editor.state)) return false;
   if (editor.isActive('codeBlock')) return false;
   if (isImageNodeSelected(editor)) return true;
   if (isFileNodeSelected(editor)) return true;
-  if (editor.state.selection.empty) return false;
   const { from, to } = editor.state.selection;
   const text = commentQuoteText(editor.state.doc, from, to, ' ', { inlineOnly: true });
   if (!text.trim()) return false;
