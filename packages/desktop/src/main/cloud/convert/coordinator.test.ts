@@ -167,6 +167,7 @@ interface FakeCloudOptions {
     readonly sha256: string;
   }) => Promise<Response | undefined>;
   readonly brainReadDelay?: () => Promise<void>;
+  readonly brainRetryAfterSeconds?: readonly number[];
   readonly creationPendingWhile?: (creates: number) => boolean;
   readonly creationFails?: boolean;
   readonly creationFailsAfterAccept?: boolean;
@@ -184,6 +185,21 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function rateLimitResponse(retryAfterSeconds: number): Response {
+  return Response.json(
+    {
+      defined: true,
+      code: 'TOO_MANY_REQUESTS',
+      message: 'Too Many Requests',
+      data: { type: 'urn:openknowledge:error:rate-limited' },
+    },
+    {
+      status: 429,
+      headers: { 'retry-after': String(retryAfterSeconds), 'x-request-id': 'req-throttled' },
+    },
+  );
 }
 
 function importProblem(
@@ -218,6 +234,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
   let deleted = false;
   let importing = false;
   let accountReads = 0;
+  let brainReads = 0;
   let settingsChange: unknown = null;
   let brainName = INPUT.name;
   let brainDescription = '';
@@ -239,6 +256,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         : options.cloudRelease();
     if (path === '/v1/me') {
       const status = options.accountStatusSequence?.[accountReads++] ?? 200;
+      if (status === 429) return rateLimitResponse(60);
       if (status !== 200)
         return json(
           {
@@ -333,6 +351,7 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
         replayRefused = true;
         if (options.createReplayStatus === 401)
           return json({ defined: false, code: 'UNAUTHORIZED', message: 'Sign in again.' }, 401);
+        if (options.createReplayStatus === 429) return rateLimitResponse(60);
         return json({ message: 'Cloud is busy' }, options.createReplayStatus);
       }
       createAudiences.push(body.audience);
@@ -363,6 +382,8 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       return json({ defined: true, code: 'NOT_FOUND', message: 'Project not found' }, 404);
     if (path === `/v1/brains/${BRAIN_ID}` && method === 'GET') {
       await options.brainReadDelay?.();
+      const retryAfter = options.brainRetryAfterSeconds?.[brainReads++];
+      if (retryAfter !== undefined) return rateLimitResponse(retryAfter);
       const pending = options.creationPendingWhile?.(createKeys.length) ?? false;
       return json({
         kind: 'cloud',
@@ -1770,6 +1791,181 @@ describe('cloud convert coordinator', () => {
     await rig.coordinator.start(rig.event, INPUT);
     expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
     expect(rig.cloud.log.filter((entry) => entry === 'GET /v1/me')).toHaveLength(2);
+  });
+
+  test('account checks wait for Retry-After on each rate limit', async () => {
+    const rig = createRig({ accountStatusSequence: [429, 429, 200] });
+    const reads: number[] = [];
+    const fetch = rig.deps.fetch;
+    const record = vi.spyOn(rig.deps, 'fetch').mockImplementation(async (url, init) => {
+      if (new URL(url).pathname === '/v1/me') reads.push(rig.deps.now());
+      return fetch(url, init);
+    });
+    onTestFinished(() => record.mockRestore());
+    const started = rig.deps.now();
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', problem: null });
+    expect(reads).toEqual([started, started + 60_000, started + 120_000]);
+  });
+
+  test('a limited provisioning read waits for Retry-After and finishes the accepted creation', async () => {
+    const polls: number[] = [];
+    const rig = createRig({
+      brainRetryAfterSeconds: [60],
+      brainReadDelay: async () => {
+        polls.push(rig.deps.now());
+      },
+    });
+    const started = rig.deps.now();
+
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', projectUrl: BRAIN_URL });
+    expect(polls).toEqual([started, started + 60_000]);
+    expect(rig.cloud.createKeys).toHaveLength(1);
+    expect(rig.cloud.deleted).toBe(false);
+  });
+
+  test.each([0, 1])(
+    'a rate limit with no time for another provisioning read preserves the refusal after %i ms per read',
+    async (readMs) => {
+      const rig = createRig({
+        brainRetryAfterSeconds: [60, 60],
+        brainReadDelay: () => rig.deps.sleep(readMs),
+      });
+      await rig.coordinator.start(rig.event, INPUT);
+      expect(await rig.settle()).toMatchObject({
+        stage: 'failed',
+        problem: 'cloud-unavailable',
+        message: 'Checking the new cloud brain failed with HTTP 429 (request req-throttled)',
+      });
+      expect(rig.cloud.log.filter((entry) => entry === `GET /v1/brains/${BRAIN_ID}`)).toHaveLength(
+        2,
+      );
+      expect(rig.cloud.deleted).toBe(false);
+      expect(rig.cloud.createKeys).toHaveLength(1);
+      const [key] = rig.cloud.createKeys;
+      expect(rig.deps.journal.pendingCreates()).toMatchObject([{ idempotencyKey: key }]);
+
+      await rig.deps.sleep(60_000);
+      await rig.coordinator.start(rig.event, INPUT);
+      expect(await rig.settle()).toMatchObject({ stage: 'ready', projectUrl: BRAIN_URL });
+      expect(rig.cloud.createKeys).toEqual([key, key]);
+      expect(rig.deps.journal.pendingCreates()).toEqual([]);
+    },
+  );
+
+  test('a throttled create replay keeps the pending brain and creation key without a cleanup read', async () => {
+    const rig = createRig({
+      brainRetryAfterSeconds: [60, 60],
+      createReplayStatus: 429,
+      creationPendingWhile: (creates) => creates < 3,
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'failed', problem: 'cloud-unavailable' });
+    const [key] = rig.cloud.createKeys;
+
+    await rig.deps.sleep(60_000);
+    await rig.coordinator.start(rig.event, INPUT);
+    const replay = await rig.settle();
+    expect(rig.cloud.createKeys).toEqual([key, key]);
+    expect(rig.cloud.log.filter((entry) => entry === `GET /v1/brains/${BRAIN_ID}`)).toHaveLength(2);
+    expect(rig.cloud.deleted).toBe(false);
+    expect(rig.deps.journal.pendingCreates()).toMatchObject([{ idempotencyKey: key }]);
+    expect(replay).toMatchObject({ stage: 'failed', problem: 'cloud-unavailable' });
+
+    await rig.deps.sleep(60_000);
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'ready', projectUrl: BRAIN_URL });
+    expect(rig.cloud.createKeys).toEqual([key, key, key]);
+    expect(rig.deps.journal.pendingCreates()).toEqual([]);
+  });
+
+  test('stopping during a provisioning rate limit keeps the creation pending without another read', async () => {
+    const rig = createRig({ brainRetryAfterSeconds: [60] });
+    rig.deps.sleep = async () => {
+      await rig.coordinator.stop(rig.event);
+    };
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({ stage: 'stopped' });
+    expect(rig.cloud.log.filter((entry) => entry === `GET /v1/brains/${BRAIN_ID}`)).toHaveLength(1);
+    expect(rig.deps.journal.pendingCreates()).toMatchObject([
+      { idempotencyKey: rig.cloud.createKeys[0] },
+    ]);
+  });
+
+  test('a failed creation at the provisioning deadline retires its key without cleanup', async () => {
+    const rig = createRig({
+      creationFailsAfterAccept: true,
+      brainReadDelay: () => rig.deps.sleep(120_000),
+      deleteStatus: 404,
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    expect(await rig.settle()).toMatchObject({
+      stage: 'failed',
+      message: 'Cloud could not create the brain.',
+    });
+    expect(rig.deps.journal.pendingCreates()).toEqual([]);
+    expect(rig.cloud.log.filter((entry) => entry === `GET /v1/brains/${BRAIN_ID}`)).toHaveLength(1);
+    expect(rig.cloud.log).not.toContain(`DELETE /v1/brains/${BRAIN_ID}`);
+    await rig.coordinator.start(rig.event, INPUT);
+    await rig.settle();
+    expect(rig.cloud.createKeys).toHaveLength(2);
+    expect(rig.cloud.createKeys[1]).not.toBe(rig.cloud.createKeys[0]);
+  });
+
+  test.each([
+    { timeoutMs: 30_000, reads: 2 },
+    { timeoutMs: 120_000, reads: 1 },
+  ])(
+    'a 429 whose body times out after $timeoutMs ms defers cleanup',
+    async ({ timeoutMs, reads }) => {
+      const rig = createRig({ brainRetryAfterSeconds: [60, 60] });
+      const deadline = new AbortController();
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      const timer = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockImplementation((ms) => (ms === 120_000 ? deadline.signal : timeout(ms)));
+      onTestFinished(() => timer.mockRestore());
+      const fetch = rig.deps.fetch;
+      const stall = vi.spyOn(rig.deps, 'fetch').mockImplementation(async (url, init) => {
+        const response = await fetch(url, init);
+        if (response.status === 429) {
+          response.headers.set('x-request-id', 'req-headers');
+          vi.spyOn(response, 'text').mockImplementation(async () => {
+            await rig.deps.sleep(timeoutMs);
+            const error = new DOMException('Deadline', 'TimeoutError');
+            if (timeoutMs === 120_000) deadline.abort(error);
+            throw error;
+          });
+        }
+        return response;
+      });
+      onTestFinished(() => stall.mockRestore());
+      await rig.coordinator.start(rig.event, INPUT);
+      expect(await rig.settle()).toMatchObject({
+        stage: 'failed',
+        problem: 'cloud-unavailable',
+        message: 'Checking the new cloud brain failed with HTTP 429 (request req-headers)',
+      });
+      expect(rig.cloud.log.filter((entry) => entry === `GET /v1/brains/${BRAIN_ID}`)).toHaveLength(
+        reads,
+      );
+      expect(rig.deps.journal.pendingCreates()).toMatchObject([
+        { idempotencyKey: rig.cloud.createKeys[0] },
+      ]);
+    },
+  );
+
+  test('a ready response after the provisioning deadline does not start an import', async () => {
+    const rig = createRig({
+      brainRetryAfterSeconds: [60, 10],
+      brainReadDelay: () => rig.deps.sleep(17_000),
+    });
+    await rig.coordinator.start(rig.event, INPUT);
+    const status = await rig.settle();
+    expect(status).toMatchObject({ stage: 'failed', problem: 'unexpected' });
+    expect(status.message).toContain('took too long');
+    expect(rig.cloud.batches).toEqual([]);
   });
 
   test('a cloud that never finishes provisioning reports the stall, not a connection problem', async () => {

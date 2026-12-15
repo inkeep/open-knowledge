@@ -1510,9 +1510,15 @@ describe('federated MCP brain list failures', () => {
         retryable: true,
       },
     ],
-  ])('relays %s the same way from every tool that reads the list', async (_name, thrown, error) => {
+  ])('relays %s from every tool that reads the list', async (_name, thrown, error) => {
     const errors = await listingErrors(thrown);
-    for (const [name] of resolvingTools) expect(errors[name], name).toEqual({ error });
+    for (const [name] of resolvingTools) {
+      const expected =
+        name === 'exec' && error.code === 'rate-limited'
+          ? { ...error, data: { appliedNothing: true } }
+          : error;
+      expect(errors[name], name).toEqual({ error: expected });
+    }
   });
 
   test.each([
@@ -1994,6 +2000,7 @@ describe('federated MCP API tools', () => {
       federatedFailure({ host: 'rate-limited', retryAfterSeconds: 42 }),
       'rate-limited',
       'The OpenKnowledge Cloud API is receiving too many requests. Wait 42 seconds, then try again.',
+      { retryAfterSeconds: 42 },
     ],
     [
       'the API pacing the call with Retry-After',
@@ -2003,6 +2010,7 @@ describe('federated MCP API tools', () => {
       }),
       'rate-limited',
       'The OpenKnowledge Cloud API is receiving too many requests. Wait 7 seconds, then try again.',
+      { retryAfterSeconds: 7 },
     ],
     [
       'the API pacing the call with a one-second Retry-After',
@@ -2012,6 +2020,7 @@ describe('federated MCP API tools', () => {
       }),
       'rate-limited',
       'The OpenKnowledge Cloud API is receiving too many requests. Wait 1 second, then try again.',
+      { retryAfterSeconds: 1 },
     ],
     [
       'the API reporting itself unavailable with Retry-After',
@@ -2021,8 +2030,9 @@ describe('federated MCP API tools', () => {
       }),
       'api-unavailable',
       'The OpenKnowledge Cloud API is unavailable. Wait 30 seconds, then try again.',
+      undefined,
     ],
-  ])('names the wait when %s says how long', async (_name, thrown, code, message) => {
+  ])('names the wait when %s says how long', async (_name, thrown, code, message, data) => {
     const { projects } = fakeBrains([beer]);
     projects.callApi = async () => {
       throw thrown;
@@ -2032,7 +2042,7 @@ describe('federated MCP API tools', () => {
       name: 'brains',
       arguments: { brain: 'beer', op: { kind: 'get' } },
     });
-    expect(result.structuredContent).toEqual({ error: { code, message, retryable: true } });
+    expect(result.structuredContent).toEqual({ error: { code, message, retryable: true, data } });
   });
 
   test.each([

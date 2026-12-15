@@ -600,6 +600,8 @@ async function execute(
   const base = baseVersions(args.cwd, args.base);
   if (base !== undefined && !(base instanceof Map))
     return { result: failed(cwd, base), images: [] };
+  const limit = await deps.execRequestRefusal?.();
+  if (limit) return { result: failed(cwd, limit), images: [] };
   try {
     const outcome = await runCallerCommand(deps, extra, {
       command: args.command,

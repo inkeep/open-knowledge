@@ -21,7 +21,9 @@ import {
   PlanLimitSchema,
   type PublicApiClient,
   paginate,
+  publicApiErrorKindForStatus,
   readWorkspaceCapabilities,
+  retryAfterMs,
   ScopeNotFoundSchema,
   type WorkspaceCapabilityAction,
   whyNot,
@@ -57,6 +59,20 @@ export function createConvertAccountApi(input: {
 
 const CREATE_BRAIN_TIMEOUT_MS = 120_000;
 
+function clientWatchingRateLimits(
+  api: ConvertAccountApi,
+  onRateLimit: (response: Response) => void,
+): PublicApiClient {
+  return createConvertAccountApi({
+    ...api,
+    fetch: async (url, init) => {
+      const response = await api.fetch(url, init);
+      if (response.status === 429) onRateLimit(response);
+      return response;
+    },
+  }).client;
+}
+
 export async function readConvertAccount(api: ConvertAccountApi): Promise<{
   readonly userId: string;
   readonly email: string;
@@ -90,14 +106,22 @@ export class ConvertAccountRequestError extends Error {
   override readonly name = 'ConvertAccountRequestError';
   readonly status: number | null;
   readonly requestId: string | null;
+  readonly retryAfter: string | null;
   readonly kind: PublicApiFailure['kind'];
   readonly source: PublicApiFailure['source'];
   readonly cloudUnavailable: boolean;
   readonly transient: boolean;
-  constructor(step: string, cause: unknown) {
-    const failure = classifyPublicApiError(cause);
+  constructor(step: string, cause: unknown, response?: Response) {
+    const failure =
+      response === undefined
+        ? classifyPublicApiError(cause)
+        : {
+            status: response.status,
+            kind: publicApiErrorKindForStatus(response.status),
+            source: 'api' as const,
+          };
     const status = failure.status ?? null;
-    const requestId = requestIdOf(cause);
+    const requestId = requestIdOf(cause) ?? response?.headers.get('x-request-id') ?? null;
     super(
       `${step} failed${
         status === null ? `: ${causeSummary(cause, failure.kind)}` : ` with HTTP ${status}`
@@ -106,6 +130,7 @@ export class ConvertAccountRequestError extends Error {
     );
     this.status = status;
     this.requestId = requestId;
+    this.retryAfter = response?.headers.get('retry-after') ?? null;
     this.kind = failure.kind;
     this.source = failure.source;
     const answered = failure.source === 'api' || failure.source === 'gateway';
@@ -133,12 +158,20 @@ function requestIdOf(err: unknown): string | null {
   return typeof requestId === 'string' && requestId.length > 0 ? requestId : null;
 }
 
-export async function accountRequest<T>(step: string, request: () => Promise<T>): Promise<T> {
+export async function accountRequest<T>(
+  api: ConvertAccountApi,
+  step: string,
+  request: (client: PublicApiClient) => Promise<T>,
+): Promise<T> {
+  let rateLimit: Response | undefined;
+  const client = clientWatchingRateLimits(api, (response) => {
+    rateLimit = response;
+  });
   try {
-    return await request();
+    return await request(client);
   } catch (error) {
     if (isConvertSignal(error)) throw error;
-    throw new ConvertAccountRequestError(step, error);
+    throw new ConvertAccountRequestError(step, error, rateLimit);
   }
 }
 
@@ -290,9 +323,13 @@ export async function createImportBrain(
     readonly now: () => number;
   },
 ): Promise<CreatedImportBrain> {
+  let rateLimitResponse: Response | undefined;
+  const client = clientWatchingRateLimits(api, (response) => {
+    rateLimitResponse = response;
+  });
   let brain: CloudBrain;
   try {
-    brain = await api.client.brains.create({
+    brain = await client.brains.create({
       workspaceId: input.workspaceId,
       name: input.name,
       ...(input.description === '' ? {} : { description: input.description }),
@@ -302,6 +339,8 @@ export async function createImportBrain(
       contentSource: 'local_import',
     });
   } catch (err) {
+    if (rateLimitResponse !== undefined)
+      throw new ConvertAccountRequestError('Creating the cloud brain', err, rateLimitResponse);
     if (workspaceUnavailable(err))
       throw new ConvertProblemError('workspace-unavailable', WORKSPACE_UNAVAILABLE);
     const planLimit = await planLimitRefusal(api, input.workspaceId, err);
@@ -330,27 +369,50 @@ export async function createImportBrain(
   if (brain.status !== 'failed') input.onAccepted(projectId);
   const { now } = input;
   const deadline = now() + CREATE_BRAIN_TIMEOUT_MS;
-  for (let reads = 0; ; reads += 1) {
+  let pollDelayMs = 0;
+  let rateLimit: ConvertAccountRequestError | undefined;
+  for (;;) {
     if (brain.status === 'failed') {
       input.onEnded();
       input.signal.throwIfAborted();
       throw new ConvertCreateError('failed', 'Cloud could not create the brain.');
     }
-    input.signal.throwIfAborted();
-    const settled = brain.status !== 'pending';
-    if (settled && brain.origin !== null) break;
-    if (now() > deadline) {
-      if (settled)
-        throw new ConvertCreateError('failed', 'The new cloud brain has no reachable address.');
-      throw new ConvertCreateError('timeout', 'Creating the cloud brain took too long.');
+    if (input.signal.aborted || (brain.status !== 'pending' && brain.origin !== null)) break;
+    if (pollDelayMs > 0) {
+      if (now() + pollDelayMs >= deadline) break;
+      await input.sleep(pollDelayMs);
+      if (input.signal.aborted) break;
     }
-    if (reads > 0) {
-      await input.sleep(1_000);
-      input.signal.throwIfAborted();
+    const remainingMs = deadline - now();
+    if (remainingMs <= 0) break;
+    const timeout = AbortSignal.timeout(remainingMs);
+    pollDelayMs = 1_000;
+    rateLimit = undefined;
+    rateLimitResponse = undefined;
+    try {
+      const latestBrain = onlyCloudBrain(
+        await client.brains.get({ brainId: projectId }, { signal: timeout }),
+      );
+      if (latestBrain.status !== 'failed' && now() >= deadline) break;
+      brain = latestBrain;
+    } catch (error) {
+      const failure = new ConvertAccountRequestError(
+        'Checking the new cloud brain',
+        error,
+        rateLimitResponse,
+      );
+      if (failure.kind === 'rate-limited') rateLimit = failure;
+      if (timeout.aborted) break;
+      if (rateLimit === undefined) throw error;
+      const delay = retryAfterMs(rateLimit.retryAfter, now());
+      pollDelayMs = Math.max(pollDelayMs, delay ?? 0);
     }
-    brain = onlyCloudBrain(await api.client.brains.get({ brainId: projectId }));
   }
-  const parsed = parseCloudBrainUrl(brain.origin);
+  if (rateLimit !== undefined) throw rateLimit;
+  input.signal.throwIfAborted();
+  if (brain.status === 'pending')
+    throw new ConvertCreateError('timeout', 'Creating the cloud brain took too long.');
+  const parsed = brain.origin === null ? null : parseCloudBrainUrl(brain.origin);
   if (parsed === null)
     throw new ConvertCreateError('failed', 'The new cloud brain has no reachable address.');
   return { projectId, projectUrl: parsed.projectUrl };

@@ -166,14 +166,17 @@ export const GUIDES = {
     {
       name: 'Rate limits',
       description: [
-        'The cloud limits concurrent requests and the number of times you can perform certain actions.',
+        'Even if you send requests one at a time, you can reach an account limit. Requests from other sessions or to other brains can count toward the same limit.',
         [
           '- For `429 TOO_MANY_REQUESTS` with `Retry-After`, wait for the specified delay.',
+          '- If a direct MCP POST returns HTTP `429` with `error.data.code` set to `rate-limited`, read `Retry-After` from the response headers. No tool ran.',
+          '- If an MCP tool returns `rate-limited` with `error.data.retryAfterSeconds`, wait that many seconds before retrying.',
           '- Invitation limits return `INVITATION_LIMIT` with `Retry-After`. `data.limit` names the limit and `data.retryAt` says when it resets.',
         ].join('\n'),
         [
           '| Action | Limit | Response |',
           '| --- | --- | --- |',
+          '| Management and brain operations per account | Separate limits set by the service | `429` with `Retry-After` |',
           '| Concurrent requests per brain and per account within a brain | Set by the service | `429` with `Retry-After` |',
           `| Skill registry reads across all four operations | ${SKILL_REGISTRY_CREDITS_PER_MINUTE} credits per ${SKILL_REGISTRY_WINDOW_SECONDS} seconds per account. A get with \`includeContent\` costs ${SKILL_REGISTRY_PREVIEW_COST} credits. Other reads cost ${SKILL_REGISTRY_READ_COST} each. | \`429\` with \`Retry-After\` |`,
           `| Bug reports (\`me_bugReports_create\`) | ${BUG_REPORTS_PER_WINDOW} every ${BUG_REPORT_WINDOW_SECONDS / 60} minutes per account | \`429\` with \`Retry-After\` |`,

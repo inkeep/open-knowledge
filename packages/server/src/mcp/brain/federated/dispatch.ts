@@ -5,7 +5,7 @@ import { chosenExtra, type FederatedApiTool, generatedTool } from '../generated/
 import { chosenApiOperation } from '../generated/tools/operations.ts';
 import { qualifiedName } from '../shared/brain.ts';
 import type { SkillsHintRequest } from '../shared/skills-hint.ts';
-import { toolResult } from '../shared/tool-result.ts';
+import { forwardedToolFailure, toolResult } from '../shared/tool-result.ts';
 import { fillRelayedBrainAnswer } from './answers.ts';
 import { FederatedBrainError } from './errors.ts';
 import { runBrainsFolderSync } from './folder-sync-ops.ts';
@@ -118,7 +118,11 @@ export async function dispatchFederatedTool(
   try {
     resolved = await resolveFederated(projects, selector);
   } catch (error) {
-    return brainsUnavailable(error);
+    const result = brainsUnavailable(error);
+    const refusal = result.structuredContent.error;
+    return call.tool === 'exec' && refusal.code === 'rate-limited'
+      ? forwardedToolFailure(call.tool, refusal, true)
+      : result;
   }
   if (!resolved.ok) {
     const { error } = resolved;

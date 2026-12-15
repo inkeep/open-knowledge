@@ -41,6 +41,7 @@ import {
   createPublicApiClient,
   isAccountDeactivatedRefusal,
   onlyCloudBrain,
+  retryAfterMs,
 } from '@inkeep/openknowledge-core/public-api';
 import { AliasSchema } from '@inkeep/openknowledge-core/public-api-alias';
 import type { OtherInstallSync } from '@inkeep/openknowledge-core/server';
@@ -518,14 +519,17 @@ export function createCloudConvertCoordinator(
         const delay = RETRY_DELAYS_MS[index];
         if (delay === undefined || !retryable(err) || convertStopRequested(attempt.state))
           throw err;
+        const retryAfter =
+          err instanceof ConvertAccountRequestError
+            ? retryAfterMs(err.retryAfter, deps.now())
+            : err instanceof CloudImportHttpError
+              ? err.retryAfterMs
+              : undefined;
         deps.logger.warn(
           { attemptId: attempt.id, retry: index + 1, err: errorMessage(err) },
           'cloud.convert.retry',
         );
-        await sleepUnlessStopped(
-          attempt,
-          Math.max(delay, err instanceof CloudImportHttpError ? (err.retryAfterMs ?? 0) : 0),
-        );
+        await sleepUnlessStopped(attempt, Math.max(delay, retryAfter ?? 0));
         checkStop(attempt);
       }
     }
@@ -1106,8 +1110,8 @@ export function createCloudConvertCoordinator(
     try {
       const account = accountApi(new URL(entry.projectUrl).origin);
       const brain = onlyCloudBrain(
-        await accountRequest('Checking the unfinished cloud brain', () =>
-          account.client.brains.get({ brainId }),
+        await accountRequest(account, 'Checking the unfinished cloud brain', (client) =>
+          client.brains.get({ brainId }),
         ),
       );
       if ((await cancelImportUnlessSealed(entry)) === 'sealed') {
@@ -1117,8 +1121,8 @@ export function createCloudConvertCoordinator(
         );
         return true;
       }
-      await accountRequest('Deleting the unfinished cloud brain', () =>
-        account.client.brains.delete({
+      await accountRequest(account, 'Deleting the unfinished cloud brain', (client) =>
+        client.brains.delete({
           params: { brainId },
           query: { expectedWorkspaceId: brain.workspaceId },
         }),
@@ -1228,7 +1232,11 @@ export function createCloudConvertCoordinator(
     }
   }
 
-  async function cleanupBeforeSeal(host: ConvertHostClient, attempt: Attempt): Promise<void> {
+  async function cleanupBeforeSeal(
+    host: ConvertHostClient,
+    attempt: Attempt,
+    cause: unknown,
+  ): Promise<void> {
     let aborted = attempt.state.holds.cloud === 'none';
     if (attempt.state.holds.cloud === 'importing') {
       try {
@@ -1253,13 +1261,15 @@ export function createCloudConvertCoordinator(
           account: attempt.account,
         };
       } else {
-        const removed = await removeClosedBrain(
-          attempt.account,
-          attempt.projectId,
-          attempt.id,
-          attempt.projectUrl === null,
-        );
-        if (!removed && attempt.projectUrl === null)
+        const unconfirmed = attempt.projectUrl === null;
+        const deferCheck =
+          unconfirmed &&
+          cause instanceof ConvertAccountRequestError &&
+          cause.kind === 'rate-limited';
+        const removed =
+          !deferCheck &&
+          (await removeClosedBrain(attempt.account, attempt.projectId, attempt.id, unconfirmed));
+        if (!removed && unconfirmed)
           leftover = {
             kind: 'unconfirmed-create',
             request: destinationOf(attempt, attempt.account.userId),
@@ -1315,7 +1325,7 @@ export function createCloudConvertCoordinator(
       'cloud.convert.failed',
     );
     if (state.kind !== 'cleaning-up') return;
-    await cleanupBeforeSeal(host, attempt);
+    await cleanupBeforeSeal(host, attempt, err);
     send(attempt, { kind: 'cleaned-up' });
   }
 
@@ -1326,7 +1336,7 @@ export function createCloudConvertCoordinator(
       await freshApiToken(attempt.origin);
       const account = accountApi(attempt.origin);
       const { userId } = await withRetry(attempt, () =>
-        accountRequest('Checking your cloud account', () => account.client.me.get()),
+        accountRequest(account, 'Checking your cloud account', (client) => client.me.get()),
       );
       attempt.account = { ...account, userId };
       const owner = await host.request({ kind: 'owner-ids', project: attempt.project });
@@ -1342,15 +1352,15 @@ export function createCloudConvertCoordinator(
         await withRetry(
           attempt,
           async () => {
-            const brain = await accountRequest('Checking the cloud brain name', () =>
-              account.client.brains.get({ brainId: claimed.projectId }),
+            const brain = await accountRequest(account, 'Checking the cloud brain name', (client) =>
+              client.brains.get({ brainId: claimed.projectId }),
             );
             checkStop(attempt);
             if (brain.name === attempt.input.name && brain.description === attempt.description)
               return;
             try {
-              await accountRequest('Updating the cloud brain name', () =>
-                account.client.brains.update({
+              await accountRequest(account, 'Updating the cloud brain name', (client) =>
+                client.brains.update({
                   brainId: claimed.projectId,
                   name: attempt.input.name,
                   description: attempt.description,
@@ -1396,7 +1406,7 @@ export function createCloudConvertCoordinator(
           audience: attempt.input.audience,
           idempotencyKey: attempt.createIdempotencyKey,
           signal: attempt.abort.signal,
-          sleep: deps.sleep,
+          sleep: (ms) => sleepUnlessStopped(attempt, ms),
           onAccepted: (brainId) => {
             attempt.projectId = brainId;
           },

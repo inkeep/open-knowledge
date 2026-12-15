@@ -6,6 +6,7 @@ import {
   BRAIN_MISMATCH_STATUS,
   type ErrorName,
   isErrorName,
+  retryAfterMs,
 } from '@inkeep/openknowledge-core/public-api';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { publishedToolAdvisories } from '../../../advisory-spelling.ts';
@@ -104,6 +105,14 @@ function unansweredResult(answer: BrainAnswer): string {
   return answer.text === ''
     ? 'The brain answered without a result.'
     : 'The brain answered with something other than a result.';
+}
+
+function rateLimitDetails(response: Response, code: ErrorName) {
+  if (response.status !== 429 || code !== 'rate-limited') return undefined;
+  const waitMs = retryAfterMs(response.headers.get('retry-after'), Date.now());
+  if (waitMs === undefined) return undefined;
+  const retryAfterSeconds = Math.ceil(waitMs / 1000);
+  return Number.isSafeInteger(retryAfterSeconds) ? { data: { retryAfterSeconds } } : undefined;
 }
 
 function brainFailureAdvice(
@@ -363,7 +372,11 @@ export async function forwardToolCall(
   const failure = (code: ErrorName, message: string, retryable: boolean) =>
     forwardedToolFailure(
       call.tool,
-      { code, ...brainFailureAdvice(call.readOnly, message, appliedNothing, retryable) },
+      {
+        code,
+        ...brainFailureAdvice(call.readOnly, message, appliedNothing, retryable),
+        ...rateLimitDetails(response, code),
+      },
       appliedNothing,
     );
   if (!response.ok) {

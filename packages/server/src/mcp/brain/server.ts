@@ -26,6 +26,7 @@ import { BRAIN_GENERATED_TOOLS, toolRow } from './generated/tools/registry.ts';
 import { admitRawArguments } from './shared/admission.ts';
 import type { BrainNameSource } from './shared/brain.ts';
 import { type BrainCaller, callerAgentIdentity, callerWithClientName } from './shared/caller.ts';
+import type { BrainExecDeps } from './shared/commit.ts';
 import {
   handshakeClientOf,
   LEGACY_SESSION_HEADER,
@@ -59,6 +60,7 @@ import { type BrainUploadTools, uploadDoor } from './tools/upload.ts';
 const log = getLogger('mcp:brain-server');
 
 export interface BrainMcpServeOptions {
+  readonly execRequestRefusal?: BrainExecDeps['execRequestRefusal'];
   readonly mapActionRefusal?: RunScope['mapActionRefusal'];
   readonly exec: ExecCallDeps;
   readonly caller: BrainCaller;
@@ -114,6 +116,7 @@ function registerBrainTools(
   options: Pick<
     BrainMcpServeOptions,
     | 'exec'
+    | 'execRequestRefusal'
     | 'caller'
     | 'handshakeClient'
     | 'writerClient'
@@ -134,6 +137,7 @@ function registerBrainTools(
       : (requestClientInfo(context, mcp) ?? options.handshakeClient);
   const tools = {
     exec: options.exec,
+    execRequestRefusal: options.execRequestRefusal,
     caller: (context: ServerContext | undefined) =>
       callerWithWriterClient(
         callerWithClientName(options.caller, connectionClient(context)?.name),
