@@ -1078,6 +1078,12 @@ jobs:
             echo "verdict=pass" >> "$GITHUB_OUTPUT"
           else
             echo "verdict=fail" >> "$GITHUB_OUTPUT"
+            shopt -s nullglob
+            for log in "$HOME"/.openknowledge*/logs/background-host.log; do
+              echo "::group::${log} (last 200 lines)"
+              tail -n 200 "$log"
+              echo "::endgroup::"
+            done
             exit 1
           fi
 
