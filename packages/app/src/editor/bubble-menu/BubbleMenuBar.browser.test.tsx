@@ -26,9 +26,11 @@ type FocusDestination = 'composer' | 'properties';
 function DocumentWithToolbar({
   destination = 'composer',
   showToolbar = true,
+  onEditor,
 }: {
   destination?: FocusDestination;
   showToolbar?: boolean;
+  onEditor?: (editor: Editor) => void;
 }) {
   const [mountedEditor, setMountedEditor] = useState<Editor | null>(null);
   const editor = useEditor({
@@ -36,7 +38,10 @@ function DocumentWithToolbar({
     content: `<p>${selectedText}</p><p>Some intervening text.</p><p>Another line of text.</p><p>${otherParagraph}</p>`,
     immediatelyRender: true,
     editorProps: { attributes: { role: 'textbox', 'aria-label': editorLabel } },
-    onCreate: ({ editor }) => setMountedEditor(editor),
+    onCreate: ({ editor }) => {
+      setMountedEditor(editor);
+      onEditor?.(editor);
+    },
   });
 
   return (
@@ -80,6 +85,34 @@ async function selectFormattingText() {
   await expect.poll(() => toolbarIsVisible(toolbar)).toBe(true);
   return toolbar;
 }
+
+test('typing at a caret skips formatting queries and selecting text restores the current block type', async ({
+  onTestFinished,
+}) => {
+  await page.viewport(1000, 800);
+  const ready = Promise.withResolvers<Editor>();
+  renderWithI18n(<DocumentWithToolbar onEditor={ready.resolve} />);
+  const editor = await ready.promise;
+  const toolbar = await selectFormattingText();
+  await userEvent.keyboard('{ArrowLeft}');
+  await expect.poll(() => toolbarIsVisible(toolbar)).toBe(false);
+  expect(editor.state.selection.empty).toBe(true);
+
+  const active = vi.spyOn(editor, 'isActive');
+  onTestFinished(() => active.mockRestore());
+  editor.view.dispatch(editor.state.tr.insertText('New '));
+  expect(editor.state.doc.firstChild?.textContent).toBe(`New ${selectedText}`);
+  expect(active).not.toHaveBeenCalledWith('heading', expect.anything());
+  expect(active).not.toHaveBeenCalledWith('strong');
+
+  editor.commands.setHeading({ level: 2 });
+  active.mockClear();
+  await userEvent.tripleClick(await screen.findByText(`New ${selectedText}`));
+  await expect.element(toolbar.getByRole('button', { name: 'Heading 2' })).toBeVisible();
+  await expect.element(toolbar.getByRole('button', { name: 'bold' })).toBeVisible();
+  expect(active).toHaveBeenCalledWith('heading', { level: 2 });
+  expect(active).toHaveBeenCalledWith('strong');
+});
 
 test('hides the visible formatting toolbar when the ACP composer receives focus', async () => {
   const toolbar = await showFormattingToolbar();

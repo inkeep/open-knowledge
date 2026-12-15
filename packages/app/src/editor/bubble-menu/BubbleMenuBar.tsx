@@ -57,13 +57,14 @@ export function BubbleMenuBar({
     };
   }, [editor]);
 
-  const isImageMode = useEditorState({
+  const mode = useEditorState({
     editor,
-    selector: (ctx) => isImageNodeSelected(ctx.editor),
-  });
-  const isFileMode = useEditorState({
-    editor,
-    selector: (ctx) => isFileNodeSelected(ctx.editor),
+    selector: (ctx) => {
+      if (ctx.editor.state.selection.empty) return 'caret';
+      if (isImageNodeSelected(ctx.editor)) return 'image';
+      if (isFileNodeSelected(ctx.editor)) return 'file';
+      return 'text';
+    },
   });
 
   useLayoutEffect(() => {
@@ -170,23 +171,26 @@ export function BubbleMenuBar({
       className={cn(
         'z-50 flex flex-wrap items-center gap-0.5 rounded-lg border bg-background p-1 shadow-md empty:hidden',
         !commentOnly &&
-          !isImageMode &&
-          !isFileMode &&
+          mode === 'text' &&
           'max-sm:pointer-coarse:[&_button]:[--btn-size:--spacing(7)] max-sm:pointer-coarse:[&_button]:[--btn-h:--spacing(7)]',
       )}
     >
       {commentOnly ? (
         <CommentBubbleButton key={`${tooltipKey}-comment`} editor={editor} separated={false} />
-      ) : isImageMode ? (
+      ) : mode === 'image' ? (
         <ImageAlignButtons key={`${tooltipKey}-img-align`} editor={editor} />
-      ) : isFileMode ? (
+      ) : mode === 'file' ? (
         <FileBubbleButtons key={`${tooltipKey}-file`} editor={editor} />
       ) : (
         <>
-          <BlockTypeSelector editor={editor} />
-          <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center" />
-          <InlineFormatButtons key={tooltipKey} editor={editor} />
-          <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center" />
+          {mode === 'text' && (
+            <>
+              <BlockTypeSelector editor={editor} />
+              <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center" />
+              <InlineFormatButtons key={tooltipKey} editor={editor} />
+              <Separator orientation="vertical" className="mx-0.5 h-5 data-vertical:self-center" />
+            </>
+          )}
           <LinkEditPopover
             key={`${tooltipKey}-link`}
             editor={editor}
