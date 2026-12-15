@@ -229,7 +229,7 @@ function formatInstallInstructions(
           : 'move /Applications/OpenKnowledge.app to the Trash';
     lines.push(dim('  Install method not detected. If you installed it, remove it via:'));
     lines.push(`    ${info('OpenKnowledge Desktop')} — ${appFallback}`);
-    lines.push(`    ${info('npm global')} — npm uninstall -g ${NPM_PACKAGE}`);
+    lines.push(`    ${info('npm global')} — npm uninstall -g ${NPM_PACKAGES.join(' ')}`);
     lines.push(`    ${info('npx')} — nothing to remove (runs from a temporary cache)`);
   } else {
     for (const m of methods) {

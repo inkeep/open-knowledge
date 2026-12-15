@@ -655,6 +655,27 @@ describe('runUninstall', () => {
     }
   });
 
+  test('when the install method is not detected, the npm advice removes the CLI under either package name', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-uninst-cmd-'));
+    try {
+      write(join(home, '.openknowledge', 'auth.yml'), 'x\n');
+      const result = await runUninstall({
+        home,
+        platform: 'darwin',
+        cwd: home,
+        dryRun: true,
+        deps: {
+          discoverLockDirs: async () => [],
+          detectInstallMethods: () => [],
+        },
+      });
+      expect(result.message).toContain('Install method not detected');
+      expect(result.message).toContain(`npm uninstall -g ${NPM_PACKAGE} ${PRE_RENAME_NPM_PACKAGE}`);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   test('refuses to run non-interactively without --yes', async () => {
     const home = mkdtempSync(join(tmpdir(), 'ok-uninst-cmd-'));
     try {

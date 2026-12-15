@@ -7,11 +7,11 @@ import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { PRE_RENAME_NPM_PACKAGE } from '../../src/npm-package.ts';
 
 const execFileAsync = promisify(execFile);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PACKAGE_NAME = '@inkeep/openknowledge';
 const RELEASED_CLI_OPERATION_TIMEOUT_MS = 120_000;
 export const RELEASED_CLI_SETUP_DEADLINE_MS = 330_000;
 
@@ -152,7 +152,7 @@ async function installArtifact(
     const actual = sri(await readFile(tarball));
     if (actual !== artifact.integrity) {
       throw new Error(
-        `${PACKAGE_NAME}@${artifact.version} has integrity ${actual}, but artifacts.json pins ${artifact.integrity}`,
+        `${PRE_RENAME_NPM_PACKAGE}@${artifact.version} has integrity ${actual}, but artifacts.json pins ${artifact.integrity}`,
       );
     }
     await execFileAsync('tar', ['-xzf', tarball, '-C', staging]);
