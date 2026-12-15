@@ -1,7 +1,16 @@
 diff --git a/binding.gyp b/binding.gyp
-index 050cd4b665de3001b741733b32996d3202179d34..dc2732691f759fabff8129c2ca84479889f379ee 100644
+index 050cd4b665de3001b741733b32996d3202179d34..a0821a8d4ea8e75afaec47215854630891de07de 100644
 --- a/binding.gyp
 +++ b/binding.gyp
+@@ -6,7 +6,7 @@
+     "runtime_link%": "<!(node -p \"(process.env.RUNTIME_LINK && process.env.RUNTIME_LINK.length > 0) ? process.env.RUNTIME_LINK : (process.platform === 'linux' || process.platform === 'darwin' ? 'shared' : 'static')\")",
+     "enable_thread_support%": "<!(node -p \"process.env.ENABLE_THREAD_SUPPORT || 'yes'\")",
+     "xz_vendor_dir": "<(module_root_dir)/deps/xz",
+-    "py3": "<!(node -p \"process.env.npm_config_python || 'python3'\")",
++    "py3": "<(python)",
+     "target_dir": "<(module_root_dir)/build",
+     "liblzma_install_dir": "<(target_dir)/liblzma"
+   },
 @@ -172,7 +172,8 @@
                "<(py3)",
                "<(module_root_dir)/scripts/build_xz_with_cmake.py",
@@ -12,6 +21,15 @@ index 050cd4b665de3001b741733b32996d3202179d34..dc2732691f759fabff8129c2ca844798
              ]
            }]
          },
+@@ -204,7 +205,7 @@
+     "target_name": "node_lzma",
+     "include_dirs": ["<!(node -p \"require('node-addon-api').include_dir\")"],
+     "defines": ["NAPI_DISABLE_CPP_EXCEPTIONS"],
+-    "sources": ["<!@(<(py3) scripts/walk_sources.py src)"],
++    "sources": ["<!@(\"<(py3)\" scripts/walk_sources.py src)"],
+     "dependencies": ["<!(node -p \"require('node-addon-api').gyp\")"],
+     "cflags": [
+       "-std=c++2a",
 diff --git a/scripts/build_xz_with_cmake.py b/scripts/build_xz_with_cmake.py
 index cfa751333fa5d928e36d8647ca8417313780b64e..b7a815a49277d5bb510c2421afb2455e5a9ca141 100644
 --- a/scripts/build_xz_with_cmake.py

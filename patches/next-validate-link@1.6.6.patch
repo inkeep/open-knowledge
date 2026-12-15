@@ -1,0 +1,7 @@
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 986c8f802045b2407a4710c3e54717afe36ae12e..97d9efb576937d92cf0dca351ee79db1f7f018ec 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -263 +263 @@ async function scanURLs$5(options = {}) {
+-	for (const file of files) populateToScanResult(file.length === 0 ? [] : file.split(path.sep), options, result);
++	for (const file of files) populateToScanResult(file.length === 0 ? [] : file.split(/[\\/]+/), options, result);
