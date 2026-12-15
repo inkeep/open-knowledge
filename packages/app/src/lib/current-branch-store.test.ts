@@ -67,13 +67,13 @@ describe('the page branch store', () => {
     readonly settingUpBrain?: string;
   }
 
-  async function requestsOnFirstSubscribe({
+  async function readsOnFirstSubscribe({
     shellMarker,
     pathname = '/welcome',
     desktopWindow,
     settingUpBrain,
-  }: PageShape = {}): Promise<string[]> {
-    const requested: string[] = [];
+  }: PageShape = {}): Promise<number> {
+    let reads = 0;
     vi.stubGlobal('window', {
       ...(desktopWindow === undefined ? {} : { okDesktop: {} }),
       location: { pathname },
@@ -86,14 +86,15 @@ describe('the page branch store', () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     });
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        requested.push(url);
-        return new Response(null, { status: 404 });
-      }),
-    );
     vi.resetModules();
+    const actualBrainServerFacts = await import('./brain-server-facts');
+    vi.doMock('./brain-server-facts', () => ({
+      ...actualBrainServerFacts,
+      readShownBrainServerStatus: async () => {
+        reads += 1;
+        throw new TypeError('Failed to fetch');
+      },
+    }));
     const { initializeBrainScope, brainScopeFromPath } = await import('./brain-scope');
     initializeBrainScope(brainScopeFromPath(pathname));
     if (desktopWindow === 'showing-a-local-brain') {
@@ -113,48 +114,44 @@ describe('the page branch store', () => {
     const { subscribeToBranch } = await import('./current-branch-store');
     subscribeToBranch(() => {})();
     await Promise.resolve();
-    return requested;
+    return reads;
   }
 
   test('a Cloud launcher page asks no brain server for its branch', async () => {
-    expect(await requestsOnFirstSubscribe({ shellMarker: LAUNCHER_SHELL_META_CONTENT })).toEqual(
-      [],
-    );
+    expect(await readsOnFirstSubscribe({ shellMarker: LAUNCHER_SHELL_META_CONTENT })).toBe(0);
   });
 
   test('a Cloud workspace home, which has no brain behind it, asks nothing for its branch', async () => {
     expect(
-      await requestsOnFirstSubscribe({
+      await readsOnFirstSubscribe({
         shellMarker: CLOUD_WEB_SHELL_META_CONTENT,
         pathname: '/acme',
       }),
-    ).toEqual([]);
+    ).toBe(0);
   });
 
   test('a Cloud brain page asks its brain for the branch', async () => {
     expect(
-      await requestsOnFirstSubscribe({
+      await readsOnFirstSubscribe({
         shellMarker: CLOUD_WEB_SHELL_META_CONTENT,
         pathname: '/acme/handbook/',
       }),
-    ).toEqual(['/api/server-info']);
+    ).toBe(1);
   });
 
   test('a page served by a local brain server asks it for the branch', async () => {
-    expect(await requestsOnFirstSubscribe()).toEqual(['/api/server-info']);
+    expect(await readsOnFirstSubscribe()).toBe(1);
   });
 
   test('a brain still being set up is not asked for its branch', async () => {
-    expect(await requestsOnFirstSubscribe({ settingUpBrain: 'brain-being-set-up' })).toEqual([]);
+    expect(await readsOnFirstSubscribe({ settingUpBrain: 'brain-being-set-up' })).toBe(0);
   });
 
   test('a desktop window showing no brain, which has no brain service, asks nothing for its branch', async () => {
-    expect(await requestsOnFirstSubscribe({ desktopWindow: 'showing-no-brain' })).toEqual([]);
+    expect(await readsOnFirstSubscribe({ desktopWindow: 'showing-no-brain' })).toBe(0);
   });
 
   test('a desktop window showing a local brain asks its brain service for the branch', async () => {
-    expect(await requestsOnFirstSubscribe({ desktopWindow: 'showing-a-local-brain' })).toEqual([
-      '/api/server-info',
-    ]);
+    expect(await readsOnFirstSubscribe({ desktopWindow: 'showing-a-local-brain' })).toBe(1);
   });
 });

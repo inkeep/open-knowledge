@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
-import { refreshServerInfo } from '../../src/lib/server-info-refresh';
 import {
   attachSystemDocSubscriber,
   refreshServerInfoAndAwaitMismatch,
+  refreshServerInfoAt,
 } from './renderer-harness.test-helper';
 import {
   agentWriteMd,
@@ -25,7 +25,7 @@ afterEach(async () => {
   }
 });
 
-describe('T15: Missed disk-ack frame recovery via /api/server-info', () => {
+describe('T15: Missed disk-ack frame recovery on reconnect', () => {
   test('systemSub disconnect during write burst, reconnect refreshes watermarks, no duplication after restart', async () => {
     let server = await createRestartableServer({
       debounce: 100,
@@ -37,7 +37,7 @@ describe('T15: Missed disk-ack frame recovery via /api/server-info', () => {
     const pool = new ProviderPool(3, `ws://127.0.0.1:${server.port}/collab`);
     cleanups.push(() => pool.dispose());
 
-    await refreshServerInfo(pool, baseUrl);
+    await refreshServerInfoAt(pool, baseUrl);
 
     let systemSub = attachSystemDocSubscriber(pool, server.port);
     cleanups.push(() => systemSub.dispose());
@@ -77,7 +77,7 @@ describe('T15: Missed disk-ack frame recovery via /api/server-info', () => {
     const preRestartDisk = readFileSync(join(server.contentDir, 'test-doc.md'), 'utf-8');
     expect(preRestartDisk.includes(MARKER)).toBe(true);
 
-    await refreshServerInfo(pool, baseUrl);
+    await refreshServerInfoAt(pool, baseUrl);
     systemSub = attachSystemDocSubscriber(pool, server.port);
     cleanups.push(() => systemSub.dispose());
 

@@ -147,43 +147,29 @@ async function start(overrides: Partial<SyncCoordinatorConfig> = {}): Promise<Sy
   return coordinator;
 }
 
-test.each(['missing', 'malformed'] as const)(
-  'a %s capability does not bypass Cloud admission',
-  async (capability) => {
-    const docId = `${prefix}-unknown`;
-    const content = '# Retained pending provider verification\n';
-    writeFileSync(join(folder, `${docId}.md`), content);
-    let creates = 0;
-    const coordinator = await start({
-      transport: {
-        fetch: async (input, init) => {
-          const response = await fetch(input, init);
-          if (new URL(input).pathname === '/api/server-info') {
-            const body = await response.text();
-            const value: unknown = JSON.parse(body, (key, value: unknown) =>
-              key === 'storeOwnsDocIdentity'
-                ? capability === 'missing'
-                  ? undefined
-                  : 'true'
-                : value,
-            );
-            return Response.json(value);
-          }
-          if (new URL(input).pathname === '/api/create-page') creates++;
-          return response;
-        },
+test('a server that does not answer its facts does not bypass Cloud admission', async () => {
+  const docId = `${prefix}-unknown`;
+  const content = '# Retained pending provider verification\n';
+  writeFileSync(join(folder, `${docId}.md`), content);
+  let creates = 0;
+  const coordinator = await start({
+    transport: {
+      fetch: async (input, init) => {
+        if (new URL(input).pathname.endsWith('/server')) return new Response(null, { status: 503 });
+        if (new URL(input).pathname === '/api/create-page') creates++;
+        return fetch(input, init);
       },
-    });
-    await coordinator.rescan();
-    expect(coordinator.documentRecoveryProvider.kind).toBe('unknown');
-    expect(creates).toBe(0);
-    expect(getServerState(fixtureServer(), docId)).toBeNull();
-    expect(readFileSync(join(folder, `${docId}.md`), 'utf8')).toBe(content);
-    expect(inspect('SELECT operation_id FROM recovery_operation WHERE doc_id = ?', docId)).toEqual(
-      [],
-    );
-  },
-);
+    },
+  });
+  await coordinator.rescan();
+  expect(coordinator.documentRecoveryProvider.kind).toBe('unknown');
+  expect(creates).toBe(0);
+  expect(getServerState(fixtureServer(), docId)).toBeNull();
+  expect(readFileSync(join(folder, `${docId}.md`), 'utf8')).toBe(content);
+  expect(inspect('SELECT operation_id FROM recovery_operation WHERE doc_id = ?', docId)).toEqual(
+    [],
+  );
+});
 
 test('a change an inventory pass carried while the capability was unknown is sent once the capability returns', async () => {
   const docId = `${prefix}-regained`;
@@ -193,14 +179,9 @@ test('a change an inventory pass carried while the capability was unknown is sen
     watchFolder: false,
     transport: {
       fetch: async (input, init) => {
-        const response = await fetch(input, init);
-        if (!capabilityKnown && new URL(input).pathname === '/api/server-info') {
-          const value: unknown = JSON.parse(await response.text(), (key, value: unknown) =>
-            key === 'storeOwnsDocIdentity' ? undefined : value,
-          );
-          return Response.json(value);
-        }
-        return response;
+        if (!capabilityKnown && new URL(input).pathname.endsWith('/server'))
+          return new Response(null, { status: 503 });
+        return fetch(input, init);
       },
     },
   });

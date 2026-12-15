@@ -102,6 +102,10 @@ import type { OfferedPlan, TrialOffer } from '@/lib/plan-offers';
 import { OFFERED_PLANS, PLAN_IDS, SIGN_UP_TRIALS } from '@/lib/plan-offers.test-helper';
 import { routePublicApiRequests } from '@/lib/public-api-client';
 import { type WorkspaceAccess, workspaceAccessOf } from '@/settings/sections/billing-view';
+import {
+  BRAIN_SERVER_FACTS,
+  BRAIN_SERVER_STATUS,
+} from '@/test-utils/brain-server-reads.test-helper';
 import { assetItem, documentItem } from '@/test-utils/file-items.test-helper';
 import { memorySettingsStore } from '../../../../server/src/public-api/settings-store-contract.test-helper';
 
@@ -237,6 +241,8 @@ export type SettingsApiOperation =
   | 'brains.documents.lookup'
   | 'brains.documents.get'
   | 'brains.skills.list'
+  | 'brains.server.get'
+  | 'brains.server.status.get'
   | 'brains.documentShares.list'
   | 'brains.documents.access.remove'
   | 'uploads.usage';
@@ -930,6 +936,16 @@ const ROUTES = {
     procedure: publicApiContract.brains.documents.get,
     method: 'GET',
     path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/documents/(?<documentId>(?!lookup$|content$)[^/]+)$`),
+  },
+  'brains.server.get': {
+    procedure: publicApiContract.brains.server.get,
+    method: 'GET',
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/server$`),
+  },
+  'brains.server.status.get': {
+    procedure: publicApiContract.brains.server.status.get,
+    method: 'GET',
+    path: new RegExp(`^(?<at>.*)${BRAIN_PATH}/server/status$`),
   },
   'brains.skills.list': {
     procedure: publicApiContract.brains.skills.list,
@@ -3428,6 +3444,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         return destinationBrain(params.brainId, destination) === undefined
           ? refusal(operation, 'NOT_FOUND', 'Project not found', { resource: 'brain' })
           : refusal(operation, 'NOT_FOUND', 'Document not found', { resource: 'document' });
+      case 'brains.server.get':
+      case 'brains.server.status.get':
+        return destinationBrain(params.brainId, destination) === undefined
+          ? refusal(operation, 'NOT_FOUND', 'Project not found', { resource: 'brain' })
+          : ok(operation === 'brains.server.get' ? BRAIN_SERVER_FACTS : BRAIN_SERVER_STATUS);
       case 'brains.skills.list':
         return destinationBrain(params.brainId, destination) === undefined
           ? refusal(operation, 'NOT_FOUND', 'Project not found', { resource: 'brain' })

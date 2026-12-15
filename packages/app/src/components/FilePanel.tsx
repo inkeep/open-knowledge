@@ -11,7 +11,7 @@ import { isChunkLoadError } from '@/lib/chunk-load-error';
 import { CLOUD_UNAVAILABLE_OFFLINE_MESSAGE } from '@/lib/cloud-connection-copy';
 import { createConnectivityRetry } from '@/lib/connectivity-retry';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
-import { readServerInfo } from '@/lib/server-info-read';
+import { readServerStatus } from '@/lib/server-info-read';
 import {
   beginServerExchange,
   browserReportsOffline,
@@ -36,14 +36,8 @@ async function canResumeTimelineOnReconnect(): Promise<boolean> {
   if (offlineWithoutServer()) return true;
 
   const { offlineReportsAtStart } = beginServerExchange();
-  const read = await readServerInfo('');
-  if (
-    read.outcome !== 'unavailable' ||
-    read.problem.event !== 'ok-server-info-unavailable' ||
-    read.problem.reason !== 'network'
-  ) {
-    return false;
-  }
+  const read = await readServerStatus();
+  if (read.outcome !== 'unavailable' || read.problem.reason !== 'network') return false;
   if (
     browserReportsOffline() &&
     offlineReportsAtStart === beginServerExchange().offlineReportsAtStart

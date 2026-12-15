@@ -6,6 +6,7 @@ import { page, userEvent } from 'vitest/browser';
 import { closeToastButton } from '@/components/header-banner-toast.test-helper';
 import { installClientFetchWrapper } from '@/lib/client-fetch';
 import { queryClient } from '@/lib/data/query-client';
+import { brainServerReadAnswer } from '@/test-utils/brain-server-reads.test-helper';
 import { brainDocumentSocket } from './brain-document-socket.test-helper';
 import {
   BRAIN_SERVER,
@@ -30,8 +31,8 @@ test('a rebuilt folder reports what the import may have missed and where the bac
     ),
     documents: ['Field notes', 'Trail map', 'Survey dates'],
     answer(url: URL) {
-      if (url.pathname === '/api/server-info')
-        return Response.json({ serverInstanceId: 'brain-1', rebuildBackup });
+      if (url.pathname.endsWith('/server/status'))
+        return brainServerReadAnswer(url, { status: { localFiles: true, rebuildBackup } });
       if (/^\/v1\/brains\/[^/]+$/.test(url.pathname))
         return Response.json({
           storage: 'local',

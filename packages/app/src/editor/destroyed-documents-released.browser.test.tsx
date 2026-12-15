@@ -1,6 +1,5 @@
 import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
 import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
-import type { ServerInfoSuccess } from '@inkeep/openknowledge-core/schemas/api';
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
@@ -17,6 +16,7 @@ import {
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
+import { brainServerReadAnswer } from '@/test-utils/brain-server-reads.test-helper';
 import { filePageAnswer } from '@/test-utils/file-items.test-helper';
 import { __test_waitForIndexedDbIdle } from '../../tests/foundation/browser-storage-lifecycle';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
@@ -93,39 +93,6 @@ function issued<T>(value: T | undefined): T {
   return value;
 }
 
-const CLOUD_SERVER_INFO = {
-  serverInstanceId: 'memory-server',
-  runtimeProfile: 'store-backed',
-  protocolVersion: 2,
-  runtimeVersion: '0.0.0-unknown',
-  historyCapability: 'checkpoint-history',
-  storeOwnsDocIdentity: true,
-  documentCreation: { initialContent: true, editorOpenByteLimit: 524288 },
-  fileOps: {
-    createPage: true,
-    createFolder: true,
-    rename: true,
-    delete: true,
-    duplicate: true,
-    upload: true,
-    assetRename: true,
-    assetDelete: true,
-    assetDuplicate: true,
-  },
-  brainCapabilities: { localFs: false, localGit: false },
-  linkGraph: true,
-  agentThreads: false,
-  search: { query: true },
-  currentDiskAckSVs: {},
-  deleteUndo: true,
-  uploadLimits: {
-    maxSize: 104857600,
-    singlePartMaxSize: 20971520,
-    partSize: 8388608,
-    maxConcurrentParts: 2,
-  },
-} satisfies ServerInfoSuccess;
-
 const SERVER = issued(parseCloudServer(location.origin));
 const BRAIN_ID = issued(parseCloudBrainId(RAW_BRAIN_ID));
 const testerLocation = `${location.pathname}${location.search}${location.hash}`;
@@ -188,8 +155,6 @@ async function openCloudBrain(surfaces: Surfaces) {
           collabUrl: 'ws://localhost:1/collab',
         }),
       );
-    if (method === 'GET' && pathname === '/api/server-info')
-      return Promise.resolve(Response.json(CLOUD_SERVER_INFO));
     if (method === 'GET' && pathname === '/v1/me')
       return Promise.resolve(
         Response.json(accountAnswerFor(brainPrincipalFor('editor', ACCOUNT_ID))),
@@ -198,29 +163,10 @@ async function openCloudBrain(surfaces: Surfaces) {
       return Promise.resolve(
         Response.json(brainAnswerFor(RAW_BRAIN_ID, brainPrincipalFor('editor', ACCOUNT_ID))),
       );
-    if (method === 'GET' && pathname.endsWith(`/v1/brains/${RAW_BRAIN_ID}/server`))
-      return Promise.resolve(
-        Response.json({
-          serverInstanceId: 'memory-server',
-          runtimeVersion: '0.0.0-unknown',
-          protocolVersion: 1,
-          serves: {
-            history: false,
-            comments: false,
-            search: false,
-            uploads: false,
-            trash: false,
-            deleteUndo: false,
-            linkGraph: false,
-            agentThreads: false,
-            skillMoves: false,
-          },
-          uploadLimits: null,
-          trashRetentionDays: null,
-          collaborationKeepAlive: null,
-          editorOpenByteLimit: null,
-        } satisfies PublicApiOutputs['brains']['server']['get']),
-      );
+    const serverRead = brainServerReadAnswer(input, {
+      server: { serverInstanceId: 'memory-server', editorOpenByteLimit: 524288 },
+    });
+    if (serverRead !== undefined) return Promise.resolve(serverRead);
     if (method === 'GET' && pathname.endsWith(`/v1/brains/${RAW_BRAIN_ID}/files`))
       return Promise.resolve(filePageAnswer([]));
     if (method === 'GET' && pathname.endsWith(`/v1/brains/${RAW_BRAIN_ID}/skills`))

@@ -76,7 +76,7 @@ function makePool() {
   });
   vi.spyOn(pool.session.websocket, 'connect').mockResolvedValue();
   pools.push(pool);
-  pool.setRecoveryDocumentCreation({ initialContent: true, editorOpenByteLimit: null });
+  pool.setRecoveryDocumentCreation({ editorOpenByteLimit: null });
   return pool;
 }
 function backup(markdown = '# Offline\n', editorKind: 'markdown' | 'text' = 'markdown') {
@@ -580,15 +580,15 @@ test.each([false, true])(
     const unsubscribe = subscribeRecoveryDocumentCreation(scope, notify);
     try {
       first ??= makePool();
-      first.setRecoveryDocumentCreation({ initialContent: true, editorOpenByteLimit: null });
-      expect(notify).toHaveLastReturnedWith({ initialContent: true, editorOpenByteLimit: null });
+      first.setRecoveryDocumentCreation({ editorOpenByteLimit: null });
+      expect(notify).toHaveLastReturnedWith({ editorOpenByteLimit: null });
       first.dispose();
       expect(notify).toHaveLastReturnedWith(null);
       const second = makePool();
-      expect(notify).toHaveLastReturnedWith({ initialContent: true, editorOpenByteLimit: null });
+      expect(notify).toHaveLastReturnedWith({ editorOpenByteLimit: null });
       unsubscribe();
       const calls = notify.mock.calls.length;
-      second.setRecoveryDocumentCreation({ initialContent: false, editorOpenByteLimit: null });
+      second.setRecoveryDocumentCreation({ editorOpenByteLimit: 1024 });
       expect(notify).toHaveBeenCalledTimes(calls);
     } finally {
       unsubscribe();

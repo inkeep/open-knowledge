@@ -1,6 +1,6 @@
 import { PROTOCOL_VERSION } from '@inkeep/openknowledge-core';
 import type { CollabLivenessMode } from '@inkeep/openknowledge-core/collaboration-liveness';
-import type { BrainServer } from '@inkeep/openknowledge-core/public-api';
+import type { BrainServer, ServedBrainServerStatus } from '@inkeep/openknowledge-core/public-api';
 import type { UploadLimits } from '@inkeep/openknowledge-core/uploads';
 import { implement } from '@orpc/server';
 import type { BrainRequestContext } from './brain-authorization.ts';
@@ -57,6 +57,7 @@ export function brainServerOf(source: BrainServerSource): BrainServer {
 
 export interface BrainServerPublicApiOptions extends BrainFamilyOptions {
   readonly server: BrainServer;
+  readonly serverStatus: () => Promise<ServedBrainServerStatus>;
 }
 
 export function createBrainServerPublicApi(options: BrainServerPublicApiOptions) {
@@ -68,6 +69,7 @@ export function createBrainServerPublicApi(options: BrainServerPublicApiOptions)
       brains: {
         server: {
           get: api.brains.server.get.handler(() => options.server),
+          status: { get: api.brains.server.status.get.handler(() => options.serverStatus()) },
         },
       },
     }),

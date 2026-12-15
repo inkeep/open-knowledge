@@ -54,7 +54,7 @@ describe('Brain API on the folder host', () => {
     const res = await rawRequest(server.port, FILE_LISTING, { headers: { Host: REBOUND_HOST } });
     expect(refusal(res)).toEqual(forbidden(HOST_REFUSAL, 'HOST_NOT_ALLOWED'));
 
-    const api = await rawRequest(server.port, '/api/server-info', {
+    const api = await rawRequest(server.port, '/api/config', {
       headers: { Host: REBOUND_HOST },
     });
     expect(api.status).toBe(403);

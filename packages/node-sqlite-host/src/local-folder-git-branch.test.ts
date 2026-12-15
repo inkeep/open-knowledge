@@ -81,12 +81,12 @@ function collabUrl(host: LocalFolderHost): string {
   return `${host.url.replace('http:', 'ws:')}/collab`;
 }
 
-async function reportedBranch(host: LocalFolderHost): Promise<string | undefined> {
-  const response = await fetch(`${host.url}/api/server-info`, {
+async function reportedBranch(host: LocalFolderHost): Promise<string | null> {
+  const response = await fetch(`${host.url}/v1/brains/local/server/status`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(response.status).toBe(200);
-  return ((await response.json()) as { currentBranch?: string }).currentBranch;
+  return ((await response.json()) as { currentBranch: string | null }).currentBranch;
 }
 
 function openPage(host: LocalFolderHost, claim: { expectedBranch?: string }): Promise<string> {
@@ -109,7 +109,7 @@ async function switchTo(host: LocalFolderHost, folder: string, ...checkout: stri
 }
 
 async function reportedFolderSync(host: LocalFolderHost): Promise<unknown> {
-  const response = await fetch(`${host.url}/api/server-info`, {
+  const response = await fetch(`${host.url}/v1/brains/local/server/status`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(response.status).toBe(200);
@@ -224,7 +224,7 @@ test('a folder outside Git reports no branch and admits a page', async () => {
   const { host } = await bootFolder({ git: false });
   await host.opening;
 
-  expect(await reportedBranch(host)).toBeUndefined();
+  expect(await reportedBranch(host)).toBeNull();
   expect(await openPage(host, {})).toBe('admitted');
   expect(await openPage(host, { expectedBranch: 'main' })).toBe('admitted');
 });
@@ -253,7 +253,7 @@ test.each([
   {
     checkout: 'a folder outside Git',
     options: { git: false },
-    branch: undefined,
+    branch: null,
   },
   {
     checkout: 'a linked worktree',

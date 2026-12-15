@@ -611,7 +611,6 @@ export type {
   SavedThemeListEntry,
   SavedThemeScheme,
   SavedThemeSchemeSchema,
-  ServerInfoSuccessSchema,
   SKILL_NAME_REGEX,
   SkillFrontmatter,
   SkillInstallWarningCode,

@@ -4,6 +4,7 @@ import { type Locator, locators, page } from 'vitest/browser';
 import { cleanupCloudWeb, renderCloudWebAt } from '@/cloud-web/cloud-web-shell.test-helper';
 import { brainDocumentSocket } from '@/cloud-web/desktop-window/brain-document-socket.test-helper';
 import { ACME, HANDBOOK_ID, handbook } from '@/cloud-web/settings-search.test-helper';
+import { BRAIN_SERVER_FACTS } from '@/test-utils/brain-server-reads.test-helper';
 import { documentItem, filePage } from '@/test-utils/file-items.test-helper';
 import { namespaceListingResponse, parseNamespaceRequest } from './file-tree-namespace.test-helper';
 
@@ -125,14 +126,6 @@ export async function openShareableCloudPage({
       const tree = parseNamespaceRequest(url.href, init);
       if (tree !== undefined && tree.query.get('recursive') !== 'true')
         return Promise.resolve(namespaceListingResponse(tree, listed));
-      if (withNeighbor && url.pathname.endsWith('/api/server-info'))
-        return Promise.resolve(
-          Response.json({
-            serverInstanceId: 'cloud-actions',
-            agentThreads: true,
-            runtimeProfile: 'store-backed',
-          }),
-        );
       if (url.pathname.endsWith('/api/config'))
         return Promise.resolve(
           Response.json({
@@ -157,6 +150,11 @@ export async function openShareableCloudPage({
       return undefined;
     },
     (fake) => {
+      if (withNeighbor)
+        fake.replaceEveryAnswer('brains.server.get', {
+          ...BRAIN_SERVER_FACTS,
+          serves: { ...BRAIN_SERVER_FACTS.serves, agentThreads: true },
+        });
       fake.replaceEveryAnswer(
         'brains.files.list',
         filePage(

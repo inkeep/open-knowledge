@@ -19,6 +19,11 @@ interface UnansweredRequest extends SentRequest {
 const HOW_TO_ANSWER =
   "Answer each operation in the test that makes it: install the public API fake that serves it (installSettingsApi, with installNotificationsApi called before it for the notification reads), add the operation to the settings fake in settings-api.test-helper.ts, or answer it from renderCloudWebAt's unrouted callback or the test's own fetch stub.";
 
+const READ_BY_EVERY_OPEN_BRAIN: ReadonlySet<string> = new Set([
+  'brains_server_get',
+  'brains_server_status_get',
+]);
+
 function escapedSegment(segment: string): string {
   return /^\{\w+\}$/.test(segment) ? '[^/]+' : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -153,7 +158,8 @@ function gate(
   const classified = loadContractOperations().then(
     (operationOf) => {
       const operationId = operationOf(sent);
-      if (operationId !== undefined) tally?.unanswered.push({ ...sent, operationId });
+      if (operationId !== undefined && !READ_BY_EVERY_OPEN_BRAIN.has(operationId))
+        tally?.unanswered.push({ ...sent, operationId });
       return operationId;
     },
     (error: unknown) => {

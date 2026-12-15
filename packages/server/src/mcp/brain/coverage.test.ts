@@ -74,6 +74,7 @@ test('the contract host coverage and the catalog host class agree', () => {
     'brains_links_backlinkCounts_get',
     'brains_links_graph_get',
     'brains_server_get',
+    'brains_server_status_get',
     'brains_space_assets_get',
     'brains_space_assets_list',
     'brains_space_documents_get',

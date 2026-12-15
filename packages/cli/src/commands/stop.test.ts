@@ -131,6 +131,7 @@ describe('runStop', () => {
       },
       log: () => {},
       error: (msg) => errors.push(msg),
+      probeClients: async () => 0,
     });
     expect(outcome.stopped).toEqual([]);
     expect(outcome.failed).toHaveLength(1);
@@ -466,19 +467,23 @@ describe('runStop in-use guard', () => {
     expect(outcome.stopped).toHaveLength(1);
   });
 
-  test('an unreachable server (probe returns null) proceeds — it is already gone', async () => {
+  test('a server whose clients cannot be counted is stopped, and the console says they were not counted', async () => {
     const killed: Array<[number, string]> = [];
+    const errors: string[] = [];
     const outcome = await runStop({
       retire: refusedRetire,
       ...oneAlive(),
       kill: (pid, sig) => killed.push([pid, sig]),
       log: () => {},
-      error: () => {},
+      error: (msg) => errors.push(msg),
       probeClients: async () => null,
     });
 
     expect(killed).toHaveLength(1);
     expect(outcome.declined).toBeUndefined();
+    expect(errors).toEqual([
+      'Could not check for editor windows or agents connected to the server at /tmp/guard; continuing without that check.',
+    ]);
   });
 
   test('zero reported clients proceeds', async () => {
@@ -597,7 +602,7 @@ describe('runStop identity check at the signal', () => {
       kill: (pid, sig) => killed.push([pid, sig]),
       log: (msg) => logs.push(msg),
       error: (msg) => errors.push(msg),
-      probeClients: async () => null,
+      probeClients: async () => 0,
       logger,
       readBootInstant: bootedBeforeTheLock,
       ...overrides,
@@ -1073,7 +1078,7 @@ describe('probeCollabClients failure record', () => {
     lockDir = seedAliveServerLock();
     vi.stubGlobal('fetch', () =>
       Promise.resolve(
-        new Response(JSON.stringify({ collabClients: 3 }), {
+        new Response(JSON.stringify({ collaborationConnections: 3 }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         }),

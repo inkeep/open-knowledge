@@ -12,7 +12,6 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { testAuthorityRegistryPath } from '../../../../test-support/server-authority-registry.test-helper.ts';
 import type { ProviderPool } from '../../src/editor/provider-pool';
-import { refreshServerInfo } from '../../src/lib/server-info-refresh';
 import { __resetStoresWrittenByServerInfoForTests } from '../../src/lib/server-info-refresh.test-helper';
 import { classifyProtocolDrift } from '../../src/lib/server-protocol-store';
 import {
@@ -20,6 +19,8 @@ import {
   type ServerVersionChange,
   subscribeServerVersionChange,
 } from '../../src/lib/server-version-store';
+import { readBrainServer } from '../brain-server.test-helper';
+import { refreshServerInfoAt } from './renderer-harness.test-helper';
 
 const OLDER_SERVER = { runtimeVersion: '0.88.5', protocolVersion: PROTOCOL_VERSION };
 
@@ -105,27 +106,24 @@ describe('an app bundle loaded from an older server, still open against the conv
     observeServerVersion(OLDER_SERVER);
     const unsubscribe = subscribeServerVersionChange((change) => changes.push(change));
     try {
-      expect(await refreshServerInfo(poolStub(), host.url)).toBe('answered');
+      expect(await refreshServerInfoAt(poolStub(), host.url)).toBe('answered');
     } finally {
       unsubscribe();
     }
 
-    const info = (await (await fetch(`${host.url}/api/server-info`)).json()) as {
-      runtimeVersion?: string;
-      protocolVersion?: number;
-    };
+    const info = await readBrainServer(host.url);
     expect(changes).toEqual([
       {
         loaded: OLDER_SERVER,
         current: {
-          runtimeVersion: info.runtimeVersion ?? null,
-          protocolVersion: info.protocolVersion ?? null,
+          runtimeVersion: info.runtimeVersion,
+          protocolVersion: info.protocolVersion,
         },
         drifted: true,
       },
     ]);
     expect(info.runtimeVersion).not.toBe(OLDER_SERVER.runtimeVersion);
-    expect(classifyProtocolDrift(info.protocolVersion ?? null)).toBe('match');
+    expect(classifyProtocolDrift(info.protocolVersion)).toBe('match');
   });
 
   test.each(OLD_BUNDLE_WRITES)(

@@ -28,6 +28,7 @@ import {
   servedDigestMatches,
 } from '@inkeep/openknowledge-core/server';
 import {
+  brainServerUploadLimits,
   brainUploadsUrl,
   cloudUploadHoldSeconds,
   createUploadClient,
@@ -245,6 +246,17 @@ export type AssetRenameOutcome =
 type AssetLinkRefusal = { readonly kind: 'refused' };
 
 type LinkEditSkipped = { readonly docName: string; readonly reason: string };
+const AdvertisedLimitsSchema = z.object({
+  uploadLimits: z
+    .object({
+      maxSize: z.number(),
+      singlePartMaxSize: z.number(),
+      basePartSize: z.number(),
+      maxConcurrentParts: z.number(),
+    })
+    .nullable(),
+});
+
 const DocumentPageSchema = z.object({
   items: z.array(
     z.object({
@@ -384,7 +396,7 @@ type AssetHttpOp =
   | 'rewrite'
   | 'remove-links'
   | 'page-names'
-  | 'server-info';
+  | 'server';
 
 const TRANSIENT: Transient = { kind: 'transient' };
 const UNREACHABLE: Transient = { kind: 'transient', unreachable: true };
@@ -797,7 +809,7 @@ export function createAssetHttp(
   async function call<T, R>(
     op: Exclude<
       AssetHttpOp,
-      'fetch' | 'rename' | 'delete' | 'rewrite' | 'remove-links' | 'page-names' | 'server-info'
+      'fetch' | 'rename' | 'delete' | 'rewrite' | 'remove-links' | 'page-names' | 'server'
     >,
     callerSignal: AbortSignal | undefined,
     timeout: AbortSignal,
@@ -954,7 +966,7 @@ export function createAssetHttp(
   }
 
   async function exchange<T>(
-    op: 'fetch' | 'rename' | 'delete' | 'server-info',
+    op: 'fetch' | 'rename' | 'delete',
     request: { readonly url: string; readonly init: RequestInit; readonly timeout: AbortSignal },
     callerSignal: AbortSignal | undefined,
     read: (response: Response) => T | Promise<T>,
@@ -1431,38 +1443,43 @@ export function createAssetHttp(
       );
     },
 
-    async uploadLimits(signal) {
-      const answer = await exchange(
-        'server-info',
-        {
-          url: `${base}/api/server-info`,
-          init: { headers: traceHeaders({}) },
-          timeout: httpTimeoutSignal(),
-        },
-        signal,
-        async (response): Promise<AdvertisedUploadLimits | Transient> => {
-          if (!response.ok) return unexpected('server-info', response.status);
-          const body: unknown = await response.json().catch((err: unknown) => {
-            if (err instanceof SyntaxError) return undefined;
-            throw err;
-          });
-          if (typeof body !== 'object' || body === null || Array.isArray(body))
-            return malformed(
-              'server-info',
-              'The cloud answered server-info with a body the daemon cannot read',
-            );
-          const advertised: unknown = Reflect.get(body, 'uploadLimits');
-          if (advertised === undefined) return { kind: 'none' };
-          const limits = normalizeUploadLimits(advertised);
-          if (limits === null)
-            return malformed(
-              'server-info',
-              'The cloud advertised upload limits the daemon cannot use',
-            );
-          return { kind: 'advertised', limits };
-        },
-      );
-      return answer.kind === 'transient' ? { kind: 'unavailable' } : answer;
+    async uploadLimits(callerSignal) {
+      const api = daemonPublicApi(base, { fetch: fetchImpl });
+      let answer: unknown;
+      try {
+        answer = await api.client.brains.server.get(
+          { brainId: api.projectId },
+          { signal: bounded(callerSignal, httpTimeoutSignal()) },
+        );
+      } catch (err) {
+        if (callerSignal?.aborted) throw callerSignal.reason;
+        const failure = classifyPublicApiError(err);
+        log.warn(
+          {
+            event: 'asset.http.upload-limits-failed',
+            source: failure.source,
+            kind: failure.kind,
+            code: failure.code ?? null,
+            status: failure.status ?? null,
+            requestId: api.requestId,
+          },
+          'Reading the upload limits failed',
+        );
+        return { kind: 'unavailable' };
+      }
+      const advertised = AdvertisedLimitsSchema.safeParse(answer);
+      if (!advertised.success) {
+        malformed('server', 'The cloud answered its upload limits with an unknown body');
+        return { kind: 'unavailable' };
+      }
+      const { uploadLimits } = advertised.data;
+      if (uploadLimits === null) return { kind: 'none' };
+      const limits = normalizeUploadLimits(brainServerUploadLimits(uploadLimits));
+      if (limits === null) {
+        malformed('server', 'The cloud advertised upload limits the daemon cannot use');
+        return { kind: 'unavailable' };
+      }
+      return { kind: 'advertised', limits };
     },
   };
 

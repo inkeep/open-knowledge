@@ -111,25 +111,25 @@ test('malformed upgrade does not prevent subsequent HTTP requests', async () => 
     'GET /collab HTTP/1.1\r\nHost: [\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
   );
   await closed;
-  const response = await fetch(`${host.url}/api/server-info`, {
+  const response = await fetch(`${host.url}/v1/brains/local/server`, {
     headers: { 'openknowledge-connection-type': 'cli', authorization: 'Bearer local-secret' },
   });
   expect(response.status).toBe(200);
 });
 
-test('a named brain advertises neither local files, local Git nor search, and serves its link graph', async () => {
+test('a named brain serves neither local files, trash nor search, and serves its link graph', async () => {
   const host = await start(await databasePath());
-  const response = await fetch(`${host.url}/api/server-info`, {
-    headers: { 'openknowledge-connection-type': 'cli', authorization: 'Bearer local-secret' },
+  const read = async (path: string) => {
+    const response = await fetch(`${host.url}/v1/brains/local/${path}`, {
+      headers: { 'openknowledge-connection-type': 'cli', authorization: 'Bearer local-secret' },
+    });
+    expect(response.status).toBe(200);
+    return response.json();
+  };
+  expect(await read('server/status')).toMatchObject({ localFiles: false });
+  expect(await read('server')).toMatchObject({
+    serves: { linkGraph: true, search: false, trash: false },
   });
-  expect(response.status).toBe(200);
-  const body = await response.json();
-  expect(body).toMatchObject({
-    brainCapabilities: { localFs: false, localGit: false },
-    linkGraph: true,
-    search: { query: false },
-  });
-  expect(body).not.toHaveProperty('contentTrash');
 });
 
 test('a /v1 brain write after the write gate closes answers the shutdown refusal, while reads still answer', async () => {
@@ -259,10 +259,13 @@ test('listener shutdown drains an ordinary HTTP response released after shutdown
     const response = new Promise<{ status: number | undefined; body: string }>(
       (resolve, reject) => {
         const request = httpRequest(
-          `${listener.url}/api/server-info`,
+          `${listener.url}/api/unknown-read`,
           {
             agent,
-            headers: { authorization: 'Bearer local-secret' },
+            headers: {
+              authorization: 'Bearer local-secret',
+              'openknowledge-connection-type': 'cli',
+            },
           },
           (incoming) => {
             let body = '';
@@ -287,10 +290,8 @@ test('listener shutdown drains an ordinary HTTP response released after shutdown
     expect(closed).toBe(false);
     released.resolve();
     const completed = await response;
-    expect(completed.status).toBe(200);
-    expect(JSON.parse(completed.body)).toMatchObject({
-      serverInstanceId: brain.serverInstanceId,
-    });
+    expect(completed.status).toBe(404);
+    expect(JSON.parse(completed.body)).toMatchObject({ title: 'API endpoint not found.' });
     await expect.poll(() => closed, { timeout: 1000 }).toBe(true);
     await closing;
   } finally {
@@ -516,7 +517,7 @@ test('a drain timeout retains storage ownership until the admitted write finishe
     expect(
       (
         await brain.fetch(
-          new Request('http://localhost/api/server-info', {
+          new Request('http://localhost/v1/brains/local/server', {
             headers: { 'openknowledge-connection-type': 'cli' },
           }),
         )

@@ -570,24 +570,6 @@ test('refuses an upload from a foreign origin and writes nothing', async () => {
   await expect(readdir(join(folder, 'welcome.assets'))).rejects.toThrow();
 });
 
-test('advertises uploads in server info', async () => {
-  const { host } = await bootFolder();
-
-  const info = (await (
-    await fetch(`${host.url}/api/server-info`, {
-      headers: { 'openknowledge-connection-type': 'cli' },
-    })
-  ).json()) as {
-    fileOps: Record<string, boolean>;
-  };
-  expect(info.fileOps).toMatchObject({
-    upload: true,
-    assetRename: true,
-    assetDelete: true,
-    assetDuplicate: true,
-  });
-});
-
 async function attachedFolderBrain({ opened = true } = {}) {
   const { root, folder, stateRoot, authorityRegistryPath } = await prepareFolder();
   const brain = await startLocalFolderBrain({

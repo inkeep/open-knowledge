@@ -3,14 +3,19 @@ import {
   FILE_OP_CAPABILITY_KEYS,
   type FileOpsCapabilities,
 } from '@inkeep/openknowledge-core';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+  BRAIN_SERVER_FACTS,
+  leaveBrowserBrain,
+  serveBrainServerReads,
+  showBrowserBrain,
+} from '@/test-utils/brain-server-reads.test-helper';
 import type { ProviderPool } from '../editor/provider-pool';
 import { reportAppUpdateRequired, resetAppUpdateRequiredForTests } from './app-update-required';
 import {
   __resetFileOpsCapabilityStoreForTests,
   fileOpsWaitForSetup,
   getFileOpsCapabilities,
-  inferLegacyFileOpsCapabilities,
   setFileOpsCapabilities,
   subscribeToFileOpsCapabilities,
 } from './file-ops-capability-store';
@@ -43,32 +48,17 @@ afterEach(() => {
 });
 
 describe('file operation capability store', () => {
-  test('legacy disk and store responses infer the old behavior', () => {
-    expect(inferLegacyFileOpsCapabilities(false)).toMatchObject({
-      createPage: true,
-      duplicate: true,
-      upload: true,
-      assetDuplicate: true,
-    });
-    expect(inferLegacyFileOpsCapabilities(true)).toMatchObject({
-      createPage: true,
-      duplicate: false,
-      upload: false,
-      assetDuplicate: false,
-    });
-  });
-
   test('publishes per-verb changes and ignores an equal snapshot', () => {
     let notifications = 0;
     const unsubscribe = subscribeToFileOpsCapabilities(() => {
       notifications += 1;
     });
 
-    setFileOpsCapabilities(STORE_FILE_OPS, true);
+    setFileOpsCapabilities(STORE_FILE_OPS);
     expect(getFileOpsCapabilities()).toEqual(STORE_FILE_OPS);
     expect(notifications).toBe(1);
 
-    setFileOpsCapabilities({ ...STORE_FILE_OPS }, true);
+    setFileOpsCapabilities({ ...STORE_FILE_OPS });
     expect(notifications).toBe(1);
 
     unsubscribe();
@@ -114,79 +104,14 @@ describe('while a Brain is being set up', () => {
   });
 });
 
-describe('refreshServerInfo dispatches file operation capabilities into the store', () => {
-  const pool = {
+test('a brain server that takes no uploads offers every other file operation', async () => {
+  showBrowserBrain();
+  onTestFinished(leaveBrowserBrain);
+  serveBrainServerReads({ server: { serves: { ...BRAIN_SERVER_FACTS.serves, uploads: false } } });
+  await refreshServerInfo({
     setExpectedServerInstanceId: () => {},
     setRecoveryDocumentCreation: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  function mockServerInfo(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    ) as never;
-  }
-
-  test('uses the advertised per-verb object', async () => {
-    mockServerInfo({
-      serverInstanceId: 'srv-1',
-      storeOwnsDocIdentity: true,
-      fileOps: STORE_FILE_OPS,
-    });
-    await refreshServerInfo(pool, '');
-    expect(getFileOpsCapabilities()).toEqual(STORE_FILE_OPS);
-  });
-
-  test('asset duplicate is granted only by a server that sends it', async () => {
-    const { assetDuplicate: _omitted, ...predatesAssetDuplicate } = ALL_FILE_OPS_CAPABILITIES;
-    mockServerInfo({ serverInstanceId: 'srv-1', fileOps: predatesAssetDuplicate });
-    await refreshServerInfo(pool, '');
-    expect(getFileOpsCapabilities().duplicate).toBe(true);
-    expect(getFileOpsCapabilities().assetDuplicate).not.toBe(true);
-
-    mockServerInfo({
-      serverInstanceId: 'srv-1',
-      fileOps: { ...predatesAssetDuplicate, assetDuplicate: true },
-    });
-    await refreshServerInfo(pool, '');
-    expect(getFileOpsCapabilities().assetDuplicate).toBe(true);
-  });
-
-  test('an envelope that still carries assets, trash and renameRewritesLinks publishes the same verbs as one that omits them', async () => {
-    const publishedVerbs = async (fileOps: FileOpsCapabilities) => {
-      __resetFileOpsCapabilityStoreForTests();
-      mockServerInfo({ serverInstanceId: 'srv-1', storeOwnsDocIdentity: true, fileOps });
-      await refreshServerInfo(pool, '');
-      const published = getFileOpsCapabilities();
-      return Object.fromEntries(FILE_OP_CAPABILITY_KEYS.map((key) => [key, published[key]]));
-    };
-    const carriesRetiredKeys = {
-      ...STORE_FILE_OPS,
-      renameRewritesLinks: false,
-      trash: false,
-      assets: true,
-    };
-
-    expect(await publishedVerbs(STORE_FILE_OPS)).toEqual(STORE_FILE_OPS);
-    expect(await publishedVerbs(carriesRetiredKeys)).toEqual(STORE_FILE_OPS);
-  });
-
-  test('infers the legacy store behavior when fileOps is absent', async () => {
-    mockServerInfo({ serverInstanceId: 'srv-1', storeOwnsDocIdentity: true });
-    await refreshServerInfo(pool, '');
-    expect(getFileOpsCapabilities()).toMatchObject({
-      duplicate: false,
-      rename: true,
-      delete: true,
-    });
-  });
+    observeDiskAckBatch: () => {},
+  } as unknown as ProviderPool);
+  expect(getFileOpsCapabilities()).toEqual({ ...ALL_FILE_OPS_CAPABILITIES, upload: false });
 });

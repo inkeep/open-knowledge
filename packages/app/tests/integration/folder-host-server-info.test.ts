@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ServerInfoSuccessSchema } from '@inkeep/openknowledge-core';
+import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { startLocalFolderHost } from '@inkeep/openknowledge-node-sqlite-host/local-folder';
@@ -10,7 +10,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import { testAuthorityRegistryPath } from '../../../../test-support/server-authority-registry.test-helper.ts';
 
-let advertised: ReturnType<typeof ServerInfoSuccessSchema.parse> | undefined;
+let skillsRevision: string | null = null;
 
 async function seededSandbox(prefix: string): Promise<{ root: string; folder: string }> {
   const root = await realpath(await mkdtemp(join(tmpdir(), prefix)));
@@ -41,9 +41,12 @@ beforeAll(async () => {
       port: 0,
     });
     try {
-      const response = await fetch(`${host.url}/api/server-info`);
-      expect(response.status, await response.clone().text()).toBe(200);
-      advertised = ServerInfoSuccessSchema.parse(await response.json());
+      const api = createPublicApiClient({
+        connection: { connectionType: 'cli' },
+        origin: host.url,
+        validation: 'full',
+      });
+      ({ skillsRevision } = await api.brains.server.status.get({ brainId: 'local' }));
     } finally {
       await host.close();
     }
@@ -52,13 +55,9 @@ beforeAll(async () => {
   }
 }, 120_000);
 
-describe('server-info from the folder host for a Git folder brain', () => {
-  test('advertises creating a page with its initial content in one step', () => {
-    expect(advertised?.documentCreation?.initialContent).toBe(true);
-  });
-
+describe('server status from the folder host for a Git folder brain', () => {
   test('reports a skills revision, so a reconnecting tab can skip rereading skills that did not change', () => {
-    expect(advertised?.skillsRevision).toEqual(expect.any(String));
-    expect(advertised?.skillsRevision).not.toBe('');
+    expect(skillsRevision).toEqual(expect.any(String));
+    expect(skillsRevision).not.toBe('');
   });
 });

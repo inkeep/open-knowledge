@@ -18,6 +18,7 @@ import { hashFromDocPath } from '@/lib/doc-hash';
 import { startPageSessionAfresh } from '@/lib/page-session.test-helper';
 import { routePublicApiRequests } from '@/lib/public-api-client';
 import { swapEditorSidebars } from '@/lib/sidebar-side-store';
+import { brainServerReadAnswer } from '@/test-utils/brain-server-reads.test-helper';
 import { documentItem, filePageAnswer } from '@/test-utils/file-items.test-helper';
 import { stubApiRoutes } from '../../tests/foundation/api-routes.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
@@ -109,7 +110,7 @@ test('a local browser file gives its name priority over folders and keeps action
     const { pathname } = new URL(input, location.href);
     if (pathname.endsWith('/files'))
       return filePageAnswer([documentItem(`${docName}.md`, { title, size: 22 })]);
-    return new Response(null, { status: 404 });
+    return brainServerReadAnswer(input) ?? new Response(null, { status: 404 });
   });
   stubApiRoutes({
     '/api/config': () =>
@@ -125,7 +126,6 @@ test('a local browser file gives its name priority over folders and keeps action
           source: 'synthesized',
         },
       }),
-    '/api/server-info': () => Response.json({ serverInstanceId: 'lone-file' }),
   });
   renderWithI18n(
     <TooltipProvider>

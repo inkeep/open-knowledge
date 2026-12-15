@@ -51,7 +51,7 @@ function showBeforeTheListAnswers(brainId: typeof FIRST, server: string): Provid
   sessions.push(session);
   const pool = createBrainProviderPool(session);
   pools.push(pool);
-  pool.setRecoveryDocumentCreation({ initialContent: true, editorOpenByteLimit: null });
+  pool.setRecoveryDocumentCreation({ editorOpenByteLimit: null });
   return pool;
 }
 

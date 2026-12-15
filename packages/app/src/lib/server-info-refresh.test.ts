@@ -1,6 +1,17 @@
+import { loneFileDigest } from '@inkeep/openknowledge-core/names';
+import type { FolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+  BRAIN_SERVER_FACTS,
+  BRAIN_SERVER_STATUS,
+  leaveBrowserBrain,
+  refusedStatus,
+  serveBrainServerReads,
+  serveBrainServerStatus,
+  showBrowserBrain,
+} from '@/test-utils/brain-server-reads.test-helper';
 import type { ProviderPool } from '../editor/provider-pool';
-import { switchBrainScope } from './brain-scope';
+import { enterLoneFile, switchBrainScope } from './brain-scope';
 import { getFolderSync, setFolderSync } from './folder-sync-store';
 import {
   getLegacyConflictNoticeSnapshot,
@@ -8,6 +19,7 @@ import {
 } from './legacy-conflict-notice';
 import {
   getEarlierBrainsNoticeSnapshot,
+  getRebuiltBrainNoticeSnapshot,
   getSetAsideBrainNoticeSnapshot,
   resetLocalHostUpgradeNoticesForTests,
 } from './local-host-upgrade-notices';
@@ -20,7 +32,7 @@ import {
   isServerInfoRefused,
   subscribeToServerCapabilities,
 } from './server-capabilities-store';
-import { forgetOpeningServerInfo, readOpeningServerInfo } from './server-info-read';
+import { forgetOpeningServerStatus, readOpeningServerStatus } from './server-info-read';
 import {
   createSyncedReconnectGate,
   refreshServerInfo,
@@ -109,358 +121,215 @@ describe('createSyncedReconnectGate', () => {
   });
 });
 
-describe('refreshServerInfo feeds the folder sync store', () => {
-  const pool = {
-    setExpectedServerInstanceId: () => {},
-    setRecoveryDocumentCreation: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
+const pool = {
+  setExpectedServerInstanceId: () => {},
+  setRecoveryDocumentCreation: () => {},
+  observeDiskAckBatch: () => {},
+} as unknown as ProviderPool;
+
+describe('refreshServerInfo', () => {
+  beforeEach(showBrowserBrain);
   afterEach(() => {
-    globalThis.fetch = originalFetch;
+    leaveBrowserBrain();
     setFolderSync(undefined);
+    setBrainRuntime(false);
+    vi.clearAllMocks();
+    __resetUploadLimitsForTests();
+    resetLegacyConflictNoticeForTests();
+    resetLocalHostUpgradeNoticesForTests();
+    __resetServerCapabilitiesStoreForTests();
   });
 
-  function answer(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    ) as never;
-  }
-
-  test('a paused folder reaches the store, and a later answer without the field clears it', async () => {
+  test('a paused folder reaches the store, and a later answer without one clears it', async () => {
     const paused = {
       kind: 'paused',
       repositories: [{ path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
       pauses: [{ kind: 'mismatch', path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
       action: 'switch',
-    };
-    answer({ serverInstanceId: 'srv-1', folderSync: paused });
-    await refreshServerInfo(pool, '');
+    } satisfies FolderSync;
+    serveBrainServerReads({ status: { folderSync: paused } });
+    await refreshServerInfo(pool);
     expect(getFolderSync()).toEqual(paused);
 
-    answer({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
-    expect(getFolderSync()).toBeNull();
-  });
-
-  test('a malformed folderSync is dropped and the rest of server-info still applies', async () => {
-    onTestFinished(() => setBrainRuntime(false));
-    expect(hasBrainRuntime()).toBe(false);
-    answer({
-      serverInstanceId: 'srv-malformed-folder-sync',
-      runtimeProfile: 'store-backed',
-      folderSync: { kind: 'paused' },
-    });
-    await refreshServerInfo(pool, '');
-    expect(getFolderSync()).toBeNull();
-    expect(setServerInstanceId).toHaveBeenCalledWith('srv-malformed-folder-sync');
-    expect(hasBrainRuntime()).toBe(true);
-  });
-});
-
-describe('refreshServerInfo — server version', () => {
-  let originalFetch: typeof globalThis.fetch;
-
-  beforeEach(() => {
-    originalFetch = globalThis.fetch;
-  });
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    vi.clearAllMocks();
-  });
-
-  function stubServerInfo(body: Record<string, unknown>) {
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve(body),
-      } as Response),
-    ) as unknown as typeof globalThis.fetch;
-  }
-
-  function createPoolStub() {
-    const pool = {
-      setExpectedServerInstanceId: vi.fn(),
-      setRecoveryDocumentCreation: vi.fn(),
-      observeDiskAckBatch: vi.fn(),
-    };
-    return { pool: pool as unknown as ProviderPool };
-  }
-
-  test('hands the server version to the stale tab check', async () => {
-    stubServerInfo({ serverInstanceId: 'srv-1', runtimeVersion: '0.83.2', protocolVersion: 2 });
-    const { pool } = createPoolStub();
-
+    serveBrainServerReads();
     await refreshServerInfo(pool);
+    expect(getFolderSync()).toBeNull();
+  });
 
+  test('the saved state vectors reach the pool decoded, and one that is not base64 is skipped', async () => {
+    const observeDiskAckBatch = vi.fn();
+    serveBrainServerReads({ status: { savedStateVectors: { note: 'AQI=', broken: '%' } } });
+    await refreshServerInfo({ ...pool, observeDiskAckBatch } as unknown as ProviderPool);
+    expect(observeDiskAckBatch).toHaveBeenCalledWith({ note: new Uint8Array([1, 2]) });
+  });
+
+  test('hands the server version to the stale tab check and its instance to the store', async () => {
+    serveBrainServerReads({
+      server: { serverInstanceId: 'srv-2', runtimeVersion: '0.83.2', protocolVersion: 2 },
+    });
+    await refreshServerInfo(pool);
     expect(observeServerVersion).toHaveBeenCalledWith({
       runtimeVersion: '0.83.2',
       protocolVersion: 2,
     });
+    expect(setServerInstanceId).toHaveBeenCalledWith('srv-2');
   });
 
-  test('a server that does not report its version is observed as unversioned', async () => {
-    stubServerInfo({ serverInstanceId: 'srv-1' });
-    const { pool } = createPoolStub();
-
-    await refreshServerInfo(pool);
-
-    expect(observeServerVersion).toHaveBeenCalledWith({
-      runtimeVersion: null,
-      protocolVersion: null,
+  test('a brain whose server facts cannot be read applies nothing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.restoreAllMocks();
     });
-  });
-
-  test('an unreachable server is not observed', async () => {
-    globalThis.fetch = vi.fn(() =>
-      Promise.reject(new Error('network down')),
-    ) as unknown as typeof globalThis.fetch;
-    const { pool } = createPoolStub();
-
-    await refreshServerInfo(pool);
-
+    vi.stubGlobal('fetch', (url: string) =>
+      url.endsWith('/server/status')
+        ? Promise.resolve(Response.json({ ...BRAIN_SERVER_STATUS, legacyConflictRecords: true }))
+        : Promise.reject(new TypeError('Failed to fetch')),
+    );
+    expect(await refreshServerInfo(pool)).toBe('unavailable');
     expect(observeServerVersion).not.toHaveBeenCalled();
-  });
-});
-
-describe('refreshServerInfo carries the advertised upload limits to the upload queue', () => {
-  const pool = {
-    setExpectedServerInstanceId: () => {},
-    setRecoveryDocumentCreation: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
-  const advertised = {
-    maxSize: 20_971_520,
-    singlePartMaxSize: 20_971_520,
-    partSize: 8_388_608,
-    maxConcurrentParts: 2,
-  };
-
-  function serveInfo(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() => Promise.resolve(Response.json(body))) as never;
-  }
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    __resetUploadLimitsForTests();
+    expect(getLegacyConflictNoticeSnapshot()).toBe(false);
   });
 
-  test('a server that advertises limits hands them over as sent', async () => {
-    serveInfo({ serverInstanceId: 'srv-1', uploadLimits: advertised });
-    await refreshServerInfo(pool, '');
+  test('a server that advertises upload limits hands them over, and one without leaves no cap', async () => {
+    serveBrainServerReads({
+      server: {
+        uploadLimits: {
+          maxSize: 20_971_520,
+          singlePartMaxSize: 20_971_520,
+          basePartSize: 8_388_608,
+          maxConcurrentParts: 2,
+        },
+      },
+    });
+    await refreshServerInfo(pool);
     expect(getUploadLimits()).toEqual({
       maxSize: 20_971_520,
       singlePartMaxSize: 20_971_520,
       partSize: 8_388_608,
       maxConcurrentParts: 2,
     });
-  });
 
-  test('an older server without the field leaves the client with no cap of its own', async () => {
-    serveInfo({ serverInstanceId: 'srv-1', uploadLimits: advertised });
-    await refreshServerInfo(pool, '');
-    serveInfo({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
+    serveBrainServerReads();
+    await refreshServerInfo(pool);
     expect(getUploadLimits()).toBeUndefined();
   });
-});
 
-describe('refreshServerInfo carries saved conflicts from an earlier version to the notice', () => {
-  const pool = {
-    setExpectedServerInstanceId: () => {},
-    setRecoveryDocumentCreation: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
-
-  function serveInfo(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() => Promise.resolve(Response.json(body))) as never;
-  }
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    resetLegacyConflictNoticeForTests();
-  });
-
-  test('a host that reports saved conflicts turns the notice on', async () => {
-    serveInfo({ serverInstanceId: 'srv-1', legacyConflictRecords: true });
-    await refreshServerInfo(pool, '');
+  test('saved conflicts turn the notice on, and a later answer without them turns it off', async () => {
+    serveBrainServerReads({ status: { legacyConflictRecords: true } });
+    await refreshServerInfo(pool);
     expect(getLegacyConflictNoticeSnapshot()).toBe(true);
-  });
 
-  test('a later response without the field turns it off again', async () => {
-    serveInfo({ serverInstanceId: 'srv-1', legacyConflictRecords: true });
-    await refreshServerInfo(pool, '');
-    serveInfo({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
+    serveBrainServerReads();
+    await refreshServerInfo(pool);
     expect(getLegacyConflictNoticeSnapshot()).toBe(false);
   });
-});
 
-describe('refreshServerInfo carries the local host upgrade facts to their notices', () => {
-  const pool = {
-    setExpectedServerInstanceId: () => {},
-    setRecoveryDocumentCreation: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
-
-  function serveInfo(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() => Promise.resolve(Response.json(body))) as never;
-  }
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    resetLocalHostUpgradeNoticesForTests();
-  });
-
-  test('a host that reports a set-aside database and earlier brains turns both notices on', async () => {
-    serveInfo({
-      serverInstanceId: 'srv-1',
-      setAsideBrainDatabase: '/state/projects/older/project.sqlite',
-      earlierBrainDatabases: ['/state/projects/earlier/project.sqlite'],
+  test('a set-aside database and earlier brains turn both notices on, and a later answer without them turns both off', async () => {
+    serveBrainServerReads({
+      status: {
+        setAsideBrainDatabase: '/state/projects/older/project.sqlite',
+        earlierBrainDatabases: ['/state/projects/earlier/project.sqlite'],
+      },
     });
-    await refreshServerInfo(pool, '');
+    await refreshServerInfo(pool);
     expect(getSetAsideBrainNoticeSnapshot()).toBe('/state/projects/older/project.sqlite');
     expect(getEarlierBrainsNoticeSnapshot()).toEqual(['/state/projects/earlier/project.sqlite']);
-  });
 
-  test('an earlier host that names the databases only under their earlier names turns both notices on too', async () => {
-    serveInfo({
-      serverInstanceId: 'srv-1',
-      setAsideProjectDatabase: '/state/projects/older/project.sqlite',
-      earlierProjectDatabases: ['/state/projects/earlier/project.sqlite'],
-    });
-    await refreshServerInfo(pool, '');
-    expect(getSetAsideBrainNoticeSnapshot()).toBe('/state/projects/older/project.sqlite');
-    expect(getEarlierBrainsNoticeSnapshot()).toEqual(['/state/projects/earlier/project.sqlite']);
-  });
-
-  test('a response without the fields, as Cloud and the Node server send, shows neither', async () => {
-    serveInfo({
-      serverInstanceId: 'srv-1',
-      setAsideProjectDatabase: '/state/projects/older/project.sqlite',
-      earlierProjectDatabases: ['/state/projects/earlier/project.sqlite'],
-    });
-    await refreshServerInfo(pool, '');
-    serveInfo({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
+    serveBrainServerReads();
+    await refreshServerInfo(pool);
     expect(getSetAsideBrainNoticeSnapshot()).toBeUndefined();
     expect(getEarlierBrainsNoticeSnapshot()).toBeUndefined();
   });
-});
 
-describe('refreshServerInfo — advertised capabilities', () => {
-  const pool = {
-    setExpectedServerInstanceId: () => {},
-    setRecoveryDocumentCreation: () => {},
-    observeDiskAckBatch: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
+  test('on the desktop app, a failed status read keeps the rebuilt-brain notice an earlier answer reported', async () => {
+    vi.stubGlobal('window', {
+      okDesktop: {},
+      location: { origin: 'http://localhost', pathname: '/', protocol: 'http:' },
+    });
+    enterLoneFile(
+      {
+        origin: 'http://127.0.0.1:52001',
+        documentName: 'notes',
+        fileName: 'notes.md',
+        path: '/tmp/notes.md',
+      },
+      await loneFileDigest('/tmp/notes.md'),
+    );
+    onTestFinished(() => {
+      switchBrainScope({ brainPath: null });
+    });
+    serveBrainServerReads({ status: { rebuildBackup: '/state/backups/rebuilt.sqlite' } });
+    await refreshServerInfo(pool);
+    expect(getRebuiltBrainNoticeSnapshot()).toBe('/state/backups/rebuilt.sqlite');
 
-  function serveInfo(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() => Promise.resolve(Response.json(body))) as never;
-  }
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    __resetServerCapabilitiesStoreForTests();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+    });
+    serveBrainServerStatus(async () => refusedStatus(503, 'SERVICE_UNAVAILABLE'));
+    await refreshServerInfo(pool);
+    expect(getRebuiltBrainNoticeSnapshot()).toBe('/state/backups/rebuilt.sqlite');
   });
 
-  test('the brain capabilities, link graph, agent threads and search a host reports reach the store, and a stored file editing setting does not', async () => {
-    serveInfo({
-      serverInstanceId: 'srv-1',
-      runtimeProfile: 'store-backed',
-      brainCapabilities: { localFs: true, localGit: false },
-      storedFileEditing: 'all',
-      linkGraph: true,
+  test('local files, the link graph, agent threads and search reach the store', async () => {
+    serveBrainServerReads({
+      server: { serves: { ...BRAIN_SERVER_FACTS.serves, agentThreads: true, linkGraph: false } },
+      status: { localFiles: true },
+    });
+    await refreshServerInfo(pool);
+    expect(getAdvertisedServerCapabilities()).toEqual({
+      brainCapabilities: { localFs: true },
+      linkGraph: false,
       agentThreads: true,
       search: { query: true },
     });
-    await refreshServerInfo(pool, '');
-    expect(getAdvertisedServerCapabilities()).toEqual({
-      brainCapabilities: { localFs: true, localGit: false },
-      linkGraph: true,
-      agentThreads: true,
-      search: { query: true },
-    });
-    setBrainRuntime(false);
+    expect(hasBrainRuntime()).toBe(true);
   });
 
-  test('an older server that omits the fields leaves each to the host default', async () => {
-    serveInfo({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
-    expect(getAdvertisedServerCapabilities()).toEqual({
-      brainCapabilities: null,
-      linkGraph: null,
-      agentThreads: null,
-      search: null,
+  test('a failed read leaves the capabilities unanswered and records it, and an answer clears it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+      vi.restoreAllMocks();
     });
-  });
-
-  test('an unreachable server leaves the capabilities unanswered and records the failure', async () => {
-    globalThis.fetch = vi.fn(() => Promise.reject(new Error('offline'))) as never;
-    await refreshServerInfo(pool, '');
+    serveBrainServerStatus(async () => refusedStatus(503, 'SERVICE_UNAVAILABLE'));
+    await refreshServerInfo(pool);
     expect(getAdvertisedServerCapabilities()).toBeNull();
     expect(isServerInfoFailed()).toBe(true);
-  });
 
-  test('an error response records the failure too', async () => {
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(Response.json({ title: 'unavailable' }, { status: 503 })),
-    ) as never;
-    await refreshServerInfo(pool, '');
-    expect(isServerInfoFailed()).toBe(true);
-  });
-
-  test('an answered server-info records no failure, and clears one recorded before it', async () => {
-    globalThis.fetch = vi.fn(() => Promise.reject(new Error('offline'))) as never;
-    await refreshServerInfo(pool, '');
-    expect(isServerInfoFailed()).toBe(true);
-    serveInfo({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
+    serveBrainServerReads();
+    await refreshServerInfo(pool);
     expect(isServerInfoFailed()).toBe(false);
   });
 
   test('each failure logs one warning naming its reason and no response body', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    globalThis.fetch = vi.fn(() =>
-      Promise.reject(new DOMException('timed out', 'TimeoutError')),
-    ) as never;
-    await refreshServerInfo(pool, '');
-    globalThis.fetch = vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))) as never;
-    await refreshServerInfo(pool, '');
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(new Response('upstream detail', { status: 502 })),
-    ) as never;
-    await refreshServerInfo(pool, '');
-    globalThis.fetch = vi.fn(() => Promise.resolve(new Response('not json'))) as never;
-    await refreshServerInfo(pool, '');
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
+    const failures: (() => Promise<Response>)[] = [
+      () => Promise.reject(new DOMException('timed out', 'TimeoutError')),
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.resolve(refusedStatus(503, 'SERVICE_UNAVAILABLE')),
+      () => Promise.resolve(new Response('not json')),
+    ];
+    for (const respond of failures) {
+      serveBrainServerStatus(respond);
+      await refreshServerInfo(pool);
+    }
     expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
       { event: 'ok-server-info-unavailable', reason: 'timeout', status: null },
       { event: 'ok-server-info-unavailable', reason: 'network', status: null },
-      { event: 'ok-server-info-unavailable', reason: 'http', status: 502 },
-      { event: 'ok-server-info-unavailable', reason: 'parse', status: null },
+      { event: 'ok-server-info-unavailable', reason: 'http', status: 503 },
+      { event: 'ok-server-info-unavailable', reason: 'malformed-response', status: null },
     ]);
-    warn.mockRestore();
   });
 });
 
 describe('startServerInfoRefresh keeps asking until the host answers', () => {
-  const pool = {
-    setExpectedServerInstanceId: () => {},
-    setRecoveryDocumentCreation: () => {},
-    observeDiskAckBatch: () => {},
-  } as unknown as ProviderPool;
-  const originalFetch = globalThis.fetch;
-  const answer = {
-    serverInstanceId: 'srv-1',
-    brainCapabilities: { localFs: true, localGit: false },
-  };
+  const answer = { ...BRAIN_SERVER_STATUS, localFiles: true };
 
   beforeEach(() => {
+    showBrowserBrain();
     vi.useFakeTimers();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
@@ -469,30 +338,27 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
     presentPendingBrain(null);
     vi.useRealTimers();
     vi.restoreAllMocks();
-    globalThis.fetch = originalFetch;
+    leaveBrowserBrain();
     __resetServerCapabilitiesStoreForTests();
-    forgetOpeningServerInfo();
+    forgetOpeningServerStatus();
   });
 
   test('the first read takes the opening read another reader started, and later reads ask again', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const opening = readOpeningServerInfo();
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const opening = readOpeningServerStatus();
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect((await opening).outcome).toBe('answered');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({
-      localFs: true,
-      localGit: false,
-    });
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
 
-    await refreshServerInfo(pool, '');
+    await refreshServerInfo(pool);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     stop();
 
-    const later = startServerInfoRefresh(pool, '', [1_000]);
+    const later = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(3);
     later();
@@ -500,11 +366,11 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
 
   test('an answered opening read is not handed to a refresh that starts after the opening', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    expect((await readOpeningServerInfo()).outcome).toBe('answered');
+    expect((await readOpeningServerStatus()).outcome).toBe('answered');
     await vi.advanceTimersByTimeAsync(5_000);
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     stop();
@@ -515,10 +381,10 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
       .fn()
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockImplementation(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    expect((await readOpeningServerInfo()).outcome).toBe('unavailable');
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    expect((await readOpeningServerStatus()).outcome).toBe('unavailable');
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(isServerInfoFailed()).toBe(false);
@@ -530,9 +396,9 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
       .fn()
       .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
       .mockImplementation(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(pool, '', [1_000, 5_000]);
+    const stop = startServerInfoRefresh(pool, [1_000, 5_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(isServerInfoFailed()).toBe(true);
     expect(isServerInfoRefused()).toBe(false);
@@ -542,10 +408,7 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({
-      localFs: true,
-      localGit: false,
-    });
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
     expect(isServerInfoFailed()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -555,10 +418,10 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
 
   test('does not ask a Brain still being set up, and asks once setup finishes', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
     presentPendingBrain('brain-1');
 
-    const stop = startServerInfoRefresh(pool, '', [1_000, 5_000]);
+    const stop = startServerInfoRefresh(pool, [1_000, 5_000]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(isServerInfoFailed()).toBe(false);
@@ -566,18 +429,15 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
     presentPendingBrain(null);
     await vi.advanceTimersByTimeAsync(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({
-      localFs: true,
-      localGit: false,
-    });
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
     stop();
   });
 
   test('later failures wait the later delays, and the last delay repeats', async () => {
     const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(pool, '', [1_000, 5_000]);
+    const stop = startServerInfoRefresh(pool, [1_000, 5_000]);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(4_999);
@@ -593,9 +453,9 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
 
   test('stopping cancels a pending retry', async () => {
     const fetchMock = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     stop();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -614,9 +474,9 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
       releaseOld = resolve;
       return promise;
     });
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(poolOld, '', [1_000]);
+    const stop = startServerInfoRefresh(poolOld, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     stop();
     const revisions = vi.fn();
@@ -627,32 +487,14 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
       setRecoveryDocumentCreation: vi.fn(),
       observeDiskAckBatch: vi.fn(),
     } as unknown as ProviderPool;
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(
-        Response.json({
-          serverInstanceId: 'srv-new',
-          brainCapabilities: { localFs: true, localGit: false },
-        }),
-      ),
-    ) as never;
-    await refreshServerInfo(poolNew, '');
-    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({
-      localFs: true,
-      localGit: false,
-    });
+    serveBrainServerReads({ status: { localFiles: true } });
+    await refreshServerInfo(poolNew);
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
 
-    releaseOld(
-      Response.json({
-        serverInstanceId: 'srv-old',
-        brainCapabilities: { localFs: true, localGit: true },
-      }),
-    );
+    releaseOld(Response.json(BRAIN_SERVER_STATUS));
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({
-      localFs: true,
-      localGit: false,
-    });
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
     expect(poolOld.setExpectedServerInstanceId).not.toHaveBeenCalled();
     expect(poolOld.setRecoveryDocumentCreation).not.toHaveBeenCalled();
     expect(poolOld.observeDiskAckBatch).not.toHaveBeenCalled();
@@ -668,16 +510,16 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
   test('a read stopped mid-flight records no failure and no warning when it then fails', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let rejectOld: (error: unknown) => void = () => {};
-    globalThis.fetch = vi.fn(() => {
+    const fetchMock = vi.fn(() => {
       const { promise, reject } = Promise.withResolvers<Response>();
       rejectOld = reject;
       return promise;
-    }) as never;
+    });
+    serveBrainServerStatus(fetchMock);
 
     const revisions = vi.fn();
     const unsubscribe = subscribeServerSkillsRevision(revisions);
-    const fetchMock = vi.mocked(globalThis.fetch);
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     stop();
     rejectOld(new TypeError('Failed to fetch'));
@@ -694,17 +536,15 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
   });
 
   test('a stop made by a subscriber to the failure it records arms no retry and starts no later read', async () => {
-    const fetchMock = vi.fn(() =>
-      Promise.resolve(Response.json({ title: 'starting' }, { status: 503 })),
-    );
-    globalThis.fetch = fetchMock as never;
+    const fetchMock = vi.fn(() => Promise.resolve(refusedStatus(503, 'SERVICE_UNAVAILABLE')));
+    serveBrainServerStatus(fetchMock);
 
     let stop: () => void = () => {};
     const unsubscribe = subscribeToServerCapabilities(() => {
       if (isServerInfoFailed()) stop();
     });
     const readsBefore = serverSkillsRevisionReads();
-    stop = startServerInfoRefresh(pool, '', [1_000]);
+    stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(isServerInfoFailed()).toBe(true);
     expect(serverSkillsRevisionReads()).toBe(readsBefore + 1);
@@ -722,8 +562,8 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
       setRecoveryDocumentCreation: vi.fn(),
       observeDiskAckBatch: vi.fn(),
     } as unknown as ProviderPool;
-    globalThis.fetch = vi.fn(() => Promise.resolve(Response.json(answer))) as never;
-    await refreshServerInfo(earlierPool, '');
+    serveBrainServerReads();
+    await refreshServerInfo(earlierPool);
     expect(getAdvertisedServerCapabilities()).not.toBeNull();
 
     const laterPool = {
@@ -734,12 +574,10 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
     const fetchMock = vi
       .fn()
       .mockRejectedValueOnce(new DOMException('timed out', 'TimeoutError'))
-      .mockImplementation(() =>
-        Promise.resolve(Response.json({ ...answer, serverInstanceId: 'srv-2' })),
-      );
-    globalThis.fetch = fetchMock as never;
+      .mockImplementation(() => Promise.resolve(Response.json(answer)));
+    serveBrainServerStatus(fetchMock, { serverInstanceId: 'srv-2' });
 
-    const stop = startServerInfoRefresh(laterPool, '', [1_000]);
+    const stop = startServerInfoRefresh(laterPool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(laterPool.setExpectedServerInstanceId).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1_000);
@@ -753,29 +591,42 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
   test('a host that is still booting (5xx) is asked again', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(Response.json({ title: 'starting' }, { status: 503 }))
+      .mockResolvedValueOnce(refusedStatus(503, 'SERVICE_UNAVAILABLE'))
       .mockImplementation(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(getAdvertisedServerCapabilities()).not.toBeNull();
     stop();
   });
 
+  test('a malformed answer, which a proxy in the way can send, is asked again', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('not json'))
+      .mockResolvedValueOnce(Response.json({ localFiles: 'yes' }))
+      .mockImplementation(() => Promise.resolve(Response.json(answer)));
+    serveBrainServerStatus(fetchMock);
+
+    const stop = startServerInfoRefresh(pool, [1_000]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
+    stop();
+  });
+
   test.each([
-    ['a refused session (401)', () => Response.json({ title: 'unauthorized' }, { status: 401 })],
-    ['an unknown route (404)', () => Response.json({ title: 'not found' }, { status: 404 })],
-    ['a body that is not JSON', () => new Response('not json')],
-    ['a body that does not match the schema', () => Response.json({ serverInstanceId: '' })],
+    ['a refused session (401)', () => refusedStatus(401, 'UNAUTHORIZED')],
+    ['an unknown route (404)', () => refusedStatus(404, 'NOT_FOUND')],
   ])(
     '%s cannot become an answer by waiting, so it is read once and not retried',
     async (_label, respond) => {
       const fetchMock = vi.fn(() => Promise.resolve(respond()));
-      globalThis.fetch = fetchMock as never;
+      serveBrainServerStatus(fetchMock);
 
-      const stop = startServerInfoRefresh(pool, '', [1_000]);
+      const stop = startServerInfoRefresh(pool, [1_000]);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(isServerInfoFailed()).toBe(true);
@@ -787,34 +638,29 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
   test('a one-off read refused while the loop waits to retry leaves the answer still to come', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(Response.json({ title: 'starting' }, { status: 503 }))
-      .mockResolvedValueOnce(Response.json({ title: 'unauthorized' }, { status: 401 }))
+      .mockResolvedValueOnce(refusedStatus(503, 'SERVICE_UNAVAILABLE'))
+      .mockResolvedValueOnce(refusedStatus(401, 'UNAUTHORIZED'))
       .mockImplementation(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(isServerInfoFailed()).toBe(true);
 
-    await refreshServerInfo(pool, '');
+    await refreshServerInfo(pool);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(isServerInfoRefused()).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1_000);
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({
-      localFs: true,
-      localGit: false,
-    });
+    expect(getAdvertisedServerCapabilities()?.brainCapabilities).toEqual({ localFs: true });
     stop();
   });
 
   test('a refused read is forgotten when the project scope switches', async () => {
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(Response.json({ title: 'unauthorized' }, { status: 401 })),
-    ) as never;
+    serveBrainServerStatus(() => Promise.resolve(refusedStatus(401, 'UNAUTHORIZED')));
 
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(0);
     expect(isServerInfoRefused()).toBe(true);
 
@@ -826,9 +672,9 @@ describe('startServerInfoRefresh keeps asking until the host answers', () => {
 
   test('a first read that answers schedules no retry', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(Response.json(answer)));
-    globalThis.fetch = fetchMock as never;
+    serveBrainServerStatus(fetchMock);
 
-    const stop = startServerInfoRefresh(pool, '', [1_000]);
+    const stop = startServerInfoRefresh(pool, [1_000]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     stop();

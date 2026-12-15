@@ -3,11 +3,9 @@ import { brainCapabilities } from '../../public-api/capabilities.ts';
 import {
   ALL_FILE_OPS_CAPABILITIES,
   FILE_OP_CAPABILITY_KEYS,
-  FileOpsCapabilitiesSchema,
   PrincipalSuccessSchema,
   ProblemDetailsSchema,
   ProblemTypeSchema,
-  ServerInfoSuccessSchema,
   StoredPrincipalIdentitySchema,
   UploadAssetSuccessSchema,
 } from './index.ts';
@@ -355,12 +353,6 @@ describe('UploadAssetSuccessSchema', () => {
 });
 
 describe('fileOps capability surface', () => {
-  test('the change-detection key set is exactly the schema shape, so a key added to the schema alone cannot go unnoticed', () => {
-    expect([...FILE_OP_CAPABILITY_KEYS].sort()).toEqual(
-      Object.keys(FileOpsCapabilitiesSchema.shape).sort(),
-    );
-  });
-
   test('the all-true constant answers every declared key, which is what makes the key set derivable', () => {
     expect([...FILE_OP_CAPABILITY_KEYS].sort()).toEqual(
       Object.keys(ALL_FILE_OPS_CAPABILITIES).sort(),
@@ -371,35 +363,6 @@ describe('fileOps capability surface', () => {
     expect(FILE_OP_CAPABILITY_KEYS).toContain('assetRename');
     expect(FILE_OP_CAPABILITY_KEYS).toContain('assetDelete');
     expect(FILE_OP_CAPABILITY_KEYS).toContain('assetDuplicate');
-  });
-
-  test('a server that predates asset duplicate still parses and grants no asset duplicate', () => {
-    const legacy: Record<string, boolean> = {};
-    for (const key of Object.keys(ALL_FILE_OPS_CAPABILITIES)) {
-      if (key !== 'assetDuplicate') legacy[key] = true;
-    }
-    const parsed = FileOpsCapabilitiesSchema.safeParse(legacy);
-    expect(parsed.success).toBe(true);
-    expect(parsed.data?.assetDuplicate).toBeUndefined();
-    expect(parsed.data?.duplicate).toBe(true);
-  });
-
-  test('an older server that omits the per-verb keys still parses, so the whole envelope is not discarded', () => {
-    const legacy: Record<string, boolean> = {};
-    for (const key of Object.keys(ALL_FILE_OPS_CAPABILITIES)) {
-      if (key !== 'assetRename' && key !== 'assetDelete') legacy[key] = true;
-    }
-    const parsed = FileOpsCapabilitiesSchema.safeParse(legacy);
-    expect(parsed.success).toBe(true);
-    expect(parsed.data?.assetRename).toBeUndefined();
-    expect(parsed.data?.assetDelete).toBeUndefined();
-    expect(parsed.data?.rename).toBe(true);
-  });
-
-  test('a server that omits a pre-existing key is still refused, so the tolerance above is scoped', () => {
-    const broken: Record<string, boolean> = { ...ALL_FILE_OPS_CAPABILITIES };
-    delete broken.rename;
-    expect(FileOpsCapabilitiesSchema.safeParse(broken).success).toBe(false);
   });
 });
 
@@ -417,63 +380,5 @@ describe('asset problem types', () => {
     expect(ProblemTypeSchema.safeParse('urn:openknowledge:error:asset-made-up').success).toBe(
       false,
     );
-  });
-});
-
-describe('ServerInfoSuccessSchema', () => {
-  test('parses minimal response (only required serverInstanceId)', () => {
-    expect(
-      ServerInfoSuccessSchema.safeParse({
-        serverInstanceId: 'srv-deadbeef-1234',
-      }).success,
-    ).toBe(true);
-  });
-
-  test('parses fully-populated response with branch + per-doc disk-ack SVs', () => {
-    expect(
-      ServerInfoSuccessSchema.safeParse({
-        serverInstanceId: 'srv-abc',
-        currentBranch: 'main',
-        currentDiskAckSVs: { 'docs/intro': 'AAAAAA', 'docs/notes': 'BBBBBB' },
-        fileOps: ALL_FILE_OPS_CAPABILITIES,
-      }).success,
-    ).toBe(true);
-  });
-
-  test('rejects empty serverInstanceId', () => {
-    expect(ServerInfoSuccessSchema.safeParse({ serverInstanceId: '' }).success).toBe(false);
-  });
-
-  test('rejects missing serverInstanceId', () => {
-    expect(ServerInfoSuccessSchema.safeParse({}).success).toBe(false);
-  });
-
-  test('rejects empty docName key in currentDiskAckSVs (record value contract)', () => {
-    expect(
-      ServerInfoSuccessSchema.safeParse({
-        serverInstanceId: 'srv-abc',
-        currentDiskAckSVs: { '': 'AAAAAA' },
-      }).success,
-    ).toBe(false);
-  });
-
-  test('rejects empty SV value in currentDiskAckSVs', () => {
-    expect(
-      ServerInfoSuccessSchema.safeParse({
-        serverInstanceId: 'srv-abc',
-        currentDiskAckSVs: { 'docs/intro': '' },
-      }).success,
-    ).toBe(false);
-  });
-
-  test('preserves unknown extension fields (.loose())', () => {
-    const result = ServerInfoSuccessSchema.safeParse({
-      serverInstanceId: 'srv-abc',
-      futureField: 42,
-    });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect((result.data as Record<string, unknown>).futureField).toBe(42);
-    }
   });
 });

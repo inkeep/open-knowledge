@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { listPublicApiProcedures, publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, it } from 'vitest';
-import { brainServerInfoGetOperation } from './brain-api-contract.ts';
 import type { BrainApplication } from './brain-application.ts';
 import { createBrainHttp } from './brain-http.ts';
 import {
@@ -12,8 +11,6 @@ import {
 import { RETIRING_BRAIN_ROUTES } from './brain-retiring-routes.ts';
 
 const PACKAGES = new URL(`../../../${PACKAGES_SCAN_ROOT}/`, import.meta.url);
-
-const KEPT_BRAIN_ROUTES = [`GET ${brainServerInfoGetOperation.path}`];
 
 const CLOUD_CALLERS = [
   'daemon/src/asset-http.ts /api/delete-path',
@@ -29,7 +26,6 @@ function brainHttp() {
   return createBrainHttp({ skills: {} } as unknown as BrainApplication, {
     resolver: { name: 'refusing', resolve: async () => ({ outcome: 'refused' }) } as never,
     admission: {} as never,
-    serverInstanceId: 'retiring-routes',
   });
 }
 
@@ -44,7 +40,7 @@ function registeredRetiringRoutes(): string[] {
       )
       .map(({ method, path }) => `${method} ${path}`),
   );
-  return [...registered].filter((route) => !KEPT_BRAIN_ROUTES.includes(route)).sort();
+  return [...registered].sort();
 }
 
 function productionSources(directory: URL): URL[] {
@@ -89,7 +85,7 @@ function retiringRouteCallers(): string[] {
 }
 
 describe('the /api routes kept for installed 0.x apps', () => {
-  it('are exactly the routes the brain host registers besides the kept ones', () => {
+  it('are exactly the /api routes the brain host registers', () => {
     expect(registeredRetiringRoutes()).toEqual(
       RETIRING_BRAIN_ROUTES.map(({ method, path }) => `${method} ${path}`).sort(),
     );
@@ -108,7 +104,7 @@ describe('the /api routes kept for installed 0.x apps', () => {
     );
   });
 
-  it('tell every caller they are deprecated, and the kept routes do not', async () => {
+  it('tell every caller they are deprecated', async () => {
     const app = brainHttp();
     const headersOf = async (method: string, path: string) => {
       const response = await app.request(`https://project.test${path}`, { method });
@@ -122,9 +118,5 @@ describe('the /api routes kept for installed 0.x apps', () => {
         deprecation: '@1791849600',
         link: '</v1/docs>; rel="deprecation"',
       });
-    for (const route of KEPT_BRAIN_ROUTES) {
-      const [method, path] = route.split(' ') as [string, string];
-      expect(await headersOf(method, path), route).toEqual({ deprecation: null, link: null });
-    }
   });
 });

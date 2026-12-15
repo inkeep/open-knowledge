@@ -152,7 +152,7 @@ import {
   sealFolderSyncBatch,
   stageFolderSyncBatch,
 } from './families/folder-sync.ts';
-import { getBrainServer } from './families/server.ts';
+import { getBrainServer, getBrainServerStatus } from './families/server.ts';
 import { getBrainSettings, updateBrainSettings } from './families/settings.ts';
 import {
   BrainApiIdSchema,
@@ -3171,7 +3171,7 @@ type BrainsContract = {
     documents: { list: typeof listBrainSpaceDocuments; get: typeof getBrainSpaceDocument };
     assets: { list: typeof listBrainSpaceAssets; get: typeof getBrainSpaceAsset };
   };
-  server: { get: typeof getBrainServer };
+  server: { get: typeof getBrainServer; status: { get: typeof getBrainServerStatus } };
   comments: typeof brainCommentsContract;
   documents: typeof brainDocumentsContract;
   files: { list: typeof listFiles; import: typeof importFile };
@@ -3262,7 +3262,7 @@ const brainsContract: BrainsContract = {
     documents: { list: listBrainSpaceDocuments, get: getBrainSpaceDocument },
     assets: { list: listBrainSpaceAssets, get: getBrainSpaceAsset },
   },
-  server: { get: getBrainServer },
+  server: { get: getBrainServer, status: { get: getBrainServerStatus } },
   comments: brainCommentsContract,
   documents: brainDocumentsContract,
   files: { list: listFiles, import: importFile },

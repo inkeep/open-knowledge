@@ -186,10 +186,10 @@ test('a local tab names its brain on subsequent configuration, typed calls, uplo
     origin: location.origin,
     name: a,
   });
-  await brainApiFetch('/api/server-info', { scope });
+  await brainApiFetch('/api/config', { scope });
   await startUpload();
   expect(sent.slice(-2).map((req) => [req.path, req.name])).toEqual([
-    ['/api/server-info', a],
+    ['/api/config', a],
     [`/v1/brains/${a}/uploads`, a],
   ]);
   checkAssets(location.origin, a, a);
@@ -212,7 +212,7 @@ test('a local tab names its brain on subsequent configuration, typed calls, uplo
   render(createElement(AgentThreadClientBinder));
   await vi.waitFor(() => expect(sockets).toContain(`${collab}/thread?openknowledge-brain-id=${a}`));
   expect(keepaliveBaseFromCollabUrl('wss://other.example/collab')).toBe('wss://other.example');
-  await fetch('https://other.example/api/server-info');
+  await fetch('https://other.example/api/config');
   expect(sent.at(-1)?.name).toBeNull();
 });
 
@@ -236,11 +236,11 @@ test('a shell names its bound local brain, also after another library rewraps fe
   const wrapped = window.fetch;
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => wrapped(input, init));
   await bound?.clientLogs.submit({ entries: [] });
-  await brainApiFetch('/api/server-info', { scope });
+  await brainApiFetch('/api/config', { scope });
   await startUpload();
   expect(sent.slice(-3)).toEqual([
     { path: '/v1/local/client-logs/submit', origin: first, name: a },
-    { path: '/api/server-info', origin: first, name: a },
+    { path: '/api/config', origin: first, name: a },
     { path: `/v1/brains/${b}/uploads`, origin: second, name: b },
   ]);
   expect(threadUrlFromCollabUrl(collabUrl, localServer)).toBe(

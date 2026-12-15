@@ -142,6 +142,12 @@ describe('public API requests in browser tests, each side a nested controlled ru
         },
         {
           title:
+            'the server reads every open brain makes, with no fake installed, are refused, not counted',
+          status: 'passed',
+          failures: [],
+        },
+        {
+          title:
             'a public API request made in its own onTestFinished, after its teardown removed its fakes, is refused, not counted',
           status: 'passed',
           failures: [],

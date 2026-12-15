@@ -33,7 +33,7 @@ vi.mock('../lib/brain-capabilities', async (original) => {
 vi.mock('@/lib/toast', { spy: true });
 vi.mock('./recovered-edits-save', async (original) => ({
   ...(await original<typeof import('./recovered-edits-save')>()),
-  recoveryDocumentCreation: vi.fn(() => ({ initialContent: true, editorOpenByteLimit: null })),
+  recoveryDocumentCreation: vi.fn(() => ({ editorOpenByteLimit: null })),
   saveRecoveredEditAsDocument: vi.fn(),
 }));
 vi.mock('../lib/documents-events', () => ({ emitDocumentsChanged: vi.fn() }));

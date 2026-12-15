@@ -5,7 +5,7 @@ import {
   publicApiCallNotSent,
   publicApiRefusalSavedChanges,
 } from '@inkeep/openknowledge-core/public-api';
-import type { DocumentItem, ServerInfoSuccess } from '@inkeep/openknowledge-core/schemas/api';
+import type { DocumentItem } from '@inkeep/openknowledge-core/schemas/api';
 import { t } from '@lingui/core/macro';
 import { currentAccountSession } from '../lib/account-session';
 import { callBrainApi, connectBrainApi } from '../lib/brain-api-support';
@@ -28,7 +28,9 @@ const createRecoveredDocument = publicApiCall((api) => api.brains.documents.crea
 const getRecoveredDocument = publicApiCall((api) => api.brains.documents.content.get);
 const lookupRecoveredDocument = publicApiCall((api) => api.brains.documents.content.lookup);
 
-export type RecoveryDocumentCreation = NonNullable<ServerInfoSuccess['documentCreation']>;
+export interface RecoveryDocumentCreation {
+  readonly editorOpenByteLimit: number | null;
+}
 
 export class RecoveryDestinationChangedError extends Error {
   constructor() {
@@ -167,8 +169,7 @@ export async function saveRecoveredEditAsDocument(
       throw new RecoveryDestinationChangedError();
   };
   assertCurrentBrain();
-  if (recoveryDocumentCreation(scope)?.initialContent !== true)
-    throw new RecoveryDestinationChangedError();
+  if (recoveryDocumentCreation(scope) === null) throw new RecoveryDestinationChangedError();
   const connection = await connectBrainApi('except-outputs', {
     beforeSend: assertCurrentBrain,
   });

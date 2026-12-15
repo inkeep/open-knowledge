@@ -17,8 +17,8 @@ describe('read-blind server accepts instrumented clients', () => {
     await server.cleanup();
   });
 
-  test('HTTP: /api/server-info with x-ok-client-* headers returns 2xx', async () => {
-    const res = await fetch(`http://127.0.0.1:${server.port}/api/server-info`, {
+  test('HTTP: a read with x-ok-client-* headers returns 2xx', async () => {
+    const res = await fetch(`http://127.0.0.1:${server.port}/v1/brains/local/server`, {
       headers: clientVersionHeaders({ connectionType: 'desktop', runtimeVersion: '9.9.9-test' }),
     });
     expect(res.ok).toBe(true);

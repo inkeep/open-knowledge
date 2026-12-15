@@ -373,7 +373,7 @@ function apiPost(host: LocalFolderHost, path: string) {
 async function expectAnsweredAsAfterTheOpen(host: LocalFolderHost) {
   const unknown = await apiPost(host, '/api/no-such-route');
   expect(unknown.status, await unknown.text()).toBe(404);
-  const wrongMethod = await apiPost(host, '/api/server-info');
+  const wrongMethod = await apiPost(host, '/api/config');
   expect(wrongMethod.status, await wrongMethod.text()).toBe(405);
 }
 

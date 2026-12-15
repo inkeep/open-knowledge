@@ -206,20 +206,6 @@ test('a page of exactly 512 KiB, a small page and a 600 KiB JSON file still open
   await Promise.all([exact.disconnect(), small.disconnect(), data.disconnect()]);
 });
 
-test('the folder host reports the editing line in its server info', async () => {
-  const { host } = await bootFolder({ 'small.md': '# Small\n' });
-
-  const info = (await (
-    await fetch(`${host.url}/api/server-info`, {
-      headers: { 'openknowledge-connection-type': 'cli' },
-    })
-  ).json()) as {
-    documentCreation?: { editorOpenByteLimit?: number | null };
-  };
-
-  expect(info.documentCreation?.editorOpenByteLimit).toBe(DOCUMENT_OPEN_BYTE_LIMIT);
-});
-
 describe('on the folder host, a page crossing the 512 KiB editing line', () => {
   test('a collaborative open of a page over the line is refused with the page-open reason, and the listing keeps its size', async () => {
     const { host } = await bootFolder({

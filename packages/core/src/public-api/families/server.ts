@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { FolderSyncSchema } from '../../schemas/folder-sync.ts';
 import { nullFilledIn } from '../answer.ts';
 import { procedure } from '../define.ts';
 import { ByteCountSchema } from './capacity.ts';
@@ -120,3 +121,67 @@ export const getBrainServer = procedure(
   .errors({ NOT_FOUND: {} })
   .input(z.strictObject({ brainId: BrainApiIdSchema }))
   .output(BrainServerSchema);
+
+const databasePath = z.string().min(1);
+
+const BrainServerStatusSchema = z
+  .strictObject({
+    localFiles: z.boolean().meta({
+      description: 'Whether the brain keeps its files in a folder on the computer that serves it.',
+    }),
+    currentBranch: z.string().min(1).nullable().meta({
+      description: 'Git branch checked out in the brain folder. `null` without one.',
+    }),
+    folderSync: FolderSyncSchema.nullable().meta({
+      description: 'Whether folder sync runs or is paused by Git. `null` without a brain folder.',
+    }),
+    skillsRevision: z.string().min(1).nullable().meta({
+      description: 'Changes when the skills in the brain change. `null` when it cannot be read.',
+    }),
+    collaborationConnections: z.int().nonnegative().nullable().meta({
+      description: 'Open collaboration connections. `null` when the server does not count them.',
+    }),
+    savedStateVectors: z.record(z.string().min(1), z.string().min(1)).meta({
+      description:
+        'Latest saved Yjs state vector of each open document, base64-encoded and keyed by document name.',
+    }),
+    legacyConflictRecords: z.boolean().meta({
+      description:
+        'Whether the folder still holds conflicts saved by an earlier version of OpenKnowledge.',
+    }),
+    rebuildBackup: databasePath.nullable().meta({
+      description:
+        'Path of the backup made before the server last rebuilt this brain from its folder, while the backup still exists. `null` without one.',
+    }),
+    setAsideBrainDatabase: databasePath.nullable().meta({
+      description:
+        'Path of the database set aside when the server restored the brain for this folder. `null` without one.',
+    }),
+    earlierBrainDatabases: z.array(databasePath).meta({
+      description: 'Paths of earlier databases for this folder that still exist.',
+    }),
+  })
+  .meta({ id: 'BrainServerStatus', description: 'Live state of the server behind a brain.' });
+
+export type BrainServerStatus = z.infer<typeof BrainServerStatusSchema>;
+export type ServedBrainServerStatus = z.input<typeof BrainServerStatusSchema>;
+
+export const getBrainServerStatus = procedure(
+  {
+    method: 'GET',
+    path: `${brainBase}/server/status`,
+    operationId: 'brains_server_status_get',
+    summary: 'Get the live state of a brain server',
+    description: `Returns the values that change while the server runs. For its versions, features and limits, use \`brains_server_get\`.\n\n${PUBLIC_API_HOST_COVERAGE['all-hosts']}`,
+  },
+  {
+    credentials: 'api-client',
+    permission: brainReadPermission,
+    stability: 'alpha',
+    effect: 'read',
+    unlisted: true,
+  },
+)
+  .errors({ NOT_FOUND: {} })
+  .input(z.strictObject({ brainId: BrainApiIdSchema }))
+  .output(BrainServerStatusSchema);

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest';
-import { ServerInfoSuccessSchema } from './api/_envelope.ts';
 import { CC1ServerInfoPayloadSchema } from './cc1.ts';
 import type { FolderSync } from './folder-sync.ts';
 
@@ -11,34 +10,27 @@ const PAUSED: FolderSync = {
 };
 
 const CC1_BASE = { v: 1, ch: 'server-info', seq: 0, serverInstanceId: 'server-1' } as const;
-const HTTP_BASE = { serverInstanceId: 'server-1' } as const;
 
 const parsers = {
   'CC1 server-info, current': CC1ServerInfoPayloadSchema,
   'CC1 server-info, before folderSync': CC1ServerInfoPayloadSchema.omit({ folderSync: true }),
-  'HTTP server-info, current': ServerInfoSuccessSchema,
-  'HTTP server-info, before folderSync': ServerInfoSuccessSchema.omit({ folderSync: true }),
 };
-
-function baseFor(name: string): Record<string, unknown> {
-  return name.startsWith('CC1') ? { ...CC1_BASE } : { ...HTTP_BASE };
-}
 
 describe('folderSync on server-info', () => {
   for (const [name, schema] of Object.entries(parsers)) {
     test(`${name} accepts a message without folderSync`, () => {
-      const parsed = schema.safeParse(baseFor(name));
+      const parsed = schema.safeParse(CC1_BASE);
       expect(parsed.success).toBe(true);
       expect(parsed.data).not.toHaveProperty('folderSync');
     });
 
     test(`${name} accepts a message with folderSync`, () => {
-      expect(schema.safeParse({ ...baseFor(name), folderSync: PAUSED }).success).toBe(true);
+      expect(schema.safeParse({ ...CC1_BASE, folderSync: PAUSED }).success).toBe(true);
     });
 
     test(`${name} drops a malformed folderSync and keeps the rest of the message`, () => {
       const parsed = schema.safeParse({
-        ...baseFor(name),
+        ...CC1_BASE,
         currentBranch: 'main',
         folderSync: { kind: 'paused', pauses: [] },
       });
@@ -48,13 +40,10 @@ describe('folderSync on server-info', () => {
     });
   }
 
-  test('the current parsers read a paused folderSync as sent', () => {
+  test('the current parser reads a paused folderSync as sent', () => {
     expect(
       CC1ServerInfoPayloadSchema.parse({ ...CC1_BASE, folderSync: PAUSED }).folderSync,
     ).toEqual(PAUSED);
-    expect(ServerInfoSuccessSchema.parse({ ...HTTP_BASE, folderSync: PAUSED }).folderSync).toEqual(
-      PAUSED,
-    );
   });
 
   test('a pause this version does not know keeps the folder shown as paused', () => {
@@ -67,9 +56,6 @@ describe('folderSync on server-info', () => {
     };
     expect(
       CC1ServerInfoPayloadSchema.parse({ ...CC1_BASE, folderSync: unknownPause }).folderSync,
-    ).toEqual(unknownPause);
-    expect(
-      ServerInfoSuccessSchema.parse({ ...HTTP_BASE, folderSync: unknownPause }).folderSync,
     ).toEqual(unknownPause);
   });
 

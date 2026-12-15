@@ -41,6 +41,12 @@ test('loopback requests that are not operations of the public API', async () => 
   expect([page.ok, localApi.status === 501, download.status === 501]).toEqual([true, false, false]);
 });
 
+test('the server reads every open brain makes, with no fake installed, are refused, not counted', async () => {
+  const server = await fetch('/v1/brains/local/server');
+  const status = await fetch('/v1/brains/local/server/status');
+  expect([server.status, status.status]).toEqual([501, 501]);
+});
+
 test('a public API request made in its own onTestFinished, after its teardown removed its fakes, is refused, not counted', async () => {
   installSettingsApi();
   onTestFinished(async () => {

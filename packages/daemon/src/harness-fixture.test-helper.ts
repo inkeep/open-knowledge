@@ -30,12 +30,9 @@ export function transportToHostWithoutUploads(
           { status: 404 },
         );
       const response = await transport.fetch(input, init);
-      if (pathname !== '/api/server-info' || !response.ok) return response;
-      const { uploadLimits: _uploadLimits, ...info } = (await response.json()) as Record<
-        string,
-        unknown
-      >;
-      return Response.json(info);
+      if (!pathname.endsWith('/server') || !response.ok) return response;
+      const info = (await response.json()) as Record<string, unknown>;
+      return Response.json({ ...info, uploadLimits: null });
     },
   };
 }
@@ -66,7 +63,10 @@ export async function cloudDocumentText(baseUrl: string, docName: string): Promi
       listedDocumentName(listed.path, listed.documentType) === docName,
   );
   if (entry === undefined) return null;
-  const { path } = entry;
+  return readCloudDocumentText(baseUrl, entry.path);
+}
+
+async function readCloudDocumentText(baseUrl: string, path: string): Promise<string | null> {
   const response = await fetch(
     `${baseUrl}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
@@ -84,8 +84,17 @@ export async function cloudDocumentsMatch(
   baseUrl: string,
   expected: Iterable<readonly [string, string]>,
 ): Promise<boolean> {
-  for (const [docName, text] of expected) {
-    if ((await cloudDocumentText(baseUrl, docName)) !== text) return false;
+  const documents = [...expected];
+  if (documents.length === 0) return true;
+  const entries = await listBrainEntries(baseUrl);
+  for (const [docName, text] of documents) {
+    const entry = entries.find(
+      (listed) =>
+        listed.kind === 'document' &&
+        listedDocumentName(listed.path, listed.documentType) === docName,
+    );
+    if (entry === undefined || (await readCloudDocumentText(baseUrl, entry.path)) !== text)
+      return false;
   }
   return true;
 }

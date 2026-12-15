@@ -1,11 +1,13 @@
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { type CC1DerivedViewPayload, ServerInfoSuccessSchema } from '@inkeep/openknowledge-core';
+import type { CC1DerivedViewPayload } from '@inkeep/openknowledge-core';
 import * as Y from 'yjs';
 import type { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import { localBrainScope } from '../../src/editor/stored-names.test-helper';
+import { getBrowserBrainId, setBrowserBrainId } from '../../src/lib/brain-capabilities';
 import { dispatchCC1Stateless, SYSTEM_DOC_NAME } from '../../src/lib/cc1';
 import { createSyncedReconnectGate, refreshServerInfo } from '../../src/lib/server-info-refresh';
 import { getServerInstanceId } from '../../src/lib/server-instance-store';
+import { readBrainServer } from '../brain-server.test-helper';
 import { pollUntil, seedPoolServerInstanceId, wait } from './test-harness';
 
 export async function seedClientPersistenceState(
@@ -74,14 +76,14 @@ export function attachSystemDocSubscriber(
     },
   });
 
-  let pendingRefresh = Promise.resolve();
+  let pendingRefresh: Promise<unknown> = Promise.resolve();
   const ready = new Promise<void>((resolve) => {
     provider.on('synced', () => resolve());
     if (provider.isSynced) resolve();
   });
 
   const onReconnectSynced = createSyncedReconnectGate(() => {
-    pendingRefresh = refreshServerInfo(pool, baseUrl);
+    pendingRefresh = refreshServerInfoAt(pool, baseUrl);
   });
   provider.on('synced', () => {
     onReconnectSynced();
@@ -156,20 +158,54 @@ export async function createMultiClientContext(opts: {
   };
 }
 
+let refreshesInFlight = 0;
+let pageBeforeRefreshes: { window: PropertyDescriptor | undefined; brainId: string | null } = {
+  window: undefined,
+  brainId: null,
+};
+
+export async function refreshServerInfoAt(
+  pool: ProviderPool,
+  baseUrl: string,
+): ReturnType<typeof refreshServerInfo> {
+  if (refreshesInFlight === 0)
+    pageBeforeRefreshes = {
+      window: Object.getOwnPropertyDescriptor(globalThis, 'window'),
+      brainId: getBrowserBrainId(),
+    };
+  refreshesInFlight += 1;
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: Object.assign(new EventTarget(), {
+      location: new URL(baseUrl),
+      Event,
+      CustomEvent,
+    }),
+  });
+  setBrowserBrainId('local');
+  try {
+    return await refreshServerInfo(pool);
+  } finally {
+    refreshesInFlight -= 1;
+    if (refreshesInFlight === 0) {
+      setBrowserBrainId(pageBeforeRefreshes.brainId);
+      const page = pageBeforeRefreshes.window;
+      if (page === undefined) Reflect.deleteProperty(globalThis, 'window');
+      else Object.defineProperty(globalThis, 'window', page);
+    }
+  }
+}
+
 export async function refreshServerInfoAndAwaitMismatch(
   pool: ProviderPool,
   baseUrl: string,
 ): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/server-info`);
-  if (!res.ok) {
-    throw new Error(`refreshServerInfoAndAwaitMismatch: /api/server-info returned ${res.status}`);
-  }
-  const { serverInstanceId } = ServerInfoSuccessSchema.parse(await res.json());
-  await refreshServerInfo(pool, baseUrl);
+  const { serverInstanceId } = await readBrainServer(baseUrl);
+  await refreshServerInfoAt(pool, baseUrl);
   const adopted = getServerInstanceId();
   if (adopted !== serverInstanceId) {
     throw new Error(
-      `refreshServerInfoAndAwaitMismatch: refreshServerInfo did not adopt server instance ${serverInstanceId} from ${baseUrl}/api/server-info (store holds ${adopted})`,
+      `refreshServerInfoAndAwaitMismatch: refreshServerInfo did not adopt server instance ${serverInstanceId} from ${baseUrl} (store holds ${adopted})`,
     );
   }
   const poolInstanceId = await pool.whenServerInstanceKnown();

@@ -5,7 +5,6 @@ import {
   DOCUMENT_OPEN_BYTE_LIMIT,
   documentSourceBytes,
   isDocumentOverOpenByteLimit,
-  type ServerInfoBrainCapabilities,
 } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import {
@@ -522,7 +521,7 @@ export interface BrainRuntimeOptions {
   readonly rebuildBackup?: string;
   readonly setAsideBrainDatabase?: string;
   readonly earlierBrainDatabases?: readonly string[];
-  readonly brainCapabilities?: ServerInfoBrainCapabilities;
+  readonly localFiles?: boolean;
   readonly publicApiSemantics?: BrainCallSemanticsOptions['semantics'];
   readonly onAbandonedPublicApiWork?: BrainFamilyOptions['onAbandoned'];
   readonly assetSurface?: {
@@ -1905,41 +1904,13 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
     const httpApi = createBrainHttp(application, {
       keyedChanges,
       ...(options.writeAdmission === undefined ? {} : { writeAdmission: options.writeAdmission }),
-      editorOpenByteLimit,
       ...(options.uploadFile === undefined ? {} : { uploadFile: options.uploadFile }),
       resolver: options.principalResolver,
       origin: options.origin,
       isOriginAllowed: options.isOriginAllowed,
       ...(options.admitApiOrigin === undefined ? {} : { admitOrigin: options.admitApiOrigin }),
-      serverInstanceId,
-      ...(options.assetSurface === undefined ? {} : { assetSurface: options.assetSurface }),
-      ...(options.runtimeVersion === undefined ? {} : { runtimeVersion: options.runtimeVersion }),
-      ...(options.collabClients === undefined ? {} : { collabClients: options.collabClients }),
-      currentDiskAckSVs: () => broadcaster.getLatestDiskAckSVsAsBase64(),
-      ...(options.currentBranch === undefined ? {} : { currentBranch: options.currentBranch }),
-      ...(options.folderSyncState === undefined
-        ? {}
-        : { folderSyncState: options.folderSyncState }),
-      ...(options.legacyConflictRecords === undefined
-        ? {}
-        : { legacyConflictRecords: options.legacyConflictRecords }),
       ...(options.unmatchedApi === undefined ? {} : { unmatchedApi: options.unmatchedApi }),
-      ...(options.rebuildBackup === undefined ? {} : { rebuildBackup: options.rebuildBackup }),
-      ...(options.setAsideBrainDatabase === undefined
-        ? {}
-        : { setAsideBrainDatabase: options.setAsideBrainDatabase }),
-      ...(options.earlierBrainDatabases === undefined
-        ? {}
-        : { earlierBrainDatabases: options.earlierBrainDatabases }),
-      ...(options.brainCapabilities === undefined
-        ? {}
-        : { brainCapabilities: options.brainCapabilities }),
       folderSync: folderSyncAdmission,
-      linkGraph: links !== undefined,
-      agentThreads: options.agentThreads === true,
-      ...(options.localTrash === undefined || catalogTrash === undefined
-        ? {}
-        : { contentTrashRetentionDays: catalogTrashRetentionDays(catalogTrash) }),
       admission: {
         async admit(_request, resolution) {
           return resolution.outcome === 'resolved';
@@ -2021,6 +1992,18 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
           managesBrainFiles && options.serverSkillMoves === true && skillStores !== undefined,
         collaborationKeepAlive: options.collaborationKeepAlive,
         editorOpenByteLimit,
+      }),
+      serverStatus: async () => ({
+        localFiles: options.localFiles === true,
+        currentBranch: options.currentBranch?.() ?? null,
+        folderSync: options.folderSyncState?.() ?? null,
+        skillsRevision: (await application.skills?.revision().catch(() => undefined)) ?? null,
+        collaborationConnections: options.collabClients?.() ?? null,
+        savedStateVectors: broadcaster.getLatestDiskAckSVsAsBase64(),
+        legacyConflictRecords: options.legacyConflictRecords === true,
+        rebuildBackup: options.rebuildBackup ?? null,
+        setAsideBrainDatabase: options.setAsideBrainDatabase ?? null,
+        earlierBrainDatabases: [...(options.earlierBrainDatabases ?? [])],
       }),
       websiteTransport: options.websiteTransport,
       fileItems,

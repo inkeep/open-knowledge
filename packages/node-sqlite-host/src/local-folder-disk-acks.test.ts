@@ -62,12 +62,12 @@ async function settledProjections(): Promise<number> {
 }
 
 async function diskAcks(running: LocalFolderHost): Promise<Record<string, string>> {
-  const response = await fetch(`${running.url}/api/server-info`, {
+  const response = await fetch(`${running.url}/v1/brains/local/server/status`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(response.status).toBe(200);
-  const info = (await response.json()) as { currentDiskAckSVs?: Record<string, string> };
-  return info.currentDiskAckSVs ?? {};
+  const info = (await response.json()) as { savedStateVectors: Record<string, string> };
+  return info.savedStateVectors;
 }
 
 test('a reopened folder reads no saved acknowledgements at boot and restores a page only when it loads', async () => {

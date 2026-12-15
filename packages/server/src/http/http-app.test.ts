@@ -573,7 +573,7 @@ describe('assertSingleRouterOwnership', () => {
   test('passes for disjoint sets, including a legacy key at the wildcard base', () => {
     expect(() =>
       assertSingleRouterOwnership(['/api/comments', '/api/local-op/*'], {
-        '/api/server-info': async () => {},
+        '/api/config': async () => {},
         '/api/local-op': async () => {},
       }),
     ).not.toThrow();
@@ -594,7 +594,7 @@ describe('assertSingleRouterOwnership', () => {
   test('passes for disjoint native groups concatenated, wildcard base included', () => {
     expect(() =>
       assertSingleRouterOwnership(
-        ['/api/comments', '/api/local-op/*', '/api/server-info', '/api/local-op'],
+        ['/api/comments', '/api/local-op/*', '/api/config', '/api/local-op'],
         {},
       ),
     ).not.toThrow();

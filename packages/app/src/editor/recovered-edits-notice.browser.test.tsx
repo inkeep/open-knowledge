@@ -17,7 +17,7 @@ import { localBrainScope } from './stored-names.test-helper';
 vi.mock('./recovered-edits-save', () => ({
   saveRecoveredEditAsDocument: vi.fn(),
   ownsRecoveryBrain: vi.fn(() => true),
-  recoveryDocumentCreation: vi.fn(() => ({ initialContent: true, editorOpenByteLimit: null })),
+  recoveryDocumentCreation: vi.fn(() => ({ editorOpenByteLimit: null })),
   subscribeRecoveryDocumentCreation: vi.fn(() => () => {}),
   RecoveryDestinationChangedError: class extends Error {},
 }));

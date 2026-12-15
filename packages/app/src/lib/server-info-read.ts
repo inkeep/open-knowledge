@@ -1,121 +1,107 @@
 import {
-  type ServerInfoSuccess,
-  ServerInfoSuccessSchema,
-} from '@inkeep/openknowledge-core/schemas/api';
+  type BrainServerStatus,
+  classifyPublicApiError,
+  type PublicApiErrorClassification,
+} from '@inkeep/openknowledge-core/public-api';
 import { registerBrainScopeReset } from './brain-scope';
+import { readShownBrainServerStatus } from './brain-server-facts';
 
-type ServerInfoProblem =
-  | {
-      readonly event: 'ok-server-info-unavailable';
-      readonly reason: 'timeout' | 'network' | 'http' | 'parse';
-      readonly status: number | null;
-    }
-  | { readonly event: 'ok-server-info-schema-mismatch'; readonly issues: readonly unknown[] };
+interface ServerInfoProblem {
+  readonly event: 'ok-server-info-unavailable';
+  readonly reason:
+    | 'http'
+    | Exclude<PublicApiErrorClassification, { readonly source: 'api' }>['kind'];
+  readonly status: number | null;
+}
 
-export type ServerInfoRead =
-  | { readonly outcome: 'answered'; readonly info: ServerInfoSuccess }
+export type ServerRead<Answer> =
+  | { readonly outcome: 'answered'; readonly answer: Answer }
   | { readonly outcome: 'stopped' }
   | { readonly outcome: 'unavailable' | 'rejected'; readonly problem: ServerInfoProblem };
-
-export function warnServerInfoProblem(problem: ServerInfoProblem): void {
-  console.warn(JSON.stringify(problem));
-}
-
-function unavailable(
-  reason: 'timeout' | 'network' | 'http' | 'parse',
-  status: number | null = null,
-): ServerInfoProblem {
-  return { event: 'ok-server-info-unavailable', reason, status };
-}
 
 export function statusMayClearByWaiting(status: number): boolean {
   return status >= 500 || status === 408 || status === 429;
 }
 
-export async function readServerInfo(
-  baseUrl: string,
+export async function settleServerRead<Answer>(
+  read: () => Promise<Answer>,
   signal?: AbortSignal,
-): Promise<ServerInfoRead> {
-  let response: Response;
+): Promise<ServerRead<Answer>> {
   try {
-    response = await fetch(`${baseUrl}/api/server-info`, {
-      signal: AbortSignal.any([AbortSignal.timeout(5000), ...(signal ? [signal] : [])]),
-    });
+    const answer = await read();
+    return signal?.aborted ? { outcome: 'stopped' } : { outcome: 'answered', answer };
   } catch (error) {
     if (signal?.aborted) return { outcome: 'stopped' };
+    const event = 'ok-server-info-unavailable';
+    const failure = classifyPublicApiError(error);
+    if (failure.source === 'api')
+      return {
+        outcome: statusMayClearByWaiting(failure.status) ? 'unavailable' : 'rejected',
+        problem: { event, reason: 'http', status: failure.status },
+      };
     return {
       outcome: 'unavailable',
-      problem: unavailable(
-        error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'network',
+      problem: {
+        event,
+        reason: failure.kind,
+        status: null,
+      },
+    };
+  }
+}
+
+export function readServerStatus(signal?: AbortSignal): Promise<ServerRead<BrainServerStatus>> {
+  return settleServerRead(
+    () =>
+      readShownBrainServerStatus(
+        AbortSignal.any([AbortSignal.timeout(5000), ...(signal ? [signal] : [])]),
       ),
-    };
-  }
-  if (signal?.aborted) return { outcome: 'stopped' };
-  if (!response.ok)
-    return {
-      outcome: statusMayClearByWaiting(response.status) ? 'unavailable' : 'rejected',
-      problem: unavailable('http', response.status),
-    };
-  let info: unknown;
-  try {
-    info = await response.json();
-  } catch {
-    if (signal?.aborted) return { outcome: 'stopped' };
-    return { outcome: 'rejected', problem: unavailable('parse') };
-  }
-  const result = ServerInfoSuccessSchema.safeParse(info);
-  if (!result.success)
-    return {
-      outcome: 'rejected',
-      problem: { event: 'ok-server-info-schema-mismatch', issues: result.error.issues },
-    };
-  if (signal?.aborted) return { outcome: 'stopped' };
-  return { outcome: 'answered', info: result.data };
+    signal,
+  );
 }
 
 const OPENING_READ_REUSE_MS = 5_000;
 
 interface OpeningRead {
-  readonly answer: Promise<ServerInfoRead>;
+  readonly answer: Promise<ServerRead<BrainServerStatus>>;
   answeredAt: number | null;
 }
 
-const openingReads = new Map<string, OpeningRead>();
+let opening: OpeningRead | null = null;
 
-function stillOpening(read: OpeningRead): boolean {
-  return read.answeredAt === null || Date.now() - read.answeredAt < OPENING_READ_REUSE_MS;
-}
-
-function openingRead(baseUrl: string): OpeningRead {
-  const known = openingReads.get(baseUrl);
-  if (known !== undefined && stillOpening(known)) return known;
+function openingRead(): OpeningRead {
+  if (
+    opening !== null &&
+    (opening.answeredAt === null || Date.now() - opening.answeredAt < OPENING_READ_REUSE_MS)
+  )
+    return opening;
   const read: OpeningRead = {
-    answer: readServerInfo(baseUrl).then((answer) => {
-      if (openingReads.get(baseUrl) !== read) return answer;
+    answer: readServerStatus().then((answer) => {
+      if (opening !== read) return answer;
       if (answer.outcome === 'answered') read.answeredAt = Date.now();
-      else openingReads.delete(baseUrl);
+      else opening = null;
       return answer;
     }),
     answeredAt: null,
   };
-  openingReads.set(baseUrl, read);
+  opening = read;
   return read;
 }
 
-export function readOpeningServerInfo(baseUrl = ''): Promise<ServerInfoRead> {
-  return openingRead(baseUrl).answer;
+export function readOpeningServerStatus(): Promise<ServerRead<BrainServerStatus>> {
+  return openingRead().answer;
 }
 
-export function takeOpeningServerInfo(baseUrl = ''): Promise<ServerInfoRead> {
-  const read = openingRead(baseUrl);
+export function takeOpeningServerStatus(): Promise<ServerRead<BrainServerStatus>> {
+  const read = openingRead();
   void read.answer.then(() => {
-    if (openingReads.get(baseUrl) === read) openingReads.delete(baseUrl);
+    if (opening === read) opening = null;
   });
   return read.answer;
 }
 
-export function forgetOpeningServerInfo(): void {
-  openingReads.clear();
+export function forgetOpeningServerStatus(): void {
+  opening = null;
 }
 
-registerBrainScopeReset(forgetOpeningServerInfo);
+registerBrainScopeReset(forgetOpeningServerStatus);

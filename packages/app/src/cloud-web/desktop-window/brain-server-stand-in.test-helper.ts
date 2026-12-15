@@ -3,6 +3,10 @@ import { onTestFinished } from 'vitest';
 import { getShownBrain } from '@/lib/brain-scope';
 import type { LocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import {
+  BRAIN_SERVER_FACTS,
+  brainServerReadAnswer,
+} from '@/test-utils/brain-server-reads.test-helper';
+import {
   documentItem,
   filesListedAt,
   withAncestorFolders,
@@ -25,30 +29,20 @@ function brainServerAnswer(url: URL, options: BrainServerStandInOptions): Respon
   if (answer !== undefined) return answer;
   const shown = getShownBrain();
   const brainApi = shown?.kind === 'local' ? `/v1/brains/${shown.brain.brainId}` : null;
-  switch (url.pathname) {
-    case '/api/server-info':
-      return Response.json({ serverInstanceId: 'brain-1' });
-    case `${brainApi}/server`:
-      return Response.json({
+  if (brainApi !== null && url.pathname.startsWith(`${brainApi}/server`)) {
+    const answered = brainServerReadAnswer(url, {
+      server: {
         serverInstanceId: 'brain-1',
-        runtimeVersion: '0.0.0-unknown',
-        protocolVersion: 1,
-        serves: {
-          history: true,
-          comments: true,
-          search: true,
-          uploads: true,
-          trash: true,
-          deleteUndo: true,
-          linkGraph: true,
-          agentThreads: options.agentThreads ?? false,
-          skillMoves: false,
-        },
-        uploadLimits: null,
-        trashRetentionDays: options.trashRetentionDays ?? null,
+        serves: { ...BRAIN_SERVER_FACTS.serves, agentThreads: options.agentThreads ?? false },
         collaborationKeepAlive: 'ping',
-        editorOpenByteLimit: null,
-      });
+        ...(options.trashRetentionDays === undefined
+          ? {}
+          : { trashRetentionDays: options.trashRetentionDays }),
+      },
+    });
+    if (answered !== undefined) return answered;
+  }
+  switch (url.pathname) {
     case `${brainApi}/files`:
       return Response.json(
         filesListedAt(

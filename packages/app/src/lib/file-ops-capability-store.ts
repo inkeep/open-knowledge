@@ -32,18 +32,6 @@ export type FileMutationVerb = keyof typeof FILE_MUTATION_COMMANDS;
 
 export const DISK_FILE_OPS_CAPABILITIES = ALL_FILE_OPS_CAPABILITIES;
 
-const LEGACY_STORE_FILE_OPS_CAPABILITIES: FileOpsCapabilities = Object.freeze({
-  createPage: true,
-  createFolder: true,
-  rename: true,
-  delete: true,
-  duplicate: false,
-  upload: false,
-  assetRename: false,
-  assetDelete: false,
-  assetDuplicate: false,
-});
-
 const VIEW_ONLY_FILE_OPS_CAPABILITIES: FileOpsCapabilities = Object.freeze({
   createPage: false,
   createFolder: false,
@@ -71,10 +59,6 @@ const SETTING_UP_FILE_OPS_CAPABILITIES: FileOpsCapabilities = Object.freeze({
 let snapshot: FileOpsCapabilities = DISK_FILE_OPS_CAPABILITIES;
 const listeners = new Set<() => void>();
 
-export function inferLegacyFileOpsCapabilities(storeOwnsDocIdentity: boolean): FileOpsCapabilities {
-  return storeOwnsDocIdentity ? LEGACY_STORE_FILE_OPS_CAPABILITIES : DISK_FILE_OPS_CAPABILITIES;
-}
-
 function fileOpsHold(): 'view-only' | 'setting-up' | null {
   if (
     accountSessionEndedForShownBrain() ||
@@ -100,13 +84,9 @@ export function fileOpsWaitForSetup(): boolean {
   return fileOpsHold() === 'setting-up';
 }
 
-export function setFileOpsCapabilities(
-  next: FileOpsCapabilities | undefined,
-  storeOwnsDocIdentity: boolean,
-): void {
-  const value = next ?? inferLegacyFileOpsCapabilities(storeOwnsDocIdentity);
-  if (FILE_OP_CAPABILITY_KEYS.every((key) => snapshot[key] === value[key])) return;
-  snapshot = value;
+export function setFileOpsCapabilities(next: FileOpsCapabilities): void {
+  if (FILE_OP_CAPABILITY_KEYS.every((key) => snapshot[key] === next[key])) return;
+  snapshot = next;
   for (const listener of listeners) {
     try {
       listener();
@@ -117,7 +97,7 @@ export function setFileOpsCapabilities(
 }
 
 registerBrainScopeReset(() => {
-  setFileOpsCapabilities(DISK_FILE_OPS_CAPABILITIES, false);
+  setFileOpsCapabilities(DISK_FILE_OPS_CAPABILITIES);
 });
 
 export function subscribeToFileOpsCapabilities(listener: () => void): () => void {

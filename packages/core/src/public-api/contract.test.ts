@@ -266,6 +266,7 @@ describe('public API contract', () => {
       'brains_members_update',
       'brains_search',
       'brains_server_get',
+      'brains_server_status_get',
       'brains_settings_get',
       'brains_settings_update',
       'brains_site_get',

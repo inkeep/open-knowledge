@@ -41,8 +41,6 @@ async function openBrainEditor() {
           }),
         );
       }
-      if (url.pathname.endsWith('/api/server-info'))
-        return Promise.resolve(Response.json({ serverInstanceId: 'garden-notes' }));
       if (url.pathname.endsWith(`/v1/brains/${brain.brainId}/skills`))
         return Promise.resolve(
           Response.json({ items: [], nextCursor: null, etag: null, hostAliases: {} }),

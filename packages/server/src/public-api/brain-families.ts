@@ -1,4 +1,4 @@
-import type { BrainServer } from '@inkeep/openknowledge-core/public-api';
+import type { BrainServer, ServedBrainServerStatus } from '@inkeep/openknowledge-core/public-api';
 import type { BrainApplication } from '../brain-application.ts';
 import type { ImportedFileUpload, ImportedRequestAnswer } from '../brain-pages/index.ts';
 import type { BrainLocalTrash } from '../brain-trash.ts';
@@ -50,6 +50,7 @@ import { createBrainTrashPublicApi } from './trash.ts';
 export interface BrainFamiliesSource {
   readonly application: BrainApplication;
   readonly server: BrainServer;
+  readonly serverStatus: () => Promise<ServedBrainServerStatus>;
   readonly namespace?: NamespaceRepository;
   readonly capacity?: BrainCapacityReader;
   readonly spaceReader?: BrainSpaceReader;
@@ -201,7 +202,11 @@ export function createBrainPublicApiFamilies(
             spaceReader: source.spaceReader,
           }),
         }),
-    server: createBrainServerPublicApi({ ...family, server: source.server }),
+    server: createBrainServerPublicApi({
+      ...family,
+      server: source.server,
+      serverStatus: source.serverStatus,
+    }),
     ...(linkGraph === undefined ? {} : { links: linkGraph, tags: linkGraph }),
     ...trashFamily(source, family, folderSyncPaths),
     ...(host.comments === undefined

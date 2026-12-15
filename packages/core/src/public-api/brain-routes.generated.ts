@@ -64,6 +64,14 @@ export const BRAIN_PUBLIC_API_ROUTE_TABLE = [
     credentials: 'api-client',
   },
   {
+    family: 'server',
+    method: 'GET',
+    suffix: 'server/status',
+    operationId: 'brains_server_status_get',
+    effect: 'read',
+    credentials: 'api-client',
+  },
+  {
     family: 'comments',
     method: 'GET',
     suffix: 'comments',

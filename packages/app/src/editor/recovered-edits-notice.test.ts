@@ -21,7 +21,7 @@ vi.mock('../lib/toast', { spy: true });
 vi.mock('./recovered-edits-save', () => ({
   saveRecoveredEditAsDocument: vi.fn(),
   ownsRecoveryBrain: vi.fn(() => true),
-  recoveryDocumentCreation: vi.fn(() => ({ initialContent: true, editorOpenByteLimit: null })),
+  recoveryDocumentCreation: vi.fn(() => ({ editorOpenByteLimit: null })),
   subscribeRecoveryDocumentCreation: vi.fn(() => () => {}),
   RecoveryDestinationChangedError: class extends Error {},
 }));
@@ -45,7 +45,6 @@ let recoveries: typeof import('./recovery-copy-offers');
 beforeEach(async () => {
   vi.mocked(ownsRecoveryBrain).mockReturnValue(true);
   vi.mocked(recoveryDocumentCreation).mockReturnValue({
-    initialContent: true,
     editorOpenByteLimit: null,
   });
   vi.resetModules();
@@ -349,7 +348,6 @@ test('save keeps the backup until acknowledged, then removes it and opens the do
   );
   vi.mocked(ownsRecoveryBrain).mockReturnValue(true);
   vi.mocked(recoveryDocumentCreation).mockReturnValue({
-    initialContent: true,
     editorOpenByteLimit: null,
   });
   vi.resetModules();
@@ -413,7 +411,6 @@ test('discard deletes only the saved copy and does not show it on the next start
   expect(noticeToast.clear).toHaveBeenCalledWith(toastId(`recovered-edit:${first.id}`));
   vi.mocked(ownsRecoveryBrain).mockReturnValue(true);
   vi.mocked(recoveryDocumentCreation).mockReturnValue({
-    initialContent: true,
     editorOpenByteLimit: null,
   });
   vi.resetModules();
@@ -438,7 +435,6 @@ test('an unresolved copy is shown once per session, including pool recreation', 
   expect(noticeToast.show).toHaveBeenCalledOnce();
   vi.mocked(ownsRecoveryBrain).mockReturnValue(true);
   vi.mocked(recoveryDocumentCreation).mockReturnValue({
-    initialContent: true,
     editorOpenByteLimit: null,
   });
   vi.resetModules();
@@ -590,7 +586,6 @@ test('backup cleanup failure after a committed save reports success separately a
 
 test('a saved page above the advertised open limit keeps its exact device copy across notice reload', async () => {
   vi.mocked(recoveryDocumentCreation).mockReturnValue({
-    initialContent: true,
     editorOpenByteLimit: 7,
   });
   const edit = await saveRecoveredEdit(scope, {
@@ -653,7 +648,6 @@ test.each([null, 3])(
   'a copy discarded during save refreshes files without claiming device retention (open limit %s)',
   async (editorOpenByteLimit) => {
     vi.mocked(recoveryDocumentCreation).mockReturnValue({
-      initialContent: true,
       editorOpenByteLimit,
     });
     const edit = await saveRecoveredEdit(scope, {

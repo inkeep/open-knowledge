@@ -6,14 +6,14 @@ import { resetLegacyConflictNoticeForTests } from './legacy-conflict-notice';
 import { resetLocalHostUpgradeNoticesForTests } from './local-host-upgrade-notices';
 import { __resetBrainRuntimeForTests } from './runtime-profile';
 import { __resetServerCapabilitiesStoreForTests } from './server-capabilities-store';
-import { forgetOpeningServerInfo } from './server-info-read';
+import { forgetOpeningServerStatus } from './server-info-read';
 import { __resetServerInstanceStoreForTests } from './server-instance-store';
 import { resetObservedProtocolVersionForTests } from './server-protocol-store';
 import { __resetServerVersionStoreForTests } from './server-version-store';
 import { __resetUploadLimitsForTests } from './upload-limits-store';
 
 export function __resetStoresWrittenByServerInfoForTests(): void {
-  forgetOpeningServerInfo();
+  forgetOpeningServerStatus();
   __resetServerInstanceStoreForTests();
   __resetDocIdentityCapabilityStoreForTests();
   __resetFileOpsCapabilityStoreForTests();

@@ -521,7 +521,7 @@ test('attachment leaves other routes and upgrades to its listener and releases o
     expect(message.toString()).toBe('hmr');
     ws.close();
     await once(ws, 'close');
-    for (const path of ['/api/config', '/api/server-info', comments, '/mcp']) {
+    for (const path of ['/api/config', comments, '/mcp']) {
       for (const origin of [
         'https://evil.example',
         'null',
@@ -626,7 +626,7 @@ test('attachment leaves other routes and upgrades to its listener and releases o
     expect(
       (
         await brain.fetch(
-          new Request(`${url}/api/server-info`, {
+          new Request(`${url}/v1/brains/local/server`, {
             headers: { 'openknowledge-connection-type': 'cli' },
           }),
         )
@@ -738,7 +738,7 @@ test('runtime shutdown drains an admitted write before closing storage', async (
     expect(
       (
         await brain.fetch(
-          new Request('http://localhost/api/server-info', {
+          new Request('http://localhost/v1/brains/local/server', {
             headers: { 'openknowledge-connection-type': 'cli' },
           }),
         )

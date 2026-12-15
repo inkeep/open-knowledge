@@ -1623,7 +1623,10 @@ export class SyncCoordinator {
   readonly #liveness = createDaemonLiveness();
   #livenessSettled = false;
   #livenessDiscovery: Promise<void> | null = null;
-  #documentRecoveryProvider: DocumentRecoveryProvider = { kind: 'unknown', reason: 'missing' };
+  #documentRecoveryProvider: DocumentRecoveryProvider = {
+    kind: 'unknown',
+    reason: 'unavailable',
+  };
   readonly #bindings = new Map<string, Binding>();
   readonly #onEvent: DaemonEventListener | null;
   readonly #outstandingPush = new Map<string, OutstandingPush>();

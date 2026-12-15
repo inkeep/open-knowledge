@@ -102,7 +102,7 @@ describe('collab connection lifecycle over the folder host listener', () => {
     expect(ws2ClosedEarly).toBe(false);
     ws2.terminate();
 
-    const health = await fetch(`http://127.0.0.1:${rig.port}/api/server-info`, {
+    const health = await fetch(`http://127.0.0.1:${rig.port}/api/config`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
     expect(health.status).toBe(200);

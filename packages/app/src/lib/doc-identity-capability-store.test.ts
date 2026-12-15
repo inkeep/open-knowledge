@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
+import {
+  leaveBrowserBrain,
+  serveBrainServerReads,
+  showBrowserBrain,
+} from '@/test-utils/brain-server-reads.test-helper';
 import type { ProviderPool } from '../editor/provider-pool';
 import { machineSkillsHidden } from './device-skills';
 import { serveDeviceSkills } from './device-skills.test-helper';
@@ -88,53 +93,14 @@ describe('doc-identity capability store', () => {
   });
 });
 
-describe('refreshServerInfo dispatches the doc-identity capability into the store', () => {
-  const pool = {
+test('a brain server that answers owns document identity', async () => {
+  showBrowserBrain();
+  onTestFinished(leaveBrowserBrain);
+  serveBrainServerReads();
+  await refreshServerInfo({
     setExpectedServerInstanceId: () => {},
     setRecoveryDocumentCreation: () => {},
-  } as unknown as ProviderPool;
-
-  function mockServerInfo(body: Record<string, unknown>): void {
-    globalThis.fetch = vi.fn(() =>
-      Promise.resolve(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      ),
-    ) as never;
-  }
-
-  const originalFetch = globalThis.fetch;
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-  });
-
-  test('a store-owned-identity server reaches the store', async () => {
-    mockServerInfo({ serverInstanceId: 'srv-1', storeOwnsDocIdentity: true });
-    await refreshServerInfo(pool, '');
-    expect(getStoreOwnsDocIdentitySnapshot()).toBe(true);
-  });
-
-  test('a disk-backed server reaches the store', async () => {
-    mockServerInfo({ serverInstanceId: 'srv-1', storeOwnsDocIdentity: false });
-    await refreshServerInfo(pool, '');
-    expect(getStoreOwnsDocIdentitySnapshot()).toBe(false);
-  });
-
-  test('a server that omits the field reads as disk-backed', async () => {
-    mockServerInfo({ serverInstanceId: 'srv-1' });
-    await refreshServerInfo(pool, '');
-    expect(getStoreOwnsDocIdentitySnapshot()).toBe(false);
-  });
-
-  test('reconnecting to a server that omits the field drops a stale store-owned claim', async () => {
-    mockServerInfo({ serverInstanceId: 'srv-1', storeOwnsDocIdentity: true });
-    await refreshServerInfo(pool, '');
-    expect(getStoreOwnsDocIdentitySnapshot()).toBe(true);
-
-    mockServerInfo({ serverInstanceId: 'srv-2' });
-    await refreshServerInfo(pool, '');
-    expect(getStoreOwnsDocIdentitySnapshot()).toBe(false);
-  });
+    observeDiskAckBatch: () => {},
+  } as unknown as ProviderPool);
+  expect(getStoreOwnsDocIdentitySnapshot()).toBe(true);
 });

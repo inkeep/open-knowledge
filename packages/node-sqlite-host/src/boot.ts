@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
-import type { ServerInfoBrainCapabilities } from '@inkeep/openknowledge-core';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
 import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
@@ -267,12 +266,6 @@ export async function startNodeBrain(options: StartNodeBrainOptions): Promise<Ru
   }
 }
 
-function hostBrainCapabilities(
-  options: Pick<ComposeNodeBrainOptions, 'admitFromDisk'>,
-): ServerInfoBrainCapabilities {
-  return { localFs: options.admitFromDisk !== undefined, localGit: false };
-}
-
 export async function composeNodeBrain(
   options: ComposeNodeBrainOptions,
 ): Promise<RunningNodeBrain> {
@@ -477,7 +470,7 @@ export async function composeNodeBrain(
       ...(options.earlierBrainDatabases === undefined
         ? {}
         : { earlierBrainDatabases: options.earlierBrainDatabases }),
-      brainCapabilities: hostBrainCapabilities(options),
+      localFiles: options.admitFromDisk !== undefined,
       publicApiSemantics: brainCallSemantics(mutations, {
         singleFile: options.singleFile === true,
       }),

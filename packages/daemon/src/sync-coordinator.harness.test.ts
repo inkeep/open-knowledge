@@ -1058,11 +1058,11 @@ describe('SyncCoordinator against the real server', () => {
     expect(listeners.size).toBe(0);
   }, 30_000);
 
-  test('a server-info read that never answers holds start back only by the startup bound', async () => {
+  test('a server read that never answers holds start back only by the startup bound', async () => {
     let abortedAfterMs: number | null = null;
     const transport: DaemonTransport = {
       fetch: (input, init) => {
-        if (!input.endsWith('/api/server-info')) return globalThis.fetch(input, init);
+        if (!input.endsWith('/server')) return globalThis.fetch(input, init);
         const askedAt = Date.now();
         return new Promise<Response>((_resolve, reject) => {
           const signal = init?.signal;
@@ -1091,11 +1091,11 @@ describe('SyncCoordinator against the real server', () => {
     ]);
   }, 60_000);
 
-  test('server-info is read at start and on a reconnect, never by the polling reconciles', async () => {
+  test('the server read runs at start and on a reconnect, never by the polling reconciles', async () => {
     let reads = 0;
     const transport: DaemonTransport = {
       fetch: (input, init) => {
-        if (input.endsWith('/api/server-info')) reads++;
+        if (input.endsWith('/server')) reads++;
         return globalThis.fetch(input, init);
       },
     };
