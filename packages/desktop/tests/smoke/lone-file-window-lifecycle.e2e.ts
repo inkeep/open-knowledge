@@ -16,7 +16,7 @@ import {
 } from '../support/git-fixture.test-helper';
 import { desktopLaunchOptions, resolveDesktopTarget } from './_helpers/launch-desktop';
 import { launchDesktopInHome } from './_helpers/launch-in-home';
-import { readBootLogLines, waitForWindowByMode } from './_helpers/launch-readiness';
+import { readBootLogLines, readyWaitsFor, waitForWindowByMode } from './_helpers/launch-readiness';
 import { sumOfDeclaredBoundsMs } from './_helpers/parse-timeouts';
 import {
   PLATFORM_SKIP_REASON,
@@ -24,6 +24,8 @@ import {
   SMOKE_ENABLED,
   userDataDirFor,
 } from './_helpers/platform-gate';
+import { editorBody } from './_helpers/settings-surface';
+import { settleBudget } from './_helpers/settled-reading';
 import { expect, test } from './_helpers/smoke-test';
 
 const TARGET = resolveDesktopTarget();
@@ -69,12 +71,18 @@ async function openLoneFile(
   }, filePath);
 
   const editor = await waitForWindowByMode(app, 'lone-file', { capMs: 45_000 });
+  const windowWait = readyWaitsFor(app)?.at(-1);
+  if (windowWait === undefined) throw new Error('Missing lone-file window readiness timing');
+  const opening = settleBudget('opening the lone-file editor', {
+    timeout: windowWait.capMs - windowWait.elapsedMs,
+  });
   const session = await editor.evaluate(() => window.okDesktop?.loneFile?.session());
   if (session === undefined || session === null) {
     throw new Error('the lone-file window answered no lone-file session');
   }
   const sessionDir = findEphemeralTestBrain(tmpHome, session.origin);
   await configureEphemeralGitRepositories(sessionDir, session.origin);
+  await editorBody(editor).waitFor({ state: 'visible', timeout: opening.remainingMs() });
   await expect(editor.getByRole('heading', { name: 'A lone file' })).toBeVisible();
   return { app, tmpHome, editor, sessionDir };
 }
