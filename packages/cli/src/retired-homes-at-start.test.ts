@@ -1,5 +1,25 @@
-import { expect, test } from 'vitest';
-import { describeRetiredHomesReport } from './retired-homes-at-start.ts';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, vi } from 'vitest';
+import { describeRetiredHomesReport, settleRetiredHomesAtStart } from './retired-homes-at-start.ts';
+
+test('retired deinit leaves the home of an earlier release untouched before command dispatch', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'ok-retired-command-'));
+  try {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const oldHome = join(home, '.open-knowledge');
+    mkdirSync(oldHome);
+    expect(await settleRetiredHomesAtStart(['--cwd', home, 'deinit', '--yes'])).toBe(true);
+    expect(existsSync(oldHome)).toBe(true);
+    expect(existsSync(join(home, '.openknowledge'))).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
 
 const empty = { holders: [], homes: [], setAside: [], folders: [] } as const;
 

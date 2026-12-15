@@ -93,16 +93,16 @@ describe('desktop self-uninstall helpers', () => {
     ]);
   });
 
-  test('builds a cleanup script that deinitializes selected brains before global uninstall', () => {
+  test('quotes each folder passed to uninstall', () => {
     const script = buildDesktopUninstallCleanupScript({
       cliPath: "/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok's.sh",
       projectPaths: ['/work/a', "/work/quote's"],
       logPath: '/Users/alice/Library/Logs/OpenKnowledge/uninstall.log',
     });
 
-    expect(script).toContain("set -- '/work/a' '/work/quote'\\''s'");
-    expect(script).toContain('"$OK_CLI" deinit --yes "$project"');
-    expect(script).toContain('"$OK_CLI" uninstall --yes');
+    expect(script).toContain(
+      `"$OK_CLI" uninstall --yes --brain-path '/work/a' --brain-path '/work/quote'\\''s'`,
+    );
     expect(script).not.toContain('osascript');
     expect(script).not.toContain('Finder');
     expect(script).toContain(
@@ -110,15 +110,14 @@ describe('desktop self-uninstall helpers', () => {
     );
   });
 
-  test('a zero-project cleanup script skips deinit but still uninstalls globally', () => {
+  test('an empty selection only uninstalls globally', () => {
     const script = buildDesktopUninstallCleanupScript({
       cliPath: '/Applications/OpenKnowledge.app/Contents/Resources/cli/bin/ok.sh',
       projectPaths: [],
       logPath: '/Users/alice/Library/Logs/OpenKnowledge/uninstall.log',
     });
 
-    expect(script).toContain('No brain deinit paths selected.');
-    expect(script).not.toContain('deinit --yes');
+    expect(script).not.toContain('--brain-path');
     expect(script).toContain('"$OK_CLI" uninstall --yes');
   });
 

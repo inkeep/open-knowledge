@@ -18,7 +18,7 @@ const CONFIRM_NOTICE: UninstallNoticeSpec = {
 const FAILURE_NOTICE: UninstallNoticeSpec = {
   title: 'Cleanup didn’t finish',
   paragraphs: ['Some files may not have been removed — details below.'],
-  log: 'Deinitializing brain: /Users/dev/Notes\ndeinit=1 global=0',
+  log: 'Folder cleanup failed for /Users/dev/Notes\nGlobal cleanup skipped because folder cleanup failed.\nUninstall exit code: 1',
   footnote: 'Also saved to /Users/dev/Library/Logs/OpenKnowledge/uninstall.log',
   confirmLabel: 'Continue',
 };
@@ -93,7 +93,7 @@ describe('uninstall notice screen', () => {
     ).toBeDefined();
 
     const log = screen.getByRole('region', { name: 'Cleanup log' });
-    expect(log.textContent).toContain('deinit=1 global=0');
+    expect(log.textContent).toContain('Global cleanup skipped because folder cleanup failed.');
     expect(log.getAttribute('tabindex')).toBe('0');
   });
 });

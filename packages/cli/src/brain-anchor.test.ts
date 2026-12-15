@@ -9,9 +9,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { afterAll, afterEach, describe, expect, test } from 'vitest';
-import { outsideTempDir } from '../../../test-support/temp-dir.test-helper.ts';
-import { getInvocationCwd, recordInvocationCwd, resolveBrainAnchor } from './brain-anchor.ts';
+import { afterAll, describe, expect, test } from 'vitest';
+import { resolveBrainAnchor } from './brain-anchor.ts';
 
 const CLI_PACKAGE_ROOT = dirname(import.meta.dirname);
 
@@ -45,7 +44,7 @@ const UNUSABLE_BRAIN_SETTINGS = 'validation:\n  links: 42\n';
 describe('resolveBrainAnchor — command gating', () => {
   const stubHit = () => ({ rootPath: '/proj', distance: 2 });
 
-  test.each(['start', 'mcp', 'preview', 'deinit'])('anchors lifecycle command %s', (name) => {
+  test.each(['start', 'mcp', 'preview'])('anchors lifecycle command %s', (name) => {
     expect(resolveBrainAnchor(name, '/proj/sub/dir', stubHit)).toBe('/proj');
   });
 
@@ -53,18 +52,27 @@ describe('resolveBrainAnchor — command gating', () => {
     expect(resolveBrainAnchor(undefined, '/proj/sub/dir', stubHit)).toBe('/proj');
   });
 
-  test.each(['init', 'seed', 'clone', 'open', 'ps', 'stop', 'status', 'clean', 'diagnose'])(
-    'keeps literal-cwd semantics for %s without probing the filesystem',
-    (name) => {
-      let called = false;
-      const probe = () => {
-        called = true;
-        return stubHit();
-      };
-      expect(resolveBrainAnchor(name, '/proj/sub/dir', probe)).toBeNull();
-      expect(called).toBe(false);
-    },
-  );
+  test.each([
+    'init',
+    'deinit',
+    'uninstall',
+    'seed',
+    'clone',
+    'open',
+    'ps',
+    'stop',
+    'status',
+    'clean',
+    'diagnose',
+  ])('keeps literal-cwd semantics for %s without probing the filesystem', (name) => {
+    let called = false;
+    const probe = () => {
+      called = true;
+      return stubHit();
+    };
+    expect(resolveBrainAnchor(name, '/proj/sub/dir', probe)).toBeNull();
+    expect(called).toBe(false);
+  });
 
   test('returns null when cwd is itself the brain root (distance 0)', () => {
     expect(
@@ -74,19 +82,6 @@ describe('resolveBrainAnchor — command gating', () => {
 
   test('returns null when no enclosing brain exists', () => {
     expect(resolveBrainAnchor('start', '/nowhere', () => null)).toBeNull();
-  });
-});
-
-describe('invocation cwd', () => {
-  afterEach(() => recordInvocationCwd(null));
-
-  test('defaults to process.cwd() before any anchoring', () => {
-    expect(getInvocationCwd()).toBe(process.cwd());
-  });
-
-  test('returns the recorded pre-anchor directory after recordInvocationCwd', () => {
-    recordInvocationCwd('/proj/sub');
-    expect(getInvocationCwd()).toBe('/proj/sub');
   });
 });
 
@@ -325,75 +320,60 @@ describe('CLI preAction brain anchoring (cold spawn)', () => {
     30_000,
   );
 
-  test.each([
-    'relative',
-    'absolute',
-    'missing',
-    'dot',
-    'empty',
-    'global-cwd-relative',
-    'omitted',
-  ] as const)(
-    '`openknowledge deinit` preserves invocation-relative targeting (%s)',
-    (targetKind) => {
-      const fixture = realpathSync(makeFixture());
-      const home = join(fixture, 'home');
-      const outer = join(fixture, 'outer');
-      const sub = join(outer, 'sub');
-      const intended = join(sub, 'target');
-      const sibling = join(outer, 'target');
-      const missingSibling = join(outer, 'missing');
-      mkdirSync(home);
-      for (const dir of [outer, intended, sibling, missingSibling]) {
-        makeBrainRoot(dir);
-        writeFileSync(join(dir, 'canary.txt'), dir);
-      }
-      const targets = {
-        relative: ['./target'],
-        absolute: [intended],
-        missing: ['./missing'],
-        dot: ['.'],
-        empty: [''],
-        'global-cwd-relative': ['./target'],
-        omitted: [],
-      };
-      const cwd = targetKind === 'global-cwd-relative' ? relative(CLI_PACKAGE_ROOT, sub) : sub;
-      const { exitCode, stdout, stderr } = spawnCli(
-        ['--cwd', cwd, 'deinit', ...targets[targetKind], '--yes', '--json'],
-        { HOME: home, USERPROFILE: home },
+  test('uninstall resolves repeated folder paths against --cwd without selecting the enclosing brain', () => {
+    const root = realpathSync.native(makeFixture());
+    const cwd = join(root, 'nested');
+    const home = join(root, 'home');
+    mkdirSync(home);
+    for (const dir of [root, join(cwd, 'one'), join(cwd, 'two')]) makeBrainRoot(dir);
+    const { exitCode, stdout, stderr } = spawnCli(
+      [
+        '--cwd',
+        relative(CLI_PACKAGE_ROOT, cwd),
+        'uninstall',
+        '--dry-run',
+        '--json',
+        '--brain-path',
+        'one',
+        '--brain-path',
+        join(cwd, 'two'),
+        '--brain-path',
+        './one',
+      ],
+      { HOME: home, USERPROFILE: home, OPENKNOWLEDGE_CHANNEL: 'stable' },
+    );
+    expect(exitCode, stderr).toBe(0);
+    const plan = JSON.parse(stdout);
+    expect(plan.scope).toBe('uninstall');
+    const stops = plan.planned.filter((op: { kind: string }) => op.kind === 'stop-server');
+    for (const folder of ['one', 'two']) {
+      expect(stops).toContainEqual(
+        expect.objectContaining({ label: expect.stringContaining(join(cwd, folder)) }),
       );
+    }
+    expect(plan.planned.filter((op: { kind: string }) => op.kind === 'git-exclude')).toHaveLength(
+      2,
+    );
+    expect(existsSync(join(cwd, 'one', '.openknowledge'))).toBe(true);
+  }, 30000);
 
-      expect(exitCode).toBe(0);
-      if (targetKind === 'omitted') {
-        expect(stderr).toContain(`[openknowledge] Using OpenKnowledge brain at ${outer}`);
-      } else {
-        const expectedTarget =
-          targetKind === 'relative' ||
-          targetKind === 'absolute' ||
-          targetKind === 'global-cwd-relative'
-            ? intended
-            : targetKind === 'missing'
-              ? join(sub, 'missing')
-              : sub;
-        expect(outsideTempDir(stderr)).not.toContain('Using OpenKnowledge brain at');
-        expect(stderr).toContain(`[openknowledge] Deinit target: ${expectedTarget}`);
-      }
-      expect(existsSync(join(outer, '.openknowledge'))).toBe(targetKind !== 'omitted');
-      expect(existsSync(join(intended, '.openknowledge'))).toBe(
-        targetKind !== 'relative' &&
-          targetKind !== 'absolute' &&
-          targetKind !== 'global-cwd-relative',
-      );
-      expect(existsSync(join(sibling, '.openknowledge'))).toBe(true);
-      expect(existsSync(join(missingSibling, '.openknowledge'))).toBe(true);
-      for (const dir of [outer, intended, sibling, missingSibling]) {
-        expect(readFileSync(join(dir, 'canary.txt'), 'utf8')).toBe(dir);
-      }
-      if (targetKind === 'missing' || targetKind === 'dot' || targetKind === 'empty') {
-        expect(stdout).toContain('Nothing to remove.');
-      }
+  test.each(['stable', 'beta'])(
+    'retired deinit does not touch the selected folder on %s',
+    (channel) => {
+      const dir = makeFixture();
+      makeBrainRoot(dir);
+      const { exitCode, stdout } = spawnCli(['deinit', '--yes', dir, '--json'], {
+        OPENKNOWLEDGE_CHANNEL: channel,
+      });
+      expect(exitCode).toBe(1);
+      expect(JSON.parse(stdout)).toMatchObject({
+        type: 'error',
+        message: expect.stringContaining('deinit'),
+        detail: expect.stringContaining('whole installation'),
+      });
+      expect(existsSync(join(dir, '.openknowledge', 'config.yml'))).toBe(true);
     },
-    30_000,
+    30000,
   );
 
   test('`openknowledge preview` from a subdirectory previews the brain root', () => {

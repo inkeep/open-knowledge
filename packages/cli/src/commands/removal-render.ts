@@ -1,5 +1,5 @@
-import type { DatabaseInspectionFailure } from '@inkeep/openknowledge-local-brain';
 import { accent, dim, error as errorColor, success, warning } from '../ui/colors.ts';
+import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 import type { RemovalOp, RemovalOutcome, RemovalPlan } from './removal-plan.ts';
 
 function groupOps(ops: RemovalOp[]): Map<string, RemovalOp[]> {
@@ -45,6 +45,19 @@ export function formatRemovalOutcome(outcome: RemovalOutcome): string {
         )
       : success(`✓ Removed ${removed} item${removed === 1 ? '' : 's'}.`),
   );
+  const failedFolders = new Set(
+    failures.flatMap(({ op }) => (op.folderPath ? [op.folderPath] : [])),
+  );
+  if (failedFolders.size > 0) {
+    for (const path of failedFolders)
+      lines.push(errorColor(`Folder cleanup failed for ${escapeDisplayPath(path)}`));
+    lines.push(warning('Global cleanup skipped because folder cleanup failed.'));
+    lines.push(
+      'Fix the reported problems and retry. Omit folders already cleaned from the selection.',
+    );
+  } else if (failed > 0) {
+    lines.push(errorColor('Global cleanup failed.'));
+  }
   if (blocked.length > 0)
     lines.push(
       warning(
@@ -81,68 +94,37 @@ interface RemovalItem {
   detail?: string;
 }
 
-export interface UninspectableDatabaseJson {
-  path: string;
-  reason: DatabaseInspectionFailure;
-}
-
-export type FolderDatabasesJson =
+export type RemovalJson = { scope: 'uninstall' } & (
   | {
-      databaseLookup: 'complete';
-      keptDatabases: string[];
-      uninspectableDatabases: UninspectableDatabaseJson[];
+      mode: 'dry-run';
+      planned: RemovalItem[];
+      attachedClients: string[];
     }
-  | { databaseLookup: 'failed'; keptDatabases: []; uninspectableDatabases: [] };
+  | {
+      mode: 'applied';
+      removed: RemovalItem[];
+      skipped: RemovalItem[];
+      failed: RemovalItem[];
+      blocked: RemovalItem[];
+      attachedClients: string[];
+    }
+);
 
-interface NoFolderDatabasesJson {
-  databaseLookup?: never;
-  keptDatabases?: never;
-  uninspectableDatabases?: never;
-}
-
-type RemovalScopeJson =
-  | ({ scope: 'uninstall' } & NoFolderDatabasesJson)
-  | ({ scope: 'deinit' } & (FolderDatabasesJson | NoFolderDatabasesJson));
-
-export type RemovalJson = RemovalScopeJson &
-  (
-    | {
-        mode: 'dry-run';
-        planned: RemovalItem[];
-        attachedClients: string[];
-      }
-    | {
-        mode: 'applied';
-        removed: RemovalItem[];
-        skipped: RemovalItem[];
-        failed: RemovalItem[];
-        blocked: RemovalItem[];
-        attachedClients: string[];
-      }
-  );
-
-export function removalPlanToJson(
-  plan: RemovalPlan,
-  attachedClients: string[] = [],
-  folderDatabases?: FolderDatabasesJson,
-): RemovalJson {
-  const body = {
+export function removalPlanToJson(plan: RemovalPlan, attachedClients: string[] = []): RemovalJson {
+  return {
+    scope: 'uninstall',
     mode: 'dry-run',
     planned: plan.ops.map((op) => ({ kind: op.kind, label: op.label })),
     attachedClients,
-  } as const;
-  return plan.scope === 'deinit'
-    ? { scope: 'deinit', ...body, ...folderDatabases }
-    : { scope: 'uninstall', ...body };
+  };
 }
 
 export function removalOutcomeToJson(
-  scope: 'uninstall' | 'deinit',
   outcome: RemovalOutcome,
   attachedClients: string[] = [],
-  folderDatabases?: FolderDatabasesJson,
 ): RemovalJson {
-  const body = {
+  return {
+    scope: 'uninstall',
     mode: 'applied',
     removed: outcome.removed.map((r) => ({
       kind: r.op.kind,
@@ -155,10 +137,14 @@ export function removalOutcomeToJson(
     blocked: outcome.results
       .filter((r) => r.status === 'blocked')
       .map((r) => ({ kind: r.op.kind, label: r.op.label, detail: r.detail })),
-    failed: outcome.failed.map((r) => ({ kind: r.op.kind, label: r.op.label, detail: r.detail })),
+    failed: outcome.failed.map(({ op, detail }) => ({
+      kind: op.kind,
+      label:
+        op.folderPath && op.kind !== 'refuse-folder' && op.kind !== 'stop-server'
+          ? `${escapeDisplayPath(op.folderPath)}: ${op.label}`
+          : op.label,
+      detail,
+    })),
     attachedClients,
-  } as const;
-  return scope === 'deinit'
-    ? { scope: 'deinit', ...body, ...folderDatabases }
-    : { scope: 'uninstall', ...body };
+  };
 }

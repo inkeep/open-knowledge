@@ -20,8 +20,8 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { hasLsof } from '../../../../test-support/capabilities.test-helper.ts';
 import {
-  buildDeinitPlan,
   buildUninstallPlan,
+  folderCleanupOps,
   type RunRemovalDeps,
   runRemoval,
 } from './removal-plan.ts';
@@ -78,8 +78,8 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
     return child;
   }
   test.each([false, true])(
-    'cleans global state with mixed lock residue (deinit selected=%s)',
-    async (deinit) => {
+    'cleans global state with mixed lock residue (folders selected=%s)',
+    async (selected) => {
       const home = join(root, 'home');
       const settings = join(home, 'Library', 'Application Support', 'OpenKnowledge', 'state.json');
       const skill = join(home, '.openknowledge', 'skills', 'mine', 'SKILL.md');
@@ -133,7 +133,7 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
         json: true,
         deps: {
           discoverLockDirs: async () => locks,
-          resolveRecentBrains: async () => (deinit ? brains : []),
+          resolveRecentBrains: async () => (selected ? brains : []),
           detectInstallMethods: () => [],
           runRemovalDeps: {
             clearToken: async () => ({ touched: [] }),
@@ -147,10 +147,10 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
       expect(json.failed).toEqual([]);
       expect(
         json.skipped.filter((item: { kind: string }) => item.kind === 'stop-server'),
-      ).toHaveLength(deinit ? 10 : 5);
+      ).toHaveLength(selected ? 10 : 5);
       expect(
         json.removed.filter((item: { kind: string }) => item.kind === 'stop-server'),
-      ).toHaveLength(deinit ? 2 : 1);
+      ).toHaveLength(selected ? 2 : 1);
       expect(existsSync(settings)).toBe(false);
       expect(existsSync(join(home, '.openknowledge', 'auth.yml'))).toBe(false);
       expect(readFileSync(skill, 'utf8')).toBe('# My skill');
@@ -159,22 +159,25 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
       expect(isProcessAlive(livePid)).toBe(false);
       for (const brain of brains) {
         expect(readFileSync(join(brain, 'notes.md'), 'utf8')).toBe('# Keep my notes');
-        expect(existsSync(join(brain, '.openknowledge', 'config.yml'))).toBe(!deinit);
+        expect(existsSync(join(brain, '.openknowledge', 'config.yml'))).toBe(!selected);
       }
-      if (!deinit)
+      if (!selected)
         expect(
           readFileSync(join(root, 'malformed', '.openknowledge', 'local', 'server.lock'), 'utf8'),
         ).toBe('not json');
     },
   );
 
-  test('shared deinit removes selected brain state after harmless invalid residue', async () => {
+  test('folder cleanup removes selected brain state after harmless invalid residue', async () => {
     const brain = join(root, 'project');
     write(join(brain, '.openknowledge', 'local', 'server.lock'), 'not json');
     write(join(brain, 'notes.md'), '# Keep');
-    const outcome = await runRemoval(buildDeinitPlan(brain, join(root, 'home')), {
-      scanProcesses: scanCandidatesWithoutHostUncertainty,
-    });
+    const outcome = await runRemoval(
+      { ops: folderCleanupOps(brain, join(root, 'home')) },
+      {
+        scanProcesses: scanCandidatesWithoutHostUncertainty,
+      },
+    );
     expect(outcome.failed).toEqual([]);
     expect(outcome.results[0]).toMatchObject({
       status: 'skipped',
@@ -194,7 +197,7 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
       scanProcesses: scanCandidatesWithoutHostUncertainty,
     } as unknown as RunRemovalDeps;
     await expect(
-      runRemoval(buildDeinitPlan(brain, join(root, 'home')), contradictory),
+      runRemoval({ ops: folderCleanupOps(brain, join(root, 'home')) }, contradictory),
     ).rejects.toThrow(/scanProcesses only parameterizes the default stopServer/);
     expect(observedScan).toBeUndefined();
     expect(readFileSync(lockPath, 'utf8')).toBe('not json');
@@ -202,7 +205,7 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
   });
 
   test.each(
-    (['global', 'selected', 'selected-reversed', 'deinit', 'global-legacy'] as const).flatMap(
+    (['global', 'selected', 'selected-reversed', 'folder-only', 'global-legacy'] as const).flatMap(
       (scope) => [0, 99999999].map((pid) => ({ scope, pid })),
     ),
   )('retains foreign brain state while applying $scope with PID $pid', async ({ scope, pid }) => {
@@ -217,8 +220,8 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
     write(lockPath, raw);
     write(join(brain, 'notes.md'), '# Keep');
     write(settings, '{}');
-    const plan = scope.startsWith('deinit')
-      ? buildDeinitPlan(brain, home)
+    const plan = scope.startsWith('folder-only')
+      ? { ops: folderCleanupOps(brain, home) }
       : buildUninstallPlan({
           home,
           platform: 'darwin',
@@ -226,7 +229,7 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
           host: 'github.com',
           lockDirs: [lockDir],
           markers: [],
-          recentDeinitBrainRoots: scope.startsWith('global') ? [] : [brain],
+          selectedBrainRoots: scope.startsWith('global') ? [] : [brain],
           purgeContent: false,
         });
     if (scope === 'selected-reversed') plan.ops.reverse();
@@ -280,7 +283,7 @@ describe.skipIf(process.platform === 'win32')('uninstall lock recovery in an iso
         host: 'github.com',
         lockDirs: [lockDir],
         markers: [],
-        recentDeinitBrainRoots: [],
+        selectedBrainRoots: [],
         purgeContent: false,
       });
       const outcome = await runRemoval(plan, {

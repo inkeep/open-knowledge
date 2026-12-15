@@ -71,7 +71,6 @@
     "src/commands/clean.test.ts": 0.1,
     "src/commands/cli-auth.test.ts": 6.9,
     "src/commands/command-error.test.ts": 0,
-    "src/commands/deinit.test.ts": 0.8,
     "src/commands/desktop-dispatch.test.ts": 0,
     "src/commands/diagnose-bundle-options.test.ts": 0,
     "src/commands/diagnose-bundle.test.ts": 0.1,

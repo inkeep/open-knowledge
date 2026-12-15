@@ -66,7 +66,7 @@ test.skipIf(process.platform === 'win32')(
         host: 'github.com',
         lockDirs: [],
         markers: [],
-        recentDeinitBrainRoots: [],
+        selectedBrainRoots: [],
         purgeContent: false,
       }),
       {

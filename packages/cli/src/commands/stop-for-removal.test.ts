@@ -170,7 +170,7 @@ describe('stopServerForRemoval', () => {
     return child;
   }
 
-  test('recovers a dead PID-only lock for deinit', async () => {
+  test('recovers a dead PID-only lock for folder cleanup', async () => {
     writeFileSync(lockFilePath(dir, 'server'), JSON.stringify({ pid: 4242 }));
     expect(await stopServerForRemoval(dir, { isAlive: () => false })).toMatchObject({
       stopped: 0,
@@ -255,7 +255,7 @@ describe('stopServerForRemoval', () => {
   });
 
   test.each([undefined, 0, 1, '123'])(
-    'retains foreign ownership with unusable PID %j for deinit and global-only removal',
+    'retains foreign ownership with unusable PID %j for folder cleanup and global-only removal',
     async (pid) => {
       const raw = JSON.stringify({ pid, machineId: 'not-this-machine' });
       writeFileSync(lockFilePath(dir, 'server'), raw);
@@ -1004,7 +1004,6 @@ describe('stopServerForRemoval', () => {
       writeFileSync(statePath, 'must survive');
       const outcome = await runRemoval(
         {
-          scope: 'deinit',
           ops: [
             { kind: 'stop-server', group: 'project', label: 'Stop server', lockDir: dir },
             { kind: 'remove-path', group: 'project', label: 'Remove state', path: statePath },

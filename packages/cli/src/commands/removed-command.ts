@@ -25,6 +25,11 @@ const LINT_AUDIT_DETAIL = `Find broken links in the editor's Links tab or throug
 const cli = currentCliCommandName();
 
 export const REMOVED_TOP_LEVEL_COMMANDS: readonly RemovedCommandNotice[] = [
+  {
+    name: 'deinit',
+    message: 'deinit was removed. No files were changed.',
+    detail: `Use \`${cli} uninstall\` only to remove OpenKnowledge from this computer. It affects the whole installation, even when you select a folder.`,
+  },
   { name: 'sync', ...GIT_SYNC_NOTICE },
   { name: 'pull', ...GIT_SYNC_NOTICE },
   { name: 'push', ...GIT_SYNC_NOTICE },
@@ -121,6 +126,7 @@ export function removedCommand({ name, message, detail }: RemovedCommandNotice):
       }
       process.exitCode = 1;
     });
+  if (name === 'deinit') command.helpOption(false);
   removedCommands.add(command);
   return command;
 }

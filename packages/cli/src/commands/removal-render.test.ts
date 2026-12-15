@@ -13,7 +13,12 @@ import { stripVTControlCharacters } from 'node:util';
 import { describe, expect, test } from 'vitest';
 import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 import { commitPiTrustGrant, preparePiTrustGrant } from './pi-trust-grants.ts';
-import { deinitOps, type RemovalOp, type RemovalOutcome, runRemoval } from './removal-plan.ts';
+import {
+  folderCleanupOps,
+  type RemovalOp,
+  type RemovalOutcome,
+  runRemoval,
+} from './removal-plan.ts';
 import { formatRemovalOutcome, removalOutcomeToJson } from './removal-render.ts';
 
 describe('formatRemovalOutcome', () => {
@@ -36,7 +41,7 @@ describe('formatRemovalOutcome', () => {
     expect(stripVTControlCharacters(formatRemovalOutcome(outcome))).toContain(
       `  ${bullet} ${prefix}Alpha — Alpha first line\n      Alpha second line\n  ${bullet} ${prefix}Beta — Beta first line\n      Beta second line`,
     );
-    const json = removalOutcomeToJson('uninstall', outcome);
+    const json = removalOutcomeToJson(outcome);
     expect(json.mode === 'applied' && json[status].map((item) => item.detail)).toEqual([
       'Alpha first line\nAlpha second line',
       'Beta first line\nBeta second line',
@@ -68,14 +73,14 @@ describe('formatRemovalOutcome', () => {
         }
         renameSync(cwd, `${cwd}-moved`);
         ops.push(
-          ...deinitOps(cwd, home, name).filter(
+          ...folderCleanupOps(cwd, home, name).filter(
             (op) => op.kind === 'stop-server' || (op.kind === 'mcp-entry' && op.editorId === 'pi'),
           ),
         );
         return receipt;
       });
 
-      const outcome = await runRemoval({ scope: 'uninstall', ops });
+      const outcome = await runRemoval({ ops });
       expect(outcome.failed).toHaveLength(2);
       const rendered = stripVTControlCharacters(formatRemovalOutcome(outcome));
       const blocks = rendered.split('\n  ✗ ').slice(1);
@@ -102,7 +107,7 @@ describe('formatRemovalOutcome', () => {
           if (other !== receipt) expect(block).not.toContain(other.record.cwd);
         }
       }
-      const json = removalOutcomeToJson('uninstall', outcome);
+      const json = removalOutcomeToJson(outcome);
       expect(json.mode === 'applied' && json.failed.map((item) => item.detail)).toEqual(
         outcome.failed.map((item) => item.detail),
       );
@@ -117,7 +122,6 @@ test('reports root stop failures once and counts dependent items separately', as
   const locks = ['/one/.openknowledge/local', '/two/.openknowledge/local'];
   const outcome = await runRemoval(
     {
-      scope: 'uninstall',
       ops: [
         ...locks.map((lockDir) => ({
           kind: 'stop-server' as const,
@@ -144,7 +148,7 @@ test('reports root stop failures once and counts dependent items separately', as
   expect(rendered).toContain('35 dependent items left untouched');
   expect(rendered.match(/resolve this blocker/g)).toHaveLength(2);
   expect(outcome.results.filter((r) => r.status === 'blocked')).toHaveLength(35);
-  const json = removalOutcomeToJson('uninstall', outcome);
+  const json = removalOutcomeToJson(outcome);
   expect(json.mode === 'applied' && json.failed).toHaveLength(37);
   expect(json.mode === 'applied' && json.blocked).toHaveLength(35);
 });

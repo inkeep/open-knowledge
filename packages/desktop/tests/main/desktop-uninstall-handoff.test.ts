@@ -20,7 +20,6 @@ import {
   type ChildRun,
   runChildWithSilenceBound,
 } from '../../../../test-support/child-silence-bound.test-helper.ts';
-import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import { shellQuote } from '../../src/main/desktop-uninstall.ts';
 import {
   buildDesktopUninstallHandoffScript,
@@ -334,23 +333,24 @@ if [ "$1" = 'uninstall' ]; then exit 31; fi`,
     const child = spawn('/bin/sh', ['-c', script], { stdio: 'ignore' });
     await expect(once(child, 'close')).resolves.toEqual([1, null]);
     const events = readFileSync(f.events, 'utf8');
-    expect(events).toMatch(/^deinit\nuninstall\n/);
+    expect(events).toMatch(/^uninstall\n/);
     expect(events).toContain('Cleanup didn’t finish');
     expect(events).not.toContain('Trash');
     expect(events).not.toContain('OpenKnowledge files were removed');
     const log = readFileSync(logPath, 'utf8');
-    expect(log).toContain('deinit=0 global=31');
+    expect(log).toContain('Uninstall exit code: 31');
     expect(log).toContain('Cleanup result: failed');
   });
 
-  test('retains global settings after any selected brain fails while still trying other selected brains', async () => {
+  test('hands every selected path to one uninstall even without an in-folder marker and propagates failure', async () => {
     const f = fixture();
-    const brains = [join(f.dir, 'failed'), join(f.dir, 'succeeded')];
-    for (const brain of brains) mkdirSync(join(brain, '.openknowledge'), { recursive: true });
+    const brains = [join(f.dir, "one's notes"), join(f.dir, 'second')];
+    mkdirSync(join(brains[0], '.openknowledge'), { recursive: true });
+    mkdirSync(brains[1]);
     const cliPath = f.executable(
       'cli',
-      `printf '%s\\n' "$1 $3" >> '${f.events}'
-if [ "$3" = '${brains[0]}' ]; then exit 1; fi`,
+      `printf '%s\\n' "$@" >> '${f.events}'
+exit 1`,
     );
     const script = buildDesktopUninstallHandoffScript(
       {
@@ -366,8 +366,15 @@ if [ "$3" = '${brains[0]}' ]; then exit 1; fi`,
     const child = spawn('/bin/sh', ['-c', script], { stdio: 'ignore' });
     await expect(once(child, 'close')).resolves.toEqual([1, null]);
     const events = readFileSync(f.events, 'utf8');
-    for (const brain of brains) expect(events).toContain(`deinit ${brain}`);
-    expect(outsideTempDir(events)).not.toContain('uninstall ');
+    expect(events.split('\n').slice(0, 6)).toEqual([
+      'uninstall',
+      '--yes',
+      '--brain-path',
+      brains[0],
+      '--brain-path',
+      brains[1],
+    ]);
+    expect(events.split('\n').filter((line) => line === 'uninstall')).toHaveLength(1);
     expect(events).toContain('Cleanup didn’t finish');
   });
 

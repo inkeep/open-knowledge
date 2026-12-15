@@ -22,11 +22,10 @@ import { CLI_NAME, currentCliCommandName, currentDesktopProduct } from '@inkeep/
 import { exportReleaseVersion } from '@inkeep/openknowledge-core/brain-discovery';
 import { loggerFactory, trustSystemCertificates } from '@inkeep/openknowledge-server';
 import { Command } from 'commander';
-import { recordInvocationCwd, resolveBrainAnchor } from './brain-anchor.ts';
+import { resolveBrainAnchor } from './brain-anchor.ts';
 import { getCliLogger, initCliLogger, logCliPhase } from './cli-logger.ts';
 import { delegateToBrainCli, helpTopic, isRootHelpRequest } from './commands/brain-delegate.ts';
 import { bugReportCommand } from './commands/bug-report.ts';
-import { deinitCommand } from './commands/deinit.ts';
 import {
   createRealDetectDeps,
   detectDesktopForBareCommand,
@@ -110,11 +109,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
       : resolveBrainAnchor(subcommandName, process.cwd());
   logCliPhase('project-anchor-resolved');
   if (anchorRoot !== null) {
-    recordInvocationCwd(process.cwd());
     process.chdir(anchorRoot);
-    if (subcommandName !== 'deinit' || actionCommand.args.length === 0) {
-      console.error(`[${CLI_NAME}] Using OpenKnowledge brain at ${anchorRoot}`);
-    }
+    console.error(`[${CLI_NAME}] Using OpenKnowledge brain at ${anchorRoot}`);
   }
 
   if (independentBrainConfig) {
@@ -166,7 +162,6 @@ program.addCommand(
   { hidden: true },
 );
 
-program.addCommand(deinitCommand());
 program.addCommand(uninstallCommand());
 
 program.addCommand(diagnoseCommand());
