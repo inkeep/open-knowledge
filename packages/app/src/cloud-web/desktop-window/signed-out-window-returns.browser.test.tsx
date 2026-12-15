@@ -90,6 +90,10 @@ function answerThisComputer(endpoint: LocalEndpointStandIn, computer: ThisComput
     whileSignedIn(() => WORKSPACE),
   );
   endpoint.answerCloud(
+    'workspaces.members.list',
+    whileSignedIn(() => ({ items: [], nextCursor: null })),
+  );
+  endpoint.answerCloud(
     'brains.list',
     whileSignedIn(() => ({ items: [], nextCursor: null })),
   );
@@ -117,6 +121,7 @@ async function signedOutElsewhere(
     prepare: (endpoint) => answerThisComputer(endpoint, computer),
   });
   await opened.shownAt(place);
+  (await screen.findByRole('heading', { level: 1 })).focus();
   await act(async () => {
     computer.signedIn = null;
     opened.endpoint.sendEvent('account');
@@ -139,6 +144,30 @@ test.each(['/acme/', '/this-device/'])(
       .toEqual([{ navigationType: 'reload', url: new URL(place, window.location.origin).href }]);
   },
 );
+
+test.each(['/acme/', '/acme/~/settings/members'])(
+  'a window whose session ends elsewhere at %s offers sign-in there, and signing in loads it again at its own address, even with no brains on this computer',
+  async (place) => {
+    await signedOutElsewhere(place, {
+      signIn: async () => ({ kind: 'signed-in', replacedOtherTerminalAccount: false }),
+    });
+    const navigations = catchPageNavigations();
+
+    expect(await screen.findByRole('heading', { name: "You're signed out" })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await expect
+      .poll(() => navigations)
+      .toEqual([{ navigationType: 'reload', url: new URL(place, window.location.origin).href }]);
+  },
+);
+
+test('when the session ends with focus on a workspace page, focus moves to the page that says so', async () => {
+  await signedOutElsewhere('/acme/~/settings/members');
+
+  const heading = await screen.findByRole('heading', { name: "You're signed out" });
+  await expect.poll(() => document.activeElement).toBe(heading);
+});
 
 test('a window waiting for its own sign-in lands where its sign-in takes it, even when the account signal is read first', async () => {
   const answer = Promise.withResolvers<SignInAnswer>();

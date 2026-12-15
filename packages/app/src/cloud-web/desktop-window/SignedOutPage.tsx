@@ -1,19 +1,20 @@
 import { useLingui } from '@lingui/react/macro';
 import { LogOutIcon } from 'lucide-react';
+import { useLayoutEffect } from 'react';
 import { Button } from '@/components/ui/base-button';
+import { requestArrivalFocus } from '../brain-switch';
+import { focusLeftOnShellPage } from '../ShellPage';
 import { ShellPageState } from '../ShellPageState';
-import type { AccountSignInAction } from '../this-mac-home-inputs';
 import { PageSaysBackgroundProcessNeedsYou } from './background-process-message';
+import { useAccountSignInAction } from './sign-in-action';
 
-export function SignedOutPage({
-  arrivalPath,
-  signIn,
-}: {
-  arrivalPath: string;
-  signIn: AccountSignInAction;
-}) {
+export function SignedOutPage({ arrivalPath }: { arrivalPath: string }) {
   const { t } = useLingui();
+  const signIn = useAccountSignInAction();
   const { unavailable } = signIn;
+  useLayoutEffect(() => {
+    if (focusLeftOnShellPage()) requestArrivalFocus(arrivalPath);
+  }, [arrivalPath]);
   return (
     <ShellPageState
       icon={<LogOutIcon aria-hidden="true" className="rtl:-scale-x-100" />}

@@ -54,6 +54,7 @@ import {
   SettingsActionRow,
   SettingsRowLabel,
 } from '@/settings/kit/settings-action-row';
+import { SettingsBrowserLink } from '@/settings/kit/settings-browser-link';
 import { SettingsSectionLayout } from '@/settings/kit/settings-section-layout';
 import { useBrainRoleLabel } from '@/settings/kit/use-brain-role-label';
 import {
@@ -92,14 +93,55 @@ export interface AccountDeletionSectionProps {
   readonly open: (place: AccountDeletionPlace) => void;
   readonly deleted: () => Promise<void>;
   readonly handlesAccountAnswer: (response: Response) => boolean;
+  readonly browserUrl: string | null;
 }
 
-export function AccountDeletionSection({
+export function AccountDeletionSection({ browserUrl, ...here }: AccountDeletionSectionProps) {
+  return browserUrl === null ? (
+    <AccountDeletionHere {...here} />
+  ) : (
+    <AccountDeletionInBrowser href={browserUrl} />
+  );
+}
+
+function AccountDeletionRow({
+  action,
+  children,
+}: {
+  readonly action: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <SettingsSectionLayout entry="profile.dangerZone">
+      <SettingsActionGroup>
+        <SettingsActionRow entry="profile.deleteAccount" action={action}>
+          <SettingsRowLabel />
+        </SettingsActionRow>
+      </SettingsActionGroup>
+      {children}
+    </SettingsSectionLayout>
+  );
+}
+
+function AccountDeletionInBrowser({ href }: { readonly href: string }) {
+  const { t } = useLingui();
+  return (
+    <AccountDeletionRow
+      action={
+        <SettingsBrowserLink href={href} variant="destructive" aria-label={t`Delete account`}>
+          <Trans>Delete</Trans>
+        </SettingsBrowserLink>
+      }
+    />
+  );
+}
+
+function AccountDeletionHere({
   accountId,
   open,
   deleted,
   handlesAccountAnswer,
-}: AccountDeletionSectionProps) {
+}: Omit<AccountDeletionSectionProps, 'browserUrl'>) {
   const { t } = useLingui();
   const [{ state, label, cause }, dispatch] = useReducer(
     transitionTrackedAccountDeletion,
@@ -113,25 +155,19 @@ export function AccountDeletionSection({
   const pending = accountDeletionPending(state);
   const finalFocus = useRef<HTMLButtonElement>(null);
   return (
-    <SettingsSectionLayout entry="profile.dangerZone">
-      <SettingsActionGroup>
-        <SettingsActionRow
-          entry="profile.deleteAccount"
-          action={
-            <Button
-              ref={finalFocus}
-              variant="destructive"
-              size="sm"
-              aria-label={t`Delete account`}
-              onClick={() => dispatch({ kind: 'opened', at: Date.now() })}
-            >
-              <Trans>Delete</Trans>
-            </Button>
-          }
+    <AccountDeletionRow
+      action={
+        <Button
+          ref={finalFocus}
+          variant="destructive"
+          size="sm"
+          aria-label={t`Delete account`}
+          onClick={() => dispatch({ kind: 'opened', at: Date.now() })}
         >
-          <SettingsRowLabel />
-        </SettingsActionRow>
-      </SettingsActionGroup>
+          <Trans>Delete</Trans>
+        </Button>
+      }
+    >
       <Confirmation
         open={state.kind !== 'closed'}
         pending={pending}
@@ -153,7 +189,7 @@ export function AccountDeletionSection({
           />
         )}
       </Confirmation>
-    </SettingsSectionLayout>
+    </AccountDeletionRow>
   );
 }
 

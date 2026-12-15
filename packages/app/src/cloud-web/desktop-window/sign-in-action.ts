@@ -91,7 +91,10 @@ function landAfterSignIn(): void {
     listedLocalBrains(),
     state.location.state.thisMacArrival,
     state.matches.some(
-      (match) => match.routeId === '/cloud_brain/$brainId' || match.routeId === '/cloud_page',
+      ({ routeId }) =>
+        routeId === '/cloud_brain/$brainId' ||
+        routeId === '/cloud_page' ||
+        routeId.startsWith('/$workspace/'),
     ),
   );
   leaveDocumentAfterBrainSave(() => leaveForLanding(landing));

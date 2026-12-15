@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { createContext, type ReactNode, use, useEffect, useEffectEvent } from 'react';
 import { useAccountSettingsRoot } from '@/lib/account-settings-root';
+import { isDesktopPage } from '@/lib/brain-capabilities';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { settingsPageOpener } from '@/lib/data/settings-write-notice';
 import { useOptionalSavedThemeEditor } from '@/lib/saved-themes-client';
@@ -99,6 +100,9 @@ function AccountProfileContent({ section }: { readonly section: AccountPage }) {
         accountId={accountId}
         open={(place) => deletion.open(accountId, place)}
         deleted={() => deletion.deleted(accountId)}
+        browserUrl={
+          isDesktopPage() ? new URL(ACCOUNT_PROFILE_PATH, clients().cloudServer).href : null
+        }
         handlesAccountAnswer={deletion.handlesAccountAnswer}
       />
     </>

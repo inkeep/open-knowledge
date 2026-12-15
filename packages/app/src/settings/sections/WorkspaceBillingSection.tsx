@@ -43,7 +43,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/base-alert-dialog';
 import { Badge } from '@/components/ui/base-badge';
-import { Button, buttonVariants } from '@/components/ui/base-button';
+import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
   DialogContent,
@@ -82,13 +82,11 @@ import {
   workspaceUsageReadOptions,
 } from '@/lib/data/settings-reads';
 import type { SettingsWriteHost } from '@/lib/data/settings-write';
-import { dispatchExternalLinkClick } from '@/lib/external-link';
 import { messageContent, type ProseMessage } from '@/lib/named-message';
 import { monthlyPrice, type OfferedPrice, offeredPrice, workspaceOffer } from '@/lib/plan-offers';
 import { REASON_COPY } from '@/lib/reason-copy';
 import { toDate } from '@/lib/time';
 import { toast, toastId } from '@/lib/toast';
-import { cn } from '@/lib/utils';
 import { workspaceStorageReading, workspaceUsageAnswer } from '@/lib/workspace-storage-notice';
 import {
   SettingsActionGroup,
@@ -98,6 +96,7 @@ import {
   SettingsRowLabel,
   SettingsRowValue,
 } from '@/settings/kit/settings-action-row';
+import { SettingsBrowserLink } from '@/settings/kit/settings-browser-link';
 import {
   SETTINGS_ROW_BOX_CLASS,
   SETTINGS_ROW_CLASS,
@@ -1575,11 +1574,9 @@ function usePlanActionRef<T extends HTMLElement>(focusFallback?: RefObject<HTMLE
 }
 
 function BillingBrowserLink({
-  href,
   focusFallback,
   variant = 'default',
-  className,
-  children,
+  ...link
 }: {
   href: string;
   focusFallback?: RefObject<HTMLElement | null>;
@@ -1587,27 +1584,8 @@ function BillingBrowserLink({
   className?: string;
   children: ReactNode;
 }) {
-  const descriptionId = useId();
   const linkRef = usePlanActionRef<HTMLAnchorElement>(focusFallback);
-  return (
-    <>
-      <a
-        ref={linkRef}
-        className={cn(buttonVariants({ size: 'sm', variant }), className)}
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-describedby={descriptionId}
-        onClick={(event) => dispatchExternalLinkClick(event, href)}
-      >
-        {children}
-        <ArrowUpRightIcon aria-hidden="true" />
-      </a>
-      <span id={descriptionId} className="sr-only">
-        <Trans>Opens in your browser</Trans>
-      </span>
-    </>
-  );
+  return <SettingsBrowserLink ref={linkRef} variant={variant} {...link} />;
 }
 
 function SessionButton({
