@@ -1,14 +1,22 @@
 import type * as NativeConfig from '@inkeep/openknowledge-native-config';
-import { describeNativeFailure, requireNativeConfigModule } from './load-native-config.ts';
+import {
+  describeNativeFailure,
+  MissingNativeBindingError,
+  requireNativeConfigModule,
+} from './load-native-config.ts';
 
 type NativeConfigModule = typeof NativeConfig;
 
 function loadNativeConfigOrThrow(): NativeConfigModule {
   let failure: unknown;
   const loaded = requireNativeConfigModule({}, (context, err) => {
-    failure = new Error(describeNativeFailure(context, err));
+    failure =
+      err instanceof MissingNativeBindingError
+        ? err
+        : new Error(describeNativeFailure(context, err));
   });
   if (loaded === null) {
+    if (failure instanceof MissingNativeBindingError) throw failure;
     throw new Error(
       'The native-config addon is not available beside this build (dist/native/index.js) and is not installed as a package.',
       failure === undefined ? undefined : { cause: failure },

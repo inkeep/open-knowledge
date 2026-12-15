@@ -1,11 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import { RUNTIME_VERSION } from '@inkeep/openknowledge-server';
+import { MissingNativeBindingError } from '../../native/load-native-config.ts';
 
 export interface ReadinessReport {
   readonly ready: boolean;
   readonly contract?: string;
   readonly runtime: string;
   readonly reason?: string;
+  readonly recovery?: string;
 }
 
 export interface ReadinessOptions {
@@ -41,6 +43,10 @@ export async function checkMcpReadiness(options: ReadinessOptions = {}): Promise
       ready: false,
       runtime: RUNTIME_VERSION,
       reason: error instanceof Error ? error.message : String(error),
+      recovery:
+        error instanceof MissingNativeBindingError
+          ? 'Then restart your agent.'
+          : 'Reinstall or update OpenKnowledge, then restart your agent.',
     };
   }
 }
@@ -49,11 +55,11 @@ export async function runMcpReadinessCheck(
   write: (line: string) => void = (line) => process.stdout.write(line),
   writeError: (line: string) => void = (line) => process.stderr.write(line),
 ): Promise<number> {
-  const report = await checkMcpReadiness();
+  const { recovery, ...report } = await checkMcpReadiness();
   write(`${JSON.stringify(report)}\n`);
   if (report.ready) return 0;
   writeError(
-    `OpenKnowledge ${report.runtime} cannot serve local brains here: ${report.reason}. Reinstall or update OpenKnowledge, then restart your agent.\n`,
+    `OpenKnowledge ${report.runtime} cannot serve local brains here: ${report.reason?.replace(/\.$/, '')}. ${recovery}\n`,
   );
   return 1;
 }
