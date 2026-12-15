@@ -80,6 +80,7 @@ export {
   markBrainConverting,
   readBrainConversion,
 } from './conversion.ts';
+export { recordedBrainConversion } from './conversion-read.ts';
 export {
   type BackfillLocalBrainsOptions,
   type BackfillLocalBrainsResult,
@@ -179,6 +180,13 @@ export {
   type OpenLocalBrainOptions,
   openLocalBrain,
 } from './open.ts';
+export {
+  type OsTrash,
+  type OsTrashOutcome,
+  osTrashUsing,
+  PLATFORM_OS_TRASH,
+  systemOsTrash,
+} from './os-trash.ts';
 export { LocalProjector, type LocalProjectorOptions, type ProjectionPass } from './projector.ts';
 export {
   LOCAL_BRAIN_CONTRACT,

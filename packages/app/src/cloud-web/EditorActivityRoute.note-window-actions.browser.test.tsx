@@ -71,8 +71,8 @@ function launchTextOf(start: Shells['requests']['create'][number]): string | und
 
 async function runningTerminal() {
   await expect
-    .poll(() => document.querySelector('[data-terminal-status="running"]'))
-    .not.toBeNull();
+    .element(page.elementLocator(document.body).locator('[data-terminal-status="running"]'))
+    .toBeInTheDocument();
 }
 
 function brainSettings() {
@@ -93,14 +93,15 @@ async function backToBrain() {
 }
 
 async function expectOneClaudeStartWithThePick(shells: Shells) {
-  await expect.poll(() => claudeStarts(shells).length).toBe(1);
-  const [start] = claudeStarts(shells);
+  await runningTerminal();
+  const starts = claudeStarts(shells);
+  expect(starts).toHaveLength(1);
+  const [start] = starts;
   if (start === undefined) throw new Error('The Claude pick started nothing');
   expect(launchTextOf(start)).toContain(CLAUDE_PICK.prompt);
 }
 
 async function expectNotStartedAgainOnALaterReturn(shells: Shells, firstSection: string) {
-  await runningTerminal();
   shells.print('live-terminal-1', 'Claude is working\r\n');
   await expectTerminalTreeToContain('Claude is working');
 
@@ -164,7 +165,6 @@ test('a terminal CLI picked in a note window while the main window shows Brain s
 
   bridge.sendFromNoteWindow(CLAUDE_PICK);
   await expect.poll(() => shells.requests.start, { timeout: 10_000 }).toEqual(['live-terminal-1']);
-  await runningTerminal();
   await expectOneClaudeStartWithThePick(shells);
   await opened.router.navigate({
     to: '/this-device/$brainId/',
@@ -204,8 +204,8 @@ test('a selection a note window sends to a new agent CLI tab while the main wind
   });
   await backToBrain();
 
-  await expect.poll(() => claudeStarts(shells).length).toBe(1);
   await runningTerminal();
+  expect(claudeStarts(shells)).toHaveLength(1);
   shells.print('live-terminal-1', '\x1b[?2004h');
   const sentToClaude = () =>
     shells.requests.input.filter(

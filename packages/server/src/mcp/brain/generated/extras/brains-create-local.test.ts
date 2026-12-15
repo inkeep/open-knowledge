@@ -276,6 +276,7 @@ test('create keeps the generated Cloud operation: its schema, and a call returni
   expect(brains.extras.map(({ op }) => op)).toEqual([
     'list',
     'create_local',
+    'delete',
     'create_from_folder',
     'bind_folder',
     'sync_folder',
@@ -310,7 +311,7 @@ test('the hosted Cloud MCP does not list create_local, and answers a call to it 
   const listed = (await client.listTools()).tools.find(({ name }) => name === 'brains');
   expect(JSON.stringify(listed)).not.toContain('create_local');
   expect(JSON.stringify(listed)).toContain('"create"');
-  expect(cloudMcpTool('brains').extras.map(({ op }) => op)).toEqual(['list']);
+  expect(cloudMcpTool('brains').extras.map(({ op }) => op)).toEqual(['list', 'delete']);
 
   const refused = await brains({ kind: 'create_local', source: 'existing', folder: '/tmp/x' });
   expect(refused.isError).toBe(true);

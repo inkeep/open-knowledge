@@ -45,18 +45,23 @@ import {
   type StartBrainServerProgress,
   StartBrainServerProgressSchema,
   SYNC_CHILD_STOP_BUDGET_MS,
+  thisComputersSettingsFile,
 } from '@inkeep/openknowledge-core/server';
 import {
   DEFAULT_DIAGNOSTICS_RECORD,
   DEVICE_SETTINGS,
   settingsAnswerSchema,
 } from '@inkeep/openknowledge-core/settings';
+import { FolderLock } from '@inkeep/openknowledge-daemon';
 import {
+  checkLocalBrainFolder,
+  conversionRecordPath,
   discoverLocalBrains,
   listLocalBrainRecords,
   localBrainCheck,
   localBrainsRoot,
   markBrainConverted,
+  markBrainConverting,
   openLocalBrain,
   recordImportedBrain,
 } from '@inkeep/openknowledge-local-brain';
@@ -82,6 +87,7 @@ import {
 import { BRAIN_CHECK_HELPER_COMMAND } from '../../brain-checks/helper-command.ts';
 import { STAND_IN_ENV } from '../../brain-checks/stand-in.test-helper.ts';
 import { initFolderInChild } from '../../commands/init-folder.test-helper.ts';
+import type { BrainFolderTrash } from '../children/local-brain-deletion.ts';
 import type { SupervisorOptions } from '../children/supervisor.ts';
 import {
   openPageSession,
@@ -136,6 +142,7 @@ const {
   CANCEL_BRAIN_SERVER_START_REQUEST,
   connectControlSocket,
   DELETE_LOCAL_BRAIN_REQUEST,
+  HOLD_REQUEST,
   LOCAL_ENDPOINT_REQUEST,
   LocalEndpointReplySchema,
   readStartBrainServerReply,
@@ -219,12 +226,14 @@ async function startAppHost(
     readonly env?: NodeJS.ProcessEnv;
     readonly bound?: 'held' | 'product' | (() => Promise<void>);
     readonly menuDiscoveryReuseMs?: number;
+    readonly brainFolderTrash?: BrainFolderTrash | null;
+    readonly kind?: 'app' | 'cli';
   } = {},
 ): Promise<Host> {
-  const { bound = 'held', ...rest } = helper;
+  const { bound = 'held', kind = 'app', ...rest } = helper;
   const started = await runBackgroundHost({
-    kind: 'app',
-    trigger: 'app',
+    kind,
+    trigger: kind,
     home: hostHome.home,
     channel: 'cloud',
     cliEntry: CLI_ENTRY,
@@ -292,6 +301,7 @@ async function connect(started: Host, client: 'app' | 'tray' = 'app'): Promise<C
     version: 'test',
   });
   clients.push(connected);
+  if (client === 'app') await connected.request(HOLD_REQUEST, {});
   return connected;
 }
 
@@ -541,14 +551,142 @@ test('a brain deleted through the app tells every open event stream, and a read 
   expect(
     await app.request(DELETE_LOCAL_BRAIN_REQUEST, {
       brainId: wiki.brainId,
-      folder: 'leave',
+      moveFolderToTrash: false,
       requestId: 'delete-1',
     }),
-  ).toEqual({ kind: 'deleted', folder: 'left' });
+  ).toEqual({ kind: 'deleted', folder: { path: wiki.folder, outcome: 'kept' } });
 
   await vi.waitFor(() => expect(types.slice(before)).toContain('brains'), { timeout: 10_000 });
   expect(await thisComputersBrains(value)).toEqual([listedFolder(notes, available)]);
   expect(existsSync(wiki.folder)).toBe(true);
+}, 60_000);
+
+async function brainCall(value: LocalEndpointValue, method: 'GET' | 'DELETE', path: string) {
+  const session = await openPageSession(value);
+  sessions.push(session);
+  const answer = await session.request({ method, path });
+  return { status: answer.status, json: JSON.parse(answer.body) as unknown };
+}
+
+test('one brain is read by its ID and deleted over the local endpoint, keeping its folder, and is then not found', async () => {
+  const wiki = await folderBrain('wiki');
+  const notes = await folderBrain('notes');
+  const value = await readEndpoint(await connect(await startAppHost()));
+  const available = { kind: 'available' } as const;
+  const path = `${LOCAL_BRAINS_PATH}/${wiki.brainId}`;
+
+  expect(await brainCall(value, 'GET', path)).toEqual({
+    status: 200,
+    json: listedFolder(wiki, available),
+  });
+  expect(await brainCall(value, 'DELETE', path)).toEqual({
+    status: 200,
+    json: { brainId: wiki.brainId, folder: { path: wiki.folder, outcome: 'kept' } },
+  });
+
+  expect(readFileSync(join(wiki.folder, 'note.md'), 'utf8')).toBe('# wiki\n');
+  expect(await thisComputersBrains(value)).toEqual([listedFolder(notes, available)]);
+  expect(await brainCall(value, 'GET', path)).toMatchObject({ status: 404 });
+  expect(await brainCall(value, 'DELETE', path)).toMatchObject({ status: 404 });
+}, 60_000);
+
+test.each([
+  {
+    trash: 'none on this computer',
+    folderTrash: null,
+    refusal: { status: 409, json: { code: 'TRASH_UNAVAILABLE', defined: true } },
+  },
+  {
+    trash: 'refusing',
+    folderTrash: async () => ({
+      kind: 'refused' as const,
+      trash: 'permission-denied' as const,
+      detail: 'The folder is in use.',
+    }),
+    refusal: { status: 409, json: { code: 'TRASH_REFUSED', defined: true } },
+  },
+])(
+  'a delete asking for the Trash with a Trash $trash is refused and leaves the brain listed with its folder',
+  async ({ folderTrash, refusal }) => {
+    const wiki = await folderBrain('wiki');
+    const value = await readEndpoint(
+      await connect(await startAppHost({ brainFolderTrash: folderTrash })),
+    );
+    const path = `${LOCAL_BRAINS_PATH}/${wiki.brainId}`;
+
+    const checked = checkLocalBrainFolder(wiki.brainId, { stateRoot: hostHome.paths.stateRoot });
+    expect(checked.kind).toBe('present');
+    const expected =
+      folderTrash !== null &&
+      checked.kind === 'present' &&
+      checked.directoryIdentity === 'same-without-second-part'
+        ? { status: 409, json: { code: 'FOLDER_NOT_CONFIRMED', defined: true } }
+        : refusal;
+    expect(await brainCall(value, 'DELETE', `${path}?moveFolderToTrash=true`)).toMatchObject(
+      expected,
+    );
+
+    expect(await thisComputersBrains(value)).toEqual([listedFolder(wiki, { kind: 'available' })]);
+    expect(readFileSync(join(wiki.folder, 'note.md'), 'utf8')).toBe('# wiki\n');
+  },
+  60_000,
+);
+
+test('a local delete advises retry only while the Cloud move is running', async () => {
+  const { brainId, folder } = await folderBrain('notes');
+  const { stateRoot } = hostHome.paths;
+  const session = await openPageSession(await readEndpoint(await connect(await startAppHost())));
+  sessions.push(session);
+  const remove = () =>
+    session.request({ method: 'DELETE', path: `${LOCAL_BRAINS_PATH}/${brainId}` });
+  const move = FolderLock.holdBrainLifecycle({ projectId: brainId, stateDir: stateRoot });
+  if ('heldBy' in move) throw new Error('The move could not reserve the brain.');
+  try {
+    await markBrainConverting(folder, {
+      stateRoot,
+      projectUrl: `https://cloud.example.test/projects/${CLOUD_BRAIN_ID}`,
+      cloudProjectId: CLOUD_BRAIN_ID,
+      attemptId: 'attempt-1',
+    });
+    const active = await remove();
+    expect(active.status).toBe(409);
+    expect(JSON.parse(active.body)).toMatchObject({ code: 'CONCURRENT_OPERATION', defined: true });
+    expect(active.headers['retry-after']).toBeDefined();
+  } finally {
+    move.release();
+  }
+
+  const interrupted = await remove();
+  expect(interrupted.status).toBe(409);
+  expect(JSON.parse(interrupted.body)).toMatchObject({
+    code: 'CLOUD_MOVE_INCOMPLETE',
+    defined: true,
+  });
+  expect(interrupted.headers['retry-after']).toBeUndefined();
+
+  writeFileSync(conversionRecordPath(stateRoot, folder), '{');
+  const unreadable = await remove();
+  expect(unreadable.status).toBe(409);
+  expect(JSON.parse(unreadable.body)).toMatchObject({
+    code: 'CLOUD_MOVE_STATUS_UNKNOWN',
+    defined: true,
+  });
+  expect(unreadable.headers['retry-after']).toBeUndefined();
+  expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# notes\n');
+}, 60_000);
+
+test('a delete with a query it does not take is refused as a bad request and deletes nothing', async () => {
+  const wiki = await folderBrain('wiki');
+  const value = await readEndpoint(await connect(await startAppHost()));
+
+  expect(
+    await brainCall(
+      value,
+      'DELETE',
+      `${LOCAL_BRAINS_PATH}/${wiki.brainId}?moveFolderToTrash=maybe`,
+    ),
+  ).toMatchObject({ status: 400 });
+  expect(await thisComputersBrains(value)).toHaveLength(1);
 }, 60_000);
 
 test('a brain moved to the Cloud is left out of this computer’s list, and another brain stays in it', async () => {
@@ -1495,8 +1633,8 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   60_000,
 );
 
-test('a read answers an internal error, never an empty list, when no brain check helper can be started', async () => {
-  await folderBrain('wiki');
+test('a read answers an internal error, never an empty list or a missing brain, when no brain check helper can be started', async () => {
+  const wiki = await folderBrain('wiki');
   const value = await readEndpoint(
     await connect(
       await startAppHost({
@@ -1511,6 +1649,11 @@ test('a read answers an internal error, never an empty list, when no brain check
 
   expect(answer.status).toBe(500);
   expect(answer.body).toContain('could not be listed');
+  expect(JSON.parse(answer.body)).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', defined: true });
+
+  const single = await session.request({ path: `${LOCAL_BRAINS_PATH}/${wiki.brainId}` });
+  expect(single.status).toBe(500);
+  expect(JSON.parse(single.body)).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', defined: true });
 }, 60_000);
 
 test('an open by id waits for its folder to answer, and the window’s cancel ends it as canceled', async () => {
@@ -1858,6 +2001,85 @@ test('the gateway’s brains tool carries the description of a brain on this com
     )
     .toContain(`"${basename(wiki.folder)}": Tasting notes`);
 }, 40_000);
+
+async function connectBrainAgent(started: Host) {
+  const token = readFileSync(started.paths.tokenPath, 'utf8').trim();
+  const client = await connectFetchMcpClient(`${started.url}/mcp`, (url, init) =>
+    fetch(url, {
+      ...init,
+      headers: {
+        'openknowledge-connection-type': 'cli',
+        ...init?.headers,
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+      },
+    }),
+  );
+  onTestFinished(() => client.close());
+  return client;
+}
+
+test('a fresh CLI host reports Cloud move refusals to the agent and preserves the local store', async () => {
+  const { brainId, folder } = await folderBrain('notes');
+  const { stateRoot } = hostHome.paths;
+  await markBrainConverting(folder, {
+    stateRoot,
+    projectUrl: `https://cloud.example.test/projects/${CLOUD_BRAIN_ID}`,
+    cloudProjectId: CLOUD_BRAIN_ID,
+    attemptId: 'attempt-1',
+  });
+  const client = await connectBrainAgent(
+    await startAppHost({ kind: 'cli', menuDiscoveryReuseMs: 0 }),
+  );
+  const remove = () =>
+    client.callTool({
+      name: 'brains',
+      arguments: { brain: 'this-device/notes', op: { kind: 'delete' } },
+    });
+
+  expect((await remove()).structuredContent).toMatchObject({
+    error: { code: 'cloud-move-incomplete', retryable: false },
+  });
+  const record = conversionRecordPath(stateRoot, folder);
+  writeFileSync(record, '{');
+  expect((await remove()).structuredContent).toMatchObject({
+    error: { code: 'cloud-move-status-unknown', retryable: false },
+  });
+  rmSync(record);
+  expect((await remove()).structuredContent).toMatchObject({
+    error: { code: 'cloud-move-incomplete', retryable: false },
+  });
+  expect(existsSync(join(localBrainsRoot(stateRoot), brainId, 'project.sqlite'))).toBe(true);
+  expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('# notes\n');
+}, 60_000);
+
+test('an agent deletes a brain on this computer through a host the CLI started, which keeps its folder and forgets its settings here', async () => {
+  const wiki = await folderBrain('wiki');
+  const notes = await folderBrain('notes');
+  const settings = thisComputersSettingsFile(hostHome.paths).path;
+  mkdirSync(join(settings, '..'), { recursive: true });
+  writeFileSync(
+    settings,
+    `brains:\n  local/${wiki.brainId}:\n    files:\n      showHidden: true\n  local/${notes.brainId}:\n    files:\n      showHidden: true\n`,
+  );
+  const started = await startAppHost({ kind: 'cli', menuDiscoveryReuseMs: 0 });
+  const client = await connectBrainAgent(started);
+
+  const deleted = await client.callTool({
+    name: 'brains',
+    arguments: { brain: `this-device/${basename(wiki.folder)}`, op: { kind: 'delete' } },
+  });
+
+  expect(deleted.structuredContent).toEqual({
+    brainId: wiki.brainId,
+    folder: { path: wiki.folder, outcome: 'kept' },
+  });
+  expect(readFileSync(join(wiki.folder, 'note.md'), 'utf8')).toBe('# wiki\n');
+  expect(readFileSync(settings, 'utf8')).toBe(
+    `brains:\n  local/${notes.brainId}:\n    files:\n      showHidden: true\n`,
+  );
+}, 60_000);
 
 test('the app gateway lists and serves device settings before brain resolution', async () => {
   const started = await startAppHost();

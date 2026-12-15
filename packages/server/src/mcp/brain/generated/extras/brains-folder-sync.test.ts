@@ -160,7 +160,7 @@ test('the hosted Cloud MCP does not list the folder ops and refuses a call to th
   );
   for (const op of ['create_from_folder', 'bind_folder', 'sync_folder', 'uploadConsent'])
     expect(listed).not.toContain(op);
-  expect(cloudMcpTool('brains').extras.map(({ op }) => op)).toEqual(['list']);
+  expect(cloudMcpTool('brains').extras.map(({ op }) => op)).toEqual(['list', 'delete']);
 
   const refused = await brains({ op: { kind: 'sync_folder', folder: FOLDER } });
   expect(refused.isError).toBe(true);

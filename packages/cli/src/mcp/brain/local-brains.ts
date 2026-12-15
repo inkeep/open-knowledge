@@ -179,7 +179,7 @@ type StartupContext =
   | undefined;
 
 export interface LocalBrains {
-  list(): Promise<FederatedBrain[]>;
+  list(purpose?: 'delete'): Promise<FederatedBrain[]>;
   notices(): string[];
   owns(brain: FederatedBrain): boolean;
   hasLiveHost(brainId: string): boolean;
@@ -704,7 +704,24 @@ export function createLocalBrains(options: LocalBrainsOptions): LocalBrains {
   };
 
   return {
-    list: async () => (await refresh()).map(toFederated),
+    async list(purpose) {
+      const brains = (await refresh()).map(toFederated);
+      if (purpose === 'delete') {
+        for (const entry of entries) {
+          if (
+            entry.kind === 'unavailable' &&
+            (entry.reason === 'folder-missing' ||
+              (entry.reason === 'converted' && entry.conversionState === 'converting')) &&
+            entry.projectId !== undefined &&
+            entry.alias !== undefined &&
+            options.aliasOwner?.(entry.alias) === entry.projectId
+          ) {
+            brains.push({ id: entry.projectId, scope: LOCAL_BRAIN_SCOPE, name: entry.alias });
+          }
+        }
+      }
+      return brains;
+    },
     notices: () => [
       ...(discoveryError ? [discoveryError] : []),
       ...entries.flatMap((entry) =>

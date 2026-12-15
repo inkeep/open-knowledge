@@ -192,9 +192,13 @@ async function openedBrain(app: App, name: string, parent = hostHome.home) {
   return { brainId: projectId, folder, ready };
 }
 
-async function deleteBrain(app: App, brainId: string, folder: 'trash' | 'leave', requestId = 'r1') {
+async function deleteBrain(app: App, brainId: string, folder: 'trash' | 'keep', requestId = 'r1') {
   return BrainDeletionSchema.parse(
-    await app.client.request(DELETE_LOCAL_BRAIN_REQUEST, { brainId, folder, requestId }),
+    await app.client.request(DELETE_LOCAL_BRAIN_REQUEST, {
+      brainId,
+      moveFolderToTrash: folder === 'trash',
+      requestId,
+    }),
   );
 }
 
@@ -245,11 +249,18 @@ test.each(channels)(
     });
     clients.push(command);
     await expect(
-      command.request(DELETE_LOCAL_BRAIN_REQUEST, { brainId, folder: 'leave', requestId: 'cli' }),
+      command.request(DELETE_LOCAL_BRAIN_REQUEST, {
+        brainId,
+        moveFolderToTrash: false,
+        requestId: 'cli',
+      }),
     ).rejects.toMatchObject({ code: 'unsupported' });
     expect(existsSync(storeOf(brainId))).toBe(true);
 
-    expect(await deleteBrain(app, brainId, 'leave')).toEqual({ kind: 'deleted', folder: 'left' });
+    expect(await deleteBrain(app, brainId, 'keep')).toEqual({
+      kind: 'deleted',
+      folder: { path: folder, outcome: 'kept' },
+    });
 
     expect(isProcessAlive(ready.server.pid)).toBe(false);
     expect(readServerLock(ready.lockDir)).toBeNull();
@@ -266,7 +277,7 @@ test.each(channels)(
       kind: 'failed',
       failure: { kind: 'project-not-found' },
     });
-    expect(await deleteBrain(app, brainId, 'leave', 'r2')).toMatchObject({
+    expect(await deleteBrain(app, brainId, 'keep', 'r2')).toMatchObject({
       kind: 'refused',
       refusal: { reason: 'not-on-this-computer' },
     });
@@ -297,13 +308,16 @@ test.each(channels)(
       kind: 'failed',
       failure: { kind: 'older-server-stopping' },
     });
-    expect(await deleteBrain(window, brainId, 'leave', 'second')).toMatchObject({
+    expect(await deleteBrain(window, brainId, 'keep', 'second')).toMatchObject({
       kind: 'refused',
       refusal: { reason: 'busy' },
     });
     ask.answer({ ok: true });
 
-    expect(await deleting).toEqual({ kind: 'deleted', folder: 'moved' });
+    expect(await deleting).toEqual({
+      kind: 'deleted',
+      folder: { path: folder, outcome: 'moved_to_trash' },
+    });
     expect(existsSync(storeOf(brainId))).toBe(false);
     expect(readFileSync(join(trash, basename(folder), 'hello.md'), 'utf8')).toBe('# Hello\n');
   },
@@ -504,7 +518,11 @@ test.each(channels)(
 
     expect(await deleting).toEqual({
       kind: 'refused',
-      refusal: { reason: 'not-deleted', folder: 'moved', message: expect.any(String) },
+      refusal: {
+        reason: 'not-deleted',
+        folder: { path: folder, outcome: 'moved_to_trash' },
+        message: expect.stringContaining(`${folder} was moved to the Trash`),
+      },
     });
     expect(existsSync(storeOf(brainId))).toBe(true);
     expect(
@@ -514,7 +532,7 @@ test.each(channels)(
     folderLock.release();
     expect(await deleteBrain(app, brainId, 'trash', 'again')).toEqual({
       kind: 'deleted',
-      folder: 'missing',
+      folder: { path: folder, outcome: 'already_gone' },
     });
     expect(existsSync(storeOf(brainId))).toBe(false);
   },
@@ -528,7 +546,7 @@ test('a Git operation in the brain’s folder keeps its server from stopping, so
   mkdirSync(join(folder, '.git', 'rebase-merge'), { recursive: true });
   writeFileSync(join(folder, '.git', 'HEAD'), 'ref: refs/heads/main\n');
 
-  expect(await deleteBrain(app, brainId, 'leave')).toEqual({
+  expect(await deleteBrain(app, brainId, 'keep')).toEqual({
     kind: 'refused',
     refusal: { reason: 'not-stopped', cause: 'git-operation', message: expect.any(String) },
   });
@@ -536,9 +554,9 @@ test('a Git operation in the brain’s folder keeps its server from stopping, so
   expect(existsSync(storeOf(brainId))).toBe(true);
 
   rmSync(join(folder, '.git', 'rebase-merge'), { recursive: true });
-  expect(await deleteBrain(app, brainId, 'leave', 'again')).toEqual({
+  expect(await deleteBrain(app, brainId, 'keep', 'again')).toEqual({
     kind: 'deleted',
-    folder: 'left',
+    folder: { path: folder, outcome: 'kept' },
   });
 }, 120_000);
 
@@ -550,7 +568,7 @@ test('a server whose stop could not save everything keeps the brain: the delete 
   mkdirSync(squatter);
   const record = readFileSync(join(storeOf(brainId), 'local.json'), 'utf8');
 
-  expect(await deleteBrain(app, brainId, 'leave')).toEqual({
+  expect(await deleteBrain(app, brainId, 'keep')).toEqual({
     kind: 'refused',
     refusal: {
       reason: 'not-stopped',
@@ -583,7 +601,7 @@ test('a brain something else holds open is not deleted, and a brain whose folder
   releases.push(hold.release);
   const heldStore = snapshot(storeOf(held.projectId));
 
-  expect(await deleteBrain(app, held.projectId, 'leave')).toEqual({
+  expect(await deleteBrain(app, held.projectId, 'keep')).toEqual({
     kind: 'refused',
     refusal: { reason: 'not-stopped', cause: null, message: expect.any(String) },
   });
@@ -600,8 +618,8 @@ test('a brain something else holds open is not deleted, and a brain whose folder
   expect(readdirSync(changed.contentRoot)).toEqual(['clone.md']);
 
   hold.release();
-  expect(await deleteBrain(app, held.projectId, 'leave', 'again')).toEqual({
+  expect(await deleteBrain(app, held.projectId, 'keep', 'again')).toEqual({
     kind: 'deleted',
-    folder: 'left',
+    folder: { path: held.contentRoot, outcome: 'kept' },
   });
 }, 120_000);

@@ -85,7 +85,10 @@ export type FolderPlace =
   | { readonly kind: 'failed'; readonly missing: boolean; readonly detail: string };
 
 export type FolderCheckAnswer =
-  | (Extract<LocalBrainFolderCheck, { kind: 'present' }> & { readonly place: FolderPlace })
+  | (Extract<LocalBrainFolderCheck, { kind: 'present' }> & {
+      readonly place: FolderPlace;
+      readonly conversion: BrainConversionStatus | null;
+    })
   | {
       readonly kind: 'missing' | 'changed';
       readonly contentRoot: string;
@@ -177,7 +180,9 @@ export const BRAIN_ANSWER_SCHEMAS: {
       kind: z.literal('present'),
       contentRoot: z.string(),
       directoryIdentity: z.enum(DIRECTORY_COMPARISONS),
+      identity: z.object({ device: z.string(), inode: z.string(), birth: z.string() }),
       place: PlaceSchema,
+      conversion: ConversionSchema.nullable(),
     }),
     z.object({
       kind: z.enum(['missing', 'changed']),

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
 import {
   LOCAL_ACCOUNT_PATH,
+  LOCAL_BRAINS_PATH,
   LOCAL_CLOUD_SLIDE_SOURCE_PATH,
   LOCAL_ENDPOINT_CAPABILITY_HEADER,
   LOCAL_ENDPOINT_STATE_HEADER,
@@ -18,6 +19,7 @@ import {
 } from './cloud-stand-in.test-helper.ts';
 import { CONNECTION_IDLE_MS } from './forward.ts';
 import {
+  type DeleteThisComputersBrain,
   LOCAL_ENDPOINT_CLOSE_GRACE_MS,
   type LocalEndpoint,
   type LocalEndpointLogEvent,
@@ -90,7 +92,10 @@ afterEach(async () => {
   await recorder.down();
 });
 
-async function pageThroughTheEndpoint(account = accountWith()): Promise<PageSession> {
+async function pageThroughTheEndpoint(
+  account = accountWith(),
+  deleteBrain?: DeleteThisComputersBrain,
+): Promise<PageSession> {
   endpointCloud = localEndpointCloud(
     { trustedOrigin: cloud.origin, frontDoor: account },
     { appVersion: APP_VERSION, now: () => clock },
@@ -101,6 +106,7 @@ async function pageThroughTheEndpoint(account = accountWith()): Promise<PageSess
     deviceSettings: NO_DEVICE_SETTINGS_CALLS,
     mySettings: NO_SETTINGS_CALLS,
     cloud: endpointCloud,
+    ...(deleteBrain && { deleteBrain }),
   });
   const session = await openPageSession(endpoint.value);
   sessions.push(session);
@@ -696,6 +702,47 @@ describe('the connections to the Cloud', () => {
 });
 
 describe('a forward in flight when the endpoint closes', () => {
+  test('a slow local delete and a sent Cloud write both receive their unknown outcomes at the grace', async () => {
+    cloud.answerApi(() => undefined);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    heldCallEnds.push(finish.resolve);
+    const page = await pageThroughTheEndpoint(accountWith(), async () => {
+      started.resolve();
+      await finish.promise;
+      return { kind: 'deleted', folder: null };
+    });
+    const deletion = page.open({
+      method: 'DELETE',
+      path: `${LOCAL_BRAINS_PATH}/${randomUUID()}?moveFolderToTrash=true`,
+    });
+    await started.promise;
+    const write = page.open({
+      method: 'POST',
+      path: `/v1/brains/${randomUUID()}/comments`,
+      body: '{}',
+    });
+    await vi.waitFor(() => expect(cloud.calls).toHaveLength(1));
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const closing = endpoint?.close();
+    await vi.advanceTimersByTimeAsync(LOCAL_ENDPOINT_CLOSE_GRACE_MS);
+    vi.useRealTimers();
+
+    expect(events).toContainEqual(expect.objectContaining({ state: 'outcome_unknown' }));
+    expect((await write.head)[LOCAL_ENDPOINT_STATE_HEADER]).toBe('outcome_unknown');
+    expect((await deletion.head)[':status']).toBe(504);
+    expect((await deletion.outcome).kind).toBe('ended');
+    expect(JSON.parse(deletion.received().toString('utf8'))).toMatchObject({
+      code: 'WRITE_OUTCOME_UNKNOWN',
+      message: expect.stringMatching(/brain list.*folder.*Trash/),
+    });
+    finish.resolve();
+    await page.close();
+    await closing;
+    endpoint = undefined;
+  });
+
   test('one sent with no status yet is answered outcome-unknown with a status before its connection is closed', async () => {
     cloud.answerApi(() => undefined);
     const page = await pageThroughTheEndpoint();

@@ -194,6 +194,29 @@ describe('local API OpenAPI snapshot', () => {
     }
   });
 
+  it('lists the 500 error for each brain operation and the empty shutdown response', async () => {
+    const operations = documentOperations(await buildLocalApiDocument());
+    for (const [id, failure] of [
+      ['local_brains_list', 'InternalServerError'],
+      ['local_brains_get', 'InternalServerError'],
+      ['local_brains_delete', 'BrainNotDeleted'],
+    ] as const) {
+      const operation = operations.find(({ operationId }) => operationId === id);
+      const unavailable = operation?.responses?.['503'];
+      expect(unavailable, id).toHaveProperty('description');
+      expect(unavailable, id).not.toHaveProperty('content');
+      expect(operation?.responses?.['500'], id).toMatchObject({
+        content: {
+          'application/json': {
+            schema: {
+              oneOf: expect.arrayContaining([{ $ref: `#/components/schemas/${failure}` }]),
+            },
+          },
+        },
+      });
+    }
+  });
+
   it('asks the background process’s operations for the capability header and lists only what the endpoint answers', async () => {
     const document = await buildLocalApiDocument();
     expect(document.components?.securitySchemes).toEqual({

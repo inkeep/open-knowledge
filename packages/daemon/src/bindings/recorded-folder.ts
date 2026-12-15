@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { locateRoot, readableDirectory } from '../binding-safety/binding-safety-gate.ts';
@@ -59,13 +59,31 @@ export function locateFolder(folder: string): RecordedRoot | null {
   return { path: located.path, identity: located.identity };
 }
 
-export function isRecordedFolder(folder: string, stateDir: string, workspaceId: string): boolean {
-  const found = locateFolder(folder);
+export function recordedFolderAtPath(
+  folder: string,
+  stateDir: string,
+  workspaceId: string,
+): FsIdentity | 'missing' | 'changed' | 'unknown' {
+  const found = locateRoot(folder);
+  if (found.kind === 'absent') {
+    try {
+      return lstatSync(folder, { throwIfNoEntry: false }) === undefined ? 'missing' : 'changed';
+    } catch {
+      return 'unknown';
+    }
+  }
+  if (found.kind === 'not-a-directory') return 'changed';
+  if (found.kind === 'unreadable') return 'unknown';
   const recorded = recordedRoot(stateDir, workspaceId);
-  return (
-    found !== null &&
-    recorded !== null &&
-    isSamePath(recorded.path, found.path) &&
-    sameFolderAtPath(recorded.identity, found.identity)
-  );
+  if (recorded === null) return 'unknown';
+  if (
+    !isSamePath(recorded.path, found.path) ||
+    !sameFolderAtPath(recorded.identity, found.identity)
+  )
+    return 'changed';
+  return readableDirectory(found.path) === null ? found.identity : 'unknown';
+}
+
+export function isRecordedFolder(folder: string, stateDir: string, workspaceId: string): boolean {
+  return typeof recordedFolderAtPath(folder, stateDir, workspaceId) === 'object';
 }

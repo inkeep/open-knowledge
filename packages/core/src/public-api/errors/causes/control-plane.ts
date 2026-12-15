@@ -508,6 +508,58 @@ export const CONTROL_PLANE_CAUSES = {
     },
     legacyReason: null,
   }),
+  BRAIN_NOT_DELETED: defineCause('BRAIN_NOT_DELETED', {
+    status: 500,
+    retryable: true,
+    summary: 'The local store could not be removed. Retry deletion with the brain ID.',
+    data: {
+      folderMovedToTrash: z.boolean().meta({
+        description: 'Whether the folder was moved to the Trash before deletion failed.',
+      }),
+    },
+    legacyReason: null,
+  }),
+  BRAIN_NOT_STOPPED: defineCause('BRAIN_NOT_STOPPED', {
+    status: 409,
+    retryable: true,
+    summary: 'The brain’s server did not stop. Retry when the operation keeping it open ends.',
+    legacyReason: null,
+  }),
+  CLOUD_MOVE_INCOMPLETE: defineCause('CLOUD_MOVE_INCOMPLETE', {
+    status: 409,
+    retryable: false,
+    summary:
+      'The move to Cloud did not finish. Reconnect the original folder and reopen OpenKnowledge to recover the move.',
+    legacyReason: null,
+  }),
+  CLOUD_MOVE_STATUS_UNKNOWN: defineCause('CLOUD_MOVE_STATUS_UNKNOWN', {
+    status: 409,
+    retryable: false,
+    summary:
+      'OpenKnowledge could not verify whether this brain moved to Cloud. Check the move before deleting the brain.',
+    legacyReason: null,
+  }),
+  FOLDER_NOT_CONFIRMED: defineCause('FOLDER_NOT_CONFIRMED', {
+    status: 409,
+    retryable: false,
+    summary:
+      'OpenKnowledge could not verify the brain’s folder. Check the folder before deleting the brain.',
+    legacyReason: null,
+  }),
+  TRASH_REFUSED: defineCause('TRASH_REFUSED', {
+    status: 409,
+    retryable: false,
+    summary:
+      'The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash before trying again.',
+    legacyReason: null,
+  }),
+  TRASH_UNAVAILABLE: defineCause('TRASH_UNAVAILABLE', {
+    status: 409,
+    retryable: false,
+    summary:
+      'This computer has no usable Trash. Delete without moving the folder, then remove it yourself.',
+    legacyReason: null,
+  }),
   START_AT_LOGIN_ICON_OFF: defineCause('START_AT_LOGIN_ICON_OFF', {
     status: 409,
     retryable: false,

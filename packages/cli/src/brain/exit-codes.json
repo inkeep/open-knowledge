@@ -200,6 +200,16 @@
     "comments-authority-unavailable": 75
   },
   "brains": {
+    "concurrent-operation": 75,
+    "cloud-move-incomplete": 65,
+    "cloud-move-status-unknown": 65,
+    "not-on-this-computer": 64,
+    "folder-not-confirmed": 65,
+    "trash-refused": 65,
+    "trash-unavailable": 65,
+    "brain-not-stopped": 75,
+    "brain-not-deleted": 75,
+    "brain-busy": 75,
     "cloud-brain-required": 64,
     "connection-unauthorized": 69,
     "api-unreadable": 69,

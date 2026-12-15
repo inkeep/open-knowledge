@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { TRASH_ITEM_REFUSAL_REASONS } from '../../desktop-bridge.ts';
 import { DeviceBrainIdSchema } from '../../names/schemas.ts';
-import { BRAIN_DELETE_FOLDER_CHOICES } from '../../shell-bridge/local-brains.ts';
 import { AbsolutePathSchema } from './brain-server.ts';
 
 export const DELETE_LOCAL_BRAIN_REQUEST = 'delete-local-brain';
@@ -12,7 +11,7 @@ const RequestIdSchema = z.string().min(1);
 
 export const DeleteLocalBrainRequestSchema = z.strictObject({
   brainId: DeviceBrainIdSchema,
-  folder: z.enum(BRAIN_DELETE_FOLDER_CHOICES),
+  moveFolderToTrash: z.boolean(),
   requestId: RequestIdSchema.meta({
     description:
       'Chosen by the app for this request. The background process names it when it asks the app to move the folder to the Trash, and the app moves a folder only for a request it sent.',

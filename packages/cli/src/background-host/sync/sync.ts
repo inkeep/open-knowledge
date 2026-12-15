@@ -55,7 +55,6 @@ import {
   createFolderBindingManager,
   createStagingRoots,
   credentialHeaders,
-  type FolderBindingManager,
   type FolderBrainDiscovery,
   type FolderHostOutgoingMessage,
   type FolderRelayEvent,
@@ -64,6 +63,7 @@ import {
   folderRelayArgsValid,
   folderStatKind,
   isRetiredCloudFolderBinding,
+  type LocalFolderBindingManager,
   parseAssetHandoffs,
   parseBranchSelections,
   probeCloudOrigin,
@@ -133,7 +133,7 @@ export interface HostSyncOptions {
 }
 
 export interface HostSync {
-  readonly manager: FolderBindingManager;
+  readonly manager: LocalFolderBindingManager;
   readonly handlers: Readonly<Record<string, ControlHandler>>;
   bindings(): readonly CloudFolderBinding[];
   running(): boolean;

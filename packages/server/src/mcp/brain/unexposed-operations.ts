@@ -114,7 +114,6 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
   workspaces_invitations_get: SENT_INVITATION_ITEM,
   workspaces_invitations_delete: SENT_INVITATION_ITEM,
   workspaces_invitations_resend: SENT_INVITATION_ITEM,
-  brains_delete: ADMIN,
   brains_server_get: {
     ...appOnly('the app reads the facts about the server behind the brain it shows'),
     hosts: 'all-hosts',

@@ -73,6 +73,8 @@ export const ERROR_NAMES = {
   'brain-files-missing': "The brain's stored files are missing, so it cannot open.",
   'brain-importing': 'The brain is still being set up from an import.',
   'brain-mismatch': 'The request named a different brain than this server serves.',
+  'brain-not-deleted': 'The local store could not be removed. Retry deletion with the brain ID.',
+  'brain-not-stopped': 'The brain’s server did not stop, so nothing was deleted.',
   'brain-open-failed': 'The brain did not finish opening.',
   'brain-overloaded': 'The brain is overloaded and did not finish the call.',
   'brain-reopening': 'The brain is reopening.',
@@ -91,6 +93,8 @@ export const ERROR_NAMES = {
   'cloud-brain-required': 'The command works on OpenKnowledge Cloud brains only.',
   'cloud-cli-auth-unavailable': "The CLI's own Cloud sign-in could not be read.",
   'cloud-cli-sign-in-required': 'The CLI must sign in to OpenKnowledge Cloud first.',
+  'cloud-move-incomplete': 'The brain’s move to Cloud needs recovery before deletion.',
+  'cloud-move-status-unknown': 'OpenKnowledge could not verify whether this brain moved to Cloud.',
   'cloud-offline': 'This computer is offline, so OpenKnowledge Cloud cannot be reached.',
   'cloud-request-interrupted':
     'The request to OpenKnowledge Cloud stopped before its answer arrived.',
@@ -211,6 +215,8 @@ export const ERROR_NAMES = {
   'format-version': "The import's format version is not supported.",
   'frontmatter-edit-not-supported': "This document's frontmatter cannot be edited this way.",
   'frontmatter-malformed': "The document's frontmatter is not valid YAML.",
+  'folder-not-confirmed':
+    'The brain’s folder could not be confirmed as its own, so nothing was deleted.',
   'gateway-unavailable': 'The local gateway to OpenKnowledge is unavailable.',
   'git-branches-required':
     'The folder holds a Git repository whose branch to sync must be chosen first.',
@@ -294,6 +300,7 @@ export const ERROR_NAMES = {
   'not-forked': 'The skill has no differing copy, so there is no fork to resolve.',
   'not-found': 'The resource does not exist.',
   'not-importing': 'The brain is not importing.',
+  'not-on-this-computer': 'No brain with this name or ID is on this computer.',
   'not-saved': 'The change reached the document, but its file was not updated.',
   'not-switchable':
     "The workspace's subscription cannot switch to the requested billing period now.",
@@ -389,6 +396,9 @@ export const ERROR_NAMES = {
   'trash-empty-incomplete': 'Some trash entries could not be deleted.',
   'trash-entry-stale': 'The trash entry changed or was already restored.',
   'trash-failed': 'The item could not be moved to the trash.',
+  'trash-refused': 'The Trash move failed or could not be confirmed. The local store remains.',
+  'trash-unavailable':
+    'This computer has no Trash OpenKnowledge can use here, so nothing was deleted.',
   'trial-ended': "The workspace's trial has ended.",
   'unexpected-batch': 'The import did not expect that batch.',
   'unknown-brain': 'The name or pin matches no reachable brain.',

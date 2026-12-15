@@ -4,7 +4,7 @@ import type { FederatedBrains } from './types.ts';
 export async function resolveFederated(
   brains: FederatedBrains,
   selector: string | undefined,
-  options?: { readonly exactIdMissing: true },
+  options?: { readonly exactIdMissing?: true; readonly purpose?: 'delete' },
 ) {
   const invalid = selector === undefined ? undefined : brains.selectorError?.(selector);
   if (invalid) return { ok: false as const, error: invalid };
@@ -13,7 +13,7 @@ export async function resolveFederated(
       ? await brains.findById?.(selector)
       : undefined;
   if (exact !== undefined && exact !== 'list') return exact;
-  const early = await brains.resolve?.(selector);
+  const early = await brains.resolve?.(selector, options?.purpose);
   if (early) return early;
   if (selector === undefined && brains.defaultProject) return brains.defaultProject();
   const direct = selector?.includes('/') ? await brains.qualified?.(selector) : undefined;

@@ -111,6 +111,7 @@ test('removes the imported brain while its caller holds the brain lock', async (
     expect(existsSync(directory)).toBe(false);
     expect(result).toMatchObject({
       kind: 'removed',
+      folder,
       retained: expect.arrayContaining([
         expect.objectContaining({ kind: 'preserved', piece: 'logs', reason: 'folder-path-only' }),
         {
@@ -263,6 +264,7 @@ test('removes a damaged store by id and identifies records it could not locate',
   expect(lookupLocalBrain(brainId, { stateRoot }).kind).not.toBe('absent');
   expect(await removeLocalBrain({ projectId: brainId, stateRoot })).toMatchObject({
     kind: 'removed',
+    folder: null,
     retained: expect.arrayContaining([
       expect.objectContaining({
         kind: 'unremoved',
@@ -649,7 +651,38 @@ test('an earlier store moves with its deletion records and discovers only its li
   expect((await importFolder()).projectId).not.toBe(brainId);
 });
 
-test('deletion releases a name that a listing claimed again before the directory moved', async () => {
+test('a different spelling of the id cannot delete the original store', async () => {
+  const { projectId: brainId, directory } = await importFolder();
+  expect(await removeLocalBrain({ stateRoot, projectId: brainId.toUpperCase() })).toEqual({
+    kind: 'absent',
+  });
+  expect(existsSync(directory)).toBe(true);
+  expect(aliasClaimOwner(localBrainsRoot(stateRoot), 'notes')).toBe(brainId);
+});
+
+test('an internal folder name never identifies a brain to remove', async () => {
+  const { projectId: brainId } = await importFolder();
+  expect(await removeLocalBrain({ stateRoot, projectId: '.aliases' })).toEqual({ kind: 'absent' });
+  expect(aliasClaimOwner(localBrainsRoot(stateRoot), 'notes')).toBe(brainId);
+});
+
+test('a failed detach after the folder moved keeps its alias available for a retry', async () => {
+  const { projectId: brainId } = await importFolder();
+  const root = localBrainsRoot(stateRoot);
+  const { detached } = brainRemovalInventory(stateRoot, brainId);
+  await rename(folder, join(sandbox, 'moved'));
+  await writeFile(detached, 'occupied');
+  expect(await removeLocalBrain({ stateRoot, projectId: brainId })).toMatchObject({
+    kind: 'failed',
+    piece: 'store-directory',
+  });
+  expect(aliasClaimOwner(root, 'notes')).toBe(brainId);
+  await rm(detached);
+  expect((await removeLocalBrain({ stateRoot, projectId: brainId })).kind).toBe('removed');
+  expect(aliasClaimOwner(root, 'notes')).toBeUndefined();
+});
+
+test('a listing cannot reclaim a released name because the store is already detached', async () => {
   const { projectId: brainId } = await importFolder();
   const root = localBrainsRoot(stateRoot);
   const release = metadata.releaseLocalAliases;
@@ -658,13 +691,13 @@ test('deletion releases a name that a listing claimed again before the directory
     .mockImplementationOnce(async (...args) => {
       await release(...args);
       expect(aliasClaimOwner(root, 'notes')).toBeUndefined();
-      expect(await backfillLocalBrainMetadata({ stateRoot })).toEqual({ named: 1, failed: [] });
-      expect(aliasClaimOwner(root, 'notes')).toBe(brainId);
+      expect(await backfillLocalBrainMetadata({ stateRoot })).toEqual({ named: 0, failed: [] });
+      expect(aliasClaimOwner(root, 'notes')).toBeUndefined();
     });
   const lock = FolderLock.acquireBrain({ folder, stateDir: stateRoot, projectId: brainId });
   try {
     expect((await removeLocalBrain({ stateRoot, projectId: brainId })).kind).toBe('removed');
-    expect(duringRelease).toHaveBeenCalled();
+    expect(duringRelease).toHaveBeenCalledOnce();
     expect(aliasClaimOwner(root, 'notes')).toBeUndefined();
   } finally {
     lock.release();
@@ -693,14 +726,8 @@ test('a listing that finishes naming after deletion leaves the name free', async
 
 test('reports unreadable name claims after the directory is gone and checks them on retry', async () => {
   const { projectId: brainId, directory } = await importFolder();
-  const release = metadata.releaseLocalAliases;
   const blocked = join(localBrainsRoot(stateRoot), '.aliases', 'unreadable');
-  using _duringRelease = vi
-    .spyOn(metadata, 'releaseLocalAliases')
-    .mockImplementationOnce(async (...args) => {
-      await release(...args);
-      await mkdir(blocked);
-    });
+  await mkdir(blocked);
   const retained = expect.arrayContaining([
     expect.objectContaining({ kind: 'unremoved', piece: 'name-claims', reason: 'error' }),
   ]);

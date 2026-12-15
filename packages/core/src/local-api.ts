@@ -1,10 +1,16 @@
 export { LOCAL_ACCOUNT_PATH, type LocalAccount, LocalAccountSchema } from './local-api/account.ts';
 export { AGENT_READ_BUDGETS_MS, HANDOFF_DISPATCH_TARGETS } from './local-api/agents.ts';
 export {
+  LOCAL_BRAIN_PATH,
   LOCAL_BRAIN_UNAVAILABLE_REASONS,
   LOCAL_BRAINS_PATH,
   type LocalBrainAvailability,
   LocalBrainAvailabilitySchema,
+  type LocalBrainDeleteConflictCode,
+  type LocalBrainDeleted,
+  LocalBrainDeletedSchema,
+  LocalBrainDeleteInputSchema,
+  LocalBrainDeleteQuerySchema,
   type LocalBrains,
   LocalBrainsQuerySchema,
   LocalBrainsSchema,

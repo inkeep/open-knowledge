@@ -20,6 +20,9 @@ import {
   LOCAL_ME_SETTINGS_PATH,
   LOCAL_ME_SETTINGS_THEMES_PATH,
   type LocalAccount,
+  type LocalBrainDeleteConflictCode,
+  type LocalBrainDeleted,
+  LocalBrainDeleteQuerySchema,
   type LocalBrains,
   LocalBrainsQuerySchema,
   type LocalCloudRelease,
@@ -35,7 +38,11 @@ import {
   type StartAtLoginChoice,
   type StartAtLoginSchema,
 } from '@inkeep/openknowledge-core/local-api';
-import { type BrainIdentity, parseBrainKey } from '@inkeep/openknowledge-core/names';
+import {
+  type BrainIdentity,
+  DeviceBrainIdSchema,
+  parseBrainKey,
+} from '@inkeep/openknowledge-core/names';
 import { PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE } from '@inkeep/openknowledge-core/public-api';
 import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
 import {
@@ -48,6 +55,11 @@ import {
   type LocalEndpointValue,
   makeLocalEndpointCertificate,
 } from '@inkeep/openknowledge-core/server';
+import type {
+  BrainDeleteRefusal,
+  BrainDeleteRequest,
+  BrainDeletion,
+} from '@inkeep/openknowledge-core/shell-bridge';
 import {
   APP_SHELL_ORIGIN,
   localEndpointStateAnswer,
@@ -143,6 +155,7 @@ export type LocalEndpointLogEvent =
     }
   | { readonly event: 'local-endpoint.account-read-failed'; readonly failure: string }
   | { readonly event: 'local-endpoint.brains-unlisted'; readonly failure: string }
+  | { readonly event: 'local-endpoint.brain-delete-failed'; readonly failure: string }
   | { readonly event: 'local-endpoint.cloud-release-unread'; readonly reason: string }
   | {
       readonly event: 'local-endpoint.answered';
@@ -222,6 +235,7 @@ export interface LocalEndpoint {
 }
 
 interface EndpointRequest extends Readable {
+  readonly aborted: boolean;
   readonly method?: string | undefined;
   readonly url?: string | undefined;
   readonly headers: LocalEndpointHeaders;
@@ -247,6 +261,12 @@ type EndpointRoute =
       readonly after: string | undefined;
       readonly limit: number;
       readonly includeTotalCount: boolean;
+    }
+  | { readonly kind: 'brain-get'; readonly brainId: string }
+  | {
+      readonly kind: 'brain-delete';
+      readonly request: BrainDeleteRequest;
+      readonly deleteBrain: DeleteThisComputersBrain;
     }
   | { readonly kind: 'invalid-brain-key' }
   | {
@@ -374,17 +394,57 @@ function brainKeySegmentOf(path: string): string | undefined {
   return segment.includes('/') ? undefined : segment;
 }
 
+function brainIdSegmentOf(path: string): string | undefined {
+  if (!path.startsWith(`${LOCAL_BRAINS_PATH}/`)) return undefined;
+  const segment = path.slice(LOCAL_BRAINS_PATH.length + 1);
+  if (segment.length === 0 || segment.includes('/')) return undefined;
+  try {
+    return decodeURIComponent(segment);
+  } catch (error) {
+    if (error instanceof URIError) return undefined;
+    throw error;
+  }
+}
+
+function brainRouteOf(
+  method: string | undefined,
+  target: string | undefined,
+  path: string,
+  deleteBrain: DeleteThisComputersBrain | undefined,
+): EndpointRoute | undefined {
+  if (method !== 'GET' && (method !== 'DELETE' || deleteBrain === undefined)) return undefined;
+  const brainId = brainIdSegmentOf(path);
+  if (brainId === undefined) return undefined;
+  if (method === 'GET') return { kind: 'brain-get', brainId };
+  const query = LocalBrainDeleteQuerySchema.safeParse(
+    Object.fromEntries(new URLSearchParams((target ?? '').slice(path.length + 1))),
+  );
+  if (!query.success) return { kind: 'bad-request', detail: refusedQueryPart(query.error) };
+  const deviceBrainId = DeviceBrainIdSchema.safeParse(brainId);
+  if (!deviceBrainId.success || deleteBrain === undefined) return { kind: 'not-found' };
+  return {
+    kind: 'brain-delete',
+    request: {
+      brainId: deviceBrainId.data,
+      moveFolderToTrash: query.data.moveFolderToTrash,
+    },
+    deleteBrain,
+  };
+}
+
 function routeOf(
   method: string | undefined,
   target: string | undefined,
   {
     cloud,
+    deleteBrain,
     deviceSettings,
     deviceBrainSettings,
     deviceSkills,
     startAtLogin,
   }: {
     readonly cloud?: LocalEndpointCloud;
+    readonly deleteBrain?: DeleteThisComputersBrain;
     readonly deviceSettings: LocalEndpointDeviceSettings;
     readonly deviceBrainSettings?: LocalEndpointDeviceBrainSettings;
     readonly deviceSkills?: LocalEndpointDeviceSkills;
@@ -407,6 +467,8 @@ function routeOf(
           includeTotalCount: query.data.includeTotalCount,
         };
   }
+  const brainRoute = brainRouteOf(method, target, path ?? '', deleteBrain);
+  if (brainRoute !== undefined) return brainRoute;
   if ((method === 'GET' || method === 'PATCH') && path === LOCAL_ME_SETTINGS_PATH)
     return { kind: 'my-settings', method };
   if ((method === 'GET' || method === 'PATCH') && path === LOCAL_DEVICE_SETTINGS_PATH)
@@ -522,6 +584,7 @@ async function answerBrains(
       publicApiErrorEnvelope(
         'INTERNAL_SERVER_ERROR',
         'This computer’s brains could not be listed.',
+        { defined: true },
       ),
     );
     return;
@@ -533,6 +596,118 @@ async function answerBrains(
       ? { ...page, totalCount: items.length }
       : page) satisfies LocalBrains,
   );
+}
+
+async function answerBrain(
+  listBrains: ListThisComputersBrains,
+  brainId: string,
+  response: EndpointResponse,
+  failed: (failure: string) => void,
+): Promise<void> {
+  let items: LocalListedBrain[];
+  try {
+    items = await listBrains({ continuation: false });
+  } catch (error) {
+    failed(failureCode(error));
+    answerEnvelope(
+      response,
+      publicApiErrorEnvelope('INTERNAL_SERVER_ERROR', 'This computer’s brains could not be read.', {
+        defined: true,
+      }),
+    );
+    return;
+  }
+  const brain = items.find((item) => item.id === brainId);
+  if (brain === undefined) {
+    answerEnvelope(
+      response,
+      publicApiErrorEnvelope(
+        'NOT_FOUND',
+        'No brain with this ID is on this computer.',
+        { defined: true },
+        { resource: 'brain' },
+      ),
+    );
+    return;
+  }
+  answerJson(response, brain);
+}
+
+export type DeleteThisComputersBrain = (request: BrainDeleteRequest) => Promise<BrainDeletion>;
+
+const DELETE_CONFLICT_CODES = {
+  busy: 'CONCURRENT_OPERATION',
+  'cloud-move-incomplete': 'CLOUD_MOVE_INCOMPLETE',
+  'cloud-move-status-unknown': 'CLOUD_MOVE_STATUS_UNKNOWN',
+  'folder-not-confirmed': 'FOLDER_NOT_CONFIRMED',
+  'not-stopped': 'BRAIN_NOT_STOPPED',
+  'trash-refused': 'TRASH_REFUSED',
+  'trash-unavailable': 'TRASH_UNAVAILABLE',
+} as const satisfies Record<
+  Exclude<BrainDeleteRefusal['reason'], 'not-on-this-computer' | 'not-deleted'>,
+  LocalBrainDeleteConflictCode
+>;
+
+function deleteRefusalEnvelope(refusal: BrainDeleteRefusal): PublicApiErrorEnvelope {
+  switch (refusal.reason) {
+    case 'not-on-this-computer':
+      return publicApiErrorEnvelope(
+        'NOT_FOUND',
+        refusal.message,
+        { defined: true },
+        { resource: 'brain' },
+      );
+    case 'not-deleted':
+      return publicApiErrorEnvelope(
+        'BRAIN_NOT_DELETED',
+        refusal.message,
+        { defined: true },
+        { folderMovedToTrash: refusal.folder?.outcome === 'moved_to_trash' },
+      );
+    default:
+      return publicApiErrorEnvelope(DELETE_CONFLICT_CODES[refusal.reason], refusal.message, {
+        defined: true,
+      });
+  }
+}
+
+function answerUnknownDelete(response: EndpointResponse): void {
+  if (response.destroyed || response.headersSent) return;
+  answerEnvelope(
+    response,
+    publicApiErrorEnvelope(
+      'WRITE_OUTCOME_UNKNOWN',
+      'Deletion may still be in progress. Check this computer’s brain list before retrying. If you requested a move, also check the folder and the Trash.',
+      { defined: true },
+    ),
+  );
+}
+
+async function answerBrainDelete(
+  route: Extract<EndpointRoute, { readonly kind: 'brain-delete' }>,
+  response: EndpointResponse,
+  event: EndpointLog,
+): Promise<void> {
+  let deletion: BrainDeletion;
+  try {
+    deletion = await route.deleteBrain(route.request);
+  } catch (error) {
+    event(
+      { event: 'local-endpoint.brain-delete-failed', failure: failureCode(error) },
+      'the local endpoint could not delete a brain on this computer',
+    );
+    answerUnknownDelete(response);
+    return;
+  }
+  if (response.destroyed || response.headersSent) return;
+  if (deletion.kind === 'refused') {
+    answerEnvelope(response, deleteRefusalEnvelope(deletion.refusal));
+    return;
+  }
+  answerJson(response, {
+    brainId: route.request.brainId,
+    folder: deletion.folder,
+  } satisfies LocalBrainDeleted);
 }
 
 async function answerAccountRead(
@@ -1107,6 +1282,7 @@ async function answerMyThemeWrite(
 export async function startLocalEndpoint(options: {
   readonly event: (fields: LocalEndpointLogEvent, message: string) => void;
   readonly listBrains: ListThisComputersBrains;
+  readonly deleteBrain?: DeleteThisComputersBrain;
   readonly deviceSettings: LocalEndpointDeviceSettings;
   readonly deviceBrainSettings?: LocalEndpointDeviceBrainSettings;
   readonly deviceSkills?: LocalEndpointDeviceSkills;
@@ -1131,6 +1307,8 @@ export async function startLocalEndpoint(options: {
     capability: randomBytes(32).toString('base64url'),
   };
   const callsInFlight = new Map<AbortController, AnsweringSession | undefined>();
+  const deletions = new Map<Promise<void>, EndpointResponse>();
+  let ending = false;
 
   const refused = (refusal: LocalEndpointRefusal, upgrade: boolean) =>
     options.event(
@@ -1187,7 +1365,7 @@ export async function startLocalEndpoint(options: {
       answer(response, 204, PREFLIGHT_GRANT);
       return;
     }
-    const letGo = options.admitCall?.();
+    const letGo = ending ? 'ending' : options.admitCall?.();
     if (letGo === 'ending') {
       answer(response, 503, {
         ...ANSWER_GRANT,
@@ -1204,6 +1382,43 @@ export async function startLocalEndpoint(options: {
           'the local endpoint could not list this computer’s brains',
         ),
       );
+      return;
+    }
+    if (route.kind === 'brain-get') {
+      void answerBrain(options.listBrains, route.brainId, response, (failure) =>
+        options.event(
+          { event: 'local-endpoint.brains-unlisted', failure },
+          'the local endpoint could not list this computer’s brains',
+        ),
+      );
+      return;
+    }
+    if (route.kind === 'brain-delete') {
+      request.once('data', () => {
+        answerEnvelope(
+          response,
+          publicApiErrorEnvelope(
+            'BAD_REQUEST',
+            'Omit the request body. Pass moveFolderToTrash in the query.',
+            { defined: true },
+          ),
+        );
+      });
+      request.once('end', () => {
+        if (response.headersSent || response.destroyed || request.aborted) return;
+        if (ending) {
+          answer(response, 503, ANSWER_GRANT);
+          return;
+        }
+        if (letGo !== undefined) response.off('close', letGo);
+        const deletion = answerBrainDelete(route, response, options.event);
+        deletions.set(deletion, response);
+        void deletion.finally(() => {
+          deletions.delete(deletion);
+          letGo?.();
+        });
+      });
+      request.resume();
       return;
     }
     if (route.kind === 'invalid-brain-key') {
@@ -1332,6 +1547,7 @@ export async function startLocalEndpoint(options: {
       return () => streamListeners.delete(listener);
     },
     close: async () => {
+      ending = true;
       stopAccountEvents?.();
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
       const destroyConnections = () => {
@@ -1344,6 +1560,11 @@ export async function startLocalEndpoint(options: {
           if (session !== undefined && !session.destroyed) answering.add(session);
           call.abort();
         }
+        for (const response of deletions.values()) {
+          const session = response.stream?.session;
+          if (session !== undefined && !session.destroyed) answering.add(session);
+          answerUnknownDelete(response);
+        }
         lastChance = setTimeout(destroyConnections, LOCAL_ENDPOINT_CLOSE_GRACE_MS);
         void Promise.all(
           [...answering].map(
@@ -1354,7 +1575,12 @@ export async function startLocalEndpoint(options: {
           setImmediate(destroyConnections);
         });
       }, LOCAL_ENDPOINT_CLOSE_GRACE_MS);
-      await Promise.all([events.close(), options.cloud?.closeRelayedSockets(), closed]);
+      await Promise.all([
+        events.close(),
+        options.cloud?.closeRelayedSockets(),
+        closed,
+        ...deletions.keys(),
+      ]);
       clearTimeout(grace);
       clearTimeout(lastChance);
       options.cloud?.close();

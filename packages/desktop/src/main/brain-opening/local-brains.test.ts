@@ -1049,13 +1049,18 @@ describe('deleting a brain on this computer', () => {
     const installed = installWithStandIns({ forgetBrain: records.forgetBrain });
     installed.registry.open(1);
     show(installed, 1, { kind: 'brain', brain: { host: 'device', brainId }, name: 'Notes' });
-    installed.host.answerDeletes(async () => ({ kind: 'deleted', folder: 'moved' }));
+    installed.host.answerDeletes(async () => ({
+      kind: 'deleted',
+      folder: { path: '/notes', outcome: 'moved_to_trash' },
+    }));
 
-    expect(await dispatch(installed, 1, { kind: 'delete', brainId, folder: 'trash' })).toEqual({
+    expect(
+      await dispatch(installed, 1, { kind: 'delete', brainId, moveFolderToTrash: true }),
+    ).toEqual({
       kind: 'delete',
-      result: { kind: 'deleted', folder: 'moved' },
+      result: { kind: 'deleted', folder: { path: '/notes', outcome: 'moved_to_trash' } },
     });
-    expect(installed.host.deletes).toEqual([{ brainId, folder: 'trash' }]);
+    expect(installed.host.deletes).toEqual([{ brainId, moveFolderToTrash: true }]);
     expect(records.recent()).toEqual([{ host: 'device', brainId: other }]);
   });
 
@@ -1072,7 +1077,9 @@ describe('deleting a brain on this computer', () => {
     };
     installed.host.answerDeletes(async () => ({ kind: 'refused', refusal }));
 
-    expect(await dispatch(installed, 1, { kind: 'delete', brainId, folder: 'leave' })).toEqual({
+    expect(
+      await dispatch(installed, 1, { kind: 'delete', brainId, moveFolderToTrash: false }),
+    ).toEqual({
       kind: 'delete',
       result: { kind: 'refused', refusal },
     });
@@ -1089,12 +1096,16 @@ describe('deleting a brain on this computer', () => {
     installed.host.answerDeletes(async () => {
       throw new Error('Control socket closed.');
     });
-    expect(await dispatch(installed, 1, { kind: 'delete', brainId, folder: 'trash' })).toEqual({
+    expect(
+      await dispatch(installed, 1, { kind: 'delete', brainId, moveFolderToTrash: true }),
+    ).toEqual({
       kind: 'delete',
       result: { kind: 'error', message: 'Control socket closed.' },
     });
     installed.host.answerDeletes(async () => ({ kind: 'deleted', folder: 'gone' }));
-    expect(await dispatch(installed, 1, { kind: 'delete', brainId, folder: 'trash' })).toEqual({
+    expect(
+      await dispatch(installed, 1, { kind: 'delete', brainId, moveFolderToTrash: true }),
+    ).toEqual({
       kind: 'delete',
       result: { kind: 'error', message: expect.any(String) },
     });
@@ -1107,7 +1118,9 @@ describe('deleting a brain on this computer', () => {
     installed.registry.open(1);
     show(installed, 1, { kind: 'brain', brain: { host: 'device', brainId }, name: 'Notes' });
 
-    expect(await dispatch(installed, 1, { kind: 'delete', brainId, folder: 'leave' })).toEqual({
+    expect(
+      await dispatch(installed, 1, { kind: 'delete', brainId, moveFolderToTrash: false }),
+    ).toEqual({
       kind: 'delete',
       result: { kind: 'refused', refusal: { reason: 'busy', message: expect.any(String) } },
     });
@@ -1125,11 +1138,14 @@ describe('deleting a brain on this computer', () => {
       name: 'Other',
     });
     show(installed, 2, { kind: 'home', place: { host: 'device' } });
-    installed.host.answerDeletes(async () => ({ kind: 'deleted', folder: 'left' }));
+    installed.host.answerDeletes(async () => ({
+      kind: 'deleted',
+      folder: { path: '/notes', outcome: 'kept' },
+    }));
 
     for (const window of [1, 2])
       await expect(
-        dispatch(installed, window, { kind: 'delete', brainId, folder: 'leave' }),
+        dispatch(installed, window, { kind: 'delete', brainId, moveFolderToTrash: false }),
       ).rejects.toThrow();
     expect(installed.host.deletes).toEqual([]);
   });

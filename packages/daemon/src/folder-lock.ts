@@ -119,14 +119,29 @@ export class FolderLock {
     );
   }
 
+  static holdBrainLifecycle(config: {
+    readonly projectId: string;
+    readonly stateDir: string;
+  }): BrainLockHold {
+    const lockPath = join(
+      config.stateDir,
+      LOCKS_SUBDIR,
+      `lifecycle-${contentHash(config.projectId)}.lock`,
+    );
+    return FolderLock.#holdAt(lockPath, config.stateDir);
+  }
+
   static holdBrain(config: {
     readonly projectId: string;
     readonly stateDir: string;
   }): BrainLockHold {
-    const lockPath = brainLockPath(config.projectId, config.stateDir);
+    return FolderLock.#holdAt(brainLockPath(config.projectId, config.stateDir), config.stateDir);
+  }
+
+  static #holdAt(lockPath: string, stateDir: string): BrainLockHold {
     let lease: FileLock;
     try {
-      lease = FolderLock.#leaseAt(lockPath, config.stateDir);
+      lease = FolderLock.#leaseAt(lockPath, stateDir);
     } catch (error) {
       if (!heldByAnotherProcess(error)) throw error;
       return { heldBy: readLock(lockPath)?.pid ?? null };

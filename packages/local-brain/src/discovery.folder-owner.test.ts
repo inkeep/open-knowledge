@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   cp,
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
@@ -162,7 +163,16 @@ test.each([
           : currentSecondPart === null
             ? 'cannot-tell'
             : 'full-match';
-      expect(check()).toEqual({ kind: 'present', contentRoot: folder, directoryIdentity });
+      expect(check()).toEqual({
+        kind: 'present',
+        contentRoot: folder,
+        directoryIdentity,
+        identity: {
+          device: current.device,
+          inode: current.inode,
+          birth: String((await lstat(folder, { bigint: true })).birthtimeNs),
+        },
+      });
     };
     const away = join(base, 'away');
     await expectRecordedFolder();
@@ -184,6 +194,11 @@ test.each([
       expect(check()).toEqual({
         kind: 'present',
         contentRoot: folder,
+        identity: {
+          device: current.device,
+          inode: current.inode,
+          birth: String((await lstat(folder, { bigint: true })).birthtimeNs),
+        },
         directoryIdentity: inconclusive ? 'cannot-tell' : 'different',
       });
     } else {
@@ -613,6 +628,11 @@ describe('lookupFolderOwner', () => {
     const present = (contentRoot: string) => ({
       kind: 'present',
       contentRoot,
+      identity: {
+        device: expect.any(String),
+        inode: expect.any(String),
+        birth: expect.any(String),
+      },
       directoryIdentity: expect.stringMatching(/^(full-match|same-without-second-part)$/),
     });
     const unreadable = { kind: 'unreadable', detail: expect.any(String) };

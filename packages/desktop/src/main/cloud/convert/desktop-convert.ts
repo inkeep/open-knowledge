@@ -19,6 +19,7 @@ import type {
   CloudFolderBranchSelection,
   CloudOpenResult,
 } from '@inkeep/openknowledge-core/desktop-bridge';
+import { localStateRootFor } from '@inkeep/openknowledge-core/server';
 import { retireLocalServer } from '@inkeep/openknowledge-server';
 import type { DesktopLogger } from '../../desktop-logger.ts';
 import type { FrontDoorAuth } from '../front-door-auth.ts';
@@ -133,6 +134,13 @@ export function createDesktopConvertCoordinator(
   return createCloudConvertCoordinator({
     logger: input.logger,
     windowProject: windowBrain,
+    holdLocalBrain: async ({ brainId, projectPath }) => {
+      const { FolderLock } = await import('@inkeep/openknowledge-daemon');
+      return FolderLock.holdBrainLifecycle({
+        projectId: brainId,
+        stateDir: localStateRootFor(projectPath, process.env),
+      });
+    },
     shownBrainPath: (webContentsId) => input.localWindow(webContentsId)?.projectPath ?? null,
     cloudOrigin: input.cloudOrigin,
     apiToken: async (origin, interactive) => {

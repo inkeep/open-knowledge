@@ -46,6 +46,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { AliasSchema } from '@inkeep/openknowledge-core/public-api-alias';
 import type { OtherInstallSync } from '@inkeep/openknowledge-core/server';
+import type { BrainLockHold } from '@inkeep/openknowledge-daemon';
 import { parseBranchSelections } from '@inkeep/openknowledge-daemon/bindings';
 import { mapWithConcurrency } from '@inkeep/openknowledge-daemon/concurrency';
 import {
@@ -142,6 +143,7 @@ interface ConvertLogger {
 
 export interface CloudConvertCoordinatorDeps {
   readonly logger: ConvertLogger;
+  readonly holdLocalBrain: (window: ConvertWindowBrain) => Promise<BrainLockHold>;
   readonly windowProject: (webContentsId: number) => ConvertWindowBrain | null;
   readonly shownBrainPath: (webContentsId: number) => string | null;
   readonly cloudOrigin: () => string | undefined;
@@ -1733,68 +1735,76 @@ export function createCloudConvertCoordinator(
       if (origin === undefined) return { ok: false, reason: 'sign-in-required' };
       const signedIn = await signedInAccount(origin, false);
       if (!signedIn.ok) return { ok: false, reason: 'sign-in-required' };
-      const host = deps.host();
-      let attempt: Attempt;
-      let attemptHost: ConvertHostClient | undefined;
+      const lifecycle = await deps.holdLocalBrain(window);
+      if ('heldBy' in lifecycle) return { ok: false, reason: 'busy' };
+      let started = false;
       try {
-        let blockers: CloudConvertBlocker[];
-        let inventory: ConvertInventory;
+        const host = deps.host();
+        let attempt: Attempt;
+        let attemptHost: ConvertHostClient | undefined;
         try {
-          ({ blockers, inventory } = await inventoryWithBlockers(host, window.project));
-        } catch (err) {
-          return { ok: false, reason: 'blocked', message: errorMessage(err) };
+          let blockers: CloudConvertBlocker[];
+          let inventory: ConvertInventory;
+          try {
+            ({ blockers, inventory } = await inventoryWithBlockers(host, window.project));
+          } catch (err) {
+            return { ok: false, reason: 'blocked', message: errorMessage(err) };
+          }
+          if (blockers.length > 0) return { ok: false, reason: 'blocked' };
+          if (gitOperationInProgress(await previewBranches(window.project)))
+            return { ok: false, reason: 'blocked' };
+          if (isRunning(current)) return { ok: false, reason: 'busy' };
+          const previous = current;
+          const sameBrain = previous !== null && previous.projectPath === window.projectPath;
+          const overtaken =
+            [...dismissing].find((other) => other.projectPath === window.projectPath) ?? null;
+          if (overtaken !== null) dismissing.delete(overtaken);
+          const predecessor = sameBrain ? previous : overtaken;
+          attempt = {
+            id: deps.randomUUID(),
+            ...window,
+            localAvailable: false,
+            input: { ...input, name, ...(branches === undefined ? {} : { branches }) },
+            description: inventory.projectDescription,
+            origin,
+            abort: new AbortController(),
+            state: startConvertAttempt(
+              predecessor === null ? 'serving' : inheritedLocalHold(predecessor.state),
+            ),
+            progress: null,
+            projectUrl: null,
+            projectId: null,
+            createIdempotencyKey: null,
+            account: null,
+            importApiBearer: null,
+            outDir: null,
+            localWindow: 'open',
+            cloudWindow: 'unopened',
+            assetIds: new Map(),
+            folderLinked: false,
+            waiting: [],
+          };
+          current = attempt;
+          if (previous !== null && keptHandoff(previous.state) !== null) {
+            send(previous, { kind: 'handoff-released' });
+            void removeOutDir(previous);
+          }
+          deps.logger.info(
+            { attemptId: attempt.id, kind: attempt.project.kind },
+            'cloud.convert.started',
+          );
+          if (window.project.kind === 'folder' && !sameBrain && leftover.kind === 'none') {
+            attemptHost = host;
+          }
+        } finally {
+          if (!attemptHost) host.dispose();
         }
-        if (blockers.length > 0) return { ok: false, reason: 'blocked' };
-        if (gitOperationInProgress(await previewBranches(window.project)))
-          return { ok: false, reason: 'blocked' };
-        if (isRunning(current)) return { ok: false, reason: 'busy' };
-        const previous = current;
-        const sameBrain = previous !== null && previous.projectPath === window.projectPath;
-        const overtaken =
-          [...dismissing].find((other) => other.projectPath === window.projectPath) ?? null;
-        if (overtaken !== null) dismissing.delete(overtaken);
-        const predecessor = sameBrain ? previous : overtaken;
-        attempt = {
-          id: deps.randomUUID(),
-          ...window,
-          localAvailable: false,
-          input: { ...input, name, ...(branches === undefined ? {} : { branches }) },
-          description: inventory.projectDescription,
-          origin,
-          abort: new AbortController(),
-          state: startConvertAttempt(
-            predecessor === null ? 'serving' : inheritedLocalHold(predecessor.state),
-          ),
-          progress: null,
-          projectUrl: null,
-          projectId: null,
-          createIdempotencyKey: null,
-          account: null,
-          importApiBearer: null,
-          outDir: null,
-          localWindow: 'open',
-          cloudWindow: 'unopened',
-          assetIds: new Map(),
-          folderLinked: false,
-          waiting: [],
-        };
-        current = attempt;
-        if (previous !== null && keptHandoff(previous.state) !== null) {
-          send(previous, { kind: 'handoff-released' });
-          void removeOutDir(previous);
-        }
-        deps.logger.info(
-          { attemptId: attempt.id, kind: attempt.project.kind },
-          'cloud.convert.started',
-        );
-        if (window.project.kind === 'folder' && !sameBrain && leftover.kind === 'none') {
-          attemptHost = host;
-        }
+        void run(attempt, attemptHost).finally(lifecycle.release);
+        started = true;
+        return { ok: true, attemptId: attempt.id };
       } finally {
-        if (!attemptHost) host.dispose();
+        if (!started) lifecycle.release();
       }
-      void run(attempt, attemptHost);
-      return { ok: true, attemptId: attempt.id };
     },
 
     status(event: IpcMainInvokeEvent): CloudConvertStatus | null {

@@ -1,5 +1,5 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   boundedCauseCode,
   cloudMoveMessage,
@@ -178,6 +178,11 @@ export type LocalBrainFolderCheck =
       readonly kind: 'present';
       readonly contentRoot: string;
       readonly directoryIdentity: BrainDirectoryComparison;
+      readonly identity: {
+        readonly device: string;
+        readonly inode: string;
+        readonly birth: string;
+      };
     }
   | { readonly kind: 'missing'; readonly contentRoot: string }
   | { readonly kind: 'changed'; readonly contentRoot: string }
@@ -676,7 +681,8 @@ type RecordRead =
 
 function readRecord(directory: string, name: string): RecordRead {
   try {
-    if (!lstatSync(directory).isDirectory()) return { kind: 'none' };
+    if (!lstatSync(directory).isDirectory() || basename(realpathSync.native(directory)) !== name)
+      return { kind: 'none' };
   } catch (error) {
     return isMissingPathError(error) ? { kind: 'none' } : { kind: 'unreadable', error };
   }
@@ -903,14 +909,24 @@ export function checkLocalBrainFolder(
   switch (folder.kind) {
     case 'present': {
       const recorded = stored.binding.rootIdentity;
+      const current = rootIdentityOf(contentRoot, folder.stat);
       const directoryIdentity =
         recorded === undefined
           ? 'cannot-tell'
           : compareRecordedDirectory({
               recorded,
-              current: readBrainDirectoryIdentity(rootIdentityOf(contentRoot, folder.stat)),
+              current: readBrainDirectoryIdentity(current),
             });
-      return { kind: 'present', contentRoot, directoryIdentity };
+      return {
+        kind: 'present',
+        contentRoot,
+        directoryIdentity,
+        identity: {
+          device: current.device,
+          inode: current.inode,
+          birth: String(folder.stat.birthtimeNs),
+        },
+      };
     }
     case 'missing':
     case 'changed':

@@ -259,6 +259,7 @@ test('keeps MCP-exposed procedures representable, unique and free of binary inpu
     'account.me_settings_update',
     'account.me_update',
     'brains.brains_create',
+    'brains.brains_delete',
     'brains.brains_get',
     'brains.brains_leave',
     'brains.brains_list',

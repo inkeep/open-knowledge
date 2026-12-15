@@ -37,6 +37,13 @@ export function cloudMcpApiTools(): readonly FederatedApiTool[] {
     .map(({ name }) => cloudMcpTool(name));
 }
 
+export function accountCloudMcpOperation(
+  name: string,
+  args: Record<string, unknown>,
+): string | undefined {
+  return generatedToolCall(name, args)?.extra?.standsFor;
+}
+
 export function isCloudMcpWithheldCall(name: string, args: Record<string, unknown>): boolean {
   const kind = chosenOpKind(args);
   return cloudMcpWithholdsTool(name) || cloudMcpWithheldOps(name).some((op) => op === kind);

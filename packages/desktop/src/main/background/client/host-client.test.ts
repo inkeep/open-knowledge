@@ -857,7 +857,7 @@ describe('opening a brain through the background process', () => {
         const requestId = String(params.requestId);
         const asked = (overrides: Record<string, unknown> = {}) =>
           connection.ask(TRASH_BRAIN_FOLDER_ASK, { requestId, folder: '/notes', ...overrides });
-        if (params.folder === 'leave') return { leaveAsked: await asked() };
+        if (params.moveFolderToTrash === false) return { leaveAsked: await asked() };
         return {
           otherRequest: await asked({ requestId: 'another-request' }),
           relative: await asked({ folder: 'notes' }),
@@ -882,10 +882,14 @@ describe('opening a brain through the background process', () => {
     });
 
     expect(await host.ask('ask-without-delete', {})).toEqual({ answered: true, reply: null });
-    expect(await host.deleteLocalBrain({ brainId: brain(brainId), folder: 'leave' })).toEqual({
+    expect(
+      await host.deleteLocalBrain({ brainId: brain(brainId), moveFolderToTrash: false }),
+    ).toEqual({
       leaveAsked: null,
     });
-    expect(await host.deleteLocalBrain({ brainId: brain(brainId), folder: 'trash' })).toEqual({
+    expect(
+      await host.deleteLocalBrain({ brainId: brain(brainId), moveFolderToTrash: true }),
+    ).toEqual({
       otherRequest: null,
       relative: null,
       admitted: { ok: true },
@@ -893,8 +897,8 @@ describe('opening a brain through the background process', () => {
     });
     expect(moved).toEqual(['/notes/resolved']);
     expect(requests).toEqual([
-      { brainId, folder: 'leave', requestId: expect.any(String) },
-      { brainId, folder: 'trash', requestId: expect.any(String) },
+      { brainId, moveFolderToTrash: false, requestId: expect.any(String) },
+      { brainId, moveFolderToTrash: true, requestId: expect.any(String) },
     ]);
     expect(requests[0]?.requestId).not.toBe(requests[1]?.requestId);
   });

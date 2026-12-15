@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { CloudAuthError } from '@inkeep/openknowledge-core/cloud-auth';
@@ -29,7 +30,7 @@ import { writeBrainIndex } from '../../../integrations/discovery-skill-index.ts'
 import { cloudTestToken } from '../cloud-token.test-helper.ts';
 import { createFederatedLocalBrains } from '../federated-brains.ts';
 import { createSqliteBrains } from './brains.ts';
-import { createCloudBrains } from './cloud.ts';
+import { type CloudBrainsOptions, createCloudBrains } from './cloud.ts';
 
 const tokenOverride = vi.hoisted(() => ({ kind: undefined as string | undefined }));
 vi.mock('@inkeep/openknowledge-core/server', async (importOriginal) => {
@@ -108,6 +109,7 @@ async function frontDoor(
   const execHints: unknown[] = [];
   const sentArguments: unknown[] = [];
   const execPaths: string[] = [];
+  const deletes: { path: string; arguments: unknown }[] = [];
   const exactReads: string[] = [];
   const lists = { count: 0 };
   let lastListed: FederatedBrain[] = [];
@@ -157,6 +159,8 @@ async function frontDoor(
       sentArguments.push(body.params.arguments);
     }
     const kind = body.params?.arguments?.op?.kind;
+    if (body.method === 'tools/call' && body.params?.name === 'brains' && kind === 'delete')
+      deletes.push({ path: pathname, arguments: body.params.arguments });
     if (
       body.method === 'tools/call' &&
       body.params?.name === 'brains' &&
@@ -172,7 +176,14 @@ async function frontDoor(
         const project = [...exactCloudBrains, ...lastListed].find((entry) => entry.id === id);
         return project && { ok: true, project };
       },
-      callApi: async ({ input }) => {
+      callApi: async ({ path, input }) => {
+        if (path.join('.') === 'brains.delete') {
+          const brain = lastListed.find((entry) =>
+            isDeepStrictEqual(input.params, { brainId: entry.id }),
+          );
+          if (!brain) throw new Error('Expected the selected brain ID for deletion');
+          return { brainId: brain.id };
+        }
         const brain = exactCloudBrains.find((entry) => entry.id === input.brainId);
         if (brain === undefined) throw new Error('Expected a known exact brain ID');
         return { id: brain.id, status: brain.status ?? 'ready' };
@@ -195,6 +206,7 @@ async function frontDoor(
     execHints,
     sentArguments,
     execPaths,
+    deletes,
     exactReads,
     lists,
     apiCalls,
@@ -210,6 +222,7 @@ async function bridge(
     readonly exactCloudBrains?: readonly ExactCloudBrain[];
     readonly readToken?: () => Promise<string | undefined>;
     readonly inSyncedFolder?: boolean;
+    readonly syncedFolder?: CloudBrainsOptions['syncedFolder'];
     readonly pinned?: string;
     readonly pinnedId?: string;
     readonly serve?: FederatedServeOptions;
@@ -229,19 +242,20 @@ async function bridge(
   writeSyncedFolderRegistry(root, [
     { folder: synced, projectUrl: 'https://cloud.example.com/projects/cloud-wine' },
   ]);
+  const cloud = createCloudBrains({
+    home: root,
+    fetch: door.fetchStub,
+    ...(options.syncedFolder && { syncedFolder: options.syncedFolder }),
+    readToken:
+      options.readToken ?? (async () => (token === undefined ? undefined : cloudTestToken(token))),
+    openSignIn: async () => false,
+  });
   const brains = createSqliteBrains({
     startupCwd: options.inSyncedFolder === true ? join(synced, 'notes') : root,
     ...(options.pinned !== undefined ? { pinned: options.pinned } : {}),
     ...(options.pinnedId !== undefined ? { pinnedId: options.pinnedId } : {}),
     brainsRoot: join(root, 'projects'),
-    cloud: createCloudBrains({
-      home: root,
-      fetch: door.fetchStub,
-      readToken:
-        options.readToken ??
-        (async () => (token === undefined ? undefined : cloudTestToken(token))),
-      openSignIn: async () => false,
-    }),
+    cloud,
   });
   cleanups.push(() => brains.close());
   const serve = await loadFederatedMcpFetch('0.0.0');
@@ -254,7 +268,7 @@ async function bridge(
     { era: 'modern' },
   );
   cleanups.push(() => client.close());
-  return { client, door };
+  return { client, door, cloud };
 }
 
 test('one bridge lists local SQLite and cloud brains together', async () => {
@@ -286,6 +300,43 @@ test('a cloud brain is forwarded to the front door under its stable ID', async (
   expect(door.sentArguments).toEqual([{ command: 'ls', brain: 'cloud-wine' }]);
   expect(door.execPaths).toEqual(['/mcp/brains/cloud-wine']);
   expect(door.served[0]?.project.id).toBe('cloud-wine');
+}, 60_000);
+
+test('deleting through the gateway stops the selected account’s sync and sends its brain ID to the account Cloud MCP', async () => {
+  const brainId = 'brn_01m9vht5hheccsq2g7kt50t2eb';
+  const stopped: string[][] = [];
+  const { client, door, cloud } = await bridge('owner', {
+    cloud: async () => [
+      { id: brainId, scope: 'acme', name: 'wine' },
+      { id: 'cloud-other', scope: 'acme', name: 'other' },
+    ],
+    syncedFolder: (url, account) => ({
+      path: '/notes',
+      withSyncOff: async (run) => {
+        stopped.push([url, account]);
+        return run();
+      },
+      probe: async () => 'present',
+      moveToTrash: null,
+    }),
+  });
+  const deleted = await client.callTool({
+    name: 'brains',
+    arguments: { brain: 'wine', op: { kind: 'delete', expectedWorkspaceId: 'our-workspace' } },
+  });
+  expect(deleted.structuredContent).toEqual({
+    brainId,
+    folder: { path: '/notes', outcome: 'kept' },
+  });
+  expect(stopped).toEqual([[`https://cloud.example.com/brains/${brainId}`, 'owner']]);
+  expect(cloud.committed().map((item) => item.projectId)).toEqual(['cloud-other']);
+  expect(door.deletes).toEqual([
+    {
+      path: '/mcp',
+      arguments: { brain: brainId, op: { kind: 'delete', expectedWorkspaceId: 'our-workspace' } },
+    },
+  ]);
+  expect(door.served).toEqual([]);
 }, 60_000);
 
 test('a skill import into a cloud brain goes to the Cloud API, not through the Cloud MCP', async () => {

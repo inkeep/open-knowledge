@@ -431,6 +431,11 @@ describe('a brain follows its folder by the locator inside it', () => {
       expect(checkLocalBrainFolder(first.projectId, { stateRoot })).toEqual({
         kind: 'present',
         contentRoot,
+        identity: {
+          device: expect.any(String),
+          inode: root_inode,
+          birth: String((await lstat(contentRoot, { bigint: true })).birthtimeNs),
+        },
         directoryIdentity: 'same-without-second-part',
       });
 

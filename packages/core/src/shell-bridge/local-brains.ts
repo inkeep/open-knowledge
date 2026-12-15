@@ -161,23 +161,36 @@ export type BrainFolderRevealRequest = z.output<typeof BrainFolderRevealRequestS
 export const BrainFolderRevealAnswerSchema = z.enum(['revealed', 'not-found']);
 export type BrainFolderRevealAnswer = z.output<typeof BrainFolderRevealAnswerSchema>;
 
-export const BRAIN_DELETE_FOLDER_CHOICES = ['trash', 'leave'] as const;
-
 export const BrainDeleteRequestSchema = z.strictObject({
   brainId: DeviceBrainIdSchema,
-  folder: z.enum(BRAIN_DELETE_FOLDER_CHOICES).meta({
+  moveFolderToTrash: z.boolean().meta({
     description:
-      '`trash` moves the brain’s folder to the system Trash before anything is deleted; `leave` makes no check of the folder and moves nothing.',
+      '`true` requests a move to the system Trash before local deletion. `false` leaves the folder alone.',
   }),
 });
 export type BrainDeleteRequest = z.output<typeof BrainDeleteRequestSchema>;
 
-export const BRAIN_DELETE_FOLDER_OUTCOMES = ['left', 'moved', 'missing'] as const;
+export const BRAIN_DELETE_FOLDER_OUTCOMES = [
+  'kept',
+  'moved_to_trash',
+  'already_gone',
+  'unconfirmed',
+] as const;
+export type BrainDeleteFolderOutcome = (typeof BRAIN_DELETE_FOLDER_OUTCOMES)[number];
 
-const folderOutcome = z.enum(BRAIN_DELETE_FOLDER_OUTCOMES).meta({
-  description:
-    'What was done with the folder: `left` means nothing was moved, which does not say a folder is there; `moved` means it went to the Trash; `missing` means nothing was at its place, so nothing was moved.',
-});
+const deletedBrainFolder = z
+  .object({
+    path: folder,
+    outcome: z.enum(BRAIN_DELETE_FOLDER_OUTCOMES).meta({
+      description:
+        '`kept` leaves the folder alone. `moved_to_trash` confirms a move to the Trash. `already_gone` means the recorded path was missing. `unconfirmed` means the folder’s identity or location could not be verified.',
+    }),
+  })
+  .nullable()
+  .meta({
+    description: 'The brain’s folder and what was done with it, or `null` when none is known.',
+  });
+export type DeletedBrainFolder = z.output<typeof deletedBrainFolder>;
 
 export const BRAIN_DELETE_FOLDER_FINDINGS = [
   'changed',
@@ -193,15 +206,27 @@ export const BrainDeleteRefusalSchema = z.discriminatedUnion('reason', [
   z.object({
     reason: z.literal('not-deleted').meta({
       description:
-        'The deletion failed before it took effect. The brain is still on this computer and a second delete finishes it.',
+        'The local store could not be removed. Check `folder` for a completed Trash move before retrying with the same brain ID.',
     }),
-    folder: folderOutcome,
+    folder: deletedBrainFolder,
     message,
   }),
   z.object({
     reason: z.literal('busy').meta({
       description:
         'A delete of this brain is already running, or a move of it to the Cloud is under way. Nothing was stopped, moved or deleted.',
+    }),
+    message,
+  }),
+  z.object({
+    reason: z.literal('cloud-move-incomplete').meta({
+      description: 'The brain’s move to Cloud needs recovery before deletion.',
+    }),
+    message,
+  }),
+  z.object({
+    reason: z.literal('cloud-move-status-unknown').meta({
+      description: 'OpenKnowledge could not verify whether this brain moved to Cloud.',
     }),
     message,
   }),
@@ -229,13 +254,18 @@ export const BrainDeleteRefusalSchema = z.discriminatedUnion('reason', [
   }),
   z.object({
     reason: z.literal('trash-refused').meta({
-      description:
-        'The folder was not moved to the Trash, so nothing was deleted: either OpenKnowledge did not offer it, because the folder is at a place it never moves to the Trash, such as a home folder or the top of a disk, or the system Trash did not take it.',
+      description: 'The Trash move failed or could not be confirmed. The local store remains.',
     }),
     trash: z.enum(TRASH_ITEM_REFUSAL_REASONS),
     detail: z.string().min(1).nullable().meta({
+      description: 'Why the move failed or is uncertain, when known.',
+    }),
+    message,
+  }),
+  z.object({
+    reason: z.literal('trash-unavailable').meta({
       description:
-        'Why the folder was not moved, when known: for a place OpenKnowledge never moves to the Trash, its own sentence naming the place and what to do instead, with `trash` as `permission-denied`, which the system can also give; otherwise the words of the failure, usually the system’s.',
+        'This computer has no Trash that OpenKnowledge can move the folder to from here, so nothing was moved or deleted.',
     }),
     message,
   }),
@@ -252,7 +282,7 @@ const brainDeleted = z.object({
   kind: z.literal('deleted').meta({
     description: 'The brain is deleted: no list holds it and no open finds it.',
   }),
-  folder: folderOutcome,
+  folder: deletedBrainFolder,
 });
 const brainDeleteRefused = z.object({
   kind: z.literal('refused'),

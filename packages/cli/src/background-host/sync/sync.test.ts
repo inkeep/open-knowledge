@@ -1904,7 +1904,7 @@ test('a folder open whose launcher is missing logs why it could not open', async
   ]);
   expect(failures[0]).toMatch(/^sync warn /);
 });
-test('disconnect during removal restores sync and the next removal renames the folder immediately after exit', async () => {
+async function startLiveFolderSync() {
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   onTestFinished(() => vi.unstubAllEnvs());
@@ -1966,6 +1966,12 @@ test('disconnect during removal restores sync and the next removal renames the f
   await sync.start();
   await firstReady.promise;
   expect(started).toHaveLength(1);
+  return { sync, connect, first, started, exited, paths, brainUrl, folder, resumed };
+}
+
+test('disconnect during removal restores sync and the next removal renames the folder immediately after exit', async () => {
+  const { sync, connect, first, started, exited, paths, brainUrl, folder, resumed } =
+    await startLiveFolderSync();
   const seen: unknown[] = [];
   first.answer((kind, params) => {
     seen.push([kind, params, [...exited]]);
@@ -1997,6 +2003,49 @@ test('disconnect during removal restores sync and the next removal renames the f
   expect(existsSync(join(home, 'Moved'))).toBe(true);
   expect(readRegistry(paths).retired).toMatchObject([{ folder, cause: 'removed' }]);
 });
+
+test.each(['original', 'replacement', 'absent'] as const)(
+  'deleting a Cloud brain stops sync and checks the %s folder before moving it',
+  async (which) => {
+    const { sync, started, exited, paths, brainUrl, folder } = await startLiveFolderSync();
+    const target = sync.manager.forBrainDeletion(brainUrl, 'principal-a');
+    expect(target.folder).toBe(folder);
+    const moved = await target.withSyncOff(
+      async () => {
+        expect(exited).toEqual(started);
+        expect(readRegistry(paths).bindings).toEqual([]);
+        expect(readRegistry(paths).retired).toMatchObject([{ folder, cause: 'turned-off' }]);
+        if (which !== 'original') {
+          renameSync(folder, join(home, 'Original'));
+          if (which === 'replacement') mkdirSync(folder);
+        }
+        expect(await target.probe()).toBe(
+          { original: 'present', replacement: 'changed', absent: 'missing' }[which],
+        );
+        return target.moveToTrash(async (path, identity) => {
+          const info = statSync(path, { bigint: true });
+          expect(identity).toMatchObject({ dev: String(info.dev), ino: String(info.ino) });
+          renameSync(path, join(home, 'Trash'));
+          return { ok: true };
+        });
+      },
+      new AbortController().signal,
+      (reason) => {
+        throw new Error(reason);
+      },
+    );
+    if (which !== 'original') {
+      expect(moved).toMatchObject({ ok: false, reason: 'folder-missing' });
+      expect(existsSync(folder)).toBe(which === 'replacement');
+      expect(existsSync(join(home, 'Original'))).toBe(true);
+      expect(existsSync(join(home, 'Trash'))).toBe(false);
+    } else {
+      expect(moved).toEqual({ ok: true });
+      expect(existsSync(join(home, 'Trash'))).toBe(true);
+      expect(readRegistry(paths).retired).toMatchObject([{ folder, cause: 'removed' }]);
+    }
+  },
+);
 
 test('a prepared folder whose sync process cannot be created is reported as not started, linked and waiting to retry, with the cause in the log', async () => {
   vi.stubEnv('HOME', home);

@@ -157,6 +157,7 @@ describe('federated API tools', () => {
       'create',
       'create_from_folder',
       'create_local',
+      'delete',
       'get',
       'get_space',
       'leave',

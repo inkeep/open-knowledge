@@ -79,6 +79,8 @@ export type {
   FederatedRelayCall,
   FederatedServeOptions,
   ForwardedToolCall,
+  SyncedFolder,
+  SyncedFolderTrashAnswer,
 } from './federated/types.ts';
 export type { AccountV1 } from './generated/binding/account-routes.ts';
 export { runApiToolOperation } from './generated/binding/brain-host.ts';

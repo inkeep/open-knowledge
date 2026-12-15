@@ -1233,7 +1233,7 @@ export function createBackgroundHostClient(deps: BackgroundHostClientDeps): Back
       const client = control ?? (await connect(null));
       if (!client) throw new ControlError('failed', unavailableNotice());
       const requestId = randomUUID();
-      if (request.folder === 'trash') pendingDeletes.set(requestId, { client });
+      if (request.moveFolderToTrash) pendingDeletes.set(requestId, { client });
       try {
         return await client.request(DELETE_LOCAL_BRAIN_REQUEST, { ...request, requestId });
       } finally {

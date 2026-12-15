@@ -1093,7 +1093,8 @@
               "site_comment_hidden",
               "site_comment_marker_kept",
               "site_html_hidden",
-              "site_callout_color_dropped"
+              "site_callout_color_dropped",
+              "folder_not_moved"
             ],
             "examples": [
               "skill_name_vendor_word",
@@ -1157,7 +1158,8 @@
               "site_comment_hidden",
               "site_comment_marker_kept",
               "site_html_hidden",
-              "site_callout_color_dropped"
+              "site_callout_color_dropped",
+              "folder_not_moved"
             ]
           },
           "detail": {
@@ -1862,6 +1864,86 @@
         "required": ["kind", "cloudOrigin", "accountId", "email", "saved"],
         "description": "The account signed in on this computer."
       },
+      "LocalListedBrain": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Permanent ID for opening this local brain. It stays the same if the folder moves or changes names."
+          },
+          "name": {
+            "type": "string",
+            "description": "Brain display name."
+          },
+          "description": {
+            "default": "",
+            "description": "One-line summary of the brain’s contents. Empty if unset or if the app cannot read the local record.",
+            "type": "string"
+          },
+          "lastOpenedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When you last opened the brain. An ISO 8601 UTC timestamp."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last time you opened the brain, in ISO 8601 UTC. Returns `null` if unknown or the local record is unreadable."
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the brain was created on this computer. An ISO 8601 UTC timestamp."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Creation time of the local record, in ISO 8601 UTC. Returns `null` if the record is unreadable."
+          },
+          "folder": {
+            "description": "Last known folder path for display, or `null` if the local record is unreadable.",
+            "type": ["string", "null"]
+          },
+          "availability": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocalAvailableBrainAvailability"
+              },
+              {
+                "$ref": "#/components/schemas/LocalSettingUpBrainAvailability"
+              },
+              {
+                "$ref": "#/components/schemas/LocalSetupIncompleteBrainAvailability"
+              },
+              {
+                "$ref": "#/components/schemas/LocalUnavailableBrainAvailability"
+              },
+              {
+                "$ref": "#/components/schemas/LocalUnknownBrainAvailability"
+              }
+            ],
+            "description": "Whether the brain can be opened from this computer.",
+            "x-openknowledge-closed-union": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "lastOpenedAt",
+          "createdAt",
+          "folder",
+          "availability"
+        ],
+        "description": "A brain stored in a folder on this computer."
+      },
       "LocalAvailableBrainAvailability": {
         "type": "object",
         "properties": {
@@ -1922,6 +2004,396 @@
         },
         "required": ["kind"],
         "description": "The app could not check the folder or read its local record in time. Availability is unknown."
+      },
+      "InternalServerError": {
+        "title": "InternalServerError",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "INTERNAL_SERVER_ERROR",
+            "description": "`INTERNAL_SERVER_ERROR` corresponds to HTTP `500`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "The operation failed unexpectedly. Check `data` for any changes that took effect.",
+        "additionalProperties": false
+      },
+      "DocumentResource": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "enum": ["document", "brain"],
+            "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`."
+          },
+          "type": {
+            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
+            "type": "string",
+            "format": "starts_with",
+            "pattern": "^urn:openknowledge:error:.*"
+          }
+        },
+        "required": ["resource"],
+        "description": "Which resource was not found."
+      },
+      "NotFoundDocumentResource": {
+        "title": "NotFoundDocumentResource",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "NOT_FOUND",
+            "description": "`NOT_FOUND` corresponds to HTTP `404`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentResource"
+              },
+              {
+                "$ref": "#/components/schemas/RefusalProblemTypeOnly"
+              }
+            ],
+            "description": "Error details for `NOT_FOUND`."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `DocumentResource` or `RefusalProblemTypeOnly`.",
+        "additionalProperties": false
+      },
+      "LocalBrainDeleted": {
+        "type": "object",
+        "properties": {
+          "brainId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "ID of the deleted brain."
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocalDeletedBrainFolder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The brain’s folder, or `null` when this computer knows of none."
+          }
+        },
+        "required": ["brainId", "folder"],
+        "description": "The deleted brain."
+      },
+      "LocalDeletedBrainFolder": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute path of the folder."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`kept` leaves the folder in place. `moved_to_trash` confirms a move to the system Trash. `already_gone` means the recorded path was missing. `unconfirmed` means the folder’s identity or location could not be verified.",
+            "x-extensible-enum": ["kept", "moved_to_trash", "already_gone", "unconfirmed"],
+            "examples": ["kept", "moved_to_trash", "already_gone", "unconfirmed"]
+          }
+        },
+        "required": ["path", "outcome"],
+        "description": "The brain’s folder and what was done with it."
+      },
+      "StillMovingRefusal": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "Path of the folder that couldn’t be deleted, relative to the brain."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "description": "Item path relative to `folder`. Folder paths end with `/`."
+                },
+                "movingTo": {
+                  "type": "string",
+                  "description": "Destination folder relative to the brain. An empty string means the root."
+                }
+              },
+              "required": ["path", "movingTo"]
+            },
+            "description": "Up to 3 items still moving, sorted by path."
+          },
+          "total": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Total number of items still moving, including those omitted from `items`."
+          }
+        },
+        "required": ["folder", "items", "total"],
+        "description": "The items in a folder that are still moving to another folder."
+      },
+      "ConcurrentOperation": {
+        "title": "ConcurrentOperation",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "CONCURRENT_OPERATION",
+            "description": "`CONCURRENT_OPERATION` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "retryAfterSeconds": {
+                "description": "Seconds to wait before retrying. `Retry-After` carries the same value.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "stillMoving": {
+                "$ref": "#/components/schemas/StillMovingRefusal"
+              },
+              "concurrencyReason": {
+                "description": "What is still running. The operation’s description lists its values. Treat an unknown value as another running change.",
+                "type": "string"
+              }
+            },
+            "description": "Error details for `CONCURRENT_OPERATION`."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "Another change to the same resource is still running. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
+      "CloudMoveIncomplete": {
+        "title": "CloudMoveIncomplete",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "CLOUD_MOVE_INCOMPLETE",
+            "description": "`CLOUD_MOVE_INCOMPLETE` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "The move to Cloud did not finish. Reconnect the original folder and reopen OpenKnowledge to recover the move. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "CloudMoveStatusUnknown": {
+        "title": "CloudMoveStatusUnknown",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "CLOUD_MOVE_STATUS_UNKNOWN",
+            "description": "`CLOUD_MOVE_STATUS_UNKNOWN` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "OpenKnowledge could not verify whether this brain moved to Cloud. Check the move before deleting the brain. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "FolderNotConfirmed": {
+        "title": "FolderNotConfirmed",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "FOLDER_NOT_CONFIRMED",
+            "description": "`FOLDER_NOT_CONFIRMED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "OpenKnowledge could not verify the brain’s folder. Check the folder before deleting the brain. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "BrainNotStopped": {
+        "title": "BrainNotStopped",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "BRAIN_NOT_STOPPED",
+            "description": "`BRAIN_NOT_STOPPED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "The brain’s server did not stop. Retry when the operation keeping it open ends. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
+      "TrashRefused": {
+        "title": "TrashRefused",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "TRASH_REFUSED",
+            "description": "`TRASH_REFUSED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "The Trash move failed or could not be confirmed. The local store remains. If the move timed out, check the folder and the Trash before trying again. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "TrashUnavailable": {
+        "title": "TrashUnavailable",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "TRASH_UNAVAILABLE",
+            "description": "`TRASH_UNAVAILABLE` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "This computer has no usable Trash. Delete without moving the folder, then remove it yourself. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "BrainNotDeleted": {
+        "title": "BrainNotDeleted",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "BRAIN_NOT_DELETED",
+            "description": "`BRAIN_NOT_DELETED` corresponds to HTTP `500`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "folderMovedToTrash": {
+                "type": "boolean",
+                "description": "Whether the folder was moved to the Trash before deletion failed."
+              }
+            },
+            "required": ["folderMovedToTrash"],
+            "description": "Error details for `BRAIN_NOT_DELETED`."
+          }
+        },
+        "required": ["defined", "code", "message", "data"],
+        "description": "The local store could not be removed. Retry deletion with the brain ID. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
+      "WriteOutcomeUnknown": {
+        "title": "WriteOutcomeUnknown",
+        "type": "object",
+        "properties": {
+          "defined": {
+            "const": true,
+            "description": "Always `true` for an error listed by this operation."
+          },
+          "code": {
+            "const": "WRITE_OUTCOME_UNKNOWN",
+            "description": "`WRITE_OUTCOME_UNKNOWN` corresponds to HTTP `504`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "description": "Additional details specific to this error."
+          }
+        },
+        "required": ["defined", "code", "message"],
+        "description": "The change did not finish in time and may or may not have taken effect. Check the current state before you repeat it. Retrying the same request does not help.",
+        "additionalProperties": false
       },
       "FolderSyncCapabilities": {
         "type": "object",
@@ -6690,80 +7162,6 @@
         "description": "The slide preview cannot show this deck. `diagnostic` says why. Retrying the same request does not help.",
         "additionalProperties": false
       },
-      "DocumentResource": {
-        "type": "object",
-        "properties": {
-          "resource": {
-            "type": "string",
-            "enum": ["document", "brain"],
-            "description": "Identifies the missing document or brain. Inaccessible brains also return `brain`. If you have access only through a shared document, missing and unshared documents both return `brain`."
-          },
-          "type": {
-            "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://docs.openknowledge.com/errors). Use `code` for missing or unknown types.",
-            "type": "string",
-            "format": "starts_with",
-            "pattern": "^urn:openknowledge:error:.*"
-          }
-        },
-        "required": ["resource"],
-        "description": "Which resource was not found."
-      },
-      "NotFoundDocumentResource": {
-        "title": "NotFoundDocumentResource",
-        "type": "object",
-        "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
-          "code": {
-            "const": "NOT_FOUND",
-            "description": "`NOT_FOUND` corresponds to HTTP `404`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DocumentResource"
-              },
-              {
-                "$ref": "#/components/schemas/RefusalProblemTypeOnly"
-              }
-            ],
-            "description": "Error details for `NOT_FOUND`."
-          }
-        },
-        "required": ["defined", "code", "message"],
-        "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `DocumentResource` or `RefusalProblemTypeOnly`.",
-        "additionalProperties": false
-      },
-      "InternalServerError": {
-        "title": "InternalServerError",
-        "type": "object",
-        "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
-          "code": {
-            "const": "INTERNAL_SERVER_ERROR",
-            "description": "`INTERNAL_SERVER_ERROR` corresponds to HTTP `500`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "description": "Additional details specific to this error."
-          }
-        },
-        "required": ["defined", "code", "message"],
-        "description": "The operation failed unexpectedly. Check `data` for any changes that took effect.",
-        "additionalProperties": false
-      },
       "GatewayTimeout": {
         "title": "GatewayTimeout",
         "type": "object",
@@ -7474,30 +7872,6 @@
         },
         "required": ["defined", "code", "message"],
         "description": "The operating system did not apply the login change: it refused, its helper could not run, or the helper did not answer and a later read found no change. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "WriteOutcomeUnknown": {
-        "title": "WriteOutcomeUnknown",
-        "type": "object",
-        "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
-          "code": {
-            "const": "WRITE_OUTCOME_UNKNOWN",
-            "description": "`WRITE_OUTCOME_UNKNOWN` corresponds to HTTP `504`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "description": "Additional details specific to this error."
-          }
-        },
-        "required": ["defined", "code", "message"],
-        "description": "The change did not finish in time and may or may not have taken effect. Check the current state before you repeat it. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "LocalDeviceBrainSettings": {
@@ -8528,41 +8902,6 @@
         "description": "The resource does not exist or you don’t have access to it. If present, `data` contains `MissingResource`.",
         "additionalProperties": false
       },
-      "StillMovingRefusal": {
-        "type": "object",
-        "properties": {
-          "folder": {
-            "type": "string",
-            "description": "Path of the folder that couldn’t be deleted, relative to the brain."
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "path": {
-                  "type": "string",
-                  "description": "Item path relative to `folder`. Folder paths end with `/`."
-                },
-                "movingTo": {
-                  "type": "string",
-                  "description": "Destination folder relative to the brain. An empty string means the root."
-                }
-              },
-              "required": ["path", "movingTo"]
-            },
-            "description": "Up to 3 items still moving, sorted by path."
-          },
-          "total": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Total number of items still moving, including those omitted from `items`."
-          }
-        },
-        "required": ["folder", "items", "total"],
-        "description": "The items in a folder that are still moving to another folder."
-      },
       "RenameTooManyDocuments": {
         "title": "RenameTooManyDocuments",
         "type": "object",
@@ -9429,46 +9768,6 @@
         },
         "required": ["defined", "code", "message"],
         "description": "This path has no document history. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "ConcurrentOperation": {
-        "title": "ConcurrentOperation",
-        "type": "object",
-        "properties": {
-          "defined": {
-            "const": true,
-            "description": "Always `true` for an error listed by this operation."
-          },
-          "code": {
-            "const": "CONCURRENT_OPERATION",
-            "description": "`CONCURRENT_OPERATION` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "retryAfterSeconds": {
-                "description": "Seconds to wait before retrying. `Retry-After` carries the same value.",
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991
-              },
-              "stillMoving": {
-                "$ref": "#/components/schemas/StillMovingRefusal"
-              },
-              "concurrencyReason": {
-                "description": "What is still running. The operation’s description lists its values. Treat an unknown value as another running change.",
-                "type": "string"
-              }
-            },
-            "description": "Error details for `CONCURRENT_OPERATION`."
-          }
-        },
-        "required": ["defined", "code", "message"],
-        "description": "Another change to the same resource is still running. Retry the same request after the delay in `Retry-After`.",
         "additionalProperties": false
       },
       "GitOperationInProgress": {
@@ -11566,6 +11865,98 @@
         ],
         "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
       },
+      "UnlistedError_4e8b0c": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UndefinedError"
+          },
+          {
+            "not": {
+              "required": ["defined", "code"],
+              "properties": {
+                "defined": {
+                  "const": true
+                },
+                "code": {
+                  "enum": ["INTERNAL_SERVER_ERROR"]
+                }
+              }
+            }
+          }
+        ],
+        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+      },
+      "UnlistedError_2daa1b": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UndefinedError"
+          },
+          {
+            "not": {
+              "required": ["defined", "code"],
+              "properties": {
+                "defined": {
+                  "const": true
+                },
+                "code": {
+                  "enum": [
+                    "CONCURRENT_OPERATION",
+                    "CLOUD_MOVE_INCOMPLETE",
+                    "CLOUD_MOVE_STATUS_UNKNOWN",
+                    "FOLDER_NOT_CONFIRMED",
+                    "BRAIN_NOT_STOPPED",
+                    "TRASH_REFUSED",
+                    "TRASH_UNAVAILABLE"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+      },
+      "UnlistedError_5af541": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UndefinedError"
+          },
+          {
+            "not": {
+              "required": ["defined", "code"],
+              "properties": {
+                "defined": {
+                  "const": true
+                },
+                "code": {
+                  "enum": ["BRAIN_NOT_DELETED"]
+                }
+              }
+            }
+          }
+        ],
+        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+      },
+      "UnlistedError_734272": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/UndefinedError"
+          },
+          {
+            "not": {
+              "required": ["defined", "code"],
+              "properties": {
+                "defined": {
+                  "const": true
+                },
+                "code": {
+                  "enum": ["WRITE_OUTCOME_UNKNOWN"]
+                }
+              }
+            }
+          }
+        ],
+        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+      },
       "UnlistedError_a93e0d": {
         "allOf": [
           {
@@ -11719,27 +12110,6 @@
                 },
                 "code": {
                   "enum": ["BRAIN_BUSY"]
-                }
-              }
-            }
-          }
-        ],
-        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-      },
-      "UnlistedError_4e8b0c": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/UndefinedError"
-          },
-          {
-            "not": {
-              "required": ["defined", "code"],
-              "properties": {
-                "defined": {
-                  "const": true
-                },
-                "code": {
-                  "enum": ["INTERNAL_SERVER_ERROR"]
                 }
               }
             }
@@ -12276,27 +12646,6 @@
         ],
         "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
       },
-      "UnlistedError_734272": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/UndefinedError"
-          },
-          {
-            "not": {
-              "required": ["defined", "code"],
-              "properties": {
-                "defined": {
-                  "const": true
-                },
-                "code": {
-                  "enum": ["WRITE_OUTCOME_UNKNOWN"]
-                }
-              }
-            }
-          }
-        ],
-        "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-      },
       "UnlistedError_8742e5": {
         "allOf": [
           {
@@ -12733,7 +13082,17 @@
           "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
         }
       },
-      "BrainId": {
+      "BrainId_5d21fa": {
+        "in": "path",
+        "required": true,
+        "name": "brainId",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The `id` of a brain on this computer. Accepts an ID only (not an alias)."
+        }
+      },
+      "BrainId_8028aa": {
         "in": "path",
         "required": true,
         "name": "brainId",
@@ -13223,6 +13582,23 @@
               "oneOf": [
                 {
                   "$ref": "#/components/schemas/InternalServerErrorFailureReference"
+                },
+                {
+                  "$ref": "#/components/schemas/UnlistedError_4e8b0c"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "InternalServerErrorOrUnlistedError_4e8b0c": {
+        "description": "500",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/InternalServerError"
                 },
                 {
                   "$ref": "#/components/schemas/UnlistedError_4e8b0c"
@@ -13904,6 +14280,23 @@
         "headers": {
           "Retry-After": {
             "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "WriteOutcomeUnknownOrUnlistedError_734272": {
+        "description": "504",
+        "content": {
+          "application/json": {
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/WriteOutcomeUnknown"
+                },
+                {
+                  "$ref": "#/components/schemas/UnlistedError_734272"
+                }
+              ]
+            }
           }
         }
       }
@@ -16613,83 +17006,7 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string",
-                            "minLength": 1,
-                            "description": "Permanent ID for opening this local brain. It stays the same if the folder moves or changes names."
-                          },
-                          "name": {
-                            "type": "string",
-                            "description": "Brain display name."
-                          },
-                          "description": {
-                            "default": "",
-                            "description": "One-line summary of the brain’s contents. Empty if unset or if the app cannot read the local record.",
-                            "type": "string"
-                          },
-                          "lastOpenedAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "description": "When you last opened the brain. An ISO 8601 UTC timestamp."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Last time you opened the brain, in ISO 8601 UTC. Returns `null` if unknown or the local record is unreadable."
-                          },
-                          "createdAt": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "format": "date-time",
-                                "description": "When the brain was created on this computer. An ISO 8601 UTC timestamp."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ],
-                            "description": "Creation time of the local record, in ISO 8601 UTC. Returns `null` if the record is unreadable."
-                          },
-                          "folder": {
-                            "description": "Last known folder path for display, or `null` if the local record is unreadable.",
-                            "type": ["string", "null"]
-                          },
-                          "availability": {
-                            "oneOf": [
-                              {
-                                "$ref": "#/components/schemas/LocalAvailableBrainAvailability"
-                              },
-                              {
-                                "$ref": "#/components/schemas/LocalSettingUpBrainAvailability"
-                              },
-                              {
-                                "$ref": "#/components/schemas/LocalSetupIncompleteBrainAvailability"
-                              },
-                              {
-                                "$ref": "#/components/schemas/LocalUnavailableBrainAvailability"
-                              },
-                              {
-                                "$ref": "#/components/schemas/LocalUnknownBrainAvailability"
-                              }
-                            ],
-                            "description": "Whether the brain can be opened from this computer.",
-                            "x-openknowledge-closed-union": true
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "name",
-                          "description",
-                          "lastOpenedAt",
-                          "createdAt",
-                          "folder",
-                          "availability"
-                        ]
+                        "$ref": "#/components/schemas/LocalListedBrain"
                       },
                       "description": "Local folder brains sorted by `id`. Excludes brains moved to the cloud."
                     },
@@ -16717,6 +17034,12 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerErrorOrUnlistedError_4e8b0c"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
@@ -16757,6 +17080,207 @@
         }
       }
     },
+    "/v1/local/brains/{brainId}": {
+      "get": {
+        "operationId": "local_brains_get",
+        "summary": "Get a local brain",
+        "description": "Returns one brain stored in a folder on this computer, as the list shows it. A brain not on this computer, or moved to the cloud, returns `404`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "tags": ["Brains"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrainId_5d21fa"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalListedBrain"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestInvalidRequestDetailsOrUnlistedError_08cd61"
+          },
+          "403": {
+            "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundDocumentResourceOrUnlistedError_e544e2"
+          },
+          "421": {
+            "$ref": "#/components/responses/Status421"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerErrorOrUnlistedError_4e8b0c"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Status4XX"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Status4XX"
+          }
+        },
+        "security": [
+          {
+            "OkLocalCapability": []
+          }
+        ],
+        "x-stability-level": "beta",
+        "x-openknowledge": {
+          "effect": "read",
+          "permission": {
+            "requires": {
+              "kind": "local-endpoint",
+              "states": []
+            },
+            "text": "Requires the desktop background process. The local brain server returns `404`."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "local_brains_delete",
+        "summary": "Delete a local brain",
+        "description": "Removes the brain from this computer and tries to delete its local store and settings. Backups, logs and files that could not be removed may remain. Keeps the folder unless you pass `moveFolderToTrash=true` in the query. Omit the request body. `BRAIN_NOT_DELETED` tells you whether the folder moved. For `WRITE_OUTCOME_UNKNOWN`, check the brain list before retrying. If you requested a move, also check the folder and the Trash.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "tags": ["Brains"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/BrainId_5d21fa"
+          },
+          {
+            "in": "query",
+            "name": "moveFolderToTrash",
+            "schema": {
+              "description": "Move the brain’s folder to the system Trash. Leave unset to keep the folder.",
+              "type": "boolean"
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalBrainDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequestInvalidRequestDetailsOrUnlistedError_08cd61"
+          },
+          "403": {
+            "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFoundDocumentResourceOrUnlistedError_e544e2"
+          },
+          "409": {
+            "description": "409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CloudMoveIncomplete"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CloudMoveStatusUnknown"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FolderNotConfirmed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainNotStopped"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TrashRefused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TrashUnavailable"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnlistedError_2daa1b"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "421": {
+            "$ref": "#/components/responses/Status421"
+          },
+          "500": {
+            "description": "500",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainNotDeleted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnlistedError_5af541"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
+          "504": {
+            "$ref": "#/components/responses/WriteOutcomeUnknownOrUnlistedError_734272"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/Status4XX"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/Status4XX"
+          }
+        },
+        "security": [
+          {
+            "OkLocalCapability": []
+          }
+        ],
+        "x-stability-level": "beta",
+        "x-openknowledge": {
+          "effect": "delete",
+          "destructive": true,
+          "permission": {
+            "requires": {
+              "kind": "local-endpoint",
+              "states": []
+            },
+            "text": "Requires the desktop background process. The local brain server returns `404`."
+          }
+        }
+      }
+    },
     "/v1/brains/{brainId}/folder-sync/capabilities": {
       "get": {
         "operationId": "brains_folderSync_capabilities_get",
@@ -16765,7 +17289,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -16884,7 +17408,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -17049,7 +17573,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -17210,7 +17734,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -17391,7 +17915,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -17563,7 +18087,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -17735,7 +18259,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -17922,7 +18446,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -18096,7 +18620,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -18196,7 +18720,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -18358,7 +18882,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -18534,7 +19058,7 @@
         "tags": ["Folder sync"],
         "parameters": [
           {
-            "$ref": "#/components/parameters/BrainId"
+            "$ref": "#/components/parameters/BrainId_8028aa"
           },
           {
             "$ref": "#/components/parameters/BindingId"
@@ -18818,6 +19342,9 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           }
         },
         "security": [
@@ -18933,21 +19460,7 @@
             "$ref": "#/components/responses/Status421"
           },
           "500": {
-            "description": "500",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/InternalServerError"
-                    },
-                    {
-                      "$ref": "#/components/schemas/UnlistedError_4e8b0c"
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/InternalServerErrorOrUnlistedError_4e8b0c"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailableOrUnlistedError_a28072WithOpenknowledgeLocalState"
@@ -19002,6 +19515,9 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           }
         },
         "security": [
@@ -19048,6 +19564,9 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
@@ -19256,6 +19775,9 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
           },
@@ -19328,22 +19850,11 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "504": {
-            "description": "504",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/WriteOutcomeUnknown"
-                    },
-                    {
-                      "$ref": "#/components/schemas/UnlistedError_734272"
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/WriteOutcomeUnknownOrUnlistedError_734272"
           },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
@@ -19426,6 +19937,9 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
           },
@@ -19482,6 +19996,9 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
@@ -19681,6 +20198,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -19770,6 +20290,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -19848,6 +20371,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -19949,6 +20475,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -20065,6 +20594,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -20154,6 +20686,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -20239,6 +20774,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -20354,6 +20892,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -20435,6 +20976,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -20548,6 +21092,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -20717,6 +21264,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -20810,6 +21360,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -20868,6 +21421,9 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
@@ -20945,6 +21501,9 @@
           "421": {
             "$ref": "#/components/responses/Status421"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"
           },
@@ -21015,6 +21574,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -21114,6 +21676,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -21229,6 +21794,9 @@
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
           },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
           },
@@ -21301,6 +21869,9 @@
           },
           "501": {
             "$ref": "#/components/responses/NotImplementedOrUnlistedError_74c489"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "507": {
             "$ref": "#/components/responses/StorageFullOrUnlistedError_9a992a"
@@ -21415,6 +21986,9 @@
           },
           "421": {
             "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
           },
           "4XX": {
             "$ref": "#/components/responses/Status4XX"

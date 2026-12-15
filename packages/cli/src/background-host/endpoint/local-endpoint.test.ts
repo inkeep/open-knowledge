@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import type WebSocket from 'ws';
 import { listedBrains } from './listed-brains.ts';
 import {
+  type DeleteThisComputersBrain,
   LOCAL_ENDPOINT_CLOSE_GRACE_MS,
   type LocalEndpoint,
   type LocalEndpointCloud,
@@ -151,6 +152,153 @@ async function streamThatNeverAnswersTheClose(): Promise<StalledPeer> {
   return { destroy: () => socket.terminate() };
 }
 
+describe('deleting a local brain', () => {
+  const path = `${LOCAL_BRAINS_PATH}/${NOTES_BRAIN_ID}`;
+  async function setup(deleteBrain: DeleteThisComputersBrain, release = () => {}) {
+    const host = await startLocalEndpoint({
+      event: () => undefined,
+      listBrains: async () => THIS_COMPUTERS_BRAINS,
+      deviceSettings: NO_DEVICE_SETTINGS_CALLS,
+      mySettings: NO_SETTINGS_CALLS,
+      deleteBrain,
+      admitCall: () => release,
+    });
+    onTestFinished(() => host.close());
+    const session = await openPageSession(host.value);
+    onTestFinished(() => session.close());
+    return { host, session };
+  }
+
+  test('the host rejects a DELETE with a body before trying to delete', async () => {
+    const remove = vi
+      .fn<DeleteThisComputersBrain>()
+      .mockResolvedValue({ kind: 'deleted', folder: null });
+    const { session } = await setup(remove);
+    const answer = await session.request({
+      method: 'DELETE',
+      path,
+      body: JSON.stringify({ moveFolderToTrash: true }),
+    });
+    expect(answer.status).toBe(400);
+    expect(JSON.parse(answer.body)).toMatchObject({ code: 'BAD_REQUEST', defined: true });
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  test('a refused move to the Trash returns a conflict', async () => {
+    const { session } = await setup(async () => ({
+      kind: 'refused',
+      refusal: {
+        reason: 'trash-refused',
+        trash: 'permission-denied',
+        message: 'Access denied.',
+        detail: null,
+      },
+    }));
+    const answer = await session.request({
+      method: 'DELETE',
+      path: `${path}?moveFolderToTrash=true`,
+    });
+    expect(answer.status).toBe(409);
+    expect(JSON.parse(answer.body)).toEqual({
+      code: 'TRASH_REFUSED',
+      defined: true,
+      message: 'Access denied.',
+    });
+    expect(answer.headers['retry-after']).toBeUndefined();
+  });
+
+  test('a confirmed store failure reports a finished Trash move separately from an unknown outcome', async () => {
+    const remove = vi
+      .fn<DeleteThisComputersBrain>()
+      .mockResolvedValueOnce({
+        kind: 'refused',
+        refusal: {
+          reason: 'not-deleted',
+          folder: { path: '/fixture/notes', outcome: 'moved_to_trash' },
+          message: 'The local store could not be removed.',
+        },
+      })
+      .mockRejectedValueOnce(new Error('Lost connection'));
+    const { session } = await setup(remove);
+    const attempt = () =>
+      session.request({ method: 'DELETE', path: `${path}?moveFolderToTrash=true` });
+    const failed = await attempt();
+    expect(failed.status).toBe(500);
+    expect(JSON.parse(failed.body)).toEqual({
+      code: 'BRAIN_NOT_DELETED',
+      defined: true,
+      message: 'The local store could not be removed.',
+      data: { folderMovedToTrash: true },
+    });
+    expect(failed.headers['retry-after']).toBeDefined();
+    const unknown = await attempt();
+    expect(unknown.status).toBe(504);
+    expect(JSON.parse(unknown.body)).toMatchObject({
+      code: 'WRITE_OUTCOME_UNKNOWN',
+      defined: true,
+      message: expect.stringMatching(/brain list.*folder.*Trash/),
+    });
+    expect(unknown.headers['retry-after']).toBeUndefined();
+  });
+
+  async function holdDelete() {
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const release = vi.fn();
+    const { host, session } = await setup(async () => {
+      started.resolve();
+      await finish.promise;
+      return { kind: 'deleted', folder: null };
+    }, release);
+    onTestFinished(() => finish.resolve());
+    const call = session.open({ method: 'DELETE', path });
+    await started.promise;
+    return { host, session, call, finish: finish.resolve, release };
+  }
+
+  test('shutdown delivers a confirmed delete result when deletion finishes within the socket grace period', async () => {
+    const { host, session, call, finish } = await holdDelete();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const closing = host.close();
+    try {
+      await vi.advanceTimersByTimeAsync(LOCAL_ENDPOINT_CLOSE_GRACE_MS - 1);
+    } finally {
+      vi.useRealTimers();
+      finish();
+    }
+    expect((await call.head)[':status']).toBe(200);
+    expect((await call.outcome).kind).toBe('ended');
+    expect(JSON.parse(call.received().toString('utf8'))).toEqual({
+      brainId: NOTES_BRAIN_ID,
+      folder: null,
+    });
+    await session.close();
+    await closing;
+  });
+
+  test('a client that disconnects during deletion does not release the host until deletion finishes', async () => {
+    const { host, session, call, finish, release } = await holdDelete();
+    call.abort();
+    await call.outcome;
+    await session.close();
+    let closed = false;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const closing = host.close().then(() => {
+      closed = true;
+    });
+    try {
+      await vi.advanceTimersByTimeAsync(2 * LOCAL_ENDPOINT_CLOSE_GRACE_MS);
+      expect(release).not.toHaveBeenCalled();
+      expect(closed).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      finish();
+      await closing;
+    }
+    expect(release).toHaveBeenCalledOnce();
+  });
+});
+
 describe('a request', () => {
   test('an admitted request that nothing serves gets the public API’s 404 with the CORS grant', async () => {
     const answer = await (await page()).request();
@@ -175,10 +323,18 @@ describe('a request', () => {
     const session = await openPageSession(ending.value);
     onTestFinished(() => session.close());
 
-    const answer = await session.request({ path: LOCAL_BRAINS_PATH });
-
-    expect(answer.status).toBe(503);
-    expect(answer.headers['access-control-allow-origin']).toBe('ok-app://localhost');
+    const path = `${LOCAL_BRAINS_PATH}/${NOTES_BRAIN_ID}`;
+    for (const request of [
+      { method: 'GET', path: LOCAL_BRAINS_PATH },
+      { method: 'GET', path },
+      { method: 'DELETE', path },
+    ] as const) {
+      const answer = await session.request(request);
+      expect(answer.status).toBe(503);
+      expect(answer.body).toBe('');
+      expect(answer.headers['content-type']).toBeUndefined();
+      expect(answer.headers['access-control-allow-origin']).toBe('ok-app://localhost');
+    }
   });
 
   test('this computer’s brains are answered with the CORS grant by an endpoint that has no Cloud part', async () => {

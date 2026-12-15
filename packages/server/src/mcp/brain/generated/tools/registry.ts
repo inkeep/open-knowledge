@@ -3,6 +3,7 @@ import { AssetVersionIdSchema } from '@inkeep/openknowledge-core/uploads';
 import type { ToolAnnotations } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { brainsCreateLocal } from '../extras/brains-create-local.ts';
+import { brainsDelete } from '../extras/brains-delete.ts';
 import {
   brainsBindFolder,
   brainsCreateFromFolder,
@@ -119,6 +120,7 @@ export const TOOL_TABLE = [
     extras: [
       brainsList,
       brainsCreateLocal,
+      brainsDelete,
       brainsCreateFromFolder,
       brainsBindFolder,
       brainsSyncFolder,
