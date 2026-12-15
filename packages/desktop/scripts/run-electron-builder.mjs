@@ -34,7 +34,8 @@ execFileSync(process.execPath, ['scripts/prepare-sqlite.mjs', ...args], { stdio:
 const buildDir = join(process.cwd(), '.variant-build');
 const profilePath = join(process.cwd(), `build/embedded.${variant.name}.provisionprofile`);
 const profileAvailable = variant.name === 'stable' || existsSync(profilePath);
-const packagingMac = buildTargetPlatform(args) === 'darwin';
+const targetPlatform = buildTargetPlatform(args);
+const packagingMac = targetPlatform === 'darwin';
 const signingRequested = Boolean(process.env.CSC_LINK || process.env.CSC_KEYCHAIN);
 
 if (packagingMac && signingRequested && !profileAvailable) {
@@ -71,7 +72,7 @@ const config = createVariantBuilderConfig(
   },
   sourceVersion,
 );
-if (args.includes('--linux')) config.npmRebuild = false;
+if (targetPlatform === 'linux') config.npmRebuild = false;
 const product = DESKTOP_PRODUCTS[variant.name];
 if (packagingMac && product.backgroundHost) {
   const built = await buildMenuBarApp({

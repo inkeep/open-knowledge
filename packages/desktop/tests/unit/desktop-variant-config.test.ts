@@ -646,6 +646,22 @@ describe('electron-builder wrapper execution', () => {
     },
   );
 
+  test.each<NodeJS.Platform>(['linux', 'win32', 'darwin'])(
+    'a bare --dir build on %s keeps host targeting and skips dependency rebuilds only on Linux',
+    async (platform) => {
+      const args = ['--dir', '--publish', 'never'];
+      const { fixture, result } = await runBuilder(args, 0, false, platform);
+      expect(result.status, result.stderr).toBe(0);
+      for (const file of ['prepare-sqlite.json', 'sqlite-driver.json']) {
+        expect(JSON.parse(readFileSync(join(fixture, file), 'utf8'))).toEqual(args);
+      }
+      const generated = parseBuilderConfig(
+        readFileSync(join(fixture, '.variant-build/electron-builder.yml'), 'utf8'),
+      );
+      expect(generated.npmRebuild).toBe(platform === 'linux' ? false : baseRebuild);
+    },
+  );
+
   test('fails a macOS package whose builder wrote no update manifest', async () => {
     const { result } = await runBuilder(
       ['--mac', '--publish', 'never'],

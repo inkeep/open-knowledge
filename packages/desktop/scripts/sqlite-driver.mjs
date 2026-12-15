@@ -10,7 +10,7 @@ import {
 import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { sqliteBuildArches } from './sqlite-build-targets.mjs';
+import { buildTargetPlatform, sqliteBuildArches } from './sqlite-build-targets.mjs';
 
 const DESKTOP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STAGING_ROOT = join(DESKTOP_ROOT, 'build', 'sqlite-driver-staging');
@@ -37,7 +37,7 @@ function version(dir) {
 }
 
 export function stagedSqliteBindings(args, nativeRoot = SQLITE_NATIVE_STAGING) {
-  const platform = args.includes('--win') ? 'win32' : 'linux';
+  const platform = buildTargetPlatform(args);
   return sqliteBuildArches(args, { platform, arch: process.arch }).map((arch) => {
     const prefix = `${platform}-${arch}-electron-`;
     const matches = existsSync(nativeRoot)
@@ -60,8 +60,9 @@ export async function stageCloudSqliteDrivers(
   args,
   { nativeRoot = SQLITE_NATIVE_STAGING, stagingRoot = STAGING_ROOT } = {},
 ) {
+  const targetPlatform = buildTargetPlatform(args);
   const drivers =
-    args.includes('--win') || args.includes('--linux')
+    targetPlatform === 'win32' || targetPlatform === 'linux'
       ? stagedSqliteBindings(args, nativeRoot)
       : sqliteBuildArches(args).map((arch) => ({ arch }));
   rmSync(stagingRoot, { recursive: true, force: true });

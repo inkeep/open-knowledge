@@ -73,7 +73,7 @@
       "command": ["node", "scripts/write-release-stamp.mjs"]
     },
     "build:desktop": {
-      "env": ["OK_DESKTOP_VARIANT", "OK_CLOUD_ORIGIN", "GITHUB_SHA"],
+      "env": ["OK_DESKTOP_VARIANT", "OK_DESKTOP_SIMULATE_OFFLINE", "OK_CLOUD_ORIGIN", "GITHUB_SHA"],
       "dependsOn": ["^build", "@inkeep/openknowledge#build"],
       "outputs": ["out/**"]
     },
@@ -98,8 +98,22 @@
     },
     "build:desktop:dir": {
       "dependsOn": ["build:desktop"],
+      "cache": false,
       "outputs": ["dist-desktop/**"],
-      "env": ["ELECTRON_CACHE", "ELECTRON_MIRROR"]
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "BUILD_VERSION",
+        "ELECTRON_CACHE",
+        "ELECTRON_MIRROR"
+      ],
+      "passThroughEnv": [
+        "CSC_IDENTITY_AUTO_DISCOVERY",
+        "CSC_NAME",
+        "CSC_KEYCHAIN",
+        "CSC_LINK",
+        "CSC_KEY_PASSWORD"
+      ]
     },
     "rebuild:native": {
       "cache": false,

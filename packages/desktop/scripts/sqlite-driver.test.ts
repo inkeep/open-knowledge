@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, registerHooks } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import {
   SQLITE_DRIVER_STAGING,
@@ -83,6 +83,59 @@ describe('a Cloud Linux or Windows build reuses the Electron SQLite binding stag
     },
   );
 });
+
+test.for([
+  { platform: 'linux', expected: 'linux staged' },
+  { platform: 'win32', expected: 'win32 staged' },
+  { platform: 'darwin', expected: 'rebuilt' },
+])(
+  'bare --dir on $platform ships only the host CLI SQLite binding ($expected)',
+  async ({ platform, expected }, { onTestFinished }) => {
+    const root = mkdtempSync(join(tmpdir(), 'ok-sqlite-dir-'));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const nativeRoot = join(root, 'native');
+    const stagingRoot = join(root, 'drivers');
+    const arch = process.arch;
+    const source = join(nativeRoot, `${platform}-${arch}-electron-150`);
+    mkdirSync(source, { recursive: true });
+    writeFileSync(join(source, 'manifest.json'), JSON.stringify({ version: cliDriverVersion }));
+    writeFileSync(join(source, 'better_sqlite3.node'), `${platform} staged`);
+
+    const rebuild = join(root, 'rebuild.cjs');
+    writeFileSync(
+      rebuild,
+      `const fs = require('node:fs');
+       const { join } = require('node:path');
+       exports.rebuild = ({ buildPath }) => {
+         const dir = join(buildPath, 'node_modules/better-sqlite3/build/Release');
+         fs.mkdirSync(dir, { recursive: true });
+         fs.writeFileSync(join(dir, 'better_sqlite3.node'), 'rebuilt');
+       };`,
+    );
+    const hooks = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier === '@electron/rebuild')
+          return { url: pathToFileURL(rebuild).href, shortCircuit: true };
+        return nextResolve(specifier, context);
+      },
+    });
+    onTestFinished(() => hooks.deregister());
+    const original = process.platform;
+    Object.defineProperty(process, 'platform', { value: platform });
+    onTestFinished(() => {
+      Object.defineProperty(process, 'platform', { value: original });
+    });
+
+    await stageCloudSqliteDrivers(['--dir', '--publish', 'never'], { nativeRoot, stagingRoot });
+    expect(readdirSync(stagingRoot)).toEqual([arch]);
+    const binary = join(
+      stagingRoot,
+      arch,
+      'node_modules/better-sqlite3/build/Release/better_sqlite3.node',
+    );
+    expect(readFileSync(binary, 'utf8')).toBe(expected);
+  },
+);
 
 describe('a Windows Cloud build stages a CLI SQLite driver for each arch it packages', () => {
   const bindings = {
