@@ -280,7 +280,6 @@ const VENDOR_EXTENSION = /^x-openknowledge(?:-[a-z0-9]+)*$/;
 const OUTSIDE_TOOL_EXTENSIONS: ReadonlySet<string> = new Set([
   'x-displayName',
   'x-extensible-enum',
-  'x-speakeasy-deprecation-replacement',
   'x-stability-level',
   'x-sunset',
   'x-tagGroups',

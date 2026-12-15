@@ -5596,7 +5596,7 @@ describe('vendor prefix rules', () => {
                   'x-openknowledge': { effect: 'read', 'x-inside': true },
                   'x-stability-level': 'beta',
                   'x-sunset': '2027-01-01',
-                  'x-speakeasy-deprecation-replacement': 'things_list',
+                  'x-openknowledge-replacement': 'things_list',
                   responses: {
                     '200': {
                       description: 'A thing.',
