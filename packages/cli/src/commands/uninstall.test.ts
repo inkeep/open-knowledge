@@ -998,7 +998,7 @@ test('--purge-content names what it removes', () => {
   const option = uninstallCommand().options.find((entry) => entry.long === '--purge-content');
 
   expect(option?.description).toBe(
-    `Also remove this channel's local backups and the user-authored skills, SQLite brains and backups in ~/.openknowledge/skills, ~/.openknowledge/brains, ~/.openknowledge/projects and ~/.openknowledge/backups (shared by every channel). Still keeps ${SHARED_KEPT}, shared by every channel`,
+    `Also remove this channel's own SQLite brains and backups and the user-authored skills in ~/.openknowledge/skills (shared by every channel). Stable's SQLite brains and backups in ~/.openknowledge are removed only when purging Stable. Still keeps ${SHARED_KEPT}, shared by every channel`,
   );
 });
 

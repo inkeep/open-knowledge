@@ -584,7 +584,7 @@ export function uninstallCommand(): Command {
     .option('--dry-run', 'Print the removal plan and exit without changing anything')
     .option(
       '--purge-content',
-      `Also remove this channel's local backups and the user-authored skills, SQLite brains and backups in ~/${OPENKNOWLEDGE_DIR}/skills, ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAINS_FOLDER}, ~/${OPENKNOWLEDGE_DIR}/${EARLIER_LOCAL_PROJECTS_FOLDER} and ~/${OPENKNOWLEDGE_DIR}/${LOCAL_BRAIN_BACKUPS_FOLDER} (shared by every channel). Still keeps ${sharedHomeEntriesList(true)}, shared by every channel`,
+      `Also remove this channel's own SQLite brains and backups and the user-authored skills in ~/${OPENKNOWLEDGE_DIR}/skills (shared by every channel). Stable's SQLite brains and backups in ~/${OPENKNOWLEDGE_DIR} are removed only when purging Stable. Still keeps ${sharedHomeEntriesList(true)}, shared by every channel`,
     )
     .addOption(
       new Option(

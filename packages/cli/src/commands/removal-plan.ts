@@ -418,10 +418,9 @@ const BRAIN_STORE_FOLDERS = [LOCAL_BRAINS_FOLDER, LOCAL_BRAIN_BACKUPS_FOLDER];
 
 const PURGED_USER_CONTENT = 'including user-authored skills, SQLite brains and their backups';
 
-const PURGED_FOLDER_CONTENT: Readonly<Record<string, string>> = {
+const PURGED_FOLDER_CONTENT = {
   [SKILLS_STORE_DIRNAME]: 'user-authored skills',
-  [LOCAL_BRAIN_BACKUPS_FOLDER]: 'backups of SQLite brains and folder sync records',
-};
+} as const;
 
 function keptUserContent(home: string, dir: string): string {
   const kept = [SKILLS_STORE_DIRNAME, sharedStoreFolder(home)].map((name) => `${dir}/${name}`);
@@ -478,33 +477,28 @@ function globalDirectoryOps(
     ];
   }
   const sharedHome = `~/${OPENKNOWLEDGE_DIR}`;
-  const purgedFolders = [
-    ...KEPT_USER_CONTENT,
-    ...BRAIN_STORE_FOLDERS.filter((name) => pathPresent(join(home, OPENKNOWLEDGE_DIR, name))),
-  ];
-  return [
+  const ops: RemovalOp[] = [
     {
       kind: 'remove-path',
       group: 'Global directory',
       requiresSuccessfulCleanup: true,
       label: purgeContent
-        ? `Remove ${dir} (including SQLite brains and their backups)`
+        ? `Remove ${dir} (including this edition's SQLite brains and their backups)`
         : `Clear ${dir} except ${dir}/${LOCAL_BRAIN_BACKUPS_FOLDER} (keeping ${keptUserContent(home, sharedHome)}, shared by every channel)`,
       path: openKnowledgeUserHomeDir(home),
       ...(purgeContent ? {} : { preserve: [LOCAL_BRAIN_BACKUPS_FOLDER] }),
     },
-    ...(purgeContent
-      ? purgedFolders.map(
-          (name): RemovalOp => ({
-            kind: 'remove-path',
-            group: 'Global directory',
-            requiresSuccessfulCleanup: true,
-            label: `Remove ${sharedHome}/${name} (${PURGED_FOLDER_CONTENT[name] ?? 'SQLite brains'}, shared by every channel)`,
-            path: join(home, OPENKNOWLEDGE_DIR, name),
-          }),
-        )
-      : []),
   ];
+  if (purgeContent) {
+    ops.push({
+      kind: 'remove-path',
+      group: 'Global directory',
+      requiresSuccessfulCleanup: true,
+      label: `Remove ${sharedHome}/${SKILLS_STORE_DIRNAME} (${PURGED_FOLDER_CONTENT[SKILLS_STORE_DIRNAME]}, shared by every channel)`,
+      path: join(home, OPENKNOWLEDGE_DIR, SKILLS_STORE_DIRNAME),
+    });
+  }
+  return ops;
 }
 
 function standardRcFiles(home: string): string[] {
