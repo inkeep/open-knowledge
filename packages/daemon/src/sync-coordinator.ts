@@ -4339,6 +4339,14 @@ export class SyncCoordinator {
           );
         }
       }
+      const incident = this.#stuck.get(receipt.docId);
+      if (!uncertain && incident !== null && retriesUntilResolved(incident)) {
+        this.#markStuck({
+          ...remarkOf(incident, receipt.origin),
+          originalOperationId: receipt.operationId,
+        });
+        continue;
+      }
       this.#stuck.mark({
         docId: receipt.docId,
         relPath: creationPath ?? target.relPath,
