@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { readBrainServer } from '../brain-server.test-helper.ts';
 import { createRestartableServer } from './restartable-server.test-helper.ts';
-import { agentWriteMdRequest, cliFetch } from './test-harness.ts';
+import { agentWriteMdRequest } from './test-harness.ts';
 
 test('the server process exits when its owning IPC channel closes without losing a persisted doc', async () => {
   const server = await createRestartableServer();
@@ -30,8 +31,8 @@ test('process crash releases ownership only after exit and replacement uses a fr
     await expect(createRestartableServer({ contentDir: initial.contentDir })).rejects.toThrow(
       /already running|content ownership is already held|already held by another daemon/,
     );
-    const info = await cliFetch(`http://127.0.0.1:${initial.port}/api/server-info`);
-    expect((await info.json()).serverInstanceId).toBe(initial.serverInstanceId);
+    const info = await readBrainServer(`http://127.0.0.1:${initial.port}`);
+    expect(info.serverInstanceId).toBe(initial.serverInstanceId);
     server = await initial.killAndRestartOnSamePort({ downtimeMs: 0 });
     expect(await initial.exited).toEqual({ code: null, signal: 'SIGKILL' });
     expect(server.pid).not.toBe(initial.pid);

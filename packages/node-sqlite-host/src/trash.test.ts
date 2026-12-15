@@ -410,11 +410,11 @@ test('the removed system-trash clean-up operation answers 404 and leaves the pag
   expect((await ok<Listing>(v1('trash'))).items).toEqual([]);
 });
 
-test('server-info reports how long the trash keeps what is deleted', async () => {
-  const response = await fetch(`${host.url}/api/server-info`, {
+test('the server read answers how long the trash keeps what is deleted', async () => {
+  const response = await fetch(`${host.url}/v1/brains/local/server`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(response.status).toBe(200);
-  const info = (await response.json()) as { contentTrash?: { retentionDays: number } };
-  expect(info.contentTrash?.retentionDays).toBeGreaterThan(0);
+  const info = (await response.json()) as { trashRetentionDays?: number };
+  expect(info.trashRetentionDays).toBeGreaterThan(0);
 });

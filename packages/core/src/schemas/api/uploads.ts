@@ -14,11 +14,7 @@ import { closedResponseUnion } from '../../public-api/response-union.ts';
 import { UserSchema } from '../../public-api/schemas.ts';
 import { warningsField } from '../../public-api/warnings.ts';
 import { RequestIdSchema, ResourceIdSchemas } from '../../resource-ids.ts';
-import {
-  DescribedProblemDetailsSchema,
-  type ProblemType,
-  ServerInfoSuccessSchema,
-} from './_envelope.ts';
+import { DescribedProblemDetailsSchema, type ProblemType } from './_envelope.ts';
 import { DocumentSchema, StoredFileReasonSchema } from './document-read.ts';
 import { StrongEtagSchema } from './etag.ts';
 import { parentBrainId } from './file-item-fields.ts';
@@ -110,7 +106,14 @@ export const StoredUploadDigestSchema = z.preprocess(
 );
 export type UploadDigest = z.infer<typeof UploadDigestSchema>;
 
-export const UploadLimitsSchema = ServerInfoSuccessSchema.shape.uploadLimits.unwrap();
+export const UploadLimitsSchema = z
+  .object({
+    maxSize: z.number().int().positive(),
+    singlePartMaxSize: z.number().int().positive(),
+    partSize: z.number().int().positive(),
+    maxConcurrentParts: z.number().int().positive(),
+  })
+  .loose();
 export type UploadLimits = z.infer<typeof UploadLimitsSchema>;
 
 export const UploadNamingSchema = z.enum(['keep', 'exact', 'paste']);

@@ -1,5 +1,6 @@
 import { WebSocketStatus } from '@hocuspocus/provider';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { refusedStatus } from '@/test-utils/brain-server-reads.test-helper';
 import { setBrowserBrainId } from './brain-capabilities';
 import { installClientFetchWrapper } from './client-fetch';
 import { CollaborationLifecycle } from './collaboration-lifecycle';
@@ -22,6 +23,8 @@ function browserReportsGoingOffline() {
 }
 
 beforeEach(() => {
+  window.history.replaceState(null, '', `/projects/${BRAIN_ID}/`);
+  setBrowserBrainId(null);
   vi.spyOn(Navigator.prototype, 'onLine', 'get').mockReturnValue(false);
   browserReportsGoingOffline();
 });
@@ -76,11 +79,10 @@ async function pageRequestsOnceCallerReachesNetwork(held: HeldRequest[]): Promis
   return sentBy(held, false).length;
 }
 
-function answerWithObservedBody(request: HeldRequest, status: number): Promise<void> {
-  const released = Promise.withResolvers<void>();
-  const body = new ReadableStream({ cancel: () => released.resolve() });
-  request.reply.resolve(new Response(body, { status }));
-  return released.promise;
+async function refuseAndAwaitItsReading(request: HeldRequest, status: number): Promise<void> {
+  const refusal = refusedStatus(status, 'SERVICE_UNAVAILABLE');
+  request.reply.resolve(refusal);
+  await expect.poll(() => refusal.bodyUsed).toBe(true);
 }
 
 function sessionOnSocketOpenedNow(): CollaborationSession {
@@ -159,7 +161,7 @@ test('frames ask the server one request at a time, and not again after it answer
     1,
   );
 
-  await answerWithObservedBody(asked, 503);
+  await refuseAndAwaitItsReading(asked, 503);
   session.websocket.emit('message', { data: '1' });
   expect(await pageRequestsOnceCallerReachesNetwork(held), 'a frame after a refusal').toBe(1);
   expect(offlineWithoutServer(), 'after a refusal').toBe(true);

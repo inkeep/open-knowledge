@@ -1,12 +1,10 @@
-import { ServerInfoSuccessSchema } from '@inkeep/openknowledge-core';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
+import { daemonPublicApi } from './public-api.ts';
 import { DaemonAuthenticationError, type DaemonTransport } from './transport.ts';
 
 export type DocumentRecoveryProvider =
   | { readonly kind: 'supported' }
-  | {
-      readonly kind: 'unknown';
-      readonly reason: 'missing' | 'invalid' | 'unavailable' | 'identity-not-owned';
-    };
+  | { readonly kind: 'unknown'; readonly reason: 'unavailable' };
 
 const DISCOVERY_TIMEOUT_MS = 5_000;
 
@@ -14,28 +12,17 @@ export async function discoverDocumentRecoveryProvider(
   serverUrl: string,
   transport?: DaemonTransport,
 ): Promise<DocumentRecoveryProvider> {
+  const { client, projectId: brainId } = daemonPublicApi(serverUrl, transport);
   try {
-    const response = await (transport?.fetch ?? fetch)(
-      `${serverUrl.replace(/\/$/, '')}/api/server-info`,
-      { signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS), redirect: 'error' },
+    await client.brains.server.get(
+      { brainId },
+      { signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS) },
     );
-    if (response.status === 401 || response.status === 403) throw new DaemonAuthenticationError();
-    if (!response.ok) {
-      await response.body?.cancel();
-      return { kind: 'unknown', reason: 'unavailable' };
-    }
-    const parsed = ServerInfoSuccessSchema.safeParse(await response.json());
-    if (!parsed.success) return { kind: 'unknown', reason: 'invalid' };
-    switch (parsed.data.storeOwnsDocIdentity) {
-      case true:
-        return { kind: 'supported' };
-      case false:
-        return { kind: 'unknown', reason: 'identity-not-owned' };
-      case undefined:
-        return { kind: 'unknown', reason: 'missing' };
-    }
+    return { kind: 'supported' };
   } catch (error) {
     if (error instanceof DaemonAuthenticationError) throw error;
+    const { status } = classifyPublicApiError(error);
+    if (status === 401 || status === 403) throw new DaemonAuthenticationError();
     return { kind: 'unknown', reason: 'unavailable' };
   }
 }

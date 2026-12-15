@@ -136,9 +136,7 @@ the shared queue for long. Network work still runs inside the queue; moving it o
 work.
 
 Every server the daemon syncs with, OpenKnowledge Cloud and the local folder host, owns document
-identity (`storeOwnsDocIdentity` in `/api/server-info`). A server that answers otherwise is
-treated like one whose capability is unknown: sync holds new changes until it can check the
-server again. A background process too old to report automatic recovery shows a restart notice
+identity. Until `GET /v1/brains/{brainId}/server` answers, sync holds new changes and checks the server again. A background process too old to report automatic recovery shows a restart notice
 and keeps Repair this file and Repair cloud sync.
 
 ## Exclusion and path refusals

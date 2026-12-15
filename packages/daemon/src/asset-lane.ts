@@ -1671,7 +1671,7 @@ export class AssetLane {
       if (this.#stopped) return;
       if (deadline?.aborted !== true) throw err;
       this.#log.warn(
-        { event: 'asset.limits.read-expired', op: 'server-info' },
+        { event: 'asset.limits.read-expired', op: 'server' },
         'The cloud did not advertise its upload limits in time; keeping the limits in force',
       );
       return;

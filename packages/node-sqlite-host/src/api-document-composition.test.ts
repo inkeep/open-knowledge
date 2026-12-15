@@ -30,7 +30,8 @@ afterAll(async () => {
 const documentContent = (docName: string) =>
   `${server.url}/v1/brains/local/documents/content?${new URLSearchParams({ path: `${docName}.md` })}`;
 
-const NATIVE_READ = '/api/server-info';
+const NATIVE_READ = '/api/config';
+const NATIVE_WRITE = '/api/create-page';
 
 describe('document reads over the composed listener — served natively', () => {
   test('chained route groups and the brain listing answer on one server', async () => {
@@ -43,7 +44,7 @@ describe('document reads over the composed listener — served natively', () => 
     });
     expect(listing.status).toBe(200);
     expect(listing.headers.get('x-request-id')).not.toBeNull();
-    const serverInfo = await fetch(`${server.url}/api/server-info`, {
+    const serverInfo = await fetch(`${server.url}/api/config`, {
       headers: { 'openknowledge-connection-type': 'cli' },
     });
     expect(serverInfo.status).toBe(200);
@@ -188,18 +189,23 @@ describe('document reads over the composed listener — served natively', () => 
     expect(body.detail ?? body.title).toContain('Proxied request refused');
   });
 
-  test('method gate holds on the native mount (POST answers 405 + Allow: GET)', async () => {
-    const res = await fetch(`${server.url}${NATIVE_READ}`, {
+  test('method gate holds on the native mount (GET answers 405 + Allow: POST)', async () => {
+    const res = await fetch(`${server.url}${NATIVE_WRITE}`, {
       headers: { 'openknowledge-connection-type': 'cli' },
-      method: 'POST',
     });
     expect(res.status).toBe(405);
-    expect(res.headers.get('allow')).toBe('GET');
+    expect(res.headers.get('allow')).toBe('POST');
   });
 
   test('allowed browser Origin gets CORS reflection on a ported route', async () => {
-    const res = await fetch(`${server.url}${NATIVE_READ}`, {
-      headers: { 'openknowledge-connection-type': 'cli', Origin: server.url },
+    const res = await fetch(`${server.url}${NATIVE_WRITE}`, {
+      method: 'POST',
+      headers: {
+        'openknowledge-connection-type': 'cli',
+        'content-type': 'application/json',
+        Origin: server.url,
+      },
+      body: JSON.stringify({ path: 'from-own-page.md' }),
     });
     expect(res.status).toBe(200);
     expect(res.headers.get('access-control-allow-origin')).toBe(server.url);
@@ -207,7 +213,7 @@ describe('document reads over the composed listener — served natively', () => 
   });
 
   test('OPTIONS preflight answers 204 on a ported route', async () => {
-    const res = await fetch(`${server.url}${NATIVE_READ}`, {
+    const res = await fetch(`${server.url}${NATIVE_WRITE}`, {
       method: 'OPTIONS',
       headers: { 'openknowledge-connection-type': 'cli', Origin: server.url },
     });

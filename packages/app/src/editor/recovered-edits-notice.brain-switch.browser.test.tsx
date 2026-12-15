@@ -62,7 +62,11 @@ function desktopWindow(
   return created;
 }
 
-function showBrain(brainId: typeof ATLAS, name: string, creation: RecoveryDocumentCreation) {
+function showBrain(
+  brainId: typeof ATLAS,
+  name: string,
+  creation: RecoveryDocumentCreation | undefined,
+) {
   switchBrainScope({ brainPath: null });
   enterListedBrain({
     brain: { host: 'device', brainId },
@@ -77,7 +81,7 @@ function showBrain(brainId: typeof ATLAS, name: string, creation: RecoveryDocume
 }
 
 async function noticeOnAtlas(
-  creation: RecoveryDocumentCreation,
+  creation: RecoveryDocumentCreation | undefined,
   createReply?: () => Response | Promise<Response>,
 ) {
   const created = desktopWindow(createReply);
@@ -101,7 +105,7 @@ async function noticeOnAtlas(
   return { ...atlas, created };
 }
 
-const SAVES = { initialContent: true, editorOpenByteLimit: null } as const;
+const SAVES = { editorOpenByteLimit: null } as const;
 
 test('Download leads after a save refusal recommends it and the stored copy can still be saved', async () => {
   const originalUrl = location.href;
@@ -230,8 +234,8 @@ test('while another brain is shown, a recovered edit names its brain and offers 
     .not.toBeInTheDocument();
 });
 
-test('while another brain is shown, a recovered edit its brain would not save only names that brain', async () => {
-  const atlas = await noticeOnAtlas({ initialContent: false, editorOpenByteLimit: null });
+test('while another brain is shown, a recovered edit whose brain has not answered its capabilities only names that brain', async () => {
+  const atlas = await noticeOnAtlas(undefined);
   expect(screen.queryByRole('button', { name: 'Save as new document' })).toBeNull();
 
   atlas.leave();

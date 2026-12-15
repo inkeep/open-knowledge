@@ -1,11 +1,8 @@
-import { type BrainServer, classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
-import {
-  ALL_FILE_OPS_CAPABILITIES,
-  type ServerInfoSuccess,
-} from '@inkeep/openknowledge-core/schemas/api';
+import type { BrainServerStatus } from '@inkeep/openknowledge-core/public-api';
+import { ALL_FILE_OPS_CAPABILITIES } from '@inkeep/openknowledge-core/schemas/api';
 import { brainServerUploadLimits } from '@inkeep/openknowledge-core/uploads';
 import type { ProviderPool } from '../editor/provider-pool';
-import { isDesktopPage } from './brain-capabilities';
+import { isCloudHost, isDesktopPage } from './brain-capabilities';
 import { getShownBrain } from './brain-scope';
 import { readShownBrainServer } from './brain-server-facts';
 import { setContentTrashRetentionDays, setDeleteUndo } from './content-trash';
@@ -29,11 +26,10 @@ import {
   setAdvertisedServerCapabilities,
 } from './server-capabilities-store';
 import {
-  readServerInfo,
-  type ServerInfoRead,
-  statusMayClearByWaiting,
-  takeOpeningServerInfo,
-  warnServerInfoProblem,
+  readServerStatus,
+  type ServerRead,
+  settleServerRead,
+  takeOpeningServerStatus,
 } from './server-info-read';
 import { setServerInstanceId } from './server-instance-store';
 import { setObservedProtocolVersion } from './server-protocol-store';
@@ -61,33 +57,27 @@ function base64ToBytes(base64: string): Uint8Array {
   return bytes;
 }
 
-type ServerInfoReadOutcome = ServerInfoRead['outcome'];
-
-type AppliedServerInfo =
-  | { readonly outcome: 'answered'; readonly info: ServerInfoSuccess | null }
-  | { readonly outcome: Exclude<ServerInfoReadOutcome, 'answered'> };
+type ServerInfoOutcome = ServerRead<unknown>['outcome'];
 
 export function refreshServerInfo(
   pool: ProviderPool,
-  baseUrl = '',
   signal?: AbortSignal,
-): Promise<ServerInfoReadOutcome> {
-  return applyServerInfoRead(pool, () => readServerInfo(baseUrl, signal), signal);
+): Promise<ServerInfoOutcome> {
+  return applyServerInfoRead(pool, () => readServerStatus(signal), signal);
 }
 
 async function applyServerInfoRead(
   pool: ProviderPool,
-  readInfo: () => Promise<ServerInfoRead>,
+  readStatus: () => Promise<ServerRead<BrainServerStatus>>,
   signal?: AbortSignal,
-): Promise<ServerInfoReadOutcome> {
+): Promise<ServerInfoOutcome> {
   const reportSkillsRevision = startServerSkillsRevisionRead();
   let skillsRevision: string | undefined;
   try {
-    const applied: AppliedServerInfo = isDesktopPage()
-      ? await applyShownBrainServer(pool, readInfo, signal)
-      : applyServerInfo(pool, await readInfo(), signal);
+    const applied = await applyShownBrainServer(pool, readStatus, signal);
     if (signal?.aborted) return 'stopped';
-    if (applied.outcome === 'answered') skillsRevision = applied.info?.skillsRevision;
+    if (applied.outcome === 'answered')
+      skillsRevision = applied.answer?.skillsRevision ?? undefined;
     else markServerInfoFailed();
     return applied.outcome;
   } finally {
@@ -101,17 +91,14 @@ const SERVER_INFO_RETRY_DELAYS_MS: readonly [number, ...number[]] = [
 
 export function startServerInfoRefresh(
   pool: ProviderPool,
-  baseUrl = '',
   retryDelaysMs: readonly [number, ...number[]] = SERVER_INFO_RETRY_DELAYS_MS,
 ): () => void {
   const stopController = new AbortController();
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   const attempt = (failures: number): void => {
-    const readInfo =
-      failures === 0
-        ? () => takeOpeningServerInfo(baseUrl)
-        : () => readServerInfo(baseUrl, stopController.signal);
-    void applyServerInfoRead(pool, readInfo, stopController.signal).then((outcome) => {
+    const readStatus =
+      failures === 0 ? takeOpeningServerStatus : () => readServerStatus(stopController.signal);
+    void applyServerInfoRead(pool, readStatus, stopController.signal).then((outcome) => {
       if (stopController.signal.aborted) return;
       if (outcome === 'rejected') markServerInfoRefused();
       if (outcome !== 'unavailable') return;
@@ -134,133 +121,60 @@ export function startServerInfoRefresh(
   };
 }
 
-function warnServerInfoUnavailable(
-  reason: 'timeout' | 'network' | 'http',
-  status: number | null = null,
-): void {
-  warnServerInfoProblem({ event: 'ok-server-info-unavailable', reason, status });
-}
-
-function applyServerInfo(
-  pool: ProviderPool,
-  read: ServerInfoRead,
-  signal?: AbortSignal,
-): ServerInfoRead {
-  if (signal?.aborted) return { outcome: 'stopped' };
-  if (read.outcome === 'stopped') return read;
-  if (read.outcome !== 'answered') {
-    warnServerInfoProblem(read.problem);
-    return read;
+function applyLiveServerValues(pool: ProviderPool, status: BrainServerStatus): void {
+  setRebuildBackup(status.rebuildBackup ?? undefined);
+  setFolderSync(status.folderSync ?? undefined);
+  const decoded: Record<string, Uint8Array> = {};
+  for (const [docName, svBase64] of Object.entries(status.savedStateVectors)) {
+    try {
+      decoded[docName] = base64ToBytes(svBase64);
+    } catch {}
   }
-  applyServerFacts(pool, read.info);
-  applyLiveServerValues(pool, read.info);
-  return read;
-}
-
-function applyServerFacts(pool: ProviderPool, info: ServerInfoSuccess): void {
-  pool.setExpectedServerInstanceId(info.serverInstanceId);
-  pool.setRecoveryDocumentCreation(info.documentCreation);
-  setServerInstanceId(info.serverInstanceId);
-  observeServerVersion({
-    runtimeVersion: info.runtimeVersion ?? null,
-    protocolVersion: info.protocolVersion ?? null,
-  });
-
-  const storeOwnsDocIdentity = info.storeOwnsDocIdentity === true;
-  setStoreOwnsDocIdentity(storeOwnsDocIdentity);
-  setFileOpsCapabilities(info.fileOps, storeOwnsDocIdentity);
-  setUploadLimits(info.uploadLimits);
-  setContentTrashRetentionDays(info.contentTrash?.retentionDays);
-  setDeleteUndo(info.deleteUndo === true);
-  setLegacyConflictRecords(info.legacyConflictRecords === true);
-  setSetAsideBrainDatabase(info.setAsideBrainDatabase ?? info.setAsideProjectDatabase);
-  setEarlierBrainDatabases(info.earlierBrainDatabases ?? info.earlierProjectDatabases);
-  setAdvertisedServerCapabilities({
-    brainCapabilities: info.brainCapabilities,
-    linkGraph: info.linkGraph,
-    agentThreads: info.agentThreads,
-    search: info.search,
-  });
-  setBrainRuntime(info.runtimeProfile !== undefined);
-  setObservedProtocolVersion(info.protocolVersion);
-}
-
-function applyLiveServerValues(pool: ProviderPool, info: ServerInfoSuccess): void {
-  setRebuildBackup(info.rebuildBackup);
-  setFolderSync(info.folderSync);
-  if (info.currentDiskAckSVs !== undefined) {
-    const decoded: Record<string, Uint8Array> = {};
-    for (const [docName, svBase64] of Object.entries(info.currentDiskAckSVs)) {
-      try {
-        decoded[docName] = base64ToBytes(svBase64);
-      } catch {}
-    }
-    pool.observeDiskAckBatch(decoded);
-  }
-}
-
-async function readShownServerFacts(
-  signal: AbortSignal | undefined,
-): Promise<
-  { readonly facts: BrainServer } | { readonly outcome: 'unavailable' | 'rejected' | 'stopped' }
-> {
-  try {
-    return { facts: await readShownBrainServer(signal) };
-  } catch (error) {
-    if (signal?.aborted) return { outcome: 'stopped' };
-    const failure = classifyPublicApiError(error);
-    if (failure.source === 'api') {
-      warnServerInfoUnavailable('http', failure.status);
-      return { outcome: statusMayClearByWaiting(failure.status) ? 'unavailable' : 'rejected' };
-    }
-    warnServerInfoUnavailable(failure.kind === 'timeout' ? 'timeout' : 'network');
-    return { outcome: 'unavailable' };
-  }
-}
-
-async function readLiveServerValues(
-  readInfo: () => Promise<ServerInfoRead>,
-): Promise<ServerInfoSuccess | null> {
-  const answer = await readInfo();
-  if (answer.outcome === 'answered') return answer.info;
-  if (answer.outcome !== 'stopped')
-    console.warn('[server-info] the brain server live values read failed', answer.problem);
-  return null;
+  pool.observeDiskAckBatch(decoded);
 }
 
 async function applyShownBrainServer(
   pool: ProviderPool,
-  readInfo: () => Promise<ServerInfoRead>,
+  readStatus: () => Promise<ServerRead<BrainServerStatus>>,
   signal?: AbortSignal,
-): Promise<AppliedServerInfo> {
-  const read = await readShownServerFacts(signal);
-  if ('outcome' in read) return read;
-  const { facts } = read;
-  const shown = getShownBrain();
-  const live =
-    shown?.kind === 'local' || shown?.kind === 'lone-file'
-      ? await readLiveServerValues(readInfo)
-      : null;
+): Promise<ServerRead<BrainServerStatus | null>> {
+  const onDesktop = isDesktopPage();
+  const [server, status] = await Promise.all([
+    settleServerRead(() => readShownBrainServer(signal), signal),
+    onDesktop && getShownBrain()?.kind === 'cloud' ? null : readStatus(),
+  ]);
   if (signal?.aborted) return { outcome: 'stopped' };
+  for (const read of [server, status])
+    if (read !== null && 'problem' in read) console.warn(JSON.stringify(read.problem));
+  if (server.outcome !== 'answered') return server;
+  if (!onDesktop && status !== null && status.outcome !== 'answered') return status;
+  const live = status?.outcome === 'answered' ? status.answer : null;
+  const notices = onDesktop ? null : live;
+  const { answer: facts } = server;
   const editorOpenByteLimit = facts.editorOpenByteLimit ?? null;
   pool.setExpectedServerInstanceId(facts.serverInstanceId);
-  pool.setRecoveryDocumentCreation({ initialContent: true, editorOpenByteLimit });
+  pool.setRecoveryDocumentCreation({ editorOpenByteLimit });
   setServerInstanceId(facts.serverInstanceId);
   observeServerVersion({
     runtimeVersion: facts.runtimeVersion,
     protocolVersion: facts.protocolVersion,
   });
   setStoreOwnsDocIdentity(true);
-  setFileOpsCapabilities({ ...ALL_FILE_OPS_CAPABILITIES, upload: facts.serves.uploads }, true);
+  setFileOpsCapabilities({ ...ALL_FILE_OPS_CAPABILITIES, upload: facts.serves.uploads });
   setUploadLimits(
     facts.uploadLimits === null ? undefined : brainServerUploadLimits(facts.uploadLimits),
   );
-  setContentTrashRetentionDays(facts.trashRetentionDays ?? undefined);
+  setContentTrashRetentionDays(
+    onDesktop || !isCloudHost() ? (facts.trashRetentionDays ?? undefined) : undefined,
+  );
   setDeleteUndo(facts.serves.deleteUndo);
-  setLegacyConflictRecords(false);
-  setSetAsideBrainDatabase(undefined);
-  setEarlierBrainDatabases(undefined);
+  setLegacyConflictRecords(notices?.legacyConflictRecords === true);
+  setSetAsideBrainDatabase(notices?.setAsideBrainDatabase ?? undefined);
+  setEarlierBrainDatabases(
+    notices?.earlierBrainDatabases.length ? notices.earlierBrainDatabases : undefined,
+  );
   setAdvertisedServerCapabilities({
+    ...(onDesktop || live === null ? {} : { brainCapabilities: { localFs: live.localFiles } }),
     linkGraph: facts.serves.linkGraph,
     agentThreads: facts.serves.agentThreads,
     search: { query: facts.serves.search },
@@ -268,5 +182,5 @@ async function applyShownBrainServer(
   setBrainRuntime(true);
   setObservedProtocolVersion(facts.protocolVersion);
   if (live !== null) applyLiveServerValues(pool, live);
-  return { outcome: 'answered', info: live };
+  return { outcome: 'answered', answer: live };
 }

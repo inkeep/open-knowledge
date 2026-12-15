@@ -2,8 +2,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
-import { refreshServerInfo } from '../../src/lib/server-info-refresh';
-import { attachSystemDocSubscriber } from './renderer-harness.test-helper';
+import { attachSystemDocSubscriber, refreshServerInfoAt } from './renderer-harness.test-helper';
 import {
   agentWriteMd,
   createInspectableServer,
@@ -93,7 +92,9 @@ describe('disk acknowledgements after a host restart', () => {
     server = await server.gracefulRestartOnSamePort();
 
     const late = await connectPeer(server.port, docName);
-    expect(await refreshServerInfo(late.pool, `http://127.0.0.1:${server.port}`)).toBe('answered');
+    expect(await refreshServerInfoAt(late.pool, `http://127.0.0.1:${server.port}`)).toBe(
+      'answered',
+    );
 
     expect(
       clientsBehind(late.pool.getActive()?.lastDiskAckedSV ?? null, acknowledgedBeforeRestart),

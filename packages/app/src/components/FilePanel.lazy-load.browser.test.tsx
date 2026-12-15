@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser';
 import {
   comeOnline,
   goOffline,
+  keepNetworkUnreachable,
   OFFLINE_NOTICE,
   PATH,
   readsOnline,
@@ -44,6 +45,7 @@ beforeEach(() => {
   timeline.ready = null;
   timeline.crashes = false;
   silenceExpectedErrors();
+  keepNetworkUnreachable();
 });
 
 afterEach(releaseFilePanelCase);

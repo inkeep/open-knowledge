@@ -7,7 +7,9 @@ import type { Page } from '@playwright/test';
 import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 
 async function waitForServerReady(brainDir: string, apiOrigin: string): Promise<void> {
-  const response = await fetch(new URL('/api/server-info', apiOrigin));
+  const response = await fetch(new URL('/v1/brains/local/server', apiOrigin), {
+    headers: { 'openknowledge-connection-type': 'desktop' },
+  });
   await response.arrayBuffer();
   if (!response.ok) {
     throw new Error(`Server readiness failed for ${brainDir}: HTTP ${response.status}`);

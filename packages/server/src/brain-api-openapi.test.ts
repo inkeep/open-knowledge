@@ -6,7 +6,6 @@ import { createConfigApiOpenApiDocument } from './config-api-openapi.ts';
 import { expectValidOpenApi31Document } from './http/api-openapi.test-helper.ts';
 
 const milesOperations = [
-  ['get', '/api/server-info'],
   ['post', '/api/create-page'],
   ['post', '/api/rename-path'],
   ['post', '/api/delete-path'],

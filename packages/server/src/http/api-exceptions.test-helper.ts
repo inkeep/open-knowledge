@@ -15,11 +15,6 @@ const BOOTSTRAP = 'typed Hono connection bootstrap (D9)';
 
 export const API_EXCEPTIONS: readonly ApiException[] = [
   { path: '/api/config', kind: 'config', reason: BOOTSTRAP },
-  {
-    path: '/api/server-info',
-    kind: 'config',
-    reason: `${BOOTSTRAP}, getProjectServerInfo in brain-api-contract.ts on the folder host and in Cloud`,
-  },
   { path: '/api/test-rescan-backlinks', kind: 'test-hook', profile: 'test', reason: TEST_HOOK },
   { path: '/api/test-rescan-files', kind: 'test-hook', profile: 'test', reason: TEST_HOOK },
   { path: '/api/test-reset', kind: 'test-hook', profile: 'test', reason: TEST_HOOK },

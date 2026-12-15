@@ -5662,7 +5662,7 @@ describe('AssetLane on server-advertised upload limits', () => {
     deadline.abort(new DOMException('deadline', 'TimeoutError'));
 
     await expect(refresh).resolves.toBeUndefined();
-    expect(warnings).toEqual([{ event: 'asset.limits.read-expired', op: 'server-info' }]);
+    expect(warnings).toEqual([{ event: 'asset.limits.read-expired', op: 'server' }]);
     rig.cloud.limitsGate = null;
     const CLIP = bytes(96, BETWEEN_CAPS);
     rig.write('clip.mp4', CLIP);
@@ -6002,13 +6002,13 @@ describe('AssetLane on server-advertised upload limits', () => {
     expect(failureNotices(from)).toEqual([{ transition: 'raised', reason: 'too-large' }]);
   });
 
-  test('an older server whose server-info carries no limits, read through the real client, leaves a file above the compiled cap held', async () => {
+  test('a server that advertises no limits, read through the real client, leaves a file above the compiled cap held', async () => {
     useFakeClock();
     const requests: string[] = [];
     const olderServer: FetchLike = async (url, init) => {
       const { pathname } = new URL(url);
       requests.push(`${init?.method ?? 'GET'} ${pathname}`);
-      if (pathname === '/projects/p1/api/server-info') {
+      if (pathname === '/projects/p1/v1/brains/local/server') {
         return new Response(JSON.stringify({ serverInstanceId: 'srv-older' }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -6027,7 +6027,7 @@ describe('AssetLane on server-advertised upload limits', () => {
     await firstPass(rig);
     await rig.drain();
 
-    expect(requests).toEqual(['GET /projects/p1/api/server-info']);
+    expect(requests).toEqual(['GET /projects/p1/v1/brains/local/server']);
     expectHeldTooLarge(rig, 'clip.mp4');
   });
 

@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
-import { refreshServerInfo } from '../../src/lib/server-info-refresh';
-import { attachSystemDocSubscriber } from './renderer-harness.test-helper';
+import { attachSystemDocSubscriber, refreshServerInfoAt } from './renderer-harness.test-helper';
 import { createRestartableServer, pollUntil, seedPoolServerInstanceId } from './test-harness';
 
 const FIXTURE = `# Rotation Fixture
@@ -112,7 +111,7 @@ describe('__system__ refresh across a server epoch rotation', () => {
 
       expect(recyclesBeforeRefresh).toBe(EXPECTED_RECYCLES_BEFORE_REFRESH[firstObserver]);
 
-      await refreshServerInfo(pool, `http://127.0.0.1:${server.port}`);
+      await refreshServerInfoAt(pool, `http://127.0.0.1:${server.port}`);
       const recyclesAfterRefresh = countRecycleBegins(infoSpy.mock.calls);
 
       expect(recyclesAfterRefresh).toBe(1);

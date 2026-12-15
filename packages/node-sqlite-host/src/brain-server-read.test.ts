@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { CLOUD_INTAKE_MAX_ASSET_BYTES, ServerInfoSuccessSchema } from '@inkeep/openknowledge-core';
+import {
+  CLOUD_INTAKE_MAX_ASSET_BYTES,
+  DOCUMENT_OPEN_BYTE_LIMIT,
+  PROTOCOL_VERSION,
+} from '@inkeep/openknowledge-core';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { uploadOverV1, v1UploadAnswer } from '@inkeep/openknowledge-server/testing';
@@ -27,32 +31,19 @@ async function readFacts(rig: FolderHostRig) {
     validation: 'full',
     origin: rig.url,
   });
-  const serverInfo = ServerInfoSuccessSchema.parse(
-    await (
-      await fetch(`${rig.url}/api/server-info`, {
-        headers: { 'openknowledge-connection-type': 'cli' },
-      })
-    ).json(),
-  );
-  const editorOpenByteLimit = serverInfo.documentCreation?.editorOpenByteLimit;
-  expect(editorOpenByteLimit).toBeGreaterThan(0);
   return {
     facts: await api.brains.server.get({ brainId: 'local' }),
     trashRetentionDays: (await api.brains.trash.list({ brainId: 'local' })).retentionDays,
-    versions: {
-      runtimeVersion: serverInfo.runtimeVersion,
-      protocolVersion: serverInfo.protocolVersion,
-    },
-    editorOpenByteLimit,
   };
 }
 
 describe('the server facts read on local servers', () => {
   test('a folder brain’s server answers what it serves, with its upload limits and no keep-alive', async () => {
-    const { facts, trashRetentionDays, versions, editorOpenByteLimit } = await readFacts(folder);
+    const { facts, trashRetentionDays } = await readFacts(folder);
     expect(facts).toEqual({
       serverInstanceId: folder.host.serverInstanceId,
-      ...versions,
+      runtimeVersion: expect.any(String),
+      protocolVersion: PROTOCOL_VERSION,
       serves: {
         history: true,
         comments: true,
@@ -72,15 +63,16 @@ describe('the server facts read on local servers', () => {
       },
       trashRetentionDays,
       collaborationKeepAlive: null,
-      editorOpenByteLimit,
+      editorOpenByteLimit: DOCUMENT_OPEN_BYTE_LIMIT,
     });
   });
 
   test('a lone file’s server answers in the same shape, serving only what a single-file preview accepts', async () => {
-    const { facts, versions, editorOpenByteLimit } = await readFacts(loneFile);
+    const { facts } = await readFacts(loneFile);
     expect(facts).toEqual({
       serverInstanceId: loneFile.host.serverInstanceId,
-      ...versions,
+      runtimeVersion: expect.any(String),
+      protocolVersion: PROTOCOL_VERSION,
       serves: {
         history: true,
         comments: false,
@@ -95,7 +87,7 @@ describe('the server facts read on local servers', () => {
       uploadLimits: null,
       trashRetentionDays: null,
       collaborationKeepAlive: null,
-      editorOpenByteLimit,
+      editorOpenByteLimit: DOCUMENT_OPEN_BYTE_LIMIT,
     });
   });
 

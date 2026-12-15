@@ -2404,28 +2404,34 @@ describe('uploadLimits', () => {
     partSize: 5 * MIB,
     maxConcurrentParts: 2,
   };
-  const serverInfo = (extra: Record<string, unknown>) =>
+  const SERVED = {
+    maxSize: ADVERTISED.maxSize,
+    singlePartMaxSize: ADVERTISED.singlePartMaxSize,
+    basePartSize: ADVERTISED.partSize,
+    maxConcurrentParts: ADVERTISED.maxConcurrentParts,
+  };
+  const server = (extra: Record<string, unknown>) =>
     json(200, { serverInstanceId: 'srv-1', ...extra });
 
-  test('GETs server-info under the brain and answers the advertised limits without unknown keys', async () => {
+  test('GETs the server read under the brain and answers the advertised limits without unknown keys', async () => {
     const { http, sent, logged } = cloud(() =>
-      serverInfo({ uploadLimits: { ...ADVERTISED, resumable: true } }),
+      server({ uploadLimits: { ...SERVED, resumable: true } }),
     );
 
     expect(await http.uploadLimits()).toStrictEqual({ kind: 'advertised', limits: ADVERTISED });
     expect(sent.map(({ url, method }) => [method, url])).toEqual([
-      ['GET', 'http://cloud.test/projects/p1/api/server-info'],
+      ['GET', 'http://cloud.test/projects/p1/v1/brains/local/server'],
     ]);
     expect(logged).toEqual([]);
   });
 
   test('clamps advertised values the multipart protocol cannot use', async () => {
     const { http } = cloud(() =>
-      serverInfo({
+      server({
         uploadLimits: {
           maxSize: 30 * MIB,
           singlePartMaxSize: 40 * MIB,
-          partSize: 1,
+          basePartSize: 1,
           maxConcurrentParts: 1000,
         },
       }),
@@ -2443,28 +2449,28 @@ describe('uploadLimits', () => {
   });
 
   test('a server that advertises no limits answers none without a warning', async () => {
-    const { http, logged } = cloud(() => serverInfo({}));
+    const { http, logged } = cloud(() => server({ uploadLimits: null }));
 
     expect(await http.uploadLimits()).toEqual({ kind: 'none' });
     expect(logged).toEqual([]);
   });
 
-  test('a non-2xx server-info answers unavailable and logs one bounded warning', async () => {
+  test('a refused server read answers unavailable and logs one bounded warning', async () => {
     const { http, logged } = cloud(() => bare(503));
 
     expect(await http.uploadLimits()).toEqual({ kind: 'unavailable' });
     expect(logged).toEqual([
       {
         level: 'warn',
-        entry: { event: 'asset.http.unexpected-status', op: 'server-info', status: 503 },
+        entry: expect.objectContaining({ event: 'asset.http.upload-limits-failed', status: 503 }),
       },
     ]);
   });
 
   test.each([
-    ['a network failure', new TypeError('fetch failed'), 'TypeError'],
-    ['a timeout', new DOMException('signal timed out', 'TimeoutError'), 'TimeoutError'],
-  ])('%s answers unavailable and logs one bounded warning', async (_label, failure, error) => {
+    ['a network failure', new TypeError('fetch failed')],
+    ['a timeout', new DOMException('signal timed out', 'TimeoutError')],
+  ])('%s answers unavailable and logs one bounded warning', async (_label, failure) => {
     const { http, logged } = cloud(() => {
       throw failure;
     });
@@ -2473,22 +2479,16 @@ describe('uploadLimits', () => {
     expect(logged).toEqual([
       {
         level: 'warn',
-        entry: { event: 'asset.http.transient', op: 'server-info', error, code: null },
+        entry: expect.objectContaining({ event: 'asset.http.upload-limits-failed', status: null }),
       },
     ]);
   });
 
   test.each([
-    ['a body without a server instance', () => json(200, { uploadLimits: ADVERTISED })],
+    ['a body without a server instance', () => json(200, { uploadLimits: SERVED })],
     [
-      'a newer runtime profile and history capability',
-      () =>
-        serverInfo({
-          runtimeProfile: 'a-profile-this-daemon-predates',
-          historyCapability: 'a-capability-this-daemon-predates',
-          fileOps: { upload: 'yes', somethingNew: true },
-          uploadLimits: ADVERTISED,
-        }),
+      'a served feature this daemon predates',
+      () => server({ serves: { uploads: true, somethingNew: true }, uploadLimits: SERVED }),
     ],
   ])('%s still answers the advertised limits without a log', async (_label, respond) => {
     const { http, logged } = cloud(respond);
@@ -2498,9 +2498,7 @@ describe('uploadLimits', () => {
   });
 
   test('a zero single-part size is clamped rather than rejecting the advertisement', async () => {
-    const { http } = cloud(() =>
-      serverInfo({ uploadLimits: { ...ADVERTISED, singlePartMaxSize: 0 } }),
-    );
+    const { http } = cloud(() => server({ uploadLimits: { ...SERVED, singlePartMaxSize: 0 } }));
 
     expect(await http.uploadLimits()).toStrictEqual({
       kind: 'advertised',
@@ -2511,12 +2509,11 @@ describe('uploadLimits', () => {
   test.each([
     [
       'limits that are not numbers',
-      () => serverInfo({ uploadLimits: { ...ADVERTISED, maxSize: '64 MiB' } }),
+      () => server({ uploadLimits: { ...SERVED, maxSize: '64 MiB' } }),
     ],
-    ['a zero cap', () => serverInfo({ uploadLimits: { ...ADVERTISED, maxSize: 0 } })],
-    ['limits that are not an object', () => serverInfo({ uploadLimits: [64 * MIB] })],
+    ['a zero cap', () => server({ uploadLimits: { ...SERVED, maxSize: 0 } })],
+    ['limits that are not an object', () => server({ uploadLimits: [64 * MIB] })],
     ['a body that is not an object', () => json(200, ['srv-1'])],
-    ['a body that is not JSON', () => new Response('<html>gateway</html>', { status: 200 })],
   ])(
     '%s answers unavailable and logs one bounded malformed-success error',
     async (_label, respond) => {
@@ -2524,7 +2521,7 @@ describe('uploadLimits', () => {
 
       expect(await http.uploadLimits()).toEqual({ kind: 'unavailable' });
       expect(logged).toEqual([
-        { level: 'error', entry: { event: 'asset.http.malformed-success', op: 'server-info' } },
+        { level: 'error', entry: { event: 'asset.http.malformed-success', op: 'server' } },
       ]);
     },
   );

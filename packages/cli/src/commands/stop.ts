@@ -5,7 +5,9 @@ import {
   OK_CHANNEL_ENV,
   resolveDesktopProductName,
 } from '@inkeep/openknowledge-core';
-import { BRAIN_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
+import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { BRAIN_ID_HEADER, type BrainServerStatus } from '@inkeep/openknowledge-core/public-api';
+import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
 import {
   assessLockHolder,
   isProcessAlive,
@@ -48,9 +50,11 @@ export async function probeCollabClients(
   const baseUrl = lockBaseUrl(state.lock);
   if (baseUrl === null) return null;
   try {
-    const res = await fetch(`${baseUrl}/api/server-info`, {
-      headers:
-        state.lock.brainId === undefined ? undefined : { [BRAIN_ID_HEADER]: state.lock.brainId },
+    const res = await fetch(`${baseUrl}/v1/brains/${LOCAL_BRAIN_ALIAS}/server/status`, {
+      headers: {
+        [CONNECTION_TYPE_HEADER]: 'cli',
+        ...(state.lock.brainId === undefined ? {} : { [BRAIN_ID_HEADER]: state.lock.brainId }),
+      },
       signal: AbortSignal.timeout(CLIENT_PROBE_TIMEOUT_MS),
       redirect: 'manual',
     });
@@ -62,7 +66,8 @@ export async function probeCollabClients(
       return null;
     }
     const body: unknown = await res.json();
-    const count = (body as { collabClients?: unknown } | null)?.collabClients;
+    const count = (body as Partial<Pick<BrainServerStatus, 'collaborationConnections'>> | null)
+      ?.collaborationConnections;
     if (typeof count === 'number' && Number.isFinite(count)) return count;
     logger?.warn(
       { lockDir, baseUrl, outcome: 'no-client-count', received: typeof count },
@@ -268,6 +273,10 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
 
   if (deps.force !== true) {
     const clients = await probeClients(deps.lockDir, logger);
+    if (clients === null)
+      error(
+        `Could not check for editor windows or agents connected to the server at ${deps.lockDir}; continuing without that check.`,
+      );
     if (clients !== null && clients > 0) {
       error(
         `Not stopping: ${clients} collaboration client${clients === 1 ? '' : 's'} ` +

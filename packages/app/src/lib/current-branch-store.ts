@@ -1,7 +1,7 @@
 import { hasBrainServer, isDesktopPage } from './brain-capabilities';
 import { getShownBrain, registerBrainScopeReset } from './brain-scope';
 import { presentedPendingBrain } from './pending-brain-presentation';
-import { readOpeningServerInfo } from './server-info-read';
+import { readOpeningServerStatus } from './server-info-read';
 
 export interface BranchStore {
   getSnapshot(): string | null;
@@ -54,8 +54,8 @@ function shownBrainHasNoBranch(): boolean {
 
 async function fetchCurrentBranch(): Promise<string | null> {
   if (!hasBrainServer() || presentedPendingBrain() !== null || shownBrainHasNoBranch()) return null;
-  const read = await readOpeningServerInfo();
-  return read.outcome === 'answered' ? (read.info.currentBranch ?? null) : null;
+  const read = await readOpeningServerStatus();
+  return read.outcome === 'answered' ? read.answer.currentBranch : null;
 }
 
 const productionStore: BranchStore =

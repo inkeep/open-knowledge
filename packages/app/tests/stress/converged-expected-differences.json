@@ -17,18 +17,6 @@
       "store-backed": false,
       "reason": "The folder host reports whether the folder holds a conflict an earlier version of OpenKnowledge saved, so the app can show its notice; the Node server still serves those conflicts from the same files and never sends the field",
       "removedBy": "Remove when the legacy Node server is retired."
-    },
-    {
-      "id": "documentCreation.initialContent",
-      "store-backed": true,
-      "reason": "The converged host advertises atomic initial-content creation for recovery saves; the legacy Node host omits this capability and cannot perform that operation.",
-      "removedBy": "Remove when the legacy Node server is retired."
-    },
-    {
-      "id": "documentCreation.editorOpenByteLimit",
-      "store-backed": "524288",
-      "reason": "The converged host advertises its editor-open policy alongside atomic creation; the legacy Node host omits this metadata. The folder host enforces the 512 KiB editing line on pages and reports it.",
-      "removedBy": "Remove when the legacy Node server is retired."
     }
   ],
   "surfaces": [],

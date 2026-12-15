@@ -422,7 +422,11 @@ export {
   folderSyncRefusalRetryable,
   readFolderSyncRefusal,
 } from './public-api/families/folder-sync.ts';
-export type { BrainServer } from './public-api/families/server.ts';
+export type {
+  BrainServer,
+  BrainServerStatus,
+  ServedBrainServerStatus,
+} from './public-api/families/server.ts';
 export {
   OPERATION_REFUSAL_PROBLEM_TYPES,
   OPERATION_REFUSAL_REASONS,

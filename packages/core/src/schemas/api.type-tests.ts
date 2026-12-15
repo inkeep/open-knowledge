@@ -3,7 +3,6 @@ import type {
   PrincipalSuccess,
   ProblemDetails,
   ProblemType,
-  ServerInfoSuccess,
   UploadAssetSuccess,
 } from './api/index.ts';
 
@@ -76,14 +75,3 @@ void _validPrincipal;
 
 const _answeredUnknownSource: PrincipalSuccess = { ..._validPrincipal, source: 'ldap' };
 void _answeredUnknownSource;
-
-const _validServerInfo: ServerInfoSuccess = {
-  serverInstanceId: 'a1b2c3',
-};
-void _validServerInfo;
-
-// @ts-expect-error -- serverInstanceId is required, missing here.
-const _missingServerInstanceId: ServerInfoSuccess = {
-  currentBranch: 'main',
-};
-void _missingServerInstanceId;

@@ -3,10 +3,10 @@
 import { Buffer } from 'node:buffer';
 import { setTimeout as wait } from 'node:timers/promises';
 import { HocuspocusProvider } from '@hocuspocus/provider';
-import { ServerInfoSuccessSchema } from '@inkeep/openknowledge-core';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import * as Y from 'yjs';
 import { fetchBrainListing } from '../brain-listing.test-helper';
+import { readBrainServer } from '../brain-server.test-helper.ts';
 import { writeDocumentAt } from '../write-document.test-helper.ts';
 import { generateMarkdown } from './synthetic';
 
@@ -39,13 +39,9 @@ const S5_WRITES = 5;
 let pageBudgetBytes = 0;
 
 async function readPageBudgetBytes(): Promise<number> {
-  const res = await fetch(`${BASE}/api/server-info`);
-  if (!res.ok) throw new Error(`server-info failed: ${res.status}`);
-  const limit = ServerInfoSuccessSchema.parse(await res.json()).documentCreation
-    ?.editorOpenByteLimit;
-  if (typeof limit !== 'number')
-    throw new Error('server-info advertises no documentCreation.editorOpenByteLimit');
-  return Math.floor(limit * OPEN_LIMIT_SHARE);
+  const { editorOpenByteLimit } = await readBrainServer(BASE);
+  if (editorOpenByteLimit === null) throw new Error('the server sets no editorOpenByteLimit');
+  return Math.floor(editorOpenByteLimit * OPEN_LIMIT_SHARE);
 }
 
 function pageBytes(writes: readonly string[]): number {

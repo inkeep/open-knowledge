@@ -1,16 +1,8 @@
 import {
-  CLIENT_RUNTIME_VERSION_FALLBACK,
-  type FileOpsCapabilitiesRecord,
-  PROTOCOL_VERSION,
-  type ServerInfoBrainCapabilities,
-} from '@inkeep/openknowledge-core';
-import {
   type BrainActionDeclaration,
   normalizeAgentDisplayName,
   validateAgentConnectionId,
 } from '@inkeep/openknowledge-core/public-api';
-import type { KnownFolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
-import type { UploadLimits } from '@inkeep/openknowledge-core/uploads';
 import { type Context, type Handler, Hono, type MiddlewareHandler } from 'hono';
 import { METHOD_NAME_ALL } from 'hono/router';
 import { z } from 'zod';
@@ -21,7 +13,6 @@ import {
   brainCreatePageOperation,
   brainDeletePathOperation,
   brainRenamePathOperation,
-  brainServerInfoGetOperation,
 } from './brain-api-contract.ts';
 import type { BrainApplication } from './brain-application.ts';
 import { linkedPath } from './brain-document-name.ts';
@@ -216,28 +207,9 @@ export function createBrainHttp(
   identity: {
     resolver: PrincipalResolver;
     admission: BrainAdmission;
-    serverInstanceId: string;
     origin?: string;
     isOriginAllowed?: (origin: string, host: string | undefined) => boolean;
     admitOrigin?: (origin: string, method: string, host: string | undefined) => OriginAdmission;
-    runtimeVersion?: string;
-    collabClients?: () => number;
-    currentDiskAckSVs?: () => Record<string, string>;
-    currentBranch?: () => string | undefined;
-    folderSyncState?: () => KnownFolderSync | undefined;
-    editorOpenByteLimit?: number | null;
-    legacyConflictRecords?: boolean;
-    rebuildBackup?: string;
-    setAsideBrainDatabase?: string;
-    earlierBrainDatabases?: readonly string[];
-    contentTrashRetentionDays?: number;
-    brainCapabilities?: ServerInfoBrainCapabilities;
-    linkGraph?: boolean;
-    agentThreads?: boolean;
-    assetSurface?: {
-      readonly upload: boolean;
-      readonly uploadLimits?: UploadLimits;
-    };
     uploadFile?: ImportedFileUpload;
     folderSync?: FolderSyncAdmission;
     unmatchedApi?: (method: string, path: string) => Response | undefined;
@@ -412,77 +384,6 @@ export function createBrainHttp(
     authority?.assertCurrent();
     context.set('resolution', resolution);
     await withBrainActionScope(context.env?.actionAccess, next);
-  });
-  const getOnly: Handler<Environment> = (context, next) =>
-    context.req.method === 'GET'
-      ? next()
-      : problem(405, 'urn:openknowledge:error:method-not-allowed', 'Method not allowed.', {
-          extraHeaders: { Allow: 'GET' },
-        });
-  app.get(brainServerInfoGetOperation.path, getOnly, async () => {
-    const currentBranch = identity.currentBranch?.();
-    const folderSync = identity.folderSyncState?.();
-    const fileOps = {
-      createPage: application.createDocument !== undefined,
-      createFolder: application.createFolder !== undefined,
-      rename: application.renameDocuments !== undefined,
-      delete: application.deleteDocuments !== undefined,
-      duplicate: 'duplicatePath' in application && application.duplicatePath !== undefined,
-      upload: identity.assetSurface?.upload === true,
-      assetRename: application.docRegistry.renameAssetRecord !== undefined,
-      assetDelete: application.docRegistry.deleteAssetRecord !== undefined,
-      assetDuplicate: application.docRegistry.duplicateAssetRecord !== undefined,
-    } satisfies FileOpsCapabilitiesRecord;
-    const skillsRevision = await application.skills?.revision().catch(() => undefined);
-    return brainJsonResponse(brainServerInfoGetOperation, {
-      serverInstanceId: identity.serverInstanceId,
-      runtimeProfile: 'store-backed',
-      protocolVersion: PROTOCOL_VERSION,
-      runtimeVersion: identity.runtimeVersion ?? CLIENT_RUNTIME_VERSION_FALLBACK,
-      ...(currentBranch === undefined ? {} : { currentBranch }),
-      ...(folderSync === undefined ? {} : { folderSync }),
-      historyCapability: application.historyStore.capability,
-      storeOwnsDocIdentity: true,
-      documentCreation: {
-        initialContent: application.createDocumentWithContent !== undefined,
-        editorOpenByteLimit: identity.editorOpenByteLimit ?? null,
-      },
-      fileOps,
-      ...(identity.brainCapabilities === undefined
-        ? {}
-        : { brainCapabilities: identity.brainCapabilities }),
-      ...(identity.linkGraph === undefined ? {} : { linkGraph: identity.linkGraph }),
-      ...(identity.agentThreads === undefined ? {} : { agentThreads: identity.agentThreads }),
-      search: { query: application.searchService !== undefined },
-      ...(skillsRevision === undefined ? {} : { skillsRevision }),
-      ...(identity.collabClients === undefined ? {} : { collabClients: identity.collabClients() }),
-      ...(identity.currentDiskAckSVs === undefined
-        ? {}
-        : { currentDiskAckSVs: identity.currentDiskAckSVs() }),
-      ...(identity.legacyConflictRecords === undefined
-        ? {}
-        : { legacyConflictRecords: identity.legacyConflictRecords }),
-      ...(identity.rebuildBackup === undefined ? {} : { rebuildBackup: identity.rebuildBackup }),
-      ...(identity.setAsideBrainDatabase === undefined
-        ? {}
-        : {
-            setAsideBrainDatabase: identity.setAsideBrainDatabase,
-            setAsideProjectDatabase: identity.setAsideBrainDatabase,
-          }),
-      ...(identity.earlierBrainDatabases === undefined
-        ? {}
-        : {
-            earlierBrainDatabases: [...identity.earlierBrainDatabases],
-            earlierProjectDatabases: [...identity.earlierBrainDatabases],
-          }),
-      ...(identity.assetSurface?.uploadLimits === undefined
-        ? {}
-        : { uploadLimits: identity.assetSurface.uploadLimits }),
-      ...(identity.contentTrashRetentionDays === undefined
-        ? {}
-        : { contentTrash: { retentionDays: identity.contentTrashRetentionDays } }),
-      ...(application.docRegistry.catalogTrash?.() === undefined ? {} : { deleteUndo: true }),
-    });
   });
   async function prepareWrite(context: Context<Environment>, declaration: BrainActionDeclaration) {
     const request = context.req.raw;

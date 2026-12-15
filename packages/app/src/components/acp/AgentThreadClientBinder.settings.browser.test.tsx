@@ -48,16 +48,6 @@ test("P's agent remains watched when P's settings are opened directly from Q's e
       return undefined;
     },
   };
-  const pageFetch = window.fetch;
-  window.fetch = (input, init) => {
-    const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-    if (url.origin === window.location.origin && url.pathname === '/api/server-info')
-      return Promise.resolve(Response.json({ serverInstanceId: 'fixture' }));
-    return pageFetch(input, init);
-  };
-  onTestFinished(() => {
-    window.fetch = pageFetch;
-  });
   serveBrainToThePage(brain);
   const requested: string[] = [];
   const page = await openDesktopWindow({

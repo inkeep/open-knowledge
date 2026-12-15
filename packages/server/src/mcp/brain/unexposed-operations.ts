@@ -119,6 +119,10 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
     ...appOnly('the app reads the facts about the server behind the brain it shows'),
     hosts: 'all-hosts',
   },
+  brains_server_status_get: {
+    ...appOnly('the app follows the live state of the server behind the brain it shows'),
+    hosts: 'all-hosts',
+  },
   brains_files_list: FILES_READ,
   brains_folders_get: FILES_READ,
   brains_folders_lookup: FILES_READ,

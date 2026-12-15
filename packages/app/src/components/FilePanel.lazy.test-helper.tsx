@@ -40,6 +40,10 @@ export function silenceExpectedErrors(): void {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 }
 
+export function keepNetworkUnreachable(): void {
+  vi.spyOn(window, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+}
+
 let filePanelInstance = 0;
 
 export async function importFreshFilePanel() {

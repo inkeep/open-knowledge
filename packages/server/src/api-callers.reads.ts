@@ -87,10 +87,10 @@ export const CLOUD_RUNTIME_API_MODULES = {
 } as const satisfies Readonly<Record<string, string>>;
 
 export const LOCAL_CALLER_FLOORS = {
-  'packages/app/src': 13,
-  'packages/cli/src': 1,
+  'packages/app/src': 11,
+  'packages/cli/src': 0,
   'packages/core/src': 0,
-  'packages/daemon/src': 8,
+  'packages/daemon/src': 6,
   'packages/desktop/src': 0,
   'packages/server/src': 1,
   'docs/content': 2,

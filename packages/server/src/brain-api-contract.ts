@@ -7,7 +7,6 @@ import {
   LINK_CANDIDATE_PAGE_CAP,
   RenamePathRequestSchema,
   RenamePathSuccessSchema,
-  ServerInfoSuccessSchema,
 } from '@inkeep/openknowledge-core';
 import { z } from 'zod';
 import type { RouteConfig } from './api-contract.ts';
@@ -15,8 +14,6 @@ import { brainApiSecurityRequirements } from './brain-api-security.ts';
 import { apiValidationResponses } from './http/fetch-request.ts';
 import { apiProblemRef } from './http/fetch-response.ts';
 import { RENAME_CANDIDATE_BYTE_BUDGET } from './storage/providers.ts';
-
-const emptyQuery = z.object({}).loose();
 
 function jsonResponse(schema: z.ZodType, description: string) {
   return {
@@ -47,15 +44,6 @@ const accessErrors = {
   503: problemResponseSpec('Project identity or the requested project capability is unavailable.'),
 };
 
-export function readResponses(schema: z.ZodType, description: string) {
-  return {
-    200: jsonResponse(schema, description),
-    400: apiProblemRef('InvalidRequest'),
-    404: problemResponseSpec('The requested project resource was not found.'),
-    ...accessErrors,
-  };
-}
-
 export function jsonBody<Schema extends z.ZodType>(schema: Schema) {
   return {
     required: true as const,
@@ -80,16 +68,6 @@ export function writeResponses(schema: z.ZodType, description: string) {
     503: accessErrors[503],
   };
 }
-
-export const brainServerInfoGetOperation = {
-  method: 'get',
-  path: '/api/server-info',
-  operationId: 'getProjectServerInfo',
-  tags: ['Project runtime'],
-  security: brainApiSecurityRequirements,
-  request: { query: emptyQuery },
-  responses: readResponses(ServerInfoSuccessSchema, 'Project runtime capabilities and identity.'),
-} as const satisfies RouteConfig;
 
 export const brainCreatePageOperation = {
   method: 'post',
@@ -152,7 +130,6 @@ export const brainDeletePathOperation = {
 } as const satisfies RouteConfig;
 
 export const portableBrainOperations = [
-  brainServerInfoGetOperation,
   brainCreatePageOperation,
   brainRenamePathOperation,
   brainDeletePathOperation,

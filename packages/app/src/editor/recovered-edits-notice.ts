@@ -268,11 +268,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
     retireRecoveryCopy(edit.id);
   };
   const save = async () => {
-    if (
-      pending !== null ||
-      savedDocName !== undefined ||
-      recoveryDocumentCreation(scope)?.initialContent !== true
-    )
+    if (pending !== null || savedDocName !== undefined || recoveryDocumentCreation(scope) === null)
       return;
     pending = 'save';
     render();
@@ -399,8 +395,8 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
   const render = () => {
     const { version } = activeCopy;
     const creation = recoveryDocumentCreation(scope);
-    if (creation !== null) createsWithContent = creation.initialContent === true;
-    const onSave = saveable() && creation?.initialContent === true ? save : undefined;
+    if (creation !== null) createsWithContent = true;
+    const onSave = saveable() && creation !== null ? save : undefined;
     const savedMessage =
       savedDocName === undefined
         ? undefined

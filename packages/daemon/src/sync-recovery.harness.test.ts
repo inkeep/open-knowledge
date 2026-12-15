@@ -549,7 +549,7 @@ describe('cloud sync failure recovery against the real server', () => {
             reconcileIntervalMs: 600_000,
             transport: {
               async fetch(input, init) {
-                if (!permissionRevoked && new URL(input).pathname === '/api/server-info') {
+                if (!permissionRevoked && new URL(input).pathname.endsWith('/server')) {
                   permissionRevoked = true;
                   chmodSync(join(folder, dir), 0o311);
                 }

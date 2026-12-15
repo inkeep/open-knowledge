@@ -9,7 +9,7 @@ interface FakeProvider {
 }
 
 let provider: FakeProvider | null = null;
-let refreshServerInfoHook: () => Promise<void> = async () => {};
+let refreshServerInfoHook: () => Promise<unknown> = async () => {};
 
 vi.doMock('@hocuspocus/provider', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@hocuspocus/provider')>();
@@ -96,6 +96,7 @@ vi.doMock('@/editor/DocumentContext', async (importOriginal) => {
 });
 
 const originalFetch = globalThis.fetch;
+let refreshing: Promise<unknown> = Promise.resolve();
 
 interface ServerSkills {
   names: string[];
@@ -124,30 +125,34 @@ const jsonResponse = (body: unknown) =>
   });
 
 async function mountTab(server: ServerSkills) {
+  const { brainServerReadAnswer } = await import('@/test-utils/brain-server-reads.test-helper');
   const requests: string[] = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     requests.push(url);
-    if (url.endsWith('/api/server-info')) {
+    const serverRead = brainServerReadAnswer(url, {
+      status: { skillsRevision: server.revision ?? null },
+    });
+    if (serverRead !== undefined) {
       if (server.serverInfo === 'down') throw new TypeError('Failed to fetch');
-      return jsonResponse({
-        serverInstanceId: 'srv-1',
-        ...(server.revision === undefined ? {} : { skillsRevision: server.revision }),
-      });
+      return serverRead;
     }
     if (url === 'brain:list') return jsonResponse(skillsBody(server));
     throw new Error(`unexpected request ${url}`);
   }) as unknown as typeof fetch;
 
   const { setBrainRuntime } = await import('@/lib/runtime-profile');
-  setBrainRuntime(false);
+  setBrainRuntime(true);
   const { refreshServerInfo } = await import('@/lib/server-info-refresh');
   const pool = {
     setExpectedServerInstanceId: () => {},
     setRecoveryDocumentCreation: () => {},
     observeDiskAckBatch: () => {},
   } as unknown as Parameters<typeof refreshServerInfo>[0];
-  refreshServerInfoHook = () => refreshServerInfo(pool);
+  refreshServerInfoHook = () => {
+    refreshing = refreshServerInfo(pool);
+    return refreshing;
+  };
   const { SystemDocSubscriber } = await import('@/components/SystemDocSubscriber');
   const { useSkills } = await import('./use-skills');
 
@@ -175,7 +180,7 @@ async function mountTab(server: ServerSkills) {
   const count = (path: string) => requests.filter((url) => url.endsWith(path)).length;
   return {
     skillsReads: () => count('brain:list'),
-    serverInfoReads: () => count('/api/server-info'),
+    serverInfoReads: () => count('/server/status'),
     async reconnect() {
       act(() => provider?.dropConnection());
       act(() => provider?.emitSynced());
@@ -185,7 +190,10 @@ async function mountTab(server: ServerSkills) {
 }
 
 async function settle() {
-  await act(() => vi.advanceTimersByTimeAsync(1_000));
+  await act(async () => {
+    await refreshing;
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
 }
 
 beforeEach(() => {

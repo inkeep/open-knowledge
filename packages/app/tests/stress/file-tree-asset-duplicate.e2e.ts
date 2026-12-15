@@ -5,7 +5,6 @@ import type { Locator, Page } from '@playwright/test';
 import { createPngBuffer, expect, test } from './_helpers';
 
 const SIDEBAR = '[data-slot="sidebar-container"]';
-const DUPLICATE_UNAVAILABLE = 'Duplicate is unavailable on this server';
 
 const ownedContentFolders: string[] = [];
 
@@ -78,45 +77,5 @@ test.describe('sidebar Duplicate on an image', () => {
       'john.png',
     ]);
     expect(readFileSync(join(workerServer.contentDir, folder, 'john copy.png'))).toEqual(bytes);
-  });
-
-  test('a server that does not offer asset Duplicate greys the row item and explains Cmd/Ctrl+D', async ({
-    page,
-    workerServer,
-  }) => {
-    const runId = randomUUID().slice(0, 8);
-    const { folder } = seedImageFolder(workerServer.contentDir, runId);
-    let strippedServerInfo = false;
-    await page.route('**/api/server-info', async (route) => {
-      const response = await route.fetch();
-      const body = (await response.json()) as { fileOps?: Record<string, boolean> };
-      if (body.fileOps !== undefined) {
-        delete body.fileOps.assetDuplicate;
-        strippedServerInfo = true;
-      }
-      await route.fulfill({ response, json: body });
-    });
-
-    await page.goto('/');
-    await openFolder(page, folder);
-    expect(strippedServerInfo).toBe(true);
-
-    await treeRow(page, 'john.png').click({ button: 'right' });
-    const greyed = page.getByRole('menuitem', { name: DUPLICATE_UNAVAILABLE });
-    await expect(greyed).toBeVisible({ timeout: 10_000 });
-    await expect(greyed).toBeDisabled();
-    await page.keyboard.press('Escape');
-    await expect(greyed).toBeHidden();
-
-    await treeRow(page, 'john.png').click();
-    await expect(treeRow(page, 'john.png')).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('ControlOrMeta+d');
-
-    await expect(
-      page.locator('[data-slot="toast-viewport"] [data-slot="notice-card"][data-type="error"]', {
-        hasText: DUPLICATE_UNAVAILABLE,
-      }),
-    ).toBeVisible({ timeout: 10_000 });
-    expect(readdirSync(join(workerServer.contentDir, folder))).toEqual(['john.png']);
   });
 });

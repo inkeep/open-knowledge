@@ -1034,12 +1034,16 @@ function openSocket(host: LocalFolderHost, path: string): Promise<WebSocket> {
   });
 }
 
-async function collabClients(host: LocalFolderHost): Promise<unknown> {
-  const response = await fetch(`${host.url}/api/server-info`, {
+async function serverStatus(host: LocalFolderHost): Promise<Record<string, unknown>> {
+  const response = await fetch(`${host.url}/v1/brains/local/server/status`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
   expect(response.status).toBe(200);
-  return ((await response.json()) as { collabClients?: unknown }).collabClients;
+  return (await response.json()) as Record<string, unknown>;
+}
+
+async function collabClients(host: LocalFolderHost): Promise<unknown> {
+  return (await serverStatus(host)).collaborationConnections;
 }
 
 test('the editor shell carries the Node server policy and the preview frame its sandbox policy', async () => {
@@ -1131,21 +1135,8 @@ test("Desktop's attach probe upgrades on the folder host, and an unregistered /c
   await vi.waitFor(async () => expect(await collabClients(host)).toBe(0));
 });
 
-test('server-info advertises local files, no local Git, the link graph, in-app agents, content trash and search with its status read for a folder', async () => {
-  const host = await boot(await sandbox());
-  const response = await fetch(`${host.url}/api/server-info`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(response.status).toBe(200);
-  const body = await response.json();
-  expect(body).toMatchObject({
-    runtimeProfile: 'store-backed',
-    brainCapabilities: { localFs: true, localGit: false },
-    linkGraph: true,
-    agentThreads: true,
-    contentTrash: { retentionDays: 30 },
-    search: { query: true },
-  });
+test('a folder serves its local files', async () => {
+  expect(await serverStatus(await boot(await sandbox()))).toMatchObject({ localFiles: true });
 });
 
 test("a local-files adapter that cannot start after a first open's check fails the open with its error, closes the host and leaves the folder free", async () => {
@@ -1157,15 +1148,14 @@ test("a local-files adapter that cannot start after a first open's check fails t
   await expect(failed.opening).rejects.toThrow('The content folder could not be read');
   expect(start).toHaveBeenCalledTimes(1);
   await expect(
-    fetch(`${failed.url}/api/server-info`, { headers: { 'openknowledge-connection-type': 'cli' } }),
+    fetch(`${failed.url}/v1/brains/local/server`, {
+      headers: { 'openknowledge-connection-type': 'cli' },
+    }),
   ).rejects.toThrow();
   expect(JSON.parse(await readFile(lockPath(box), 'utf8'))).toMatchObject({ draining: true });
   const host = await boot(box);
   await host.opening;
-  const response = await fetch(`${host.url}/api/server-info`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(await response.json()).toMatchObject({ brainCapabilities: { localFs: true } });
+  expect(await serverStatus(host)).toMatchObject({ localFiles: true });
 });
 
 test('a local-files adapter that cannot start on a reopen fails boot with its error and leaves the folder free', async () => {
@@ -1181,21 +1171,14 @@ test('a local-files adapter that cannot start on a reopen fails boot with its er
   expect(start).toHaveBeenCalledTimes(1);
   expect(await readFile(lockPath(box), 'utf8')).toBe(lockBefore);
   const host = await boot(box);
-  const response = await fetch(`${host.url}/api/server-info`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(await response.json()).toMatchObject({ brainCapabilities: { localFs: true } });
+  expect(await serverStatus(host)).toMatchObject({ localFiles: true });
 });
 
 async function legacyConflictRecords(host: LocalFolderHost): Promise<unknown> {
-  const response = await fetch(`${host.url}/api/server-info`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(response.status).toBe(200);
-  return ((await response.json()) as { legacyConflictRecords?: unknown }).legacyConflictRecords;
+  return (await serverStatus(host)).legacyConflictRecords;
 }
 
-test('server-info reports conflicts saved by an earlier version on every open and never touches their file', async () => {
+test('the server status reports conflicts saved by an earlier version on every open and never touches their file', async () => {
   const box = await sandbox();
   const clean = await boot(box);
   expect(await legacyConflictRecords(clean)).toBe(false);
@@ -1218,17 +1201,8 @@ test('server-info reports conflicts saved by an earlier version on every open an
 });
 
 async function upgradeFacts(host: LocalFolderHost): Promise<Record<string, unknown>> {
-  const response = await fetch(`${host.url}/api/server-info`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(response.status).toBe(200);
-  const info = (await response.json()) as Record<string, unknown>;
-  expect(info.setAsideProjectDatabase).toEqual(info.setAsideBrainDatabase);
-  expect(info.earlierProjectDatabases).toEqual(info.earlierBrainDatabases);
-  return {
-    setAsideBrainDatabase: info.setAsideBrainDatabase,
-    earlierBrainDatabases: info.earlierBrainDatabases,
-  };
+  const { setAsideBrainDatabase, earlierBrainDatabases } = await serverStatus(host);
+  return { setAsideBrainDatabase, earlierBrainDatabases };
 }
 
 async function closeHost(host: LocalFolderHost): Promise<void> {
@@ -1248,14 +1222,14 @@ async function olderBuildReimports(box: Sandbox): Promise<string> {
   return join(box.stateRoot, 'brains', older.projectId, 'project.sqlite');
 }
 
-test('server-info keeps reporting where the database an older version created was set aside until that database is deleted', async () => {
+test('the server status keeps reporting where the database an older version created was set aside until that database is deleted', async () => {
   const box = await sandbox();
   const first = await boot(box);
   await first.opening;
   const brainId = first.localBrain.project.projectId;
   expect(await upgradeFacts(first)).toEqual({
-    setAsideBrainDatabase: undefined,
-    earlierBrainDatabases: undefined,
+    setAsideBrainDatabase: null,
+    earlierBrainDatabases: [],
   });
   await closeHost(first);
   const setAside = await olderBuildReimports(box);
@@ -1265,26 +1239,26 @@ test('server-info keeps reporting where the database an older version created wa
   expect(restored.localBrain.project.projectId).toBe(brainId);
   expect(await upgradeFacts(restored)).toEqual({
     setAsideBrainDatabase: setAside,
-    earlierBrainDatabases: undefined,
+    earlierBrainDatabases: [],
   });
   await closeHost(restored);
 
   const reopened = await boot(box);
   expect(await upgradeFacts(reopened)).toEqual({
     setAsideBrainDatabase: setAside,
-    earlierBrainDatabases: undefined,
+    earlierBrainDatabases: [],
   });
   await closeHost(reopened);
   await rm(setAside);
 
   const afterDeletion = await boot(box);
   expect(await upgradeFacts(afterDeletion)).toEqual({
-    setAsideBrainDatabase: undefined,
-    earlierBrainDatabases: undefined,
+    setAsideBrainDatabase: null,
+    earlierBrainDatabases: [],
   });
 });
 
-test('server-info keeps reporting an earlier brain bound to the folder, when nothing recorded the converged brain, until its database is deleted', async () => {
+test('the server status keeps reporting an earlier brain bound to the folder, when nothing recorded the converged brain, until its database is deleted', async () => {
   const box = await sandbox();
   const first = await boot(box);
   await first.opening;
@@ -1303,14 +1277,14 @@ test('server-info keeps reporting an earlier brain bound to the folder, when not
 
   expect(adopted.localBrain.project.projectId).not.toBe(first.localBrain.project.projectId);
   expect(await upgradeFacts(adopted)).toEqual({
-    setAsideBrainDatabase: undefined,
+    setAsideBrainDatabase: null,
     earlierBrainDatabases: [earlier],
   });
   await closeHost(adopted);
 
   const reopened = await boot(box);
   expect(await upgradeFacts(reopened)).toEqual({
-    setAsideBrainDatabase: undefined,
+    setAsideBrainDatabase: null,
     earlierBrainDatabases: [earlier],
   });
   await closeHost(reopened);
@@ -1318,8 +1292,8 @@ test('server-info keeps reporting an earlier brain bound to the folder, when not
 
   const afterDeletion = await boot(box);
   expect(await upgradeFacts(afterDeletion)).toEqual({
-    setAsideBrainDatabase: undefined,
-    earlierBrainDatabases: undefined,
+    setAsideBrainDatabase: null,
+    earlierBrainDatabases: [],
   });
 });
 
@@ -1940,13 +1914,11 @@ test('a single-file host serves only its file, keeps its database in its session
   await expect(access(join(host.lockDir, 'retire.secret'))).rejects.toThrow();
   expect(
     await (
-      await fetch(`${host.url}/api/server-info`, {
+      await fetch(`${host.url}/v1/brains/local/server`, {
         headers: { 'openknowledge-connection-type': 'cli' },
       })
     ).json(),
-  ).toMatchObject({
-    agentThreads: false,
-  });
+  ).toMatchObject({ serves: { agentThreads: false } });
   const config = await (
     await fetch(`${host.url}/api/config`, { headers: { 'openknowledge-connection-type': 'cli' } })
   ).json();

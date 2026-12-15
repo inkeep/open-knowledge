@@ -30,7 +30,6 @@ import {
   type MetricsAgentPresenceSuccess,
   normalizeBridge,
   prependFrontmatter,
-  ServerInfoSuccessSchema,
   sharedExtensions,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
@@ -86,6 +85,7 @@ import {
 } from '../../src/editor/observers';
 import { storedSkillsList } from '../../src/lib/brain-skill-answers';
 import { BrainListingError, readBrainListing } from '../brain-listing.test-helper.ts';
+import { readBrainServer } from '../brain-server.test-helper.ts';
 import {
   removeAllDuringTeardown,
   removeAllStrictDuringTeardown,
@@ -2432,13 +2432,9 @@ export async function seedPoolServerInstanceId(
     setExpectedServerInstanceId: (id: string | null) => void;
   },
 ): Promise<string> {
-  const res = await fetch(`http://127.0.0.1:${server.port}/api/server-info`);
-  if (!res.ok) {
-    throw new Error(`seedPoolServerInstanceId: /api/server-info returned ${res.status}`);
-  }
-  const body = ServerInfoSuccessSchema.parse(await res.json());
-  pool.setExpectedServerInstanceId(body.serverInstanceId);
-  return body.serverInstanceId;
+  const { serverInstanceId } = await readBrainServer(`http://127.0.0.1:${server.port}`);
+  pool.setExpectedServerInstanceId(serverInstanceId);
+  return serverInstanceId;
 }
 
 export async function fetchPrincipalId(server: { port: number }): Promise<string> {

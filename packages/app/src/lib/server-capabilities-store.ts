@@ -1,14 +1,18 @@
-import type {
-  ServerInfoBrainCapabilities,
-  ServerInfoSearchCapability,
-} from '@inkeep/openknowledge-core/schemas/api';
 import { registerBrainScopeReset } from './brain-scope';
 
+interface LocalFilesCapability {
+  readonly localFs: boolean;
+}
+
+interface SearchCapability {
+  readonly query: boolean;
+}
+
 export interface AdvertisedServerCapabilities {
-  readonly brainCapabilities: ServerInfoBrainCapabilities | null;
+  readonly brainCapabilities: LocalFilesCapability | null;
   readonly linkGraph: boolean | null;
   readonly agentThreads: boolean | null;
-  readonly search: ServerInfoSearchCapability | null;
+  readonly search: SearchCapability | null;
 }
 
 type ServerInfoFailure = 'none' | 'retryable' | 'refused';
@@ -59,10 +63,10 @@ function forgetServerInfo(): boolean {
 }
 
 export function setAdvertisedServerCapabilities(next: {
-  readonly brainCapabilities?: ServerInfoBrainCapabilities | undefined;
+  readonly brainCapabilities?: LocalFilesCapability | undefined;
   readonly linkGraph?: boolean | undefined;
   readonly agentThreads?: boolean | undefined;
-  readonly search?: ServerInfoSearchCapability | undefined;
+  readonly search?: SearchCapability | undefined;
 }): void {
   const brainCapabilities = next.brainCapabilities ?? null;
   const linkGraph = next.linkGraph ?? null;
@@ -73,16 +77,12 @@ export function setAdvertisedServerCapabilities(next: {
     advertised.linkGraph === linkGraph &&
     advertised.agentThreads === agentThreads &&
     advertised.brainCapabilities?.localFs === brainCapabilities?.localFs &&
-    advertised.brainCapabilities?.localGit === brainCapabilities?.localGit &&
     advertised.search?.query === search?.query
   )
     return;
   failure = 'none';
   advertised = {
-    brainCapabilities:
-      brainCapabilities === null
-        ? null
-        : { localFs: brainCapabilities.localFs, localGit: brainCapabilities.localGit },
+    brainCapabilities: brainCapabilities === null ? null : { localFs: brainCapabilities.localFs },
     linkGraph,
     agentThreads,
     search: search === null ? null : { query: search.query },

@@ -1,5 +1,4 @@
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
-import { isDesktopPage } from './brain-capabilities';
 import { readShownBrainServer } from './brain-server-facts';
 
 const listeners = new Set<() => void>();
@@ -37,13 +36,6 @@ function askServer(): void {
   const forgetAsk = () => {
     if (askedAfterReport === report) askedAfterReport = undefined;
   };
-  if (!isDesktopPage()) {
-    fetch('/api/server-info', { cache: 'no-store' }).then(
-      (response) => response.body?.cancel(),
-      forgetAsk,
-    );
-    return;
-  }
   const exchange = beginServerExchange();
   readShownBrainServer().then(
     () => noteServerAnswered(exchange),

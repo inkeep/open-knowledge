@@ -1,10 +1,13 @@
 import { screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { BRAIN_SERVER_STATUS, refusedStatus } from '@/test-utils/brain-server-reads.test-helper';
 import {
   CHUNK_FAILURE,
   CHUNK_FAILURE_CAUSES,
   comeOnline,
   goOffline,
+  keepNetworkUnreachable,
   OFFLINE_FAILURE,
   OTHER_PATH,
   readsOnline,
@@ -15,18 +18,22 @@ import {
 } from './FilePanel.lazy.test-helper';
 
 const REST_OF_APP = <p>The rest of the app</p>;
-const CLOUD_BRAIN_PATH = '/projects/3f2504e0-4f89-41d3-9a0c-0305e82c3301/';
+const CLOUD_BRAIN_ID = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 
 function openOnCloudBrainPage(): void {
   const runnerUrl = window.location.href;
-  onTestFinished(() => window.history.replaceState(null, '', runnerUrl));
-  window.history.replaceState(null, '', CLOUD_BRAIN_PATH);
+  onTestFinished(() => {
+    window.history.replaceState(null, '', runnerUrl);
+    setBrowserBrainId(null);
+  });
+  window.history.replaceState(null, '', `/projects/${CLOUD_BRAIN_ID}/`);
+  setBrowserBrainId(CLOUD_BRAIN_ID);
 }
 
 function serverInfoAnswers(answer: () => Response): void {
   vi.spyOn(window, 'fetch').mockImplementation(async (input) => {
     const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
-    if (url.pathname !== '/api/server-info')
+    if (!url.pathname.endsWith(`/v1/brains/${CLOUD_BRAIN_ID}/server/status`))
       throw new TypeError(`unexpected fetch ${url.pathname}`);
     return answer();
   });
@@ -42,6 +49,7 @@ vi.mock('./FileTimeline', () => ({
 
 beforeEach(() => {
   silenceExpectedErrors();
+  keepNetworkUnreachable();
 });
 
 afterEach(releaseFilePanelCase);
@@ -97,12 +105,19 @@ test('a file Timeline that failed to load shows the failure with Reload for anot
 
 test.each([
   {
-    answer: 'its server information',
-    response: () => Response.json({ serverInstanceId: 'srv-cloud-1' }),
+    answer: 'its status',
+    response: () => Response.json(BRAIN_SERVER_STATUS),
+  },
+  {
+    answer: 'a malformed proxy response',
+    response: () =>
+      new Response('<html>upstream unavailable</html>', {
+        headers: { 'content-type': 'text/html' },
+      }),
   },
   {
     answer: 'a temporary server error',
-    response: () => new Response('Service Unavailable', { status: 503 }),
+    response: () => refusedStatus(503, 'SERVICE_UNAVAILABLE'),
   },
 ])(
   'on a Cloud brain page that reads offline while the server answers with $answer, a file Timeline whose chunk fails to load offers Reload inside the panel',
