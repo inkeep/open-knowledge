@@ -266,16 +266,12 @@ describe('getIdentity', () => {
 });
 
 describe('system writer registry', () => {
-  test.each([
-    'file-system',
-    'principal-unattributed',
-    'principal-anonymous',
-    'openknowledge-service',
-    'ok-generator',
-    'git-author-1a2b3c4d',
-  ])('%s is a system writer', (writerId) => {
-    expect(isSystemWriterId(writerId)).toBe(true);
-  });
+  test.each(['file-system', 'openknowledge-service', 'ok-generator', 'git-author-1a2b3c4d'])(
+    '%s is a system writer',
+    (writerId) => {
+      expect(isSystemWriterId(writerId)).toBe(true);
+    },
+  );
 
   test.each([
     'usr_abcdefghijkl',

@@ -452,6 +452,25 @@ test('an agent comment message whose thread the import never supplied is refused
   });
 });
 
+test.each([
+  ['principal-unattributed', 'd14c7e831cfd54b3479e7e80896c0961'],
+  ['principal-anonymous', '497d8001013325e0e2e378f6865d9c8f'],
+])('import hashes the retired writer %s into an imported contributor ID', async (writer, id) => {
+  const page = await sourceStorage.docRegistry.create('notes');
+  const epoch = sourceStorage.docRegistry.currentEpochForName('notes');
+  if (!page.ok || !epoch) throw new Error('fixture create failed');
+  const { bytes, doc } = updateFor('An old edit');
+  await appendUpdate(page.id, epoch, 1, bytes, writer);
+  doc.destroy();
+
+  const cloud = await freshDb();
+  await importInto(cloud, randomUUID(), await sourceBatches());
+  const { rows } = await cloud.query('SELECT principal_id FROM doc_updates WHERE doc_id = ?', [
+    page.id,
+  ]);
+  expect(rows).toEqual([{ principal_id: id }]);
+});
+
 test("an imported page's history names a teammate's edits as an imported contributor", async () => {
   await seedSource();
   const { batches } = await buildBrainImportManifest(source, {

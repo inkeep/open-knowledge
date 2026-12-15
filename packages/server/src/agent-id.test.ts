@@ -3,7 +3,6 @@ import {
   AGENT_ID_MAX_LEN,
   AGENT_ID_RE,
   AGENT_NAME_MAX_LEN,
-  ANONYMOUS_WRITER_ID,
   agentWriteSession,
   parseAgentBodyFields,
   sessionWriterId,
@@ -65,11 +64,8 @@ describe('agentWriteSession', () => {
 });
 
 describe('sessionWriterId', () => {
-  test.each([
-    { label: 'the anonymous principal', agentId: ANONYMOUS_WRITER_ID },
-    { label: 'the stand-in for a caller that supplied none', agentId: UNIDENTIFIED_WRITER_ID },
-  ])('$label is not a writer identity, so it cannot be recorded as a peer', ({ agentId }) => {
-    expect(sessionWriterId({ agentId })).toBeUndefined();
+  test('the default session ID cannot be recorded as a peer', () => {
+    expect(sessionWriterId({ agentId: UNIDENTIFIED_WRITER_ID })).toBeUndefined();
   });
 
   test('an agent writer brands', () => {

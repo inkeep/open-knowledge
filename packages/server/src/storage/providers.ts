@@ -965,7 +965,7 @@ export class StorageFullRefusedError extends Error {
 export interface SocketEditWriter {
   readonly actor: string;
   readonly session: string;
-  readonly writer?: WriterActor;
+  readonly writer: WriterActor;
 }
 
 export class UnregisteredDocumentEditError extends Error {

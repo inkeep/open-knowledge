@@ -2,7 +2,6 @@ import {
   agentPresenceKey,
   GENERIC_AGENT_NAME,
   isPrincipalWriterId,
-  PRINCIPAL_ANONYMOUS_WRITER_ID,
 } from '@inkeep/openknowledge-core';
 import { sanitizeGitIdentity } from './git-identity-sanitize.ts';
 import { isOwnEntrySession } from './own-entry-sessions.ts';
@@ -27,14 +26,7 @@ export function isPresenceEligibleAgentId(agentId: string): boolean {
 
 export const AGENT_NAME_MAX_LEN = 128;
 
-export const ANONYMOUS_WRITER_ID = PRINCIPAL_ANONYMOUS_WRITER_ID;
-
 export const UNIDENTIFIED_WRITER_ID = 'claude-1';
-
-const IDENTITY_ABSENT_WRITER_IDS: ReadonlySet<string> = new Set([
-  ANONYMOUS_WRITER_ID,
-  UNIDENTIFIED_WRITER_ID,
-]);
 
 export type RawWriterId = string & { readonly __brand: 'RawWriterId' };
 
@@ -43,7 +35,7 @@ function brandWriterId(writerId: string): RawWriterId {
 }
 
 export function sessionWriterId(session: { agentId: string }): RawWriterId | undefined {
-  if (IDENTITY_ABSENT_WRITER_IDS.has(session.agentId)) return undefined;
+  if (session.agentId === UNIDENTIFIED_WRITER_ID) return undefined;
   return brandWriterId(session.agentId);
 }
 
