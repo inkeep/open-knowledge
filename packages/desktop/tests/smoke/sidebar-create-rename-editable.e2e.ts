@@ -330,7 +330,7 @@ test.describe('Files tree choices in a brain window', () => {
       clickAppMenuItem(app, page, { label: 'Show hidden files', accelerator: null }),
     ]);
     expect(response.status()).toBe(409);
-    expect(await response.json()).toMatchObject({ data: { reason: 'settings_unreadable' } });
+    expect(await response.json()).toMatchObject({ code: 'SETTINGS_UNREADABLE' });
     expect(checkedAtWrite).toBe(true);
     await expect(page.getByText('Not saved', { exact: true })).toBeVisible();
     await expect.poll(checked).toBe(false);
