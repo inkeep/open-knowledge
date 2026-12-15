@@ -35,18 +35,19 @@ const quiet = {
   advisories: [],
 };
 
-const page = (path: string, title: string) => ({
+const page = (path: string, docName: string, title?: string) => ({
   path,
+  docName,
   version: expect.stringMatching(/^[^.]+\.\d+$/),
-  title,
+  ...(title === undefined ? {} : { title }),
   frontmatter: {},
   backlinkCount: 0,
   backlinks: [],
 });
 
-const NOTE = page('/brain/note.md', 'Note');
-const A = page('/brain/docs/a.md', 'A');
-const README = page('/brain/img/readme.md', 'Images');
+const NOTE = page('/brain/note.md', 'note', 'Note');
+const A = page('/brain/docs/a.md', 'docs/a', 'A');
+const README = page('/brain/img/readme.md', 'img/readme', 'Images');
 
 const SQLITE_ASSET_BATTERY: ReadonlyArray<readonly [command: string, expected: unknown]> = [
   [

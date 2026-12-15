@@ -195,7 +195,7 @@ test('a page’s own frontmatter keeps a value that matches a warning name at an
     },
   };
   const answer = execResult({
-    enrichedPaths: [{ path: 'notes/a.md', frontmatter }],
+    enrichedPaths: [{ path: 'notes/a.md', docName: 'notes/a', frontmatter }],
   });
   const client = await localMcpRelaying(answer);
   const result = await client.callTool({

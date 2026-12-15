@@ -163,8 +163,9 @@ const quiet = {
   advisories: [],
 };
 
-const page = (path: string, title: string) => ({
+const page = (path: string, docName: string, title: string) => ({
   path,
+  docName,
   version: expect.stringMatching(/^[^.]+\.\d+$/),
   title,
   frontmatter: {},
@@ -227,7 +228,7 @@ const LOCAL_ASSET_BATTERY: ReadonlyArray<readonly [command: string, expected: un
       stdout: '# Note\n\n![logo](img/logo.png)\n',
       stderr: 'cat: logo.png: binary file, not readable as text (see filesRead)\n',
       exitCode: 1,
-      enrichedPaths: [page('/brain/note.md', 'Note')],
+      enrichedPaths: [page('/brain/note.md', 'note', 'Note')],
       warnings: [
         {
           code: 'file_binary_not_read',
@@ -247,7 +248,7 @@ const LOCAL_ASSET_BATTERY: ReadonlyArray<readonly [command: string, expected: un
         'grep: img/logo.png: binary file, not readable as text\n' +
         'grep: logo.png: binary file, not readable as text\n',
       exitCode: 2,
-      enrichedPaths: [page('/brain/note.md', 'Note')],
+      enrichedPaths: [page('/brain/note.md', 'note', 'Note')],
       warnings: [
         {
           code: 'file_binary_not_read',

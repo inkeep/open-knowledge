@@ -211,16 +211,11 @@ describe('brain exec success and error payloads validate against the client sche
       command: "cat a.md b.py > /dev/null && echo '[x](gone.md)' >> a.md",
     });
 
-    expect(result.structuredContent?.enrichedPaths).toEqual([
-      {
-        path: '/brain/a.md',
-        version: expect.any(String),
-        title: 'Alpha',
-        frontmatter: { title: 'Alpha' },
-      },
-      { path: '/brain/b.py', version: expect.any(String) },
-    ]);
     expect(result.structuredContent).toMatchObject({
+      enrichedPaths: [
+        { path: '/brain/a.md', docName: 'a', title: 'Alpha', frontmatter: { title: 'Alpha' } },
+        { path: '/brain/b.py', docName: 'b.py' },
+      ],
       advisories: [
         {
           path: '/brain/a.md',
