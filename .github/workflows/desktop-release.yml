@@ -1074,6 +1074,39 @@ jobs:
             echo "::notice::This release ref predates the menu bar in public builds, so this build ships without the post-sign smoke."
             exit 0
           fi
+          node --input-type=module - "dist-desktop/mac-arm64/${PRODUCT_NAME}.app" "$PRODUCT_NAME" <<'WARM' || true
+          import { homedir } from 'node:os';
+          import { resolve } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          const [, app, productName] = process.argv.slice(1);
+          const { bundlePaths, startAtLogin } = await import(
+            pathToFileURL(resolve('scripts/post-sign-smoke.mjs')).href
+          );
+          const paths = bundlePaths(app, productName);
+          const started = Date.now();
+          const answered = (attempt, answer) =>
+            console.log(
+              `first start: the background process answered ${Date.now() - started} ms after the first start-at-login call (attempt ${attempt}, ${answer})`,
+            );
+          for (let attempt = 1; ; attempt += 1) {
+            try {
+              startAtLogin(paths, homedir(), 'background');
+              answered(attempt, 'changed');
+              break;
+            } catch (error) {
+              if (/"code": "icon_off"/.test(error.message)) {
+                answered(attempt, 'refused while the icon setting is off');
+                break;
+              }
+              if (Date.now() - started >= 90_000) {
+                console.log(`::warning::first start: no answer within 90 s: ${error.message}`);
+                break;
+              }
+              console.log(`first start: attempt ${attempt} ended without an answer: ${error.message}`);
+              await new Promise((done) => setTimeout(done, 1_000));
+            }
+          }
+          WARM
           if node scripts/post-sign-smoke.mjs "dist-desktop/mac-arm64/${PRODUCT_NAME}.app" "$PRODUCT_NAME"; then
             echo "verdict=pass" >> "$GITHUB_OUTPUT"
           else
