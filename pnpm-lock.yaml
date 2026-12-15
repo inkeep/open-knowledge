@@ -193,7 +193,8 @@ patchedDependencies:
   force-graph@1.51.4: 34bcd3665678eb2fa97282609722c2fb064d862482345935513a5b5fd5385240
   mdast-util-from-markdown@2.0.3: 26fb908785cec51e06f3fede92ebe5fa04293b06f0717721169f60bd446556b2
   micromark@4.0.2: c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849
-  node-liblzma@2.2.0: 008f74e56e51c5382c2b881a5cdd1fd70c629ed73902d926fc6105c1b090afbe
+  next-validate-link@1.6.6: 74039de54759626e6366f9125eee767e987d242eaeb5a2ed9a14d71f3372368a
+  node-liblzma@2.2.0: a27a622da94585da501345b6f56485a222878c2ac441c9facff6778d75559cc0
   pdfjs-dist@6.2.108: dddd36346ef1a550f425f370705b493e2ba196388f28ac9ac0af4ea26704449c
   prosemirror-tables@1.8.5: b822c1e1d67f1e63fb45b1c0fbefdf40bdd330819479ea402a8a9904311066a7
   prosemirror-view@1.44.1: 33bb396f880e8acea087cbc33d5c163db7ada6714251a756053d690383de37e1
@@ -414,7 +415,7 @@ importers:
         version: 29.1.1(@noble/hashes@2.2.0)
       next-validate-link:
         specifier: ^1.6.6
-        version: 1.6.6(@types/mdast@4.0.4)(@types/unist@3.0.3)(supports-color@7.2.0)
+        version: 1.6.6(patch_hash=74039de54759626e6366f9125eee767e987d242eaeb5a2ed9a14d71f3372368a)(@types/mdast@4.0.4)(@types/unist@3.0.3)(supports-color@7.2.0)
       remark-mdx-snippets:
         specifier: ^0.3.3
         version: 0.3.3(supports-color@7.2.0)
@@ -29282,7 +29283,7 @@ snapshots:
       yaml: 2.9.1
     optionalDependencies:
       '@mongodb-js/zstd': 7.0.0
-      node-liblzma: 2.2.0(patch_hash=008f74e56e51c5382c2b881a5cdd1fd70c629ed73902d926fc6105c1b090afbe)
+      node-liblzma: 2.2.0(patch_hash=a27a622da94585da501345b6f56485a222878c2ac441c9facff6778d75559cc0)
     transitivePeerDependencies:
       - supports-color
 
@@ -30407,7 +30408,7 @@ snapshots:
       react: 19.2.5
       react-dom: 19.2.5(react@19.2.5)
 
-  next-validate-link@1.6.6(@types/mdast@4.0.4)(@types/unist@3.0.3)(supports-color@7.2.0):
+  next-validate-link@1.6.6(patch_hash=74039de54759626e6366f9125eee767e987d242eaeb5a2ed9a14d71f3372368a)(@types/mdast@4.0.4)(@types/unist@3.0.3)(supports-color@7.2.0):
     dependencies:
       js-yaml: 4.3.2
       picocolors: 1.1.1
@@ -30503,7 +30504,7 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-liblzma@2.2.0(patch_hash=008f74e56e51c5382c2b881a5cdd1fd70c629ed73902d926fc6105c1b090afbe):
+  node-liblzma@2.2.0(patch_hash=a27a622da94585da501345b6f56485a222878c2ac441c9facff6778d75559cc0):
     dependencies:
       node-addon-api: 8.9.0
       node-gyp-build: 4.8.4
