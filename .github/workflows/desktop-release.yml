@@ -43,7 +43,7 @@ name: Desktop release
 #     GITHUB_TOKEN-authored release events. repository_dispatch is the
 #     documented exemption.
 #     See https://docs.github.com/en/actions/concepts/security/github_token.
-# Required secrets, held in the release-signing environment (main only):
+# Required secrets, held in the release-signing environment (main and v0):
 #   macOS (identical shape to desktop-build.yml):
 #     CSC_LINK / CSC_KEY_PASSWORD
 #     APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
@@ -1756,11 +1756,14 @@ jobs:
     runs-on: ubuntu-26.04
     cache-mode: none
     # Sized to the upload retry envelope: 3 bounded 300s attempts + backoffs
-    # (see the upload step) plus download/verify overhead.
-    timeout-minutes: 20
+    # (see the upload step), the attestation's one 60s-delayed retry, plus
+    # download/verify overhead.
+    timeout-minutes: 25
     permissions:
       # gh release upload needs write; the workflow default is read-only.
       contents: write
+      id-token: write
+      attestations: write
     defaults:
       run:
         shell: bash
@@ -1893,7 +1896,7 @@ jobs:
             # `timeout` bounds a hung upload (headers accepted, body stalled)
             # so it becomes a retryable failure instead of silently eating
             # the whole job budget: 3×300s attempts + 60s+120s backoffs fit
-            # the 20-minute job timeout with headroom.
+            # the 25-minute job timeout with headroom.
             if timeout 300 gh release upload "$RELEASE_TAG" release-assets/* --clobber; then
               echo "Uploaded all assets to ${RELEASE_TAG} on attempt ${attempt}."
               break
@@ -1927,6 +1930,23 @@ jobs:
             exit 1
           fi
           echo "Verified: all ${#expected[@]} assets attached to ${RELEASE_TAG}."
+
+      - name: Attest build provenance for every release asset
+        id: attest
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-assets/*
+
+      - name: Wait before attesting again
+        if: success() && steps.attest.outcome == 'failure'
+        run: sleep 60
+
+      - name: Attest build provenance again after a failed attempt
+        if: success() && steps.attest.outcome == 'failure'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release-assets/*
 
   # Everything after the assets are verified on the Release: the Downloads
   # table, the draft → published flip, the stable npm dispatch, and the

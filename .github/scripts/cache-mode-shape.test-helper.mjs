@@ -17,6 +17,7 @@ const ACTIONS = {
   'actions/download-artifact': CACHE_FREE,
   'actions/create-github-app-token': CACHE_FREE,
   'actions/github-script': CACHE_FREE,
+  'actions/attest': CACHE_FREE,
   'dtolnay/rust-toolchain': CACHE_FREE,
   'taiki-e/install-action': CACHE_FREE,
   'linear/linear-release-action': CACHE_FREE,

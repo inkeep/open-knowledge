@@ -492,6 +492,56 @@ describe('the fan-in publication DAG gates every platform', () => {
     expect(desktopRelease).toContain('needs: [prepare, build-macos, publish-assets]');
   });
 
+  test('publish-assets attests the verified upload last, and a second failed attempt fails the job', () => {
+    const job = parse(desktopRelease).jobs['publish-assets'];
+    const names = job.steps.map((step) => step.name);
+    const verify = names.indexOf('Verify the Release carries the full inventory');
+    const between = job.steps.slice(verify + 1);
+    const retried = "success() && steps.attest.outcome == 'failure'";
+    expect(job.permissions).toEqual({
+      contents: 'write',
+      'id-token': 'write',
+      attestations: 'write',
+    });
+    expect(
+      between.map(({ id, uses, if: condition, run, with: inputs, ...rest }) => ({
+        id,
+        action: uses?.slice(0, uses.indexOf('@')),
+        condition,
+        run,
+        inputs,
+        continueOnError: rest['continue-on-error'],
+      })),
+    ).toEqual([
+      {
+        id: 'attest',
+        action: 'actions/attest',
+        condition: undefined,
+        run: undefined,
+        inputs: { 'subject-path': 'release-assets/*' },
+        continueOnError: true,
+      },
+      {
+        id: undefined,
+        action: undefined,
+        condition: retried,
+        run: 'sleep 60',
+        inputs: undefined,
+        continueOnError: undefined,
+      },
+      {
+        id: undefined,
+        action: 'actions/attest',
+        condition: retried,
+        run: undefined,
+        inputs: { 'subject-path': 'release-assets/*' },
+        continueOnError: undefined,
+      },
+    ]);
+    expect(between[0].uses).toBe(between[2].uses);
+    expect(job.steps.slice(0, verify + 1).every((step) => step.if === undefined)).toBe(true);
+  });
+
   test('no variant builder invocation publishes; only the fan-in touches the Release', () => {
     expect(desktopRelease).not.toContain('--publish always');
     const invocations = [
@@ -2798,6 +2848,7 @@ describe('the release App credential never shares a job with installed packages'
       expect(release.permissions).toEqual({ contents: 'write' });
       expect(releasePackageRoutes(releaseWorkflow, publish)).toEqual([]);
       expect(publish.permissions).toEqual({ 'id-token': 'write' });
+      expect(publish.environment).toBe('npm-publish');
       expect(releaseWorkflow.permissions).toEqual({ contents: 'read' });
     });
 

@@ -37,7 +37,7 @@ const OTHER_SECRETS = [
   'SLACK_WEBHOOK_URL',
 ];
 const SIGNING_ENVIRONMENT = 'release-signing';
-const OTHER_ENVIRONMENTS = [];
+const OTHER_ENVIRONMENTS = ['npm-publish'];
 const MAIN_ONLY = "${{ github.ref == 'refs/heads/main' && 'release-signing' || '' }}";
 const EXPECTED = {
   'desktop-build-win-linux.yml#build-windows': MAIN_ONLY,
