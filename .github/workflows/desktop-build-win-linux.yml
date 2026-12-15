@@ -224,9 +224,7 @@ jobs:
 
       - name: Install dependencies
         env:
-          # Rebuild native modules against Electron's Node ABI — mirrors
-          # desktop-release.yml.
-          ELECTRON_SKIP_REBUILD: "0"
+          ELECTRON_SKIP_REBUILD: "1"
         run: pnpm install --frozen-lockfile
 
       - name: Download workspace bundle
