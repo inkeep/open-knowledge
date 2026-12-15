@@ -1,6 +1,10 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
@@ -87,7 +91,7 @@ function mockTimeline({
     const readVersion = readsDocumentVersion(input);
     const readRow = readVersion === null ? undefined : rowNamed(readVersion);
     if (readRow) return Promise.resolve(read(readRow));
-    if (String(input).includes('/api/rollback')) {
+    if (String(input).includes('brain:restoreVersion')) {
       const row = rowNamed((JSON.parse(String(init?.body)) as { version: string }).version);
       if (row) rollbacks.push(row);
       return Promise.resolve(rollback());

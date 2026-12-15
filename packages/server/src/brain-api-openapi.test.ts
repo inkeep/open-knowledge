@@ -7,12 +7,9 @@ import { expectValidOpenApi31Document } from './http/api-openapi.test-helper.ts'
 
 const milesOperations = [
   ['get', '/api/server-info'],
-  ['post', '/api/create-folder'],
   ['post', '/api/create-page'],
   ['post', '/api/rename-path'],
   ['post', '/api/delete-path'],
-  ['post', '/api/duplicate-path'],
-  ['post', '/api/rollback'],
 ] as const;
 
 describe('brain API OpenAPI document', () => {

@@ -28,6 +28,7 @@ import {
   awaitFileWatcherIndexed,
   createTestClient,
   createTestServer,
+  fileActionsAt,
   getServerState,
   HARNESS_BOOT_TIMEOUT_MS,
   pollUntil,
@@ -1017,14 +1018,10 @@ describe('SyncCoordinator against the real server', () => {
     await startCoordinator(prefix, 300);
     await pollUntil(() => fileText(`${doc}.md`) === body, 45_000);
 
-    const duplicated = await fetch(`${server.baseUrl}/api/duplicate-path`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-      body: JSON.stringify({ kind: 'file', path: doc }),
-    });
-    expect(duplicated.status, await duplicated.clone().text()).toBe(200);
-    const { path: copyName } = (await duplicated.json()) as { path: string };
-    expect(copyName).toBe(`${doc} copy`);
+    const copyName = `${doc} copy`;
+    expect(
+      await fileActionsAt(server).duplicate({ kind: 'file', path: `${doc}.md` }),
+    ).toMatchObject({ status: 201, body: { document: { path: `${copyName}.md` } } });
 
     await pollUntil(
       () =>

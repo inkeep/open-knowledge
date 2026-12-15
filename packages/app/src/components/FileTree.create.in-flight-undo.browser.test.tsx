@@ -287,7 +287,7 @@ function makeFetchMock() {
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
     }
-    if (url === '/api/create-folder') {
+    if (url === 'brain:createFolder') {
       if (createGate) await createGate;
       if (createFetchError) throw createFetchError;
       return jsonResponse(createResponse, createStatus);
@@ -320,6 +320,11 @@ function makeFetchMock() {
     throw new Error(`unexpected fetch: ${url}`);
   });
 }
+
+vi.doMock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 
 vi.doMock('@/lib/toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/toast')>();

@@ -1,6 +1,10 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
 vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
@@ -47,7 +51,7 @@ function mockRefusedRollback(refusal: Response | (() => Response)): void {
         }),
       );
     }
-    if (url.includes('/api/rollback')) {
+    if (url.includes('brain:restoreVersion')) {
       return Promise.resolve(typeof refusal === 'function' ? refusal() : refusal);
     }
     return Promise.resolve(new Response(null, { status: 404 }));

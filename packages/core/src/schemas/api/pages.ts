@@ -6,12 +6,10 @@ import { closedResponseUnion } from '../../public-api/response-union.ts';
 import { warningsField } from '../../public-api/warnings.ts';
 import { ProblemDetailsSchema, ProblemTypeSchema } from './_envelope.ts';
 import { agentIdentityFields, summaryField } from './_shared.ts';
-import { AdvisoryWarningsSchema, SummaryResponseFieldSchema } from './agent-write.ts';
-import { agentWriteOutcomeWireFields } from './agent-write-outcome.ts';
+import { SummaryResponseFieldSchema } from './agent-write.ts';
 import { RenameRewrittenDocSchema } from './asset-links.ts';
 import { DocumentSchema } from './document-read.ts';
 import { AssetSchema, FolderSchema } from './file-items.ts';
-import { VersionIdSchema } from './version-id.ts';
 
 export * from './asset-links.ts';
 
@@ -85,15 +83,6 @@ export const ImportedFileSchema = closedResponseUnion(
 );
 export type ImportedFile = z.infer<typeof ImportedFileSchema>;
 
-export const CreateFolderRequestSchema = z
-  .object({
-    path: z.string().min(1),
-    ...agentIdentityFields,
-    summary: summaryField,
-  })
-  .loose();
-export type CreateFolderRequest = z.infer<typeof CreateFolderRequestSchema>;
-
 export const CreateFolderSuccessSchema = z
   .object({
     path: z
@@ -103,16 +92,6 @@ export const CreateFolderSuccessSchema = z
   })
   .loose();
 export type CreateFolderSuccess = z.infer<typeof CreateFolderSuccessSchema>;
-
-export const DuplicatePathRequestSchema = z
-  .object({
-    kind: z.enum(['file', 'folder', 'asset']),
-    path: z.string().min(1),
-    ...agentIdentityFields,
-    summary: summaryField,
-  })
-  .loose();
-export type DuplicatePathRequest = z.infer<typeof DuplicatePathRequestSchema>;
 
 export const DuplicatePathSuccessSchema = z
   .object({
@@ -435,32 +414,3 @@ export const TrashEmptyIncompleteSchema = ProblemDetailsSchema.extend({
   failed: z.number().int().positive(),
 });
 export type TrashEmptyIncomplete = z.infer<typeof TrashEmptyIncompleteSchema>;
-
-export const RollbackRequestSchema = z
-  .object({
-    docName: z.string().min(1),
-    version: VersionIdSchema,
-    summary: summaryField,
-    ...agentIdentityFields,
-  })
-  .loose();
-export type RollbackRequest = z.infer<typeof RollbackRequestSchema>;
-
-export const RollbackSuccessSchema = z
-  .object({
-    ...agentWriteOutcomeWireFields,
-    restoredFrom: z.string().min(1).meta({ description: 'ID of the restored version.' }),
-    timestamp: z
-      .string()
-      .min(1)
-      .meta({ description: 'Time of the restore as an ISO 8601 timestamp.' }),
-    summary: SummaryResponseFieldSchema.optional().meta({
-      description: 'Saved summary of the restore. Includes the original length if shortened.',
-    }),
-    warnings: AdvisoryWarningsSchema.meta({
-      description:
-        'Warnings about the completed restore. For example, the document may have changed during the restore. Empty if there were no warnings.',
-    }),
-  })
-  .loose();
-export type RollbackSuccess = z.infer<typeof RollbackSuccessSchema>;

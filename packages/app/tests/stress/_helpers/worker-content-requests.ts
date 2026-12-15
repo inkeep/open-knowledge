@@ -20,7 +20,7 @@ const ActionAnswer = z.object({
   created: z.array(ItemPath).optional(),
 });
 const FILE_ACTION_BY_ID = /^(documents|folders|assets)\/[^/]+\/(move|duplicate)$/;
-type MutationKind = 'page' | 'path' | 'move' | 'copy' | 'action';
+type MutationKind = 'page' | 'path' | 'move' | 'action';
 type Failure = { readonly method: string; readonly url: string; readonly error: unknown };
 type CreditWindow = { readonly before: ReadonlySet<string>; readonly after: ReadonlySet<string> };
 
@@ -71,16 +71,13 @@ export function observeWorkerContentRequests({
     )
       return undefined;
     if (path === '/api/create-page' || path === 'documents') return 'page';
-    if (path === '/api/create-folder' || path === 'folders') return 'path';
+    if (path === 'folders') return 'path';
     if (FILE_ACTION_BY_ID.test(path)) return 'action';
     if (path === '/api/rename-path') return 'move';
-    if (path === '/api/duplicate-path') return 'copy';
     if (
-      path === '/api/agent-undo' ||
-      path === '/api/rollback' ||
       path.startsWith('/api/skill/') ||
       path === 'files/import' ||
-      /^documents\/[^/]+\/versions\/[^/]+\/restore$/.test(path) ||
+      /^documents\/[^/]+\/(undo|versions\/[^/]+\/restore)$/.test(path) ||
       path.startsWith('trash/') ||
       path.startsWith('uploads/') ||
       path.startsWith('skills/')
@@ -126,8 +123,6 @@ export function observeWorkerContentRequests({
       const responsePath = ResponsePath.safeParse(responseBody);
       if (kind === 'page' && request.success) tracker.createdPage(request.data.path);
       if (kind === 'path' && responsePath.success) tracker.createdPath(responsePath.data.path);
-      if (kind === 'copy' && request.success && responsePath.success)
-        tracker.copiedPath(request.data.path, responsePath.data.path);
       const moved = MovedPath.safeParse(requestBody);
       if (kind === 'move' && moved.success)
         tracker.copiedPath(moved.data.fromPath, moved.data.toPath);

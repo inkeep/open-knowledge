@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createBrainAcpRegistry } from '../../../../../server/src/acp/registry.ts';
 import { getLogger } from '../../../../../server/src/logger.ts';
 import { uploadOverV1 } from '../../../../../server/src/v1-upload.test-helper.ts';
+import { brainFileActions } from '../brain-mutation-requests.ts';
 import { test as appTest, expect } from '../fixtures.ts';
 
 const test = appTest.extend({
@@ -51,7 +52,7 @@ test('page API documents pass', async ({ api }) => {
 });
 
 test('server content routes pass', async ({ page, workerServer }) => {
-  const folder = await fetch(`${workerServer.baseURL}/api/create-folder`, {
+  const folder = await fetch(`${workerServer.baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'content-type': 'application/json' },
     body: JSON.stringify({ path: 'guard-routes/folder' }),
@@ -63,12 +64,14 @@ test('server content routes pass', async ({ page, workerServer }) => {
     body: JSON.stringify({ path: 'guard-routes/source.md' }),
   });
   expect(pageResponse.ok).toBe(true);
-  const duplicate = await page.request.post('/api/duplicate-path', {
-    headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', path: 'guard-routes/source' },
+  const duplicate = await brainFileActions(workerServer.baseURL).duplicate({
+    kind: 'file',
+    path: 'guard-routes/source.md',
   });
-  expect(duplicate.ok()).toBe(true);
-  expect(((await duplicate.json()) as { path: string }).path).toContain('guard-routes/');
+  expect(duplicate).toMatchObject({
+    status: 201,
+    body: { document: { path: expect.stringContaining('guard-routes/') } },
+  });
   const move = await page.request.post('/api/rename-path', {
     headers: { 'openknowledge-connection-type': 'browser' },
     data: { kind: 'file', fromPath: 'guard-routes/source', toPath: 'guard-routes/moved' },
@@ -140,7 +143,7 @@ test('unremoved direct disk files fail at their writer', async ({ workerServer, 
 test('a direct write right after an observed request fails at its writer', async ({
   workerServer,
 }) => {
-  const folder = await fetch(`${workerServer.baseURL}/api/create-folder`, {
+  const folder = await fetch(`${workerServer.baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'content-type': 'application/json' },
     body: JSON.stringify({ path: 'guard-window/folder' }),

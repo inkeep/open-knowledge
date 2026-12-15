@@ -2,7 +2,7 @@ import {
   PUBLIC_API_ERROR_STATUS_MAP,
   publicApiCallNotSent,
 } from '@inkeep/openknowledge-core/public-api';
-import { brainApiFetch } from '@/lib/brain-api-fetch';
+import { type BrainFileOperation, brainApiFetch, callBrainFiles } from '@/lib/brain-api-fetch';
 import { getBrainScopeSignal } from '@/lib/brain-scope';
 import {
   KEYED_FILE_CHANGE_TIMING,
@@ -23,10 +23,24 @@ type FileChangeRequest = RequestInit & {
   readonly scope?: BrainRequestScope;
 };
 
-async function attempt(path: string, request: RequestInit): Promise<Attempt> {
+type KeyedFileOperation = Extract<BrainFileOperation, 'createFolder' | 'duplicateItem'>;
+type FileChangeRoute = '/api/create-page' | '/api/rename-path' | '/api/delete-path';
+type FileChange = KeyedFileOperation | FileChangeRoute;
+
+function send(change: FileChange, request: FileChangeRequest): Promise<Response> {
+  return change === 'createFolder' || change === 'duplicateItem'
+    ? callBrainFiles(change, {
+        body: bodyFields(request),
+        signal: request.signal,
+        scope: request.scope,
+      })
+    : brainApiFetch(change, request);
+}
+
+async function attempt(change: FileChange, request: FileChangeRequest): Promise<Attempt> {
   const offlineAtSend = offlineWithoutServer();
   try {
-    return { response: await brainApiFetch(path, request) };
+    return { response: await send(change, request) };
   } catch (error) {
     return {
       thrown: offlineAtSend && thrownAsLostConnection(error) ? publicApiCallNotSent(error) : error,
@@ -57,7 +71,7 @@ function resendFoundItsItem(resent: Attempt): boolean {
 }
 
 async function sendWithResends(
-  path: string,
+  change: FileChange,
   request: FileChangeRequest,
   timing: KeyedFileChangeTiming,
   resendSettles: (resent: Attempt) => boolean,
@@ -68,14 +82,14 @@ async function sendWithResends(
     const elapsed = timing.now() - startedAt;
     return elapsed >= 0 && elapsed + delay <= timing.retryWindowMs;
   };
-  let answer = await attempt(path, request);
+  let answer = await attempt(change, request);
   for (const delay of timing.retryDelaysMs) {
     if (!outcomeUnknown(answer) || stopOn.aborted) break;
     const pause = delay * timing.jitter();
     if (!withinWindow(pause)) break;
     if (!(await timing.wait(pause, stopOn))) break;
     if (stopOn.aborted || !withinWindow(0)) break;
-    const retried = await attempt(path, request);
+    const retried = await attempt(change, request);
     if (!resendSettles(retried)) break;
     answer = retried;
   }
@@ -83,9 +97,9 @@ async function sendWithResends(
   return settle(answer);
 }
 
-const ACTIONS_ON_AN_EXISTING_ITEM: ReadonlySet<string> = new Set([
+const ACTIONS_ON_AN_EXISTING_ITEM: ReadonlySet<FileChange> = new Set([
   '/api/rename-path',
-  '/api/duplicate-path',
+  'duplicateItem',
 ]);
 
 function bodyFields(request: FileChangeRequest): Record<string, unknown> {
@@ -97,7 +111,7 @@ function withoutResends(timing: KeyedFileChangeTiming): KeyedFileChangeTiming {
 }
 
 export function sendKeyedFileChange(
-  path: string,
+  change: Exclude<FileChange, '/api/delete-path'>,
   {
     idempotencyKey = crypto.randomUUID(),
     ...request
@@ -106,9 +120,9 @@ export function sendKeyedFileChange(
 ): Promise<Response> {
   const fields = bodyFields(request);
   const addressedOnlyByPath =
-    ACTIONS_ON_AN_EXISTING_ITEM.has(path) && typeof fields.id !== 'string';
+    ACTIONS_ON_AN_EXISTING_ITEM.has(change) && typeof fields.id !== 'string';
   return sendWithResends(
-    path,
+    change,
     { ...request, body: JSON.stringify({ ...fields, idempotencyKey }) },
     addressedOnlyByPath ? withoutResends(timing) : timing,
     resendWasSent,
@@ -116,7 +130,7 @@ export function sendKeyedFileChange(
 }
 
 export function sendFileDelete(
-  path: string,
+  path: '/api/delete-path',
   request: FileChangeRequest,
   timing: KeyedFileChangeTiming = KEYED_FILE_CHANGE_TIMING,
 ): Promise<Response> {

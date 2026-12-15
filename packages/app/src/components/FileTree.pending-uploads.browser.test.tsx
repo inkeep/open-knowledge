@@ -36,7 +36,7 @@ const mutationRequests: RecordedRequest[] = [];
 function makeFetchMock() {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (url === '/api/duplicate-path') {
+    if (url === 'brain:duplicateItem') {
       mutationRequests.push({ url, body: JSON.parse(String(init?.body)) });
       return Response.json({
         kind: 'file',
@@ -207,6 +207,11 @@ function useContextMenuItem(): ContextItem | null {
 
 const errorNotices = vi.fn<(notice: Notice) => void>();
 const infoNotices = vi.fn<(notice: Notice) => void>();
+vi.doMock('@/lib/brain-api-fetch', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
+}));
+
 vi.doMock('@/lib/toast', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/toast')>();
   return {

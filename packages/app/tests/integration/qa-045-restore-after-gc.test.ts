@@ -10,6 +10,7 @@ import {
   fetchDocumentVersions,
   pollDiskContentStable,
   readTestDoc,
+  restoreVersionRequest,
   type TestServer,
 } from './test-harness';
 
@@ -47,16 +48,12 @@ describe('restore of a version the history no longer holds', () => {
     const readRes = await fetchDocumentVersion(server.port, `${docName}.md`, gone);
     expect(readRes.status).toBe(404);
 
-    const rbRes = await fetch(`http://127.0.0.1:${server.port}/api/rollback`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ docName, version: gone }),
-    });
+    const rbRes = await restoreVersionRequest(server, { docName, version: gone });
     expect(rbRes.status).toBeGreaterThanOrEqual(400);
     expect(rbRes.status).toBeLessThan(500);
-    const problem = (await rbRes.json()) as { type?: string };
-    expect(typeof problem.type).toBe('string');
-    expect(problem.type?.startsWith('urn:openknowledge:error:')).toBe(true);
+    expect(await rbRes.json()).toMatchObject({
+      data: { type: expect.stringMatching(/^urn:openknowledge:error:/) },
+    });
 
     const after = readTestDoc(server.contentDir, docName);
     expect(after).toBe(before);

@@ -54,13 +54,9 @@ const brains = publicApiContract.brains;
 const IMPORT_FILE = routeDeclaration(brains.files.import);
 
 export const PAGE_ROUTES = {
-  createFolder: routeDeclaration(brains.folders.create),
   createPage: IMPORT_FILE,
-  undo: routeDeclaration(brains.documents.undo),
   move: routeDeclaration(brains.folders.move),
   delete: routeDeclaration(brains.folders.delete),
-  duplicate: routeDeclaration(brains.folders.duplicate),
-  restoreVersion: routeDeclaration(brains.documents.versions.restore),
 } as const satisfies Record<string, BrainActionDeclaration>;
 
 export const ENTRY_ACTIONS = {

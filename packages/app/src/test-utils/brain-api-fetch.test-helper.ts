@@ -1,3 +1,5 @@
+import type { callBrainFiles } from '@/lib/brain-api-fetch';
+
 const BRAIN_ROUTE = /^(?:\/projects\/[^/]+)?\/v1\/brains\/[^/]+\/(.+)$/;
 const LOCAL_ROUTE = /^\/v1\/local\/(.+)$/;
 
@@ -45,3 +47,11 @@ export function trashRestoreEntryId(input: RequestInfo | URL): string | null {
   const id = /^trash\/([^/]+)\/restore$/.exec(brainApiRoute(input) ?? '')?.[1];
   return id === undefined ? null : decodeURIComponent(id);
 }
+
+export const callBrainFilesByFetch: typeof callBrainFiles = (operation, { body, signal }) =>
+  fetch(`brain:${operation}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal,
+  });

@@ -110,13 +110,11 @@ const runExec = async (host: LocalFolderHost, command: string) => {
 
 test.each([
   ['/api/create-page', { path: 'public/knowledge/fresh.md' }],
-  ['/api/create-folder', { path: 'public/knowledge/sub' }],
   [
     '/api/rename-path',
     { kind: 'file', fromPath: 'parent.md', toPath: 'public/knowledge/parent.md' },
   ],
   ['/api/rename-path', { kind: 'folder', fromPath: 'public', toPath: 'moved' }],
-  ['/api/duplicate-path', { kind: 'folder', path: 'public' }],
 ])('the parent host refuses %s %j into its nested brain', async (route, body) => {
   const { host, nested, unchanged } = await parentOfNestedBrain();
 
@@ -140,6 +138,7 @@ const assetRoute = async (host: LocalFolderHost, route: string) => {
 test.each([
   ['POST', 'assets/{images/logo.png}/move', { path: 'public/knowledge/logo.png' }],
   ['POST', 'documents', { path: 'public/knowledge/fresh.md', content: '# Fresh\n' }],
+  ['POST', 'folders', { path: 'public/knowledge/sub' }],
 ])('the parent host refuses v1 %s %s %j into its nested brain', async (method, route, body) => {
   const { host, nested, unchanged } = await parentOfNestedBrain();
 

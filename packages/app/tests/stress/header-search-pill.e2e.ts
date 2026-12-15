@@ -54,7 +54,7 @@ async function restoreRequiredFixtureEntries({
   api: { createPage(path: string): Promise<void> };
   baseURL: string;
 }) {
-  const folderResponse = await fetch(`${baseURL}/api/create-folder`, {
+  const folderResponse = await fetch(`${baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: 'sidebar-folder' }),
@@ -189,7 +189,7 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
     workerServer,
   }) => {
     await api.seedDocs([{ name: 'q006', markdown: '# q006\n\nBody.' }]);
-    const folderRes = await fetch(`${workerServer.baseURL}/api/create-folder`, {
+    const folderRes = await fetch(`${workerServer.baseURL}/v1/brains/local/folders`, {
       method: 'POST',
       headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
       body: JSON.stringify({ path: 'sidebar-folder' }),

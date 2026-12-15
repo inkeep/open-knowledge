@@ -24,7 +24,11 @@
         "//#typecheck:lint-plugins",
         "@inkeep/openknowledge-native-config#types"
       ],
-      "inputs": ["$TURBO_DEFAULT$", "../daemon/src/**", "../daemon/package.json"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "../daemon/src/**",
+        "../daemon/package.json"
+      ]
     }
   }
 }

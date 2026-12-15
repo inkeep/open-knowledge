@@ -7,7 +7,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { t } from '@lingui/core/macro';
 import { useSyncExternalStore } from 'react';
-import { brainApiFetch } from '@/lib/brain-api-fetch';
+import { callBrainFiles } from '@/lib/brain-api-fetch';
 import { registerBrainScopeReset } from '@/lib/brain-scope';
 import { readDocumentContent } from '@/lib/document-content-client';
 import { getDocumentVersion } from '@/lib/document-versions-client';
@@ -241,12 +241,7 @@ export async function restoreVersion(
   let result: RestoreRequestResult;
   try {
     result = {
-      response: await brainApiFetch('/api/rollback', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ docName, version }),
-        signal,
-      }),
+      response: await callBrainFiles('restoreVersion', { body: { docName, version }, signal }),
     };
   } catch (error) {
     result = { error };

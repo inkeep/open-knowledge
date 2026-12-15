@@ -131,21 +131,17 @@ test('a refused change frees its key, so the same key applies once the refusal i
   expect(retried.status).toBe(201);
 });
 
-test('the legacy create-page and duplicate-path routes answer a repeated key without a second effect, whatever agent the body names', async () => {
+test('the legacy create-page route answers a repeated key without a second effect, whatever agent the body names', async () => {
   const { host, folder } = await boot();
   const create = { path: 'Untitled.md', idempotencyKey: crypto.randomUUID() };
-  const duplicate = { kind: 'file', path: 'Note.md', idempotencyKey: crypto.randomUUID() };
 
   const created = await send(host, '/api/create-page', create);
   const createdAgain = await send(host, '/api/create-page', create);
-  const copied = await send(host, '/api/duplicate-path', duplicate);
-  const copiedAgain = await send(host, '/api/duplicate-path', duplicate);
   const reused = await send(host, '/api/create-page', { ...create, path: 'Other.md' });
-  const otherAgent = await send(host, '/api/duplicate-path', { ...duplicate, agentId: 'agent-b' });
+  const otherAgent = await send(host, '/api/create-page', { ...create, agentId: 'agent-b' });
 
   expect(created.status).toBe(200);
   expect(createdAgain).toEqual(created);
-  expect(copiedAgain).toEqual(copied);
   expect(reused).toMatchObject({
     status: 409,
     body: { type: 'urn:openknowledge:error:idempotency-key-reused', committed: false },
@@ -157,5 +153,4 @@ test('the legacy create-page and duplicate-path routes answer a repeated key wit
   expect((await readdir(folder)).filter((name) => name.startsWith('Untitled'))).toEqual([
     'Untitled.md',
   ]);
-  expect(await copies(folder)).toEqual(['Note copy.md']);
 });

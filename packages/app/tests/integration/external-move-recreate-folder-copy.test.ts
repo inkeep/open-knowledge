@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { DocumentContentSchema, DuplicatePathSuccessSchema } from '@inkeep/openknowledge-core';
+import { DocumentContentSchema } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { createLocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import { afterEach, beforeEach, expect, test } from 'vitest';
@@ -10,6 +10,7 @@ import {
   cliFetch,
   createTestClient,
   createTestServer,
+  fileActionsAt,
   HARNESS_BOOT_TIMEOUT_MS,
   pollUntil,
   type TestServer,
@@ -124,17 +125,7 @@ test('folder duplication exposes copied child content and active lifecycle at it
     undefined,
     `the native watcher folder-delete dispatch for ${folder} copy`,
   );
-  const response = await cliFetch(`${server.baseUrl}/api/duplicate-path`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kind: 'folder', path: folder }),
-  });
-  expect(response.status).toBe(200);
-  const duplicate = DuplicatePathSuccessSchema.parse(await response.json());
-  expect(duplicate.kind).toBe('folder');
-  expect(duplicate.path).toBe(`${folder} copy`);
-  const child = `${duplicate.path}/entry`;
-  expect(duplicate.duplicatedDocNames).toContain(child);
-  expect(child).toBe(docName);
-  await assertAdmission(child, COPIED, destinationPath);
+  const copied = await fileActionsAt(server).duplicate({ kind: 'folder', path: folder });
+  expect(copied).toMatchObject({ status: 201, body: { folder: { path: `${folder} copy` } } });
+  await assertAdmission(docName, COPIED, destinationPath);
 });

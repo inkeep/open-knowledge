@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-  CreateFolderRequestSchema,
   CreateFolderSuccessSchema,
   CreatePageRequestSchema,
   CreatePageSuccessSchema,
@@ -8,7 +7,6 @@ import {
   DeletePathSuccessSchema,
   DeletePathTrashFailureSchema,
   DocumentSchema,
-  DuplicatePathRequestSchema,
   DuplicatePathSuccessSchema,
   EmptyRequestSchema,
   ImportedFileSchema,
@@ -23,8 +21,6 @@ import {
   RenameRewrittenDocSchema,
   RewriteAssetLinksRequestSchema,
   RewriteAssetLinksSuccessSchema,
-  RollbackRequestSchema,
-  RollbackSuccessSchema,
   takesDocumentImport,
 } from './index.ts';
 
@@ -155,56 +151,12 @@ describe('CreatePageSuccessSchema', () => {
   });
 });
 
-describe('CreateFolderRequestSchema', () => {
-  test('parses a valid folder path', () => {
-    const result = CreateFolderRequestSchema.safeParse({ path: 'notes/projects' });
-    expect(result.success).toBe(true);
-    if (result.success) expect(result.data.path).toBe('notes/projects');
-  });
-  test('rejects empty path', () => {
-    expect(CreateFolderRequestSchema.safeParse({ path: '' }).success).toBe(false);
-  });
-  test('rejects missing path', () => {
-    expect(CreateFolderRequestSchema.safeParse({}).success).toBe(false);
-  });
-  test('accepts agentId + summary pass-through', () => {
-    const result = CreateFolderRequestSchema.safeParse({
-      path: 'notes',
-      agentId: 'claude-1',
-      agentName: 'Claude',
-      summary: 'Create notes folder',
-    });
-    expect(result.success).toBe(true);
-  });
-});
-
 describe('CreateFolderSuccessSchema', () => {
   test('parses a valid response', () => {
     expect(CreateFolderSuccessSchema.safeParse({ path: 'notes/projects' }).success).toBe(true);
   });
   test('rejects missing path', () => {
     expect(CreateFolderSuccessSchema.safeParse({}).success).toBe(false);
-  });
-});
-
-describe('DuplicatePathRequestSchema', () => {
-  test('accepts file, folder and asset duplicate requests', () => {
-    expect(DuplicatePathRequestSchema.safeParse({ kind: 'file', path: 'notes/a' }).success).toBe(
-      true,
-    );
-    expect(DuplicatePathRequestSchema.safeParse({ kind: 'folder', path: 'notes' }).success).toBe(
-      true,
-    );
-    expect(DuplicatePathRequestSchema.safeParse({ kind: 'asset', path: 'a.png' }).success).toBe(
-      true,
-    );
-  });
-  test('rejects unsupported kind and empty path', () => {
-    expect(DuplicatePathRequestSchema.safeParse({ kind: 'doc', path: 'a.png' }).success).toBe(
-      false,
-    );
-    expect(DuplicatePathRequestSchema.safeParse({ kind: 'asset', path: '' }).success).toBe(false);
-    expect(DuplicatePathRequestSchema.safeParse({ kind: 'file', path: '' }).success).toBe(false);
   });
 });
 
@@ -516,57 +468,6 @@ describe('isStandingTrashDelete', () => {
     ['deleted-not-in-trash', true],
   ] as const)('%s stands: %s', (outcome, stands) => {
     expect(isStandingTrashDelete(outcome)).toBe(stands);
-  });
-});
-
-describe('RollbackRequestSchema', () => {
-  const validSha = 'a'.repeat(40);
-  test('parses a valid rollback', () => {
-    expect(RollbackRequestSchema.safeParse({ docName: 'a', version: validSha }).success).toBe(true);
-  });
-  test('rejects a body without a version', () => {
-    expect(RollbackRequestSchema.safeParse({ docName: 'a' }).success).toBe(false);
-  });
-  test('accepts a non-hex / short / leading-hyphen identifier', () => {
-    for (const version of ['not-a-sha', 'abc1234', 'cloud-v1_2026.08~z', '-x']) {
-      expect(RollbackRequestSchema.safeParse({ docName: 'a', version }).success).toBe(true);
-    }
-  });
-  test('rejects an empty or URL-unsafe identifier', () => {
-    for (const version of ['', 'a/b', 'a b']) {
-      expect(RollbackRequestSchema.safeParse({ docName: 'a', version }).success).toBe(false);
-    }
-  });
-  test('rejects non-string summary', () => {
-    expect(
-      RollbackRequestSchema.safeParse({
-        docName: 'a',
-        version: validSha,
-        summary: 42,
-      }).success,
-    ).toBe(false);
-  });
-});
-
-describe('RollbackSuccessSchema', () => {
-  test('parses a valid rollback success', () => {
-    expect(
-      RollbackSuccessSchema.safeParse({
-        restoredFrom: 'abcdef0123456789',
-        timestamp: '2026-04-30T00:00:00Z',
-        warnings: [],
-      }).success,
-    ).toBe(true);
-  });
-  test('parses with optional summary', () => {
-    expect(
-      RollbackSuccessSchema.safeParse({
-        restoredFrom: 'abc',
-        timestamp: '2026-04-30T00:00:00Z',
-        summary: { value: 'Restored to abc', truncatedFrom: null, hint: null },
-        warnings: [],
-      }).success,
-    ).toBe(true);
   });
 });
 

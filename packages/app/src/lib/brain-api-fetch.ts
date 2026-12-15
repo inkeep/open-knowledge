@@ -1102,8 +1102,6 @@ async function createFolderById(api: Api, brainId: string, body: Body, options: 
 }
 
 const OPERATIONS: Readonly<Record<string, Operation>> = {
-  'POST /api/create-folder': (api, id, _q, body, options) =>
-    createFolderById(api, id, body, options),
   'POST /api/create-page': async (api, id, _q, body, options) => {
     const created = await api.documents.create(ref(id, { content: '', ...fields(body) }), options);
     return typeof created.document?.path === 'string'
@@ -1112,14 +1110,18 @@ const OPERATIONS: Readonly<Record<string, Operation>> = {
   },
   'POST /api/rename-path': (api, id, _q, body, options) => moveById(api, id, body, options),
   'POST /api/delete-path': (api, id, _q, body, options) => deleteById(api, id, body, options),
-  'POST /api/duplicate-path': (api, id, _q, body, options) => duplicateById(api, id, body, options),
-  'POST /api/rollback': async (api, id, _q, body, options) => {
+};
+
+const BRAIN_FILE_OPERATIONS = {
+  createFolder: (api, id, _q, body, options) => createFolderById(api, id, body, options),
+  duplicateItem: (api, id, _q, body, options) => duplicateById(api, id, body, options),
+  restoreVersion: async (api, id, _q, body, options) => {
     const { docName, ...restore } = fields(body);
     const documentId = await documentIdOf(api, id, docName, options);
     return api.documents.versions.restore(ref(id, { ...restore, documentId }), options);
   },
-  'POST /api/agent-undo': (api, id, _q, body, options) => undo(api, id, body, options),
-};
+  undoAgentEdits: (api, id, _q, body, options) => undo(api, id, body, options),
+} satisfies Record<string, Operation>;
 
 const BRAIN_SKILL_OPERATIONS = {
   list: async (api, id, _q, _body, options) =>
@@ -1381,11 +1383,11 @@ const DEVICE_SKILL_OPERATIONS = {
 } satisfies Record<BrainSkillOperation, DeviceOperation>;
 
 const FILE_CHANGES: ReadonlySet<string> = new Set([
-  'POST /api/create-folder',
+  'createFolder',
   'POST /api/create-page',
   'POST /api/rename-path',
   'POST /api/delete-path',
-  'POST /api/duplicate-path',
+  'duplicateItem',
 ]);
 
 function fileChangeUnconfirmed(operationKey: string, refusal: Refusal): boolean {
@@ -1429,10 +1431,9 @@ export function brainApiFetch(
   path: string,
   request?: RequestInit & {
     readonly scope?: BrainRequestScope;
-    readonly undoAttempt?: UndoAttempt;
   },
 ): Promise<Response> {
-  const { scope, undoAttempt, ...rest } = request ?? {};
+  const { scope, ...rest } = request ?? {};
   const init = request === undefined ? undefined : rest;
   const sendRaw = () =>
     scope === undefined
@@ -1446,8 +1447,33 @@ export function brainApiFetch(
   const operation = OPERATIONS[operationKey];
   const body = bodyOf(init);
   if (operation === undefined || body === undefined) return sendRaw();
-  if (undoAttempt !== undefined) body.undoAttempt = undoAttempt;
   return runOperation(operationKey, operation, url.searchParams, body, init?.signal, scope);
+}
+
+export type BrainFileOperation = keyof typeof BRAIN_FILE_OPERATIONS;
+
+export function callBrainFiles(
+  operation: BrainFileOperation,
+  {
+    body,
+    signal,
+    scope,
+    undoAttempt,
+  }: {
+    readonly body: Readonly<Record<string, unknown>>;
+    readonly signal?: AbortSignal | null;
+    readonly scope?: BrainRequestScope;
+    readonly undoAttempt?: UndoAttempt;
+  },
+): Promise<Response> {
+  return runOperation(
+    operation,
+    BRAIN_FILE_OPERATIONS[operation],
+    new URLSearchParams(),
+    { ...body, ...(undoAttempt === undefined ? {} : { undoAttempt }) },
+    signal,
+    scope,
+  );
 }
 
 export type BrainSkillOperation = keyof typeof BRAIN_SKILL_OPERATIONS;

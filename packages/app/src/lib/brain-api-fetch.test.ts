@@ -22,7 +22,7 @@ import { serverActionRefusal } from '@/test-utils/brain-action-refusal.test-help
 import { linkedAssetItem } from '@/test-utils/file-items.test-helper';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { RETIRING_BRAIN_ROUTES } from '../../../server/src/brain-retiring-routes.ts';
-import type { BrainSkillOperation } from './brain-api-fetch';
+import type { BrainFileOperation, BrainSkillOperation } from './brain-api-fetch';
 import { thrownWriteMayHaveApplied } from './public-api-failure';
 import { RenamePathReceiptSchema } from './rename-path-receipt';
 
@@ -143,7 +143,9 @@ vi.mock('@/editor/image-upload/cloud-upload-queue', () => ({ cloudUploadClient: 
 const runtime = vi.hoisted(() => ({ brainRuntime: true }));
 vi.mock('@/lib/runtime-profile', () => ({ hasBrainRuntime: () => runtime.brainRuntime }));
 
-const { brainApiFetch, callBrainSkills, readSkillRegistry } = await import('./brain-api-fetch');
+const { brainApiFetch, callBrainFiles, callBrainSkills, readSkillRegistry } = await import(
+  './brain-api-fetch'
+);
 const { restoreOutcomeOf } = await import('./history-restore');
 const { renameSkillFile, SkillsListResponseSchema, writeSkillFile } = await import('./skills-api');
 const { subscribeToDocumentsChanged } = await import('./documents-events');
@@ -254,20 +256,46 @@ function takeCalls(): string[] {
 }
 
 const APP_REQUESTS: Readonly<Record<string, readonly [string, RequestInit?]>> = {
-  'POST /api/create-folder': ['/api/create-folder', post({ path: 'notes' })],
   'POST /api/create-page': ['/api/create-page', post({ path: 'notes/a.md' })],
   'POST /api/rename-path': ['/api/rename-path', post({ kind: 'file', fromPath: 'a', toPath: 'b' })],
   'POST /api/delete-path': [
     '/api/delete-path',
     post({ kind: 'file', path: 'notes/a', permanent: true }),
   ],
-  'POST /api/duplicate-path': ['/api/duplicate-path', post({ kind: 'file', path: 'notes/a' })],
-  'POST /api/rollback': ['/api/rollback', post({ docName: 'plan', version: 'v1' })],
-  'POST /api/agent-undo': [
-    '/api/agent-undo',
-    post({ connectionId: 'c1', docName: 'plan', scope: 'last', agentId: 'c1' }),
-  ],
 };
+
+const UNDO_LAST = { connectionId: 'c1', docName: 'plan', scope: 'last', agentId: 'c1' };
+
+const FILE_REQUESTS: Readonly<
+  Record<
+    BrainFileOperation,
+    readonly [body: Readonly<Record<string, unknown>>, reaches: readonly string[]]
+  >
+> = {
+  createFolder: [{ path: 'notes' }, ['brains_folders_create']],
+  duplicateItem: [
+    { kind: 'file', path: 'notes/a' },
+    ['brains_documents_lookup', 'brains_documents_duplicate'],
+  ],
+  restoreVersion: [
+    { docName: 'plan', version: 'v1' },
+    ['brains_documents_lookup', 'brains_documents_versions_restore'],
+  ],
+  undoAgentEdits: [UNDO_LAST, ['brains_documents_lookup', 'brains_documents_undo']],
+};
+
+const callFile = (operation: BrainFileOperation) =>
+  callBrainFiles(operation, { body: FILE_REQUESTS[operation][0] });
+
+const callFileAction = (action: string) =>
+  action in FILE_REQUESTS
+    ? callFile(action as BrainFileOperation)
+    : brainApiFetch(...APP_REQUESTS[action]);
+
+const sendFileAction = (action: string, body: Readonly<Record<string, unknown>>) =>
+  action in FILE_REQUESTS
+    ? callBrainFiles(action as BrainFileOperation, { body })
+    : brainApiFetch(action, post(body));
 
 const SKILL_REQUESTS: Readonly<
   Record<BrainSkillOperation, readonly [send: () => Promise<Response>, reaches: readonly string[]]>
@@ -366,16 +394,11 @@ const SKILL_REQUESTS: Readonly<
 const LOOKUPS_BEFORE_REPLACEMENT: Readonly<Record<string, readonly string[]>> = {
   'POST /api/rename-path': ['brains_documents_lookup'],
   'POST /api/delete-path': ['brains_documents_lookup'],
-  'POST /api/duplicate-path': ['brains_documents_lookup'],
-  'POST /api/rollback': ['brains_documents_lookup'],
-  'POST /api/agent-undo': ['brains_documents_lookup'],
 };
 
 const BY_ID_REPLACEMENTS: Readonly<Record<string, string>> = {
-  'POST /api/create-folder': 'brains_folders_create',
   'POST /api/rename-path': 'brains_documents_move',
   'POST /api/delete-path': 'brains_documents_delete',
-  'POST /api/duplicate-path': 'brains_documents_duplicate',
 };
 
 const FOUND = {
@@ -457,6 +480,27 @@ describe('brainApiFetch', () => {
             ...(LOOKUPS_BEFORE_REPLACEMENT[`${method} ${path}`] ?? []),
             BY_ID_REPLACEMENTS[`${method} ${path}`] ?? replacement,
           ].sort(),
+        ]),
+      ),
+    );
+  });
+
+  it('sends each brain file operation to the /v1 operations that carry it', async () => {
+    answerEveryOperation();
+    const reached: Record<string, (string | undefined)[]> = {};
+    for (const operation of Object.keys(FILE_REQUESTS) as BrainFileOperation[]) {
+      const response = await callFile(operation);
+      expect(response.ok, operation).toBe(true);
+      expect(fetchSpy, operation).not.toHaveBeenCalled();
+      reached[operation] = takeCalls()
+        .map((called) => operationIds.get(called))
+        .sort();
+    }
+    expect(reached).toEqual(
+      Object.fromEntries(
+        Object.entries(FILE_REQUESTS).map(([operation, [, reaches]]) => [
+          operation,
+          [...reaches].sort(),
         ]),
       ),
     );
@@ -769,10 +813,9 @@ describe('brainApiFetch', () => {
     brains.folders.create.mockResolvedValue({
       folder: { kind: 'folder', id: FOLDER_ID, path: 'notes' },
     });
-    const response = await brainApiFetch(
-      '/api/create-folder',
-      post({ path: 'notes', agentId: 'a1', summary: 'Add notes' }),
-    );
+    const response = await callBrainFiles('createFolder', {
+      body: { path: 'notes', agentId: 'a1', summary: 'Add notes' },
+    });
     expect(brains.folders.create).toHaveBeenCalledWith(
       { params: { brainId: 'p1' }, body: { path: 'notes', summary: 'Add notes' } },
       {},
@@ -1078,10 +1121,9 @@ describe('brainApiFetch', () => {
       folder: { kind: 'folder', id: copyId, path: 'notes copy', hasChildren: true },
     });
 
-    const response = await brainApiFetch(
-      '/api/duplicate-path',
-      post({ kind: 'folder', id: FOLDER_ID, path: 'notes' }),
-    );
+    const response = await callBrainFiles('duplicateItem', {
+      body: { kind: 'folder', id: FOLDER_ID, path: 'notes' },
+    });
 
     expect(await response.json()).toEqual({
       kind: 'folder',
@@ -1178,10 +1220,10 @@ describe('brainApiFetch', () => {
 
     it.each([
       ['/api/rename-path', { fromPath: 'docs/notes', toPath: 'docs/moved' }],
-      ['/api/duplicate-path', { path: 'docs/notes' }],
+      ['duplicateItem', { path: 'docs/notes' }],
     ])('refuses %s, with nothing sent', async (route, fields) => {
       LINK_AT_PATH();
-      const response = await brainApiFetch(route, post({ kind: 'folder', ...fields }));
+      const response = await sendFileAction(route, { kind: 'folder', ...fields });
 
       expect(response.status).toBe(400);
       expect(await response.json()).toMatchObject({
@@ -1250,12 +1292,13 @@ describe('brainApiFetch', () => {
 
   it.each([
     ['/api/rename-path', { fromPath: 'notes/link.md', toPath: 'b.md' }],
-    ['/api/duplicate-path', { path: 'notes/link.md' }],
+    ['duplicateItem', { path: 'notes/link.md' }],
   ])('refuses %s for a link, with nothing sent', async (route, fields) => {
-    const response = await brainApiFetch(
-      route,
-      post({ kind: 'file', symlinkId: SYMLINK_ID, ...fields }),
-    );
+    const response = await sendFileAction(route, {
+      kind: 'file',
+      symlinkId: SYMLINK_ID,
+      ...fields,
+    });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({
@@ -1529,7 +1572,7 @@ describe('brainApiFetch', () => {
     'shows a server %s refusal in plain words without the relation name',
     async (_label, denied, copy) => {
       brains.documents.duplicate.mockRejectedValueOnce(await serverRefused('permission', denied));
-      const response = await brainApiFetch(...APP_REQUESTS['POST /api/duplicate-path']);
+      const response = await callFile('duplicateItem');
       const shown = await parseServerResponse(response, 'fallback');
       if (shown.ok) expect.unreachable('the refused duplicate succeeded');
       expect(shown.title).toBe(copy);
@@ -1541,7 +1584,7 @@ describe('brainApiFetch', () => {
     brains.documents.duplicate.mockRejectedValueOnce(
       await serverRefused('superseded', { permission: 'can_edit' }),
     );
-    const response = await brainApiFetch(...APP_REQUESTS['POST /api/duplicate-path']);
+    const response = await callFile('duplicateItem');
     expect(await parseServerResponse(response, 'fallback')).toMatchObject({
       ok: false,
       title: 'Brain access changed. Ask a brain Owner to confirm your access before retrying.',
@@ -1634,11 +1677,11 @@ describe('brainApiFetch', () => {
   });
 
   const FILE_ACTIONS = [
-    ['POST /api/create-folder', brains.folders.create],
+    ['createFolder', brains.folders.create],
     ['POST /api/create-page', brains.documents.create],
     ['POST /api/rename-path', brains.documents.move],
     ['POST /api/delete-path', brains.documents.delete],
-    ['POST /api/duplicate-path', brains.documents.duplicate],
+    ['duplicateItem', brains.documents.duplicate],
   ] as const;
 
   it.each(FILE_ACTIONS)(
@@ -1646,9 +1689,8 @@ describe('brainApiFetch', () => {
     async (route, operation) => {
       const changes = recordDocumentsChanged();
       operation.mockRejectedValueOnce(await failed(504, 'Gateway Timeout'));
-      const [path, init] = APP_REQUESTS[route];
 
-      const response = await brainApiFetch(path, init);
+      const response = await callFileAction(route);
 
       expect(response.status).toBe(504);
       expect(await response.json()).toEqual({
@@ -1667,9 +1709,8 @@ describe('brainApiFetch', () => {
       operation.mockRejectedValueOnce(
         await refused(503, 'Storage failed', { reason: 'storage_error', committed: true }),
       );
-      const [path, init] = APP_REQUESTS[route];
 
-      const response = await brainApiFetch(path, init);
+      const response = await callFileAction(route);
 
       const isDelete = route === 'POST /api/delete-path';
       expect(response.status).toBe(503);
@@ -1688,9 +1729,8 @@ describe('brainApiFetch', () => {
     async (route, operation) => {
       const changes = recordDocumentsChanged();
       operation.mockRejectedValueOnce(await failed(500, 'Internal Server Error'));
-      const [path, init] = APP_REQUESTS[route];
 
-      const response = await brainApiFetch(path, init);
+      const response = await callFileAction(route);
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({
@@ -1703,13 +1743,12 @@ describe('brainApiFetch', () => {
   );
 
   it.each([
-    ['POST /api/rollback', brains.documents.versions.restore],
-    ['POST /api/agent-undo', brains.documents.undo],
+    ['restoreVersion', brains.documents.versions.restore],
+    ['undoAgentEdits', brains.documents.undo],
   ] as const)('types a %s timeout as a gateway timeout', async (route, operation) => {
     operation.mockRejectedValueOnce(await failed(504, 'Gateway Timeout'));
-    const [path, init] = APP_REQUESTS[route];
 
-    const response = await brainApiFetch(path, init);
+    const response = await callFile(route);
 
     expect(response.status).toBe(504);
     expect(await response.json()).toMatchObject({
@@ -1762,10 +1801,9 @@ describe('brainApiFetch', () => {
       brains.documents.versions.restore.mockRejectedValue(
         await refused(status, 'Refused.', { type }),
       );
-      const response = await brainApiFetch(
-        '/api/rollback',
-        post({ docName: 'plan', version: 'v1' }),
-      );
+      const response = await callBrainFiles('restoreVersion', {
+        body: { docName: 'plan', version: 'v1' },
+      });
       expect(await restoreFailureOf(response)).toMatchObject({ refusal });
     },
   );
@@ -1834,7 +1872,7 @@ describe('brainApiFetch', () => {
 
   it('rejects with the reconnect copy when the window has no project API client', async () => {
     connection.failure = new BrainApiUnavailableError('no-client');
-    await expect(brainApiFetch('/api/create-folder', post({ path: 'notes' }))).rejects.toThrow(
+    await expect(callBrainFiles('createFolder', { body: { path: 'notes' } })).rejects.toThrow(
       "You're offline or can't reach the cloud. Reconnect and try again.",
     );
   });
@@ -1852,10 +1890,9 @@ describe('brainApiFetch', () => {
     onTestFinished(() => brains.documents.versions.restore.mockReset());
     brains.documents.versions.restore.mockResolvedValueOnce(restored);
 
-    const response = await brainApiFetch(
-      '/api/rollback',
-      post({ docName: 'plan', version: 'v1', summary: 'Back to the outline' }),
-    );
+    const response = await callBrainFiles('restoreVersion', {
+      body: { docName: 'plan', version: 'v1', summary: 'Back to the outline' },
+    });
 
     expect(await response.json()).toEqual(restored);
     expect(brains.documents.lookup).toHaveBeenCalledWith({ brainId: 'p1', path: 'plan.md' }, {});
@@ -1866,15 +1903,15 @@ describe('brainApiFetch', () => {
   });
 
   it.each([
-    ['/api/rollback', { docName: 'beta.md', version: 'v1' }],
-    ['/api/agent-undo', { connectionId: 'c1', docName: 'beta.md', scope: 'last', agentId: 'c1' }],
-  ])(
+    ['restoreVersion', { docName: 'beta.md', version: 'v1' }],
+    ['undoAgentEdits', { ...UNDO_LAST, docName: 'beta.md' }],
+  ] as const)(
     'looks up the file the listing names for a page whose name ends in .md (%s)',
-    async (route, body) => {
+    async (operation, body) => {
       publishListedDocuments({ beta: 'beta.md', 'beta.md': 'beta.md.md' });
       answerEveryOperation();
 
-      expect((await brainApiFetch(route, post(body))).ok).toBe(true);
+      expect((await callBrainFiles(operation, { body })).ok).toBe(true);
 
       expect(brains.documents.lookup).toHaveBeenCalledWith(
         { brainId: 'p1', path: 'beta.md.md' },
@@ -1888,9 +1925,9 @@ describe('brainApiFetch', () => {
   );
 
   it('tells a restore that never left the window apart from one whose answer was lost', async () => {
-    const restore = post({ docName: 'plan', version: 'v1' });
+    const restore = { body: { docName: 'plan', version: 'v1' } };
     const sendRestore = () =>
-      brainApiFetch('/api/rollback', restore).then(
+      callBrainFiles('restoreVersion', restore).then(
         (response) => ({ response }),
         (error: unknown) => ({ error }),
       );
@@ -1915,9 +1952,9 @@ describe('brainApiFetch', () => {
   });
 
   it('reports a restore whose page lookup failed as never sent, and a refused lookup as refused', async () => {
-    const restore = post({ docName: 'plan', version: 'v1' });
+    const restore = { body: { docName: 'plan', version: 'v1' } };
     const sendRestore = () =>
-      brainApiFetch('/api/rollback', restore).then(
+      callBrainFiles('restoreVersion', restore).then(
         (response) => ({ response }),
         (error: unknown) => ({ error }),
       );
@@ -1937,10 +1974,9 @@ describe('brainApiFetch', () => {
     brains.documents.lookup.mockRejectedValueOnce(missing);
     const noDocumentAtItsPath = await sendRestore();
     const lookupsBeforeUnlisted = brains.documents.lookup.mock.calls.length;
-    const unlisted = await brainApiFetch(
-      '/api/rollback',
-      post({ docName: 'gone', version: 'v1' }),
-    ).then(
+    const unlisted = await callBrainFiles('restoreVersion', {
+      body: { docName: 'gone', version: 'v1' },
+    }).then(
       (response) => ({ response }),
       (error: unknown) => ({ error }),
     );
@@ -1962,8 +1998,8 @@ describe('brainApiFetch', () => {
       folder: { kind: 'folder', id: FOLDER_ID, path: 'notes' },
     });
     const controller = new AbortController();
-    await brainApiFetch('/api/create-folder', {
-      ...post({ path: 'notes' }),
+    await callBrainFiles('createFolder', {
+      body: { path: 'notes' },
       signal: controller.signal,
     });
     expect(brains.folders.create).toHaveBeenCalledWith(expect.anything(), {
@@ -2817,10 +2853,9 @@ describe('brainApiFetch', () => {
         detail: null,
       });
 
-      const response = await brainApiFetch(
-        '/api/agent-undo',
-        post({ docName: 'plan', connectionId: 'c1', agentId: 'c1', idempotencyKey, ...selection }),
-      );
+      const response = await callBrainFiles('undoAgentEdits', {
+        body: { docName: 'plan', connectionId: 'c1', agentId: 'c1', idempotencyKey, ...selection },
+      });
 
       expect(await response.json()).toMatchObject({
         undone: true,
@@ -3085,13 +3120,13 @@ describe('brainApiFetch', () => {
   });
 
   it.each([
-    ['a window with no project runtime', false, '/api/create-folder', post({ path: 'n' })],
+    ['a window with no project runtime', false, '/api/create-page', post({ path: 'n.md' })],
     ['a global skill', true, '/api/skills?scope=global', undefined],
     ['a route with no /v1 operation', true, '/api/skill-targets', undefined],
   ])('leaves %s to the /api route', async (_label, brainRuntime, path, init) => {
     runtime.brainRuntime = brainRuntime;
     await brainApiFetch(path, init);
     expect(fetchSpy).toHaveBeenCalledWith(path, init);
-    expect(brains.folders.create).not.toHaveBeenCalled();
+    expect(brains.documents.create).not.toHaveBeenCalled();
   });
 });

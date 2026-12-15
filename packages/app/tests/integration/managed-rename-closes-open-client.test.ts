@@ -14,6 +14,7 @@ import {
   agentWriteMd,
   createTestClient,
   createTestServer,
+  fileActionsAt,
   pollUntil,
   type TestClient,
   type TestServer,
@@ -26,7 +27,7 @@ describe('the managed rename spine closes the socket, so the tab is not stranded
 
   beforeAll(async () => {
     server = await createTestServer();
-    await post(server.port, '/api/create-folder', { path: OLD_FOLDER });
+    expect((await fileActionsAt(server).createFolder({ path: OLD_FOLDER })).status).toBe(201);
     await post(server.port, '/api/create-page', { path: OLD_DOC });
     await agentWriteMd(server.port, BODY, { docName: OLD_DOC, position: 'replace' });
     await pollUntil(async () => (await getHeadings(server.port, OLD_DOC)).status === 200, 15_000);
@@ -48,7 +49,7 @@ describe('the managed rename spine closes the socket, so the tab is not stranded
     expect(client.provider.isSynced).toBe(true);
     expect(client.provider.isAuthenticated).toBe(true);
 
-    await post(server.port, '/api/create-folder', { path: NEW_PARENT });
+    expect((await fileActionsAt(server).createFolder({ path: NEW_PARENT })).status).toBe(201);
     const renamed = await post(server.port, '/api/rename-path', {
       kind: 'folder',
       fromPath: OLD_FOLDER,

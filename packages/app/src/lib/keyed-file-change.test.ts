@@ -4,7 +4,8 @@ import { sendFileDelete, sendKeyedFileChange } from './keyed-file-change';
 import { KEYED_FILE_CHANGE_TIMING, type KeyedFileChangeTiming } from './keyed-file-change-timing';
 import { cutInFlight, takeBrainRequestScope } from './public-api-client';
 
-vi.mock('./brain-api-fetch', () => ({
+vi.mock('./brain-api-fetch', async () => ({
+  callBrainFiles: (await import('@/test-utils/brain-api-fetch.test-helper')).callBrainFilesByFetch,
   brainApiFetch: (path: string, { scope: _scope, ...init }: RequestInit & { scope?: unknown }) =>
     fetch(path, init),
 }));
@@ -51,7 +52,7 @@ const send = (
   fields: Record<string, unknown> = {},
 ) =>
   sendKeyedFileChange(
-    '/api/duplicate-path',
+    'duplicateItem',
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -61,7 +62,11 @@ const send = (
     rules,
   );
 
-const sendByPath = (rules: KeyedFileChangeTiming, action: string, body: Record<string, unknown>) =>
+const sendByPath = (
+  rules: KeyedFileChangeTiming,
+  action: Parameters<typeof sendKeyedFileChange>[0],
+  body: Record<string, unknown>,
+) =>
   sendKeyedFileChange(
     action,
     {
@@ -142,8 +147,8 @@ describe('sendKeyedFileChange', () => {
 
   it.each([
     ['a rename', '/api/rename-path', { kind: 'file', ...rename }],
-    ['a duplicate', '/api/duplicate-path', { kind: 'file', path: 'Note.md' }],
-  ])(
+    ['a duplicate', 'duplicateItem', { kind: 'file', path: 'Note.md' }],
+  ] as const)(
     'does not resend %s addressed only by path; its outcome stays unknown',
     async (_name, action, body) => {
       const { fetch } = answers(lostAnswer, () => Response.json({ path: 'Done' }, { status: 201 }));
@@ -158,7 +163,7 @@ describe('sendKeyedFileChange', () => {
       Response.json({ path: 'New folder' }, { status: 201 }),
     );
 
-    const answer = await sendByPath(timing().value, '/api/create-folder', { path: 'New folder' });
+    const answer = await sendByPath(timing().value, 'createFolder', { path: 'New folder' });
 
     expect(answer.status).toBe(201);
     expect(bodies).toHaveLength(2);

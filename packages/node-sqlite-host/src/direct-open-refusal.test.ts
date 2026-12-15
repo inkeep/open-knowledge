@@ -134,7 +134,7 @@ function observeSessionRequests(host: LocalFolderHost, agentId: string, n: numbe
 }
 
 function post(host: LocalFolderHost, route: string, body: unknown) {
-  const answered = fetch(`${host.url}/api/${route}`, {
+  const answered = fetch(`${host.url}/${route}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
     body: JSON.stringify(body),
@@ -145,6 +145,20 @@ function post(host: LocalFolderHost, route: string, body: unknown) {
   }));
   cleanups.push(() => answered.catch(() => undefined));
   return answered;
+}
+
+function restore(host: LocalFolderHost, documentId: string, version: string) {
+  return post(
+    host,
+    `v1/brains/local/documents/${documentId}/versions/${encodeURIComponent(version)}/restore`,
+    {},
+  );
+}
+
+function notesId(host: LocalFolderHost): string {
+  const id = host.localBrain.storage.docRegistry.idForName('notes');
+  if (id === undefined) throw new Error('notes has no ID');
+  return id;
 }
 
 function nameSettles(
@@ -310,23 +324,27 @@ function outcomeOf(pending: Promise<unknown>): Promise<unknown> {
 }
 
 const closing = {
-  status: 503,
+  status: 429,
   retryAfter: '1',
-  body: expect.objectContaining({ reason: 'document-closing' }),
+  body: expect.objectContaining({
+    code: 'BRAIN_BUSY',
+    message: expect.stringContaining('being renamed or deleted'),
+  }),
 };
 
-test('a rollback whose transient load outlives the deletion of its page is refused as closing and leaves nothing loaded', async () => {
+test('a restore whose transient load outlives the deletion of its page is refused as closing and leaves nothing loaded', async () => {
   const host = await startHost({ 'notes.md': `# Notes\n\n${RESTORED}\n` });
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
   const version = await newestVersion(host, 'notes.md');
+  const documentId = notesId(host);
   expect(hocuspocus.documents.has('notes')).toBe(false);
   const load = holdFirstLoad(host, 'notes');
   const unloads = countUnloads(host, 'notes');
 
-  const rolling = post(host, 'rollback', { docName: 'notes', version });
+  const rolling = restore(host, documentId, version);
   await load.reached;
-  expect(await post(host, 'delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
+  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
     status: 200,
   });
   expect(registry.idForName('notes')).toBeUndefined();
@@ -341,22 +359,23 @@ test('a rollback whose transient load outlives the deletion of its page is refus
   expect(registry.idForName('notes')).toBeUndefined();
 });
 
-test('a rollback whose transient load outlives its page being deleted and recreated is refused as closing and never reaches the new page', async () => {
+test('a restore whose transient load outlives its page being deleted and recreated is refused as closing and never reaches the new page', async () => {
   const host = await startHost({ 'notes.md': `# Notes\n\n${RESTORED}\n` });
   const { hocuspocus } = host.runtime;
   const registry = host.localBrain.storage.docRegistry;
   const deleted = registry.idForName('notes');
   const version = await newestVersion(host, 'notes.md');
+  const documentId = notesId(host);
   const load = holdFirstLoad(host, 'notes');
   const unloads = countUnloads(host, 'notes');
 
-  const rolling = post(host, 'rollback', { docName: 'notes', version });
+  const rolling = restore(host, documentId, version);
   await load.reached;
-  expect(await post(host, 'delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
+  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
     status: 200,
   });
   const recreated = nameSettles(host, 'notes', (id) => id !== undefined && id !== deleted);
-  expect((await post(host, 'create-page', { path: 'notes.md' })).status).toBeLessThan(300);
+  expect((await post(host, 'api/create-page', { path: 'notes.md' })).status).toBeLessThan(300);
   const replacement = await recreated;
   load.release();
 
@@ -385,7 +404,7 @@ test('agent writes joined on a load that outlives the deletion of their page are
   await firstAgentJoined;
   const second = outcomeOf(agentWrite(host, 'second', 'From the second agent.\n'));
   await secondAgentJoined;
-  expect(await post(host, 'delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
+  expect(await post(host, 'api/delete-path', { kind: 'file', path: 'notes' })).toMatchObject({
     status: 200,
   });
   load.release();
@@ -409,15 +428,16 @@ test('agent writes joined on a load that outlives the deletion of their page are
   expect(registry.idForName('notes')).toBeUndefined();
 });
 
-test('a rollback of a page nobody has open restores it through a transient direct open', async () => {
+test('a restore of a page nobody has open restores it through a transient direct open', async () => {
   const host = await startHost({ 'notes.md': `# Notes\n\n${RESTORED}\n` });
   const { hocuspocus } = host.runtime;
   const version = await newestVersion(host, 'notes.md');
+  const documentId = notesId(host);
   await agentWrite(host, 'editor', 'A later paragraph.\n');
   await host.runtime.application.sessionManager.closeAllForDoc('notes');
   expect(hocuspocus.documents.has('notes')).toBe(false);
 
-  expect(await post(host, 'rollback', { docName: 'notes', version })).toMatchObject({
+  expect(await restore(host, documentId, version)).toMatchObject({
     status: 200,
   });
 
@@ -439,9 +459,10 @@ test('an agent write to a page nobody has open opens a session on its current li
   );
 });
 
-test('writes and a rollback on a page whose lifetime ended in the store before the registry caught up are refused before writing on every transport', async () => {
+test('writes and a restore on a page whose lifetime ended in the store before the registry caught up are refused before writing on every transport', async () => {
   const host = await startHost({ 'notes.md': `# Notes\n\n${RESTORED}\n` });
   const version = await newestVersion(host, 'notes.md');
+  const documentId = notesId(host);
   expect((await writeOverV1(host, 'writer', 'notes', 'The live words.\n')).status).toBe(200);
   const live = await settledSource(host, 'notes');
   await endInStore(host, 'notes');
@@ -450,7 +471,7 @@ test('writes and a rollback on a page whose lifetime ended in the store before t
     agentWrite(host, 'writer', 'Never written over the legacy handler.\n'),
   );
   const v1 = await writeOverV1(host, 'writer', 'notes', 'Never written over V1.\n');
-  const rolledBack = await post(host, 'rollback', { docName: 'notes', version });
+  const rolledBack = await restore(host, documentId, version);
 
   expect(legacy).toEqual(
     expect.objectContaining({ name: 'DocumentClosingError', docName: 'notes' }),
@@ -526,7 +547,11 @@ test('a write to a page registered under the name of a renamed page still loadin
   const opening = outcomeOf(openDirectly(host, 'notes'));
   await load.reached;
   expect(
-    await post(host, 'rename-path', { kind: 'file', fromPath: 'notes', toPath: 'archive/notes' }),
+    await post(host, 'api/rename-path', {
+      kind: 'file',
+      fromPath: 'notes',
+      toPath: 'archive/notes',
+    }),
   ).toMatchObject({ status: 200 });
   expect(registry.idForName('archive/notes')).toBe(replayed);
   const registered = nameSettles(host, 'notes', (id) => id !== undefined && id !== replayed);

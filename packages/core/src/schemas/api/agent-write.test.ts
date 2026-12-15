@@ -3,8 +3,6 @@ import {
   AdvisoryWarningSchema,
   AgentPatchRequestSchema,
   AgentPatchSuccessSchema,
-  AgentUndoRequestSchema,
-  AgentUndoSuccessSchema,
   AgentWriteMdRequestSchema,
   AgentWriteMdSuccessSchema,
   BrokenLinkSuppressionSchema,
@@ -203,58 +201,6 @@ describe('AgentPatchRequestSchema', () => {
   test('accepts whole emoji in find and replace, and a find that is a control character', () => {
     const result = AgentPatchRequestSchema.safeParse({ find: '😀\u0001', replace: '😁' });
     expect(result.success).toBe(true);
-  });
-});
-
-describe('AgentUndoRequestSchema', () => {
-  test('parses minimal valid body (connectionId only)', () => {
-    const result = AgentUndoRequestSchema.safeParse({ connectionId: 'agent-abc' });
-    expect(result.success).toBe(true);
-  });
-
-  test('parses with all scope enum values', () => {
-    for (const scope of ['last', 'session', 'file'] as const) {
-      const result = AgentUndoRequestSchema.safeParse({
-        connectionId: 'agent-abc',
-        scope,
-      });
-      expect(result.success).toBe(true);
-    }
-  });
-
-  test('rejects when connectionId is missing', () => {
-    const result = AgentUndoRequestSchema.safeParse({ scope: 'last' });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects when connectionId is empty string', () => {
-    const result = AgentUndoRequestSchema.safeParse({ connectionId: '' });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects when scope is unknown enum value', () => {
-    const result = AgentUndoRequestSchema.safeParse({
-      connectionId: 'agent-abc',
-      scope: 'all',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test("parses scope 'count' with a positive count", () => {
-    const result = AgentUndoRequestSchema.safeParse({
-      connectionId: 'agent-abc',
-      scope: 'count',
-      count: 3,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test("rejects scope 'count' without a count (would silently no-op server-side)", () => {
-    const result = AgentUndoRequestSchema.safeParse({
-      connectionId: 'agent-abc',
-      scope: 'count',
-    });
-    expect(result.success).toBe(false);
   });
 });
 
@@ -627,46 +573,6 @@ describe('AgentPatchSuccessSchema', () => {
       brokenLinkSuppression: null,
     });
     expect(result.success).toBe(true);
-  });
-});
-
-describe('AgentUndoSuccessSchema', () => {
-  test('parses with scope=last', () => {
-    const result = AgentUndoSuccessSchema.safeParse({
-      docName: 'foo',
-      scope: 'last',
-      undone: true,
-      detail: null,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test('parses with scope=session and undone=false (no-op)', () => {
-    const result = AgentUndoSuccessSchema.safeParse({
-      docName: 'foo',
-      scope: 'session',
-      undone: false,
-      detail: null,
-    });
-    expect(result.success).toBe(true);
-  });
-
-  test('rejects scope=file (handler collapses to session before emitting)', () => {
-    const result = AgentUndoSuccessSchema.safeParse({
-      docName: 'foo',
-      scope: 'file',
-      undone: false,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  test('rejects empty docName', () => {
-    const result = AgentUndoSuccessSchema.safeParse({
-      docName: '',
-      scope: 'last',
-      undone: false,
-    });
-    expect(result.success).toBe(false);
   });
 });
 

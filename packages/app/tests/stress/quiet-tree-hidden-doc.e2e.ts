@@ -54,7 +54,7 @@ async function waitForPagesToInclude(baseURL: string, docNames: string[]): Promi
 }
 
 async function createFolder(baseURL: string, path: string): Promise<void> {
-  const response = await fetch(`${baseURL}/api/create-folder`, {
+  const response = await fetch(`${baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path }),

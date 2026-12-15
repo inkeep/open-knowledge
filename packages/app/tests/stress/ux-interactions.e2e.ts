@@ -364,7 +364,7 @@ test('sidebar folder: row click navigates to folder overview; treeitem toggles e
   page,
   workerServer,
 }) => {
-  const folderResponse = await fetch(`${workerServer.baseURL}/api/create-folder`, {
+  const folderResponse = await fetch(`${workerServer.baseURL}/v1/brains/local/folders`, {
     method: 'POST',
     headers: { 'openknowledge-connection-type': 'browser', 'Content-Type': 'application/json' },
     body: JSON.stringify({ path: 'sidebar-folder' }),
