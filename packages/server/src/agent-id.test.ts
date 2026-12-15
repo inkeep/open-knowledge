@@ -6,7 +6,6 @@ import {
   ANONYMOUS_WRITER_ID,
   agentWriteSession,
   parseAgentBodyFields,
-  resolveAgentType,
   sessionWriterId,
   toBroadcasterKey,
   UNIDENTIFIED_WRITER_ID,
@@ -92,20 +91,6 @@ describe('sessionWriterId', () => {
   });
 });
 
-describe('resolveAgentType', () => {
-  test('classifies known clients; unknown → bot', () => {
-    expect(resolveAgentType('claude-code')).toBe('claude');
-    expect(resolveAgentType('local-agent-mode-open-knowledge')).toBe('claude');
-    expect(resolveAgentType('local-agent-mode')).toBe('bot');
-    expect(resolveAgentType('Cursor IDE')).toBe('cursor');
-    expect(resolveAgentType('codex-cli')).toBe('codex');
-    expect(resolveAgentType('cline')).toBe('cline');
-    expect(resolveAgentType('Windsurf')).toBe('windsurf');
-    expect(resolveAgentType('mystery')).toBe('bot');
-    expect(resolveAgentType(undefined)).toBe('bot');
-  });
-});
-
 describe('parseAgentBodyFields', () => {
   test('valid agentId → rawAgentId + suppliedWriterId populated', () => {
     const fields = parseAgentBodyFields({ agentId: 'claude-7' });
@@ -144,8 +129,8 @@ describe('parseAgentBodyFields', () => {
     expect(fields.suppliedWriterId).toBeUndefined();
   });
 
-  test('agentName sanitized; missing defaults to "Claude"', () => {
-    expect(parseAgentBodyFields({}).displayName).toBe('Claude');
+  test('agentName sanitized; missing defaults to "Agent"', () => {
+    expect(parseAgentBodyFields({}).displayName).toBe('Agent');
     expect(parseAgentBodyFields({ agentName: '  Bob  ' }).displayName).toBe('Bob');
     expect(parseAgentBodyFields({ agentName: 'Eve<script>' }).displayName).toBe('Evescript');
     expect(parseAgentBodyFields({ agentName: 'a\nb' }).displayName).toBe('ab');

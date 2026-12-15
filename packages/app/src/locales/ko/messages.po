@@ -1102,9 +1102,6 @@ msgstr "{name} 문서를 여는 데 너무 오래 걸렸습니다. 연결을 확
 msgid "{name} trial"
 msgstr "{name} 체험판"
 
-msgid "{name} via {client}"
-msgstr "{name}({client} 경유)"
-
 msgid "{name} will also be able to open it."
 msgstr "{name}님도 이 브레인을 열 수 있게 됩니다."
 
@@ -1137,6 +1134,9 @@ msgstr "{name}님은 더 이상 이 페이지를 열 수 없습니다."
 
 msgid "{name}? Bold."
 msgstr "{name}? 대담한데."
+
+msgid "{name}'s {client}"
+msgstr "{name}의 {client}"
 
 msgid "{name}'s agent"
 msgstr "{name}의 에이전트"

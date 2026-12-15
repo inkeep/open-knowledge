@@ -1,6 +1,17 @@
 import type { Actor, User, WriterCredit } from '../public-api/schemas.ts';
 import type { Identity } from '../types/identity';
+import { displayNameFromClientName, GENERIC_AGENT_NAME } from './client-names.ts';
 import { randomUUID } from './random-uuid.ts';
+
+export {
+  AGENT_ICON_COLORS,
+  AGENT_ICON_COLORS_DARK,
+  agentOfPerson,
+  displayNameFromClientName,
+  GENERIC_AGENT_NAME,
+  iconFromClientName,
+  presenceMarkOf,
+} from './client-names.ts';
 
 export const FILE_SYSTEM_WRITER_ID = 'file-system';
 
@@ -39,8 +50,6 @@ export function isSystemWriterId(writerId: string): boolean {
 
 export const SERVICE_ACTOR_NAME = 'OpenKnowledge';
 
-export const GENERIC_AGENT_NAME = 'Agent';
-
 export interface AttributedWrite {
   readonly principalId: string;
   readonly actorClientId: string | null;
@@ -76,6 +85,14 @@ const AGENT_CONNECTION_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 export function presentCredit(stored: StoredCredit, lookups: CreditLookups): WriterCredit {
+  const { createdBy, actor } = recordedCredit(stored, lookups);
+  return {
+    createdBy,
+    actor: actor === null ? null : { name: displayNameFromClientName(actor.name) },
+  };
+}
+
+function recordedCredit(stored: StoredCredit, lookups: CreditLookups): WriterCredit {
   switch (stored.kind) {
     case 'attributed':
       return presentAttributedWrite(stored.write, lookups);
@@ -112,7 +129,7 @@ export interface GroupedWrite extends AttributedWrite {
 const NO_PEOPLE: CreditLookups = { personOf: () => undefined };
 
 export function writeGroupKey(write: GroupedWrite): string {
-  const { createdBy, actor } = presentCredit({ kind: 'attributed', write }, NO_PEOPLE);
+  const { createdBy, actor } = recordedCredit({ kind: 'attributed', write }, NO_PEOPLE);
   const person = createdBy?.userId ?? null;
   return write.actorSessionId === null
     ? JSON.stringify([person, 'actor', actor?.name ?? null])
@@ -128,21 +145,6 @@ export const AGENT_COLORS = [
   '#9663F0',
   '#727CF3',
 ] as const;
-
-export const AGENT_ICON_COLORS: Record<string, string> = {
-  claude: '#D97757',
-  cursor: '#1B1912',
-  windsurf: '#0B100F',
-  openai: '#7A9DFF',
-  github: '#8534F3',
-  cline: '#9663F0',
-  bot: '#727CF3',
-};
-
-export const AGENT_ICON_COLORS_DARK: Record<string, string> = {
-  cursor: '#FFFFFF',
-  windsurf: '#FFFFFF',
-};
 
 export const HUMAN_COLORS = [
   '#E5DDD1',
@@ -226,48 +228,6 @@ export function formatPresenceLabel(name: string): string {
   const segments = trimmed.split(/[-_]+/).filter(Boolean);
   if (!segments.length) return trimmed;
   return segments.map((seg) => seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase()).join(' ');
-}
-
-const ICON_MAP = {
-  'claude-code': 'claude',
-  'claude-ai': 'claude',
-  'Anthropic/ClaudeAI': 'claude',
-  'Anthropic/Toolbox': 'claude',
-  Cursor: 'cursor',
-  cursor: 'cursor',
-  'cursor-vscode': 'cursor',
-  cascade: 'windsurf',
-  codex: 'openai',
-  'codex-mcp-client': 'openai',
-  copilot: 'github',
-  cline: 'cline',
-  'claude-acp': 'claude',
-  'codex-acp': 'openai',
-  'github-copilot-cli': 'github',
-} as const satisfies Record<string, string>;
-
-export type PresenceIcon = (typeof ICON_MAP)[keyof typeof ICON_MAP] | 'bot';
-
-export function iconFromClientName(name?: string): PresenceIcon {
-  if (!name) return 'bot';
-  if (Object.hasOwn(ICON_MAP, name)) return ICON_MAP[name as keyof typeof ICON_MAP];
-  if (name.startsWith('local-agent-mode-')) return 'claude';
-  return 'bot';
-}
-
-const BRAND_NAME: Record<string, string> = {
-  claude: 'Claude',
-  cursor: 'Cursor',
-  windsurf: 'Windsurf',
-  openai: 'Codex',
-  github: 'Copilot',
-  cline: 'Cline',
-};
-
-export function displayNameFromClientName(name?: string): string {
-  const trimmed = name?.trim();
-  if (!trimmed) return 'Agent';
-  return BRAND_NAME[iconFromClientName(trimmed)] ?? trimmed;
 }
 
 export function deriveIconColor(hex: string): string {

@@ -708,7 +708,7 @@ describe('FileTimeline rows', () => {
         version('v1', 120, {
           current: true,
           source: 'existing',
-          ...writtenBy('principal-ada', 'Ada Lovelace', 'Claude Code'),
+          ...writtenBy('principal-ada', 'Ada Lovelace', 'Claude'),
         }),
       ],
       nextCursor: null,
@@ -716,11 +716,9 @@ describe('FileTimeline rows', () => {
 
     renderTimeline();
 
-    await waitFor(() =>
-      expect(versionRows()[0]?.textContent).toContain('Ada Lovelace via Claude Code'),
-    );
+    await waitFor(() => expect(versionRows()[0]?.textContent).toContain("Ada Lovelace's Claude"));
     expect(versionRows()[0]?.textContent).not.toContain('An agent');
-    expect(versionRows()[0]?.querySelector('.lucide-sparkles')).not.toBeNull();
+    expect(versionRows()[0]?.querySelector('svg title')?.textContent).toBe('Claude icon');
   });
 
   test('a first version an agent session wrote for a member is shown as that member’s agent', async () => {

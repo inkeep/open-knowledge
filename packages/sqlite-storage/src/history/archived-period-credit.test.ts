@@ -134,7 +134,7 @@ test('a version whose period was pruned is credited from the writer values the a
     entry: {
       previousVersion: null,
       contributors: [
-        { createdBy: ada, actor: { name: 'claude-code' } },
+        { createdBy: ada, actor: { name: 'Claude' } },
         { createdBy: ada, actor: null },
       ],
       summaries: ['Fixed typos', 'Outlined the intro'],
@@ -172,7 +172,7 @@ test('a version above the cut whose earlier writes the archive cannot give keeps
     entry: {
       previousVersion: encodeSqliteVersionId(doc.epoch, 3),
       startedAt: new Date(T0 + 3_000).toISOString(),
-      contributors: [{ createdBy: ada, actor: { name: 'claude-code' } }],
+      contributors: [{ createdBy: ada, actor: { name: 'Claude' } }],
       summaries: ['Fixed typos'],
     },
   });
@@ -281,7 +281,7 @@ test('the version at the prune cut, whose earlier writes the archive cannot give
     content: `${T0} ${T0 + 1_000} `,
     entry: {
       previousVersion: encodeSqliteVersionId(doc.epoch, 1),
-      contributors: [{ createdBy: ada, actor: { name: 'claude-code' } }],
+      contributors: [{ createdBy: ada, actor: { name: 'Claude' } }],
     },
   });
 });

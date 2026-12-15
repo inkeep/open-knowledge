@@ -10202,6 +10202,7 @@ describe('AcpThreadManager agent presence', () => {
     expect(published[0]?.entry.currentDoc).toBe('notes/planted');
     expect(published[0]?.entry.mode).toBe('writing');
     expect(published[0]?.entry.icon).toBe('openai');
+    expect(published[0]?.entry.displayName).toBe('Codex');
 
     await manager.closeThread(info.threadId);
   }, 45_000);

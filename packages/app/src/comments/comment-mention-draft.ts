@@ -4,8 +4,9 @@ import {
   commentDocName,
   parseCommentTokens,
 } from '@inkeep/openknowledge-core/comments-api';
+import { displayNameFromClientName } from '@inkeep/openknowledge-core/utils/identity';
 import { t } from '@lingui/core/macro';
-import { commentAuthorLabel } from './comment-author-label';
+import { agentCreditLabel } from './comment-author-label';
 
 export function commentAgentLabel(
   message: CommentMessage,
@@ -14,9 +15,7 @@ export function commentAgentLabel(
 ): string {
   const local = localAgents.find((agent) => agent.id === agentId);
   if (local !== undefined) return local.name;
-  const name = commentAuthorLabel(message);
-  if (message.actor !== null && name !== null) return name;
-  return name === null ? t`Someone's agent` : t`${name}'s agent`;
+  return agentCreditLabel(message.createdBy, { name: displayNameFromClientName(agentId) });
 }
 
 export function draftFromCommentMessage(

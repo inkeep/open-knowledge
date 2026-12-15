@@ -1,9 +1,7 @@
 import {
-  AGENT_ICON_COLORS,
-  colorFromSeed,
   displayNameFromClientName,
-  iconFromClientName,
   isDesktopChatConnection,
+  presenceMarkOf,
 } from '@inkeep/openknowledge-core';
 import { toBroadcasterKey } from '../../../agent-id.ts';
 import type { AgentPresenceBroadcaster } from '../../../agent-presence.ts';
@@ -56,14 +54,12 @@ export function agentWritePresence(
   agent: {
     readonly displayName: string;
     readonly clientName?: string;
-    readonly colorSeed?: string | undefined;
     readonly threadId?: string | undefined;
   },
   principalId: string | undefined,
   keyOrigin: 'sent' | 'identity' = 'sent',
 ): ExecWritePresence {
-  const icon = iconFromClientName(agent.clientName);
-  const color = AGENT_ICON_COLORS[icon] ?? colorFromSeed(agent.colorSeed ?? agentId);
+  const mark = presenceMarkOf(agent.clientName ?? agent.displayName);
   const writes = inFlight(writer);
   const publish = (documentName: string) => {
     const now = Date.now();
@@ -71,8 +67,7 @@ export function agentWritePresence(
       agentId,
       {
         displayName: agent.displayName,
-        icon,
-        color,
+        ...mark,
         currentDoc: documentName,
         mode: 'writing',
         ts: now,

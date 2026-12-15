@@ -210,8 +210,8 @@ export function createHostedNotificationPoll(
       kind: 'hosted',
       eventName: fresh.eventName,
       actor: {
-        kind: fresh.item.actor === null ? 'person' : 'agent',
         name: fresh.item.createdBy?.name || null,
+        agent: fresh.item.actor?.name ?? null,
       },
       title: fresh.item.title,
       subjectKind: fresh.subject.kind,

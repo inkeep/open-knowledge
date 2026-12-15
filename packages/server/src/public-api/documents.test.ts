@@ -3266,7 +3266,7 @@ describe('document edits through the public API', () => {
     expect(request?.sessionId).toBe(session);
     if (connection === undefined) expect(session).not.toMatch(/^api-/);
     else expect(session).toBe(connection);
-    expect(request?.agent.displayName).toBe('Claude');
+    expect(request?.agent.displayName).toBe('Agent');
     expect(request?.attribution.actor).toBe('local');
   });
 

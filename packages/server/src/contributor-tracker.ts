@@ -1,6 +1,5 @@
 interface ActorMetadata {
   principalId?: string;
-  agentType?: string;
   clientName?: string;
   clientVersion?: string;
   label?: string;
@@ -50,7 +49,6 @@ export function recordContributor(
   if (actor !== undefined) {
     const merged: ActorMetadata = entry.actor ?? {};
     if (actor.principalId !== undefined) merged.principalId = actor.principalId;
-    if (actor.agentType !== undefined) merged.agentType = actor.agentType;
     if (actor.clientName !== undefined) merged.clientName = actor.clientName;
     if (actor.clientVersion !== undefined) merged.clientVersion = actor.clientVersion;
     if (actor.label !== undefined) merged.label = actor.label;

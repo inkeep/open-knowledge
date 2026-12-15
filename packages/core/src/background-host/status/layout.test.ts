@@ -555,12 +555,20 @@ describe('chats', () => {
             { ...chat('Claude chat', now), clientName: 'claude-code' },
             { ...chat('Pi chat', now - 1, 't3'), clientName: 'pi-acp' },
             { ...chat('Unknown chat', now - 2, 't2'), clientName: 'no-such-agent' },
+            { ...chat('Gemini chat', now - 3, 't4'), clientName: 'gemini-cli' },
+            { ...chat('Antigravity chat', now - 4, 't5'), clientName: 'antigravity' },
           ],
         }),
       ),
       options(),
     );
-    expect(agentRows(layout).map((row) => row.icon)).toEqual(['agent-claude', 'agent-pi', 'chat']);
+    expect(agentRows(layout).map((row) => row.icon)).toEqual([
+      'agent-claude',
+      'agent-pi',
+      'chat',
+      'chat',
+      'chat',
+    ]);
   });
 
   test('a chat waiting on the person raises no red need and no problem row', () => {

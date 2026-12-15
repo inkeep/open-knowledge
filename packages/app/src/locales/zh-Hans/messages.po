@@ -1102,9 +1102,6 @@ msgstr "{name}耗时过长。请检查你的网络连接。"
 msgid "{name} trial"
 msgstr "{name} 试用"
 
-msgid "{name} via {client}"
-msgstr "{name} 通过 {client}"
-
 msgid "{name} will also be able to open it."
 msgstr "{name} 也将能够打开它。"
 
@@ -1137,6 +1134,9 @@ msgstr "{name} 将无法再打开此页面。"
 
 msgid "{name}? Bold."
 msgstr "{name}？好大胆。"
+
+msgid "{name}'s {client}"
+msgstr "{name} 的 {client}"
 
 msgid "{name}'s agent"
 msgstr "{name} 的智能体"

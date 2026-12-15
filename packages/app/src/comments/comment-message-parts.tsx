@@ -8,7 +8,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import type { JSONContent } from '@tiptap/core';
 import { Globe2, LockKeyhole } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { AgentIcon } from '@/components/icons/AgentIcon';
+import { NamedAgentIcon } from '@/components/icons/AgentIcon';
 import { useOptionalPageList } from '@/components/PageListContext';
 import { PersonAvatar } from '@/components/PersonAvatar';
 import { Badge } from '@/components/ui/base-badge';
@@ -40,21 +40,21 @@ export const COMMENT_OWN_BUBBLE_CLASS =
   'min-w-0 max-w-[85%] self-end rounded-2xl rounded-ee-xs bg-muted px-3 py-1.5 has-[pre]:w-full';
 
 export function CommentAuthorAvatar({
-  kind,
+  actor,
   seed,
   name,
 }: {
-  kind: 'person' | 'agent';
+  actor: CommentMessage['actor'];
   seed: string;
   name: string;
 }) {
-  if (kind === 'agent') {
+  if (actor !== null) {
     return (
       <span
         aria-hidden="true"
         className="flex size-5.5 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"
       >
-        <AgentIcon width={14} height={14} />
+        <NamedAgentIcon agentName={actor.name} width={14} height={14} />
       </span>
     );
   }

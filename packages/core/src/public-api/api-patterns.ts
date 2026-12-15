@@ -1,5 +1,4 @@
 import { SUPPORTED_DOC_EXTENSIONS } from '../constants/doc-extensions.ts';
-import { EDITOR_MCP_CLIENT_NAMES } from '../constants/editors.ts';
 import { SKILLS_SH_HOST } from '../constants/skills.ts';
 import { SUPPORTED_LOCALES } from '../i18n/locales.ts';
 import {
@@ -133,11 +132,7 @@ const REGISTERED_ENUM_VALUES: readonly string[] = [
 ];
 const SORT_BY_SCHEMA = `parameters/query/${SORT_BY}/schema`;
 const SORT_FIELD_VALUE = /^[a-z][A-Za-z0-9]*$/;
-const OUTSIDE_PRODUCT_ENUM_VALUES: readonly string[] = [
-  ...Object.values(EDITOR_MCP_CLIENT_NAMES).flat(),
-  'lm-studio',
-  SKILLS_SH_HOST,
-];
+const OUTSIDE_PRODUCT_ENUM_VALUES: readonly string[] = ['claude-code', 'lm-studio', SKILLS_SH_HOST];
 const EXEMPT_ENUM_VALUES: ReadonlySet<string> = new Set([
   ...STANDARD_ENUM_VALUES,
   ...REGISTERED_ENUM_VALUES,
@@ -1407,7 +1402,7 @@ const RULES = [
     name: 'enum-value-snake-case',
     subject: 'value',
     expects:
-      'that is a string in an `enum` or `x-extensible-enum`, or a string `const`, of a schema the document publishes, is lowercase `snake_case`, such as `already_exists`, or one lowercase word, such as `ready`, unless an outside standard spells it as `STANDARD_ENUM_VALUES` lists, an error code `ERROR_STATUSES` names, such as `BAD_REQUEST` or `PLAN_LIMIT`, a language tag in `SUPPORTED_LOCALES`, such as `pt-BR`, an HTTP method, such as `PUT`, a page file extension in `SUPPORTED_DOC_EXTENSIONS`, such as `.md`, or the empty `docExt` of a text document, whose `docName` holds its whole file name, or it names an identifier its own registry spells as `REGISTERED_ENUM_VALUES` lists, a problem type `ProblemTypeSchema` allows, a setting name in `SETTINGS` or a sort parameter in `SORT_PARAMETERS`, or it is a value of a query `sortBy`, which names a field the list sorts by in camelCase, such as `lastOpenedAt`, or it is an identifier another product defines as `OUTSIDE_PRODUCT_ENUM_VALUES` lists, a client name an editor sends to MCP servers in `EDITOR_MCP_CLIENT_NAMES`, such as `claude-code`, the identifier LM Studio itself uses, `lm-studio`, or the `skills.sh` registry site, `SKILLS_SH_HOST`',
+      'that is a string in an `enum` or `x-extensible-enum`, or a string `const`, of a schema the document publishes, is lowercase `snake_case`, such as `already_exists`, or one lowercase word, such as `ready`, unless an outside standard spells it as `STANDARD_ENUM_VALUES` lists, an error code `ERROR_STATUSES` names, such as `BAD_REQUEST` or `PLAN_LIMIT`, a language tag in `SUPPORTED_LOCALES`, such as `pt-BR`, an HTTP method, such as `PUT`, a page file extension in `SUPPORTED_DOC_EXTENSIONS`, such as `.md`, or the empty `docExt` of a text document, whose `docName` holds its whole file name, or it names an identifier its own registry spells as `REGISTERED_ENUM_VALUES` lists, a problem type `ProblemTypeSchema` allows, a setting name in `SETTINGS` or a sort parameter in `SORT_PARAMETERS`, or it is a value of a query `sortBy`, which names a field the list sorts by in camelCase, such as `lastOpenedAt`, or it is an identifier another product defines as `OUTSIDE_PRODUCT_ENUM_VALUES` lists, the client name Claude Code sends to MCP servers, `claude-code`, the identifier LM Studio itself uses, `lm-studio`, or the `skills.sh` registry site, `SKILLS_SH_HOST`',
     locations: unsnakedEnumValues,
   },
   {

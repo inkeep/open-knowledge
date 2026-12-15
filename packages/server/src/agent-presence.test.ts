@@ -52,6 +52,11 @@ describe('AgentPresenceBroadcaster', () => {
     expect(broadcaster.getPresenceMap()).toEqual({ 'uuid-A': e });
   });
 
+  test('an agent that sends its raw name is shown by its display name', () => {
+    broadcaster.setPresence('uuid-A', { ...entry(), displayName: 'Claude Code' });
+    expect(broadcaster.getPresenceMap()['uuid-A']?.displayName).toBe('Claude');
+  });
+
   test('setPresence upserts existing agentId without clobbering other agents', () => {
     const base = Date.now();
     broadcaster.setPresence(

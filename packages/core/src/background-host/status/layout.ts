@@ -1,8 +1,6 @@
-import { ACP_AGENT_EDITOR_ID_MAP } from '../../agent-registry/derived-tables.ts';
-import { type EditorId, editorForClientNameOrId } from '../../constants/editors.ts';
 import { FOLDER_SYNC_STATUS_LINK, type OkSettingsSection } from '../../desktop-bridge.ts';
 import type { SyncTone } from '../../sync-tone.ts';
-import { iconFromClientName, type PresenceIcon } from '../../utils/identity.ts';
+import { iconFromClientName, type PresenceIcon } from '../../utils/client-names.ts';
 import type { AppChatState } from '../control/app-chats.ts';
 import { MENU_COPY, MENU_NEED_NAMES, MENU_STATE_NAMES } from '../presentation/copy.ts';
 import type { MenuAttention, MenuNeed } from './attention.ts';
@@ -347,20 +345,6 @@ const item = (
 const detail = (label: string, icon: MenuIcon | null = null): MenuLine =>
   item('detail', label, null, null, icon);
 
-const AGENT_MARK_BY_EDITOR: Record<EditorId, AgentMark> = {
-  claude: 'claude',
-  'claude-desktop': 'claude',
-  cursor: 'cursor',
-  codex: 'codex',
-  copilot: 'copilot',
-  opencode: 'opencode',
-  openclaw: 'openclaw',
-  pi: 'pi',
-  antigravity: 'antigravity',
-  'lm-studio': 'lm-studio',
-  hermes: 'hermes',
-};
-
 const AGENT_MARK_BY_PRESENCE_ICON: Readonly<Record<PresenceIcon, AgentMark | null>> = {
   claude: 'claude',
   cursor: 'cursor',
@@ -368,18 +352,20 @@ const AGENT_MARK_BY_PRESENCE_ICON: Readonly<Record<PresenceIcon, AgentMark | nul
   openai: 'codex',
   github: 'copilot',
   cline: 'cline',
+  gemini: null,
+  hermes: 'hermes',
+  'lm-studio': 'lm-studio',
+  openclaw: 'openclaw',
+  opencode: 'opencode',
+  pi: 'pi',
   bot: null,
 };
 
-function agentMark(clientName: string): AgentMark | null {
-  const presence = AGENT_MARK_BY_PRESENCE_ICON[iconFromClientName(clientName)];
-  if (presence !== null) return presence;
-  const editor = editorForClientNameOrId(clientName) ?? ACP_AGENT_EDITOR_ID_MAP[clientName];
-  return editor === undefined ? null : AGENT_MARK_BY_EDITOR[editor];
-}
-
 function agentIcon(row: Pick<AgentLayoutRow, 'clientName' | 'inApp'>): MenuIcon {
-  const mark = row.clientName === null ? null : agentMark(row.clientName);
+  const mark =
+    row.clientName === null
+      ? null
+      : AGENT_MARK_BY_PRESENCE_ICON[iconFromClientName(row.clientName)];
   if (mark !== null) return `agent-${mark}`;
   return row.inApp ? 'chat' : 'terminal';
 }

@@ -28,20 +28,12 @@ describe('parseKeepaliveIdentity', () => {
     ).toBeNull();
   });
 
-  test('returns null when colorSeed missing', () => {
+  test('returns identity bundle when displayName and clientName are present', () => {
     expect(
       parseKeepaliveIdentity(
         '/collab/keepalive?connectionId=abc&displayName=Claude&clientName=claude',
       ),
-    ).toBeNull();
-  });
-
-  test('returns identity bundle when all three params present', () => {
-    expect(
-      parseKeepaliveIdentity(
-        '/collab/keepalive?connectionId=abc&displayName=Claude&clientName=claude&colorSeed=Claude',
-      ),
-    ).toEqual({ displayName: 'Claude', clientName: 'claude', colorSeed: 'Claude' });
+    ).toEqual({ displayName: 'Claude', clientName: 'claude' });
   });
 
   test('decodes URL-encoded values (spaces, special chars)', () => {
@@ -49,11 +41,7 @@ describe('parseKeepaliveIdentity', () => {
       parseKeepaliveIdentity(
         '/collab/keepalive?connectionId=abc&displayName=Claude%20Code&clientName=claude-code&colorSeed=Claude%20Code',
       ),
-    ).toEqual({
-      displayName: 'Claude Code',
-      clientName: 'claude-code',
-      colorSeed: 'Claude Code',
-    });
+    ).toEqual({ displayName: 'Claude Code', clientName: 'claude-code' });
   });
 
   test('rejects empty string in any field (defense-in-depth)', () => {

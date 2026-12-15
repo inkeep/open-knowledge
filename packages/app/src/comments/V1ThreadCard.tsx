@@ -258,7 +258,7 @@ function MessageView({
       avatar={
         writtenByYou ? undefined : (
           <CommentAuthorAvatar
-            kind={message.actor === null ? 'person' : 'agent'}
+            actor={message.actor}
             seed={message.createdBy?.userId ?? ''}
             name={authorName ?? t`Unknown`}
           />

@@ -5,17 +5,12 @@ import { msg, t } from '@lingui/core/macro';
 import { renderEntityName } from '@/components/entity-name';
 import { namedMessage, type ProseMessage } from './named-message';
 
-export type WriterCreditSurface = 'history' | 'mention';
-
 export interface WriterCreditNames {
   readonly createdBy: Pick<User, 'name'> | null;
   readonly actor: Actor | null;
 }
 
-export function writerCreditLabel(
-  { createdBy, actor }: WriterCreditNames,
-  surface: WriterCreditSurface,
-): ProseMessage {
+export function writerCreditLabel({ createdBy, actor }: WriterCreditNames): ProseMessage {
   if (createdBy === null) {
     if (actor === null) return t`Unknown`;
     if (actor.name === GENERIC_AGENT_NAME) return t`An agent`;
@@ -24,9 +19,9 @@ export function writerCreditLabel(
   const { name } = createdBy;
   if (name === '') return actor === null ? t`Someone` : t`Someone's agent`;
   if (actor === null) return entityName(name);
-  if (surface === 'mention' || actor.name === GENERIC_AGENT_NAME)
+  if (actor.name === GENERIC_AGENT_NAME)
     return namedMessage(msg({ message: "{name}'s agent" }), { name });
-  return namedMessage(msg({ message: '{name} via {client}' }), { name, client: actor.name });
+  return namedMessage(msg({ message: "{name}'s {client}" }), { name, client: actor.name });
 }
 
 function entityName(name: string): ProseMessage {

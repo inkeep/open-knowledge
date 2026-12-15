@@ -1,10 +1,9 @@
-import { parseAgentBodyFields, resolveAgentType } from './agent-id.ts';
+import { parseAgentBodyFields } from './agent-id.ts';
 import { type NormalizedSummary, normalizeSummary } from './agent-write-summary.ts';
 import type { LocalPrincipal } from './principal.ts';
 
 interface ActorMetadata {
   principalId?: string;
-  agentType?: string;
   clientName?: string;
   clientVersion?: string;
   label?: string;
@@ -59,7 +58,6 @@ export function extractActorIdentity(
       label: fields.label,
       actor: {
         principalId: principal?.id,
-        agentType: resolveAgentType(fields.clientName),
         clientName: fields.clientName,
         clientVersion: fields.clientVersion,
         label: fields.label,

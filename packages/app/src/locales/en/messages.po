@@ -1102,9 +1102,6 @@ msgstr "{name} took too long. Check your connection."
 msgid "{name} trial"
 msgstr "{name} trial"
 
-msgid "{name} via {client}"
-msgstr "{name} via {client}"
-
 msgid "{name} will also be able to open it."
 msgstr "{name} will also be able to open it."
 
@@ -1137,6 +1134,9 @@ msgstr "{name} won't be able to open this page."
 
 msgid "{name}? Bold."
 msgstr "{name}? Bold."
+
+msgid "{name}'s {client}"
+msgstr "{name}'s {client}"
 
 msgid "{name}'s agent"
 msgstr "{name}'s agent"

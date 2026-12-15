@@ -828,7 +828,7 @@ describe('hosted notification banners from the account poll', () => {
     expect(r.banners()).toEqual([{ title: 'Alex mentioned you in Q4 plan', body: 'Roadmap' }]);
   });
 
-  test('a person is named by their name, and an agent as theirs whatever software it was', async () => {
+  test('a person is named by their name, and an agent by its own name as theirs', async () => {
     const r = rig();
     await started(r);
     r.server.record(comment('person-1', { threadId: 't-1', actor: ALEX, at: T0 + 1_000 }));
@@ -836,7 +836,7 @@ describe('hosted notification banners from the account poll', () => {
       comment('agent-1', {
         threadId: 't-2',
         title: 'Hiring',
-        actor: { ...PRIYA, actor: { name: 'Claude Code' } },
+        actor: { ...PRIYA, actor: { name: 'Claude' } },
         at: T0 + 2_000,
       }),
     );
@@ -852,7 +852,7 @@ describe('hosted notification banners from the account poll', () => {
 
     expect(r.banners()).toEqual([
       { title: 'Alex mentioned you in Q4 plan', body: 'Roadmap' },
-      { title: "Priya's agent mentioned you in Hiring", body: 'Roadmap' },
+      { title: "Priya's Claude mentioned you in Hiring", body: 'Roadmap' },
       { title: 'An agent mentioned you in Budget', body: 'Roadmap' },
     ]);
   });

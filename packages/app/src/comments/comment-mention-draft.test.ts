@@ -1,7 +1,11 @@
 import type { CommentMessage } from '@inkeep/openknowledge-core/comments-api';
+import { i18n } from '@lingui/core';
 import { expect, test } from 'vitest';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { draftFromCommentMessage } from './comment-mention-draft';
+
+i18n.load('en', {});
+i18n.activate('en');
 
 test('hydrates the current name and editable range from a stored user token', () => {
   const userId = 'usr_7km2xp9qa4ls';
@@ -79,24 +83,27 @@ test('an agent mention reads as the local agent’s name only when given, and st
   expect(serializeCommentDraft(local.body, local.mentions)).toBe(request.body);
 
   expect(draftFromCommentMessage(request, [{ id: 'claude-acp', name: 'Claude' }]).body).toBe(
-    "Sheila's agent tighten this",
+    "Sheila's Codex tighten this",
   );
   expect(
     draftFromCommentMessage({
       ...request,
       createdBy: { userId: 'principal-sheila', name: ' ', image: null, email: '' },
     }).body,
-  ).toBe("Someone's agent tighten this");
+  ).toBe("principal-sheila's Codex tighten this");
   expect(draftFromCommentMessage({ ...request, actor: { name: 'Agent' } }).body).toBe(
-    "Sheila's agent tighten this",
+    "Sheila's Codex tighten this",
+  );
+  expect(draftFromCommentMessage({ ...request, actor: { name: 'Claude' } }).body).toBe(
+    "Sheila's Codex tighten this",
   );
   expect(
     draftFromCommentMessage({ ...request, createdBy: null, actor: { name: 'Agent' } }).body,
-  ).toBe('An agent tighten this');
+  ).toBe('Codex tighten this');
   expect(draftFromCommentMessage({ ...request, createdBy: null, actor: { name: ' ' } }).body).toBe(
-    "Someone's agent tighten this",
+    'Codex tighten this',
   );
   expect(
     draftFromCommentMessage({ ...request, createdBy: null, actor: { name: 'Claude Code' } }).body,
-  ).toBe('Claude Code tighten this');
+  ).toBe('Codex tighten this');
 });

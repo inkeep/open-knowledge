@@ -77,13 +77,13 @@ describe('sortParticipantsByStableIdentity', () => {
   test('orders an agent with an empty display name by the label its avatar shows', () => {
     const sorted = sortParticipantsByStableIdentity([
       agent('agent-delta', 'Delta'),
-      agent('agent-unnamed-claude', '', 'claude'),
-      agent('agent-bravo', 'Bravo'),
+      agent('agent-unnamed', ''),
+      agent('agent-able', 'Able'),
     ]);
 
     expect(identities(sorted)).toEqual([
-      'agent:agent-bravo',
-      'agent:agent-unnamed-claude',
+      'agent:agent-able',
+      'agent:agent-unnamed',
       'agent:agent-delta',
     ]);
   });

@@ -2062,7 +2062,7 @@
                 "type": "null"
               }
             ],
-            "description": "Software that triggered the event, such as `Claude Code` or `Agent` for an unnamed agent. Returns `null` if the person acted directly."
+            "description": "Software that triggered the event, such as `Claude` or `Agent` for an unnamed agent. Returns `null` if the person acted directly."
           },
           "createdAt": {
             "type": "string",
@@ -2144,7 +2144,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "Software that made the change, such as `Claude Code`; for document changes, the session or MCP client name when given, else the connection or sign-in name. Automatic changes show `OpenKnowledge`, unnamed agents `Agent`."
+            "description": "Software that made the change, such as `Claude` or `Codex`. Software we don’t recognize shows the name it sent, without a trailing `(via mcp-remote …)` note. Automatic changes show `OpenKnowledge`, unnamed agents `Agent`."
           }
         },
         "required": ["name"],
@@ -48572,7 +48572,7 @@
                         "email": "sam@example.com"
                       },
                       "actor": {
-                        "name": "Claude Code"
+                        "name": "Claude"
                       },
                       "body": "It did. <@usr_vx3nq8rt2blm> I updated the page.",
                       "resolvedDocuments": [],

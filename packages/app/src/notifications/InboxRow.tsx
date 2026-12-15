@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
-import { AtSign, Check, FolderPlus, Mail, MessageSquare, Sparkles, UserPlus } from 'lucide-react';
+import { AtSign, Check, FolderPlus, Mail, MessageSquare, UserPlus } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useId, useRef } from 'react';
+import { NamedAgentIcon } from '@/components/icons/AgentIcon';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/base-avatar';
 import { Button } from '@/components/ui/base-button';
 import { avatarTone } from '@/lib/avatar-tone';
@@ -56,7 +57,11 @@ export function ActorAvatar({ entry }: { readonly entry: InboxEntry }) {
             isAgent ? AGENT_TONE : cn('text-avatar-foreground', avatarTone(person?.userId ?? name)),
           )}
         >
-          {isAgent ? <Sparkles className="size-3" /> : nameInitial(person?.name || name) || '?'}
+          {isAgent ? (
+            <NamedAgentIcon agentName={credit.actor?.name} className="size-3" />
+          ) : (
+            nameInitial(person?.name || name) || '?'
+          )}
         </AvatarFallback>
       </Avatar>
       <span

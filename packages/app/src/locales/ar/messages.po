@@ -1102,9 +1102,6 @@ msgstr "استغرق {name} وقتًا طويلًا. تحقق من اتصالك.
 msgid "{name} trial"
 msgstr "الفترة التجريبية من {name}"
 
-msgid "{name} via {client}"
-msgstr "{name} عبر {client}"
-
 msgid "{name} will also be able to open it."
 msgstr "سيتمكن {name} أيضًا من فتحه."
 
@@ -1137,6 +1134,9 @@ msgstr "لن يتمكن {name} من فتح هذه الصفحة."
 
 msgid "{name}? Bold."
 msgstr "{name}؟ يا للجرأة."
+
+msgid "{name}'s {client}"
+msgstr "{client} الخاص بـ {name}"
 
 msgid "{name}'s agent"
 msgstr "وكيل {name}"

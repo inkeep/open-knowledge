@@ -297,11 +297,11 @@ describe('presence groups agents the way history groups contributors', () => {
 
   test('a session name the request sends names the agent, as history names it, over the MCP client name', () => {
     const request = hostedRequest(omar, 'sign-in-1', {
-      'openknowledge-session-name': 'Claude Code',
+      'openknowledge-session-name': 'claude-code',
     });
 
-    expect(historyAgentName(request.writer)).toBe('Claude Code');
-    expect(callerSessionIdentity(request, 'codex-mcp-client').clientName).toBe('Claude Code');
+    expect(historyAgentName(request.writer)).toBe('Claude');
+    expect(callerSessionIdentity(request, 'codex-mcp-client').displayName).toBe('Claude');
   });
 
   test('with no session name the agent is named by its MCP client, as history names it', () => {

@@ -226,7 +226,7 @@ test('a keepalive that never edits shows its agent in presence until its grace c
   const agent = `mcp-${randomUUID().slice(0, 8)}`;
   const keepalive = await openKeepalive(host, agent);
   expect(Object.keys(agentPresence.getPresenceMap())).toEqual([toBroadcasterKey(agent)]);
-  expect(agentPresence.getPresenceMap()[toBroadcasterKey(agent)]?.displayName).toBe('Claude Code');
+  expect(agentPresence.getPresenceMap()[toBroadcasterKey(agent)]?.displayName).toBe('Claude');
   await closeSocket(keepalive);
   await vi.waitFor(() => expect(agentPresence.getPresenceMap()).toEqual({}));
 });
@@ -239,7 +239,7 @@ test('a keepalive keeps its agent in presence when the first edit on its connect
   await openKeepalive(host, agent);
   const refused = await postEdit(host, await createdByPerson(host), agent, 'claude-code');
   expect(refused.status, await refused.clone().text()).toBe(503);
-  expect(agentPresence.getPresenceMap()[toBroadcasterKey(agent)]?.displayName).toBe('Claude Code');
+  expect(agentPresence.getPresenceMap()[toBroadcasterKey(agent)]?.displayName).toBe('Claude');
 });
 
 async function awaitBystanderCleanup(host: Host): Promise<void> {
@@ -356,7 +356,7 @@ test('a keepalive whose id only looks like a key the server derives from identit
   const { agentPresence } = host.brain.runtime;
   for (const id of ['my-anonymous', 'mcp-local-user', `a-local-${randomUUID()}`]) {
     const keepalive = await openKeepalive(host, id);
-    expect(agentPresence.getPresenceMap()[toBroadcasterKey(id)]?.displayName).toBe('Claude Code');
+    expect(agentPresence.getPresenceMap()[toBroadcasterKey(id)]?.displayName).toBe('Claude');
     await closeSocket(keepalive);
     await vi.waitFor(() => expect(agentPresence.getPresenceMap()).toEqual({}));
   }
@@ -377,7 +377,7 @@ test("a keepalive's own presence entry stays fresh past the presence eviction wi
   expect(refused.status, await refused.clone().text()).toBe(503);
   vi.advanceTimersByTime(BROADCASTER_EVICTION_MS + KEEPALIVE_PRESENCE_REFRESH_MS);
   const entry = agentPresence.getPresenceMap()[key];
-  expect(entry?.displayName).toBe('Claude Code');
+  expect(entry?.displayName).toBe('Claude');
   expect(Date.now() - (entry?.ts ?? 0)).toBeLessThan(BROADCASTER_EVICTION_MS);
   vi.useRealTimers();
 });

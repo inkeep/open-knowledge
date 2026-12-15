@@ -96,7 +96,7 @@ const replyMessage = {
   documentId: DOC_ID,
   threadId: THREAD_ID,
   createdBy: { userId: TEAMMATE_ID, name: 'Sam Rivera', image: null, email: 'sam@example.com' },
-  actor: { name: 'Claude Code' },
+  actor: { name: 'Claude' },
   body: `It did. <@${USER_ID}> I updated the page.`,
   resolvedDocuments: [],
   resolvedMentions: [JORDAN],

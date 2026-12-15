@@ -27,7 +27,7 @@ function plainCopy(text: string): NotificationName {
 }
 
 function actorCopy(credit: WriterCredit): NotificationName {
-  const label = writerCreditLabel(credit, 'mention');
+  const label = writerCreditLabel(credit);
   return { plain: messageText(label), rich: messageContent(label) };
 }
 

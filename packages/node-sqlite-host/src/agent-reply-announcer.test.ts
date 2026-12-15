@@ -176,7 +176,7 @@ test('an agent reply in a thread the person wrote in reaches the person’s brai
     seq: expect.any(Number),
     threadId,
     title: 'q3',
-    agentName: "Sam Rivera's agent",
+    agentName: "Sam Rivera's fetch-test-client",
   });
 });
 

@@ -453,7 +453,7 @@ export const ActorSchema = z
   .object({
     name: z.string().meta({
       description:
-        'Software that made the change, such as `Claude Code`; for document changes, the session or MCP client name when given, else the connection or sign-in name. Automatic changes show `OpenKnowledge`, unnamed agents `Agent`.',
+        'Software that made the change, such as `Claude` or `Codex`. Software we don’t recognize shows the name it sent, without a trailing `(via mcp-remote …)` note. Automatic changes show `OpenKnowledge`, unnamed agents `Agent`.',
     }),
   })
   .meta({
@@ -1787,7 +1787,7 @@ export const NotificationSchema = z
     }),
     actor: ActorSchema.nullable().meta({
       description:
-        'Software that triggered the event, such as `Claude Code` or `Agent` for an unnamed agent. Returns `null` if the person acted directly.',
+        'Software that triggered the event, such as `Claude` or `Agent` for an unnamed agent. Returns `null` if the person acted directly.',
     }),
     createdAt: timestampSchema(
       'Creation time. If someone removes a mention and later adds it back, the recreated notification has a new ID and a new timestamp.',

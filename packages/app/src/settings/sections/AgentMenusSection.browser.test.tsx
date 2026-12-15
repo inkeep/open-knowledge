@@ -32,6 +32,7 @@ import {
   deviceSettingsRequestMethods,
   unreadableDeviceSettingsResponse,
 } from '@/settings/root/device-settings-response.test-helper';
+import { textWithoutIcons } from '@/test-utils/exact-text.test-helper';
 import { memorySettingsStore } from '../../../../server/src/public-api/settings-store-contract.test-helper';
 import { AgentMenusSection } from './AgentMenusSection';
 
@@ -202,7 +203,7 @@ async function openWithAiItems(): Promise<string[]> {
   const items = sub
     .getByRole('menuitem')
     .elements()
-    .map((item) => item.getAttribute('aria-label') ?? item.textContent ?? '');
+    .map((item) => item.getAttribute('aria-label') ?? textWithoutIcons(item));
   await userEvent.keyboard('{Escape}{Escape}');
   await expect.poll(() => page.getByRole('menu').query()).toBeNull();
   return items;
@@ -216,7 +217,7 @@ async function composerItems(): Promise<string[]> {
     .getByRole('menuitemradio')
     .elements()
     .concat(menu.getByRole('menuitem').elements())
-    .map((item) => item.getAttribute('aria-label') ?? item.textContent ?? '');
+    .map((item) => item.getAttribute('aria-label') ?? textWithoutIcons(item));
   await page.getByRole('button', { name: 'Choose agent' }).click();
   await expect.poll(() => page.getByRole('menu').query()).toBeNull();
   return items;
