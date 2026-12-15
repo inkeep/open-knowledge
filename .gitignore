@@ -2,6 +2,9 @@ node_modules/
 dist/
 packages/desktop/out/
 packages/desktop/dist-desktop/
+/packages/desktop/.variant-build/
+/packages/desktop/build/sqlite-driver-staging/
+/packages/desktop/build/sqlite-staging/
 packages/desktop/dev-app-update.yml
 packages/desktop/electron.vite.config.*.mjs
 packages/core/src/public-api-openapi.generated.ts

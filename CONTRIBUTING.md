@@ -31,8 +31,8 @@ Issue authors are credited on the issue itself, which stays linked to the proble
 Install Node.js 24.24.0, pnpm 12.18.0 via Corepack, and Rust 1.99.0 via [rustup](https://rustup.rs). Native modules also need Python and the build tools for your platform.
 
 - **macOS** requires Xcode Command Line Tools, plus `pkg-config` and `xz` for the desktop package's native rebuild (for example `brew install pkg-config xz`).
-- **Linux** requires `make` and a C/C++ compiler. On a clean Linux machine, `packages/desktop`'s default `build:linux` attempts to build SQLite for both x64 and arm64 and stops when it reaches the foreign architecture. Pass your machine's architecture to build only that one, for example `pnpm --dir packages/desktop run build:linux --x64` (or `--arm64`).
-- **Windows** requires Visual Studio's **Desktop development with C++** workload (MSVC), [CMake](https://cmake.org/download/) on your `PATH`, and [Git for Windows](https://gitforwindows.org). Run the commands below from Git Bash, and set pnpm's script shell to it: run `corepack enable pnpm`, then `pnpm config set --location=global script-shell 'C:/Program Files/Git/bin/bash.exe'`. With Visual Studio 2026, set the `CMAKE_GENERATOR` environment variable to `Visual Studio 18 2026` (CMake 4.2 or later) before `pnpm install`, because the desktop package's native rebuild otherwise looks for Visual Studio 2022. On Windows on Arm, set `TSRS_BINARY` after installing dependencies and before running checks (see [Toolchain](#toolchain)).
+- **Linux** requires `make` and a C/C++ compiler. Building RPM packages also requires `rpmbuild` (install the `rpm` package on Debian or Ubuntu).
+- **Windows** requires Visual Studio's **Desktop development with C++** workload (MSVC), [CMake](https://cmake.org/download/) on your `PATH`, and [Git for Windows](https://gitforwindows.org). In Visual Studio Installer, add **C++ Spectre-mitigated libraries** from **Individual components** for your installed MSVC toolset and target architecture (for example, `Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre` for x64). The native rebuild reports `MSB8040` if the matching libraries are missing. Run the commands below from Git Bash, and set pnpm's script shell to it: run `corepack enable pnpm`, then `pnpm config set --location=global script-shell 'C:/Program Files/Git/bin/bash.exe'`. With Visual Studio 2026, set the `CMAKE_GENERATOR` environment variable to `Visual Studio 18 2026` (CMake 4.2 or later) before `pnpm install`, because the desktop package's native rebuild otherwise looks for Visual Studio 2022. On Windows on Arm, set `TSRS_BINARY` after installing dependencies and before running checks (see [Toolchain](#toolchain)).
 
 Install dependencies and Playwright Chromium before running checks.
 
@@ -50,6 +50,29 @@ cd packages/app && pnpm run dev
 ```
 
 For desktop development, set `OK_CLOUD_ORIGIN` in your shell to the origin of the Cloud server you sign in to, then run `pnpm --dir packages/desktop run dev`. Without a valid origin at build or launch time, the app exits before opening a window.
+
+To package the desktop app, set `OK_CLOUD_ORIGIN` first, as for desktop development: `build:desktop` embeds it, and a package built without it exits at launch unless `OK_CLOUD_ORIGIN` is set when it starts. Each step below runs on the pinned Node.js through `pnpm run` or `pnpm exec`.
+
+On Linux, `build:linux` targets both x64 and ARM64. To build only x64 packages on an x64 host, run these commands from the repository root. On an ARM64 host, use `deb:arm64 rpm:arm64` in the last command.
+
+```bash
+cd packages/desktop
+pnpm run build:desktop
+pnpm exec node scripts/prepare-platform-natives.mjs
+pnpm exec node scripts/stage-parcel-watcher.mjs
+pnpm exec node scripts/run-electron-builder.mjs --linux deb:x64 rpm:x64 --publish never
+```
+
+On Windows, `build:win` targets both x64 and ARM64 and requires ARM64 build tools.
+To build just the x64 installer, run these commands from the repository root in Git Bash.
+
+```bash
+cd packages/desktop
+pnpm run build:desktop
+pnpm exec node scripts/prepare-platform-natives.mjs
+pnpm exec node scripts/stage-parcel-watcher.mjs
+pnpm exec node scripts/run-electron-builder.mjs --win nsis:x64 --publish never
+```
 
 Run the docs site:
 
