@@ -6,7 +6,6 @@ import type {
   CloudConvertWaitingCause,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { brainSettingsFile, LOCATOR_VERSION_CEILING } from '@inkeep/openknowledge-core/server';
-import { copiedIdFor } from '@inkeep/openknowledge-sqlite-storage/brain-copy/ids';
 import type {
   BrainImportBatch as ProjectImportBatch,
   BrainImportManifest as ProjectImportManifest,
@@ -99,9 +98,7 @@ function exportedLinks(
   batches: readonly ProjectImportBatch[],
   folders: readonly LiveFolder[],
 ): CloudExportLink[] {
-  const folderPaths = new Map(
-    folders.map((folder) => [copiedIdFor('folder', folder.folderId), folder.path]),
-  );
+  const folderPaths = new Map(folders.map((folder) => [folder.folderId, folder.path]));
   return batches
     .filter((batch) => batch.table === 'symlinks')
     .flatMap((batch) => batch.rows)
@@ -277,7 +274,6 @@ export async function exportLocalBrainForCloud(
           },
         );
         const plan = await planCloudImport(db, {
-          localProjectId: runtime.project.projectId,
           documents: keptDocuments(allDocuments, exclusions),
           exclusions,
           ownerLocalIds: options.ownerLocalIds,

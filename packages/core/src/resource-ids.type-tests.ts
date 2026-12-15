@@ -2,8 +2,6 @@ import type * as z from 'zod';
 import {
   brandedResourceIdSchema,
   generateResourceId,
-  isResourceIdOfUuid,
-  mintedResourceIdFromUuid,
   type ResourceId,
   type ResourceIdKind,
   type ResourceIdSchemas,
@@ -56,20 +54,3 @@ void _mintedUser;
 // @ts-expect-error -- a branded brain ID is not a document ID.
 const _brandedAsOther: ResourceId<'document'> = brandedResourceIdSchema('brain').parse('');
 void _brandedAsOther;
-
-const _mintedFromUuid: ResourceId<'commentThread'> = mintedResourceIdFromUuid('commentThread', '');
-void _mintedFromUuid;
-
-// @ts-expect-error -- a workspace ID was never a bare UUID, so a UUID alone does not name one.
-const _workspaceFromUuid = mintedResourceIdFromUuid('workspace', '');
-void _workspaceFromUuid;
-
-// @ts-expect-error -- asset version IDs were 32 hex digits, not a UUID.
-const _assetVersionFromUuid = mintedResourceIdFromUuid('assetVersion', '');
-void _assetVersionFromUuid;
-
-declare const storedThreadId: ResourceId<'commentThread'>;
-if (!isResourceIdOfUuid('commentThread', storedThreadId, '')) {
-  const _stillAThreadId: number = storedThreadId.length;
-  void _stillAThreadId;
-}

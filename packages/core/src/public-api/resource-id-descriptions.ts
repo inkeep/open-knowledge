@@ -15,10 +15,6 @@ type DescribedKind =
   | 'commentThread'
   | 'invitation';
 
-const UNPREFIXED_FORMS: Partial<Record<DescribedKind, string>> = {
-  invitation: 'an unprefixed ID',
-};
-
 function either(words: readonly string[]): string {
   return words.length < 2
     ? (words[0] ?? '')
@@ -27,8 +23,7 @@ function either(words: readonly string[]): string {
 
 export function idFormsDescription(...kinds: readonly [DescribedKind, ...DescribedKind[]]): string {
   const prefixes = either(kinds.map((kind) => `\`${RESOURCE_ID_PREFIXES[kind]}\``));
-  const unprefixed = either([...new Set(kinds.map((kind) => UNPREFIXED_FORMS[kind] ?? 'a UUID'))]);
-  return `Prefixed ${prefixes} ID, or ${unprefixed}.`;
+  return `Opaque; new IDs start with ${prefixes}.`;
 }
 
 export const STABLE_DOCUMENT_ID_DESCRIPTION = `Document ID, preserved on rename. ${idFormsDescription('document')}`;

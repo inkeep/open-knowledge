@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ArchiveHeadResult, ArchiveStore } from '../archive/archive.ts';
-import { readBrainCopyLogPage } from '../brain-copy/source.ts';
 import {
-  attributionColumnsOf,
   stampedAttribution,
-  stampedColumns,
   stampWriterAttribution,
 } from '../db/writer-attribution.test-helper.ts';
 import { type WriterAttributionRow, writerAttributionOf } from '../db/writer-attribution.ts';
@@ -174,7 +171,7 @@ describe('the prune', () => {
     expect(await prune()).toEqual({ outcome: 'idle', reason: 'nothing-prunable' });
   });
 
-  test('a cut keeps the five writer fields in its boundary snapshot and in the archived rows a copy reads back', async () => {
+  test('a cut keeps the five writer fields in its boundary snapshot', async () => {
     await appendRows(40, [8, 16, 24, 32]);
     await fixture.db.transaction((tx) => stampWriterAttribution(tx, 'doc_updates', 'seq'));
     await sealAll();
@@ -193,15 +190,6 @@ describe('the prune', () => {
     ).rows;
     if (boundary === undefined) throw new Error('no log state');
     expect(writerAttributionOf(boundary)).toEqual(stampedAttribution(8));
-    const page = await readBrainCopyLogPage(fixture.db, fixture.archive, {
-      docId: doc.docId,
-      epoch: doc.epoch,
-      fromSeq: 1,
-      maxBytes: 64 * ROW,
-    });
-    expect(page.rows.map((row) => [row.seq, attributionColumnsOf(row)])).toEqual(
-      Array.from({ length: 8 }, (_, index) => [index + 1, stampedColumns(index + 1)]),
-    );
   });
 
   test('a truncated prune reports the objects it checked and the verification watermark, which covers whole objects past the cut', async () => {

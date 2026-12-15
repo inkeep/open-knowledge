@@ -10,7 +10,6 @@ import {
 } from '../db/writer-attribution.ts';
 import { readBinaryPayload } from '../persistence/payloads.ts';
 import { replayDocStateInTransaction } from '../persistence/replay.ts';
-import { writeImportedHeadKeyframes } from './apply.ts';
 import { refuseImportedPageOverLimits } from './document-plan.ts';
 import { BRAIN_IMPORT_FORMAT_VERSION } from './format.ts';
 
@@ -49,9 +48,7 @@ function line(tag: string, values: readonly unknown[]): string {
   return [tag, ...values.map(field)].join('|');
 }
 
-export type OversizedPages = 'refuse' | 'carry';
-
-export interface PreparedDocumentReceipt {
+interface DocumentReceipt {
   readonly documentId: string;
   readonly digest: string;
   readonly updates: number;
@@ -60,8 +57,6 @@ export interface PreparedDocumentReceipt {
 
 export interface BrainImportReceiptOptions {
   readonly onPageBytes?: (bytes: number) => void;
-  readonly oversizedPages?: OversizedPages;
-  readonly prepared?: ReadonlyMap<string, PreparedDocumentReceipt>;
 }
 
 interface ReceiptDocumentRow {
@@ -94,8 +89,8 @@ function folderPaths(tx: BrainTransaction) {
 function documentReceipt(
   tx: BrainTransaction,
   doc: ReceiptDocumentRow,
-  refuseOversizedAt?: (doc: ReceiptDocumentRow) => string,
-): PreparedDocumentReceipt {
+  refuseOversizedAt: (doc: ReceiptDocumentRow) => string,
+): DocumentReceipt {
   const perDoc = createHash('sha256');
   perDoc.update(`${line('D', [doc.doc_id, doc.parent_folder_id, doc.name, doc.current_epoch])}\n`);
   const updateRows = tx.query<
@@ -125,8 +120,7 @@ function documentReceipt(
   try {
     replayDocStateInTransaction(tx, ydoc, parseDocId(doc.doc_id), doc.current_epoch);
     const source = ydoc.getText('source').toString();
-    if (refuseOversizedAt !== undefined)
-      refuseImportedPageOverLimits(refuseOversizedAt(doc), ydoc, source);
+    refuseImportedPageOverLimits(refuseOversizedAt(doc), ydoc, source);
     perDoc.update(`${line('X', [sha256(source)])}\n`);
     return {
       documentId: doc.doc_id,
@@ -139,55 +133,10 @@ function documentReceipt(
   }
 }
 
-export interface DocumentReceiptPreparation {
-  readonly documents: readonly PreparedDocumentReceipt[];
-  readonly through: string | null;
-  readonly done: boolean;
-}
-
-export function prepareDocumentReceipts(
-  tx: BrainTransaction,
-  options: {
-    readonly after: string;
-    readonly maxBytes: number;
-    readonly maxDocuments: number;
-    readonly chargeGrowth?: (bytes: number) => void;
-  },
-): DocumentReceiptPreparation {
-  const candidates = tx.query<ReceiptDocumentRow>(
-    `SELECT ${DOCUMENT_COLUMNS} FROM docs WHERE deleted_at IS NULL AND doc_id > ? ORDER BY doc_id LIMIT ?`,
-    [options.after, options.maxDocuments],
-  ).rows;
-  const docs: ReceiptDocumentRow[] = [];
-  let bytes = 0;
-  for (const candidate of candidates) {
-    const history = Number(
-      tx.query<{ bytes: number }>(
-        'SELECT COALESCE(SUM(total_bytes), 0) AS bytes FROM doc_updates WHERE doc_id = ?',
-        [candidate.doc_id],
-      ).rows[0].bytes,
-    );
-    if (docs.length > 0 && bytes + history > options.maxBytes) break;
-    bytes += history;
-    docs.push(candidate);
-  }
-  const last = docs.at(-1);
-  if (last === undefined) return { documents: [], through: null, done: true };
-  const through = last.doc_id;
-  writeImportedHeadKeyframes(tx, options.chargeGrowth, { after: options.after, through });
-  const documents = docs.map((doc) => documentReceipt(tx, doc));
-  const remaining = tx.query<{ doc_id: string }>(
-    'SELECT doc_id FROM docs WHERE deleted_at IS NULL AND doc_id > ? ORDER BY doc_id LIMIT 1',
-    [through],
-  ).rows;
-  return { documents, through, done: remaining.length === 0 };
-}
-
 export function computeBrainImportReceipt(
   tx: BrainTransaction,
   options: BrainImportReceiptOptions = {},
 ): BrainImportReceipt {
-  const oversizedPages = options.oversizedPages ?? 'refuse';
   const overall = createHash('sha256');
   const { folderRows, folderPath } = folderPaths(tx);
   for (const row of folderRows)
@@ -198,13 +147,10 @@ export function computeBrainImportReceipt(
   ).rows;
   const documents: { documentId: string; digest: string }[] = [];
   let updates = 0;
-  const refuseOversizedAt =
-    oversizedPages === 'refuse'
-      ? (doc: ReceiptDocumentRow) => `${folderPath(doc.parent_folder_id)}${doc.name}`
-      : undefined;
+  const refuseOversizedAt = (doc: ReceiptDocumentRow) =>
+    `${folderPath(doc.parent_folder_id)}${doc.name}`;
   for (const doc of docRows) {
-    const receipt =
-      options.prepared?.get(doc.doc_id) ?? documentReceipt(tx, doc, refuseOversizedAt);
+    const receipt = documentReceipt(tx, doc, refuseOversizedAt);
     options.onPageBytes?.(receipt.sourceBytes);
     updates += receipt.updates;
     documents.push({ documentId: doc.doc_id, digest: receipt.digest });

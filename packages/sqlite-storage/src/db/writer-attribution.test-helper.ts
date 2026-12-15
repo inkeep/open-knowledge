@@ -1,9 +1,8 @@
 import type { BrainTransaction } from './contract.ts';
-import {
-  type WRITER_ATTRIBUTION_COLUMNS,
-  type WriterAttribution,
-  type WriterAttributionRow,
-  writerAttributionRow,
+import type {
+  WRITER_ATTRIBUTION_COLUMNS,
+  WriterAttribution,
+  WriterAttributionRow,
 } from './writer-attribution.ts';
 
 export type AttributedTable =
@@ -35,10 +34,6 @@ export function stampWriterAttribution(
        actor_session_id = 'chat-' || ${keyColumn},
        actor_session_name = 'Claude Code ' || ${keyColumn}`,
   );
-}
-
-export function stampedColumns(key: string | number): WriterAttributionRow {
-  return writerAttributionRow(stampedAttribution(key));
 }
 
 export function attributionColumnsOf(row: Readonly<Record<string, unknown>>): WriterAttributionRow {

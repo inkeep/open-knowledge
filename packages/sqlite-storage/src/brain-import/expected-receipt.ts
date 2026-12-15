@@ -5,22 +5,14 @@ import {
   applyBrainImportBatch,
   assertBrainImportManifest,
   assertBrainImportTargetEmpty,
-  type ImportedContentRules,
   sealBrainImport,
 } from './apply.ts';
 import type { BrainImportBatch, BrainImportManifest } from './format.ts';
-import { type ImportPrincipalMode, normalizeOwnerLocalIds } from './principals.ts';
-import {
-  type BrainImportReceipt,
-  computeBrainImportReceipt,
-  type OversizedPages,
-} from './receipt.ts';
+import { normalizeOwnerLocalIds } from './principals.ts';
+import { type BrainImportReceipt, computeBrainImportReceipt } from './receipt.ts';
 
 export interface ExpectedImportReceiptOptions {
   readonly ownerSubject: string;
-  readonly principalMode?: ImportPrincipalMode;
-  readonly oversizedPages?: OversizedPages;
-  readonly contentRules?: ImportedContentRules;
   readonly nativeBinding?: string;
   readonly now?: number;
 }
@@ -46,28 +38,19 @@ export async function computeExpectedImportReceipt(
       );
       assertBrainImportTargetEmpty(tx);
     });
-    const contentRules = options.contentRules ?? 'refuse';
     const context = {
       brainId,
-      contentRules,
       principals: {
         ownerSubject: options.ownerSubject,
         ownerLocalIds: normalizeOwnerLocalIds(manifest.ownerLocalIds),
-        ...(options.principalMode === undefined ? {} : { mode: options.principalMode }),
       },
     };
     for await (const batch of batches)
       await db.transaction((tx) => applyBrainImportBatch(tx, batch, context));
-    await db.transaction(
-      (tx) => sealBrainImport(tx, { brainId, now: options.now ?? Date.now(), contentRules }),
-      { alarmScheduling: true },
-    );
-    return await db.transaction((tx) =>
-      computeBrainImportReceipt(
-        tx,
-        options.oversizedPages === undefined ? {} : { oversizedPages: options.oversizedPages },
-      ),
-    );
+    await db.transaction((tx) => sealBrainImport(tx, { brainId, now: options.now ?? Date.now() }), {
+      alarmScheduling: true,
+    });
+    return await db.transaction((tx) => computeBrainImportReceipt(tx));
   } finally {
     db.close();
   }

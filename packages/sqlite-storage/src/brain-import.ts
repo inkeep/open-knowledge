@@ -4,9 +4,6 @@ export {
   assertBrainImportTargetEmpty,
   type BrainImportApplyContext,
   importTableColumns,
-  readFolderContentTimes,
-  recountImportedDirectoryChildren,
-  restoreFolderContentTimes,
   sealBrainImport,
   wipeBrainImport,
   writeImportedHeadKeyframes,
@@ -46,7 +43,6 @@ export {
   IMPORTED_CONTRIBUTOR_SOURCE,
   type ImportPrincipalClass,
   type ImportPrincipalContext,
-  type ImportPrincipalMode,
   importedContributorId,
   isSystemWriterId,
   type MappedPrincipal,
@@ -56,8 +52,5 @@ export {
 export {
   type BrainImportReceipt,
   computeBrainImportReceipt,
-  type DocumentReceiptPreparation,
   diffBrainImportReceipts,
-  type PreparedDocumentReceipt,
-  prepareDocumentReceipts,
 } from './brain-import/receipt.ts';

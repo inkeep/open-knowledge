@@ -5,7 +5,7 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { LINEAGE_DOC_ID_KEY } from '@inkeep/openknowledge-core';
 import type { CommentOperation, CommentThread } from '@inkeep/openknowledge-core/comments-api';
 import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
-import { mintedResourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -272,7 +272,7 @@ async function submitNewThread(): Promise<string> {
   );
   posted = {
     operationId: operation.operationId,
-    threadId: mintedResourceIdFromUuid('commentThread', operation.operationId),
+    threadId: resourceIdFromUuid('commentThread', operation.operationId),
   };
   await act(() => enqueueCommentOperation(session, draftId, draft.record.revision, operation));
   return operation.operationId;

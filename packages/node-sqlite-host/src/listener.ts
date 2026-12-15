@@ -12,7 +12,6 @@ import {
   GUARD_REFUSALS,
   listsLocalGuardRefusal,
 } from '@inkeep/openknowledge-core/public-api';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { problemType } from '@inkeep/openknowledge-core/schemas/api';
 import {
   type AcpThreadManager,
@@ -82,9 +81,7 @@ function requestNamesAnotherBrain(request: IncomingMessage, brainId: string): bo
     ...(Array.isArray(header) ? header : [header]),
     ...query.getAll(BRAIN_ID_QUERY_PARAM),
   ];
-  return names.some(
-    (name) => name !== undefined && name !== '' && !isSameResourceId('brain', name, brainId),
-  );
+  return names.some((name) => name !== undefined && name !== '' && name !== brainId);
 }
 
 export function isCollabUpgradePath(path: string | undefined): boolean {

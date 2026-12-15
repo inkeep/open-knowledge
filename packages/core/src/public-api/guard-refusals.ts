@@ -221,15 +221,6 @@ export const GUARD_REFUSALS = {
     retryAfterSeconds: 1,
     marked: true,
   },
-  'brain-moving': {
-    code: 'BRAIN_BUSY',
-    hosts: CLOUD,
-    problem: 'brain-busy',
-    headers: RETRY_AFTER_HEADERS,
-    appliesTo: isBrainOperation,
-    retryAfterSeconds: 15,
-    marked: true,
-  },
   internal: {
     code: 'INTERNAL_SERVER_ERROR',
     hosts: CLOUD_AND_LOCAL,

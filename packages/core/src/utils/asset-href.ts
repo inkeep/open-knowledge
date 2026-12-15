@@ -23,7 +23,6 @@ import {
 } from '../public-api/brain-api-mount.ts';
 import { BRAIN_ID_QUERY_PARAM } from '../public-api/brain-identity.ts';
 import { LOCAL_BRAIN_ALIAS } from '../public-api-values.ts';
-import { isSameResourceId } from '../resource-id-format.ts';
 import { encodeNameForLink } from '../unsafe-name-characters.ts';
 
 export const DEVICE_BRAIN_PATH_SEGMENT = 'this-device';
@@ -104,11 +103,7 @@ function namesRetiredQueryRoute(url: URL, server: string, brainId: string): bool
 function readsBrainFileByPath(url: URL, server: CloudServer, brainId: CloudBrainId): boolean {
   const mount = isPathDownloadRoute(url.pathname) ? brainApiMountOf(url.pathname) : undefined;
   if (mount !== undefined)
-    return (
-      url.origin === server &&
-      mount.by === 'brain' &&
-      isSameResourceId('brain', mount.brainId, brainId)
-    );
+    return url.origin === server && mount.by === 'brain' && mount.brainId === brainId;
   return namesRetiredQueryRoute(url, server, brainId);
 }
 

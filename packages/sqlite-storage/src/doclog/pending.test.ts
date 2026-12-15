@@ -23,13 +23,7 @@ import { sqlRestoreDoc } from '../registry/catalog/statements.ts';
 import { appendLogRowAtSeq, appendLogUpdate } from './append.ts';
 import { DEFAULT_SEAL_THRESHOLDS, type SealThresholds } from './archive-settings.ts';
 import { blockLog, holdLog, type LogBlockCause } from './log-state.ts';
-import {
-  type LogPending,
-  readDueLogs,
-  readLogPending,
-  readLogPendingInRange,
-  recomputeLogPending,
-} from './pending.ts';
+import { type LogPending, readDueLogs, readLogPending, recomputeLogPending } from './pending.ts';
 import { applySealThresholds } from './seal-thresholds.ts';
 
 const T0 = Date.UTC(2026, 9, 13, 9, 0, 0);
@@ -248,81 +242,6 @@ test('an import holds its rows out of the pending record until it seals, and the
   });
   expect(await pendingOf(removed)).toBeNull();
   expect(await dueAt(T0)).toEqual([imported]);
-});
-
-test('a seal given the pending records its prepare steps read sets each as recomputing it would, and recomputes a document it was not given or was given for another epoch', async () => {
-  const lineages: Lineage[] = [];
-  for (let index = 0; index < 7; index++) lineages.push(await created(`page-${index}`));
-  const [before, given, removed, empty, missing, otherEpoch, beyond] = lineages.sort((a, b) =>
-    a.doc < b.doc ? -1 : 1,
-  );
-  await db.transaction((tx) => {
-    for (const [lineage, seq, totalBytes, at] of [
-      [before, 1, 50, T0 - DAY],
-      [given, 1, 900_000, T0 - 3 * DAY],
-      [given, 2, 12, T0 - 2 * DAY],
-      [missing, 1, 40, T0 - 4 * DAY],
-      [otherEpoch, 1, 70, T0 - DAY],
-      [removed, 1, 30, T0 - DAY],
-      [beyond, 1, 60, T0 - DAY],
-    ] as const)
-      expect(
-        appendLogRowAtSeq(tx, {
-          docId: lineage.doc,
-          epoch: lineage.epoch,
-          seq,
-          bytes0: new Uint8Array(Math.min(totalBytes, 16)),
-          totalBytes,
-          chunkCount: 1,
-          session: 'import',
-          brainId,
-          actorTimestamp: at,
-          summary: null,
-          attribution: UNATTRIBUTED,
-        }),
-      ).toEqual({ ok: true });
-    tx.query('UPDATE docs SET deleted_at = ? WHERE doc_id = ?', [T0 - DAY, removed.doc]);
-  });
-  const logged = [given, missing, otherEpoch];
-  const read = await db.transaction((tx) =>
-    readLogPendingInRange(tx, { after: before.doc, through: otherEpoch.doc }),
-  );
-  expect(read.map((entry) => entry.docId).sort()).toEqual(
-    logged.map((lineage) => lineage.doc as string).sort(),
-  );
-  const prepared = new Map(
-    read
-      .filter((entry) => entry.docId !== missing.doc)
-      .map((entry) =>
-        entry.docId === otherEpoch.doc
-          ? [entry.docId, { ...entry, epoch: 'another-epoch', bytes: 1, since: 1, lastEditAt: 1 }]
-          : [entry.docId, entry],
-      ),
-  );
-
-  await db.transaction((tx) =>
-    sealBrainImport(tx, { brainId, now: T0, preparedPending: prepared }),
-  );
-
-  expect(await pendingOf(given)).toEqual({
-    bytes: 900_012,
-    since: T0 - 3 * DAY,
-    lastEditAt: T0 - 2 * DAY,
-  });
-  expect(await pendingOf(missing)).toEqual({
-    bytes: 40,
-    since: T0 - 4 * DAY,
-    lastEditAt: T0 - 4 * DAY,
-  });
-  expect(await pendingOf(otherEpoch)).toEqual({
-    bytes: 70,
-    since: T0 - DAY,
-    lastEditAt: T0 - DAY,
-  });
-  expect(await pendingOf(empty)).toBeNull();
-  expect(await pendingOf(removed)).toBeNull();
-  for (const lineage of logged)
-    expect(await pendingOf(lineage)).toEqual(await recomputedPendingOf(lineage));
 });
 
 test('rows appended while a seal is in flight stay pending after its commit recomputes the record', async () => {

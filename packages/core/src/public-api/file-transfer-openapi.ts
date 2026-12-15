@@ -188,7 +188,6 @@ const importRefusalStatus: Readonly<Partial<Record<ErrorName, number>>> = {
   'asset-path-taken': 409,
   'receipt-mismatch': 409,
   'cleanup-pending': 409,
-  'copy-in-progress': 409,
   'payload-too-large': 413,
   'format-version': 422,
   'source-schema-newer': 422,
@@ -308,7 +307,6 @@ const importAttemptRefusals = [
   'import-not-found',
   'not-importing',
   'already-sealed',
-  'copy-in-progress',
 ] as const satisfies readonly ImportRefusalCode[];
 
 const importRefusals = {
@@ -317,7 +315,6 @@ const importRefusals = {
     'already-sealed',
     'attempt-mismatch',
     'attempt-active',
-    'copy-in-progress',
     'destination-not-empty',
     'cleanup-pending',
     'format-version',
@@ -897,10 +894,9 @@ export const fileTransferGuides = [
       [
         '| Type | Meaning |',
         '| --- | --- |',
-        '| `not-importing` | The import was cancelled, or you tried to cancel a brain copy that manages its own cleanup. |',
+        '| `not-importing` | The import was cancelled. |',
         '| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |',
         '| `attempt-mismatch` | This `importId` was registered with a different manifest. |',
-        '| `copy-in-progress` | A brain copy is in progress. Once complete, requests return `already-sealed`. After cancellation, you can register a new import. Other requests return `not-importing`. |',
         '| `already-sealed` | The import is finished. |',
         '| `cleanup-pending` | Cleanup for the cancelled import is in progress. |',
       ].join('\n'),

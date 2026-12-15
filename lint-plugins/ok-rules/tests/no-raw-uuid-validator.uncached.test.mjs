@@ -151,7 +151,6 @@ describe(`${RULE} oxlint rule`, () => {
   test('its scope covers production source in every package, scripts and plain JavaScript included', () => {
     for (const path of [
       'packages/core/src/comments/operations.ts',
-      'packages/core/src/resource-id-minting.ts',
       'packages/server/src/public-api/documents.ts',
       'packages/sqlite-storage/src/history/version-id.ts',
       'packages/daemon/src/folder-sync-binding.ts',

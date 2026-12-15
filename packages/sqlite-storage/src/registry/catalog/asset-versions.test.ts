@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { AssetVersionIdSchema, formatUploadEtag } from '@inkeep/openknowledge-core/uploads';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import { applyLocalBrainMigrations } from '../../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../../db/open.ts';
 import { MissingWriterPrincipalError } from '../../doclog/writer-columns.ts';
@@ -16,18 +16,6 @@ import {
   readAssetVersion,
   readAssetVersionEntryByEtag,
 } from './asset-versions.ts';
-
-const minting = vi.hoisted(() => ({ value: undefined as 'legacy' | 'prefixed' | undefined }));
-
-vi.mock('../../../../core/src/resource-id-minting.ts', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('../../../../core/src/resource-id-minting.ts')>();
-  return {
-    get RESOURCE_ID_MINTING() {
-      return minting.value ?? actual.RESOURCE_ID_MINTING;
-    },
-  };
-});
 
 const SHA = { a: 'aa'.repeat(32), b: 'bb'.repeat(32), c: 'cc'.repeat(32) } as const;
 
@@ -47,7 +35,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  minting.value = undefined;
   db.close();
   rmSync(directory, { recursive: true, force: true });
 });
@@ -139,21 +126,11 @@ test('versions appended for one file are numbered 1, 2 and 3 beside another file
   for (const row of appended) expect(AssetVersionIdSchema.parse(row.versionId)).toBe(row.versionId);
 });
 
-test('with the switch off, files and their versions keep the id shapes minted before prefixed ids', async () => {
-  minting.value = 'legacy';
+test('files and their versions get prefixed asset and asset version ids', async () => {
   const assetId = await createFile('logo.png');
   const appended = await db.transaction((tx) => appendAssetVersion(tx, version(assetId)));
-  expect(assetId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  expect(appended.versionId).toMatch(/^[0-9a-f]{32}$/);
-  expect(AssetVersionIdSchema.parse(appended.versionId)).toBe(appended.versionId);
-});
-
-test('with the switch on, files and their versions get prefixed asset and asset version ids', async () => {
-  minting.value = 'prefixed';
-  const assetId = await createFile('logo.png');
-  const appended = await db.transaction((tx) => appendAssetVersion(tx, version(assetId)));
-  expect(parseResourceId(assetId)).toEqual({ form: 'prefixed', kind: 'asset' });
-  expect(parseResourceId(appended.versionId)).toEqual({ form: 'prefixed', kind: 'assetVersion' });
+  expect(parseResourceId(assetId)).toBe('asset');
+  expect(parseResourceId(appended.versionId)).toBe('assetVersion');
   expect(AssetVersionIdSchema.parse(appended.versionId)).toBe(appended.versionId);
 });
 

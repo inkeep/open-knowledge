@@ -29,15 +29,6 @@ export type {
 } from './comments/providers.ts';
 export { agentCommentAuthorId, isAgentCommentWriter } from './comments/providers.ts';
 export {
-  commentThreadIdsInUpdates,
-  commentThreadMarkKey,
-  type DocumentLineageStamp,
-  NotAV1UpdateError,
-  rewriteCommentThreadMarks,
-  rewriteDocumentLineage,
-  type ThreadMarkRewrite,
-} from './comments/thread-mark-rekey.ts';
-export {
   type CommentPassageReading,
   type CommentPassageThread,
   commentThreadPassagesInDocument,

@@ -1,6 +1,5 @@
 import { commentLeafText, isCommentMediaNode } from '@inkeep/openknowledge-core/comments/leaf-text';
 import { commentThreadStatusOf } from '@inkeep/openknowledge-core/comments-api';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/react';
@@ -65,11 +64,7 @@ function visibleAnchors(
     placed.push({ id: null, from: draft.from, to: draft.to });
   for (const pending of pendingCommentAnchors(state)) {
     const { threadId } = pending;
-    if (
-      threadId !== null &&
-      listed.some((thread) => isSameResourceId('commentThread', thread.id, threadId))
-    )
-      continue;
+    if (threadId !== null && listed.some((thread) => thread.id === threadId)) continue;
     placed.push({ id: null, from: pending.from, to: pending.to });
   }
   return placed;

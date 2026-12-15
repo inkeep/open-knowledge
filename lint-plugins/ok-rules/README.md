@@ -795,7 +795,7 @@ Rule: [`no-unchecked-executable-bit-write.mjs`](rules/no-unchecked-executable-bi
 
 ### `no-raw-uuid-validator`
 
-OpenKnowledge Cloud mints every new resource ID in prefixed form, such as `brn_01jcx3r7m8e9fq2v5w6yz0abcd`, while records made before keep the bare UUID they were created with. One constant, `RESOURCE_ID_MINTING` in `packages/core/src/resource-id-minting.ts`, decides which form new records get. Every resource ID schema accepts both forms, so an ID of either age validates. A raw UUID check does not: `z.uuid()` on a brain ID accepts the older brains and refuses every brain created since. The rule keeps such checks out of new code.
+OpenKnowledge Cloud mints every resource ID in prefixed form, such as `brn_01jcx3r7m8e9fq2v5w6yz0abcd`. A raw UUID check refuses every such ID: `z.uuid()` on a brain ID refuses every brain. The rule keeps such checks out of new code.
 
 It reports, in package source outside the id module:
 

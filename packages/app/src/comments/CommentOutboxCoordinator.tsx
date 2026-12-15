@@ -3,7 +3,6 @@ import {
   type CommentThread,
   commentOperationTarget,
 } from '@inkeep/openknowledge-core/comments-api';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { useEffect } from 'react';
 import { isAppUpdateRequired } from '@/lib/app-update-required';
 import {
@@ -156,7 +155,7 @@ function listedIn(record: CommentOutboxRecord, snapshot: CommentsSnapshot): bool
   if (threadId === null) return false;
   return snapshot.threads.some(
     (thread) =>
-      isSameResourceId('commentThread', thread.id, threadId) &&
+      thread.id === threadId &&
       (operation.kind === 'create' || messagesCarryPost(operation, thread.messages)),
   );
 }
@@ -220,9 +219,7 @@ async function settle(operation: CommentOperation): Promise<Answer> {
   }
   const applied = { state: 'applied', threadId: read.value.id, created: null } as const;
   if (operation.kind === 'create') return applied;
-  const message = read.value.messages.find((candidate) =>
-    isSameResourceId('commentMessage', candidate.id, messageId),
-  );
+  const message = read.value.messages.find((candidate) => candidate.id === messageId);
   return message !== undefined &&
     (operation.kind === 'reply' || message.body === operation.payload.body)
     ? applied
@@ -399,9 +396,7 @@ export function CommentOutboxCoordinator() {
         if (
           read.ok &&
           operation.kind === 'edit' &&
-          read.value.messages.some((message) =>
-            isSameResourceId('commentMessage', message.id, operation.messageId),
-          )
+          read.value.messages.some((message) => message.id === operation.messageId)
         )
           goneBecause = 'replaced';
         failure = read.ok ? null : read;
@@ -753,13 +748,7 @@ export function CommentOutboxCoordinator() {
           : listed;
       failedPasses = 0;
       for (const threadId of shownThreads) {
-        if (
-          next.some(
-            (record) =>
-              record.threadId !== null &&
-              isSameResourceId('commentThread', record.threadId, threadId),
-          )
-        )
+        if (next.some((record) => record.threadId !== null && record.threadId === threadId))
           continue;
         shownThreads.delete(threadId);
         forgetPostedCommentThread(threadId);

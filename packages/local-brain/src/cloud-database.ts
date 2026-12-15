@@ -8,7 +8,6 @@ import type { CloudConvertInclude } from '@inkeep/openknowledge-core/desktop-bri
 import { seedEmptyFragment, stageFileContentInto } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { stageTextOnlyContentInto } from '@inkeep/openknowledge-server/text-only-write';
-import { rekeyLegacyImportIds } from '@inkeep/openknowledge-sqlite-storage/brain-copy/legacy-id-migration';
 import {
   buildBrainImportManifest as buildProjectImportManifest,
   currentMigrationTag,
@@ -712,7 +711,6 @@ export interface CloudImportPlan extends ProjectImportPayload {
 export async function planCloudImport(
   db: ProjectDb,
   options: {
-    readonly localProjectId: string;
     readonly documents: readonly LiveDocument[];
     readonly exclusions: CloudExclusions;
     readonly ownerLocalIds: readonly string[];
@@ -738,13 +736,5 @@ export async function planCloudImport(
       ),
     },
   );
-  const move = rekeyLegacyImportIds(shaped, options.localProjectId);
-  return {
-    ...move.payload,
-    pages: pages.map((page) => ({
-      ...page,
-      update: move.rekeySeed(page.document, page.update),
-    })),
-    readOnlyPages,
-  };
+  return { ...shaped, pages, readOnlyPages };
 }

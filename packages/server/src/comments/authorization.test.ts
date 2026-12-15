@@ -418,7 +418,7 @@ describe('comment mutation invalidations', () => {
       messages: [
         ...shared.messages,
         {
-          id: operationId,
+          id: resourceIdFromUuid('commentMessage', operationId),
           threadId: shared.id,
           createdBy: context.actor.id,
           credit: personCredit(context.actor.id),
@@ -460,7 +460,10 @@ describe('comment mutation invalidations', () => {
 
     expect(onMutationCommitted).toHaveBeenCalledOnce();
     const [first, again] = onCommentEvent.mock.calls.map(([event]) => event);
-    expect(first).toMatchObject({ action: 'replied', messageId: operationId });
+    expect(first).toMatchObject({
+      action: 'replied',
+      messageId: resourceIdFromUuid('commentMessage', operationId),
+    });
     expect(again).toEqual(first);
   });
 
@@ -648,37 +651,33 @@ describe('one author rule for people and their agents', () => {
     );
   });
 
-  test.each(['legacy', 'prefixed'] as const)(
-    'a reply is reported when the stored message carries its operation id in the %s form',
-    async (form) => {
-      const operationId = '00000000-0000-4000-8000-000000000006';
-      const stored =
-        form === 'prefixed' ? resourceIdFromUuid('commentMessage', operationId) : operationId;
-      const before = threadWith(context.actor.id);
-      const current = {
-        ...before,
-        messages: [
-          ...before.messages,
-          {
-            id: stored,
-            threadId: 't',
-            createdBy: context.actor.id,
-            credit: personCredit(context.actor.id),
-            body: 'reply',
-            createdAt: 9,
-          },
-        ],
-      };
-      const { providers, onCommentEvent } = providersFor(current);
-      await providers.applyOperation?.(context, {
-        kind: 'reply',
-        operationId,
-        threadId: 't',
-        payload: { body: 'reply' },
-      });
-      expect(onCommentEvent.mock.calls.map(([event]) => event.messageId)).toEqual([stored]);
-    },
-  );
+  test('a reply is reported when the stored message carries its operation id', async () => {
+    const operationId = '00000000-0000-4000-8000-000000000006';
+    const stored = resourceIdFromUuid('commentMessage', operationId);
+    const before = threadWith(context.actor.id);
+    const current = {
+      ...before,
+      messages: [
+        ...before.messages,
+        {
+          id: stored,
+          threadId: 't',
+          createdBy: context.actor.id,
+          credit: personCredit(context.actor.id),
+          body: 'reply',
+          createdAt: 9,
+        },
+      ],
+    };
+    const { providers, onCommentEvent } = providersFor(current);
+    await providers.applyOperation?.(context, {
+      kind: 'reply',
+      operationId,
+      threadId: 't',
+      payload: { body: 'reply' },
+    });
+    expect(onCommentEvent.mock.calls.map(([event]) => event.messageId)).toEqual([stored]);
+  });
 
   test('text longer than a comment accepts is refused before any write', async () => {
     const current = threadWith(context.actor.id);

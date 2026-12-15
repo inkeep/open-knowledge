@@ -3,14 +3,11 @@ import { afterEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import {
   generateResourceId,
-  mintedResourceIdFromUuid,
   RESOURCE_ID_KINDS,
   resourceIdFromUuid,
   type UuidBackedResourceIdKind,
   uuidFromResourceId,
 } from './resource-ids.ts';
-
-vi.mock('./resource-id-minting.ts', () => ({ RESOURCE_ID_MINTING: 'prefixed' }));
 
 const MINTED_KINDS = RESOURCE_ID_KINDS.filter(
   (kind): kind is UuidBackedResourceIdKind => kind !== 'user',
@@ -30,15 +27,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test.each(MINTED_KINDS)(
-  'with the switch on, %s IDs carry a UUIDv7 stamped with the current time',
-  (kind) => {
-    vi.spyOn(Date, 'now').mockReturnValue(CLOCK);
-    const uuid = uuidFromResourceId(kind, generateResourceId(kind));
-    expect(z.uuidv7().safeParse(uuid).success).toBe(true);
-    expect(unixMsOf(uuid)).toBe(CLOCK);
-  },
-);
+test.each(MINTED_KINDS)('%s IDs carry a UUIDv7 stamped with the current time', (kind) => {
+  vi.spyOn(Date, 'now').mockReturnValue(CLOCK);
+  const uuid = uuidFromResourceId(kind, generateResourceId(kind));
+  expect(z.uuidv7().safeParse(uuid).success).toBe(true);
+  expect(unixMsOf(uuid)).toBe(CLOCK);
+});
 
 test('an ID minted at a later millisecond sorts after an earlier one as a plain string', () => {
   const now = vi.spyOn(Date, 'now');
@@ -65,12 +59,8 @@ test.each([
   ['commentThread', 'thr_0h248h28h28csr8h2nanananan'],
   ['commentMessage', 'cmt_0h248h28h28csr8h2nanananan'],
   ['catalogEvent', 'evt_0h248h28h28csr8h2nanananan'],
-] as const)(
-  'with the switch on, the %s ID a UUID maps to is that UUID prefixed',
-  (kind, expected) => {
-    const uuid = '11111111-2222-4333-8444-555555555555';
-    expect(mintedResourceIdFromUuid(kind, uuid)).toBe(expected);
-    expect(resourceIdFromUuid(kind, uuid)).toBe(expected);
-    expect(uuidFromResourceId(kind, expected)).toBe(uuid);
-  },
-);
+] as const)('the %s ID a UUID maps to is that UUID prefixed', (kind, expected) => {
+  const uuid = '11111111-2222-4333-8444-555555555555';
+  expect(resourceIdFromUuid(kind, uuid)).toBe(expected);
+  expect(uuidFromResourceId(kind, expected)).toBe(uuid);
+});

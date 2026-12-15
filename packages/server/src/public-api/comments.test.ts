@@ -11,7 +11,7 @@ import {
   type PublicApiClient,
   publicApiContract,
 } from '@inkeep/openknowledge-core/public-api';
-import { resourceIdFormsOfUuid } from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { ORPCError } from '@orpc/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { z } from 'zod';
@@ -1300,43 +1300,37 @@ describe('agent attribution and document paths on comment writes', () => {
     expect(applyOperation).not.toHaveBeenCalled();
   });
 
-  test.each([
-    ['prefixed', 0],
-    ['bare UUID', 1],
-  ] as const)(
-    'an agent retrying a create that already committed under its %s thread ID gets the thread even if its passage changed since',
-    async (_form, formIndex) => {
-      const idempotencyKey = '0d9923ab-c739-4e1b-9f19-ddd2a2a3b21e';
-      const storedId = resourceIdFormsOfUuid('commentThread', idempotencyKey)[formIndex];
-      const read = vi.fn<CommentsApiProviders['read']>(async (_context, { threadId }) =>
-        threadId === storedId
-          ? {
-              ok: true,
-              thread: { ...stored(1), id: storedId, documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73' },
-            }
-          : { ok: false, reason: 'thread-not-found' },
-      );
-      const { handler, applyOperation } = fixture(
-        true,
-        { read },
-        async () => signedIn,
-        registry,
-        documents,
-      );
-      const retried = await post(
-        handler,
-        {
-          documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73',
-          target: { kind: 'text', quote: 'a passage that is gone' },
-          idempotencyKey,
-        },
-        'claude',
-      );
+  test('an agent retrying a create that already committed gets the thread even if its passage changed since', async () => {
+    const idempotencyKey = '0d9923ab-c739-4e1b-9f19-ddd2a2a3b21e';
+    const storedId = resourceIdFromUuid('commentThread', idempotencyKey);
+    const read = vi.fn<CommentsApiProviders['read']>(async (_context, { threadId }) =>
+      threadId === storedId
+        ? {
+            ok: true,
+            thread: { ...stored(1), id: storedId, documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73' },
+          }
+        : { ok: false, reason: 'thread-not-found' },
+    );
+    const { handler, applyOperation } = fixture(
+      true,
+      { read },
+      async () => signedIn,
+      registry,
+      documents,
+    );
+    const retried = await post(
+      handler,
+      {
+        documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73',
+        target: { kind: 'text', quote: 'a passage that is gone' },
+        idempotencyKey,
+      },
+      'claude',
+    );
 
-      expect(retried.status).toBe(201);
-      expect(applyOperation).toHaveBeenCalledOnce();
-    },
-  );
+    expect(retried.status).toBe(201);
+    expect(applyOperation).toHaveBeenCalledOnce();
+  });
 
   test('a call without an agent name posts as the person and may leave a text target unquoted', async () => {
     const { handler, applyOperation } = fixture(

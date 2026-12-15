@@ -19,10 +19,8 @@ import {
   applyBrainImportBatch,
   assertBrainImportManifest,
   assertBrainImportTargetEmpty,
-  type ImportedContentRules,
   sealBrainImport,
   wipeBrainImport,
-  writeImportedHeadKeyframes,
 } from './apply.ts';
 import { computeExpectedImportReceipt } from './expected-receipt.ts';
 import { buildBrainImportManifest } from './export.ts';
@@ -32,17 +30,8 @@ import {
   BrainImportManifestSchema,
   BrainImportRefusedError,
 } from './format.ts';
-import {
-  type ImportPrincipalMode,
-  importedContributorId,
-  normalizeOwnerLocalIds,
-} from './principals.ts';
-import {
-  computeBrainImportReceipt,
-  type DocumentReceiptPreparation,
-  diffBrainImportReceipts,
-  prepareDocumentReceipts,
-} from './receipt.ts';
+import { importedContributorId, normalizeOwnerLocalIds } from './principals.ts';
+import { computeBrainImportReceipt, diffBrainImportReceipts } from './receipt.ts';
 import {
   buildLinkedImportSource,
   expectLinksImported,
@@ -180,8 +169,6 @@ async function importInto(
   target: NodeBrainDb,
   brainId: string,
   batches: readonly BrainImportBatch[],
-  contentRules?: ImportedContentRules,
-  mode?: ImportPrincipalMode,
   seal = true,
 ): Promise<void> {
   await target.query('INSERT INTO brains (brain_id, name) VALUES (?, ?)', [brainId, 'Cloud']);
@@ -195,24 +182,16 @@ async function importInto(
     principals: {
       ownerSubject: OWNER_SUBJECT,
       ownerLocalIds: normalizeOwnerLocalIds([OWNER_LOCAL]),
-      ...(mode === undefined ? {} : { mode }),
     },
-    ...(contentRules === undefined ? {} : { contentRules }),
   };
   for (const batch of batches) {
     const wire = BrainImportBatchSchema.parse(JSON.parse(JSON.stringify(batch)));
     await target.transaction((tx) => applyBrainImportBatch(tx, wire, context));
   }
   if (!seal) return;
-  await target.transaction(
-    (tx) =>
-      sealBrainImport(tx, {
-        brainId,
-        now: 1_700_000_100_000,
-        ...(contentRules === undefined ? {} : { contentRules }),
-      }),
-    { alarmScheduling: true },
-  );
+  await target.transaction((tx) => sealBrainImport(tx, { brainId, now: 1_700_000_100_000 }), {
+    alarmScheduling: true,
+  });
 }
 
 test('a local brain round-trips into an empty brain with matching receipts and mapped authors', async () => {
@@ -350,90 +329,81 @@ test('a local brain round-trips into an empty brain with matching receipts and m
   expect(await storedLogHeads(cloud)).toEqual([]);
 });
 
-test.each([
-  ['a local import', 'local'],
-  ['a verbatim copy', 'verbatim'],
-] as const)(
-  '%s leaves out agent threads and messages, replies in those threads included, and records no agent principal',
-  async (_case, mode) => {
-    const { notesId } = await seedSource();
-    await source.query(
-      "INSERT INTO principals (principal_id, display_name, display_email, source) VALUES ('agent-cursor', 'Cursor', NULL, 'mcp-agent')",
-    );
-    await source.query(
-      `INSERT INTO comment_threads (thread_id, doc_id, target, visibility, created_by, status, created_at, updated_at)
-       VALUES ('t-agent-shared', ?, '{"kind":"document"}', 'shared', 'agent-cursor', 'open', 20, NULL),
-              ('t-agent-private', ?, '{"kind":"document"}', 'private', 'agent-cursor', 'open', 21, NULL)`,
-      [notesId, notesId],
-    );
-    await source.query(
-      `INSERT INTO comment_messages (message_id, thread_id, created_by, body, created_at, updated_at, principal_id, actor_connection_type, actor_session_name)
-       VALUES ('m-agent-shared', 't-agent-shared', 'agent-cursor', 'From an agent', 20, NULL, NULL, NULL, NULL),
-              ('m-person-in-agent-thread', 't-agent-shared', ?, 'Thanks', 22, NULL, NULL, NULL, NULL),
-              ('m-agent-private', 't-agent-private', 'agent-cursor', 'Agent notes', 21, NULL, NULL, NULL, NULL),
-              ('m-agent-reply', 't-shared', 'agent-cursor', 'Done', 23, NULL, NULL, NULL, NULL),
-              ('m-writer-agent-reply', 't-shared', ?, 'Checked', 24, NULL, ?, 'cloud_mcp', 'Claude Code')`,
-      [OWNER_LOCAL, OWNER_LOCAL, OWNER_LOCAL],
-    );
-    const { manifest, batches } = await buildBrainImportManifest(source, {
-      ownerLocalIds: [OWNER_LOCAL],
-    });
-    const cloud = await freshDb();
+test('a local import leaves out agent threads and messages, replies in those threads included, and records no agent principal', async () => {
+  const { notesId } = await seedSource();
+  await source.query(
+    "INSERT INTO principals (principal_id, display_name, display_email, source) VALUES ('agent-cursor', 'Cursor', NULL, 'mcp-agent')",
+  );
+  await source.query(
+    `INSERT INTO comment_threads (thread_id, doc_id, target, visibility, created_by, status, created_at, updated_at)
+     VALUES ('t-agent-shared', ?, '{"kind":"document"}', 'shared', 'agent-cursor', 'open', 20, NULL),
+            ('t-agent-private', ?, '{"kind":"document"}', 'private', 'agent-cursor', 'open', 21, NULL)`,
+    [notesId, notesId],
+  );
+  await source.query(
+    `INSERT INTO comment_messages (message_id, thread_id, created_by, body, created_at, updated_at, principal_id, actor_connection_type, actor_session_name)
+     VALUES ('m-agent-shared', 't-agent-shared', 'agent-cursor', 'From an agent', 20, NULL, NULL, NULL, NULL),
+            ('m-person-in-agent-thread', 't-agent-shared', ?, 'Thanks', 22, NULL, NULL, NULL, NULL),
+            ('m-agent-private', 't-agent-private', 'agent-cursor', 'Agent notes', 21, NULL, NULL, NULL, NULL),
+            ('m-agent-reply', 't-shared', 'agent-cursor', 'Done', 23, NULL, NULL, NULL, NULL),
+            ('m-writer-agent-reply', 't-shared', ?, 'Checked', 24, NULL, ?, 'cloud_mcp', 'Claude Code')`,
+    [OWNER_LOCAL, OWNER_LOCAL, OWNER_LOCAL],
+  );
+  const { manifest, batches } = await buildBrainImportManifest(source, {
+    ownerLocalIds: [OWNER_LOCAL],
+  });
+  const cloud = await freshDb();
 
-    await importInto(cloud, randomUUID(), batches, undefined, mode);
+  await importInto(cloud, randomUUID(), batches);
 
-    const expected = await computeExpectedImportReceipt(
-      manifest,
-      batches.map((batch) => BrainImportBatchSchema.parse(JSON.parse(JSON.stringify(batch)))),
-      { ownerSubject: OWNER_SUBJECT, principalMode: mode, now: 1_700_000_100_000 },
-    );
-    const received = await cloud.transaction((tx) => computeBrainImportReceipt(tx));
-    expect(diffBrainImportReceipts(expected, received)).toEqual([]);
-    const unsealed = await freshDb();
-    await importInto(unsealed, randomUUID(), batches, undefined, mode, false);
-    expect(
-      (
-        await unsealed.query(
-          'SELECT COUNT(*) AS n FROM comment_threads WHERE deleted_at IS NOT NULL',
-        )
-      ).rows,
-    ).toEqual([{ n: 2 }]);
-    const beforeSeal = await unsealed.transaction((tx) => computeBrainImportReceipt(tx));
-    expect(diffBrainImportReceipts(expected, beforeSeal)).toEqual([]);
-    expect(received.counts).toMatchObject({ threads: 2, messages: 5 });
-    expect(
-      (await cloud.query('SELECT thread_id FROM comment_threads ORDER BY thread_id')).rows,
-    ).toEqual([{ thread_id: 't-private-other' }, { thread_id: 't-shared' }]);
-    expect(
-      (
-        await cloud.query(
-          'SELECT message_id, actor_session_name FROM comment_messages ORDER BY message_id',
-        )
-      ).rows,
-    ).toEqual([
-      { message_id: 'm-writer-agent-reply', actor_session_name: 'Claude Code' },
-      { message_id: 'm0', actor_session_name: null },
-      { message_id: 'm1', actor_session_name: null },
-      { message_id: 'm2', actor_session_name: null },
-      { message_id: 'm3', actor_session_name: null },
-    ]);
-    expect(
-      (
-        await cloud.query(
-          "SELECT DISTINCT created_by FROM comment_messages WHERE message_id IN ('m1', 'm-writer-agent-reply')",
-        )
-      ).rows,
-    ).toHaveLength(1);
-    expect(
-      (
-        await cloud.query(
-          "SELECT principal_id FROM principals WHERE principal_id GLOB 'agent-*' OR source = 'mcp-agent'",
-        )
-      ).rows,
-    ).toEqual([]);
-    expect((await cloud.query('PRAGMA foreign_key_check')).rows).toEqual([]);
-  },
-);
+  const expected = await computeExpectedImportReceipt(
+    manifest,
+    batches.map((batch) => BrainImportBatchSchema.parse(JSON.parse(JSON.stringify(batch)))),
+    { ownerSubject: OWNER_SUBJECT, now: 1_700_000_100_000 },
+  );
+  const received = await cloud.transaction((tx) => computeBrainImportReceipt(tx));
+  expect(diffBrainImportReceipts(expected, received)).toEqual([]);
+  const unsealed = await freshDb();
+  await importInto(unsealed, randomUUID(), batches, false);
+  expect(
+    (await unsealed.query('SELECT COUNT(*) AS n FROM comment_threads WHERE deleted_at IS NOT NULL'))
+      .rows,
+  ).toEqual([{ n: 2 }]);
+  const beforeSeal = await unsealed.transaction((tx) => computeBrainImportReceipt(tx));
+  expect(diffBrainImportReceipts(expected, beforeSeal)).toEqual([]);
+  expect(received.counts).toMatchObject({ threads: 2, messages: 5 });
+  expect(
+    (await cloud.query('SELECT thread_id FROM comment_threads ORDER BY thread_id')).rows,
+  ).toEqual([{ thread_id: 't-private-other' }, { thread_id: 't-shared' }]);
+  expect(
+    (
+      await cloud.query(
+        'SELECT message_id, actor_session_name FROM comment_messages ORDER BY message_id',
+      )
+    ).rows,
+  ).toEqual([
+    { message_id: 'm-writer-agent-reply', actor_session_name: 'Claude Code' },
+    { message_id: 'm0', actor_session_name: null },
+    { message_id: 'm1', actor_session_name: null },
+    { message_id: 'm2', actor_session_name: null },
+    { message_id: 'm3', actor_session_name: null },
+  ]);
+  expect(
+    (
+      await cloud.query(
+        "SELECT DISTINCT created_by FROM comment_messages WHERE message_id IN ('m1', 'm-writer-agent-reply')",
+      )
+    ).rows,
+  ).toHaveLength(1);
+  expect(
+    (
+      await cloud.query(
+        "SELECT principal_id FROM principals WHERE principal_id GLOB 'agent-*' OR source = 'mcp-agent'",
+      )
+    ).rows,
+  ).toEqual([]);
+  expect((await cloud.query('PRAGMA foreign_key_check')).rows).toEqual([]);
+});
 
 test('a comment message whose thread the import never supplied is refused at its record', async () => {
   await seedSource();
@@ -480,144 +450,6 @@ test('an agent comment message whose thread the import never supplied is refused
     code: 'batch-rejected',
     message: 'This record names a record the import has not supplied',
   });
-});
-
-const ACCENTED_TEXT = 'Café ✓ 日本\n';
-
-async function seedSteppedSource(): Promise<Map<string, string>> {
-  const { texts } = await seedSource();
-  const accented = await sourceStorage.docRegistry.create('accented');
-  const epoch = sourceStorage.docRegistry.currentEpochForName('accented');
-  if (!accented.ok || !epoch) throw new Error('fixture create failed');
-  const doc = new Y.Doc();
-  doc.getText('source').insert(0, ACCENTED_TEXT);
-  doc.getMap('metadata').set('payload', 'y'.repeat(600 * 1024));
-  await appendUpdate(accented.id, epoch, 1, Y.encodeStateAsUpdate(doc), OWNER_LOCAL);
-  doc.destroy();
-  texts.set(accented.id, ACCENTED_TEXT);
-  return texts;
-}
-
-async function importedSteppedSources(count: number): Promise<NodeBrainDb[]> {
-  const { batches } = await buildBrainImportManifest(source, {
-    ownerLocalIds: [OWNER_LOCAL],
-    batchBytes: 256 * 1024,
-  });
-  const brainId = randomUUID();
-  const dbs: NodeBrainDb[] = [];
-  for (let index = 0; index < count; index++) {
-    const db = await freshDb();
-    await importInto(db, brainId, batches);
-    dbs.push(db);
-  }
-  return dbs;
-}
-
-async function prepareInSteps(
-  db: NodeBrainDb,
-  budget: { readonly maxBytes: number; readonly maxDocuments: number },
-  afterStep: (step: DocumentReceiptPreparation) => Promise<void> = async () => {},
-): Promise<DocumentReceiptPreparation[]> {
-  const steps: DocumentReceiptPreparation[] = [];
-  let after = '';
-  for (let done = false; !done; ) {
-    const step = await db.transaction((tx) => prepareDocumentReceipts(tx, { after, ...budget }), {
-      alarmScheduling: true,
-    });
-    steps.push(step);
-    await afterStep(step);
-    after = step.through ?? after;
-    done = step.done;
-  }
-  return steps;
-}
-
-async function keyframedDocuments(db: NodeBrainDb): Promise<string[]> {
-  const keyframed = await db.query<{ doc_id: string }>(
-    'SELECT DISTINCT doc_id FROM doc_keyframes ORDER BY doc_id',
-  );
-  return keyframed.rows.map((row) => row.doc_id);
-}
-
-test('a receipt prepared one document per step, keyframes included, equals the receipt computed at once', async () => {
-  const texts = await seedSteppedSource();
-  const [whole, stepped] = await importedSteppedSources(2);
-  const expected = await whole.transaction(
-    (tx) => {
-      writeImportedHeadKeyframes(tx);
-      return computeBrainImportReceipt(tx);
-    },
-    { alarmScheduling: true },
-  );
-  const steps = await prepareInSteps(stepped, { maxBytes: 1, maxDocuments: 1_000 });
-  const prepared = new Map(
-    steps.flatMap((step) => step.documents).map((doc) => [doc.documentId, doc] as const),
-  );
-  expect(steps).toHaveLength(expected.counts.docs);
-  expect(prepared.size).toBe(expected.counts.docs);
-  const pageBytes: number[] = [];
-  const actual = await stepped.transaction(
-    (tx) => {
-      writeImportedHeadKeyframes(tx);
-      return computeBrainImportReceipt(tx, {
-        prepared,
-        onPageBytes: (bytes) => pageBytes.push(bytes),
-      });
-    },
-    { alarmScheduling: true },
-  );
-  expect(actual).toEqual(expected);
-  const sourceIds = [...texts.keys()].sort();
-  expect(pageBytes).toEqual(
-    sourceIds.map((sourceId) => new TextEncoder().encode(texts.get(sourceId)).byteLength),
-  );
-});
-
-test('a seal step takes the next documents while their history fits its byte budget, up to its document count', async () => {
-  await seedSteppedSource();
-  const [stepped] = await importedSteppedSources(1);
-  const histories = await stepped.query<{ doc_id: string; bytes: number }>(
-    'SELECT doc_id, SUM(total_bytes) AS bytes FROM doc_updates GROUP BY doc_id',
-  );
-  const history: Record<string, number> = Object.fromEntries(
-    histories.rows.map((row) => [row.doc_id, Number(row.bytes)]),
-  );
-  const historyOf = (step: DocumentReceiptPreparation) =>
-    step.documents.reduce((sum, doc) => sum + history[doc.documentId], 0);
-  const maxBytes = Math.max(...Object.values(history));
-  const byBytes = await prepareInSteps(stepped, { maxBytes, maxDocuments: 1_000 });
-  const preparedIds = byBytes.flatMap((step) => step.documents.map((doc) => doc.documentId));
-  expect(preparedIds).toEqual(Object.keys(history).sort());
-  expect(byBytes.length).toBeGreaterThan(1);
-  const over = byBytes.filter((step) => step.documents.length > 1 && historyOf(step) > maxBytes);
-  expect(over).toEqual([]);
-  const byCount = await prepareInSteps(stepped, {
-    maxBytes: Number.MAX_SAFE_INTEGER,
-    maxDocuments: 2,
-  });
-  expect(byCount.map((step) => step.documents.length)).toEqual([2, 1]);
-});
-
-test('a seal step writes the head keyframes of its own documents, and the steps leave none due', async () => {
-  await seedSteppedSource();
-  const [whole, stepped] = await importedSteppedSources(2);
-  await whole.transaction((tx) => writeImportedHeadKeyframes(tx), { alarmScheduling: true });
-  const due = await keyframedDocuments(whole);
-  expect(due.length).toBeGreaterThan(1);
-  expect(await keyframedDocuments(stepped)).toEqual([]);
-  const beyond: string[] = [];
-  await prepareInSteps(stepped, { maxBytes: 1, maxDocuments: 1_000 }, async (step) => {
-    for (const documentId of await keyframedDocuments(stepped))
-      if (step.through === null || documentId > step.through) beyond.push(documentId);
-  });
-  expect(beyond).toEqual([]);
-  expect(await keyframedDocuments(stepped)).toEqual(due);
-  const charges: number[] = [];
-  await stepped.transaction(
-    (tx) => writeImportedHeadKeyframes(tx, (bytes) => charges.push(bytes)),
-    { alarmScheduling: true },
-  );
-  expect(charges).toEqual([]);
 });
 
 test("an imported page's history names a teammate's edits as an imported contributor", async () => {
@@ -1018,7 +850,7 @@ async function exportedDocumentWithId(docId: string): Promise<readonly BrainImpo
   }));
 }
 
-test('public import refuses a new document ID that is not a safe key segment, and copy can carry it', async () => {
+test('public import refuses a new document ID that is not a safe key segment', async () => {
   const docId = '.';
   const batches = await exportedDocumentWithId(docId);
   const target = await freshDb();
@@ -1029,18 +861,6 @@ test('public import refuses a new document ID that is not a safe key segment, an
     message: expect.stringContaining('one safe archive key segment'),
   });
   expect((await target.query('SELECT doc_id FROM docs')).rows).toEqual([]);
-
-  const copy = await freshDb();
-  await importInto(copy, randomUUID(), batches, 'carry');
-  expect((await copy.query('SELECT doc_id FROM docs')).rows).toEqual([{ doc_id: docId }]);
-});
-
-test('internal copy preserves a stored document ID above the new public import limit', async () => {
-  const docId = '🧭'.repeat(513);
-  const batches = await exportedDocumentWithId(docId);
-  const target = await freshDb();
-  await importInto(target, randomUUID(), batches, 'carry');
-  expect((await target.query('SELECT doc_id FROM docs')).rows).toEqual([{ doc_id: docId }]);
 });
 
 test('an import refuses a brain holding two pages that a Mac folds onto one name, as Straße and strasse', async () => {
@@ -1323,20 +1143,6 @@ async function createdInSource(...names: string[]): Promise<void> {
   }
 }
 
-const CATALOG_ROWS = {
-  folders:
-    'SELECT folder_id, parent_folder_id, name, name_fold, created_at FROM folders ORDER BY folder_id',
-  docs: 'SELECT doc_id, parent_folder_id, name, name_fold, created_at FROM docs ORDER BY doc_id',
-  symlinks:
-    'SELECT symlink_id, parent_folder_id, name, target, created_at FROM symlinks ORDER BY symlink_id',
-} as const;
-
-async function catalogRows(db: NodeBrainDb): Promise<Record<string, unknown[]>> {
-  const rows: Record<string, unknown[]> = {};
-  for (const [table, sql] of Object.entries(CATALOG_ROWS)) rows[table] = (await db.query(sql)).rows;
-  return rows;
-}
-
 function relinked(batches: readonly BrainImportBatch[], name: string, target: string) {
   return batches.map((batch) =>
     batch.table === 'symlinks'
@@ -1396,28 +1202,13 @@ test.each([
     refused: 'reserved-path',
     batches: async () => relinked((await buildLinkedImportSource()).batches, 'notes', 'git~1'),
   },
-] as const)(
-  'a user import refuses $kept, and a brain copy carries it as its source holds it',
-  async ({ batches: build, refused }) => {
-    const batches = await build();
-    const linked = batches.some((batch) => batch.table === 'symlinks');
-    const kept = linked ? undefined : await catalogRows(source);
-
-    await expect(importInto(await freshDb(), randomUUID(), batches)).rejects.toMatchObject({
-      name: 'ProjectImportRefusedError',
-      code: refused,
-    });
-    const copy = await freshDb();
-    await importInto(copy, randomUUID(), batches, 'carry');
-
-    const carried = await catalogRows(copy);
-    if (kept !== undefined) expect(carried).toEqual(kept);
-    else
-      expect(carried.symlinks).toEqual(
-        expect.arrayContaining([expect.objectContaining({ name: 'notes', target: 'git~1' })]),
-      );
-  },
-);
+] as const)('a user import refuses $kept', async ({ batches: build, refused }) => {
+  const batches = await build();
+  await expect(importInto(await freshDb(), randomUUID(), batches)).rejects.toMatchObject({
+    name: 'ProjectImportRefusedError',
+    code: refused,
+  });
+});
 
 test('an import refuses an archive whose pages still carry the extension column', async () => {
   const created = await sourceStorage.docRegistry.create('draft');

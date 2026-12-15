@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import type { ServerInfoBrainCapabilities } from '@inkeep/openknowledge-core';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
-import { isResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
 import type { DeviceSettingValue } from '@inkeep/openknowledge-core/settings';
 import { BRAIN_SETTINGS, createSettingsService } from '@inkeep/openknowledge-core/settings';
@@ -231,20 +230,9 @@ function compositionOf(options: BrainCompositionOptions) {
   };
 }
 
-async function storedBrainId(db: NodeBrainDb, requestedId: string): Promise<string> {
-  const trimmed = requestedId.trim();
-  const legacyKey = trimmed.toLowerCase();
-  if (legacyKey === requestedId || !isResourceId('brain', trimmed)) return requestedId;
-  const { rows } = await db.query<{ id: string }>(
-    'SELECT brain_id AS id FROM brains WHERE brain_id IN (?, ?) ORDER BY brain_id = ? DESC LIMIT 1',
-    [requestedId, legacyKey, requestedId],
-  );
-  return rows[0]?.id ?? requestedId;
-}
-
 export async function startNodeBrain(options: StartNodeBrainOptions): Promise<RunningNodeBrain> {
   const closeSteps = createCloseSteps(options.onCloseStep);
-  const requestedBrainId = parseBrainId(options.brainId);
+  const brainId = parseBrainId(options.brainId);
   compositionOf(options);
   if (!options.databasePath.trim() || options.databasePath === ':memory:')
     throw new Error('A persistent database path is required');
@@ -257,7 +245,6 @@ export async function startNodeBrain(options: StartNodeBrainOptions): Promise<Ru
   const db = openNodeSqliteDb(databasePath, { nativeBinding });
   try {
     await applyLocalBrainMigrations(db);
-    const brainId = await storedBrainId(db, requestedBrainId);
     const storage = await createBrainStorageProviders({
       archive: ARCHIVE_OFF,
       db,

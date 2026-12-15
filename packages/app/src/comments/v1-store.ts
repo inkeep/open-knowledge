@@ -1,5 +1,4 @@
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { useEffect, useSyncExternalStore } from 'react';
 import { getBrainScopeGeneration, registerBrainScopeReset } from '@/lib/brain-scope';
 import { currentBrainScopeId } from '@/lib/client-fetch';
@@ -188,7 +187,7 @@ function snapshotOf(state: ThreadListState): CommentsSnapshot {
 }
 
 function listsThread(threads: readonly CommentThread[], threadId: string): boolean {
-  return threads.some((thread) => isSameResourceId('commentThread', thread.id, threadId));
+  return threads.some((thread) => thread.id === threadId);
 }
 
 function withPosted(entry: ScopeEntry, listed: CommentsSnapshot): CommentsSnapshot {
@@ -500,7 +499,7 @@ function waitForRead(entry: ScopeEntry, after: number, signal: AbortSignal): Pro
 }
 
 function withoutPosted(entry: ScopeEntry, threadId: string): readonly CommentThread[] {
-  return entry.posted.filter((posted) => !isSameResourceId('commentThread', posted.id, threadId));
+  return entry.posted.filter((posted) => posted.id !== threadId);
 }
 
 export function showPostedCommentThread(thread: CommentThread): void {
@@ -531,9 +530,7 @@ function changedThread(thread: CommentThread, change: CommentThreadChange): Comm
     case 'delete-message':
       return {
         ...thread,
-        messages: thread.messages.filter(
-          (message) => !isSameResourceId('commentMessage', message.id, change.messageId),
-        ),
+        messages: thread.messages.filter((message) => message.id !== change.messageId),
       };
   }
 }
@@ -550,8 +547,7 @@ function changedThreads(
   for (const thread of listed) {
     let shown: CommentThread | null = thread;
     for (const { threadId, change } of changes)
-      if (shown !== null && isSameResourceId('commentThread', shown.id, threadId))
-        shown = changedThread(shown, change);
+      if (shown !== null && shown.id === threadId) shown = changedThread(shown, change);
     if (shown !== null) threads.push(shown);
   }
   const unchanged =

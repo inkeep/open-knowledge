@@ -20,7 +20,6 @@ import {
   composeCommentRequestPrompt,
 } from '@inkeep/openknowledge-core/handoff';
 import type { ScopedStorageScope } from '@inkeep/openknowledge-core/names';
-import { isSameResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { t } from '@lingui/core/macro';
 import { brainSkillTabParts, tabParts } from '@/editor/editor-tabs';
 import { prepareChatLaunchOutsideComposer } from '@/lib/acp/chat-launch';
@@ -150,9 +149,7 @@ export async function startRequestedCommentAgents(
   requestMessageId: string,
 ): Promise<void> {
   const brain = requestBrain();
-  const request = thread.messages.find((message) =>
-    isSameResourceId('commentMessage', message.id, requestMessageId),
-  );
+  const request = thread.messages.find((message) => message.id === requestMessageId);
   if (request === undefined) return;
   const mentioned = mentionedAgents(request.body);
   const followedUp =

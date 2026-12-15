@@ -103,30 +103,13 @@ function waitForImportedMirrors(
     );
 }
 
-function liveDocIds(
-  tx: BrainTransaction,
-  range?: { readonly after: string; readonly through: string },
-): string[] {
-  return tx
-    .query<{ doc_id: string }>(
-      `SELECT doc_id FROM docs WHERE deleted_at IS NULL${range === undefined ? '' : ' AND doc_id > ? AND doc_id <= ?'} ORDER BY doc_id`,
-      range === undefined ? [] : [range.after, range.through],
-    )
-    .rows.map((row) => row.doc_id);
-}
-
-export function syncImportedLinkCatalog(
-  tx: BrainTransaction,
-  range: { readonly after: string; readonly through: string },
-): void {
-  syncLinkCatalog(tx, liveDocIds(tx, range));
-}
-
-export function openImportWindow(
-  tx: BrainTransaction,
-  options: { readonly catalogSynced?: boolean } = {},
-): number {
-  if (options.catalogSynced !== true) syncLinkCatalog(tx, liveDocIds(tx));
+export function openImportWindow(tx: BrainTransaction): number {
+  syncLinkCatalog(
+    tx,
+    tx
+      .query<{ doc_id: string }>('SELECT doc_id FROM docs WHERE deleted_at IS NULL ORDER BY doc_id')
+      .rows.map((row) => row.doc_id),
+  );
   const heads = readLiveDocumentLogHeads(tx);
   const admitted = searchAdmittedDocuments(tx, heads);
   const waiting = heads.filter((head) => admitted.has(head.docId));

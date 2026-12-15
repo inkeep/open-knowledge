@@ -3,7 +3,7 @@ import { drainIndexedDbAfterEachTest } from './comment-outbox-teardown.test-help
 import 'fake-indexeddb/auto';
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import { LINEAGE_DOC_ID_KEY, MarkdownManager } from '@inkeep/openknowledge-core';
-import { mintedResourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
+import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import { act, cleanup, renderHook, screen, waitFor } from '@testing-library/react';
 import { Editor, isMacOS } from '@tiptap/core';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -137,7 +137,7 @@ beforeEach(() => {
     };
     return Response.json({
       brainId: FIXTURE_BRAIN_ID,
-      id: mintedResourceIdFromUuid('commentThread', body.idempotencyKey ?? ''),
+      id: resourceIdFromUuid('commentThread', body.idempotencyKey ?? ''),
       documentId: body.documentId ?? DOC_ID,
       target: { kind: 'document' },
       visibility: 'shared',

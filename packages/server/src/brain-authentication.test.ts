@@ -1,6 +1,5 @@
 import type { WebSocketLike } from '@hocuspocus/server';
 import { MessageType } from '@hocuspocus/server';
-import { resourceIdFromUuid } from '@inkeep/openknowledge-core/resource-ids';
 import * as decoding from 'lib0/decoding';
 import * as encoding from 'lib0/encoding';
 import { afterEach, expect, test } from 'vitest';
@@ -103,9 +102,9 @@ test.each(['made-up', null])(
   },
 );
 
-test.each([BRAIN_ID, BRAIN_ID.toUpperCase(), resourceIdFromUuid('brain', BRAIN_ID)])(
-  'admits the same brain written as %s',
-  async (expectedBrainId) => {
-    expect(await authenticate('page', { expectedBrainId })).toEqual({ kind: 2, reason: null });
-  },
-);
+test('admits its own brain', async () => {
+  expect(await authenticate('page', { expectedBrainId: BRAIN_ID })).toEqual({
+    kind: 2,
+    reason: null,
+  });
+});

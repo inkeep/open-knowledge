@@ -2664,7 +2664,7 @@
         "properties": {
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "clientBindingId": {
             "type": "string",
@@ -2787,7 +2787,7 @@
         "properties": {
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "clientBindingId": {
             "type": "string",
@@ -2831,11 +2831,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -3062,7 +3062,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_`, `ast_`, `sym_` or `fld_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_`, `ast_`, `sym_` or `fld_`.",
                 "type": "string"
               }
             },
@@ -3151,7 +3151,7 @@
             "x-openknowledge-closed-enum": true
           },
           "itemId": {
-            "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+            "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
             "type": "string"
           }
         },
@@ -3216,7 +3216,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `fld_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
           }
         },
         "required": ["kind", "folderId"],
@@ -3258,7 +3258,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -3380,11 +3380,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -3458,11 +3458,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -3679,7 +3679,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -3991,7 +3991,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `fld_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
           },
           "path": {
             "type": "string",
@@ -4660,7 +4660,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -5292,11 +5292,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -5369,11 +5369,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -5450,11 +5450,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
           },
           "bindingId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
           "incarnationId": {
             "type": "string",
@@ -6051,7 +6051,7 @@
           },
           "uploadId": {
             "type": "string",
-            "description": "ID of a `folder_sync` upload for this operation. Send all parts before executing the operation. The upload must match the registered digest, size and type. Prefixed `upl_` ID, or a UUID."
+            "description": "ID of a `folder_sync` upload for this operation. Send all parts before executing the operation. The upload must match the registered digest, size and type. Opaque; new IDs start with `upl_`."
           }
         },
         "required": ["kind", "uploadId"],
@@ -12497,7 +12497,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -12526,7 +12526,7 @@
             "x-openknowledge-closed-enum": true
           },
           "itemId": {
-            "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+            "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
             "type": "string"
           }
         },
@@ -12574,7 +12574,7 @@
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
-                "description": "Server-issued ID. Prefixed `doc_` or `ast_` ID, or a UUID.",
+                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
                 "type": "string"
               }
             },
@@ -12610,7 +12610,7 @@
           },
           "folderId": {
             "type": "string",
-            "description": "Server-issued ID. Prefixed `fld_` ID, or a UUID."
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
           }
         },
         "required": ["kind", "folderId"],
@@ -12721,7 +12721,7 @@
         "name": "batchId",
         "schema": {
           "type": "string",
-          "description": "Server-issued ID. Prefixed `bat_` ID, or a UUID."
+          "description": "Server-issued ID. Opaque; new IDs start with `bat_`."
         }
       },
       "BindingId": {
@@ -12730,7 +12730,7 @@
         "name": "bindingId",
         "schema": {
           "type": "string",
-          "description": "Server-issued ID. Prefixed `bnd_` ID, or a UUID."
+          "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
         }
       },
       "BrainId": {
@@ -12741,7 +12741,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 200,
-          "description": "Cloud requests accept a brain ID only. Prefixed `brn_` ID, or a UUID. To use an ID or alias for either segment, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. Local servers accept only their own brain ID or `local`."
+          "description": "Cloud requests accept a brain ID only. Opaque; new IDs start with `brn_`. To use an ID or alias for either segment, use `/v1/workspaces/{workspaceId}/brains/{brainId}`. Local servers accept only their own brain ID or `local`."
         }
       },
       "BrainKey": {

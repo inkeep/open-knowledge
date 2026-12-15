@@ -1,7 +1,5 @@
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { type CommentOperation, commentOperationTarget } from './operations.ts';
-
-vi.mock('../resource-id-minting.ts', () => ({ RESOURCE_ID_MINTING: 'prefixed' }));
 
 const operationId = '11111111-2222-4333-8444-555555555555';
 const payload = {
@@ -11,7 +9,7 @@ const payload = {
   body: 'hello',
 } as const;
 
-describe('commentOperationTarget once Cloud issues prefixed IDs', () => {
+describe('commentOperationTarget', () => {
   test.each<[string, CommentOperation, { threadId: string; messageId: string }]>([
     [
       'a create names its thread and first message by its operation ID as prefixed IDs',
