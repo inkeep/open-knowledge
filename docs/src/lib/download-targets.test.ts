@@ -4,12 +4,13 @@ import {
   type DetectedOs,
   DOWNLOAD_PAGE_HREF,
   DOWNLOAD_TARGETS,
-  defaultTargetForOs,
-  downloadHrefForDetectedOs,
+  downloadAction,
   downloadHrefForTarget,
   downloadLabelForOs,
   orderTargetsForOs,
+  readPlatformInput,
   resolveTargetFromParams,
+  targetById,
   targetQuery,
 } from './download-targets.ts';
 
@@ -45,24 +46,6 @@ describe('DOWNLOAD_TARGETS', () => {
   });
 });
 
-describe('defaultTargetForOs', () => {
-  test('guesses the common arch per OS', () => {
-    expect(defaultTargetForOs('macos').id).toBe('macos-arm64');
-    expect(defaultTargetForOs('windows').id).toBe('windows-x64');
-    expect(defaultTargetForOs('linux').id).toBe('linux-deb-x64');
-  });
-
-  test('an undetected visitor gets the macOS floor, never nothing', () => {
-    expect(defaultTargetForOs('unknown').id).toBe('macos-arm64');
-  });
-
-  test('the default for an OS is actually a build for that OS', () => {
-    for (const os of ['macos', 'windows', 'linux'] as const) {
-      expect(defaultTargetForOs(os).os).toBe(os);
-    }
-  });
-});
-
 describe('orderTargetsForOs', () => {
   test('hoists the detected OS without dropping or duplicating a build', () => {
     for (const os of ALL_OS) {
@@ -89,27 +72,38 @@ describe('downloadLabelForOs', () => {
   });
 });
 
-describe('downloadHrefForDetectedOs', () => {
+describe('downloadAction', () => {
+  test('only a confirmed Apple Silicon pill starts an installer', () => {
+    expect(downloadAction('docs-content', 'macos-arm64', 'pill')).toMatchObject({
+      label: 'Download for Mac (Apple Silicon)',
+      href: '/download/stable?utm_content=docs-content&os=macos&arch=arm64&format=dmg',
+    });
+    expect(downloadAction('docs-sidebar', 'macos-arm64', 'compact')).toMatchObject({
+      label: 'Download for Mac',
+      href: 'https://openknowledge.ai/download?utm_content=docs-sidebar',
+    });
+  });
+
   test('sends Windows and Linux to the production picker without losing attribution', () => {
     const expected = `${DOWNLOAD_PAGE_HREF}?utm_content=docs-sidebar`;
-    expect(downloadHrefForDetectedOs('docs-sidebar', 'windows')).toBe(expected);
-    expect(downloadHrefForDetectedOs('docs-sidebar', 'linux')).toBe(expected);
+    expect(downloadAction('docs-sidebar', 'windows', 'compact').href).toBe(expected);
+    expect(downloadAction('docs-sidebar', 'linux', 'compact').href).toBe(expected);
     expect(DOWNLOAD_PAGE_HREF).toBe('https://openknowledge.ai/download');
   });
 
-  test('keeps the sole macOS build and the working SSR floor direct', () => {
-    expect(downloadHrefForDetectedOs('docs-sidebar', 'macos')).toBe(
-      '/download/stable?utm_content=docs-sidebar&os=macos&arch=arm64&format=dmg',
+  test('keeps unconfirmed Mac and unknown visitors on the picker', () => {
+    expect(downloadAction('docs-sidebar', 'macos', 'compact').href).toBe(
+      'https://openknowledge.ai/download?utm_content=docs-sidebar',
     );
-    expect(downloadHrefForDetectedOs('docs-sidebar', 'unknown')).toBe(
-      '/download/stable?utm_content=docs-sidebar&os=macos&arch=arm64&format=dmg',
+    expect(downloadAction('docs-sidebar', 'unknown', 'compact').href).toBe(
+      'https://openknowledge.ai/download?utm_content=docs-sidebar',
     );
   });
 });
 
 describe('downloadHrefForTarget', () => {
   test('routes through the tracked redirect carrying both the CTA and the build', () => {
-    const href = downloadHrefForTarget('docs-sidebar', defaultTargetForOs('linux'));
+    const href = downloadHrefForTarget('docs-sidebar', targetById('linux-deb-x64'));
     expect(href).toBe('/download/stable?utm_content=docs-sidebar&os=linux&arch=x64&format=deb');
   });
 
@@ -131,21 +125,22 @@ describe('resolveTargetFromParams', () => {
   });
 
   test('a bare ?os= resolves to that OS default rather than failing', () => {
+    expect(resolveTargetFromParams(new URLSearchParams('os=macos'))?.id).toBe('macos-arm64');
     expect(resolveTargetFromParams(new URLSearchParams('os=windows'))?.id).toBe('windows-x64');
     expect(resolveTargetFromParams(new URLSearchParams('os=linux'))?.id).toBe('linux-deb-x64');
   });
 
-  test('no params means no opinion — the caller applies its own fallback', () => {
-    expect(resolveTargetFromParams(new URLSearchParams(''))).toBeNull();
+  test('resolves the legacy bare request to Apple Silicon', () => {
+    expect(resolveTargetFromParams(new URLSearchParams(''))?.id).toBe('macos-arm64');
   });
 
   test('an unknown OS resolves to nothing rather than a wrong-platform installer', () => {
     expect(resolveTargetFromParams(new URLSearchParams('os=solaris&arch=sparc'))).toBeNull();
   });
 
-  test('an unbuilt arch for a known OS falls back to that OS, not to macOS', () => {
+  test('an unbuilt arch for a known OS requires correction', () => {
     const resolved = resolveTargetFromParams(new URLSearchParams('os=linux&arch=riscv'));
-    expect(resolved?.os).toBe('linux');
+    expect(resolved).toBeNull();
   });
 });
 
@@ -154,8 +149,12 @@ describe('classifyDownloadOs', () => {
     expect(classifyDownloadOs('macOS')).toBe('macos');
     expect(classifyDownloadOs('Windows')).toBe('windows');
     expect(classifyDownloadOs('Linux')).toBe('linux');
-    expect(classifyDownloadOs('Chrome OS')).toBe('linux');
-    expect(classifyDownloadOs('Chromium OS')).toBe('linux');
+    expect(classifyDownloadOs('Chrome OS')).toBe('unknown');
+    expect(classifyDownloadOs('Chromium OS')).toBe('unknown');
+    expect(classifyDownloadOs('X11')).toBe('unknown');
+    expect(classifyDownloadOs('X11; CrOS x86_64')).toBe('unknown');
+    expect(classifyDownloadOs('X11; Linux x86_64')).toBe('linux');
+    expect(classifyDownloadOs('Macintosh; Windows NT')).toBe('unknown');
   });
 
   test('mobile falls through to unknown — it cannot run the desktop app', () => {
@@ -167,4 +166,61 @@ describe('classifyDownloadOs', () => {
     expect(classifyDownloadOs(null)).toBe('unknown');
     expect(classifyDownloadOs('')).toBe('unknown');
   });
+});
+
+describe('browser platform', () => {
+  test.each([
+    [
+      'arm',
+      '64',
+      'Download for Mac (Apple Silicon)',
+      '/download/stable?utm_content=docs-content&os=macos&arch=arm64&format=dmg',
+    ],
+    ['arm', '32', 'Download for Mac', 'https://openknowledge.ai/download?utm_content=docs-content'],
+    [
+      'arm',
+      undefined,
+      'Download for Mac',
+      'https://openknowledge.ai/download?utm_content=docs-content',
+    ],
+    [
+      'x86',
+      undefined,
+      'Desktop downloads',
+      'https://openknowledge.ai/download?utm_content=docs-content',
+    ],
+  ])('refines a Mac with %s / %s hints', (architecture, bitness, label, href) => {
+    const detected = readPlatformInput(
+      { userAgent: 'Macintosh; Intel Mac OS X', maxTouchPoints: 0 },
+      { architecture, bitness },
+    );
+    expect(downloadAction('docs-content', detected, 'pill')).toMatchObject({ label, href });
+  });
+
+  test.each([
+    ['Macintosh', 'macOS', false, 5, 'Desktop downloads'],
+    ['iPad', 'macOS', false, 0, 'Desktop downloads'],
+    ['iPhone', '', false, 0, 'Desktop downloads'],
+    ['Linux; Android', 'Linux', false, 0, 'Desktop downloads'],
+    ['Macintosh', 'macOS', true, 0, 'Desktop downloads'],
+    ['Windows NT', 'macOS', false, 0, 'Download'],
+    ['Macintosh; Windows NT', 'macOS', false, 0, 'Download'],
+    ['X11; CrOS', 'macOS', false, 0, 'Download'],
+    ['X11', '', false, 0, 'Download'],
+    ['Macintosh', '', false, 0, 'Download for Mac'],
+    ['Windows NT', 'Windows', false, 5, 'Download for Windows'],
+    ['X11; Linux', 'Linux', false, 0, 'Download for Linux'],
+  ] as const)(
+    'offers the picker for %s / %s (mobile %s, touch points %i)',
+    (userAgent, platform, mobile, maxTouchPoints, label) => {
+      const detected = readPlatformInput(
+        { userAgent, maxTouchPoints, userAgentData: { platform, mobile } },
+        platform === 'macOS' ? { architecture: 'arm', bitness: '64' } : undefined,
+      );
+      expect(downloadAction('docs-content', detected, 'pill')).toMatchObject({
+        label,
+        href: 'https://openknowledge.ai/download?utm_content=docs-content',
+      });
+    },
+  );
 });

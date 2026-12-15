@@ -229,7 +229,7 @@ const downloadButton: ComponentDisposition = (_node, api) => {
   return [
     ...builds,
     `- ${markdownLink(WEB_APP_LABEL, api.url(WEB_APP_HREF))}`,
-    `- ${markdownLink('All builds and checksums', DOWNLOAD_PAGE_HREF)}`,
+    `- ${markdownLink('All builds', DOWNLOAD_PAGE_HREF)}`,
   ].join('\n');
 };
 
