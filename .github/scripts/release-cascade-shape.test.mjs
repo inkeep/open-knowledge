@@ -484,6 +484,66 @@ describe('the fan-in publication DAG gates every platform', () => {
     expect(upgrade.env.WORKFLOW_SHA).toBe('${{ github.workflow_sha }}');
   });
 
+  test.each([
+    ['refuses it while the icon setting is off', 'refused while the icon setting is off'],
+    ['changes it', 'changed'],
+  ])(
+    'the post-sign smoke runs once the signed app has answered its first start: the background process %s',
+    (_answer, logged) => {
+      const smoke = parse(desktopRelease).jobs['build-macos'].steps.find(
+        (step) => step.id === 'post_sign_smoke',
+      );
+      const third =
+        logged === 'changed'
+          ? '  return {};'
+          : '  throw new Error(`start-at-login background exited 65: ${JSON.stringify({ error: { code: "icon_off", message: "Start at login was not changed" } }, null, 2)}`);';
+      const dir = mkdtempSync(join(tmpdir(), 'ok-post-sign-first-start-'));
+      try {
+        mkdirSync(join(dir, 'scripts'));
+        writeFileSync(join(dir, 'scripts/menubar.mjs'), '');
+        writeFileSync(
+          join(dir, 'scripts/post-sign-smoke.mjs'),
+          [
+            "import { appendFileSync, existsSync, readFileSync } from 'node:fs';",
+            "import { pathToFileURL } from 'node:url';",
+            'export const bundlePaths = (app, productName) => ({ app, productName });',
+            'export function startAtLogin(paths, home, chosen) {',
+            "  const tries = existsSync('events') ? readFileSync('events', 'utf8').split('\\n').length : 1;",
+            "  appendFileSync('events', `start ${chosen} ${paths.productName}\\n`);",
+            "  if (tries < 3) throw new Error('start-at-login background exited 69: host-not-running');",
+            third,
+            '}',
+            'if (pathToFileURL(process.argv[1]).href === import.meta.url)',
+            "  appendFileSync('events', `smoke ${process.argv.slice(2).join(' | ')}\\n`);",
+          ].join('\n'),
+        );
+        const output = execFileSync('bash', ['-e', '-c', smoke.run], {
+          cwd: dir,
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PRODUCT_NAME: 'OpenKnowledge Beta',
+            GITHUB_OUTPUT: join(dir, 'output'),
+          },
+        });
+        expect(readFileSync(join(dir, 'events'), 'utf8').trim().split('\n')).toEqual([
+          'start background OpenKnowledge Beta',
+          'start background OpenKnowledge Beta',
+          'start background OpenKnowledge Beta',
+          'smoke dist-desktop/mac-arm64/OpenKnowledge Beta.app | OpenKnowledge Beta',
+        ]);
+        expect(output).toMatch(
+          new RegExp(
+            `first start: the background process answered \\d+ ms after the first start-at-login call \\(attempt 3, ${logged}\\)`,
+          ),
+        );
+        expect(readFileSync(join(dir, 'output'), 'utf8')).toBe('verdict=pass\n');
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   test('publish-assets waits on all four build jobs', () => {
     expect(desktopRelease).toContain('needs: [prepare, build-macos, build-windows, build-linux]');
   });
