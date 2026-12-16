@@ -53,17 +53,34 @@ type MergeRegion =
       readonly bContent: string[];
     };
 
-function lastCandidateBefore(
-  candidates: readonly LcsCandidate[],
-  from: number,
-  buffer2index: number,
-): number {
+function firstGreaterThan(sorted: readonly number[], from: number, value: number): number {
   let low = from;
-  let high = candidates.length - 1;
+  let high = sorted.length - 1;
   let found = -1;
   while (low <= high) {
-    const mid = (low + high) >> 1;
-    if (candidates[mid].buffer2index < buffer2index) {
+    const mid = low + ((high - low) >> 1);
+    if (sorted[mid] > value) {
+      found = mid;
+      high = mid - 1;
+    } else {
+      low = mid + 1;
+    }
+  }
+  return found;
+}
+
+function lastCandidateBefore(
+  thresholds: Int32Array,
+  from: number,
+  length: number,
+  value: number,
+): number {
+  let low = from;
+  let high = length - 1;
+  let found = -1;
+  while (low <= high) {
+    const mid = low + ((high - low) >> 1);
+    if (thresholds[mid] < value) {
       found = mid;
       low = mid + 1;
     } else {
@@ -77,32 +94,116 @@ function longestCommonSubsequence(
   buffer1: readonly string[],
   buffer2: readonly string[],
 ): LcsCandidate {
-  const equivalenceClasses = new Map<string, number[]>();
-  for (let j = 0; j < buffer2.length; j++) {
-    const indices = equivalenceClasses.get(buffer2[j]);
-    if (indices) indices.push(j);
-    else equivalenceClasses.set(buffer2[j], [j]);
-  }
+  let prefix = 0;
+  const shorter = Math.min(buffer1.length, buffer2.length);
+  while (prefix < shorter && buffer1[prefix] === buffer2[prefix]) prefix++;
 
-  const candidates: LcsCandidate[] = [{ buffer1index: -1, buffer2index: -1, chain: null }];
-  for (let i = 0; i < buffer1.length; i++) {
-    const buffer2indices = equivalenceClasses.get(buffer1[i]) ?? [];
-    let r = 0;
-    let c = candidates[0];
-    for (const j of buffer2indices) {
-      const s = lastCandidateBefore(candidates, r, j);
-      if (s === -1) continue;
-      if (s < candidates.length - 1 && candidates[s + 1].buffer2index <= j) continue;
-      const newCandidate: LcsCandidate = { buffer1index: i, buffer2index: j, chain: candidates[s] };
-      if (r === candidates.length) candidates.push(c);
-      else candidates[r] = c;
-      r = s + 1;
-      c = newCandidate;
-      if (r === candidates.length) break;
-    }
-    candidates[r] = c;
+  let chain: LcsCandidate = { buffer1index: -1, buffer2index: -1, chain: null };
+  for (let k = 0; k < prefix; k++) chain = { buffer1index: k, buffer2index: k, chain };
+  if (prefix === buffer1.length || prefix === buffer2.length) return chain;
+
+  const remainingLines = new Set<string>();
+  for (let i = prefix; i < buffer1.length; i++) remainingLines.add(buffer1[i]);
+
+  const originalIndex: number[] = [];
+  const equivalenceClasses = new Map<string, number[]>();
+  for (let j = prefix; j < buffer2.length; j++) {
+    const line = buffer2[j];
+    if (!remainingLines.has(line)) continue;
+    const indices = equivalenceClasses.get(line);
+    if (indices) indices.push(originalIndex.length);
+    else equivalenceClasses.set(line, [originalIndex.length]);
+    originalIndex.push(j);
   }
-  return candidates[candidates.length - 1];
+  if (originalIndex.length === 0) return chain;
+
+  const slots = Math.min(buffer1.length - prefix, originalIndex.length) + 2;
+  const thresholds = new Int32Array(slots);
+  thresholds[0] = -1;
+  const candidates: LcsCandidate[] = [chain];
+  let length = 1;
+
+  const gapPrev = new Int32Array(slots).fill(-1);
+  const gapNext = new Int32Array(slots).fill(-1);
+  let gapHead = 0;
+  let gapCount = 1;
+
+  const insertGapAfter = (prev: number, slot: number): void => {
+    const next = gapNext[prev];
+    if (next === slot) return;
+    gapPrev[slot] = prev;
+    gapNext[slot] = next;
+    gapNext[prev] = slot;
+    if (next !== -1) gapPrev[next] = slot;
+    gapCount++;
+  };
+
+  const removeGap = (slot: number): void => {
+    const prev = gapPrev[slot];
+    const next = gapNext[slot];
+    if (prev === -1) gapHead = next;
+    else gapNext[prev] = next;
+    if (next !== -1) gapPrev[next] = prev;
+    gapPrev[slot] = -1;
+    gapNext[slot] = -1;
+    gapCount--;
+  };
+
+  const updateSlots: number[] = [];
+  const updateIndices: number[] = [];
+  for (let i = prefix; i < buffer1.length; i++) {
+    const matches = equivalenceClasses.get(buffer1[i]);
+    if (matches === undefined) continue;
+    updateSlots.length = 0;
+    updateIndices.length = 0;
+
+    if (matches.length <= gapCount || matches[gapCount - 1] > thresholds[length - 1]) {
+      let from = 0;
+      for (const j of matches) {
+        const s = lastCandidateBefore(thresholds, from, length, j);
+        if (s === -1) continue;
+        if (s < length - 1 && thresholds[s + 1] <= j) continue;
+        updateSlots.push(s);
+        updateIndices.push(j);
+        from = s + 1;
+        if (from === length) break;
+      }
+    } else {
+      let position = 0;
+      for (let s = gapHead; s !== -1; s = gapNext[s]) {
+        const found = firstGreaterThan(matches, position, thresholds[s]);
+        if (found === -1) break;
+        const j = matches[found];
+        position = found;
+        if (s === length - 1 || j < thresholds[s + 1]) {
+          updateSlots.push(s);
+          updateIndices.push(j);
+          position = found + 1;
+        }
+      }
+    }
+
+    for (let u = updateSlots.length - 1; u >= 0; u--) {
+      const s = updateSlots[u];
+      const j = updateIndices[u];
+      const target = s + 1;
+      const candidate: LcsCandidate = {
+        buffer1index: i,
+        buffer2index: originalIndex[j],
+        chain: candidates[s],
+      };
+      thresholds[target] = j;
+      if (target === length) {
+        candidates.push(candidate);
+        length++;
+      } else {
+        candidates[target] = candidate;
+      }
+      insertGapAfter(s, target);
+      if (thresholds[s] + 1 === j) removeGap(s);
+    }
+  }
+  return candidates[length - 1];
 }
 
 function diffHunks(buffer1: readonly string[], buffer2: readonly string[]): DiffHunk[] {
@@ -219,9 +320,9 @@ export function diff3Merge(a: string[], o: string[], b: string[]): Diff3MergeReg
 
   for (const region of mergeRegions(a, o, b)) {
     if (region.stable) {
-      okBuffer.push(...region.content);
+      for (const line of region.content) okBuffer.push(line);
     } else if (sameLines(region.aContent, region.bContent)) {
-      okBuffer.push(...region.aContent);
+      for (const line of region.aContent) okBuffer.push(line);
     } else {
       flushOk();
       results.push({
