@@ -18,6 +18,7 @@ import {
 } from './guard-refusals.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
 import { decodingOpenUnions, readingOpenUnions } from './response-union.ts';
+import { mapValuesOnRead } from './schema-rewrite.ts';
 import { ClientOutdatedRefusalSchema } from './schemas.ts';
 
 interface KeyRemoval {
@@ -422,10 +423,5 @@ export function withForwardCompatibleResponses(
       ),
     });
   }
-  return Object.fromEntries(
-    Object.entries(router).map(([key, child]) => [
-      key,
-      withForwardCompatibleResponses(child, validation),
-    ]),
-  );
+  return mapValuesOnRead(router, (child) => withForwardCompatibleResponses(child, validation));
 }

@@ -2,6 +2,7 @@ import {
   type AnyContractRouter,
   type AnySchema,
   type ErrorMap,
+  getProcedureContractOrThrow,
   oc,
   ProcedureContract,
 } from '@orpc/contract';
@@ -39,6 +40,32 @@ const Choice = z.strictObject({
 });
 
 describe('forward-compatible output schemas', () => {
+  it.each(['full', 'except-outputs'] as const)(
+    'prepares only the requested response and reuses it with %s validation',
+    (validation) => {
+      const visited = new Set<string>();
+      const procedure = (name: string) =>
+        oc.output(
+          z.lazy(() => {
+            visited.add(name);
+            return Counter;
+          }),
+        );
+      const contract = {
+        documents: { read: procedure('read'), list: procedure('list') },
+        settings: { update: procedure('update') },
+      };
+      const router = withForwardCompatibleResponses(contract, validation);
+      expect(Object.keys(router)).toEqual(['documents', 'settings']);
+      expect(visited.size).toBe(0);
+      const read = getProcedureContractOrThrow(router, ['documents', 'read']);
+      expect(visited).toEqual(new Set(['read']));
+      expect(getProcedureContractOrThrow(router, ['documents', 'read'])).toBe(read);
+      expect(getProcedureContractOrThrow(router, ['documents', 'list'])).not.toBe(read);
+      expect(visited).toEqual(new Set(['read', 'list']));
+    },
+  );
+
   it('reads an earlier brain write answer that carries no warnings', async () => {
     const client = createContractClient(publicApiContract, {
       connection: { connectionType: 'cli' },
