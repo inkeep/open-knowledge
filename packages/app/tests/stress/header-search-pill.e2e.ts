@@ -233,14 +233,13 @@ test.describe('header-search-pill — discovery, click, keyboard, semantics', ()
     const matchingPills = appHeader(page).getByRole('button', { name: SEARCH_NAME });
     await expect(matchingPills).toHaveCount(1);
 
-    const ariaLabel = await pill(page).getAttribute('aria-label');
-    expect(ariaLabel).toMatch(SEARCH_NAME);
-
-    const visibleLabel = await pill(page).evaluate(
-      (el) =>
+    const { ariaLabel, visibleLabel } = await pill(page).evaluate((el) => ({
+      ariaLabel: el.getAttribute('aria-label'),
+      visibleLabel:
         Array.from(el.querySelectorAll('span')).find((sp) => sp.textContent?.startsWith('Search'))
           ?.textContent ?? null,
-    );
+    }));
+    expect(ariaLabel).toMatch(SEARCH_NAME);
     expect(visibleLabel).toBe(ariaLabel);
 
     const svgAriaHidden = await pill(page).locator('svg').first().getAttribute('aria-hidden');
