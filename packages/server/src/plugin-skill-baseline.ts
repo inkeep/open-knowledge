@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
 import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
-import { tracedMkdirSync, tracedWriteFileSync } from './fs-traced.ts';
+import { tracedAtomicWriteFileSync, tracedMkdirSync } from './fs-traced.ts';
 
 interface BaselinePair {
   readonly local: string;
@@ -100,13 +100,11 @@ export function openPluginBaselines(contentDir: string): {
         current[key] = next;
       }
       changed.clear();
-      try {
-        tracedMkdirSync(dirname(fileOf(contentDir)), {
-          recursive: true,
-          mode: cloudStateDirectoryMode(dirname(fileOf(contentDir))),
-        });
-        tracedWriteFileSync(fileOf(contentDir), `${JSON.stringify(current, null, 2)}\n`);
-      } catch {}
+      tracedMkdirSync(dirname(fileOf(contentDir)), {
+        recursive: true,
+        mode: cloudStateDirectoryMode(dirname(fileOf(contentDir))),
+      });
+      tracedAtomicWriteFileSync(fileOf(contentDir), `${JSON.stringify(current, null, 2)}\n`);
     },
   };
 }

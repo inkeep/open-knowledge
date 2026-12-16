@@ -32,7 +32,7 @@ import {
   rmdir,
   writeFile,
 } from 'node:fs/promises';
-import type { AtomicWriteFsAdapter } from '@inkeep/openknowledge-core/server';
+import { type AtomicWriteFsAdapter, atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import type { Attributes } from '@opentelemetry/api';
 import { SpanStatusCode } from '@opentelemetry/api';
 import { classifyFsPath, normalizeFsPath } from './fs-path-attributes.ts';
@@ -400,3 +400,15 @@ export const tracedAtomicFs: AtomicWriteFsAdapter = {
   writeFile: (path, content, opts) => tracedWriteFile(path, content, opts),
   rename: (from, to) => tracedRename(from, to),
 };
+
+export function tracedAtomicWriteFileSync(
+  path: string,
+  data: string,
+  options?: Parameters<typeof atomicWriteFileSync>[2],
+): void {
+  withSpanSync(
+    'fs.atomicWriteFileSync',
+    { attributes: buildAttrs('atomicWriteFileSync', path, { 'fs.bytes': byteLength(data) }) },
+    () => atomicWriteFileSync(path, data, options),
+  );
+}

@@ -1,4 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -68,6 +77,23 @@ describe('openPluginBaselines', () => {
     expect(b.isModified('project', 'x', 'p-local-2', 'up')).toBe(true);
     expect(b.isModified('global', 'x', 'g-local', 'up')).toBe(false);
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'replaces a link at the cache path instead of writing where it points',
+    () => {
+      dir = mkdtempSync(join(tmpdir(), 'ok-baseline-'));
+      const outside = join(dir, 'outside.json');
+      mkdirSync(getLocalDir(dir), { recursive: true });
+      const cache = join(getLocalDir(dir), 'plugin-skill-baselines.json');
+      symlinkSync(outside, cache);
+      const b = openPluginBaselines(dir);
+      b.isModified('project', 'x', 'l1', 'u1');
+      b.flush();
+      expect(existsSync(outside)).toBe(false);
+      expect(lstatSync(cache).isFile()).toBe(true);
+      expect(openPluginBaselines(dir).isModified('project', 'x', 'l2', 'u1')).toBe(true);
+    },
+  );
 
   it('a corrupt cache file is an empty cache, not a crash', () => {
     dir = mkdtempSync(join(tmpdir(), 'ok-baseline-'));
