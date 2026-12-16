@@ -224,6 +224,29 @@ describe('decideRetry', () => {
   });
 });
 
+describe('the Slack approval ping never decides a retry', () => {
+  const retryable = [EXIT_1, stop('transient-exhausted')];
+  const pingFailed = {
+    name: 'signing-approval-ping',
+    conclusion: 'failure',
+    annotations: [EXIT_1],
+  };
+
+  test('a failed ping beside a retryable mac failure still retries', () => {
+    expect(decideRetry({ ...stable, jobs: [...macFailed(retryable), pingFailed] }).action).toBe(
+      'retry',
+    );
+  });
+
+  test('a failed ping alone is no failed job to re-run', () => {
+    const jobs = [{ name: 'prepare', conclusion: 'success', annotations: [] }, pingFailed];
+    expect(decideRetry({ ...stable, jobs })).toEqual({
+      action: 'page',
+      reason: 'no failed job to re-run',
+    });
+  });
+});
+
 describe('a stable the shipped-fix check refused is paged, never re-run', () => {
   const headline = refusalHeadline(
     {
