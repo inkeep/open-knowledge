@@ -184,6 +184,7 @@ patchedDependencies:
   '@testing-library/dom@10.4.1': 4d79d00e4d4355a89ef4c2f4838c36b4ed4e4e4dad05cadd00d4277f05649767
   '@tiptap/core@3.30.5': 0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c
   '@tiptap/extension-drag-handle@3.30.5': b235f5f676d7d2c8c971a38232eaa484221565c7b2260d7fb130523f1704a013
+  '@tiptap/react@3.30.5': ba0e781a191fd9bef1878a0e7e68397f1fa9b53348a3001ee6249aa209b21dd6
   '@tiptap/y-tiptap@3.0.7': 4f639b8298b9d219967d2398368035ac11cfbc009414031e1b347bec70cbd780
   '@vitest/browser@5.1.0': 6fe6325abc9ece5d4c0d87c920572f02c687594db6b4b506c33fcc3ddc9b753c
   '@xterm/xterm@6.0.0': 308b48f39ef61455e7c2a6c7d4c50cf2616e083ac03ea2adf47c9741d332c585
@@ -610,7 +611,7 @@ importers:
         version: 3.30.5
       '@tiptap/react':
         specifier: 3.30.5
-        version: 3.30.5(@floating-ui/dom@1.8.0)(@tiptap/core@3.30.5(patch_hash=0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c)(@tiptap/pm@3.30.5))(@tiptap/pm@3.30.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
+        version: 3.30.5(patch_hash=ba0e781a191fd9bef1878a0e7e68397f1fa9b53348a3001ee6249aa209b21dd6)(@floating-ui/dom@1.8.0)(@tiptap/core@3.30.5(patch_hash=0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c)(@tiptap/pm@3.30.5))(@tiptap/pm@3.30.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)
       '@tiptap/suggestion':
         specifier: 3.30.5
         version: 3.30.5(@floating-ui/dom@1.8.0)(@tiptap/core@3.30.5(patch_hash=0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c)(@tiptap/pm@3.30.5))(@tiptap/pm@3.30.5)
@@ -24532,7 +24533,7 @@ snapshots:
       prosemirror-transform: 1.12.0
       prosemirror-view: 1.44.1(patch_hash=33bb396f880e8acea087cbc33d5c163db7ada6714251a756053d690383de37e1)
 
-  '@tiptap/react@3.30.5(@floating-ui/dom@1.8.0)(@tiptap/core@3.30.5(patch_hash=0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c)(@tiptap/pm@3.30.5))(@tiptap/pm@3.30.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
+  '@tiptap/react@3.30.5(patch_hash=ba0e781a191fd9bef1878a0e7e68397f1fa9b53348a3001ee6249aa209b21dd6)(@floating-ui/dom@1.8.0)(@tiptap/core@3.30.5(patch_hash=0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c)(@tiptap/pm@3.30.5))(@tiptap/pm@3.30.5)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.5(react@19.2.5))(react@19.2.5)':
     dependencies:
       '@tiptap/core': 3.30.5(patch_hash=0bc5ccc8167bde0797d4cae0230f81864219a77c8987cdd17c17568b91c0173c)(@tiptap/pm@3.30.5)
       '@tiptap/pm': 3.30.5
