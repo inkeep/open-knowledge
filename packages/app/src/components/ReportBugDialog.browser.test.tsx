@@ -1495,6 +1495,230 @@ describe('ReportBugDialog signed-in account email', () => {
   });
 });
 
+describe('ReportBugDialog skipping review for inkeep.com accounts', () => {
+  const SKIP_COMPOSE = 'Skip the review step and send right away';
+  const SKIP_REVIEW = 'Skip this review step next time';
+  const CLOUD_SERVER = parseCloudServer('https://app.openknowledge.com');
+  if (CLOUD_SERVER === undefined) throw new Error('the fixture server was refused');
+
+  function makeAccount(userId: string, email: string) {
+    return {
+      userId,
+      name: 'Taylor',
+      signInName: 'Taylor',
+      signInMethod: 'google',
+      customName: null,
+      email,
+      image: null,
+      signInImage: null,
+      pictureSource: 'sign_in',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      companyDomain: null,
+    } as const;
+  }
+
+  function signInAs(userId: string, email: string) {
+    installShellClients();
+    act(() => showSignedInAccount(makeAccount(userId, email)));
+  }
+
+  function signOut() {
+    act(() => queryClient.setQueryData(SIGNED_IN_SESSION_KEY, { status: 'signed-out' }));
+  }
+
+  afterEach(() => {
+    localStorage.clear();
+    queryClient.clear();
+    endPageAccountChange();
+    resetPageAccountForTests();
+  });
+
+  test('non-inkeep.com signed-in accounts never see the skip option even if an inkeep.com account enabled it', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog();
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    expect(checkbox(SKIP_COMPOSE).getAttribute('aria-checked')).toBe('true');
+    cleanup();
+    queryClient.clear();
+    endPageAccountChange();
+    resetPageAccountForTests();
+
+    signInAs('usr_external', 'taylor@example.com');
+    await renderDialog();
+
+    expect(screen.queryByRole('checkbox', { name: SKIP_COMPOSE })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
+    expect(await screen.findByRole('heading', { name: 'Review your report' })).not.toBeNull();
+    expect(screen.queryByRole('checkbox', { name: SKIP_REVIEW })).toBeNull();
+    expect(log.sendCalls).toHaveLength(0);
+  });
+
+  test('an inkeep.com account can enable skip-review on the compose screen, persist it across reopens, and uncheck it to review again', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'Taylor@Inkeep.COM');
+    const { reopen } = await renderDialog();
+
+    expect(checkbox(SKIP_COMPOSE).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Create report' })).not.toBeNull();
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    expect(checkbox(SKIP_COMPOSE).getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    await vi.waitFor(() => expect(log.sendCalls).toHaveLength(1));
+    expect(log.createCalls).toHaveLength(1);
+    expect(log.sendCalls[0]?.metadata.email).toBe('Taylor@Inkeep.COM');
+    expect(screen.queryByRole('heading', { name: 'Review your report' })).toBeNull();
+
+    reopen();
+    await screen.findByRole('dialog', { name: 'Report a bug' });
+    expect(checkbox(SKIP_COMPOSE).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Send report' })).not.toBeNull();
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    expect(checkbox(SKIP_COMPOSE).getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
+    expect(await screen.findByRole('heading', { name: 'Review your report' })).not.toBeNull();
+    expect(log.sendCalls).toHaveLength(1);
+  });
+
+  test('an inkeep.com account can opt in from the review step so future reports skip review', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    const { reopen } = await renderDialog();
+
+    await createReport();
+    expect(checkbox(SKIP_REVIEW).getAttribute('aria-checked')).toBe('false');
+
+    await userEvent.click(checkbox(SKIP_REVIEW));
+    expect(checkbox(SKIP_REVIEW).getAttribute('aria-checked')).toBe('true');
+    expect(log.sendCalls).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    await vi.waitFor(() => expect(log.sendCalls).toHaveLength(1));
+
+    reopen();
+    await screen.findByRole('dialog', { name: 'Report a bug' });
+    expect(checkbox(SKIP_COMPOSE).getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+    await vi.waitFor(() => expect(log.sendCalls).toHaveLength(2));
+    expect(screen.queryByRole('heading', { name: 'Review your report' })).toBeNull();
+  });
+
+  test('a crash invite updates its description and sends directly when skip-review is enabled', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog({ crashInvite: BOOT_INVITE });
+
+    expect(
+      screen.getByText('A report helps us find the cause. Nothing is sent until you review it.'),
+    ).not.toBeNull();
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    expect(
+      screen.getByText(
+        'A report helps us find the cause. Nothing is sent until you choose Send report.',
+      ),
+    ).not.toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    await vi.waitFor(() => expect(log.sendCalls).toHaveLength(1));
+    expect(screen.queryByRole('heading', { name: 'Review your report' })).toBeNull();
+  });
+
+  test('signing out while the dialog is open hides the skip option and restores review before sending', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog();
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    expect(screen.getByRole('button', { name: 'Send report' })).not.toBeNull();
+
+    signOut();
+
+    expect(screen.queryByRole('checkbox', { name: SKIP_COMPOSE })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Create report' }));
+    expect(await screen.findByRole('heading', { name: 'Review your report' })).not.toBeNull();
+    expect(log.sendCalls).toHaveLength(0);
+  });
+
+  test('a failed bundle creation stays on the compose screen and does not send when skip-review is enabled', async () => {
+    const log = installBridge({
+      cloudServer: CLOUD_SERVER,
+      create: () => Promise.resolve({ ok: false, error: 'disk full' }),
+    });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog();
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    expect(await screen.findByRole('alert')).not.toBeNull();
+    expect(screen.getByText('disk full')).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Report a bug' })).not.toBeNull();
+    expect(log.sendCalls).toHaveLength(0);
+  });
+
+  test('cloud web never renders the desktop skip-review option even for an inkeep.com account', async () => {
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog();
+
+    expect(screen.queryByRole('checkbox', { name: SKIP_COMPOSE })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send report' })).not.toBeNull();
+  });
+
+  test('skip-review still falls back to review when a requested crash dump is missing from the bundle', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog({ crashInvite: BOOT_INVITE });
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    await userEvent.click(checkbox('Crash dump'));
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    expect(await screen.findByRole('heading', { name: 'Review your report' })).not.toBeNull();
+    expect(screen.getByText("The crash dump couldn't be added to this report.")).not.toBeNull();
+    expect(log.sendCalls).toHaveLength(0);
+  });
+
+  test('skip-review still falls back to review when a requested agent conversation is missing from the bundle', async () => {
+    const log = installBridge({ cloudServer: CLOUD_SERVER });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog({
+      agentChat: { threadId: 'thread-1', title: 'Table sync issue', agent: { id: 'claude-acp' } },
+    });
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    await userEvent.click(checkbox(/This conversation/));
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    expect(await screen.findByRole('heading', { name: 'Review your report' })).not.toBeNull();
+    expect(screen.getByText("The conversation couldn't be added to this report.")).not.toBeNull();
+    expect(log.sendCalls).toHaveLength(0);
+  });
+
+  test('skip-review sends directly when a requested crash dump is included in the bundle', async () => {
+    const log = installBridge({
+      cloudServer: CLOUD_SERVER,
+      create: () =>
+        Promise.resolve({
+          ...CREATE_OK,
+          summary: { ...CREATE_OK.summary, files: [...CREATE_OK.summary.files, 'extra/crash.dmp'] },
+        }),
+    });
+    signInAs('usr_inkeep', 'taylor@inkeep.com');
+    await renderDialog({ crashInvite: BOOT_INVITE });
+
+    await userEvent.click(checkbox(SKIP_COMPOSE));
+    await userEvent.click(checkbox('Crash dump'));
+    await userEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    await vi.waitFor(() => expect(log.sendCalls).toHaveLength(1));
+    expect(screen.queryByRole('heading', { name: 'Review your report' })).toBeNull();
+  });
+});
+
 describe('ReportBugDialog reporter attachments', () => {
   function pngFile(name: string, bytes = [0x89, 0x50, 0x4e, 0x47]) {
     return new File([new Uint8Array(bytes)], name, { type: 'image/png' });

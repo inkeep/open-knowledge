@@ -1987,6 +1987,9 @@ msgstr "تم حفظ نسخة استرداد من {docName} على هذا الج�
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "تم الاحتفاظ بنسخة مكررة زائدة في {scopeLabel} من: {names}. تم التحقق من أن كل أصل لم يتغير، لذا احذف تلك النسخ ثم أعد محاولة النقل."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "يساعدنا التقرير في معرفة السبب. لا يُرسل شيء حتى تختار «إرسال التقرير»."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "يساعدنا التقرير في معرفة السبب. لا يُرسل شيء قبل مراجعتك له."
 
@@ -13328,6 +13331,12 @@ msgstr "تخطٍّ"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "تخطٍّ الآن"
+
+msgid "Skip the review step and send right away"
+msgstr "تخطي خطوة المراجعة والإرسال فورًا"
+
+msgid "Skip this review step next time"
+msgstr "تخطي خطوة المراجعة هذه في المرة القادمة"
 
 msgid "Skip to content"
 msgstr "الانتقال إلى المحتوى"

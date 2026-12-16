@@ -1987,6 +1987,9 @@ msgstr "编辑被拒绝后，{docName}的恢复副本已保存在此设备上。
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel}中保留了以下技能的多余副本：{names}。每个原件都已核实未被改动，请删除这些副本，然后重试移动。"
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "报告能帮我们找到原因。在你选择“发送报告”之前不会发送任何内容。"
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "报告能帮我们找到原因。在你确认之前不会发送任何内容。"
 
@@ -13328,6 +13331,12 @@ msgstr "跳过"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "暂时跳过"
+
+msgid "Skip the review step and send right away"
+msgstr "跳过检查步骤并立即发送"
+
+msgid "Skip this review step next time"
+msgstr "下次跳过此检查步骤"
 
 msgid "Skip to content"
 msgstr "跳到内容"

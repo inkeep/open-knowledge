@@ -1987,6 +1987,9 @@ msgstr "संपादन अस्वीकार होने के बा�
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel} में इनकी एक ग़ैरज़रूरी कॉपी रखी गई है: {names}। जाँच में हर मूल अपरिवर्तित मिला, इसलिए उन कॉपियों को हटाएँ और मूव दोबारा आज़माएँ।"
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "एक रिपोर्ट हमें कारण खोजने में मदद करती है। जब तक आप \"रिपोर्ट भेजें\" नहीं चुनते, कुछ भी नहीं भेजा जाता।"
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "एक रिपोर्ट हमें कारण खोजने में मदद करती है। आपकी समीक्षा से पहले कुछ भी नहीं भेजा जाता।"
 
@@ -13328,6 +13331,12 @@ msgstr "छोड़ें"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "अभी छोड़ें"
+
+msgid "Skip the review step and send right away"
+msgstr "समीक्षा चरण छोड़ें और तुरंत भेजें"
+
+msgid "Skip this review step next time"
+msgstr "अगली बार यह समीक्षा चरण छोड़ें"
 
 msgid "Skip to content"
 msgstr "सामग्री पर जाएं"

@@ -1987,6 +1987,9 @@ msgstr "Kopia odzyskiwania {docName} została zapisana na tym urządzeniu po odr
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "Nadmiarowa kopia została zachowana w {scopeLabel} dla: {names}. Każdy oryginał został zweryfikowany jako niezmieniony, więc usuń te kopie i spróbuj przenieść ponownie."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "Raport pomaga nam znaleźć przyczynę. Nic nie jest wysyłane, dopóki nie wybierzesz „Wyślij zgłoszenie”."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "Raport pomaga nam znaleźć przyczynę. Nic nie jest wysyłane, dopóki go nie sprawdzisz."
 
@@ -13328,6 +13331,12 @@ msgstr "Pomiń"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "Pomiń na razie"
+
+msgid "Skip the review step and send right away"
+msgstr "Pomiń krok sprawdzania i wyślij od razu"
+
+msgid "Skip this review step next time"
+msgstr "Pomiń ten krok sprawdzania następnym razem"
 
 msgid "Skip to content"
 msgstr "Przejdź do treści"

@@ -1987,6 +1987,9 @@ msgstr "Salinan pemulihan {docName} tersimpan di perangkat ini setelah suatu pen
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "Salinan yang tidak diperlukan disimpan di {scopeLabel} untuk: {names}. Setiap aslinya sudah diverifikasi tidak berubah, jadi hapus salinan itu lalu coba pemindahan lagi."
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "Laporan membantu kami menemukan penyebabnya. Tidak ada yang dikirim sampai Anda memilih \"Kirim laporan\"."
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "Laporan membantu kami menemukan penyebabnya. Tidak ada yang dikirim sampai Anda meninjaunya."
 
@@ -13328,6 +13331,12 @@ msgstr "Lewati"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "Lewati dulu"
+
+msgid "Skip the review step and send right away"
+msgstr "Lewati langkah peninjauan dan kirim langsung"
+
+msgid "Skip this review step next time"
+msgstr "Lewati langkah peninjauan ini lain kali"
 
 msgid "Skip to content"
 msgstr "Lewati ke konten"

@@ -91,6 +91,11 @@ import { useContactEmail } from '@/hooks/use-contact-email';
 import { brainCapabilities, getBrowserBrainPrincipal } from '@/lib/brain-capabilities';
 import { BUG_REPORT_ITEM_MESSAGES, bugReportItemMessages } from '@/lib/bug-report-consent-copy';
 import { bugReportSendManager } from '@/lib/bug-report-send-manager';
+import {
+  isInkeepEmail,
+  setBugReportSkipReview,
+  useBugReportSkipReview,
+} from '@/lib/bug-report-skip-review';
 import { formatBundleSize, zipBasename } from '@/lib/bug-report-support';
 import { canCompressVideo } from '@/lib/bug-report-video-file';
 import { okCliCommandName, okCliRunsFolderCommands } from '@/lib/channel-cli-copy';
@@ -363,6 +368,9 @@ function ReportBugDialog({
 
   const rememberedEmail = useContactEmail().email;
   const accountEmail = useKnownSignedInEmail({ load: desktop && open });
+  const canSkipReview = desktop && isInkeepEmail(accountEmail);
+  const skipReviewEnabled = useBugReportSkipReview();
+  const skipReview = canSkipReview && skipReviewEnabled;
 
   const offered = bugReportItemsFor(host, {
     screenshotCaptured: screenshot !== null && screenshotRoom,
@@ -502,6 +510,7 @@ function ReportBugDialog({
       return;
     }
     if (!emailIsValid()) return;
+    const shouldSkipReview = skipReview;
     const seq = ++opSeqRef.current;
     setPhase({ step: 'compose', creating: true, createError: null });
     const attachmentInputs = await toAttachmentInputs(attachments);
@@ -528,6 +537,11 @@ function ReportBugDialog({
     if (opSeqRef.current !== seq) return;
     if (result.ok) {
       attachmentIntake.clearProblem();
+      const report: CreatedReport = {
+        zipPath: result.zipPath,
+        zipSizeBytes: result.zipSizeBytes,
+        summary: result.summary,
+      };
       const conversationMissing =
         conversationRequested && !result.summary.files.some(isBugReportAgentChatEntry);
       const crashDumpMissing =
@@ -535,13 +549,18 @@ function ReportBugDialog({
         (crashDumpRequested && !result.summary.files.some(isBugReportCrashDumpEntry));
       const localDiagnosticsMissing =
         localDiagnosticsRequested && !result.summary.files.some(isBugReportLocalDiagnosticsEntry);
+      if (
+        shouldSkipReview &&
+        !conversationMissing &&
+        !crashDumpMissing &&
+        !localDiagnosticsMissing
+      ) {
+        handleSend(report);
+        return;
+      }
       setPhase({
         step: 'review',
-        report: {
-          zipPath: result.zipPath,
-          zipSizeBytes: result.zipSizeBytes,
-          summary: result.summary,
-        },
+        report,
         conversationMissing,
         crashDumpMissing,
         localDiagnosticsMissing,
@@ -663,9 +682,16 @@ function ReportBugDialog({
                       <Trans>OpenKnowledge quit unexpectedly last time.</Trans>
                     </p>
                     <DialogDescription className="mt-0.5 text-1sm">
-                      <Trans>
-                        A report helps us find the cause. Nothing is sent until you review it.
-                      </Trans>
+                      {skipReview ? (
+                        <Trans>
+                          A report helps us find the cause. Nothing is sent until you choose Send
+                          report.
+                        </Trans>
+                      ) : (
+                        <Trans>
+                          A report helps us find the cause. Nothing is sent until you review it.
+                        </Trans>
+                      )}
                     </DialogDescription>
                   </div>
                 </div>
@@ -835,6 +861,16 @@ function ReportBugDialog({
                 </fieldset>
               )}
               {!desktop && shake !== undefined && <ShakeSetting control={shake} disabled={busy} />}
+              {canSkipReview && (
+                <div className="border-t pt-3">
+                  <SkipReviewCheckbox
+                    checked={skipReviewEnabled}
+                    disabled={busy}
+                    label={t`Skip the review step and send right away`}
+                    onCheckedChange={setBugReportSkipReview}
+                  />
+                </div>
+              )}
               {desktop && crashInvite === undefined && crashContext === undefined ? (
                 <BugReportPreviousReports />
               ) : null}
@@ -857,7 +893,13 @@ function ReportBugDialog({
                 disabled={busy || recordingActivity !== 'idle'}
               >
                 {busy && <Spinner className="size-4" aria-hidden="true" />}
-                <span>{desktop ? <Trans>Create report</Trans> : <Trans>Send report</Trans>}</span>
+                <span>
+                  {desktop && !skipReview ? (
+                    <Trans>Create report</Trans>
+                  ) : (
+                    <Trans>Send report</Trans>
+                  )}
+                </span>
               </Button>
             </DialogFooter>
           </>
@@ -910,6 +952,14 @@ function ReportBugDialog({
                   </Trans>
                 </span>
               </div>
+              {canSkipReview && (
+                <SkipReviewCheckbox
+                  checked={skipReviewEnabled}
+                  disabled={false}
+                  label={t`Skip this review step next time`}
+                  onCheckedChange={setBugReportSkipReview}
+                />
+              )}
             </DialogBody>
             <DialogFooter className="sm:justify-between">
               <Button variant="ghost" onClick={() => setPhase(COMPOSE_IDLE)}>
@@ -1473,6 +1523,34 @@ function ZipCard({ zipPath, zipSizeBytes, fileCount, rawDumpIncluded, onReveal }
 }
 
 export default ReportBugDialog;
+
+function SkipReviewCheckbox({
+  checked,
+  disabled,
+  label,
+  onCheckedChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  label: string;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2.5">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(value) => onCheckedChange(value === true)}
+        className="mt-0.5 bg-background"
+      />
+      <label htmlFor={id} className="text-sm text-foreground">
+        {label}
+      </label>
+    </div>
+  );
+}
 
 function ShakeSetting({ control, disabled }: { control: CloudShakeControl; disabled: boolean }) {
   const switchId = useId();

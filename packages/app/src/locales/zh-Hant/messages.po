@@ -1987,6 +1987,9 @@ msgstr "編輯遭拒後，{docName}的復原副本已儲存在這部裝置上。
 msgid "A redundant copy was kept in {scopeLabel} for: {names}. Each original was verified unchanged, so remove those copies and retry the move."
 msgstr "{scopeLabel}中保留了以下技能的多餘副本：{names}。每個原件都已核實未被更動，請刪除這些副本，然後重試移動。"
 
+msgid "A report helps us find the cause. Nothing is sent until you choose Send report."
+msgstr "回報能幫我們找出原因。在你選擇「傳送回報」之前不會傳送任何內容。"
+
 msgid "A report helps us find the cause. Nothing is sent until you review it."
 msgstr "回報能幫我們找出原因。在你檢查過之前不會送出任何內容。"
 
@@ -13328,6 +13331,12 @@ msgstr "略過"
 #. Secondary footer action that dismisses first-launch setup without writing any config
 msgid "Skip for now"
 msgstr "暫時略過"
+
+msgid "Skip the review step and send right away"
+msgstr "略過檢查步驟並立即傳送"
+
+msgid "Skip this review step next time"
+msgstr "下次略過此檢查步驟"
 
 msgid "Skip to content"
 msgstr "跳至內容"
