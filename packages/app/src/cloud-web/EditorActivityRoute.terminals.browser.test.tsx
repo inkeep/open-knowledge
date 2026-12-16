@@ -21,10 +21,9 @@ import {
 } from './desktop-window/desktop-window.test-helper';
 import { liveTerminalPaneAnswers } from './desktop-window/terminal-pane-answers.test-helper';
 import {
-  expectShownTerminalRows,
   expectTerminalTreeToContain,
   fullScreenTui,
-  shownTerminalRows,
+  observeTerminalScreens,
   terminalTreeText,
 } from './desktop-window/terminal-tui-screen.test-helper';
 
@@ -143,7 +142,8 @@ test('an agent CLI running behind Brain settings is not launched again on return
 });
 
 test('a program left in a background terminal tab behind Brain settings shows its screen as drawn when its tab is selected, and its next output in view', async () => {
-  const shells = await openLocalBrainTerminal();
+  const { members, shownTerminalRows, expectShownTerminalRows } = observeTerminalScreens();
+  const shells = await openLocalBrainTerminal(members);
   await expect
     .poll(() => shownTerminalRows('Terminal 1')?.length)
     .toBe(shells.size('live-terminal-1').rows);
@@ -167,7 +167,8 @@ test('a program left in a background terminal tab behind Brain settings shows it
 });
 
 test('a program in a background terminal tab whose dock got shorter before Brain settings shows its screen at the new size when its tab is selected, and its next output in view', async () => {
-  const shells = await openLocalBrainTerminal();
+  const { members, shownTerminalRows, expectShownTerminalRows } = observeTerminalScreens();
+  const shells = await openLocalBrainTerminal(members);
   await expect
     .poll(() => shownTerminalRows('Terminal 1')?.length)
     .toBe(shells.size('live-terminal-1').rows);

@@ -1,4 +1,5 @@
-import { expect } from 'vitest';
+import { Terminal } from '@xterm/xterm';
+import { expect, onTestFinished, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import type { TerminalSize } from './terminal-pane-answers.test-helper';
 
@@ -55,6 +56,7 @@ export function fullScreenTui(size: TerminalSize): FullScreenTui {
       if (next.cols !== cols)
         throw new Error(`The TUI redraws at ${cols} columns, not ${next.cols}`);
       rows = next.rows;
+      lines[history.length - 1] = `Working at ${cols} × ${rows}`;
       const screen = visible();
       return {
         bytes: `\x1b[H${screen.map((line) => `\x1b[2K${line}`).join('\r\n')}\x1b[${cols}G`,
@@ -64,27 +66,57 @@ export function fullScreenTui(size: TerminalSize): FullScreenTui {
   };
 }
 
-export function shownTerminalRows(tabName: string): string[] | null {
-  const tab = page.getByRole('tab', { name: tabName, exact: true }).element();
-  const panelId = tab.getAttribute('aria-controls');
-  const panel = panelId === null ? null : document.getElementById(panelId);
-  if (panel === null) throw new Error(`The ${tabName} tab controls no panel`);
-  if (panel.getClientRects().length === 0) return null;
-  const tree = panel.querySelector('.xterm-accessibility-tree');
-  if (tree === null) return null;
-  return [...tree.children].map((row) => (row.textContent ?? '').replaceAll(' ', ' ').trimEnd());
+export function observeTerminalScreens() {
+  const screens = new WeakMap<Element, (string | undefined)[]>();
+  const open = Terminal.prototype.open;
+  const spy = vi.spyOn(Terminal.prototype, 'open').mockImplementation(function (
+    this: Terminal,
+    parent,
+  ) {
+    open.call(this, parent);
+    const element = this.element;
+    if (element === undefined) throw new Error('The opened terminal has no element');
+    this.onRender(() => {
+      const buffer = this.buffer.active;
+      screens.set(
+        element,
+        Array.from({ length: this.rows }, (_, row) =>
+          buffer.getLine(buffer.viewportY + row)?.translateToString(true),
+        ),
+      );
+    });
+  });
+  onTestFinished(() => spy.mockRestore());
+
+  function shownTerminalRows(tabName: string) {
+    const tab = page.getByRole('tab', { name: tabName, exact: true }).element();
+    const panelId = tab.getAttribute('aria-controls');
+    const panel = panelId === null ? null : document.getElementById(panelId);
+    if (panel === null) throw new Error(`The ${tabName} tab controls no panel`);
+    if (panel.getClientRects().length === 0) return null;
+    const terminal = panel.querySelector('.xterm');
+    const rows = terminal && screens.get(terminal);
+    if (!rows) throw new Error(`The ${tabName} terminal has not rendered`);
+    return rows;
+  }
+
+  async function expectShownTerminalRows(tabName: string, screen: readonly string[]) {
+    await expect.poll(() => shownTerminalRows(tabName), { timeout: 2000 }).toEqual(screen);
+  }
+
+  return {
+    members: {
+      accessibility: { isScreenReaderActive: () => false, onScreenReaderChanged: () => () => {} },
+    },
+    shownTerminalRows,
+    expectShownTerminalRows,
+  };
 }
 
 // UPSTREAM(@xterm/xterm@6.0.0): the accessibility tree refreshes at most once per this many ms (TimeBasedDebouncer, not exported), so keep this equal to it
 const XTERM_ACCESSIBILITY_REFRESH_MS = 1000;
 
 const XTERM_ACCESSIBILITY_TREE_POLL = { timeout: 2 * XTERM_ACCESSIBILITY_REFRESH_MS };
-
-export async function expectShownTerminalRows(tabName: string, screen: readonly string[]) {
-  await expect
-    .poll(() => shownTerminalRows(tabName), XTERM_ACCESSIBILITY_TREE_POLL)
-    .toEqual(screen);
-}
 
 export function terminalTreeText(): string {
   return [...document.querySelectorAll('.xterm-accessibility-tree')]
