@@ -10837,27 +10837,27 @@ Homepage: https://github.com/lillallol/outline-pdf-data-structure#readme
 
 Copyright (c) lillallol
 
-### `@lingui/babel-plugin-lingui-macro@6.12.0`
+### `@lingui/babel-plugin-lingui-macro@6.13.0`
 Homepage: https://lingui.dev
 
 Copyright (c) 2017-2022 Tomáš Ehrlich, (c) 2022-2023 Crowdin.
 
-### `@lingui/conf@6.12.0`
+### `@lingui/conf@6.13.0`
 Homepage: https://lingui.dev
 
 Copyright (c) 2017-2022 Tomáš Ehrlich, (c) 2022-2023 Crowdin.
 
-### `@lingui/core@6.12.0`
+### `@lingui/core@6.13.0`
 Homepage: https://lingui.dev
 
 Copyright (c) 2017-2022 Tomáš Ehrlich, (c) 2022-2023 Crowdin.
 
-### `@lingui/message-utils@6.12.0`
+### `@lingui/message-utils@6.13.0`
 Homepage: https://lingui.dev
 
 Copyright (c) 2017-2022 Tomáš Ehrlich, (c) 2022-2023 Crowdin.
 
-### `@lingui/react@6.12.0`
+### `@lingui/react@6.13.0`
 Homepage: https://lingui.dev
 
 Copyright (c) 2017-2022 Tomáš Ehrlich, (c) 2022-2023 Crowdin.
@@ -17914,7 +17914,6 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `@handlewithcare/remark-prosemirror@0.1.5` | `patches/@handlewithcare%2Fremark-prosemirror@0.1.5.patch` |
 | `@hocuspocus/provider@4.7.1` | `patches/@hocuspocus__provider@4.7.1.patch` |
 | `@hocuspocus/server@4.6.0` | `patches/@hocuspocus__server@4.6.0.patch` |
-| `@lingui/core@6.12.0` | `patches/@lingui%2Fcore@6.12.0.patch` |
 | `@pierre/diffs@1.3.6` | `patches/@pierre%2Fdiffs@1.3.6.patch` |
 | `@pierre/trees@1.0.0-beta.4` | `patches/@pierre%2Ftrees@1.0.0-beta.4.patch` |
 | `@radix-ui/react-tooltip@1.2.8` | `patches/@radix-ui__react-tooltip@1.2.8.patch` |

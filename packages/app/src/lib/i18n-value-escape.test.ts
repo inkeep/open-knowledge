@@ -8,7 +8,7 @@ function freshI18n(messages: Messages) {
   return i18n;
 }
 
-describe('lingui escape decoding (patched @lingui/core)', () => {
+describe('Lingui escape decoding', () => {
   it('leaves \\x / \\u sequences inside interpolated values verbatim', () => {
     const i18n = freshI18n({ msg: 'Will be created at: {path}' });
     expect(i18n._('msg', { path: 'C:\\Users\\x64qa' })).toBe(
