@@ -126,6 +126,7 @@ export default {
         'scripts/verify-native-windows-tools.mjs',
         'scripts/check-browser-storage-exemptions.mjs',
         'scripts/check-no-major-changeset.mjs',
+        '.github/scripts/capture-release-bundle.mjs',
       ],
       vitest: { entry: ['**/*.uncached.test.{ts,tsx,mjs}', '!.{agents,codex}/skills/**'] },
     },

@@ -797,16 +797,14 @@ function holderSuffix(crate) {
   return crate.copyright ? ` — ${crate.copyright}` : '';
 }
 
-function bundledRustCratesSection() {
-  if (!existsSync(NATIVE_CONFIG_CARGO_LOCK)) {
+export function nativeRuntimeCrates(lockPath) {
+  if (!existsSync(lockPath)) {
     throw new Error(
-      `Cargo.lock not found at ${NATIVE_CONFIG_CARGO_LOCK} — cannot attribute the ` +
+      `Cargo.lock not found at ${lockPath}: cannot attribute the ` +
         'native-config addon Rust crates.',
     );
   }
-  const pkgs = parseCargoLockPackages(NATIVE_CONFIG_CARGO_LOCK).filter(
-    (p) => p.name !== NATIVE_CONFIG_CRATE,
-  );
+  const pkgs = parseCargoLockPackages(lockPath).filter((p) => p.name !== NATIVE_CONFIG_CRATE);
 
   const unclassified = [];
   for (const { name } of pkgs) {
@@ -827,9 +825,13 @@ function bundledRustCratesSection() {
     );
   }
 
-  const runtime = pkgs
+  return pkgs
     .filter((p) => p.name in RUST_RUNTIME_CRATES)
     .sort((a, b) => byteCompare(a.name, b.name) || byteCompare(a.version, b.version));
+}
+
+function bundledRustCratesSection() {
+  const runtime = nativeRuntimeCrates(NATIVE_CONFIG_CARGO_LOCK);
   assertCratesAttributable(
     runtime.map((p) => ({ ...p, ...RUST_RUNTIME_CRATES[p.name] })),
     'RUST_RUNTIME_CRATES in scripts/generate-third-party-notices.mjs',
