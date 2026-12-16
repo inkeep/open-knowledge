@@ -84,10 +84,39 @@ export function findMirrorSource(tree: MdastNodeLike, name: string): MdxJsxFlowE
   return null;
 }
 
+interface MdxJsxElementLike extends MdastNodeLike {
+  type: 'mdxJsxFlowElement' | 'mdxJsxTextElement';
+  attributes?: MdxJsxAttrLike[];
+}
+
+const HOST_PAGE_ATTRIBUTES = new Set(['style', 'class', 'classname', 'id', 'name']);
+
+function isMdxJsxElement(node: MdastNodeLike): node is MdxJsxElementLike {
+  return node.type === 'mdxJsxFlowElement' || node.type === 'mdxJsxTextElement';
+}
+
+function isStaticHostPageAttribute(attr: MdxJsxAttrLike): boolean {
+  return (
+    attr.type === 'mdxJsxAttribute' &&
+    HOST_PAGE_ATTRIBUTES.has(attr.name?.toLowerCase() ?? '') &&
+    (attr.value === null || typeof attr.value === 'string')
+  );
+}
+
+function withoutHostPageAttributes(node: MdastNodeLike): MdastNodeLike {
+  const children = node.children?.map(withoutHostPageAttributes);
+  const copy = children === undefined ? { ...node } : { ...node, children };
+  if (!isMdxJsxElement(node) || node.attributes === undefined) return copy;
+  return {
+    ...copy,
+    attributes: node.attributes.filter((attr) => !isStaticHostPageAttribute(attr)),
+  };
+}
+
 export function renderMirrorSubtree(node: MdxJsxFlowElementLike): string {
   const synthRoot: MdastRootLike = {
     type: 'root',
-    children: node.children ?? [],
+    children: (node.children ?? []).map(withoutHostPageAttributes),
   };
   // biome-ignore lint/suspicious/noExplicitAny: structural type match across the core boundary
   return mdastToHtml(synthRoot as any);
