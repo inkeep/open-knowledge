@@ -85,7 +85,7 @@ function writerAttribution() {
 }
 
 export const brains = sqliteTable('brains', {
-  projectId: text('brain_id').primaryKey(),
+  brainId: text('brain_id').primaryKey(),
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   searchInitialized: integer('search_initialized').notNull().default(0),
@@ -100,16 +100,16 @@ export const localProjectionBindings = sqliteTable(
   'local_projection_bindings',
   {
     bindingId: text('binding_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     generation: text('generation').notNull(),
     bindingEpoch: integer('binding_epoch').notNull(),
     state: text('state', { enum: ['preparing', 'active', 'paused'] }).notNull(),
     rootPath: text('root_path').notNull(),
   },
   (t) => [
-    uniqueIndex('local_projection_brain_unique').on(t.projectId),
+    uniqueIndex('local_projection_brain_unique').on(t.brainId),
     check('local_projection_binding_epoch_positive', sql`${t.bindingEpoch} > 0`),
     check('local_projection_binding_state', sql`${t.state} IN ('preparing', 'active', 'paused')`),
   ],
@@ -257,7 +257,7 @@ export const brainSettings = sqliteTable(
   {
     brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     name: text('name').notNull(),
     value: text('value').notNull(),
   },
@@ -269,7 +269,7 @@ export const brainOpens = sqliteTable(
   {
     brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     principalId: text('principal_id').notNull(),
     openedAt: integer('opened_at').notNull(),
   },
@@ -301,9 +301,9 @@ export const folders = sqliteTable(
   'folders',
   {
     folderId: text('folder_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     parentFolderId: text('parent_folder_id'),
     name: text('name').notNull(),
     nameFold: text('name_fold'),
@@ -324,10 +324,10 @@ export const folders = sqliteTable(
       name: 'folders_parent_folder_fk',
     }),
     uniqueIndex(FOLDERS_SIBLING_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.name)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.name)
       .where(sql`${t.deletedAt} is null`),
     uniqueIndex(FOLDERS_SIBLING_FOLD_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
       .where(sql`${t.deletedAt} is null`),
     index('folders_parent_idx').on(t.parentFolderId).where(sql`${t.parentFolderId} IS NOT NULL`),
     index('folders_deleted_at_idx')
@@ -372,7 +372,7 @@ export const folders = sqliteTable(
       .on(t.parentFolderId, sql`${t.contentModifiedAt} DESC`, t.sortUnicodeKey, t.folderId)
       .where(sql`${t.deletedAt} is null`),
     index('folders_restorable_until')
-      .on(t.projectId, t.restorableUntil)
+      .on(t.brainId, t.restorableUntil)
       .where(sql`${t.restorableUntil} is not null`),
   ],
 );
@@ -381,9 +381,9 @@ export const docs = sqliteTable(
   'docs',
   {
     docId: text('doc_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     parentFolderId: text('parent_folder_id').references(() => folders.folderId),
     name: text('name').notNull(),
     nameFold: text('name_fold'),
@@ -403,10 +403,10 @@ export const docs = sqliteTable(
   },
   (t) => [
     uniqueIndex(DOCS_SIBLING_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.name)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.name)
       .where(sql`${t.deletedAt} is null`),
     uniqueIndex(DOCS_SIBLING_FOLD_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
       .where(sql`${t.deletedAt} is null`),
     index('docs_parent_idx').on(t.parentFolderId).where(sql`${t.parentFolderId} IS NOT NULL`),
     index('docs_parent_natural_live')
@@ -461,7 +461,7 @@ export const docs = sqliteTable(
       .where(sql`${t.deletedAt} is null`),
     index('docs_deleted_at_idx').on(t.deletedAt).where(sql`${t.deletedAt} is not null`),
     index('docs_restorable_until')
-      .on(t.projectId, t.restorableUntil)
+      .on(t.brainId, t.restorableUntil)
       .where(sql`${t.restorableUntil} is not null`),
   ],
 );
@@ -481,9 +481,9 @@ export const assets = sqliteTable(
   'assets',
   {
     assetId: text('asset_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     parentFolderId: text('parent_folder_id').references(() => folders.folderId),
     name: text('name').notNull(),
     nameFold: text('name_fold').notNull(),
@@ -517,12 +517,12 @@ export const assets = sqliteTable(
   },
   (t) => [
     uniqueIndex(ASSETS_SIBLING_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
       .where(sql`${t.deletedAt} is null`),
     index('assets_brain_parent_sha_live')
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.sha256)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.sha256)
       .where(sql`${t.deletedAt} is null`),
-    index('assets_brain_sha').on(t.projectId, t.sha256),
+    index('assets_brain_sha').on(t.brainId, t.sha256),
     index('assets_parent_idx').on(t.parentFolderId).where(sql`${t.parentFolderId} IS NOT NULL`),
     index('assets_parent_natural_live')
       .on(t.parentFolderId, t.sortKey, t.name, t.assetId)
@@ -575,7 +575,7 @@ export const assets = sqliteTable(
       .on(t.parentFolderId, sql`${t.contentModifiedAt} DESC`, t.sortUnicodeKey, t.assetId)
       .where(sql`${t.deletedAt} is null`),
     index('assets_restorable_until')
-      .on(t.projectId, t.restorableUntil)
+      .on(t.brainId, t.restorableUntil)
       .where(sql`${t.restorableUntil} is not null`),
     check('assets_byte_length', sql`${t.byteLength} >= 0`),
     check('assets_sha256', sql`length(${t.sha256}) = 64 AND ${t.sha256} NOT GLOB '*[^0-9a-f]*'`),
@@ -664,14 +664,14 @@ export const assetVersions = sqliteTable(
 export const storedObjects = sqliteTable(
   'stored_objects',
   {
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     storedKey: text('stored_key').notNull(),
     byteLength: integer('byte_length').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.projectId, t.storedKey] }),
+    primaryKey({ columns: [t.brainId, t.storedKey] }),
     check('stored_objects_byte_length', sql`${t.byteLength} >= 0`),
     check('stored_objects_key_present', sql`length(${t.storedKey}) > 0`),
   ],
@@ -680,9 +680,9 @@ export const storedObjects = sqliteTable(
 export const storedObjectDeletes = sqliteTable(
   'stored_object_deletes',
   {
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     storedKey: text('stored_key').notNull(),
     byteLength: integer('byte_length').notNull(),
     createdAt: counter('created_at').notNull(),
@@ -691,7 +691,7 @@ export const storedObjectDeletes = sqliteTable(
     lastError: text('last_error'),
   },
   (t) => [
-    primaryKey({ columns: [t.projectId, t.storedKey] }),
+    primaryKey({ columns: [t.brainId, t.storedKey] }),
     index('stored_object_deletes_retry').on(t.retryAt),
     check('stored_object_deletes_byte_length', sql`${t.byteLength} >= 0`),
     check('stored_object_deletes_attempts', sql`${t.attempts} >= 0`),
@@ -710,9 +710,9 @@ export const uploads = sqliteTable(
   'uploads',
   {
     uploadId: text('upload_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     assetId: text('asset_id').notNull(),
     replaceExpectedEtag: text('replace_expected_etag'),
     state: text('state').$type<'uploading' | 'unfinished' | 'complete' | 'discarded'>().notNull(),
@@ -774,22 +774,22 @@ export const uploads = sqliteTable(
       .on(t.supersededPartTokenHash)
       .where(sql`${t.supersededPartTokenHash} IS NOT NULL`),
     index('uploads_request_by_principal')
-      .on(t.projectId, t.uploadedBy, t.requestId, t.createdAt, t.uploadId)
+      .on(t.brainId, t.uploadedBy, t.requestId, t.createdAt, t.uploadId)
       .where(sql`${t.requestId} IS NOT NULL`),
     uniqueIndex(UPLOADS_HELD_NAME_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
       .where(HELD_UPLOAD),
     uniqueIndex(UPLOADS_IDEMPOTENCY_UNIQUE_INDEX)
-      .on(t.projectId, t.uploadedBy, t.idempotencyKey)
+      .on(t.brainId, t.uploadedBy, t.idempotencyKey)
       .where(sql`${t.idempotencyKey} IS NOT NULL`),
     index('uploads_parent_idx').on(t.parentFolderId).where(sql`${t.parentFolderId} IS NOT NULL`),
     index('uploads_parent_held')
       .on(t.parentFolderId, t.sortKey, t.name, t.assetId)
       .where(HELD_UPLOAD),
     index('uploads_open_by_principal')
-      .on(t.projectId, t.uploadedBy)
+      .on(t.brainId, t.uploadedBy)
       .where(sql`${t.state} IN ('uploading', 'unfinished')`),
-    index('uploads_started_by_principal').on(t.projectId, t.uploadedBy, t.createdAt, t.uploadId),
+    index('uploads_started_by_principal').on(t.brainId, t.uploadedBy, t.createdAt, t.uploadId),
     index('uploads_expiry_due').on(t.expiresAt).where(sql`${t.state} = 'uploading'`),
     index('uploads_abort_due').on(t.abortAfter).where(sql`${t.abortAfter} IS NOT NULL`),
     check('uploads_state', sql`${t.state} IN ('uploading', 'unfinished', 'complete', 'discarded')`),
@@ -848,9 +848,9 @@ export const symlinks = sqliteTable(
   'symlinks',
   {
     symlinkId: text('symlink_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     parentFolderId: text('parent_folder_id').references(() => folders.folderId),
     name: text('name').notNull(),
     nameFold: text('name_fold').notNull(),
@@ -862,7 +862,7 @@ export const symlinks = sqliteTable(
   },
   (t) => [
     uniqueIndex(SYMLINKS_SIBLING_UNIQUE_INDEX)
-      .on(t.projectId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
+      .on(t.brainId, sql`coalesce(${t.parentFolderId}, ${ROOT_PARENT_SENTINEL})`, t.nameFold)
       .where(sql`${t.deletedAt} is null`),
     index('symlinks_parent_idx').on(t.parentFolderId).where(sql`${t.parentFolderId} IS NOT NULL`),
     index('symlinks_parent_live')
@@ -882,9 +882,9 @@ export const catalogEvents = sqliteTable(
     eventId: text('event_id')
       .primaryKey()
       .$defaultFn(() => generateResourceId('catalogEvent')),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     docId: text('doc_id').references(() => docs.docId),
     folderId: text('folder_id').references(() => folders.folderId),
     assetId: text('asset_id').references(() => assets.assetId),
@@ -902,10 +902,10 @@ export const catalogEvents = sqliteTable(
   (t) => [
     index('catalog_events_doc_idx').on(t.docId, t.actorTimestamp),
     index('catalog_events_vacating_idx')
-      .on(t.projectId, t.actorTimestamp)
+      .on(t.brainId, t.actorTimestamp)
       .where(sql`${t.docId} IS NOT NULL AND ${t.op} IN ('rename', 'delete')`),
     index('catalog_events_vacated_name_idx')
-      .on(t.projectId, t.fromName, t.actorTimestamp)
+      .on(t.brainId, t.fromName, t.actorTimestamp)
       .where(sql`${t.docId} IS NOT NULL AND ${t.op} IN ('rename', 'delete')`),
     index('catalog_events_asset_idx').on(t.assetId).where(sql`${t.assetId} IS NOT NULL`),
     index('catalog_events_folder_idx')
@@ -927,9 +927,9 @@ export const docUpdates = sqliteTable(
     totalBytes: integer('total_bytes').notNull(),
     chunkCount: integer('chunk_count').notNull(),
     session: text('session').notNull(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     actorTimestamp: counter('actor_timestamp').notNull(),
     summary: text('summary'),
     ...writerAttribution(),
@@ -938,7 +938,7 @@ export const docUpdates = sqliteTable(
     primaryKey({ columns: [t.docId, t.epoch, t.seq] }),
     check(
       'doc_updates_metadata',
-      sql`length(CAST(${t.docId} AS BLOB)) + length(CAST(${t.epoch} AS BLOB)) + length(CAST(${t.session} AS BLOB)) + length(CAST(${t.projectId} AS BLOB)) + coalesce(length(CAST(${t.summary} AS BLOB)),0) <= ${rowMetadataBytes}`,
+      sql`length(CAST(${t.docId} AS BLOB)) + length(CAST(${t.epoch} AS BLOB)) + length(CAST(${t.session} AS BLOB)) + length(CAST(${t.brainId} AS BLOB)) + coalesce(length(CAST(${t.summary} AS BLOB)),0) <= ${rowMetadataBytes}`,
     ),
     check('doc_updates_payload', binaryParentPayload(t)),
   ],
@@ -1035,9 +1035,9 @@ export const recentWrites = sqliteTable(
 );
 
 export const archiveTimelines = sqliteTable('archive_timelines', {
-  projectId: text('brain_id')
+  brainId: text('brain_id')
     .primaryKey()
-    .references(() => brains.projectId),
+    .references(() => brains.brainId),
   timeline: text('timeline').notNull(),
   createdAt: counter('created_at').notNull(),
 });
@@ -1045,9 +1045,9 @@ export const archiveTimelines = sqliteTable('archive_timelines', {
 export const archivePacing = sqliteTable(
   'archive_pacing',
   {
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     pass: text('pass').notNull(),
     failures: integer('failures').notNull(),
     startedAt: counter('started_at').notNull(),
@@ -1055,15 +1055,15 @@ export const archivePacing = sqliteTable(
     pacedUntil: counter('paced_until'),
   },
   (t) => [
-    primaryKey({ columns: [t.projectId, t.pass] }),
+    primaryKey({ columns: [t.brainId, t.pass] }),
     check('archive_pacing_pass', sql`${t.pass} IN ('seal', 'prune')`),
   ],
 );
 
 export const archivePruneState = sqliteTable('archive_prune_state', {
-  projectId: text('brain_id')
+  brainId: text('brain_id')
     .primaryKey()
-    .references(() => brains.projectId),
+    .references(() => brains.brainId),
   dueAt: counter('due_at'),
   reportedAt: counter('reported_at'),
 });
@@ -1096,9 +1096,9 @@ export const docCleanup = sqliteTable(
 );
 
 export const docCleanupSchedule = sqliteTable('doc_cleanup_schedule', {
-  projectId: text('brain_id')
+  brainId: text('brain_id')
     .primaryKey()
-    .references(() => brains.projectId),
+    .references(() => brains.brainId),
   dueAt: counter('due_at'),
   computedAt: counter('computed_at').notNull(),
 });
@@ -1209,9 +1209,9 @@ export const skillBaselines = sqliteTable(
   'skill_baselines',
   {
     captureId: text('capture_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     subjectKey: text('subject_key').notNull(),
     path: text('path').notNull(),
     metadata: text('metadata').notNull(),
@@ -1222,7 +1222,7 @@ export const skillBaselines = sqliteTable(
     createdAt: counter('created_at').notNull(),
   },
   (t) => [
-    index('skill_baselines_subject_idx').on(t.projectId, t.subjectKey, t.createdAt),
+    index('skill_baselines_subject_idx').on(t.brainId, t.subjectKey, t.createdAt),
     check(
       'skill_baselines_metadata',
       sql`length(CAST(${t.metadata} AS BLOB)) <= ${rowMetadataBytes}`,
@@ -1560,35 +1560,35 @@ export const brainEntitlementsCopy = sqliteTable(
 export const skillCopyPlacements = sqliteTable(
   'skill_copy_placements',
   {
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     skillName: text('skill_name').notNull(),
     copyPath: text('copy_path').notNull(),
     syncedHash: text('synced_hash').notNull(),
     updatedAt: timestampMsDefaultNow('updated_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.projectId, t.skillName, t.copyPath] })],
+  (t) => [primaryKey({ columns: [t.brainId, t.skillName, t.copyPath] })],
 );
 
 export const skillCopyConversions = sqliteTable('skill_copy_conversions', {
-  projectId: text('brain_id')
+  brainId: text('brain_id')
     .primaryKey()
-    .references(() => brains.projectId),
+    .references(() => brains.brainId),
   completedAt: timestampMsDefaultNow('completed_at').notNull(),
 });
 
 export const skillImports = sqliteTable(
   'skill_imports',
   {
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     skillName: text('skill_name').notNull(),
     entryJson: text('entry_json').notNull(),
     updatedAt: timestampMsDefaultNow('updated_at').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.projectId, t.skillName] })],
+  (t) => [primaryKey({ columns: [t.brainId, t.skillName] })],
 );
 
 export const BYTE_JOURNAL_STAGES = ['moving', 'held'] as const;
@@ -1598,9 +1598,9 @@ export const localByteJournal = sqliteTable(
   'local_byte_journal',
   {
     journalId: text('journal_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     assetId: text('asset_id').notNull(),
     deletedAt: integer('deleted_at'),
     originPath: text('origin_path').notNull(),
@@ -1613,12 +1613,12 @@ export const localByteJournal = sqliteTable(
   },
   (t) => [
     uniqueIndex('local_byte_journal_entry')
-      .on(t.projectId, t.assetId, t.deletedAt)
+      .on(t.brainId, t.assetId, t.deletedAt)
       .where(sql`${t.deletedAt} IS NOT NULL`),
     uniqueIndex('local_byte_journal_pending')
-      .on(t.projectId, t.assetId)
+      .on(t.brainId, t.assetId)
       .where(sql`${t.deletedAt} IS NULL`),
-    index('local_byte_journal_deleted').on(t.projectId, t.deletedAt),
+    index('local_byte_journal_deleted').on(t.brainId, t.deletedAt),
     check('local_byte_journal_stage', sql`${t.stage} IN ('moving', 'held')`),
     check('local_byte_journal_return', sql`${t.restoreIdentity} IS NULL OR ${t.stage} = 'held'`),
     check('local_byte_journal_source', sql`${t.sourceIdentity} IS NULL OR ${t.stage} = 'moving'`),
@@ -1632,9 +1632,9 @@ export const syncBindings = sqliteTable(
   'sync_bindings',
   {
     bindingId: text('binding_id').primaryKey(),
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     principalId: text('principal_id').notNull(),
     clientBindingId: text('client_binding_id').notNull(),
     incarnationId: text('incarnation_id').notNull(),
@@ -1648,7 +1648,7 @@ export const syncBindings = sqliteTable(
     revokedAt: integer('revoked_at'),
   },
   (t) => [
-    uniqueIndex('sync_bindings_client_unique').on(t.projectId, t.principalId, t.clientBindingId),
+    uniqueIndex('sync_bindings_client_unique').on(t.brainId, t.principalId, t.clientBindingId),
     uniqueIndex('sync_bindings_incarnation_unique').on(t.incarnationId),
     check('sync_bindings_status', sql`${t.status} IN ('active', 'revoked')`),
     check('sync_bindings_protocol', sql`${t.protocol} >= 1`),
@@ -1774,16 +1774,16 @@ export const syncOperations = sqliteTable(
 export const removedDocsJournal = sqliteTable(
   'removed_docs_journal',
   {
-    projectId: text('brain_id')
+    brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     docName: text('doc_name').notNull(),
     kind: text('kind', { enum: ['deleted', 'renamed'] }).notNull(),
     newDocName: text('new_doc_name'),
     addedAt: integer('added_at').notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.projectId, t.docName] }),
+    primaryKey({ columns: [t.brainId, t.docName] }),
     check('removed_docs_journal_kind', sql`${t.kind} IN ('deleted', 'renamed')`),
     check(
       'removed_docs_journal_rename_target',
@@ -1804,7 +1804,7 @@ export const erasedItems = sqliteTable(
     recordId: integer('record_id').primaryKey(),
     brainId: text('brain_id')
       .notNull()
-      .references(() => brains.projectId),
+      .references(() => brains.brainId),
     itemId: text('item_id').notNull(),
     kind: text('kind', { enum: ERASED_ITEM_KINDS }).notNull(),
     path: text('path'),

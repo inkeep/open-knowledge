@@ -6,7 +6,7 @@ export const brainIndexState = sqliteTable(
   {
     id: integer('id').primaryKey(),
     name: text('name').notNull(),
-    projectId: text('brain_id').notNull(),
+    brainId: text('brain_id').notNull(),
     role: text('role').notNull(),
     gen: integer('gen').notNull(),
     roleRevision: integer('role_revision').notNull(),

@@ -219,7 +219,7 @@ export const IMPORT_RECORD_STORAGE = {
   folder: recordStorage('folder', folders, {
     ...LIVE_ENTRY,
     folderId: field('id'),
-    projectId: serverOwned,
+    brainId: serverOwned,
     parentFolderId: field('parentFolderId'),
   }),
   directory_revision: recordStorage('directory_revision', directoryRevisions, {
@@ -231,7 +231,7 @@ export const IMPORT_RECORD_STORAGE = {
   document: recordStorage('document', docs, {
     ...LIVE_ENTRY,
     docId: field('id'),
-    projectId: serverOwned,
+    brainId: serverOwned,
     parentFolderId: field('parentFolderId'),
     sortExtension: field('sortExtension'),
     currentEpoch: field('currentEpoch'),
@@ -240,7 +240,7 @@ export const IMPORT_RECORD_STORAGE = {
   }),
   symlink: recordStorage('symlink', symlinks, {
     symlinkId: field('id'),
-    projectId: serverOwned,
+    brainId: serverOwned,
     parentFolderId: field('parentFolderId'),
     name: field('name'),
     nameFold: field('nameFold'),
@@ -252,7 +252,7 @@ export const IMPORT_RECORD_STORAGE = {
   }),
   catalog_event: recordStorage('catalog_event', catalogEvents, {
     eventId: field('id'),
-    projectId: serverOwned,
+    brainId: serverOwned,
     docId: field('documentId'),
     folderId: field('folderId'),
     assetId: mustBeNull,
@@ -275,7 +275,7 @@ export const IMPORT_RECORD_STORAGE = {
     totalBytes: field('byteLength'),
     chunkCount: field('chunkCount'),
     session: field('session'),
-    projectId: serverOwned,
+    brainId: serverOwned,
     actorTimestamp: field('actedAt', timeValue),
     summary: field('summary'),
     ...WRITER_ATTRIBUTION,
@@ -313,14 +313,14 @@ export const IMPORT_RECORD_STORAGE = {
     ...WRITER_ATTRIBUTION,
   }),
   skill_import: recordStorage('skill_import', skillImports, {
-    projectId: serverOwned,
+    brainId: serverOwned,
     skillName: field('name'),
     entryJson: field('lockEntry'),
     updatedAt: field('updatedAt', timeValue),
   }),
   skill_baseline: recordStorage('skill_baseline', skillBaselines, {
     captureId: field('id'),
-    projectId: serverOwned,
+    brainId: serverOwned,
     subjectKey: field('subjectKey'),
     path: field('path'),
     metadata: field('metadata'),

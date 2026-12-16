@@ -37,7 +37,7 @@ export const symlinks = sqliteTable(
   'symlinks',
   {
     symlinkId: text('symlink_id').primaryKey().notNull(),
-    projectId: text('brain_id').notNull(),
+    brainId: text('brain_id').notNull(),
     parentFolderId: text('parent_folder_id'),
     name: text('name').notNull(),
     target: text('target').notNull(),
