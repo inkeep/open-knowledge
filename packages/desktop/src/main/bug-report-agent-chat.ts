@@ -6,11 +6,10 @@ import { join } from 'node:path';
 import type { BundleExtraFile } from '@inkeep/openknowledge';
 import { BUG_REPORT_AGENT_CHAT_ZIP_DIR, redactSecrets } from '@inkeep/openknowledge-core';
 import type { CodexLegacyAgentIdentity } from '@inkeep/openknowledge-core/acp/codex-legacy-notice';
-import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
+import { brainLockDir, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   acpThreadStoreRoots,
   acpThreadsDir,
-  getLocalDir,
   isMintedThreadId,
   streamedChunkOf,
 } from '@inkeep/openknowledge-server';
@@ -65,7 +64,7 @@ export function defaultAgentChatThreadDirs(
 ): string[] {
   return acpThreadStoreRoots(
     openKnowledgeUserHomeDir(home),
-    brainDir === null ? null : getLocalDir(brainDir),
+    brainDir === null ? null : brainLockDir(brainDir, 'folder', home),
   ).map((root) => acpThreadsDir(root));
 }
 

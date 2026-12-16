@@ -152,8 +152,8 @@ export function bundleSelfIdentifiesAsPack(dir: string): boolean {
   }
 }
 
-export function skillsLockPath(base: string): string {
-  return join(brainStateRoot(base), ...SKILLS_LOCK_REL);
+export function skillsLockPath(base: string, scope: SkillScope = 'project'): string {
+  return join(scope === 'project' ? brainStateRoot(base) : base, ...SKILLS_LOCK_REL);
 }
 
 function skillOriginFor(entry: SkillLockEntry): SkillOrigin {
@@ -261,7 +261,7 @@ export function createSkillProvenance(options: SkillProvenanceOptions): SkillPro
   });
   const lockPathOf = (scope: SkillScope): string | undefined => {
     const base = scope === 'project' ? brainDir : skillsHome;
-    return base === undefined ? undefined : skillsLockPath(base);
+    return base === undefined ? undefined : skillsLockPath(base, scope);
   };
   const recordsOf = (
     scope: SkillScope,

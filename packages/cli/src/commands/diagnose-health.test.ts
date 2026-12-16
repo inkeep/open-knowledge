@@ -224,7 +224,7 @@ describe('runHealthChecks', () => {
         },
       );
       const out = stdout.lines.join('\n');
-      expect(out.split('to scaffold the brain.').length - 1).toBe(1);
+      expect(out.split('to set up the brain.').length - 1).toBe(1);
       expect(out).toContain('server-lock: .openknowledge/config.yml not found');
       expect(out).toContain('→ Same steps as config-yaml above.');
     } finally {

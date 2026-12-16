@@ -1,13 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from './constants/openknowledge-dir.ts';
-import {
-  cloudStateDirectoryMode,
-  openKnowledgeUserHomeDir,
-} from './constants/openknowledge-user-home.ts';
-import { resolveDesktopProductName } from './constants/product.ts';
+import { DESKTOP_PRODUCTS } from './constants/product.ts';
+import { FOLDER_STATE_DIRNAME } from './constants/shared-home-entries.ts';
 import { atomicWriteFileSync } from './util/atomic-yaml-write.ts';
 
 export const NAMED_BRAIN_PRINCIPAL_FILE = 'principal.json';
@@ -28,30 +25,31 @@ export function isEphemeralBrainDir(dir: string): boolean {
   );
 }
 
-export function brainStateRoot(folder: string, home: string = homedir()): string {
-  if (resolveDesktopProductName() !== 'cloud') return folder;
-  if (isEphemeralBrainDir(folder)) return folder;
-  const userHome = openKnowledgeUserHomeDir(home);
+export function brainStateFoldersDir(home: string = homedir()): string {
+  return join(home, OPENKNOWLEDGE_DIR, FOLDER_STATE_DIRNAME);
+}
+
+function folderStateRoot(folder: string, home: string): string | undefined {
+  if (isEphemeralBrainDir(folder)) return undefined;
   const real = canonicalPath(folder);
-  if (real === canonicalPath(home)) return folder;
-  if (real === canonicalPath(userHome) || real.startsWith(canonicalPath(userHome) + sep)) {
-    return folder;
+  const realHome = canonicalPath(home);
+  if (real === realHome) return undefined;
+  for (const product of Object.values(DESKTOP_PRODUCTS)) {
+    const path = join(realHome, product.userHomeDirName);
+    const managed = existsSync(path) ? canonicalPath(path) : path;
+    if (real === managed || real.startsWith(managed + sep)) return folder;
   }
   const key = createHash('sha256').update(real).digest('hex').slice(0, 32);
-  return join(userHome, 'folders', key);
+  return join(brainStateFoldersDir(home), key);
 }
 
-export function brainStateIsExternal(folder: string, home: string = homedir()): boolean {
-  if (resolveDesktopProductName() !== 'cloud') return false;
-  if (brainStateRoot(folder, home) !== folder) return true;
-  const folders = canonicalPath(join(openKnowledgeUserHomeDir(home), 'folders'));
-  return canonicalPath(folder).startsWith(folders + sep);
+export function brainStateRoot(folder: string, home: string = homedir()): string {
+  return folderStateRoot(folder, home) ?? folder;
 }
 
-export function hasExternalBrainState(folder: string): boolean {
-  return (
-    brainStateIsExternal(folder) && existsSync(join(brainStateRoot(folder), OPENKNOWLEDGE_DIR))
-  );
+export function hasExternalBrainState(folder: string, home: string = homedir()): boolean {
+  const state = folderStateRoot(folder, home);
+  return state !== undefined && existsSync(join(state, OPENKNOWLEDGE_DIR));
 }
 
 export function brainStateFolderRecordPath(stateRoot: string): string {
@@ -60,25 +58,38 @@ export function brainStateFolderRecordPath(stateRoot: string): string {
 
 export function recordBrainStateFolder(folder: string): void {
   const root = brainStateRoot(folder);
-  mkdirSync(root, { recursive: true, mode: cloudStateDirectoryMode(root) });
+  mkdirSync(root, { recursive: true, mode: 0o700 });
   atomicWriteFileSync(
     brainStateFolderRecordPath(root),
     `${JSON.stringify({ folder: canonicalPath(folder) })}\n`,
   );
 }
 
+export function isFolderStateRoot(path: string, home: string = homedir()): boolean {
+  const parent = canonicalPath(brainStateFoldersDir(home));
+  return canonicalPath(dirname(path)) === parent || dirname(canonicalPath(path)) === parent;
+}
+
 export function folderOfBrainState(stateRoot: string): string {
-  if (!brainStateIsExternal(stateRoot)) return stateRoot;
+  if (!isFolderStateRoot(stateRoot)) return stateRoot;
   try {
     const { folder } = JSON.parse(readFileSync(brainStateFolderRecordPath(stateRoot), 'utf8')) as {
       folder?: unknown;
     };
-    return typeof folder === 'string' ? folder : stateRoot;
+    return typeof folder === 'string' &&
+      isAbsolute(folder) &&
+      canonicalPath(brainStateRoot(folder)) === canonicalPath(stateRoot)
+      ? folder
+      : stateRoot;
   } catch {
     return stateRoot;
   }
 }
 
-export function brainLockDir(brainPath: string, _kind: 'folder' = 'folder'): string {
-  return resolve(brainStateRoot(brainPath), OPENKNOWLEDGE_DIR, LOCAL_DIR);
+export function brainLockDir(
+  brainPath: string,
+  _kind: 'folder' = 'folder',
+  home: string = homedir(),
+): string {
+  return resolve(brainStateRoot(brainPath, home), OPENKNOWLEDGE_DIR, LOCAL_DIR);
 }

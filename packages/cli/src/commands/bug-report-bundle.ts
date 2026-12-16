@@ -659,7 +659,7 @@ export async function collectStandardBundle(
     ? collectBrainDiagnostics(
         opts.brainDir,
         [BRAIN_DIAGNOSTIC_FILES.logsCurrent, BRAIN_DIAGNOSTIC_FILES.logsPrevious],
-        join(brainStateRoot(opts.brainDir), OPENKNOWLEDGE_DIR, 'local', 'logs'),
+        join(opts.brainDir, OPENKNOWLEDGE_DIR, 'local', 'logs'),
       )
     : NO_BRAIN_DIAGNOSTICS;
   const {
@@ -670,7 +670,7 @@ export async function collectStandardBundle(
     ? collectBrainDiagnostics(
         opts.brainDir,
         [SPAWN_ERROR_LOG],
-        join(brainStateRoot(opts.brainDir), OPENKNOWLEDGE_DIR, 'local'),
+        join(opts.brainDir, OPENKNOWLEDGE_DIR, 'local'),
       )
     : NO_BRAIN_DIAGNOSTICS;
   const shipItFiles = opts.shipItLogFiles ?? [];

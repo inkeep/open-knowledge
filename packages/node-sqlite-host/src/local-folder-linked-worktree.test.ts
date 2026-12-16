@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { brainLocatorFileName } from '@inkeep/openknowledge-core';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { initContent, readServerLock, spansCurrentPath } from '@inkeep/openknowledge-server';
@@ -97,6 +98,7 @@ async function linkedCheckout(
   git(main, 'commit', '-q', '-m', 'base');
   const worktree = options.nested === true ? join(main, 'worktrees', 'topic') : join(root, 'topic');
   git(main, 'worktree', 'add', '-q', '-b', 'topic', worktree);
+  if (committed === 'init') initContent(worktree);
   return { root, main, worktree, adminDir: join(main, '.git', 'worktrees', 'topic') };
 }
 
@@ -192,7 +194,7 @@ function bootSpans(body: string): ExportedSpan[] {
     .filter((span) => span.name === 'ok.boot');
 }
 
-test('a host in a linked worktree writes to that worktree, keeps its state there and leaves Git untouched', async () => {
+test('a host in a linked worktree writes to that worktree, keeps its state outside it and leaves Git untouched', async () => {
   const checkout = await linkedCheckout();
   const pointer = join(checkout.worktree, '.git');
   expect(statSync(pointer).isFile()).toBe(true);
@@ -203,10 +205,10 @@ test('a host in a linked worktree writes to that worktree, keeps its state there
 
   const host = await boot(checkout, checkout.worktree);
   await host.opening;
-  expect(host.lockDir).toBe(join(checkout.worktree, '.openknowledge', 'local'));
+  expect(host.lockDir).toBe(brainLockDir(checkout.worktree));
   expect(readServerLock(host.lockDir)).toMatchObject({ url: host.url });
   expect(locatorBrainId(host.lockDir)).toBe(host.localBrain.project.projectId);
-  expect(existsSync(join(checkout.main, '.openknowledge', 'local'))).toBe(false);
+  expect(existsSync(brainLockDir(checkout.main))).toBe(false);
 
   await writeNote(host, '# Note\n\nWritten in the worktree.\n');
   expect(await onDisk(checkout.worktree)).toBe('# Note\n\nWritten in the worktree.\n');
@@ -214,9 +216,7 @@ test('a host in a linked worktree writes to that worktree, keeps its state there
   await host.close();
   expect(treeSnapshot(join(checkout.main, '.git'))).toEqual(gitBefore);
 
-  expect(git(checkout.worktree, 'status', '--porcelain', '--ignored')).toBe(
-    ' M note.md\n!! .openknowledge/local/\n',
-  );
+  expect(git(checkout.worktree, 'status', '--porcelain', '--ignored')).toBe(' M note.md\n');
   expect(git(checkout.main, 'status', '--porcelain')).toBe('');
   git(checkout.main, 'worktree', 'remove', '--force', checkout.worktree);
   expect(existsSync(checkout.worktree)).toBe(false);
@@ -237,8 +237,8 @@ test.each([
     ]);
     await Promise.all([main.opening, topic.opening]);
     expect(main.port).not.toBe(topic.port);
-    expect(main.lockDir).toBe(join(checkout.main, '.openknowledge', 'local'));
-    expect(topic.lockDir).toBe(join(checkout.worktree, '.openknowledge', 'local'));
+    expect(main.lockDir).toBe(brainLockDir(checkout.main));
+    expect(topic.lockDir).toBe(brainLockDir(checkout.worktree));
     expect(readServerLock(main.lockDir)).toMatchObject({ url: main.url });
     expect(readServerLock(topic.lockDir)).toMatchObject({ url: topic.url });
     const mainBrain = main.localBrain.project.projectId;
@@ -348,6 +348,7 @@ test('a linked worktree moved without Git is refused a first boot behind its sta
   const checkout = await linkedCheckout();
   const moved = join(checkout.root, 'moved');
   await rename(checkout.worktree, moved);
+  initContent(moved);
   git(checkout.main, 'worktree', 'prune', '--expire', 'now');
   expect(existsSync(checkout.adminDir)).toBe(false);
   expect(readFileSync(join(moved, '.git'), 'utf8').trim()).toBe(
@@ -394,7 +395,7 @@ test('a checkout without a committed brain config refuses to boot by name and wr
   expect(treeSnapshot(join(checkout.main, '.git'))).toEqual(gitBefore);
 
   expect(initContent(checkout.worktree)).toMatchObject({
-    created: ['.gitignore', 'config.yml'],
+    created: ['.openknowledge/'],
   });
   const host = await boot(checkout, checkout.worktree);
   await writeNote(host, '# Note\n\nAfter init.\n');
@@ -407,21 +408,17 @@ test('init in a linked worktree keeps its committed config and ignores the host 
   const gitignore = 'drafts/\n';
   const checkout = await linkedCheckout({ committed: { config, gitignore } });
   const result = initContent(checkout.worktree);
-  expect(result.skipped).toContain('config.yml');
-  expect(result.updated).toContain('.gitignore');
+  expect(result.updated).toEqual([]);
   expect(readFileSync(join(checkout.worktree, '.openknowledge', 'config.yml'), 'utf8')).toBe(
     config,
   );
   const updated = readFileSync(join(checkout.worktree, '.openknowledge', '.gitignore'), 'utf8');
-  expect(updated.startsWith(gitignore)).toBe(true);
-  expect(updated.split('\n')).toContain('local/');
+  expect(updated).toBe(gitignore);
 
   const host = await boot(checkout, checkout.worktree);
   await writeNote(host, '# Note\n\nWritten after init.\n');
   await host.close();
-  expect(git(checkout.worktree, 'status', '--porcelain', '--ignored')).toBe(
-    ' M .openknowledge/.gitignore\n M note.md\n!! .openknowledge/local/\n',
-  );
+  expect(git(checkout.worktree, 'status', '--porcelain', '--ignored')).toBe(' M note.md\n');
 });
 
 test('the boot span records a host booted in a linked worktree', async () => {

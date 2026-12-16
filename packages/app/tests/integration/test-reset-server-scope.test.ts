@@ -7,10 +7,10 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs';
-
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -144,12 +144,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
   test('brain settings saved by one run read as defaults to the next run', async () => {
     const server = await isolatedServer();
     await saveBrainSettings(server);
-    const savedSettingsPath = join(
-      server.contentDir,
-      '.openknowledge',
-      'local',
-      'brain-settings.yml',
-    );
+    const savedSettingsPath = join(brainLockDir(server.contentDir), 'brain-settings.yml');
     const rescan = await cliFetch(`${server.baseUrl}/api/test-rescan-files`, { method: 'POST' });
     expect(rescan.status).toBe(200);
     expect(readFileSync(savedSettingsPath, 'utf-8')).toBe(
@@ -223,9 +218,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ scope: 'server', residue: NO_RESIDUE });
     expect(
-      readdirSync(join(contentDir, '.openknowledge')).filter((name) =>
-        name.startsWith('watcher-settle-fence-'),
-      ),
+      readdirSync(contentDir).filter((name) => name.startsWith('.watcher-settle-fence-')),
     ).toEqual([]);
     writeFileSync(join(contentDir, 'sidebar-folder', 'after-reset.md'), '', 'utf-8');
     await pollUntil(
@@ -237,7 +230,7 @@ describe('test-reset with scope=server returns an isolated server to its booted 
     running = false;
     await server.cleanup();
     const journal = JSON.parse(
-      readFileSync(join(contentDir, '.openknowledge', 'local', 'removed-docs.json'), 'utf-8'),
+      readFileSync(join(brainLockDir(contentDir), 'removed-docs.json'), 'utf-8'),
     ) as { entries: Array<{ docName: string }> };
     expect(journal.entries.map((entry) => entry.docName)).toEqual([]);
   }, 120_000);

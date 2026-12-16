@@ -65,7 +65,7 @@ async function brainIndexMayTrack(folder: string, path: string): Promise<boolean
 }
 
 export async function principalFileClaimable(folder: string, path: string): Promise<boolean> {
-  if (await brainIndexMayTrack(folder, path)) return false;
+  if (await brainIndexMayTrack(brainStateRoot(folder), path)) return false;
   const cwd = await realpath(dirname(path));
   const name = basename(path);
   const tracked = await askGit(cwd, ['ls-files', '--error-unmatch', '--', name]);

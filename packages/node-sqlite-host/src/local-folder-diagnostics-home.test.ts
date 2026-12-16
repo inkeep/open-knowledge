@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { BRAIN_DIAGNOSTIC_FILES } from '@inkeep/openknowledge-core';
+import { brainStateFoldersDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { okBrainLogsDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { machineIdFilePath } from '../../server/src/machine-id.ts';
@@ -16,7 +17,10 @@ vi.mock('node:os', async (original) => ({
 let sandbox: FolderHostSandbox;
 
 function machineHomeEntries(): string[] {
-  return readdirSync(machine.home, { encoding: 'utf8', recursive: true }).sort();
+  const folders = relative(machine.home, brainStateFoldersDir(machine.home));
+  return readdirSync(machine.home, { encoding: 'utf8', recursive: true })
+    .filter((entry) => entry !== folders && !entry.startsWith(folders + sep))
+    .sort();
 }
 
 function machineIdentityOnly(): string[] {
@@ -39,7 +43,7 @@ afterEach(async () => {
   }
 });
 
-test('a folder host started with a sandboxed home writes its diagnostic logs there and nothing else in the machine home', async () => {
+test('a folder host started with a sandboxed home writes its diagnostic logs there and keeps diagnostics out of machine-wide logs', async () => {
   const host = await sandbox.start();
   await host.close();
 

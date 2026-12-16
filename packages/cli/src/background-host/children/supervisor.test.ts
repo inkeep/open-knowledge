@@ -93,9 +93,13 @@ beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'ok-supervisor-')));
   mkdirSync(join(home, '.openknowledge'), { recursive: true });
   writeFileSync(join(home, '.openknowledge', 'machine-id'), getMachineId());
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
   supervisors = [];
   closers = [];
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterEach(async () => {
   for (const supervisor of supervisors) await supervisor.stopAll();
@@ -2809,7 +2813,7 @@ describe('brain child supervisor', () => {
         databasePath: join(home, 'local-store', 'project.db'),
         contentRoot: folder,
         projectRoot: folder,
-        lockDir: join(folder, '.openknowledge', 'local'),
+        lockDir: resolveLockDir(folder),
       }),
     ).rejects.toThrow(/did not become ready/);
     expect(launched).toEqual([

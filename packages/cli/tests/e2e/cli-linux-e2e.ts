@@ -12,6 +12,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { getMachineId } from '@inkeep/openknowledge-server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -207,7 +208,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '-q'], { cwd: H.contentDir });
   execFileSync('git', ['config', 'user.email', 'e2e@ok.test'], { cwd: H.contentDir });
   execFileSync('git', ['config', 'user.name', 'OK E2E'], { cwd: H.contentDir });
-  H.lockPath = join(H.contentDir, '.openknowledge', 'local', 'server.lock');
+  H.lockPath = join(brainLockDir(H.contentDir, 'folder', E2E_HOME), 'server.lock');
 }, 240_000);
 
 afterAll(async () => {
@@ -309,7 +310,8 @@ describe(`CLI Linux e2e (${SUT_MODE} SUT)`, () => {
       timeout: 60_000,
     });
     expect(r.status, r.stderr).toBe(0);
-    expect(existsSync(join(H.contentDir, '.openknowledge'))).toBe(true);
+    expect(existsSync(join(brainStateRoot(H.contentDir, E2E_HOME), '.openknowledge'))).toBe(true);
+    expect(existsSync(join(H.contentDir, '.openknowledge'))).toBe(false);
   });
 
   test('3. openknowledge start boots, writes server.lock with a port, and serves HTTP', async () => {
@@ -450,7 +452,7 @@ describe(`CLI Linux e2e (${SUT_MODE} SUT)`, () => {
 
   test('8. a lock whose pid now belongs to another process is replaced at start and never signalled', async () => {
     const brainDir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-e2e-reused-pid-')));
-    const lockPath = join(brainDir, '.openknowledge', 'local', 'server.lock');
+    const lockPath = join(brainLockDir(brainDir, 'folder', E2E_HOME), 'server.lock');
     const standIn = await startOwnedProcess();
     let server: ChildProcess | null = null;
     let serverLog = '';

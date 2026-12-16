@@ -1,7 +1,11 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { type ProcessLockMetadata, stopProcessCommand } from '@inkeep/openknowledge-server';
+import {
+  type ProcessLockMetadata,
+  resolveLockDir,
+  stopProcessCommand,
+} from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { outsideTempDir } from '../../../../../test-support/temp-dir.test-helper.ts';
 import {
@@ -31,7 +35,7 @@ function makeBrain(): string {
 
 function makeBrainWithLockDir(): string {
   const dir = makeBrain();
-  mkdirSync(join(dir, '.openknowledge', 'local'), { recursive: true });
+  mkdirSync(resolveLockDir(dir), { recursive: true });
   return dir;
 }
 
@@ -226,7 +230,7 @@ describe('server-lock remediation names the running channel CLI', () => {
 describe('server-lock check over a live holder whose identity cannot be confirmed', () => {
   async function checkFor(identity: HolderIdentity) {
     const cwd = makeBrainWithLockDir();
-    const lockPath = join(cwd, '.openknowledge', 'local', 'server.lock');
+    const lockPath = join(resolveLockDir(cwd), 'server.lock');
     const result = await makeServerLockCheck({
       inspect: (lockDir) => inspectHolderLock(lockDir, identity),
     }).run({ cwd });

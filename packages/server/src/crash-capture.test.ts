@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { SERVER_CRASH_LOG } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import {
   buildCrashRecord,
   type CrashCaptureHandle,
@@ -42,7 +43,7 @@ function emitMonitor(err: unknown, origin: string): void {
   (process as unknown as NodeJS.EventEmitter).emit('uncaughtExceptionMonitor', err, origin);
 }
 
-const crashJsonPath = () => join(brainDir, '.openknowledge', 'local', SERVER_CRASH_LOG);
+const crashJsonPath = () => join(getLocalDir(brainDir), SERVER_CRASH_LOG);
 const logsPath = () => logsCurrentPath(brainDir);
 
 describe('buildCrashRecord', () => {
@@ -130,8 +131,8 @@ describe('writeCrashArtifacts', () => {
   });
 
   test('swallows write failures instead of throwing', () => {
-    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
-    writeFileSync(join(brainDir, '.openknowledge', 'local'), 'not a directory');
+    mkdirSync(dirname(getLocalDir(brainDir)), { recursive: true });
+    writeFileSync(getLocalDir(brainDir), 'not a directory');
     mkdirSync(dirname(dirname(logsPath())), { recursive: true });
     writeFileSync(dirname(logsPath()), 'not a directory');
     expect(() =>

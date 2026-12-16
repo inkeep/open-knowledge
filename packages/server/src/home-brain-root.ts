@@ -1,7 +1,9 @@
-import { realpathSync, statSync } from 'node:fs';
+import { lstatSync, realpathSync, statSync } from 'node:fs';
 import { homedir as nodeHomedir } from 'node:os';
-import { posix, resolve, win32 } from 'node:path';
-import { currentSetUpCommand } from '@inkeep/openknowledge-core';
+import { join, posix, resolve, win32 } from 'node:path';
+import { currentSetUpCommand, OPENKNOWLEDGE_DIR } from '@inkeep/openknowledge-core';
+import { brainStateRoot, isFolderStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { knownFilesystemErrorCode } from './fs-errno.ts';
 
 export class HomeBrainRootError extends Error {
   readonly projectRoot: string;
@@ -79,4 +81,21 @@ export function isVolumeRoot(dir: string, probe: VolumeRootProbe = {}): boolean 
 export function assertSafeBrainRoot(dir: string, home?: string): void {
   if (isHomeDir(dir, home)) throw new HomeBrainRootError(resolve(dir));
   if (isFilesystemRoot(dir)) throw new FilesystemRootBrainError(resolve(dir));
+}
+
+export function inspectBrainForCleanup(
+  dir: string,
+  home: string = nodeHomedir(),
+): { kind: 'eligible' | 'home' | 'invalid' } | { kind: 'unreadable'; path: string; code: string } {
+  if (isHomeDir(dir, home)) return { kind: 'home' };
+  if (isFilesystemRoot(dir) || isFolderStateRoot(dir, home)) return { kind: 'invalid' };
+  for (const root of [brainStateRoot(dir, home), dir]) {
+    const path = join(root, OPENKNOWLEDGE_DIR);
+    try {
+      if (lstatSync(path, { throwIfNoEntry: false })?.isDirectory()) return { kind: 'eligible' };
+    } catch (error) {
+      return { kind: 'unreadable', path, code: knownFilesystemErrorCode(error) };
+    }
+  }
+  return { kind: 'invalid' };
 }

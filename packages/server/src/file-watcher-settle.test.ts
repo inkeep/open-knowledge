@@ -43,6 +43,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   for (const release of latches.splice(0)) release();
   for (const handle of handles.splice(0)) await handle.unsubscribe();
   forgetNativeSubscriptions();
@@ -68,9 +69,7 @@ async function watchContent(
 }
 
 function fencesOnDisk(): string[] {
-  return readdirSync(join(contentDir, '.openknowledge')).filter((name) =>
-    name.startsWith('watcher-settle-fence-'),
-  );
+  return readdirSync(contentDir).filter((name) => name.startsWith('.watcher-settle-fence-'));
 }
 
 function decisionsFor(name: string): Array<{ decision: string; kind: string }> {
@@ -123,10 +122,10 @@ test('settle resolves only after the watcher has finished handling a deletion th
 
   const settle = settling(watcher);
   const [fence] = fencesOnDisk();
-  expect(fence).toMatch(/^watcher-settle-fence-/);
+  expect(fence).toMatch(/^\.watcher-settle-fence-/);
   const delivered = nativeSubscriptionOn(contentDir).deliver([
     { type: 'delete', path: left },
-    { type: 'create', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'create', path: join(contentDir, fence) },
   ]);
   await expect.poll(() => events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   await new Promise<void>((flushed) => setImmediate(flushed));
@@ -152,7 +151,7 @@ test('settle waits for its own fence, not for whichever batch arrives next', asy
   expect(events).toEqual([{ kind: 'delete', path: left, docName: 'left.md' }]);
   expect(settle.done()).toBe(false);
   await nativeSubscriptionOn(contentDir).deliver([
-    { type: 'create', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'create', path: join(contentDir, fence) },
   ]);
   await settle.promise;
   expect(settle.done()).toBe(true);
@@ -223,7 +222,7 @@ test('a settle whose fence the watcher never reports ends after the no-progress 
   const later = observed(watcher.settle());
   const [fence] = fencesOnDisk();
   await nativeSubscriptionOn(contentDir).deliver([
-    { type: 'create', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'create', path: join(contentDir, fence) },
   ]);
   expect(later()).toBe('resolved');
   expect(fencesOnDisk()).toEqual([]);
@@ -254,7 +253,7 @@ test('a watcher that keeps handling batches is not ended by the no-progress wind
     })),
   );
   await nativeSubscriptionOn(contentDir).deliver([
-    { type: 'create', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'create', path: join(contentDir, fence) },
   ]);
   expect(settle()).toBe('resolved');
 });
@@ -276,7 +275,7 @@ test('a batch whose handling never finishes ends a pending settle at the no-prog
   const [fence] = fencesOnDisk();
   void nativeSubscriptionOn(contentDir).deliver([
     { type: 'delete', path: left },
-    { type: 'create', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'create', path: join(contentDir, fence) },
   ]);
   await reached.promise;
   for (const name of ['first', 'second']) {
@@ -294,7 +293,19 @@ test('a batch whose handling never finishes ends a pending settle at the no-prog
   expect(fencesOnDisk()).toEqual([]);
 });
 
+test('startup clears abandoned fences and keeps similarly named notes', async () => {
+  const note = join(contentDir, '.watcher-settle-fence-notes.md');
+  const fence = join(contentDir, `.watcher-settle-fence-${crypto.randomUUID()}.tmp`);
+  writeFileSync(note, '# Notes');
+  writeFileSync(fence, '');
+  await watchContent('parcel');
+  expect(readFileSync(note, 'utf8')).toBe('# Notes');
+  expect(fencesOnDisk()).toEqual(['.watcher-settle-fence-notes.md']);
+});
+
 test('a settle whose fence cannot be written fails with that error and leaves nothing behind', async () => {
+  vi.stubEnv('HOME', contentDir);
+  vi.stubEnv('USERPROFILE', contentDir);
   rmSync(join(contentDir, '.openknowledge'), { recursive: true });
   writeFileSync(join(contentDir, '.openknowledge'), 'not a directory\n');
   const { watcher } = await watchContent('parcel');
@@ -374,12 +385,12 @@ test('a settle fence reaches no consumer of .openknowledge files, while a page e
   writeFileSync(page, '# Left, revised\n');
   await nativeSubscriptionOn(contentDir).deliver([
     { type: 'update', path: page },
-    { type: 'create', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'create', path: join(contentDir, fence) },
   ]);
   expect(settle()).toBe('resolved');
   expect(fencesOnDisk()).toEqual([]);
   await nativeSubscriptionOn(contentDir).deliver([
-    { type: 'delete', path: join(contentDir, '.openknowledge', fence) },
+    { type: 'delete', path: join(contentDir, fence) },
   ]);
 
   expect(events).toEqual([

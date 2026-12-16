@@ -1,5 +1,6 @@
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 
 const { spawnSync, spawn, execFileSync } = vi.hoisted(() => ({
   spawnSync: vi.fn(),
@@ -114,7 +115,7 @@ describe('process enumeration', () => {
     expect(await scanLockProcesses()).toEqual({
       candidates: [
         {
-          lockDir: join(brain, '.openknowledge', 'local'),
+          lockDir: getLocalDir(brain),
           pid: fixturePid,
           source: 'project-argument',
         },
@@ -184,7 +185,7 @@ describe('process enumeration', () => {
     expect(await scanLockProcesses()).toEqual({
       candidates: [
         { lockDir, pid: fixturePid, source: 'lock-dir-argument' },
-        { lockDir: join(brain, '.openknowledge', 'local'), pid: devPid, source: 'process-cwd' },
+        { lockDir: getLocalDir(brain), pid: devPid, source: 'process-cwd' },
       ],
       unavailable: [],
     });

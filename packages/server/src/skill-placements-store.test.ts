@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 import { mutateSkillPlacementsStore, readSkillPlacementsStore } from './skill-placements-store.ts';
 
 let base: string;
@@ -19,7 +20,7 @@ const recordAlpha = () =>
 
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'ok-placements-'));
-  ledgerPath = join(base, '.openknowledge', 'local', 'skill-placements.json');
+  ledgerPath = join(getLocalDir(base), 'skill-placements.json');
 });
 
 afterEach(() => {

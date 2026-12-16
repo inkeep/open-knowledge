@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { CustodyStore, seedImportedBinding } from '@inkeep/openknowledge-daemon';
 import { acquireServerLock, releaseServerLock } from '@inkeep/openknowledge-server';
 import { MAX_DOCUMENT_STATE_BYTES, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
@@ -673,45 +674,47 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 test('owner ids come only from a principal file git neither tracks nor un-ignores', async () => {
+  await mkdir(brainLockDir(folder), { recursive: true });
   const principal = (id: string) => JSON.stringify({ id, display_name: 'Me' });
-  await writeFile(join(folder, '.openknowledge/local/principal.json'), principal(OWNER));
+  await writeFile(join(brainLockDir(folder), 'principal.json'), principal(OWNER));
   expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
     ids: [OWNER],
   });
 
-  git(folder, 'init', '-q');
+  git(brainStateRoot(folder), 'init', '-q');
   expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
     ids: [],
   });
 
-  await writeFile(join(folder, '.gitignore'), '.openknowledge/local/\n');
+  await writeFile(join(brainStateRoot(folder), '.gitignore'), '.openknowledge/local/\n');
   expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
     ids: [OWNER],
   });
 
-  git(folder, 'add', '-f', '.openknowledge/local/principal.json');
+  git(brainStateRoot(folder), 'add', '-f', '.openknowledge/local/principal.json');
   expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
     ids: [],
   });
 
-  await writeFile(join(folder, '.git/index'), 'not an index');
+  await writeFile(join(brainStateRoot(folder), '.git/index'), 'not an index');
   expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
     ids: [],
   });
-  expect(await readFile(join(folder, '.openknowledge/local/principal.json'), 'utf8')).toBe(
+  expect(await readFile(join(brainLockDir(folder), 'principal.json'), 'utf8')).toBe(
     principal(OWNER),
   );
 });
 
 test('a principal file the brain repository tracks stays unclaimed after its folder moves behind a symlink', async () => {
+  await mkdir(brainLockDir(folder), { recursive: true });
   await writeFile(
-    join(folder, '.openknowledge/local/principal.json'),
+    join(brainLockDir(folder), 'principal.json'),
     JSON.stringify({ id: OWNER, display_name: 'Me' }),
   );
-  git(folder, 'init', '-q');
-  git(folder, 'add', '-f', '.openknowledge/local/principal.json');
-  await rename(join(folder, '.openknowledge/local'), join(base, 'moved-local'));
-  await symlink(join(base, 'moved-local'), join(folder, '.openknowledge/local'));
+  git(brainStateRoot(folder), 'init', '-q');
+  git(brainStateRoot(folder), 'add', '-f', '.openknowledge/local/principal.json');
+  await rename(brainLockDir(folder), join(base, 'moved-local'));
+  await symlink(join(base, 'moved-local'), brainLockDir(folder));
 
   expect(await readOwnerLocalIdsForCloud({ projectDir: folder, contentDir: folder })).toEqual({
     ids: [],
@@ -719,7 +722,8 @@ test('a principal file the brain repository tracks stays unclaimed after its fol
 });
 
 test('a principal file tracked by a repository in its own state folder stays unclaimed', async () => {
-  const local = join(folder, '.openknowledge/local');
+  await mkdir(brainLockDir(folder), { recursive: true });
+  const local = brainLockDir(folder);
   await writeFile(join(local, 'principal.json'), JSON.stringify({ id: OWNER, display_name: 'Me' }));
   git(local, 'init', '-q');
   git(local, 'add', '-f', 'principal.json');
@@ -730,8 +734,9 @@ test('a principal file tracked by a repository in its own state folder stays unc
 });
 
 test('the owner id is claimed for a brain reached through a link in a repository when the brain sits outside every repository', async () => {
+  await mkdir(brainLockDir(folder), { recursive: true });
   await writeFile(
-    join(folder, '.openknowledge/local/principal.json'),
+    join(brainLockDir(folder), 'principal.json'),
     JSON.stringify({ id: OWNER, display_name: 'Me' }),
   );
   await mkdir(join(base, 'repo'));

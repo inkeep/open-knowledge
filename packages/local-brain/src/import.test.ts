@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { stageFileContentInto } from '@inkeep/openknowledge-server';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { applyLocalBrainMigrations as applyLocalProjectMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
@@ -703,9 +704,7 @@ test('a published locator recovers activation without importing later disk chang
   await db.query(`CREATE TRIGGER refuse_activation BEFORE UPDATE OF state ON local_projection_bindings
     WHEN NEW.state = 'active' BEGIN SELECT RAISE(ABORT, 'activation interrupted'); END`);
   await expect(importer.activate()).rejects.toThrow('activation interrupted');
-  expect(
-    JSON.parse(await readFile(join(folder, '.openknowledge/local/brain.json'), 'utf8')),
-  ).toEqual({
+  expect(JSON.parse(await readFile(join(brainLockDir(folder), 'brain.json'), 'utf8'))).toEqual({
     formatVersion: 1,
     projectId: options.projectId,
     generation: options.generation,
@@ -845,9 +844,11 @@ test('an opener that asks for format 3 activates the folder with a format 3 loca
   await writeFile(join(folder, 'note.md'), '# converged\n');
   await importer.stage();
   await importer.activate();
-  expect(
-    JSON.parse(await readFile(join(folder, '.openknowledge/local/brain.json'), 'utf8')),
-  ).toEqual({ formatVersion: 3, projectId: options.projectId, generation: options.generation });
+  expect(JSON.parse(await readFile(join(brainLockDir(folder), 'brain.json'), 'utf8'))).toEqual({
+    formatVersion: 3,
+    projectId: options.projectId,
+    generation: options.generation,
+  });
 });
 
 test('format 3 without the raised ceiling is refused before anything is opened', async () => {

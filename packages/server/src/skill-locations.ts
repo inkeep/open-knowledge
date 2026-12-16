@@ -72,9 +72,7 @@ export function createSkillLocations(options: SkillLocationsOptions) {
 
   function brainSkillDirRel(name: string): string {
     const dir = resolveSkillDirForRead('project', name);
-    return dir
-      ? relative(contentDir, dir).split(sep).join('/')
-      : `${LEGACY_SKILL_STORE_ROOT}/${name}`;
+    return dir ? skillRelPath(dir, 'project') : `${LEGACY_SKILL_STORE_ROOT}/${name}`;
   }
 
   function resolveBuiltinSkillDir(
@@ -163,6 +161,12 @@ export function createSkillLocations(options: SkillLocationsOptions) {
   }
 
   function skillRelPath(abs: string, scope: SkillScope): string {
+    if (scope === 'project') {
+      const store = resolveSkillsRoot('project');
+      if (abs.startsWith(store + sep)) {
+        return `${LEGACY_SKILL_STORE_ROOT}/${relative(store, abs).split(sep).join('/')}`;
+      }
+    }
     const base = scope === 'global' ? skillsHome : contentDir;
     return relative(base, abs).split(/[\\/]/).filter(Boolean).join('/');
   }
@@ -176,13 +180,10 @@ export function createSkillLocations(options: SkillLocationsOptions) {
     name: string,
     host?: string,
   ): { root: string; dirRel: string; realDir: string | null } {
-    const base = scope === 'project' ? contentDir : skillsHome;
     const realDir = resolveSkillDirForRead(scope, name, host);
     const root = realDir !== null ? dirname(realDir) : resolveSkillsRoot(scope);
     const dirRel =
-      realDir !== null
-        ? relative(base, realDir).split(sep).join('/')
-        : `${OPENKNOWLEDGE_DIR}/skills/${name}`;
+      realDir !== null ? skillRelPath(realDir, scope) : `${OPENKNOWLEDGE_DIR}/skills/${name}`;
     return { root, dirRel, realDir };
   }
 

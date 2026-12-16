@@ -1,3 +1,4 @@
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import './idb-preload';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -85,8 +86,8 @@ test.each(scenarios)(
     await bBefore.shutdown();
     if (identity === 'same')
       copyFileSync(
-        join(a.contentDir, '.openknowledge', 'local', 'principal.json'),
-        join(bBefore.contentDir, '.openknowledge', 'local', 'principal.json'),
+        join(brainLockDir(a.contentDir), 'principal.json'),
+        join(brainLockDir(bBefore.contentDir), 'principal.json'),
       );
     const tabIdentity =
       identity === 'unknown' ? undefined : { principalId: principalA, tabSessionId: suffix };

@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { brainSettingsCopyPath } from '@inkeep/openknowledge-core/brain-discovery';
 import type { FolderSyncHold } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -42,7 +42,8 @@ beforeEach(async () => {
   warned.length = 0;
   root = await realpath(await mkdtemp(join(tmpdir(), 'ok-folder-brain-settings-')));
   folder = join(root, 'notes');
-  await mkdir(join(folder, '.openknowledge', 'local'), { recursive: true });
+  await mkdir(join(folder, '.openknowledge'), { recursive: true });
+  await mkdir(dirname(brainSettingsCopyPath(folder)), { recursive: true });
   await writeFile(brainSettingsCopyPath(folder), ON_MAIN);
 });
 

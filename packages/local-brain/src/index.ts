@@ -172,8 +172,11 @@ export {
   BrainFolderGoneError,
   fileSignature,
 } from './inventory.ts';
-export { ignoreLocalStateDir } from './local-dir-ignore.ts';
-export { NewerBrainLocatorError, UnsafeBrainMetadataError } from './locator.ts';
+export {
+  ensureBrainLocalDir,
+  NewerBrainLocatorError,
+  UnsafeBrainMetadataError,
+} from './locator.ts';
 export {
   BrainDatabaseMissingError,
   type OpenLocalBrain,

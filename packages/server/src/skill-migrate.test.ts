@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { readInstalledSkills, recordSkillInstall } from './installed-skills-marker.ts';
 import { genuineInPlaceNames, migrateStoreSkillsInPlace } from './skill-migrate.ts';
 import { recordSkillPlacement } from './skill-placements.ts';
@@ -278,6 +278,12 @@ describe('migrateStoreSkillsInPlace', () => {
 });
 
 describe('genuineInPlaceNames', () => {
+  beforeEach(() => {
+    vi.stubEnv('HOME', root);
+    vi.stubEnv('USERPROFILE', root);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
   test('a symlink projection INTO the store is excluded (so the drain migrates it)', () => {
     makeStore('proj');
     linkProjection('.claude/skills', 'proj');

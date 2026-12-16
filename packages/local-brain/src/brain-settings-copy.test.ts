@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { brainSettingsCopyPath } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainLockDir, brainSettingsCopyPath } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { BrainSettingsCopy } from './brain-settings-copy.ts';
 
@@ -43,7 +43,8 @@ beforeEach(async () => {
   folder = join(root, 'notes');
   hidden.file = undefined;
   hidden.noHardLinks = false;
-  await mkdir(join(folder, '.openknowledge', 'local'), { recursive: true });
+  await mkdir(join(folder, '.openknowledge'), { recursive: true });
+  await mkdir(brainLockDir(folder), { recursive: true });
   await writeFile(join(root, 'outside.yml'), OUTSIDE);
 });
 

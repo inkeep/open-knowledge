@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Browser, WorkerInfo } from '@playwright/test';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { seedRequiredFixtureFiles } from '../stress/_helpers/fixtures.ts';
 import { E2E_SERVING_ENV } from '../stress/_helpers/prebuilt/prebuilt-serving.ts';
+import { productionShellLockPath } from '../stress/_helpers/production-shell-readiness.ts';
 import { leaseWorkerServer, type ServerLease } from '../stress/_helpers/reuse/lease-fixture.ts';
 import {
   type LeaseOutcome,
@@ -64,12 +65,9 @@ beforeEach(() => {
 const RELEASE_FAILURE = 'the server stopped, but its release reported a failure';
 
 function seedSlotLock(contentDir: string, capabilities: string[]): void {
-  mkdirSync(join(contentDir, '.openknowledge', 'local'), { recursive: true });
-  writeFileSync(
-    join(contentDir, '.openknowledge', 'local', 'server.lock'),
-    `${JSON.stringify({ pid: process.pid, port: 0, capabilities })}\n`,
-    'utf8',
-  );
+  const path = productionShellLockPath(contentDir);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify({ pid: process.pid, port: 0, capabilities })}\n`, 'utf8');
 }
 
 function makeRig({ releaseFails = false }: { releaseFails?: boolean } = {}): Rig {

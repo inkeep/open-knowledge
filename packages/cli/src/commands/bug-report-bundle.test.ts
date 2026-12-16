@@ -12,8 +12,9 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   collectBugReportLedgerFiles,
   collectShipItLogFiles,
@@ -235,13 +236,19 @@ describe('collectStandardBundle — diagnostic-report staging count', () => {
 });
 
 describe('collectStandardBundle — brain bundle', () => {
+  beforeEach(() => {
+    const home = makeTmpDir();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+  });
+
   test('packages lock/spawn-error, local sink logs, and sysinfo into the zip', async () => {
     const brainDir = makeBrainDir();
-    writeAt(brainDir, '.openknowledge/local/server.lock', '{"pid":1234}\n');
+    writeAt(brainLockDir(brainDir), 'server.lock', '{"pid":1234}\n');
     writeAt(brainDir, '.openknowledge/local/last-spawn-error.log', 'spawn failed\n');
     writeAt(
-      brainDir,
-      '.openknowledge/local/acp-launch-failures.log',
+      brainLockDir(brainDir),
+      'acp-launch-failures.log',
       '=== acp launch failure 2026-09-23T12:00:00.000Z thread=t agent=codex-acp source=registry reason=connect ===\n',
     );
     writeAt(brainDir, '.openknowledge/local/logs/server-current.jsonl', '{"level":30}\n');
@@ -275,7 +282,7 @@ describe('collectStandardBundle — brain bundle', () => {
   test('last-server-crash.json is packaged from the lock dir when the server recorded a crash', async () => {
     const brainDir = makeBrainDir();
     const body = '{"origin":"uncaughtException","error":{"name":"Error","message":"boom"}}\n';
-    writeAt(brainDir, '.openknowledge/local/last-server-crash.json', body);
+    writeAt(brainLockDir(brainDir), 'last-server-crash.json', body);
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath } = await collectStandardBundle({
@@ -292,7 +299,7 @@ describe('collectStandardBundle — brain bundle', () => {
 
   test('MANIFEST.json mirrors the returned summary', async () => {
     const brainDir = makeBrainDir();
-    writeAt(brainDir, '.openknowledge/local/server.lock', '{"pid":1}\n');
+    writeAt(brainLockDir(brainDir), 'server.lock', '{"pid":1}\n');
     const outputPath = join(makeTmpDir(), 'report.zip');
 
     const { zipPath, summary } = await collectStandardBundle({

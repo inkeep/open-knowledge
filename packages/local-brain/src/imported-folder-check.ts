@@ -1,16 +1,19 @@
-import { type BigIntStats, lstatSync, readFileSync } from 'node:fs';
+import { type BigIntStats, existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import type { LocatorVersionCeiling } from '@inkeep/openknowledge-core/server';
 import type { InspectedBinding } from '@inkeep/openknowledge-sqlite-storage/local-store-inspector';
+import type { BrainDirectoryComparison } from './brain-directory-identity.ts';
 import { brainRootFor, canonical } from './brain-root.ts';
 import {
   type BrainConversionStatus,
   conversionStatusSync,
   isConversionOf,
 } from './conversion-read.ts';
+import type { RootStat } from './inventory.ts';
 import {
   type BrainLocator,
+  brainLocatorPath,
   isMissingPathError,
   NewerBrainLocatorError,
   readBrainLocatorSync,
@@ -21,6 +24,18 @@ export type RecordedFolderState =
   | { readonly kind: 'present'; readonly stat: BigIntStats }
   | { readonly kind: 'missing' | 'changed' }
   | { readonly kind: 'unstatable' | 'unreadable'; readonly error: unknown };
+
+export function hasExternalLocator(folder: string): boolean {
+  return brainStateRoot(folder) !== folder && existsSync(brainLocatorPath(folder));
+}
+
+export function isExternalFolderReplacement(
+  recordedInode: string,
+  currentInode: string,
+  comparison: BrainDirectoryComparison,
+): boolean {
+  return comparison === 'different' || recordedInode !== currentInode;
+}
 
 export function recordedFolderState(
   binding: InspectedBinding,
@@ -69,7 +84,8 @@ export interface ImportedBrainRoot {
 }
 
 export type ImportedFolderReading =
-  | { readonly kind: 'present' | 'missing' | 'changed' }
+  | { readonly kind: 'present'; readonly stat: RootStat }
+  | { readonly kind: 'missing' | 'changed' }
   | { readonly kind: 'unstatable'; readonly detail: string }
   | { readonly kind: 'unreadable'; readonly detail: string; readonly newerRelease: boolean };
 
@@ -109,7 +125,10 @@ function serverLockText(lockDir: string): string | null {
 
 function folderReading(folder: RecordedFolderState): ImportedFolderReading {
   switch (folder.kind) {
-    case 'present':
+    case 'present': {
+      const { dev, ino, birthtimeNs, ctimeNs } = folder.stat;
+      return { kind: 'present', stat: { dev, ino, birthtimeNs, ctimeNs } };
+    }
     case 'missing':
     case 'changed':
       return { kind: folder.kind };

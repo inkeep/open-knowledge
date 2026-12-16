@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { initContent } from '@inkeep/openknowledge-server';
+import { initContent, isProjectRoot } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { setUpBrainFolder } from './brain-folder-location.ts';
 
@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('setting up a folder as a brain', () => {
-  test('a fresh folder gets brain config and is ready', async () => {
+  test('a fresh folder is ready without adding files to it', async () => {
     const folder = join(root, 'notes');
     mkdirSync(folder);
     expect(await setUpBrainFolder(folder)).toEqual({
@@ -25,7 +25,8 @@ describe('setting up a folder as a brain', () => {
       brainRoot: folder,
       initialized: true,
     });
-    expect(existsSync(join(folder, '.openknowledge', 'config.yml'))).toBe(true);
+    expect(isProjectRoot(folder)).toBe(true);
+    expect(existsSync(join(folder, '.openknowledge'))).toBe(false);
   });
 
   test('a folder inside a brain names the brain folder and is not set up', async () => {

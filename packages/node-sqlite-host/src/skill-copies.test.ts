@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
@@ -41,13 +42,13 @@ async function folder(): Promise<Folder> {
   roots.push(root);
   await writeFile(join(root, LOCAL_HOST_SANDBOX_MARKER), '');
   const folderPath = join(root, 'notes');
-  await mkdir(join(folderPath, '.openknowledge', 'local'), { recursive: true });
+  await mkdir(join(folderPath, '.openknowledge'), { recursive: true });
   await writeFile(join(folderPath, '.openknowledge', 'config.yml'), '');
   await writeFile(join(folderPath, 'welcome.md'), '# Welcome\n');
   return {
     root,
     folder: folderPath,
-    ledgerPath: join(folderPath, '.openknowledge', 'local', 'skill-placements.json'),
+    ledgerPath: join(brainLockDir(folderPath), 'skill-placements.json'),
   };
 }
 
@@ -301,7 +302,7 @@ test('a same-hash copy present at startup stays paired when the canonical change
   const recorded = await ledger({
     root,
     folder: root,
-    ledgerPath: join(root, '.openknowledge', 'local', 'skill-placements.json'),
+    ledgerPath: join(brainLockDir(root), 'skill-placements.json'),
   });
   expect(recorded.skills[NAME]?.map((entry) => entry.path)).toEqual(['.codex/skills/kept-in-sync']);
 });

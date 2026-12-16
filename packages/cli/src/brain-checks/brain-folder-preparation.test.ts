@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { initContent } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { answerBrainQuestion } from './answer.ts';
@@ -48,9 +48,9 @@ test('the helper makes and sets up a new folder, and undoing removes all of it',
   expect(prepared).toEqual({
     kind: 'ready',
     projectRoot: folder,
-    made: { firstMade: join(root, 'made'), setUp: join(folder, '.openknowledge') },
+    made: { firstMade: join(root, 'made'), setUp: brainStateRoot(folder) },
   });
-  expect(existsSync(join(folder, '.openknowledge'))).toBe(true);
+  expect(existsSync(join(brainStateRoot(folder), '.openknowledge'))).toBe(true);
   if (prepared.kind !== 'ready') throw new Error('Expected a ready folder');
   expect(await asked({ kind: 'undo-folder', folder, made: prepared.made })).toEqual({
     undone: true,
@@ -65,7 +65,7 @@ test('a folder whose only entries are an unfinished set-up and Finder metadata i
   writeFileSync(join(folder, 'Thumbs.db'), '');
   expect(
     await asked({ kind: 'prepare-folder', folder, source: 'new', discovery: discovery() }),
-  ).toMatchObject({ kind: 'ready', made: { firstMade: null, setUp: null } });
+  ).toMatchObject({ kind: 'ready', made: { firstMade: null, setUp: brainStateRoot(folder) } });
 });
 
 test('a folder with notes is not empty for a new brain', async () => {
@@ -84,7 +84,7 @@ test('in the Cloud app, undoing removes the set-up kept outside the folder as we
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-  const folders = join(home, '.openknowledge-cloud', 'folders');
+  const folders = join(home, '.openknowledge', 'folders');
   const folder = join(root, 'made', 'notes');
   const prepared = await asked({
     kind: 'prepare-folder',
@@ -142,7 +142,7 @@ test("a set-up another command made while this create ran is not recorded as thi
   expect(prepared).toMatchObject({ kind: 'ready', made: { firstMade: null, setUp: null } });
   if (prepared.kind !== 'ready') throw new Error('Expected a ready folder');
   await asked({ kind: 'undo-folder', folder, made: prepared.made });
-  expect(existsSync(join(folder, '.openknowledge'))).toBe(true);
+  expect(existsSync(join(brainStateRoot(folder), '.openknowledge'))).toBe(true);
 });
 
 test('in the Cloud app, undo leaves set-up that a server now holds, and says it was not undone', async () => {
@@ -151,7 +151,7 @@ test('in the Cloud app, undo leaves set-up that a server now holds, and says it 
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
-  const folders = join(home, '.openknowledge-cloud', 'folders');
+  const folders = join(home, '.openknowledge', 'folders');
   const folder = join(root, 'made', 'notes');
   const prepared = await asked({
     kind: 'prepare-folder',

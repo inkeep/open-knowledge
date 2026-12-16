@@ -34,7 +34,9 @@ afterEach(async () => {
 function contentDir(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-shell-ready-')));
   dirs.push(dir);
-  return dir;
+  const content = join(dir, 'content');
+  mkdirSync(content);
+  return content;
 }
 
 function command(script: string, ...args: string[]): ChildProcess {

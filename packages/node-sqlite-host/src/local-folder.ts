@@ -23,9 +23,9 @@ import {
   changeLocalAlias,
   createImportProgressFile,
   diskBackedCatalogAssetStore,
+  ensureBrainLocalDir,
   folderStateRoot,
   ImportCheckError,
-  ignoreLocalStateDir,
   LOCAL_BRAIN_SCOPE,
   type LocalBrainRuntime,
   type LocalBrainRuntimeOptions,
@@ -394,8 +394,7 @@ async function openLocalFolderBrain(
   const closeSteps = createCloseSteps(options.onCloseStep);
   const { contentDir } = options;
   const log = getLogger('local-folder-host');
-  await ignoreLocalStateDir(brainDir);
-  if (options.ephemeral !== true) await ignoreLocalStateDir(contentDir);
+  await ensureBrainLocalDir(brainDir);
   const stateRoot =
     options.stateRoot ??
     (options.ephemeral === true ? join(lockDir, 'state') : folderStateRoot(contentDir));
@@ -436,6 +435,7 @@ async function openLocalFolderBrain(
       folder: contentDir,
       projectDir: brainDir,
       stateRoot,
+      ...(brainDir === contentDir ? {} : { metadataRoot: brainDir }),
       ...(options.nativeBindingRoot === undefined
         ? {}
         : { nativeBindingRoot: options.nativeBindingRoot }),
@@ -453,12 +453,9 @@ async function openLocalFolderBrain(
         options.onImportProgress?.(progress);
       },
       ...(options.ephemeral === true
-        ? {
-            metadataRoot: brainDir,
-            ...(options.singleDocRelPath === undefined
-              ? {}
-              : { singleDocRelPath: options.singleDocRelPath }),
-          }
+        ? options.singleDocRelPath === undefined
+          ? {}
+          : { singleDocRelPath: options.singleDocRelPath }
         : { converge: { projectDir: brainDir }, checkFirstImportLater: true as const }),
       resident: async (path) => runtime?.hocuspocus.documents.get(path),
       residentDocuments: () => runtime?.hocuspocus.documents,

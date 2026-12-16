@@ -28,6 +28,7 @@ import { probeCaseInsensitiveTmp } from './case-insensitive-tmp.test-helper.ts';
 import { markBrainConverted, markBrainConverting, readBrainConversion } from './conversion.ts';
 import { conversionRecordPath } from './conversion-read.ts';
 import {
+  backfillLocalBrainMetadata,
   checkLocalBrainFolder,
   type DiscoverLocalBrainsOptions,
   discoverLocalBrains,
@@ -150,7 +151,7 @@ test.each([
       )
       .finally(() => brain.close());
     assert(recorded, 'Expected the imported directory identity in the manifest');
-    const external = channel === 'cloud' && !inside;
+    const external = !inside;
     expect(brainStateRoot(folder) !== folder).toBe(external);
     const check = () => checkLocalBrainFolder(projectId, { stateRoot });
     const recordedSecondPart = directorySecondPart(recorded);
@@ -185,27 +186,40 @@ test.each([
     await mkdir(folder);
     const current = readBrainDirectoryIdentity(await identifyRoot(folder));
     expect(current.inode).not.toBe(recorded.inode);
-    if (external) {
-      const replacementSecondPart = directorySecondPart(current);
-      const inconclusive =
-        replacementSecondPart === null ||
-        (process.platform === 'linux' &&
-          (recordedSecondPart === null || replacementSecondPart === recordedSecondPart));
-      expect(check()).toEqual({
-        kind: 'present',
-        contentRoot: folder,
-        identity: {
-          device: current.device,
-          inode: current.inode,
-          birth: String((await lstat(folder, { bigint: true })).birthtimeNs),
-        },
-        directoryIdentity: inconclusive ? 'cannot-tell' : 'different',
-      });
-    } else {
-      expect(check()).toEqual({ kind: 'changed', contentRoot: folder });
-    }
+    expect(check()).toEqual({ kind: 'changed', contentRoot: folder });
   },
 );
+
+test('a reused inode cannot associate an external locator with a different directory', async ({
+  skip,
+}) => {
+  const folder = await folderWithNote('notes');
+  const current = readBrainDirectoryIdentity(await identifyRoot(folder));
+  if (directorySecondPart(current) === null) skip();
+  const brain = await openLocalBrain({ projectDir: folder, folder, stateRoot });
+  const { projectId } = brain;
+  try {
+    await backfillLocalBrainMetadata({ stateRoot });
+    expect(discoverLocalBrains({ stateRoot })).toEqual([
+      expect.objectContaining({ projectId, kind: 'imported' }),
+    ]);
+    await brain.db.query(
+      'UPDATE local_import_manifests SET root_device = ?, root_volume_uuid = ?, root_birth_ns = ?',
+      [String(BigInt(current.device) + 1n), randomUUID(), '1'],
+    );
+  } finally {
+    brain.close();
+  }
+
+  expect(checkLocalBrainFolder(projectId, { stateRoot })).toEqual({
+    kind: 'changed',
+    contentRoot: folder,
+  });
+  expect(discoverLocalBrains({ stateRoot })).toEqual([
+    expect.objectContaining({ projectId, kind: 'unavailable', reason: 'folder-changed' }),
+  ]);
+  expect(await ask(folder)).toEqual({ kind: 'untied', asked: folder });
+});
 
 describe('lookupFolderOwner', () => {
   test("a folder nothing here owns is untied, the folder holding a brain's folder included", async () => {

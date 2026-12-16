@@ -1,7 +1,7 @@
 import { type ChildProcess, type Serializable, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 
 function sendIpc(peer: Pick<NodeJS.Process, 'connected' | 'send'>, message: Serializable) {
   if (!peer.connected) return;
@@ -55,7 +55,7 @@ if (process.argv[2] === 'start') {
   const url = await resolveFolderServerUrl(
     {
       projectDir: brainRoot,
-      lockDir: join(brainRoot, '.openknowledge/local'),
+      lockDir: brainLockDir(brainRoot),
       timeoutMs: 60_000,
     },
     (command, args, options) => {

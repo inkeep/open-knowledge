@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { PluginUpstream } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getLogger } from './logger.ts';
@@ -28,9 +28,9 @@ const provenance = (): SkillProvenance =>
     log: getLogger('skill-provenance-test'),
   });
 
-const writeLock = (base: string, skills: Record<string, unknown>) => {
-  mkdirSync(join(base, '.openknowledge'), { recursive: true });
-  writeFileSync(skillsLockPath(base), JSON.stringify({ schema: 1, skills }));
+const writeLock = (path: string, skills: Record<string, unknown>) => {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify({ schema: 1, skills }));
 };
 
 const brainLock = () => readSkillsLockFile(skillsLockPath(brainDir)).skills;
@@ -80,7 +80,7 @@ describe('skill provenance lock writes', () => {
   });
 
   test('a rename moves the entry, baseline included, to the new name with the new local hash', async () => {
-    writeLock(brainDir, {
+    writeLock(skillsLockPath(brainDir), {
       foo: {
         source: 'acme',
         contentHash: 'c',
@@ -104,7 +104,7 @@ describe('skill provenance lock writes', () => {
   });
 
   test('renaming a skill with no recorded import records nothing', async () => {
-    writeLock(brainDir, {});
+    writeLock(skillsLockPath(brainDir), {});
 
     await provenance().rekey('project', 'foo', 'bar', 'new');
 
@@ -112,12 +112,12 @@ describe('skill provenance lock writes', () => {
   });
 
   test('a skill named like an object property is never taken for a recorded import', async () => {
-    writeLock(brainDir, {});
+    writeLock(skillsLockPath(brainDir), {});
 
     await provenance().rekey('project', 'constructor', 'renamed', 'new');
     const moved = await transferSkillLockEntry(
       skillsLockRecords(skillsLockPath(brainDir)),
-      skillsLockRecords(skillsLockPath(home)),
+      skillsLockRecords(skillsLockPath(home, 'global')),
       'global',
       'constructor',
     );
@@ -128,7 +128,7 @@ describe('skill provenance lock writes', () => {
   });
 
   test('an import over a lock that cannot be read is refused and leaves the file as it was', async () => {
-    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+    mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
     writeFileSync(skillsLockPath(brainDir), '{ not json');
 
     await expect(
@@ -143,7 +143,7 @@ describe('skill provenance lock writes', () => {
   });
 
   test('a transfer to global moves the entry between locks and drops its baseline', async () => {
-    writeLock(brainDir, {
+    writeLock(skillsLockPath(brainDir), {
       foo: {
         source: 'acme',
         contentHash: 'c',
@@ -154,7 +154,7 @@ describe('skill provenance lock writes', () => {
 
     const moved = await transferSkillLockEntry(
       skillsLockRecords(skillsLockPath(brainDir)),
-      skillsLockRecords(skillsLockPath(home)),
+      skillsLockRecords(skillsLockPath(home, 'global')),
       'global',
       'foo',
       'bar',
@@ -162,7 +162,7 @@ describe('skill provenance lock writes', () => {
 
     expect(moved).toBe(true);
     expect(brainLock()).toEqual({});
-    expect(readSkillsLockFile(skillsLockPath(home)).skills).toEqual({
+    expect(readSkillsLockFile(skillsLockPath(home, 'global')).skills).toEqual({
       bar: { source: 'acme', contentHash: 'c', importedAt: '2026-10-01T00:00:00Z' },
     });
   });
@@ -170,7 +170,7 @@ describe('skill provenance lock writes', () => {
 
 describe('skill provenance list fields', () => {
   test('a recorded import carries its origin, and Modified once its bytes differ', async () => {
-    writeLock(brainDir, {
+    writeLock(skillsLockPath(brainDir), {
       foo: {
         source: 'someone/skill-repo',
         contentHash: 'a',
@@ -302,13 +302,13 @@ describe('skill provenance list fields', () => {
       ...(baselineRef === undefined ? {} : { baselineRef }),
     });
     const nodeRef = 'f'.repeat(40);
-    writeLock(brainDir, {
+    writeLock(skillsLockPath(brainDir), {
       held: imported('a.held'),
       gone: imported('a.gone'),
       node: imported(nodeRef),
       none: imported(),
     });
-    writeLock(home, { held: imported('a.held') });
+    writeLock(skillsLockPath(home, 'global'), { held: imported('a.held') });
     const lookups: { readonly name: string; readonly baselineRef?: string }[][] = [];
     const pass = createSkillProvenance({
       projectDir: brainDir,
@@ -342,7 +342,7 @@ describe('skill provenance list fields', () => {
   });
 
   test('a failed baseline lookup lists the skill with its origin but not revertable, and is reported once per pass', async () => {
-    writeLock(brainDir, {
+    writeLock(skillsLockPath(brainDir), {
       foo: {
         source: 'acme/skills',
         contentHash: 'a',
@@ -387,7 +387,7 @@ describe('skill provenance list fields', () => {
   });
 
   test('a corrupt lock lists no origin and is left untouched', async () => {
-    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
+    mkdirSync(dirname(skillsLockPath(brainDir)), { recursive: true });
     writeFileSync(skillsLockPath(brainDir), '{ not json');
 
     expect(await provenance().listPass().fields(row('foo', 'x'))).toEqual({});

@@ -143,10 +143,14 @@ beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'ok-operation-')));
   mkdirSync(join(home, '.openknowledge'), { recursive: true });
   writeFileSync(join(home, '.openknowledge', 'machine-id'), getMachineId());
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
   supervisors = [];
   processes = [];
   closers = [];
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterEach(async () => {
   for (const supervisor of supervisors) await supervisor.stopAll();
@@ -1176,9 +1180,11 @@ describe('the start-brain-server operation', () => {
     };
     expect(await start({ kind: 'id', projectId: brainId })).toEqual(converted);
     expect(spawned).toHaveLength(1);
+    const replacement = join(home, 'plain');
+    mkdirSync(replacement);
     rmSync(folder, { recursive: true });
     expect(await start({ kind: 'id', projectId: brainId })).toEqual(converted);
-    mkdirSync(folder);
+    renameSync(replacement, folder);
     writeFileSync(join(folder, 'other.md'), '# Other\n');
     expect(await start({ kind: 'id', projectId: brainId })).toEqual(converted);
     mkdirSync(resolveLockDir(folder), { recursive: true });

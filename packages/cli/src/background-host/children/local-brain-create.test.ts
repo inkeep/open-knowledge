@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir, hasExternalBrainState } from '@inkeep/openknowledge-core/brain-discovery';
 import type {
   BrainServerStartFailure,
   CreateLocalBrainRequest,
@@ -54,7 +55,7 @@ function imported(brainId: string, contentRoot: string, extra: { name?: string }
     databasePath: join(root, 'store', brainId, 'project.db'),
     contentRoot,
     projectRoot: contentRoot,
-    lockDir: join(contentRoot, '.openknowledge', 'local'),
+    lockDir: brainLockDir(contentRoot),
     ...extra,
   } satisfies LocalBrainEntry;
 }
@@ -174,6 +175,7 @@ describe('creating a new local brain', () => {
     const answer = await create(r.options, { source: 'new', folder });
     expect(answer).toMatchObject({ kind: 'refused', reason: 'folder-not-empty' });
     expect(r.opened).toEqual([]);
+    expect(hasExternalBrainState(folder)).toBe(false);
     expect(existsSync(join(folder, '.openknowledge'))).toBe(false);
   });
 
@@ -585,6 +587,7 @@ describe('undoing what a create made', () => {
     writeFileSync(join(folder, 'hello.md'), '# Hello\n');
     await create(r.options, { source: 'existing', folder });
     expect(existsSync(join(folder, 'hello.md'))).toBe(true);
+    expect(hasExternalBrainState(folder)).toBe(false);
     expect(existsSync(join(folder, '.openknowledge'))).toBe(false);
   });
 
@@ -675,7 +678,8 @@ describe('undoing what a create made', () => {
       kind: 'refused',
       failure: 'canceled',
     });
-    expect(existsSync(join(folder, '.openknowledge'))).toBe(true);
+    expect(existsSync(folder)).toBe(true);
+    expect(hasExternalBrainState(folder)).toBe(true);
     fail = false;
     expect(await create(r.options, { source: 'new', folder })).toMatchObject({ kind: 'created' });
   });

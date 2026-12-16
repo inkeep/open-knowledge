@@ -37,7 +37,7 @@ function unimportedBrainFolder(prefix: string) {
     'notes/idea.md': '# Idea\n\nA note the brain serves.\n',
     '.frizz/threads/t1/sequence.md': '# Sequence\n',
   });
-  seedExistingBrain(brain, home, TARGET);
+  seedExistingBrain(brain, home);
   return {
     home,
     brain,

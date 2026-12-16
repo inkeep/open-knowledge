@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -16,8 +17,8 @@ describe('local diagnostics switch', () => {
     fixtureRoot = mkdtempSync(join(tmpdir(), 'ok-local-sink-resolver-'));
     brainDir = join(fixtureRoot, 'project');
     home = join(fixtureRoot, 'home');
-    mkdirSync(join(brainDir, '.openknowledge'), { recursive: true });
-    mkdirSync(home, { recursive: true });
+    mkdirSync(brainDir);
+    mkdirSync(join(brainStateRoot(brainDir, home), '.openknowledge'), { recursive: true });
   });
 
   afterEach(() => {

@@ -231,19 +231,7 @@ export function renamedLocatorName(directory: string, name: string, error: unkno
 }
 
 export function earlierLocatorDirectory(folder: string): string | null {
-  if (brainStateRoot(folder) === folder) return null;
-  let directory = folder;
-  try {
-    for (const segment of [OPENKNOWLEDGE_DIR, LOCAL_DIR]) {
-      directory = join(directory, segment);
-      if (!lstatSync(directory).isDirectory()) return null;
-    }
-  } catch (error) {
-    if (isMissingPathError(error)) return null;
-    refuseUnreadable(dirname(directory), error);
-    throw error;
-  }
-  return directory;
+  return brainStateRoot(folder) === folder ? null : checkedLocatorDirectory(folder);
 }
 
 export function readLocatorFileSync(path: string, ceiling: LocatorVersionCeiling): BrainLocator {

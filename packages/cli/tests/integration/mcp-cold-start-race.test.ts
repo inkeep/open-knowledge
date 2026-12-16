@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -26,7 +27,7 @@ test('two independent agents cold-start one folder and share the winning server'
   await mkdir(home);
   await writeFile(join(brain, '.openknowledge/config.yml'), 'validation:\n  links: 42\n');
   await writeFile(join(brain, 'hello.md'), '# Cold start\n');
-  const lockPath = join(brain, '.openknowledge/local/server.lock');
+  const lockPath = join(brainLockDir(brain, 'folder', home), 'server.lock');
   const readLock = async () =>
     JSON.parse(await readFile(lockPath, 'utf-8')) as {
       pid: number;

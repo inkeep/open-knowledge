@@ -362,6 +362,27 @@ describe('resolveRecentBrains', () => {
     return { home, a, b };
   }
 
+  test('uninstall never offers a state directory as a notes folder', async () => {
+    const { home, a } = twoBrains();
+    try {
+      const state = join(home, '.openknowledge', 'folders', 'lost');
+      const lockDir = join(state, '.openknowledge', 'local');
+      mkdirSync(lockDir, { recursive: true });
+      const selected = await resolveRecentBrains({
+        home,
+        platform: 'darwin',
+        cwd: a,
+        lockDirs: [lockDir],
+        allBrains: true,
+        readRecents: () => [],
+        findRoot: () => null,
+      });
+      expect(selected).toEqual([]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   test('--yes alone selects NO brains (opt-in — global only)', async () => {
     const { home, a, b } = twoBrains();
     try {
@@ -983,7 +1004,7 @@ test.each([false, true])(
 );
 
 const SHARED_KEPT =
-  '~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases';
+  '~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, ~/.openknowledge/folders';
 
 test('names the brains store and backups a default uninstall keeps, and the projects folder earlier versions used', () => {
   expect(uninstallCommand().description()).toContain(

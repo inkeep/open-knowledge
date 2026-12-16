@@ -11,6 +11,20 @@ export interface CloudStateProducer {
   readonly directories: readonly string[];
 }
 
+const sharedFolderProducers = new Set([
+  'project state folder record',
+  'Cloud external project initialization',
+  'principal cache',
+  'process diagnostics',
+  'bundle diagnostics',
+  'skill placement ledger',
+  'retained skill move ledger',
+  'plugin skill baselines',
+  'project skills lock',
+  'project skill staging wrapper',
+  'removed-document journal',
+]);
+
 const tokenModule = new URL('../../../core/src/background-host/gateway/token.ts', import.meta.url)
   .href;
 
@@ -24,7 +38,9 @@ export function defineCloudStateDirectoryTests(producers: readonly CloudStatePro
   });
   test.skipIf(process.platform === 'win32').for(producers)(
     '$name permits Cloud startup under umask 0002',
-    async ({ source, initialize, directories }, { signal, onTestFinished }) => {
+    async ({ name, source, initialize, directories }, { signal, onTestFinished }) => {
+      const shared = sharedFolderProducers.has(name);
+      const checkedDirectories = shared ? ['folders'] : directories;
       const home = mkdtempSync(join(tmpdir(), 'ok-cloud-state-mode-'));
       const lifetime = new AbortController();
       let joined: Promise<unknown> = Promise.resolve();
@@ -40,12 +56,12 @@ export function defineCloudStateDirectoryTests(producers: readonly CloudStatePro
       const { lstatSync } = await import('node:fs');
       const { join } = await import('node:path');
       const home = process.env.HOME;
-      const root = join(home, '.openknowledge-cloud');
+      const root = join(home, ${JSON.stringify(shared ? '.openknowledge' : '.openknowledge-cloud')});
       const producer = await import(${JSON.stringify(source)});
       ${initialize};
       const createdRoot = lstatSync(root, { throwIfNoEntry: false });
       const createdRootMode = createdRoot === undefined ? null : createdRoot.mode & 0o777;
-      const createdModes = ${JSON.stringify(directories)}.map(
+      const createdModes = ${JSON.stringify(checkedDirectories)}.map(
         (directory) => lstatSync(join(root, directory)).mode & 0o777,
       );
       const { ensurePrivateRunDir } = await import(${JSON.stringify(tokenModule)});
@@ -106,7 +122,7 @@ export function defineCloudStateDirectoryTests(producers: readonly CloudStatePro
       expect(observation).toEqual({
         umask: 0o002,
         createdRootMode: 0o700,
-        createdModes: directories.map(() => 0o700),
+        createdModes: checkedDirectories.map(() => 0o700),
         runMode: 0o700,
         endpointError: null,
       });

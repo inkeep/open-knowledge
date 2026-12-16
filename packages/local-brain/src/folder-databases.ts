@@ -5,6 +5,12 @@ import {
   inspectLocalStore,
   type LocalStoreInspection,
 } from '@inkeep/openknowledge-sqlite-storage/local-store-inspector';
+import {
+  compareRecordedDirectory,
+  readBrainDirectoryIdentity,
+} from './brain-directory-identity.ts';
+import { isExternalFolderReplacement } from './imported-folder-check.ts';
+import type { RootIdentity } from './inventory.ts';
 import { isBrainId, isMissingPathError } from './locator.ts';
 import { brainDatabasePath, isRegularFile } from './state-root.ts';
 
@@ -39,6 +45,7 @@ export interface FindFolderDatabasesOptions {
 export type ActiveBinding =
   | { readonly state: 'absent' }
   | { readonly state: 'unbound' }
+  | { readonly state: 'replaced' }
   | { readonly state: 'bound'; readonly rootPath: string }
   | {
       readonly state: 'uninspectable';
@@ -103,6 +110,7 @@ export function activeBinding(
   databasePath: string,
   brainId: string,
   nativeBinding: string | undefined,
+  root: RootIdentity,
 ): ActiveBinding {
   let isFile: boolean;
   try {
@@ -122,11 +130,26 @@ export function activeBinding(
       reason: 'unreadable',
       detail: 'The database path is not a regular file.',
     };
-  const inspection = inspect(databasePath, nativeBinding);
+  const inspection = inspectLocalStore(databasePath, {
+    includeRootIdentity: true,
+    ...(nativeBinding === undefined ? {} : { nativeBinding }),
+  });
   if (!inspection.ok)
     return { state: 'uninspectable', reason: inspection.reason, detail: inspection.detail };
   const binding = inspection.bindings.find(
     (candidate) => candidate.projectId === brainId && candidate.state === 'active',
   );
-  return binding ? { state: 'bound', rootPath: binding.rootPath } : { state: 'unbound' };
+  if (!binding) return { state: 'unbound' };
+  const recorded = binding.rootIdentity;
+  if (
+    recorded &&
+    recorded.path === root.path &&
+    isExternalFolderReplacement(
+      recorded.inode,
+      root.inode,
+      compareRecordedDirectory({ recorded, current: readBrainDirectoryIdentity(root) }),
+    )
+  )
+    return { state: 'replaced' };
+  return { state: 'bound', rootPath: binding.rootPath };
 }

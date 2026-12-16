@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
+import { brainDirOfLockDir } from '@inkeep/openknowledge-server';
 import { afterEach, expect, test } from 'vitest';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
@@ -100,6 +101,7 @@ test('the folder host keeps its local state directory out of git status when the
   const host = await boot(repository);
 
   expect(existsSync(join(host.lockDir, 'server.lock'))).toBe(true);
+  expect(brainDirOfLockDir(host.lockDir)).toBe(repository.brain);
   expect(untrackedUnderLocalDirs(repository.brain)).toEqual([]);
   expect(await readFile(join(repository.brain, '.openknowledge', '.gitignore'), 'utf8')).toBe(
     IGNORE_WITHOUT_LOCAL,
@@ -109,15 +111,15 @@ test('the folder host keeps its local state directory out of git status when the
   );
 });
 
-test('a restart hides a local state directory that already holds runtime files but no ignore file', async () => {
+test('reopening a brain keeps runtime files outside the repository without creating ignore files', async () => {
   const repository = await repositoryWithoutLocalIgnore();
   const first = await boot(repository);
   await first.opening;
   await first.close();
-  await rm(join(first.lockDir, '.gitignore'));
-  expect(untrackedUnderLocalDirs(repository.brain)).toContain('?? .openknowledge/local/brain.json');
-
-  await boot(repository);
+  expect(existsSync(join(first.lockDir, 'brain.json'))).toBe(true);
+  const second = await boot(repository);
+  expect(second.lockDir).toBe(first.lockDir);
+  expect(existsSync(join(repository.brain, '.openknowledge', 'local'))).toBe(false);
 
   expect(untrackedUnderLocalDirs(repository.brain)).toEqual([]);
 });
@@ -131,5 +133,7 @@ test('the folder host leaves an existing ignore file in its local state director
   const host = await boot(repository);
 
   expect(existsSync(join(host.lockDir, 'server.lock'))).toBe(true);
-  expect(await readFile(join(host.lockDir, '.gitignore'), 'utf8')).toBe(existing);
+  expect(await readFile(join(repository.brain, '.openknowledge/local/.gitignore'), 'utf8')).toBe(
+    existing,
+  );
 });

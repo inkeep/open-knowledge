@@ -1,14 +1,19 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, describe, expect, test, vi } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
 import { detectUserSkillHosts, resolveBuiltinSkillHosts } from './skill-install.ts';
 
 const makeTempDir = createTempDirFactory(afterAll);
 
 function freshHome(): string {
-  return makeTempDir('ok-skill-install-');
+  const home = makeTempDir('ok-skill-install-');
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  return home;
 }
+
+afterEach(() => vi.unstubAllEnvs());
 
 function installHost(home: string, hostDir: string): void {
   mkdirSync(join(home, hostDir), { recursive: true });

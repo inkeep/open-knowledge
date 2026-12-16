@@ -1,4 +1,5 @@
 import { currentSetUpCommand } from '@inkeep/openknowledge-core';
+import { hasExternalBrainState } from '@inkeep/openknowledge-core/brain-discovery';
 import { brainSettingsFilePath, inspectBrainSettingsPath } from '@inkeep/openknowledge-core/server';
 import {
   brainSettingsProblemLines,
@@ -13,11 +14,14 @@ export function makeConfigYamlCheck(): CheckDefinition {
     run: async (ctx: CheckContext): Promise<CheckResult> => {
       const configPath = brainSettingsFilePath(ctx.cwd);
       if (inspectBrainSettingsPath(configPath) === 'missing') {
+        if (hasExternalBrainState(ctx.cwd)) {
+          return { name: 'config-yaml', status: 'pass', summary: 'using default brain settings' };
+        }
         return {
           name: 'config-yaml',
           status: 'warn',
           summary: `${OPENKNOWLEDGE_DIR}/${CONFIG_FILENAME} not found (brain not initialized)`,
-          remediation: `Run \`${currentSetUpCommand()}\` to scaffold the brain.`,
+          remediation: `Run \`${currentSetUpCommand()}\` to set up the brain.`,
         };
       }
       const problems = brainSettingsProblemLines(await readBrainSettingsProblems(ctx.cwd));

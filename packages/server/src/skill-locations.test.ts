@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OPENKNOWLEDGE_DIR, OPENKNOWLEDGE_PLUGINS_REPO } from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { type PluginUpstream, parseSkillDir } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { BrainOperationRefusal } from './brain-request-refusal.ts';
@@ -115,9 +116,18 @@ describe('createSkillLocations brain scope', () => {
   });
 
   test('resolves a legacy-store project skill and names the store for an absent one', () => {
-    const dir = seedSkill(join(contentDir, OPENKNOWLEDGE_DIR, 'skills', 'delta'), 'delta');
+    const dir = seedSkill(
+      join(brainStateRoot(contentDir), OPENKNOWLEDGE_DIR, 'skills', 'delta'),
+      'delta',
+    );
     const { api } = locations();
     expect(api.resolveSkillDirForRead('project', 'delta')).toBe(dir);
+    expect(api.effectiveSkillRoot('project', 'delta').dirRel).toBe(
+      `${OPENKNOWLEDGE_DIR}/skills/delta`,
+    );
+    expect(api.skillRelPath(join(dir, 'SKILL.md'), 'project')).toBe(
+      `${OPENKNOWLEDGE_DIR}/skills/delta/SKILL.md`,
+    );
     expect(api.projectSkillDirRel('delta')).toBe(`${OPENKNOWLEDGE_DIR}/skills/delta`);
     expect(api.projectSkillDirRel('absent')).toBe(`${OPENKNOWLEDGE_DIR}/skills/absent`);
     expect(api.resolveSkillDirForRead('project', 'absent')).toBeNull();

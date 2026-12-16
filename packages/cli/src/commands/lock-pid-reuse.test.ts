@@ -51,7 +51,7 @@ async function seedServerLock(
   owned.push(holder);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-lock-pid-reuse-')));
   roots.push(root);
-  const lockDir = join(root, '.openknowledge', 'local');
+  const lockDir = resolveLockDir(root);
   mkdirSync(lockDir, { recursive: true });
   const lockPath = lockFilePath(lockDir, 'server');
   const serialized = JSON.stringify({
@@ -96,8 +96,7 @@ describe('a server lock whose pid now belongs to a process started after the loc
   });
 
   test('open-knowledge diagnose warns about a stale lock and says the next server start replaces it', async () => {
-    const { root, lockDir } = await seedServerLock(lockWrittenBeforeProcessStarted);
-    expect(resolveLockDir(root)).toBe(lockDir);
+    const { root } = await seedServerLock(lockWrittenBeforeProcessStarted);
 
     const result = await makeServerLockCheck().run({ cwd: root });
 
@@ -173,8 +172,7 @@ describe('a server lock held by the live process that wrote it', () => {
   });
 
   test('open-knowledge diagnose reports the lock held by the writer', async () => {
-    const { root, lockDir, holder } = await seedServerLock(lockWrittenByRunningProcess);
-    expect(resolveLockDir(root)).toBe(lockDir);
+    const { root, holder } = await seedServerLock(lockWrittenByRunningProcess);
 
     const result = await makeServerLockCheck().run({ cwd: root });
 

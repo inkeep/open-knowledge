@@ -3,6 +3,7 @@ import { INSTALLED_SKILLS_REL } from '../installed-skills/schema.ts';
 import { SKILLS_LOCK_REL } from '../skills-catalog/acquire/lockfile.ts';
 import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from './openknowledge-dir.ts';
 import {
+  FOLDER_STATE_DIRNAME,
   MACHINE_ID_FILENAME,
   SERVER_AUTHORITY_LEASES_DIRNAME,
   SERVER_AUTHORITY_REGISTRY_FILENAME,
@@ -29,6 +30,7 @@ describe('SHARED_HOME_ENTRIES', () => {
       'local/server-authority.sqlite',
       'local/server-authority.sqlite-journal',
       'local/server-authority-leases',
+      'folders',
     ]);
     expect(SHARED_HOME_ENTRIES).toEqual([
       MACHINE_ID_FILENAME,
@@ -40,6 +42,7 @@ describe('SHARED_HOME_ENTRIES', () => {
       `${LOCAL_DIR}/${SERVER_AUTHORITY_REGISTRY_FILENAME}`,
       `${LOCAL_DIR}/${SERVER_AUTHORITY_REGISTRY_FILENAME}-journal`,
       `${LOCAL_DIR}/${SERVER_AUTHORITY_LEASES_DIRNAME}`,
+      FOLDER_STATE_DIRNAME,
     ]);
   });
 });

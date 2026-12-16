@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { SERVER_CRASH_LOG } from '@inkeep/openknowledge-core';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
-import { LossCaptureRing, lossCaptureCurrentPath } from '@inkeep/openknowledge-server';
-import { afterAll, afterEach, beforeAll, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { getLocalDir, LossCaptureRing, lossCaptureCurrentPath } from '@inkeep/openknowledge-server';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { OsTerminationEvidenceDeps } from './diagnose/os-termination-evidence.ts';
 import { collectReportBundle as collectReportBundleFromIndex } from './index.ts';
 import { collectReportBundle } from './report-bundle.ts';
@@ -27,15 +27,6 @@ function makeTmpDir(prefix = 'ok-report-test-'): string {
   tmpDirs.push(dir);
   return dir;
 }
-
-const realHome = process.env.HOME;
-beforeAll(() => {
-  process.env.HOME = mkdtempSync(resolve(tmpdir(), 'ok-report-test-home-'));
-});
-afterAll(() => {
-  if (realHome === undefined) delete process.env.HOME;
-  else process.env.HOME = realHome;
-});
 
 afterEach(() => {
   for (const d of tmpDirs) {
@@ -78,7 +69,7 @@ const TEST_BRAIN_KEY = 'local/brn_00000000-0000-4000-8000-000000000001';
 
 function makeStandardBrainDir(): string {
   const brainDir = makeTmpDir();
-  writeAt(brainDir, '.openknowledge/local/server.lock', '{"pid":1234}\n');
+  writeAt(getLocalDir(brainDir), 'server.lock', '{"pid":1234}\n');
   writeAt(brainDir, '.openknowledge/local/last-spawn-error.log', 'spawn failed\n');
   writeAt(brainDir, '.openknowledge/local/logs/server-current.jsonl', '{"level":30}\n');
   return brainDir;
@@ -130,13 +121,13 @@ function makePlantedStandardBrain(): { projectDir: string; userLogsDir: string }
     `spawn failed: Authorization: Bearer ${STANDARD_PLANTS['lockdir/last-spawn-error.log']}\n`,
   );
   writeAt(
-    brainDir,
-    '.openknowledge/local/server.lock',
+    getLocalDir(brainDir),
+    'server.lock',
     `{"pid":1234,"remote":"https://ci:${STANDARD_PLANTS['lockdir/server.lock']}@github.com/o/r.git"}\n`,
   );
   writeAt(
-    brainDir,
-    `.openknowledge/local/${SERVER_CRASH_LOG}`,
+    getLocalDir(brainDir),
+    SERVER_CRASH_LOG,
     `{"reason":"boot failed","env":"ANTHROPIC_API_KEY=${STANDARD_PLANTS[`lockdir/${SERVER_CRASH_LOG}`]}"}\n`,
   );
   return { projectDir: brainDir, userLogsDir };

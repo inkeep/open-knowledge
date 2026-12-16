@@ -25,7 +25,7 @@ import {
   thisComputersSettingsFile,
 } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD, DEVICE_SETTINGS } from '@inkeep/openknowledge-core/settings';
-import { settingsFileStore } from '@inkeep/openknowledge-server';
+import { getLocalDir, settingsFileStore } from '@inkeep/openknowledge-server';
 import { unzipSync } from 'fflate';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import {
@@ -618,7 +618,11 @@ describe('handleBugReportCreate — agent chat transcript', () => {
 describe('handleBugReportCreate — brain bundle', () => {
   test('builds the zip at the returned path with the brain content set and the note', async () => {
     const brainDir = makeBrainDir();
-    writeAt(brainDir, '.openknowledge/local/server.lock', '{"pid":1234}\n');
+    const home = makeTmpDir();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    onTestFinished(() => vi.unstubAllEnvs());
+    writeAt(getLocalDir(brainDir), 'server.lock', '{"pid":1234}\n');
     writeAt(brainDir, '.openknowledge/local/logs/server-current.jsonl', '{"level":30}\n');
     const deps = makeDeps({ projectDir: brainDir, brainKey: TEST_BRAIN_KEY });
 

@@ -14,7 +14,9 @@ afterEach(() => {
 function contentDir(): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ok-served-host-')));
   scratchDirs.push(dir);
-  return dir;
+  const content = join(dir, 'content');
+  mkdirSync(content);
+  return content;
 }
 
 function writeLock(dir: string, text: string): string {

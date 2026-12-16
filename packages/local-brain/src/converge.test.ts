@@ -7,12 +7,14 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { resolveDesktopProductName } from '@inkeep/openknowledge-core';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import {
   assertCompatibleStateManifest,
@@ -41,7 +43,7 @@ beforeEach(async () => {
   await writeFile(join(sandbox, LOCAL_HOST_SANDBOX_MARKER), '');
   folder = join(sandbox, 'notes');
   stateRoot = join(sandbox, 'state');
-  lockDir = join(folder, '.openknowledge', 'local');
+  lockDir = brainLockDir(folder);
   await mkdir(folder);
   await writeFile(join(folder, 'note.md'), '# Note\n');
 });
@@ -104,6 +106,20 @@ describe('a converged open', () => {
     expect((await openConverged()).projectId).toBe(brain.projectId);
     expect(await readFile(manifestPath(), 'utf8')).toBe(manifest);
     expect(await readFile(await mappingPath(), 'utf8')).toBe(mapping);
+  });
+
+  test('the manifest cannot restore the previous brain over a replacement folder', async () => {
+    const original = await openConverged();
+    closeAll();
+    await rename(folder, join(sandbox, 'previous'));
+    await mkdir(folder);
+    await writeFile(join(folder, 'other.md'), 'Other');
+
+    const replacement = await openConverged();
+    expect(replacement.projectId).not.toBe(original.projectId);
+    closeAll();
+    expect((await openConverged()).projectId).toBe(replacement.projectId);
+    expect(await readdir(folder)).toEqual(['other.md']);
   });
 
   test('converges a folder an ordinary open imported, keeping its brain and the earlier manifest', async () => {
@@ -696,8 +712,9 @@ describe('a converged open after an older build opened the folder', () => {
     closeAll();
     const copy = join(sandbox, 'copy');
     await cp(folder, copy, { recursive: true });
+    const copyLockDir = brainLockDir(copy);
+    await cp(lockDir, copyLockDir, { recursive: true });
     await rm(brainLocatorPath(copy));
-    const copyLockDir = join(copy, '.openknowledge', 'local');
     const older = await openLocalBrain({ projectDir: copy, folder: copy, stateRoot });
     opened.push(older);
     closeAll();

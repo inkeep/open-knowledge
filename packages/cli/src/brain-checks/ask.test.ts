@@ -51,10 +51,14 @@ let releases: (() => void)[];
 beforeEach(() => {
   home = realpathSync.native(mkdtempSync(join(tmpdir(), 'ok-brain-checks-')));
   stateRoot = join(home, '.openknowledge');
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
   held = [];
   reads = [];
   releases = [];
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterEach(async () => {
   for (const release of releases) release();

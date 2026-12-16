@@ -263,7 +263,7 @@ export async function restoreConvergedBrain(
   const locatorMatches = locator !== null && sameIdentity(locator, recorded);
   if (mappingMatches && locatorMatches) return recordedSetAside(target, recorded);
   const databasePath = brainDatabasePath(target.stateRoot, recorded.projectId);
-  const binding = activeBinding(databasePath, recorded.projectId, nativeBinding);
+  const binding = activeBinding(databasePath, recorded.projectId, nativeBinding, target.root);
   if (binding.state === 'uninspectable') {
     const refusal = new ConvergedBrainUnreadableError(
       target.root.path,

@@ -174,11 +174,12 @@ describe('scaffold writers refuse $HOME', () => {
     expect(readdirSync(home)).toEqual(before);
   });
 
-  test('a brain inside home still scaffolds', () => {
+  test('a brain inside home still initializes outside its content folder', () => {
     vi.stubEnv('HOME', home);
     const project = join(home, 'notes');
     const result = initContent(project);
-    expect(result.created).toContain('config.yml');
+    expect(result.created).toContain('.openknowledge/');
+    expect(existsSync(join(project, '.openknowledge'))).toBe(false);
   });
 });
 

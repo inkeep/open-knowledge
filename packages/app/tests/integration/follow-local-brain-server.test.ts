@@ -1,3 +1,4 @@
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import './idb-preload';
 import { randomUUID } from 'node:crypto';
 import { copyFileSync, writeFileSync } from 'node:fs';
@@ -75,7 +76,7 @@ const sourceOf = (window: Window) =>
   window.pool.getActive()?.provider.document.getText('source').toString() ?? '';
 
 const principalFile = (server: RestartableServer) =>
-  join(server.contentDir, '.openknowledge', 'local', 'principal.json');
+  join(brainLockDir(server.contentDir), 'principal.json');
 
 function typeUnsentParagraph(window: Window, marker: string): void {
   const socket = window.sockets.at(-1);
@@ -306,10 +307,7 @@ describe('a window following its local brain server', () => {
     );
     const secondContent = secondBefore.contentDir;
     await secondBefore.shutdown();
-    copyFileSync(
-      principalFile(first),
-      join(secondContent, '.openknowledge', 'local', 'principal.json'),
-    );
+    copyFileSync(principalFile(first), join(brainLockDir(secondContent), 'principal.json'));
     const identity = await fetchPrincipalId(first);
     const following = await windowOn(first, docName, identity);
     const notFollowing = await windowOn(first, docName, identity);

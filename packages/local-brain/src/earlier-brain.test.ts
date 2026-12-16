@@ -13,6 +13,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isBrainOpenRefusalCode } from '@inkeep/openknowledge-core';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { isResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { LOCATOR_VERSION_CEILING } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -62,7 +63,7 @@ async function brainRecords(): Promise<{ readonly locator: string; readonly mapp
   );
   expect(mappings).toHaveLength(1);
   return {
-    locator: join(folder, '.openknowledge/local/brain.json'),
+    locator: join(brainLockDir(folder), 'brain.json'),
     mapping: join(stateRoot, 'imports', mappings[0] ?? ''),
   };
 }
@@ -134,7 +135,7 @@ test('a brain file under its earlier name that is a symbolic link is neither rea
   await nameBrain(mapping, UNSAFE_BRAIN_ID);
   const outside = join(stateRoot, 'outside.json');
   await writeFile(outside, await readFile(locator, 'utf8'));
-  await symlink(outside, join(folder, '.openknowledge/local/project.json'));
+  await symlink(outside, join(brainLockDir(folder), 'project.json'));
 
   const refusal = await refusalOf(open());
 
@@ -153,7 +154,7 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     const { locator, mapping } = await brainRecords();
     await nameBrain(locator, UNSAFE_BRAIN_ID);
     await nameBrain(mapping, UNSAFE_BRAIN_ID);
-    const earlierName = join(folder, '.openknowledge/local/project.json');
+    const earlierName = join(brainLockDir(folder), 'project.json');
     await writeFile(earlierName, await readFile(locator, 'utf8'));
     await chmod(earlierName, 0o000);
     await expect(readFile(earlierName)).rejects.toMatchObject({ code: 'EACCES' });
@@ -296,8 +297,12 @@ test('a metadata folder replaced by a link after the open was refused is reporte
   await nameBrain(mapping, UNSAFE_BRAIN_ID);
   const elsewhere = join(stateRoot, 'elsewhere');
   await mkdir(elsewhere);
-  await rename(join(folder, '.openknowledge'), join(elsewhere, '.openknowledge'));
-  await symlink(join(elsewhere, '.openknowledge'), join(folder, '.openknowledge'), 'junction');
+  await rename(join(brainStateRoot(folder), '.openknowledge'), join(elsewhere, '.openknowledge'));
+  await symlink(
+    join(elsewhere, '.openknowledge'),
+    join(brainStateRoot(folder), '.openknowledge'),
+    'junction',
+  );
 
   const root = await identifyRoot(folder);
 

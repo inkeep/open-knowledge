@@ -91,7 +91,7 @@ function write(path: string, content: string): void {
 }
 
 const SHARED_KEPT =
-  '~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, shared by every channel';
+  '~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, ~/.openknowledge/folders, shared by every channel';
 
 function stubDeps(over: Partial<RunRemovalDeps> = {}): RunRemovalDeps {
   return {
@@ -580,6 +580,7 @@ describe('buildUninstallPlan — the global directory', () => {
             'local/server-authority.sqlite',
             'local/server-authority.sqlite-journal',
             'local/server-authority-leases',
+            'folders',
             'projects',
             'brains',
             'backups',
@@ -1963,7 +1964,7 @@ describe('uninstall owns only its own channel', () => {
       expect(globalOp).toMatchObject({
         path: join(home, '.openknowledge'),
         label:
-          'Remove ~/.openknowledge (keeping ~/.openknowledge/skills and ~/.openknowledge/brains; ~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, shared by every channel)',
+          'Remove ~/.openknowledge (keeping ~/.openknowledge/skills and ~/.openknowledge/brains; ~/.openknowledge/machine-id, ~/.openknowledge/skills-lock.json, ~/.openknowledge/local/installed-skills.json, ~/.openknowledge/local/skill-placements.json, ~/.openknowledge/local/skill-move-retained.json, ~/.openknowledge/local/server-authority.sqlite, ~/.openknowledge/local/server-authority.sqlite-journal, ~/.openknowledge/local/server-authority-leases, ~/.openknowledge/folders, shared by every channel)',
       });
       const paths = planPaths(plan.ops);
       expect(paths).toContain(join(home, 'Library', 'Application Support', 'OpenKnowledge'));
@@ -2130,6 +2131,7 @@ describe('uninstall owns only its own channel', () => {
     ['local', 'server-authority.sqlite'],
     ['local', 'server-authority.sqlite-journal'],
     ['local', 'server-authority-leases', 'holder.sqlite'],
+    ['folders', 'notes', '.openknowledge', 'local', 'brain.beta.json'],
   ];
 
   test.each([false, true])(

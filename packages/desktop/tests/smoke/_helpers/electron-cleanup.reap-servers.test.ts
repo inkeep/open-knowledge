@@ -236,6 +236,19 @@ describe('reapDetachedServers — asks each live server to stop through its own 
 });
 
 describe('reapDetachedServers — signals only what it holds', () => {
+  test.each(['.', 'home'])(
+    'checks shared folder state in sandbox %s for detached servers',
+    async (home) => {
+      const lockPath = seedLock(join(root, home, '.openknowledge', 'folders', 'abc'), {});
+      writeFileSync(lockPath, '{');
+      const warnings = captureWarnings();
+      expect(await reapDetachedServers([root], { boundMs: 0 })).toEqual([
+        { lockPath, pid: undefined },
+      ]);
+      expect(warnings().some((line) => line.includes(lockPath))).toBe(true);
+    },
+  );
+
   test(
     'a server.lock naming a process this code never spawned draws no signal, at every depth the reaper searches',
     async () => {

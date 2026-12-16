@@ -20,8 +20,6 @@ import {
   APP_SHELL_ORIGIN,
   DEFAULT_SIGTERM_GRACE_MS,
   DEFAULT_SIGTERM_POLL_MS,
-  OK_CHANNEL_ENV,
-  resolveDesktopProductName,
 } from '@inkeep/openknowledge-core';
 import { documentLinkHash } from '@inkeep/openknowledge-core/doc-route';
 import { LOCAL_SERVER_RETIRE_PATH } from '@inkeep/openknowledge-core/local-api';
@@ -270,19 +268,8 @@ function lockAddress(lockPath) {
   return { port, pid, ...(typeof url === 'string' ? { url } : {}) };
 }
 
-export function brainLockPath(brainDir, product) {
-  const previous = process.env[OK_CHANNEL_ENV];
-  process.env[OK_CHANNEL_ENV] = product;
-  try {
-    return lockFilePath(resolveLockDir(brainDir), 'server');
-  } finally {
-    if (previous === undefined) Reflect.deleteProperty(process.env, OK_CHANNEL_ENV);
-    else process.env[OK_CHANNEL_ENV] = previous;
-  }
-}
-
-export function packagedBrainLockPath(brainDir, executable) {
-  return brainLockPath(brainDir, resolveDesktopProductName({}, executable));
+export function packagedBrainLockPath(brainDir) {
+  return lockFilePath(resolveLockDir(brainDir), 'server');
 }
 
 function readBrainLock(lockPath) {
@@ -555,7 +542,7 @@ export async function runWindowsPackageTerminalSmoke({
   }
   const problems = await endWhatTheSmokeStarted({
     app,
-    lockPath: packagedBrainLockPath(brainDir, executable),
+    lockPath: packagedBrainLockPath(brainDir),
     stopBrain: retireBrain,
     ...teardown,
   });

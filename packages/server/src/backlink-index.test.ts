@@ -13,8 +13,6 @@ import { join } from 'node:path';
 import {
   createTargetNamespace,
   encodeHrefPath,
-  LOCAL_DIR,
-  OPENKNOWLEDGE_DIR,
   skillLiveDocName,
 } from '@inkeep/openknowledge-core';
 import { describe, expect, test, vi } from 'vitest';
@@ -28,6 +26,7 @@ import {
   extractWikiLinksFromMarkdown,
   resolveMarkdownHref,
 } from './backlink-index.ts';
+import { getLocalDir } from './config/paths.ts';
 import { SNAPSHOT_VERSION } from './link-graph-index.ts';
 import { getLogger } from './logger.ts';
 
@@ -774,7 +773,7 @@ describe('BacklinkIndex', () => {
       index.updateDocumentFromMarkdown('alpha', '# Alpha\n\nSee [[ghost]].\n');
       await index.saveToDisk();
       const raw = readFileSync(
-        join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
+        join(getLocalDir(brainDir), 'cache', 'main', 'backlinks.json'),
         'utf-8',
       );
       expect(raw).toBe(JSON.stringify(JSON.parse(raw)));
@@ -794,7 +793,7 @@ describe('BacklinkIndex', () => {
     const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
     try {
-      const cacheDir = join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(getLocalDir(brainDir), 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -877,7 +876,7 @@ describe('BacklinkIndex', () => {
       );
       writeFileSync(join(contentDir, '.agents', 'skills', 'research', 'SKILL.md'), '# Research\n');
 
-      const cacheDir = join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(getLocalDir(brainDir), 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -929,7 +928,7 @@ describe('BacklinkIndex', () => {
     try {
       writeFileSync(join(contentDir, 'alpha.md'), '[[beta]]');
       writeFileSync(join(contentDir, 'beta.md'), '# Beta');
-      const cacheDir = join(brainDir, OPENKNOWLEDGE_DIR, LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(getLocalDir(brainDir), 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -971,14 +970,7 @@ describe('BacklinkIndex', () => {
     async ({ corrupt }) => {
       const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-torn-cache-'));
       const contentDir = join(brainDir, 'content');
-      const cachePath = join(
-        brainDir,
-        OPENKNOWLEDGE_DIR,
-        LOCAL_DIR,
-        'cache',
-        'main',
-        'backlinks.json',
-      );
+      const cachePath = join(getLocalDir(brainDir), 'cache', 'main', 'backlinks.json');
       mkdirSync(contentDir, { recursive: true });
       try {
         writeFileSync(join(contentDir, 'alpha.md'), 'See [[beta]].\n');
@@ -1020,7 +1012,7 @@ describe('BacklinkIndex', () => {
         '# Daily\n',
       );
 
-      const cacheDir = join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main');
+      const cacheDir = join(getLocalDir(brainDir), 'cache', 'main');
       mkdirSync(cacheDir, { recursive: true });
       writeFileSync(
         join(cacheDir, 'backlinks.json'),
@@ -1081,7 +1073,7 @@ describe('BacklinkIndex', () => {
 
       await index.saveToDisk();
       const cacheRaw = readFileSync(
-        join(brainDir, '.openknowledge', LOCAL_DIR, 'cache', 'main', 'backlinks.json'),
+        join(getLocalDir(brainDir), 'cache', 'main', 'backlinks.json'),
         'utf-8',
       );
       expect(cacheRaw).toContain('"beta.md"');

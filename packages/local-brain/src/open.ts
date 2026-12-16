@@ -78,7 +78,7 @@ import {
   retireFailedImports,
   retireSupersededImports,
 } from './failed-imports.ts';
-import { type FolderDatabase, findFolderDatabases } from './folder-databases.ts';
+import { activeBinding, type FolderDatabase, findFolderDatabases } from './folder-databases.ts';
 import {
   branchLockStore,
   folderBranchCheck,
@@ -94,6 +94,7 @@ import {
   type LocalImportOptions,
   type LocalImportProgressListener,
 } from './import.ts';
+import { hasExternalLocator } from './imported-folder-check.ts';
 import {
   assertRootIdentity,
   countImportedDocs,
@@ -419,6 +420,26 @@ function intakeFilterFor(
   };
 }
 
+async function retireReplacedLocator(
+  root: RootIdentity,
+  stateRoot: string,
+  nativeBinding: string | undefined,
+  ceiling: LocatorVersionCeiling,
+  acquire: (locator: BrainLocator) => FolderLock,
+): Promise<void> {
+  if (root.metadataRoot !== undefined || !hasExternalLocator(root.path)) return;
+  const locator = await readBrainLocator(root, ceiling);
+  if (!locator) return;
+  const database = brainDatabasePath(stateRoot, locator.projectId);
+  if (activeBinding(database, locator.projectId, nativeBinding, root).state !== 'replaced') return;
+  const lock = acquire(locator);
+  try {
+    await retireBrainLocator(root, locator, ceiling);
+  } finally {
+    lock.release();
+  }
+}
+
 async function brainLocation(
   root: RootIdentity,
   stateRoot: string,
@@ -442,8 +463,14 @@ async function brainLocation(
   }
   const path = importMappingPath(stateRoot, root);
   const existing = await readImportMapping(path, ceiling);
-  if (existing && (await pathExists(brainDatabasePath(stateRoot, existing.projectId))))
-    return existing;
+  const reusable = async (mapping: BrainLocator) => {
+    const database = brainDatabasePath(stateRoot, mapping.projectId);
+    return (
+      (await pathExists(database)) &&
+      activeBinding(database, mapping.projectId, nativeBinding, root).state !== 'replaced'
+    );
+  };
+  if (existing && (await reusable(existing))) return existing;
   const converged =
     requestedFormatVersion === 3 || locator?.formatVersion === 3 || existing?.formatVersion === 3;
   const proposed: BrainLocator = {
@@ -466,7 +493,7 @@ async function brainLocation(
   return writeImportMapping(path, proposed, {
     replace: existing !== null,
     ceiling,
-    adopt: (onDisk) => pathExists(brainDatabasePath(stateRoot, onDisk.projectId)),
+    adopt: reusable,
   });
 }
 
@@ -500,6 +527,7 @@ export async function openLocalBrain(options: OpenLocalBrainOptions): Promise<Op
   let db: NodeProjectDb | undefined;
   let importer: LocalBrainImport | undefined;
   try {
+    await retireReplacedLocator(root, stateRoot, nativeBinding, ceiling, acquire);
     await adoptEarlierBrainLocator(root, ceiling);
     const recorded = convergence ? recordedConvergedBrain(convergence) : undefined;
     const setAside = convergence

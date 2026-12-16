@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { backgroundHostPaths, thisComputersSettingsFile } from '@inkeep/openknowledge-core/server';
+import { resolveLockDir } from '@inkeep/openknowledge-server';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { outsideTempDir } from '../../../../test-support/temp-dir.test-helper.ts';
 import type { OsTerminationEvidenceDeps } from '../diagnose/os-termination-evidence.ts';
@@ -264,7 +265,7 @@ describe('runDiagnoseBundle — tracer bullet', () => {
     const result = await runDiagnoseBundle({ contentDir, yes: true }, deps);
 
     expect(result.outputPath).not.toBeNull();
-    expect(result.outputPath).toContain(join(contentDir, '.openknowledge', 'local', 'diagnostics'));
+    expect(result.outputPath).toContain(join(resolveLockDir(contentDir), 'diagnostics'));
     expect(result.outputPath?.endsWith('.zip')).toBe(true);
     expect(existsSync(result.outputPath ?? '')).toBe(true);
 
@@ -367,7 +368,7 @@ describe('runDiagnoseBundle — prompt + summary', () => {
     const result = await runDiagnoseBundle({ contentDir }, deps);
     expect(result.declined).toBe(true);
     expect(result.outputPath).toBeNull();
-    const defaultDir = join(contentDir, '.openknowledge', 'local', 'diagnostics');
+    const defaultDir = join(resolveLockDir(contentDir), 'diagnostics');
     if (existsSync(defaultDir)) {
       const files = (await import('node:fs')).readdirSync(defaultDir);
       expect(files.filter((f) => f.endsWith('.zip'))).toEqual([]);

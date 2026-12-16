@@ -68,12 +68,14 @@ export function cloudStateDirectoryMode(
     homes.push(homedir());
   } catch {}
   return homes.some((base) => {
-    try {
-      const root = resolvedCreationPath(join(base, DESKTOP_PRODUCTS.cloud.userHomeDirName));
-      return target === root || target.startsWith(`${root}${sep}`);
-    } catch {
-      return false;
-    }
+    return Object.values(DESKTOP_PRODUCTS).some((product) => {
+      try {
+        const root = resolvedCreationPath(join(base, product.userHomeDirName));
+        return target === root || target.startsWith(`${root}${sep}`);
+      } catch {
+        return false;
+      }
+    });
   })
     ? 0o700
     : 0o777;

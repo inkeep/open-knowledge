@@ -4169,7 +4169,9 @@ async function startParcelWatcher(
     const settleFences = new Map<string, PromiseWithResolvers<void>>();
     if (brainStateRoot(contentDir) !== contentDir) {
       for (const entry of readdirSync(contentDir)) {
-        if (entry.startsWith('.watcher-settle-fence-')) {
+        if (
+          /^\.watcher-settle-fence-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}(?:\.tmp)?$/.test(entry)
+        ) {
           tracedRmSync(join(contentDir, entry), { force: true });
         }
       }
@@ -4339,7 +4341,8 @@ async function startParcelWatcher(
         if (closed) return;
         if (failure) throw failure;
         const stateInContent = brainStateRoot(contentDir) === contentDir;
-        const name = `${stateInContent ? '' : '.'}watcher-settle-fence-${randomUUID()}`;
+        const stem = `watcher-settle-fence-${randomUUID()}`;
+        const name = stateInContent ? stem : `.${stem}.tmp`;
         const fencePath = stateInContent
           ? join(contentDir, OPENKNOWLEDGE_DIR, name)
           : join(contentDir, name);

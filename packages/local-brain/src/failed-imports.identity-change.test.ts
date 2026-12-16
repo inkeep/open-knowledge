@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { LocalImportProgressListener } from './import.ts';
@@ -204,7 +205,7 @@ test('an activated brain whose folder lost its OpenKnowledge folder and changed 
   const first = await open();
   opened.splice(opened.indexOf(first), 1);
   first.close();
-  await rm(join(folder, '.openknowledge'), { recursive: true });
+  await rm(join(brainStateRoot(folder), '.openknowledge'), { recursive: true });
   await remount();
 
   const second = await open();

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { expect, onTestFinished, test } from 'vitest';
 import { TOOL_HOME_ENV_VARIABLES } from '../../tests/support/tool-home-env.test-helper.ts';
 
@@ -59,7 +60,7 @@ test('a server started outside its folder with the folder it serves named serves
     }
     await rm(root, { recursive: true, force: true });
   });
-  const brainLock = join(brain, '.openknowledge/local/server.lock');
+  const brainLock = join(brainLockDir(brain, 'folder', home), 'server.lock');
   const lockRecord = (): unknown => {
     if (!existsSync(brainLock)) return undefined;
     try {
@@ -69,7 +70,7 @@ test('a server started outside its folder with the folder it serves named serves
       throw error;
     }
   };
-  const outsideState = join(outside, '.openknowledge');
+  const outsideState = brainStateRoot(outside, home);
 
   await expect
     .poll(() => lockRecord() !== undefined || existsSync(outsideState) || child.exitCode !== null, {
@@ -79,6 +80,7 @@ test('a server started outside its folder with the folder it serves named serves
 
   expect(child.exitCode, stderr).toBeNull();
   expect(existsSync(outsideState)).toBe(false);
+  expect(existsSync(join(outside, '.openknowledge'))).toBe(false);
   expect(lockRecord()).toMatchObject({ worktreeRoot: brain });
   await expect
     .poll(() => stderr, { timeout: 15_000 })

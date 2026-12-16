@@ -11,7 +11,7 @@ import {
   RETIRED_SERVER_PROCESS_TITLE,
   SERVER_PROCESS_TITLE,
 } from '@inkeep/openknowledge-core';
-import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import {
   LOCAL_OP_PIPE_STDIO_OPTIONS,
   withHiddenWindowsConsole,
@@ -474,11 +474,16 @@ function hasLockFile(lockDir: string): boolean {
   return existsSync(join(lockDir, 'server.lock'));
 }
 
+function folderLockDirs(folder: string): string[] {
+  const current = brainLockDir(folder);
+  const earlier = join(folder, OPENKNOWLEDGE_DIR, LOCAL_DIR);
+  return current !== earlier && hasLockFile(earlier) ? [current, earlier] : [current];
+}
+
 function addLockDirsForCwd(candidateDirs: Set<string>, cwd: string): void {
   if (hasLockFile(cwd)) candidateDirs.add(cwd);
-  const lockDir = join(brainStateRoot(cwd), OPENKNOWLEDGE_DIR, LOCAL_DIR);
-  if (existsSync(lockDir) && hasLockFile(lockDir)) {
-    candidateDirs.add(lockDir);
+  for (const lockDir of folderLockDirs(cwd)) {
+    if (hasLockFile(lockDir)) candidateDirs.add(lockDir);
   }
 }
 
@@ -617,7 +622,7 @@ export async function scanLockProcesses(
     source: LockProcessScan['candidates'][number]['source'],
   ) => {
     if (hasLockFile(project)) await add(project, pid, source);
-    await add(join(brainStateRoot(project), OPENKNOWLEDGE_DIR, LOCAL_DIR), pid, source);
+    for (const lockDir of folderLockDirs(project)) await add(lockDir, pid, source);
   };
   const pendingCwd: Array<{ pid: number; source: 'process-cwd' | 'listener-cwd' }> = [];
   for (const entry of entries) {

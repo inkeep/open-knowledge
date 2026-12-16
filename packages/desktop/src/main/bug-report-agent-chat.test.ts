@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
   type AgentChatStageOutcome,
@@ -75,7 +76,7 @@ describe('defaultAgentChatThreadDirs', () => {
     const brain = join(tmpdir(), 'project');
     expect(defaultAgentChatThreadDirs(brain, home)).toEqual([
       join(home, '.openknowledge', 'threads'),
-      join(brain, '.openknowledge', 'local', 'threads'),
+      join(brainStateRoot(brain, home), '.openknowledge', 'local', 'threads'),
     ]);
     expect(defaultAgentChatThreadDirs(null, home)).toEqual([
       join(home, '.openknowledge', 'threads'),

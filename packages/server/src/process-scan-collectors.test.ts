@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getLocalDir } from './config/paths.ts';
 
 const { spawnSync, spawn, execFileSync } = vi.hoisted(() => ({
   spawnSync: vi.fn(),
@@ -63,7 +64,7 @@ function emptyOutput(program: string): Output {
 beforeEach(() => {
   directory = realpathSync(mkdtempSync(join(tmpdir(), 'ok-process-collectors-')));
   brain = join(directory, 'project');
-  lockDir = join(brain, '.openknowledge', 'local');
+  lockDir = getLocalDir(brain);
   mkdirSync(lockDir, { recursive: true });
   writeFileSync(join(lockDir, 'server.lock'), '{}');
   const caller = join(directory, 'caller');

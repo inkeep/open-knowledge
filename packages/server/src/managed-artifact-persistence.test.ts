@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { LINEAGE_EPOCH_KEY } from '@inkeep/openknowledge-core';
+import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { isTextOnlyDoc } from './cc1-broadcast.ts';
@@ -107,7 +108,7 @@ describe('managedArtifactAbsPath', () => {
   test('global with no native/store resolves to ~/.agents/skills even when ~/.claude exists, never the store', () => {
     const ctx = makeCtx();
     expect(managedArtifactAbsPath('__skill__/project/my-skill', ctx)).toBe(
-      resolve(brainDir, '.openknowledge', 'skills', 'my-skill', 'SKILL.md'),
+      resolve(brainStateRoot(brainDir), '.openknowledge', 'skills', 'my-skill', 'SKILL.md'),
     );
     expect(managedArtifactAbsPath('__skill__/global/my-skill', ctx)).toBe(
       resolve(home, '.agents', 'skills', 'my-skill', 'SKILL.md'),
@@ -132,7 +133,7 @@ describe('managedArtifactAbsPath', () => {
       resolve(nativeDir, 'SKILL.md'),
     );
     expect(managedArtifactAbsPath('__skill__/project/native-one', ctx)).toBe(
-      resolve(brainDir, '.openknowledge', 'skills', 'native-one', 'SKILL.md'),
+      resolve(brainStateRoot(brainDir), '.openknowledge', 'skills', 'native-one', 'SKILL.md'),
     );
   });
 

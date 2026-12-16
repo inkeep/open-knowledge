@@ -5,6 +5,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SERVER_CRASH_LOG } from '@inkeep/openknowledge-core';
+import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { logsCurrentPath, normalizeFsPath } from '@inkeep/openknowledge-server';
@@ -85,7 +86,7 @@ test('the boot is one ok.boot span that joins the launcher trace from OK_STARTUP
 
 test('a crash while the host runs is recorded in the folder, and not once the host has closed', async () => {
   const { folder, host } = await bootFolder();
-  const crashLog = join(folder, '.openknowledge', 'local', SERVER_CRASH_LOG);
+  const crashLog = join(brainLockDir(folder), SERVER_CRASH_LOG);
   emitCrashMonitor(new Error('host crashed while serving'));
   expect(JSON.parse(await readFile(crashLog, 'utf8'))).toMatchObject({
     origin: 'uncaughtException',

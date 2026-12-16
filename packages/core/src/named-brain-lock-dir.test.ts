@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   brainStateRoot,
   folderOfBrainState,
+  isFolderStateRoot,
   recordBrainStateFolder,
 } from './named-brain-lock-dir.ts';
 
@@ -49,4 +50,43 @@ test('a setup rerun whose folder record write fails after truncating it keeps th
   expect(() => recordBrainStateFolder(folder)).toThrow(/EFBIG/);
 
   expect(folderOfBrainState(stateRoot)).toBe(folder);
+});
+
+test('state paths do not nest when resolved again', () => {
+  const state = brainStateRoot(join(home, 'notes'));
+  expect(brainStateRoot(state)).toBe(state);
+});
+
+test.each(['.openknowledge', '.openknowledge-dev', '.openknowledge-beta', '.openknowledge-cloud'])(
+  'keeps managed files in %s isolated from regular folder state',
+  (profile) => {
+    const managed = join(home, profile, 'agent-sessions', 'workspaces', 'test');
+    expect(brainStateRoot(managed)).toBe(managed);
+  },
+);
+
+test('a single-file session keeps its temporary state beside the session', () => {
+  const session = join(tmpdir(), 'ok-ephemeral-test');
+  expect(brainStateRoot(session)).toBe(session);
+});
+
+test('state below a linked product home never gets hashed a second time', () => {
+  const target = join(home, 'app-data');
+  mkdirSync(target);
+  fs.symlinkSync(target, join(home, '.openknowledge'), 'junction');
+  const notes = join(home, 'notes');
+  mkdirSync(notes);
+  recordBrainStateFolder(notes);
+  const state = brainStateRoot(notes);
+  expect(brainStateRoot(state)).toBe(state);
+  expect(folderOfBrainState(state)).toBe(notes);
+  expect(isFolderStateRoot(fs.realpathSync(state))).toBe(true);
+});
+
+test('a folder record pointing at different notes cannot redirect cleanup', () => {
+  const notes = join(home, 'notes');
+  recordBrainStateFolder(notes);
+  const state = brainStateRoot(notes);
+  fs.writeFileSync(join(state, 'folder.json'), JSON.stringify({ folder: join(home, 'other') }));
+  expect(folderOfBrainState(state)).toBe(state);
 });
