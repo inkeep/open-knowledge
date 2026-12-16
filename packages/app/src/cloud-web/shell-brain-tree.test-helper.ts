@@ -30,6 +30,12 @@ export function sidebarBrainRow(name: string): HTMLElement {
   return row;
 }
 
+export function sidebarBrainMenuSlot(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    '[data-slot="shell-project-tree"] file-tree-container > [slot="context-menu"]',
+  );
+}
+
 export function sidebarBrainMenuButton(): HTMLElement {
   const button = brainTreeRoot()?.querySelector<HTMLElement>(
     '[data-type="context-menu-anchor"][data-visible="true"] [data-type="context-menu-trigger"]',

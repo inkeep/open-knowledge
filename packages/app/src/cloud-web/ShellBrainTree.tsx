@@ -553,6 +553,11 @@ export function ShellCloudBrainTree({
     );
   const brainForNewWindow = (brain: ShellBrain) =>
     desktopWindow && opensFromList(brain) ? cloudBrainOf(brain.brainId) : null;
+  const brainHref = (brain: ShellBrain) =>
+    router.buildLocation({
+      to: '/$workspace/$brain/',
+      params: { workspace: workspace.alias, brain: brain.alias },
+    }).href;
 
   return (
     <ShellBrainTree
@@ -565,12 +570,7 @@ export function ShellCloudBrainTree({
         opens: opensFromList(brain),
         current: brain.brainId === currentBrainId,
       })}
-      href={(brain) =>
-        router.buildLocation({
-          to: '/$workspace/$brain/',
-          params: { workspace: workspace.alias, brain: brain.alias },
-        }).href
-      }
+      href={brainHref}
       open={(brain, { focus, returnFocusTo }) => {
         void switchToBrain(router, {
           workspace: workspace.alias,
@@ -587,7 +587,8 @@ export function ShellCloudBrainTree({
       menu={(project, close) => {
         const ready = project.availability === 'ready';
         const brain = brainForNewWindow(project);
-        if (!ready && brain === null) return null;
+        const newTab = !desktopWindow && opensFromList(project);
+        if (!ready && brain === null && !newTab) return null;
         return (
           <ShellBrainTreeMenu close={close}>
             {ready ? (
@@ -623,6 +624,17 @@ export function ShellCloudBrainTree({
                 <Trans>Open in New Window</Trans>
               </DropdownMenuItem>
             )}
+            {newTab ? (
+              <DropdownMenuItem
+                onClick={() => {
+                  close();
+                  window.open(brainHref(project), '_blank', 'noopener');
+                }}
+              >
+                <ExternalLink aria-hidden="true" className="rtl:-scale-x-100" />
+                <Trans>Open in new tab</Trans>
+              </DropdownMenuItem>
+            ) : null}
           </ShellBrainTreeMenu>
         );
       }}

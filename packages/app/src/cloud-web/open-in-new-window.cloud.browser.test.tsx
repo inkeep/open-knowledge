@@ -8,6 +8,7 @@ import { cleanupCloudWeb, renderCloudWebAt } from './cloud-web-shell.test-helper
 import { watchNewWindowGestures } from './new-window-gesture';
 import {
   sidebarBrainMenuButton,
+  sidebarBrainMenuSlot,
   sidebarBrainRow,
   sidebarBrainRowLocator,
 } from './shell-brain-tree.test-helper';
@@ -35,6 +36,14 @@ const ROADMAP = {
   name: 'Roadmap',
   alias: 'roadmap',
   status: 'pending' as const,
+};
+
+const OLD_WIKI = {
+  brainId: '5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f',
+  workspaceId: ACME.workspaceId,
+  name: 'Old wiki',
+  alias: 'old-wiki',
+  status: 'suspended' as const,
 };
 
 async function acmeHome({
@@ -226,15 +235,77 @@ test('on the web a Cloud row offers no Open in New Window, its card has no menu,
   expect(opened).toHaveBeenCalledWith('/acme/wiki/', '_blank', 'noopener');
 });
 
-test('on the web a Cloud brain still setting up has no row menu, while a ready row has one', async () => {
-  await acmeHome({ desktop: false, brains: [WIKI, ROADMAP] });
+test("on the web Open in new tab comes last in a Cloud sidebar row's menu, by right-click and by the row button, and opens that brain in a browser tab", async () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  onTestFinished(() => opened.mockRestore());
+  const { shownAt } = await acmeHome({ desktop: false });
+  const menuItems = ['Settings', 'Manage access', 'Open in new tab'];
+
+  await userEvent.click(sidebarBrainRowLocator('Wiki'), { button: 'right' });
+  let menu = await screen.findByRole('menu');
+  expect(
+    within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent),
+  ).toEqual(menuItems);
+  await userEvent.click(within(menu).getByRole('menuitem', { name: 'Open in new tab' }));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+  await userEvent.hover(sidebarBrainRowLocator('Wiki'));
+  await userEvent.click(await waitFor(sidebarBrainMenuButton));
+  menu = await screen.findByRole('menu');
+  expect(
+    within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent),
+  ).toEqual(menuItems);
+  await userEvent.click(within(menu).getByRole('menuitem', { name: 'Open in new tab' }));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+  expect(opened.mock.calls).toEqual([
+    ['/acme/wiki/', '_blank', 'noopener'],
+    ['/acme/wiki/', '_blank', 'noopener'],
+  ]);
+  await shownAt('/acme');
+});
+
+test('on the web the sidebar menu for a Cloud brain still setting up offers only Open in new tab', async () => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  onTestFinished(() => opened.mockRestore());
+  const { shownAt } = await acmeHome({ desktop: false, brains: [WIKI, ROADMAP] });
   await waitFor(() => sidebarBrainRow(ROADMAP.name));
+
+  await userEvent.click(sidebarBrainRowLocator(ROADMAP.name), { button: 'right' });
+  const menu = within(await screen.findByRole('menu'));
+  expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+    'Open in new tab',
+  ]);
+  await userEvent.click(menu.getByRole('menuitem', { name: 'Open in new tab' }));
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+  expect(opened.mock.calls).toEqual([['/acme/roadmap/', '_blank', 'noopener']]);
+  await shownAt('/acme');
+});
+
+test('on the web a Cloud brain that cannot open has no row menu, while a ready row has one', async () => {
+  await acmeHome({ desktop: false, brains: [WIKI, OLD_WIKI] });
+  await waitFor(() => sidebarBrainRow(OLD_WIKI.name));
 
   await userEvent.click(sidebarBrainRowLocator('Wiki'), { button: 'right' });
   expect(await screen.findByRole('menu')).toBeTruthy();
+  expect(sidebarBrainMenuSlot()?.childElementCount).toBeGreaterThan(0);
   await userEvent.keyboard('{Escape}');
-  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  await waitFor(() => {
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(sidebarBrainMenuSlot()).toBeNull();
+  });
 
-  await userEvent.click(sidebarBrainRowLocator(ROADMAP.name), { button: 'right' });
+  await userEvent.click(sidebarBrainRowLocator(OLD_WIKI.name), { button: 'right', force: true });
+  const slot = await waitFor(() => {
+    const opened = sidebarBrainMenuSlot();
+    if (opened === null) throw new Error('the tree opened no menu for the row');
+    return opened;
+  });
+  expect(slot.childElementCount).toBe(0);
   expect(screen.queryByRole('menu')).toBeNull();
 });
