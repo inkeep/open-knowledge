@@ -2,8 +2,9 @@ import type { HocuspocusProvider } from '@hocuspocus/provider';
 import type { EditorView as PmEditorView } from '@tiptap/pm/view';
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap';
 import { useEffect, useRef, useState } from 'react';
-import * as Y from 'yjs';
+import type * as Y from 'yjs';
 import { getEditorForDoc, subscribeEditorRegistry } from '@/editor/active-editor';
+import { readRelativePosition } from '@/editor/peer-relative-position';
 import { isReadOnlyDocumentProvider } from '@/editor/read-only-document';
 import { runScrollNavigation } from '@/editor/scroll-restore-coordination';
 import { editorVisibleBand } from '@/editor/utils/editor-visible-region';
@@ -156,15 +157,12 @@ export function remoteCaretPosition(
   view: PmEditorView,
   state: Record<string, unknown>,
 ): number | null {
-  if (!isRecord(state.cursor) || !isRecord(state.cursor.head)) return null;
+  if (!isRecord(state.cursor)) return null;
+  const head = readRelativePosition(state.cursor.head);
+  if (!head) return null;
   const sync = ySyncPluginKey.getState(view.state) as YSyncState | undefined;
   if (!sync?.doc || !sync.type || !sync.binding) return null;
-  return relativePositionToAbsolutePosition(
-    sync.doc,
-    sync.type,
-    Y.createRelativePositionFromJSON(state.cursor.head),
-    sync.binding.mapping,
-  );
+  return relativePositionToAbsolutePosition(sync.doc, sync.type, head, sync.binding.mapping);
 }
 
 function scrollToFollowTarget(
