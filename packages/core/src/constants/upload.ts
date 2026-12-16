@@ -234,6 +234,15 @@ export const EXECUTABLE_BLOCKLIST_EXTENSIONS: ReadonlySet<string> = new Set([
   'mau',
   'mav',
   'maw',
+  'rdp',
+  'm3u',
+  'wpl',
+  'dqy',
+  'ppa',
+  'wax',
+  'wvx',
+  'wmx',
+  'm3u8',
 ]);
 
 export const BINARY_EXECUTABLE_EXTENSIONS: ReadonlySet<string> = new Set([
