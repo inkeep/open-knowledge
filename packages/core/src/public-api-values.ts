@@ -135,7 +135,7 @@ export const PUBLIC_BILLING_STATUSES = ['subscribed', 'past_due'] as const;
 
 export type PublicBillingStatus = (typeof PUBLIC_BILLING_STATUSES)[number];
 
-export const PUBLIC_TRIAL_STATUSES = ['active', 'left'] as const;
+export const PUBLIC_TRIAL_STATUSES = ['active', 'ended_early'] as const;
 
 export type PublicTrialStatus = (typeof PUBLIC_TRIAL_STATUSES)[number];
 

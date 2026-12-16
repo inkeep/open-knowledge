@@ -134,7 +134,7 @@ describe('the Billing settings route', () => {
         .filter((request) => request.operation === 'workspaces.trial.update')
         .map((request) => [request.method, request.body]),
     ).toEqual([
-      ['PATCH', { status: 'left' }],
+      ['PATCH', { status: 'ended_early' }],
       ['PATCH', { status: 'active' }],
     ]);
     expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(0);

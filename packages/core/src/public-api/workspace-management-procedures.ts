@@ -792,7 +792,7 @@ export const getWorkspaceTrial = procedure(
     path: '/v1/workspaces/{workspaceId}/trial',
     operationId: 'workspaces_trial_get',
     summary: 'Get free trial status',
-    description: `Returns the trial’s \`status\`, \`endsAt\` and \`planId\`. An Owner can resume a trial with \`status: left\` until \`endsAt\`. Returns \`404\` if the workspace has no active trial or trial it can resume. ${trialBillingUnreadableText}`,
+    description: `Returns the trial’s \`status\`, \`endsAt\` and \`planId\`. An Owner can resume a trial with \`status: ended_early\` until \`endsAt\`. Returns \`404\` if the workspace has no active trial or trial it can resume. ${trialBillingUnreadableText}`,
   },
   {
     credentials: 'api-client',
@@ -841,7 +841,7 @@ export const updateWorkspaceTrial = procedure(
       workspaceId: WorkspaceRefSchema,
       status: z.enum(PUBLIC_TRIAL_STATUSES).meta({
         description:
-          'Use `left` to switch to the free plan or `active` to rejoin an unexpired trial.',
+          'Use `ended_early` to switch to the free plan or `active` to rejoin an unexpired trial.',
       }),
     }),
   )

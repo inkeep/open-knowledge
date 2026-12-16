@@ -51521,12 +51521,12 @@
                                 "status": {
                                   "examples": [
                                     "active",
-                                    "left"
+                                    "ended_early"
                                   ],
                                   "type": "string",
                                   "x-extensible-enum": [
                                     "active",
-                                    "left"
+                                    "ended_early"
                                   ]
                                 }
                               },
@@ -52186,12 +52186,12 @@
                                 "status": {
                                   "examples": [
                                     "active",
-                                    "left"
+                                    "ended_early"
                                   ],
                                   "type": "string",
                                   "x-extensible-enum": [
                                     "active",
-                                    "left"
+                                    "ended_early"
                                   ]
                                 }
                               },
@@ -52880,12 +52880,12 @@
                           "status": {
                             "examples": [
                               "active",
-                              "left"
+                              "ended_early"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
                               "active",
-                              "left"
+                              "ended_early"
                             ]
                           }
                         },
@@ -53545,12 +53545,12 @@
                           "status": {
                             "examples": [
                               "active",
-                              "left"
+                              "ended_early"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
                               "active",
-                              "left"
+                              "ended_early"
                             ]
                           }
                         },
@@ -54228,12 +54228,12 @@
                               "status": {
                                 "examples": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ]
                               }
                             },
@@ -54893,12 +54893,12 @@
                               "status": {
                                 "examples": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ]
                               }
                             },
@@ -55570,12 +55570,12 @@
                           "status": {
                             "examples": [
                               "active",
-                              "left"
+                              "ended_early"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
                               "active",
-                              "left"
+                              "ended_early"
                             ]
                           }
                         },
@@ -56235,12 +56235,12 @@
                           "status": {
                             "examples": [
                               "active",
-                              "left"
+                              "ended_early"
                             ],
                             "type": "string",
                             "x-extensible-enum": [
                               "active",
-                              "left"
+                              "ended_early"
                             ]
                           }
                         },
@@ -57505,12 +57505,12 @@
                               "status": {
                                 "examples": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ]
                               }
                             },
@@ -58170,12 +58170,12 @@
                               "status": {
                                 "examples": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ],
                                 "type": "string",
                                 "x-extensible-enum": [
                                   "active",
-                                  "left"
+                                  "ended_early"
                                 ]
                               }
                             },
@@ -58864,12 +58864,12 @@
                         "status": {
                           "examples": [
                             "active",
-                            "left"
+                            "ended_early"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
                             "active",
-                            "left"
+                            "ended_early"
                           ]
                         }
                       },
@@ -59529,12 +59529,12 @@
                         "status": {
                           "examples": [
                             "active",
-                            "left"
+                            "ended_early"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
                             "active",
-                            "left"
+                            "ended_early"
                           ]
                         }
                       },
@@ -60212,12 +60212,12 @@
                             "status": {
                               "examples": [
                                 "active",
-                                "left"
+                                "ended_early"
                               ],
                               "type": "string",
                               "x-extensible-enum": [
                                 "active",
-                                "left"
+                                "ended_early"
                               ]
                             }
                           },
@@ -60877,12 +60877,12 @@
                             "status": {
                               "examples": [
                                 "active",
-                                "left"
+                                "ended_early"
                               ],
                               "type": "string",
                               "x-extensible-enum": [
                                 "active",
-                                "left"
+                                "ended_early"
                               ]
                             }
                           },
@@ -61554,12 +61554,12 @@
                         "status": {
                           "examples": [
                             "active",
-                            "left"
+                            "ended_early"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
                             "active",
-                            "left"
+                            "ended_early"
                           ]
                         }
                       },
@@ -62219,12 +62219,12 @@
                         "status": {
                           "examples": [
                             "active",
-                            "left"
+                            "ended_early"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
                             "active",
-                            "left"
+                            "ended_early"
                           ]
                         }
                       },

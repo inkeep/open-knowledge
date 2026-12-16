@@ -139,7 +139,7 @@ export function activeTrialEnd(trial: WorkspaceTrial | undefined): string | null
 }
 
 export function leftTrialEnd(trial: WorkspaceTrial | undefined, now: number): string | null {
-  if (trial?.status !== 'left') return null;
+  if (trial?.status !== 'ended_early') return null;
   const remaining = msUntil(trial.endsAt, now);
   return remaining !== null && remaining > 0 ? trial.endsAt : null;
 }
