@@ -60,6 +60,21 @@ export async function buildMenuBarApp(options) {
 
 const children = new Map<ChildProcess, Promise<void>>();
 
+function wrapperChildEnv(
+  ambient: NodeJS.ProcessEnv,
+  overrides: Record<string, string | undefined>,
+): NodeJS.ProcessEnv {
+  const overridden = new Set(Object.keys(overrides).map((key) => key.toLowerCase()));
+  const env: NodeJS.ProcessEnv = {};
+  for (const [key, value] of Object.entries(ambient)) {
+    if (value !== undefined && !overridden.has(key.toLowerCase())) env[key] = value;
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value !== undefined) env[key] = value;
+  }
+  return env;
+}
+
 export async function cleanupBuilderFixtures(): Promise<void> {
   for (const [child, closed] of children) {
     if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
@@ -191,8 +206,7 @@ export async function runBuilder(
     ],
     {
       cwd: fixture,
-      env: {
-        ...process.env,
+      env: wrapperChildEnv(process.env, {
         PATH: '',
         npm_execpath: npmExecpath,
         NODE_OPTIONS: '',
@@ -205,7 +219,7 @@ export async function runBuilder(
         OK_BUILDER_TEST_PLATFORM: typeof host === 'string' ? host : host.platform,
         OK_BUILDER_TEST_ARCH: typeof host === 'string' ? process.arch : host.arch,
         OK_BUILDER_TEST_MAC_MANIFEST: writesMacManifest ? '1' : '0',
-      },
+      }),
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
