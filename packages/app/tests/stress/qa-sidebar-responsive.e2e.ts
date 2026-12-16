@@ -1724,6 +1724,8 @@ test.describe('file sidebar rail, width and keyboard', () => {
       { name: 'rail-restyle-companion-a', markdown: '# Companion A' },
       { name: 'rail-restyle-companion-b', markdown: '# Companion B' },
     ]);
+    const dragDistance = 48;
+    await page.setViewportSize({ width: WIDE.width + dragDistance, height: WIDE.height });
     await page.goto('/#/rail-restyle.md');
     await waitForActiveProviderSynced(page);
     const editorSelector = '.ProseMirror:not(.composer-prosemirror)';
@@ -1747,7 +1749,7 @@ test.describe('file sidebar rail, width and keyboard', () => {
       await page.mouse.move(x + 16, y, { steps: 2 });
       await nextFrames(page);
       const dragStep = await restyledNodesDuring(session, 'drag', async () => {
-        await page.mouse.move(x + 48, y, { steps: 2 });
+        await page.mouse.move(x + dragDistance, y, { steps: 2 });
         await nextFrames(page);
       });
       await page.mouse.up();
