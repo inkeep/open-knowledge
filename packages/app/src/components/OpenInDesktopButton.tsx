@@ -1,5 +1,5 @@
 import type { BaseUIEvent } from '@base-ui/react/types';
-import { CLOUD_APP_DOWNLOAD_URL } from '@inkeep/openknowledge-core/cloud-constants';
+import { APP_DOWNLOAD_PAGE_URL } from '@inkeep/openknowledge-core/cloud-constants';
 import { Trans } from '@lingui/react/macro';
 import { Monitor } from 'lucide-react';
 import {
@@ -36,7 +36,7 @@ import { cn } from '@/lib/utils';
 
 const DESKTOP_LINK_STYLE = { variant: 'ghost', size: 'icon' } as const;
 
-const OPEN_IN_DESKTOP_DOWNLOAD_URL = `${CLOUD_APP_DOWNLOAD_URL}?utm_content=open-in-desktop`;
+const OPEN_IN_DESKTOP_DOWNLOAD_URL = `${APP_DOWNLOAD_PAGE_URL}?utm_content=open-in-desktop`;
 
 const NOT_INSTALLED_HINT_DELAY_MS = 2500;
 

@@ -15,8 +15,8 @@ import { OpenInDesktopButton } from './OpenInDesktopButton';
 
 const BRAIN_ID = '11111111-2222-3333-4444-555555555555';
 const UNCLAIMED_SCHEME_HANDOFF_URL =
-  'okprobe-unclaimed-7f3a://brain?brain=https%3A%2F%2Fapp.openknowledge.com%2Fbrains%2F11111111-2222-3333-4444-555555555555&path=notes.md';
-const CLOUD_DESKTOP_DOWNLOAD = 'https://openknowledge.ai/download/cloud';
+  'okprobe-unclaimed-7f3a://open?brain=https%3A%2F%2Fapp.openknowledge.com%2Fbrains%2F11111111-2222-3333-4444-555555555555&path=notes.md';
+const STABLE_DESKTOP_DOWNLOAD = 'https://openknowledge.ai/download';
 
 vi.mock('@/lib/cloud-desktop-handoff', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/cloud-desktop-handoff')>()),
@@ -46,16 +46,16 @@ function renderOpenInDesktop(followedBy?: ReactNode): HTMLElement {
   return link;
 }
 
-function cloudDesktopDownloadLinks(): HTMLElement[] {
+function desktopDownloadLinks(): HTMLElement[] {
   return screen.queryAllByRole('link').filter((link) => {
     const href = link.getAttribute('href');
     if (href === null) return false;
     const url = new URL(href, window.location.href);
-    return `${url.origin}${url.pathname}` === CLOUD_DESKTOP_DOWNLOAD;
+    return `${url.origin}${url.pathname}` === STABLE_DESKTOP_DOWNLOAD;
   });
 }
 
-test('offers the Cloud desktop download when no app takes the link and the page keeps focus', async () => {
+test('offers the Stable desktop download when no app takes the link and the page keeps focus', async () => {
   const link = renderOpenInDesktop();
   const pageBefore = window.location.href;
 
@@ -64,14 +64,14 @@ test('offers the Cloud desktop download when no app takes the link and the page 
   expect(window.location.href).toBe(pageBefore);
   expect(document.hasFocus()).toBe(true);
   expect(document.visibilityState).toBe('visible');
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBeGreaterThan(0);
+  await expect.poll(() => desktopDownloadLinks().length).toBeGreaterThan(0);
 });
 
 test('tags the offered download as coming from Open in Desktop', async () => {
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
 
   const download = new URL(theDownloadOffer().getAttribute('href') ?? '', window.location.href);
   expect(download.searchParams.get('utm_content')).toBe('open-in-desktop');
@@ -81,7 +81,7 @@ test('keeps the download offer up when the page loses focus, since a browser lau
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
   onTestFinished(() => hasFocus.mockRestore());
   act(() => {
@@ -89,7 +89,7 @@ test('keeps the download offer up when the page loses focus, since a browser lau
   });
 
   expect(link.getAttribute('aria-expanded')).toBe('true');
-  expect(cloudDesktopDownloadLinks()).toHaveLength(1);
+  expect(desktopDownloadLinks()).toHaveLength(1);
 });
 
 const NOT_INSTALLED_HINT = "Looks like the desktop app isn't installed yet.";
@@ -100,7 +100,7 @@ test('says the desktop app looks not installed and moves focus to the download w
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   expect(screen.queryByText(NOT_INSTALLED_HINT)).toBeNull();
   await advanceTime(HINT_DELAY_MS);
 
@@ -135,7 +135,7 @@ test('stops saying it is opening the desktop app before it moves focus to the do
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   expect(screen.getByRole('dialog', { name: 'Opening in the desktop app' })).toBeTruthy();
   const seenWhenFocusArrives = recordWhatTheOfferSaysWhenFocusArrives(theDownloadOffer());
   await advanceTime(HINT_DELAY_MS);
@@ -166,12 +166,12 @@ test('keeps saying the app looks not installed while the offer closes on Escape,
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   await advanceTime(HINT_DELAY_MS);
   expect(whatTheOfferSays()).toEqual(NOT_INSTALLED_WORDING);
   const seenWhileClosing = recordWhatTheOfferSaysWhileItCloses();
   await userEvent.keyboard('{Escape}');
-  await expect.poll(() => cloudDesktopDownloadLinks()).toEqual([]);
+  await expect.poll(() => desktopDownloadLinks()).toEqual([]);
 
   expect(seenWhileClosing).not.toEqual([]);
   expect(
@@ -181,7 +181,7 @@ test('keeps saying the app looks not installed while the offer closes on Escape,
   ).toEqual([]);
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   expect(screen.getByRole('dialog', { name: 'Opening in the desktop app' })).toBeTruthy();
   expect(screen.queryByText(NOT_INSTALLED_HINT)).toBeNull();
 });
@@ -191,14 +191,14 @@ test('does not say the desktop app looks not installed when the page loses focus
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   act(() => {
     window.dispatchEvent(new FocusEvent('blur'));
   });
   await advanceTime(HINT_DELAY_MS);
 
   expect(screen.queryByText(NOT_INSTALLED_HINT)).toBeNull();
-  expect(cloudDesktopDownloadLinks()).toHaveLength(1);
+  expect(desktopDownloadLinks()).toHaveLength(1);
 });
 
 test('takes back the not-installed hint when the page loses focus after it shows', async () => {
@@ -206,7 +206,7 @@ test('takes back the not-installed hint when the page loses focus after it shows
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   await advanceTime(HINT_DELAY_MS);
   expect(screen.getByText(NOT_INSTALLED_HINT)).toBeTruthy();
   act(() => {
@@ -214,7 +214,7 @@ test('takes back the not-installed hint when the page loses focus after it shows
   });
 
   expect(screen.queryByText(NOT_INSTALLED_HINT)).toBeNull();
-  expect(cloudDesktopDownloadLinks()).toHaveLength(1);
+  expect(desktopDownloadLinks()).toHaveLength(1);
 });
 
 test('clears the not-installed hint when Open in Desktop is clicked again and checks again for another 2.5 seconds', async () => {
@@ -222,7 +222,7 @@ test('clears the not-installed hint when Open in Desktop is clicked again and ch
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   await advanceTime(HINT_DELAY_MS);
   expect(screen.getByText(NOT_INSTALLED_HINT)).toBeTruthy();
   await userEvent.click(link);
@@ -283,14 +283,14 @@ test('leaves Space on Open in Desktop to the link, so only Enter hands it to the
   await userEvent.keyboard(' ');
   await userEvent.keyboard('{Enter}');
 
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   expect(followable).toEqual([true]);
   expect(spaceDefaults).toEqual([true]);
 });
 
 function theDownloadOffer(): HTMLElement {
-  const [offer] = cloudDesktopDownloadLinks();
-  if (offer === undefined) throw new Error('the Cloud desktop download is not offered');
+  const [offer] = desktopDownloadLinks();
+  if (offer === undefined) throw new Error('the Stable desktop download is not offered');
   return offer;
 }
 
@@ -300,7 +300,7 @@ test('lets a keyboard user open the offer with Enter, Tab to the download, and T
   link.focus();
   await expect.element(link).toHaveFocus();
   await userEvent.keyboard('{Enter}');
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   await userEvent.tab();
   await expect.element(theDownloadOffer()).toHaveFocus();
   await userEvent.tab();
@@ -314,12 +314,12 @@ test('closes the offer with Escape and returns focus to Open in Desktop', async 
   link.focus();
   await expect.element(link).toHaveFocus();
   await userEvent.keyboard('{Enter}');
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   await userEvent.tab();
   await expect.element(theDownloadOffer()).toHaveFocus();
   await userEvent.keyboard('{Escape}');
 
-  await expect.poll(() => cloudDesktopDownloadLinks()).toEqual([]);
+  await expect.poll(() => desktopDownloadLinks()).toEqual([]);
   await expect.element(link).toHaveFocus();
 });
 
@@ -327,17 +327,17 @@ test('keeps the offer up when Open in Desktop is clicked again', async () => {
   const link = renderOpenInDesktop();
 
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
   await userEvent.click(link);
 
   expect(link.getAttribute('aria-expanded')).toBe('true');
-  expect(cloudDesktopDownloadLinks()).toHaveLength(1);
+  expect(desktopDownloadLinks()).toHaveLength(1);
 });
 
 test('does not reopen the offer by itself when Open in Desktop is hidden and shown again', async () => {
   const link = renderOpenInDesktop();
   await userEvent.click(link);
-  await expect.poll(() => cloudDesktopDownloadLinks().length).toBe(1);
+  await expect.poll(() => desktopDownloadLinks().length).toBe(1);
 
   onTestFinished(() => presentPendingBrain(null));
   act(() => presentPendingBrain(BRAIN_ID));
@@ -346,5 +346,5 @@ test('does not reopen the offer by itself when Open in Desktop is hidden and sho
 
   const shownAgain = screen.getByRole('link', { name: 'Open in Desktop' });
   expect(shownAgain.getAttribute('aria-expanded')).toBe('false');
-  expect(cloudDesktopDownloadLinks()).toEqual([]);
+  expect(desktopDownloadLinks()).toEqual([]);
 });

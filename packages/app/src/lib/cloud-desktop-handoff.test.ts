@@ -1,19 +1,24 @@
-import { parseCloudDesktopLink } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { describe, expect, test } from 'vitest';
 import { cloudDesktopHandoffUrl, isCloudDesktopBrowser } from './cloud-desktop-handoff';
+
+function openLinkParts(link: string | null) {
+  const url = new URL(link ?? '');
+  return {
+    scheme: url.protocol,
+    host: url.hostname,
+    query: Object.fromEntries(url.searchParams),
+  };
+}
 
 describe('Cloud macOS and Linux existing-handler admission', () => {
   test.each([
     ['Mozilla/5.0 (X11; Linux x86_64)', 'Linux x86_64', 0],
     ['Mozilla/5.0 (X11; Linux aarch64)', 'Linux aarch64', 0],
     ['Mozilla/5.0 (X11; Linux x86_64)', 'Linux x86_64', 5],
-  ])(
-    'offers the existing Cloud handler on desktop Linux %s',
-    (userAgent, platform, maxTouchPoints) => {
-      expect(isCloudDesktopBrowser({ userAgent, platform, maxTouchPoints })).toBe(true);
-    },
-  );
+  ])('offers the OpenKnowledge app on desktop Linux %s', (userAgent, platform, maxTouchPoints) => {
+    expect(isCloudDesktopBrowser({ userAgent, platform, maxTouchPoints })).toBe(true);
+  });
   test.each([['Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel']])(
     'offers the macOS existing-handler action without inferring CPU architecture %s',
     (userAgent, platform) => {
@@ -64,9 +69,14 @@ describe('Cloud macOS and Linux existing-handler admission', () => {
       storedDocumentPath('projects/atlas/launch-tracker.mdx'),
       'launch-gates',
     );
-    expect(parseCloudDesktopLink(link ?? '')).toEqual({
-      projectUrl: `https://app.openknowledge.com/brains/${brainId}`,
-      destination: { path: 'projects/atlas/launch-tracker.mdx', anchor: 'launch-gates' },
+    expect(openLinkParts(link)).toEqual({
+      scheme: 'openknowledge:',
+      host: 'open',
+      query: {
+        brain: `https://app.openknowledge.com/brains/${brainId}`,
+        path: 'projects/atlas/launch-tracker.mdx',
+        anchor: 'launch-gates',
+      },
     });
   });
   test('names the page by its file path, extension included, and never by a doc parameter', () => {
@@ -76,7 +86,7 @@ describe('Cloud macOS and Linux existing-handler admission', () => {
       storedDocumentPath('guides/setup.md'),
     );
     expect(link).toBe(
-      'openknowledge-cloud://brain?brain=https%3A%2F%2Fapp.openknowledge.com%2Fbrains%2F11111111-2222-3333-4444-555555555555&path=guides%2Fsetup.md',
+      'openknowledge://open?brain=https%3A%2F%2Fapp.openknowledge.com%2Fbrains%2F11111111-2222-3333-4444-555555555555&path=guides%2Fsetup.md',
     );
   });
   test('does not construct a link before brain bootstrap or for local HTTP pages', () => {

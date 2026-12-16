@@ -1,7 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { CLOUD_DESKTOP } from '@inkeep/openknowledge-core';
+import {
+  buildOpenInDesktopLink,
+  CLOUD_DESKTOP,
+  DESKTOP_PRODUCTS,
+} from '@inkeep/openknowledge-core';
 import { FOLDER_SYNC_STATUS_LINK } from '@inkeep/openknowledge-core/desktop-bridge';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { CloudServer } from '@inkeep/openknowledge-core/names';
@@ -124,17 +128,131 @@ describe('an app link names what it opens', () => {
     ).toBeNull();
   });
 
-  test('a Cloud permalink names the Cloud brain and the document, with its anchor', () => {
-    const scheme = CLOUD_DESKTOP.protocolScheme;
+  test("the OpenKnowledge app's open link names a Cloud brain's document and the heading in it", () => {
     const link = parseAppLink(
-      `${scheme}://brain?brain=${encodeURIComponent(CLOUD_URL)}&path=plans%2Fq3.md&anchor=goals`,
-      scheme,
+      `openknowledge://open?brain=${encodeURIComponent(CLOUD_URL)}&path=plans%2Fq3.md&anchor=goals`,
+      'openknowledge',
+      { cloudProjects: true },
     );
     expect(link).toEqual({
       kind: 'cloud-brain',
       brain: cloudBrain(1),
       destination: { kind: 'doc', path: storedDocumentPath('plans/q3.md'), anchor: 'goals' },
     });
+  });
+
+  test("the web app's Open in Desktop link opens the Cloud brain at the document and heading in the OpenKnowledge app", () => {
+    const path = storedDocumentPath('plans/Q3 goals & risks+ünïcode.md');
+    const anchor = 'next steps #2';
+    const link = buildOpenInDesktopLink(CLOUD_URL, { path, anchor });
+    expect(
+      parseAppLink(link ?? '', DESKTOP_PRODUCTS.stable.protocolScheme, { cloudProjects: true }),
+    ).toEqual({
+      kind: 'cloud-brain',
+      brain: cloudBrain(1),
+      destination: { kind: 'doc', path, anchor },
+    });
+  });
+
+  test.each([
+    ['without a document', `brain=${encodeURIComponent(CLOUD_URL)}&anchor=goals`],
+    ['with a folder', `brain=${encodeURIComponent(CLOUD_URL)}&folder=plans&anchor=goals`],
+    ['that is empty', `brain=${encodeURIComponent(CLOUD_URL)}&path=plans.md&anchor=`],
+    [
+      'with a control character',
+      `brain=${encodeURIComponent(CLOUD_URL)}&path=plans.md&anchor=a%01b`,
+    ],
+  ])('an open link is refused when it names a heading %s', (_name, query) => {
+    expect(
+      parseAppLink(`openknowledge://open?${query}`, 'openknowledge', { cloudProjects: true }),
+    ).toBeNull();
+  });
+
+  test.each(['stable', 'beta', 'cloud'] as const)(
+    'the %s app opens Cloud documents only through its open host',
+    (product) => {
+      const { protocolScheme, backgroundHost } = DESKTOP_PRODUCTS[product];
+      const options = { cloudProjects: backgroundHost };
+      const query = `brain=${encodeURIComponent(CLOUD_URL)}&path=plans%2Fq3.md&anchor=goals`;
+      expect(
+        parseAppLink(`${protocolScheme}://brain?${query}`, protocolScheme, options),
+      ).toBeNull();
+      expect(parseAppLink(`${protocolScheme}://open?${query}`, protocolScheme, options)).toEqual({
+        kind: 'cloud-brain',
+        brain: cloudBrain(1),
+        destination: { kind: 'doc', path: storedDocumentPath('plans/q3.md'), anchor: 'goals' },
+      });
+    },
+  );
+});
+
+describe('Cloud document links', () => {
+  const brain = encodeURIComponent(CLOUD_URL);
+  const parse = (url: string) => parseAppLink(url, 'openknowledge', { cloudProjects: true });
+
+  test.each([
+    'openknowledge-cloud://open',
+    'openknowledge-beta://open',
+    'https://open',
+    'openknowledge://evil',
+    'openknowledge://user:password@open',
+    'openknowledge://open:123',
+    'openknowledge://open/extra',
+  ])('rejects the wrong scheme or authority %s', (base) => {
+    expect(parse(`${base}?brain=${brain}&path=notes.md`)).toBeNull();
+  });
+
+  test.each([
+    '&path=second.md',
+    '&brain=second',
+    '&anchor=one&anchor=two',
+    '&anchor=',
+    '&token=secret',
+    '#extra',
+    '&path=%00',
+    '&anchor=%ZZ',
+    '&thread=session-1',
+  ])('rejects ambiguous or malformed document fields %s', (suffix) => {
+    expect(parse(`openknowledge://open?brain=${brain}&path=notes.md${suffix}`)).toBeNull();
+  });
+
+  test.each([
+    CLOUD_URL.replace('https://', 'https://user:password@'),
+    CLOUD_URL.replace('https://', 'http://'),
+    CLOUD_URL.replace('https://app.example', 'file://'),
+    `${CLOUD_URL}?token=secret`,
+    `${CLOUD_URL}#heading`,
+    `${CLOUD_URL}/doc`,
+  ])('rejects credentials or a noncanonical brain URL %s', (url) => {
+    expect(parse(`openknowledge://open?brain=${encodeURIComponent(url)}&path=notes.md`)).toBeNull();
+  });
+
+  test('accepts a document whose full path differs from a reserved name', () => {
+    const path = storedDocumentPath('__system__.md');
+    expect(parse(`openknowledge://open?brain=${brain}&path=${path}`)).toEqual({
+      kind: 'cloud-brain',
+      brain: cloudBrain(1),
+      destination: { kind: 'doc', path },
+    });
+  });
+
+  test.each([
+    '__system__',
+    '.openknowledge/skills/test/SKILL',
+    'notes/.git/config',
+    'a//b',
+    'a/./b',
+    '../secret',
+  ])('rejects unsafe document %s', (path) => {
+    expect(
+      parse(`openknowledge://open?brain=${brain}&path=${encodeURIComponent(path)}`),
+    ).toBeNull();
+  });
+
+  test('rejects a document link larger than the builder permits', () => {
+    expect(
+      parse(`openknowledge://open?brain=${brain}&path=${encodeURIComponent('界'.repeat(2000))}.md`),
+    ).toBeNull();
   });
 });
 

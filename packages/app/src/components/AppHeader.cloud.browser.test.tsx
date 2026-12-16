@@ -66,7 +66,8 @@ vi.mock('@/lib/brain-capabilities', async () => {
 
 vi.mock('@/lib/cloud-desktop-handoff', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/cloud-desktop-handoff')>()),
-  cloudDesktopHandoffUrl: () => 'openknowledge://brain?doc=notes',
+  cloudDesktopHandoffUrl: () =>
+    'openknowledge://open?brain=https%3A%2F%2Fapp.openknowledge.com%2Fbrains%2F11111111-2222-3333-4444-555555555555&path=notes.md',
 }));
 
 const syncStatus = vi.hoisted(() => {

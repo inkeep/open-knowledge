@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { parseCloudBrainUrl } from './cloud-brain-url.ts';
-import {
-  buildCloudDesktopLink,
-  parseCloudDesktopLink,
-  parseCloudPageLink,
-} from './cloud-desktop-link.ts';
+import { buildOpenInDesktopLink, parseCloudPageLink } from './cloud-desktop-link.ts';
 import { storedDocumentPath } from './document-path.ts';
 
 const PROJECT = 'https://app.openknowledge.com/projects/11111111-2222-3333-4444-555555555555';
@@ -13,10 +9,10 @@ const at = storedDocumentPath;
 
 describe('Cloud Desktop destination transport', () => {
   test('does not emit an oversized or lossy UTF-16 destination', () => {
-    expect(buildCloudDesktopLink(PROJECT, { path: at('界'.repeat(4096)) })).toBeNull();
-    expect(buildCloudDesktopLink(PROJECT, { path: at('bad\uD800.md') })).toBeNull();
+    expect(buildOpenInDesktopLink(PROJECT, { path: at('界'.repeat(4096)) })).toBeNull();
+    expect(buildOpenInDesktopLink(PROJECT, { path: at('bad\uD800.md') })).toBeNull();
     expect(
-      buildCloudDesktopLink(PROJECT, { path: at('notes.md'), anchor: 'bad\uDC00' }),
+      buildOpenInDesktopLink(PROJECT, { path: at('notes.md'), anchor: 'bad\uDC00' }),
     ).toBeNull();
   });
   test.each([
@@ -32,35 +28,29 @@ describe('Cloud Desktop destination transport', () => {
     { path: at('tool.py') },
     { path: at('README') },
   ])('round-trips separate destination $path', (destination) => {
-    const link = buildCloudDesktopLink(PROJECT, destination);
+    const link = buildOpenInDesktopLink(PROJECT, destination);
     expect(link).not.toBeNull();
-    expect(parseCloudDesktopLink(link ?? '')).toEqual({ projectUrl: BRAIN, destination });
+    const url = new URL(link ?? '');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ brain: BRAIN, ...destination });
     expect(link).not.toContain('token=');
   });
 
   test('does not alter project identity parsing', () => {
     expect(parseCloudBrainUrl(`${PROJECT}/extra?query#anchor`)?.projectUrl).toBe(BRAIN);
-    const link = buildCloudDesktopLink(`${PROJECT}/extra?query#anchor`, { path: at('notes.md') });
-    expect(parseCloudDesktopLink(link ?? '')?.projectUrl).toBe(BRAIN);
+    const link = buildOpenInDesktopLink(`${PROJECT}/extra?query#anchor`, { path: at('notes.md') });
+    expect(new URL(link ?? '').searchParams.get('brain')).toBe(BRAIN);
   });
 
   test.each([PROJECT, BRAIN])(
-    'a link built for %s names the brain at its /brains/ address under the brain host and field',
+    'a link built for %s names the brain at its /brains/ address in the open link',
     (brainUrl) => {
-      const link = new URL(buildCloudDesktopLink(brainUrl, { path: at('notes.md') }) ?? '');
-      expect(link.hostname).toBe('brain');
+      const link = new URL(buildOpenInDesktopLink(brainUrl, { path: at('notes.md') }) ?? '');
+      expect(link.protocol).toBe('openknowledge:');
+      expect(link.hostname).toBe('open');
       expect([...link.searchParams.keys()]).toEqual(['brain', 'path']);
       expect(link.searchParams.get('brain')).toBe(BRAIN);
     },
   );
-
-  test.each([PROJECT, BRAIN])('a link naming %s opens the same brain', (brainUrl) => {
-    const link = `openknowledge-cloud://brain?brain=${encodeURIComponent(brainUrl)}&path=notes.md`;
-    expect(parseCloudDesktopLink(link)).toEqual({
-      projectUrl: BRAIN,
-      destination: { path: at('notes.md') },
-    });
-  });
 
   test.each([
     '',
@@ -78,77 +68,8 @@ describe('Cloud Desktop destination transport', () => {
     'notes/.git/config',
     'nul\u0000name',
   ])('rejects unsafe document %j', (path) =>
-    expect(buildCloudDesktopLink(PROJECT, { path: at(path) })).toBeNull(),
+    expect(buildOpenInDesktopLink(PROJECT, { path: at(path) })).toBeNull(),
   );
-
-  test('opens a link written with the brain host and field', () => {
-    expect(
-      parseCloudDesktopLink(
-        `openknowledge-cloud://brain?brain=${encodeURIComponent(PROJECT)}&path=notes.md&anchor=top`,
-      ),
-    ).toEqual({ projectUrl: BRAIN, destination: { path: 'notes.md', anchor: 'top' } });
-  });
-
-  test.each([
-    'openknowledge-cloud://project?project=',
-    'openknowledge-cloud://brain?project=',
-    'openknowledge-cloud://project?brain=',
-  ])('rejects a link that uses the earlier project host or field: %s', (prefix) => {
-    expect(
-      parseCloudDesktopLink(`${prefix}${encodeURIComponent(PROJECT)}&path=notes.md&anchor=top`),
-    ).toBeNull();
-  });
-
-  test('rejects a link that names the brain under both the new and the earlier field', () => {
-    const value = encodeURIComponent(PROJECT);
-    expect(
-      parseCloudDesktopLink(
-        `openknowledge-cloud://brain?brain=${value}&project=${value}&path=notes.md`,
-      ),
-    ).toBeNull();
-  });
-
-  test.each([
-    'openknowledge://brain',
-    'openknowledge-beta://brain',
-    'https://brain',
-    'openknowledge-cloud://evil',
-    'openknowledge-cloud://user:password@brain',
-    'openknowledge-cloud://brain:123',
-    'openknowledge-cloud://brain/extra',
-  ])('rejects wrong channel or authority %s', (base) => {
-    expect(
-      parseCloudDesktopLink(`${base}?brain=${encodeURIComponent(PROJECT)}&path=notes.md`),
-    ).toBeNull();
-  });
-
-  test.each([
-    '&path=second.md',
-    '&brain=second',
-    '&anchor=one&anchor=two',
-    '&anchor=',
-    '&token=secret',
-    '#extra',
-    '&path=%00',
-  ])('rejects ambiguous or unknown transport fields %s', (suffix) => {
-    const link = buildCloudDesktopLink(PROJECT, { path: at('notes.md') });
-    expect(parseCloudDesktopLink(`${link}${suffix}`)).toBeNull();
-  });
-
-  test.each([
-    'https://user:password@app.openknowledge.com/projects/11111111-2222-3333-4444-555555555555',
-    'http://external.example/projects/11111111-2222-3333-4444-555555555555',
-    'file:///projects/11111111-2222-3333-4444-555555555555',
-    `${PROJECT}?token=secret`,
-    `${PROJECT}#heading`,
-    `${PROJECT}/doc`,
-  ])('rejects credentials or noncanonical inbound identity %s', (brain) => {
-    expect(
-      parseCloudDesktopLink(
-        `openknowledge-cloud://brain?brain=${encodeURIComponent(brain)}&path=notes.md`,
-      ),
-    ).toBeNull();
-  });
 });
 
 describe('the web address of a page in a brain', () => {
