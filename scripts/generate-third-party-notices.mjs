@@ -8,16 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = dirname(SCRIPT_DIR);
 
-const SHIPPING_WORKSPACES = [
-  'packages/cli',
-  'packages/server',
-  'packages/core',
-  'packages/app',
-  'packages/desktop',
-  'packages/slidev-toolchain',
-];
-
-const SLIDEV_TOOLCHAIN_WORKSPACE = 'packages/slidev-toolchain';
+const SHIPPING_ENTRY_POINTS = ['packages/cli', 'packages/desktop'];
 
 const SLIDEV_ONLY_NOTE =
   'This version is reached only through `packages/slidev-toolchain`; see the note at the end of this document.';
@@ -153,7 +144,7 @@ function requiredPeerDependencies(pkg) {
   );
 }
 
-function collectClosure(workspaces = SHIPPING_WORKSPACES) {
+function collectClosure(workspaces) {
   const visitedDirs = new Set();
   const queue = [];
 
@@ -180,8 +171,12 @@ function collectClosure(workspaces = SHIPPING_WORKSPACES) {
     }
 
     if (pkgDir === join(REPO_ROOT, 'packages/cli')) {
-      for (const name of pkg.bundledBuildInputs ?? []) {
-        if (!Object.hasOwn(pkg.devDependencies ?? {}, name)) {
+      const devDependencies = pkg.devDependencies ?? {};
+      const bundledWorkspaces = Object.keys(devDependencies).filter(
+        (name) => WORKSPACE_PACKAGE.test(name) && devDependencies[name].startsWith('workspace:'),
+      );
+      for (const name of [...(pkg.bundledBuildInputs ?? []), ...bundledWorkspaces]) {
+        if (!Object.hasOwn(devDependencies, name)) {
           throw new Error(
             `Bundled build input ${name} is missing from packages/cli devDependencies`,
           );
@@ -201,7 +196,6 @@ function collectClosure(workspaces = SHIPPING_WORKSPACES) {
     };
 
     for (const depName of Object.keys(deps)) {
-      if (WORKSPACE_PACKAGE.test(depName)) continue;
       const depDir = resolvePackageDir(depName, pkgDir);
       if (!depDir) continue;
       if (visitedDirs.has(depDir)) continue;
@@ -444,6 +438,9 @@ function withEmbeddedNotices(text, entry) {
   );
 }
 
+const MISSING_LICENSE_NOTE =
+  '_(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_';
+
 function shortEntry(e) {
   const lines = [packageHeader(e.pkg)];
   const home = homepageOf(e.pkg);
@@ -453,9 +450,7 @@ function shortEntry(e) {
   if (cps.length > 0) {
     for (const cp of cps) lines.push(cp);
   } else if (!e.licenseText) {
-    lines.push(
-      '_(No LICENSE file in package; SPDX identifier in `package.json` is the sole declared grant.)_',
-    );
+    lines.push(MISSING_LICENSE_NOTE);
   } else {
     lines.push(
       '_(LICENSE file present but no auto-extractable copyright line; refer to the package source for canonical attribution.)_',
@@ -493,6 +488,8 @@ function apacheEntry(e) {
   lines.push('');
   if (cps.length > 0) {
     for (const cp of cps) lines.push(cp);
+  } else if (!e.licenseText) {
+    lines.push(MISSING_LICENSE_NOTE);
   } else {
     lines.push(
       '_(LICENSE template present but no copyright line filled in; refer to the package source for canonical attribution.)_',
@@ -1478,11 +1475,9 @@ async function shikiGrammarsSection(langs, installed, texts, slidevOnly) {
 
 async function build() {
   const LICENSE_TEXTS = loadLicenseTexts();
-  const collected = collectClosure();
+  const collected = collectClosure([...SHIPPING_ENTRY_POINTS, 'packages/slidev-toolchain']);
   const bundledKeys = new Set(
-    collectClosure(SHIPPING_WORKSPACES.filter((ws) => ws !== SLIDEV_TOOLCHAIN_WORKSPACE)).map(
-      ({ pkg }) => `${pkg.name}@${pkg.version}`,
-    ),
+    collectClosure(SHIPPING_ENTRY_POINTS).map(({ pkg }) => `${pkg.name}@${pkg.version}`),
   );
   const isSlidevOnly = ({ pkg }) => !bundledKeys.has(`${pkg.name}@${pkg.version}`);
 
@@ -1508,7 +1503,9 @@ async function build() {
     grouped.get(category).push(entry);
   }
   for (const arr of grouped.values()) {
-    arr.sort((a, b) => byteCompare(a.pkg.name, b.pkg.name));
+    arr.sort(
+      (a, b) => byteCompare(a.pkg.name, b.pkg.name) || byteCompare(a.pkg.version, b.pkg.version),
+    );
   }
 
   const lines = [];
@@ -1796,7 +1793,7 @@ async function build() {
   build.lastAuditCount = filteredCallouts.length;
 
   push(
-    '_Regenerate with `pnpm run notices`. The generator at `scripts/generate-third-party-notices.mjs` walks the production-dep closure of `packages/{cli,server,core,app,desktop,slidev-toolchain}` and emits attribution for every package that ends up bundled into a shipped artifact. `packages/slidev-toolchain` stays in that list because the desktop bundle inlines its `@slidev/parser`, and the desktop Slidev plugin installs its pinned packages from the npm registry when a user turns the plugin on._',
+    '_Regenerate with `pnpm run notices`. The generator at `scripts/generate-third-party-notices.mjs` follows runtime dependencies from the CLI and desktop app, including the workspaces and build inputs bundled by the CLI. It also covers `packages/slidev-toolchain` because the desktop bundle inlines its `@slidev/parser`, and the desktop Slidev plugin installs its pinned packages from the npm registry when a user turns the plugin on._',
     '',
   );
 
