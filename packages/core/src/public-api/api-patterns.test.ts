@@ -3242,6 +3242,57 @@ describe('API pattern rules', () => {
       ).toEqual([]);
     });
 
+    it("leave an operation's list of errors alone, but report the data inside a branch that narrows no shared model", () => {
+      const unlisted = {
+        allOf: [
+          { $ref: '#/components/schemas/UndefinedError' },
+          {
+            not: {
+              required: ['defined', 'code'],
+              properties: { defined: { const: true }, code: { enum: ['NOT_FOUND', 'GONE_AWAY'] } },
+            },
+          },
+        ],
+      };
+      const gone = {
+        type: 'object',
+        properties: {
+          code: { const: 'GONE_AWAY' },
+          data: { type: 'object', description: long('What went away') },
+        },
+      };
+      const answer = (description: string, branches: unknown[]) => ({
+        description,
+        content: { 'application/json': { schema: { oneOf: branches } } },
+      });
+      const notFoundOrUnlisted = [{ $ref: '#/components/schemas/NotFound' }, unlisted];
+      expect(
+        repeats({
+          paths: {
+            '/v1/things': {
+              get: {
+                operationId: 'things_list',
+                responses: {
+                  '404': answer('No such list.', notFoundOrUnlisted),
+                  '410': answer('The list went away.', [gone, unlisted]),
+                },
+              },
+              post: {
+                operationId: 'things_create',
+                responses: {
+                  '404': answer('No such folder.', notFoundOrUnlisted),
+                  '410': answer('The folder went away.', [gone, unlisted]),
+                },
+              },
+            },
+          },
+          components: { schemas: { NotFound: { type: 'object' }, UndefinedError: {} } },
+        }),
+      ).toEqual([
+        'test repeated["schema"]["things_list"]["responses/410/content/application~1json/schema/oneOf/0"]',
+      ]);
+    });
+
     it('leave a repeat under the byte threshold, one used once, and a bare $ref alone', () => {
       const short = { type: 'string', description: 'A name.' };
       expect(

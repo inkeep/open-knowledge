@@ -1,0 +1,309 @@
+import {
+  COMPONENT_SCHEMA_REF,
+  isUnlistedCatchAll,
+  UNDEFINED_ERROR,
+  UNLISTED_ERROR,
+  UNLISTED_ERROR_DESCRIPTION,
+  UNLISTED_STATUS_DESCRIPTION,
+  UNLISTED_STATUS_RANGES,
+  unlistedAnswersGuide,
+} from './openapi-unlisted.ts';
+
+type JsonRecord = Record<string, unknown>;
+
+interface TagGroup {
+  readonly name: string;
+  readonly tags: readonly string[];
+}
+
+interface Operation extends JsonRecord {
+  responses: JsonRecord;
+}
+
+interface ReferenceDocument extends JsonRecord {
+  paths: Record<string, JsonRecord>;
+  components: JsonRecord & { schemas: Record<string, JsonRecord> };
+  tags: JsonRecord[];
+  'x-tagGroups': TagGroup[];
+}
+
+const ERRORS_GUIDE_TAG = 'Errors and limits';
+
+export const MACHINE_DOCUMENT_NOTE =
+  'To generate a client or validate responses, use the OpenAPI document at [`/v1/openapi.json`](/v1/openapi.json).';
+
+const MODELS_TAG_GROUP = 'Models';
+
+const AREA_MODEL_TAGS: Readonly<Record<string, string>> = {
+  Me: 'Account models',
+  Workspaces: 'Workspace models',
+  Brains: 'Brain models',
+  'Skill registry': 'Skill registry models',
+};
+
+const SHARED_MODELS_TAG = 'Shared models';
+
+const ERROR_MODELS_TAG = 'Error models';
+
+const MODEL_TAG_ORDER = [...Object.values(AREA_MODEL_TAGS), SHARED_MODELS_TAG, ERROR_MODELS_TAG];
+
+const VALUE_KEYWORDS: ReadonlySet<string> = new Set([
+  'const',
+  'default',
+  'enum',
+  'example',
+  'examples',
+]);
+
+const UNION_KEYWORDS = ['oneOf', 'anyOf'] as const;
+
+function isRecord(value: unknown): value is JsonRecord {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isTagGroup(value: unknown): value is TagGroup {
+  return (
+    isRecord(value) &&
+    typeof value.name === 'string' &&
+    Array.isArray(value.tags) &&
+    value.tags.every((tag) => typeof tag === 'string')
+  );
+}
+
+function referenceDocumentOf(document: unknown): ReferenceDocument {
+  const copy: unknown = structuredClone(document);
+  if (
+    !isRecord(copy) ||
+    !isRecord(copy.paths) ||
+    !Object.values(copy.paths).every(isRecord) ||
+    !isRecord(copy.components) ||
+    !isRecord(copy.components.schemas) ||
+    !Object.values(copy.components.schemas).every(isRecord) ||
+    !Array.isArray(copy.tags) ||
+    !copy.tags.every(isRecord) ||
+    !Array.isArray(copy['x-tagGroups']) ||
+    !copy['x-tagGroups'].every(isTagGroup)
+  )
+    throw new Error('The API reference needs an OpenAPI document with tags, tag groups and models');
+  return copy as ReferenceDocument;
+}
+
+function isOperation(value: unknown): value is Operation {
+  return isRecord(value) && isRecord(value.responses);
+}
+
+function operationsOf(document: ReferenceDocument): Operation[] {
+  return Object.values(document.paths).flatMap((item) => Object.values(item).filter(isOperation));
+}
+
+function referencedComponent(
+  document: ReferenceDocument,
+  ref: string,
+): { kind: string; name: string; node: unknown } | undefined {
+  const match = /^#\/components\/([^/]+)\/([^/]+)$/.exec(ref);
+  if (match === null) return undefined;
+  const [, kind = '', name = ''] = match;
+  const components = document.components[kind];
+  return { kind, name, node: isRecord(components) ? components[name] : undefined };
+}
+
+function modelsReachedFrom(document: ReferenceDocument, roots: unknown): Set<string> {
+  const models = new Set<string>();
+  const visited = new Set<string>();
+  const pending: unknown[] = [roots];
+  while (pending.length > 0) {
+    const node = pending.pop();
+    if (Array.isArray(node)) pending.push(...node);
+    else if (isRecord(node)) {
+      const ref = typeof node.$ref === 'string' && !visited.has(node.$ref) ? node.$ref : undefined;
+      const target = ref === undefined ? undefined : referencedComponent(document, ref);
+      if (ref !== undefined && target !== undefined) {
+        visited.add(ref);
+        if (target.kind === 'schemas') models.add(target.name);
+        pending.push(target.node);
+      }
+      for (const [key, value] of Object.entries(node))
+        if (!VALUE_KEYWORDS.has(key)) pending.push(value);
+    }
+  }
+  return models;
+}
+
+function modelTagsByUse(document: ReferenceDocument): Map<string, string> {
+  const groupOfTag = new Map(
+    document['x-tagGroups'].flatMap(({ name, tags }) => tags.map((tag) => [tag, name] as const)),
+  );
+  const areasOf = new Map<string, Set<string>>();
+  const inErrors = new Set<string>();
+  for (const operation of operationsOf(document)) {
+    const [firstTag] = Array.isArray(operation.tags) ? operation.tags : [];
+    const area = typeof firstTag === 'string' ? groupOfTag.get(firstTag) : undefined;
+    const responses = Object.entries(operation.responses);
+    const succeeded = responses.filter(([status]) => status.startsWith('2'));
+    const failed = responses.filter(([status]) => /^[45]/.test(status));
+    const used = [operation.parameters, operation.requestBody, ...succeeded.map(([, r]) => r)];
+    for (const model of modelsReachedFrom(document, used)) {
+      const areas = areasOf.get(model) ?? new Set<string>();
+      areas.add(area ?? '');
+      areasOf.set(model, areas);
+    }
+    for (const model of modelsReachedFrom(
+      document,
+      failed.map(([, r]) => r),
+    ))
+      inErrors.add(model);
+  }
+  return new Map(
+    Object.keys(document.components.schemas).map((model) => {
+      const areas = areasOf.get(model);
+      if (areas === undefined)
+        return [model, inErrors.has(model) ? ERROR_MODELS_TAG : SHARED_MODELS_TAG];
+      const [only, ...others] = areas;
+      const tag = others.length === 0 && only !== undefined ? AREA_MODEL_TAGS[only] : undefined;
+      return [model, tag ?? SHARED_MODELS_TAG];
+    }),
+  );
+}
+
+function groupModelsByArea(document: ReferenceDocument): void {
+  const tags = modelTagsByUse(document);
+  for (const [model, tag] of tags) {
+    const schema = document.components.schemas[model];
+    if (schema !== undefined) schema['x-tags'] = [tag];
+  }
+  const used = new Set(tags.values());
+  const modelTags = MODEL_TAG_ORDER.filter((tag) => used.has(tag));
+  document.tags.push(...modelTags.map((name) => ({ name })));
+  document['x-tagGroups'].push({ name: MODELS_TAG_GROUP, tags: modelTags });
+}
+
+function withoutCatchAlls(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(withoutCatchAlls);
+  if (!isRecord(node)) return node;
+  const out: JsonRecord = Object.fromEntries(
+    Object.entries(node).map(([key, value]) => [
+      key,
+      VALUE_KEYWORDS.has(key) ? value : withoutCatchAlls(value),
+    ]),
+  );
+  for (const keyword of UNION_KEYWORDS) {
+    const branches = out[keyword];
+    if (!Array.isArray(branches)) continue;
+    const listed = branches.filter((branch) => !isUnlistedCatchAll(branch));
+    if (listed.length === branches.length) continue;
+    if (listed.length === 0) throw new Error(`A ${keyword} lists nothing but catch-alls`);
+    const [only] = listed;
+    if (listed.length > 1 || !isRecord(only)) {
+      out[keyword] = listed;
+      continue;
+    }
+    const { [keyword]: _branches, ...union } = out;
+    return { ...only, ...union };
+  }
+  return out;
+}
+
+function removeUnlistedCatchAlls(document: ReferenceDocument): void {
+  document.paths = withoutCatchAlls(document.paths) as ReferenceDocument['paths'];
+  document.components = withoutCatchAlls(document.components) as ReferenceDocument['components'];
+}
+
+function isUnlistedStatusResponse(document: ReferenceDocument, response: unknown): boolean {
+  const resolved =
+    isRecord(response) && typeof response.$ref === 'string'
+      ? referencedComponent(document, response.$ref)?.node
+      : response;
+  return isRecord(resolved) && resolved.description === UNLISTED_STATUS_DESCRIPTION;
+}
+
+function removeUnlistedStatuses(document: ReferenceDocument): void {
+  for (const { responses } of operationsOf(document))
+    for (const range of UNLISTED_STATUS_RANGES)
+      if (isUnlistedStatusResponse(document, responses[range])) delete responses[range];
+  const shared = document.components.responses;
+  if (!isRecord(shared)) return;
+  for (const [name, response] of Object.entries(shared)) {
+    if (!isUnlistedStatusResponse(document, response)) continue;
+    const { [name]: _response, ...rest } = shared;
+    const others = { ...document, components: { ...document.components, responses: rest } };
+    if (!refersTo(others, `#/components/responses/${name}`)) delete shared[name];
+  }
+}
+
+function refersTo(node: unknown, ref: string): boolean {
+  const pending: unknown[] = [node];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (Array.isArray(next)) pending.push(...next);
+    else if (isRecord(next)) {
+      if (next.$ref === ref) return true;
+      pending.push(...Object.values(next));
+    }
+  }
+  return false;
+}
+
+function publishUnlistedErrorModel(document: ReferenceDocument): void {
+  const { schemas } = document.components;
+  const undefinedError = schemas[UNDEFINED_ERROR];
+  if (undefinedError === undefined) throw new Error(`No ${UNDEFINED_ERROR} model to publish`);
+  if (Object.hasOwn(schemas, UNLISTED_ERROR))
+    throw new Error(`${UNLISTED_ERROR} is already a model`);
+  schemas[UNLISTED_ERROR] = {
+    ...structuredClone(undefinedError),
+    title: UNLISTED_ERROR,
+    description: UNLISTED_ERROR_DESCRIPTION,
+  };
+  const { [UNDEFINED_ERROR]: _undefinedError, ...rest } = schemas;
+  if (
+    !refersTo(
+      [document.paths, { ...document.components, schemas: rest }],
+      `${COMPONENT_SCHEMA_REF}${UNDEFINED_ERROR}`,
+    )
+  )
+    document.components.schemas = rest;
+}
+
+function tagSlug(tag: string): string {
+  return tag.toLowerCase().replaceAll(/\s+/g, '-');
+}
+
+function referenceModelAnchor(document: ReferenceDocument, model: string): string {
+  const schema = document.components.schemas[model];
+  if (schema === undefined) throw new Error(`The API reference publishes no ${model} model`);
+  const [tag] = Array.isArray(schema['x-tags']) ? schema['x-tags'] : [];
+  return typeof tag === 'string' ? `#tag/${tagSlug(tag)}/models/${model}` : `#models/${model}`;
+}
+
+function describeUnlistedAnswers(document: ReferenceDocument): void {
+  const guide = document.tags.find(({ name }) => name === ERRORS_GUIDE_TAG);
+  if (guide === undefined || typeof guide.description !== 'string')
+    throw new Error(`No ${ERRORS_GUIDE_TAG} guide to describe unlisted errors in`);
+  const written = unlistedAnswersGuide((model) => referenceModelAnchor(document, model));
+  guide.description = `${guide.description}\n\n${written}`;
+}
+
+function pointAtMachineDocument(document: ReferenceDocument): void {
+  const { info } = document;
+  if (!isRecord(info) || typeof info.description !== 'string')
+    throw new Error('The API reference needs an overview to point at the OpenAPI document from');
+  info.description = `${info.description}\n\n${MACHINE_DOCUMENT_NOTE}`;
+}
+
+function sortModels(document: ReferenceDocument): void {
+  document.components.schemas = Object.fromEntries(
+    Object.entries(document.components.schemas).sort(([a], [b]) => a.localeCompare(b, 'en')),
+  );
+}
+
+export function apiReferenceView(document: unknown): JsonRecord {
+  const view = referenceDocumentOf(document);
+  groupModelsByArea(view);
+  removeUnlistedCatchAlls(view);
+  removeUnlistedStatuses(view);
+  publishUnlistedErrorModel(view);
+  describeUnlistedAnswers(view);
+  pointAtMachineDocument(view);
+  sortModels(view);
+  return view;
+}

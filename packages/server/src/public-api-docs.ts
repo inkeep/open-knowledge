@@ -2,9 +2,14 @@ import { Hono } from 'hono';
 
 const PUBLIC_OPENAPI_PATH = '/v1/openapi.json';
 const PUBLIC_SWAGGER_PATH = '/v1/docs';
+const PUBLIC_REFERENCE_OPENAPI_PATH = '/v1/docs/openapi.json';
 const LOCAL_OPENAPI_PATH = '/v1/local/openapi.json';
 
-export const PUBLIC_API_DOC_PATHS = [PUBLIC_OPENAPI_PATH, PUBLIC_SWAGGER_PATH] as const;
+export const PUBLIC_API_DOC_PATHS = [
+  PUBLIC_OPENAPI_PATH,
+  PUBLIC_SWAGGER_PATH,
+  PUBLIC_REFERENCE_OPENAPI_PATH,
+] as const;
 
 const SCALAR_SCRIPT =
   'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.75.0/dist/browser/standalone.js';
@@ -12,6 +17,7 @@ const SCALAR_INTEGRITY = 'sha384-xgelKlDcc+BYp0O+ZYzFesLnWCgGpEbXVVZWNQT6WyZYygN
 const configuration = JSON.stringify({
   withDefaultFonts: false,
   showDeveloperTools: 'never',
+  documentDownloadType: 'none',
   agent: { disabled: true },
   mcp: { disabled: true },
   customCss:
@@ -25,7 +31,7 @@ const page = `<!doctype html>
 <title>OpenKnowledge API</title>
 </head>
 <body>
-<script id="api-reference" data-url="${PUBLIC_OPENAPI_PATH}" data-configuration='${configuration}'></script>
+<script id="api-reference" data-url="${PUBLIC_REFERENCE_OPENAPI_PATH}" data-configuration='${configuration}'></script>
 <script src="${SCALAR_SCRIPT}" integrity="${SCALAR_INTEGRITY}" crossorigin="anonymous"></script>
 </body>
 </html>
@@ -42,6 +48,15 @@ const contentSecurityPolicy = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+let referenceDocument: Promise<unknown> | undefined;
+
+async function loadReferenceDocument(): Promise<unknown> {
+  const { apiReferenceView, publicApiOpenApiDocument } = await import(
+    '@inkeep/openknowledge-core/public-api-openapi'
+  );
+  return apiReferenceView(publicApiOpenApiDocument);
+}
+
 export function createPublicApiDocs(): Hono {
   const app = new Hono();
   app.get(PUBLIC_OPENAPI_PATH, async (context) => {
@@ -49,6 +64,13 @@ export function createPublicApiDocs(): Hono {
       '@inkeep/openknowledge-core/public-api-openapi'
     );
     return context.json(publicApiOpenApiDocument, 200, {
+      'Cache-Control': 'public, max-age=300',
+      'Access-Control-Allow-Origin': '*',
+    });
+  });
+  app.get(PUBLIC_REFERENCE_OPENAPI_PATH, async (context) => {
+    referenceDocument ??= loadReferenceDocument();
+    return context.json(await referenceDocument, 200, {
       'Cache-Control': 'public, max-age=300',
       'Access-Control-Allow-Origin': '*',
     });

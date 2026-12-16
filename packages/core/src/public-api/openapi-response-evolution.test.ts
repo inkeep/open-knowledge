@@ -142,6 +142,14 @@ function sampleOf(field: unknown, schemas: Readonly<Record<string, unknown>> = {
   return 'value';
 }
 
+function catchAllsIn(node: unknown): JsonRecord[] {
+  if (Array.isArray(node)) return node.flatMap(catchAllsIn);
+  if (!isRecord(node)) return [];
+  const excludesListed =
+    Array.isArray(node.allOf) && node.allOf.some((member) => isRecord(member) && 'not' in member);
+  return [...(excludesListed ? [node] : []), ...Object.values(node).flatMap(catchAllsIn)];
+}
+
 function withLaterField(value: unknown): unknown {
   if (!isRecord(value)) return value;
   if ('defined' in value && 'code' in value)
@@ -204,6 +212,33 @@ describe.each(DOCUMENTS)(
       }
       expect(heldToData).toBeGreaterThan(0);
       expect(differing).toEqual([]);
+    });
+
+    it('writes each unlisted catch-all into the union it extends, untitled, instead of publishing it as a model', async () => {
+      const document = await build();
+      const schemas = document.components?.schemas ?? {};
+      const catchAlls = catchAllsIn([
+        operationsOf(document).map(({ responses }) => responses),
+        Object.values(schemas),
+      ]);
+      expect(catchAlls.length).toBeGreaterThan(0);
+      expect(catchAlls.filter((catchAll) => 'title' in catchAll)).toEqual([]);
+      expect(
+        Object.entries(schemas).flatMap(([name, schema]) =>
+          catchAllsIn(schema)[0] === schema ? [name] : [],
+        ),
+      ).toEqual([]);
+      expect(
+        Object.entries(schemas).flatMap(([name, schema]) => {
+          const branches = isRecord(schema) ? (schema.anyOf ?? schema.oneOf) : undefined;
+          const wraps =
+            Array.isArray(branches) &&
+            branches.length === 2 &&
+            branches.some((branch) => isRecord(branch) && typeof branch.$ref === 'string') &&
+            branches.some((branch) => catchAllsIn(branch)[0] === branch);
+          return wraps ? [name] : [];
+        }),
+      ).toEqual([]);
     });
 
     it('keeps the error envelope to the four fields oRPC clients read', async () => {

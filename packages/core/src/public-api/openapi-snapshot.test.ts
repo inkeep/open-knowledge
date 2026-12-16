@@ -270,7 +270,20 @@ describe('public API OpenAPI snapshot', () => {
             oneOf: [
               { $ref: '#/components/schemas/Forbidden' },
               { $ref: '#/components/schemas/AccountDeactivated' },
-              { $ref: expect.stringMatching(/^#\/components\/schemas\/UnlistedError_/) },
+              {
+                allOf: [
+                  { $ref: '#/components/schemas/UndefinedError' },
+                  {
+                    not: {
+                      required: ['defined', 'code'],
+                      properties: {
+                        defined: { const: true },
+                        code: { enum: ['FORBIDDEN', 'ACCOUNT_DEACTIVATED'] },
+                      },
+                    },
+                  },
+                ],
+              },
             ],
           },
         },
@@ -1489,7 +1502,20 @@ describe('public API OpenAPI snapshot', () => {
             oneOf: [
               { $ref: '#/components/schemas/BadRequestInvalidRequestDetails' },
               { $ref: '#/components/schemas/AgentHeaderInvalid' },
-              { $ref: expect.stringMatching(/^#\/components\/schemas\/UnlistedError_/) },
+              {
+                allOf: [
+                  { $ref: '#/components/schemas/UndefinedError' },
+                  {
+                    not: {
+                      required: ['defined', 'code'],
+                      properties: {
+                        defined: { const: true },
+                        code: { enum: ['BAD_REQUEST', 'AGENT_HEADER_INVALID'] },
+                      },
+                    },
+                  },
+                ],
+              },
             ],
           },
         },

@@ -919,18 +919,6 @@
     "rules": ["shared-components"],
     "reason": "`brains_members_add` repeats its `members/items` schema elsewhere in the public document. Its nested fields have no description, and the snapshot test requires every component and every property inside one to be described, so registering it waits on those descriptions."
   },
-  "public repeated[\"schema\"][\"responses:BadRequestInvalidRequestDetailsOrCommentPassageNotFoundOrAgentHeaderInvalidOrUnlistedError_796702\"][\"content/application~1json/schema\"]": {
-    "rules": ["shared-components"],
-    "reason": "`brains_comments_create` answers `400` with the same error union as the other brain changes, but its response carries its own examples, so the generator cannot share the whole response and the union schema is published twice."
-  },
-  "public repeated[\"schema\"][\"responses:InternalServerErrorFailureReferenceOrUnlistedError_4e8b0c\"][\"content/application~1json/schema\"]": {
-    "rules": ["shared-components"],
-    "reason": "The asset downloads answer `500` with this error union and also with problem details, so the generator cannot share their whole response with the other operations' `500`, and the union schema is published twice."
-  },
-  "public repeated[\"schema\"][\"responses:WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrIdempotencyKeyReusedOrCommentLastMessageOrConflictClientOutdatedRefusalOrPrincipalMismatchOrUnlistedError_451eacWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersionAndRetryAfter_27e851\"][\"content/application~1json/schema\"]": {
-    "rules": ["shared-components"],
-    "reason": "Both comment conflict responses use the same error schema. Only the response for creating a thread or reply includes an example, so the generator keeps the responses separate."
-  },
   "public single-value[\"BrainTransferEffect\"]": {
     "rules": ["shared-components"],
     "reason": "`BrainTransferEffect` is published as its own component for the brain transfer preview's effect values, and was so before this rule was added."
