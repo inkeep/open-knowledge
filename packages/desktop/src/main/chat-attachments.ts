@@ -481,185 +481,452 @@ async function publishAssembled(assembled: string, folder: string): Promise<void
   }
 }
 
+type AttachmentLog = {
+  warn(
+    fields: { kind: ChatAttachmentRefusal; code?: string; cause?: string; errorClass?: string },
+    message: string,
+  ): void;
+};
+
+type Uploads = {
+  readonly root: string;
+  readonly staging: string;
+  readonly now: () => number;
+  readonly log: AttachmentLog | undefined;
+};
+
+function logRefusal(
+  log: AttachmentLog | undefined,
+  error: unknown,
+  message = 'chat attachment refused',
+): ChatAttachmentResult {
+  const reason = error instanceof AttachmentRefusal ? error.reason : 'storage-failed';
+  const code = errnoCode(error);
+  const detail =
+    error instanceof AttachmentRefusal
+      ? error.detail
+      : code !== undefined
+        ? { code }
+        : {
+            code: 'unknown',
+            errorClass: error instanceof Error ? error.constructor.name : typeof error,
+          };
+  log?.warn({ kind: reason, ...detail }, message);
+  return { ok: false, reason };
+}
+
+function sourceNotesFor(log: AttachmentLog | undefined): SourceNotes {
+  return {
+    unmarked: (code) =>
+      log?.warn(
+        { kind: 'unreadable', code, cause: 'download-mark-unsupported' },
+        'chat attachment copied without its download mark',
+      ),
+    closeFailed: (error) =>
+      log?.warn(
+        { kind: 'unreadable', code: errnoCode(error) ?? 'unknown' },
+        'chat attachment source was not closed',
+      ),
+  };
+}
+
+async function prepareUploads(uploads: Uploads): Promise<void> {
+  await privateDirectory(dirname(uploads.root), false);
+  await privateDirectory(uploads.root);
+  await privateDirectory(uploads.staging);
+}
+
+async function draftDirectory(uploads: Uploads, draftId: string): Promise<string> {
+  const path = join(uploads.root, draftId);
+  const stat = await lstatIfPresent(path);
+  if (!stat) throw new AttachmentRefusal('cancelled', { cause: 'draft-missing' });
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (await realpath(path)) !== path)
+    throw new AttachmentRefusal('unsafe-path', { cause: 'draft-not-canonical' });
+  await privateDirectory(path);
+  return path;
+}
+
+async function draftIds(uploads: Uploads): Promise<string[]> {
+  return (await readdir(uploads.root)).filter((entry) => id.safeParse(entry).success);
+}
+
+async function readRecord(path: string): Promise<FolderRecord> {
+  const bytes = await readPrivateFile(join(path, '.record.json'), (handle) =>
+    readAtMost(handle, MAX_RECORD_BYTES),
+  );
+  if (bytes === undefined) throw new DamagedRecordRefusal();
+  const text = bytes.toString('utf8');
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new DamagedRecordRefusal();
+  }
+  const parsed = RecordSchema.safeParse(readStoredBrainKeys(json, RECORD_BRAIN_KEYS));
+  if (!parsed.success) throw new DamagedRecordRefusal();
+  return parsed.data;
+}
+
+async function removeOwnFile(uploads: Uploads, path: string): Promise<void> {
+  await unlink(path).catch((error: unknown) => {
+    const code = errnoCode(error);
+    if (code !== 'ENOENT')
+      uploads.log?.warn(
+        { kind: 'storage-failed', code: code ?? 'unknown' },
+        'chat attachment record leftover was not removed',
+      );
+  });
+}
+
+async function writeRecord(uploads: Uploads, path: string, record: FolderRecord): Promise<void> {
+  const temporary = join(path, `.record-${randomUUID()}`);
+  const handle = await open(
+    temporary,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+    0o600,
+  );
+  try {
+    try {
+      if (process.platform !== 'win32') await handle.chmod(0o600);
+      await handle.writeFile(JSON.stringify(writeStoredBrainKeys(record, RECORD_BRAIN_KEYS)));
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, join(path, '.record.json'));
+  } finally {
+    await removeOwnFile(uploads, temporary);
+  }
+}
+
+function newRecord(uploads: Uploads, brain: string, threadId: string | undefined): FolderRecord {
+  return {
+    version: 1,
+    project: brain,
+    createdAt: uploads.now(),
+    touchedAt: uploads.now(),
+    threadId,
+  };
+}
+
+const draftInUse = (record: FolderRecord): boolean =>
+  record.threadId !== undefined ||
+  record.deliveryPending === true ||
+  (record.deliveryIds?.length ?? 0) > 0;
+
+async function ownedDraft(
+  uploads: Uploads,
+  draftId: string,
+  brain: string,
+): Promise<{ path: string; record: FolderRecord }> {
+  const path = await draftDirectory(uploads, draftId);
+  const record = await readRecord(path);
+  if (record.project !== brain)
+    throw new AttachmentRefusal('not-allowed', { cause: 'other-project' });
+  return { path, record };
+}
+
+async function findThreadDraft(
+  uploads: Uploads,
+  brain: string,
+  target: string,
+): Promise<string | undefined> {
+  for (const entry of await draftIds(uploads)) {
+    try {
+      const record = await readRecord(await draftDirectory(uploads, entry));
+      if (record.project === brain && record.threadId === target) return entry;
+    } catch (error) {
+      logRefusal(uploads.log, error);
+    }
+  }
+  return undefined;
+}
+
+async function grantedDraft(
+  uploads: Uploads,
+  brain: string,
+  thread: string,
+  draftId: string,
+): Promise<string> {
+  const path = join(uploads.root, draftId);
+  const fresh = newRecord(uploads, brain, thread);
+  if ((await lstatIfPresent(path)) === undefined) {
+    await privateDirectory(path);
+    await writeRecord(uploads, path, fresh);
+    return path;
+  }
+  await draftDirectory(uploads, draftId);
+  const record = await readRecord(path).catch((error: unknown) => {
+    if (error instanceof DamagedRecordRefusal) {
+      uploads.log?.warn(
+        { kind: error.reason, ...error.detail },
+        'chat attachment draft claimed again',
+      );
+      return undefined;
+    }
+    if (errnoCode(error) === 'ENOENT') {
+      uploads.log?.warn(
+        { kind: 'storage-failed', code: 'ENOENT' },
+        'chat attachment draft claimed again',
+      );
+      return undefined;
+    }
+    throw error;
+  });
+  if (record === undefined) {
+    await writeRecord(uploads, path, fresh);
+    return path;
+  }
+  if (record.project !== brain)
+    throw new AttachmentRefusal('not-allowed', { cause: 'other-project' });
+  if (record.threadId !== undefined && record.threadId !== thread)
+    throw new AttachmentRefusal('not-allowed', { cause: 'other-thread' });
+  await writeRecord(uploads, path, { ...record, threadId: thread, touchedAt: uploads.now() });
+  return path;
+}
+
+async function removeDraftFolder(uploads: Uploads, path: string, attempts: number): Promise<void> {
+  const moved = join(uploads.staging, randomUUID());
+  await moveFolder(path, moved, attempts);
+  await rm(moved, { recursive: true, maxRetries: 2 });
+}
+
+async function createDraft(
+  uploads: Uploads,
+  brain: string,
+  request: Extract<ParsedRequest, { kind: 'create' }>,
+): Promise<ChatAttachmentResult> {
+  if (request.draftId !== undefined) {
+    const path = await grantedDraft(uploads, brain, request.threadId, request.draftId);
+    return { ok: true, kind: 'create', draftId: request.draftId, directory: path };
+  }
+  const existing =
+    request.threadId === undefined
+      ? undefined
+      : await findThreadDraft(uploads, brain, request.threadId);
+  const draftId = existing ?? randomUUID();
+  const path = join(uploads.root, draftId);
+  if (existing === undefined) {
+    await privateDirectory(path);
+    await writeRecord(uploads, path, newRecord(uploads, brain, request.threadId));
+  } else {
+    const record = await readRecord(await draftDirectory(uploads, draftId));
+    await writeRecord(uploads, path, { ...record, touchedAt: uploads.now() });
+  }
+  return { ok: true, kind: 'create', draftId, directory: path };
+}
+
+async function stageBytes(
+  uploads: Uploads,
+  brain: string,
+  request: Extract<ParsedRequest, { kind: 'stage' }>,
+): Promise<ChatAttachmentResult> {
+  const { path, record } = await ownedDraft(uploads, request.draftId, brain);
+  if (isProtectedUploadSource(request.name, request.bytes))
+    throw new AttachmentRefusal('protected', { cause: 'protected-name' });
+  const { target, reused } = await stagedTarget(
+    path,
+    await attachmentDigest(request.bytes),
+    request.name,
+    request.bytes.byteLength,
+  );
+  if (!reused) {
+    const assembled = join(uploads.staging, randomUUID());
+    await privateDirectory(assembled);
+    const handle = await open(
+      join(assembled, basename(target)),
+      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+      0o600,
+    );
+    try {
+      try {
+        if (process.platform !== 'win32') await handle.chmod(0o600);
+        await handle.writeFile(request.bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await publishAssembled(assembled, dirname(target));
+    } finally {
+      await rm(assembled, { recursive: true, force: true });
+    }
+  }
+  await writeRecord(uploads, path, { ...record, touchedAt: uploads.now() });
+  return { ok: true, kind: 'stage', path: target, sizeBytes: request.bytes.byteLength, reused };
+}
+
+async function dispatchQueued(
+  uploads: Uploads,
+  brain: string,
+  request: Exclude<ParsedRequest, { kind: 'stage-path' }>,
+): Promise<ChatAttachmentResult> {
+  try {
+    await prepareUploads(uploads);
+    switch (request.kind) {
+      case 'create':
+        return await createDraft(uploads, brain, request);
+      case 'stage':
+        return await stageBytes(uploads, brain, request);
+      case 'retain': {
+        const { path, record } = await ownedDraft(uploads, request.draftId, brain);
+        await writeRecord(uploads, path, {
+          ...record,
+          ...(request.deliveryId === undefined
+            ? { deliveryPending: true }
+            : { deliveryIds: [...new Set([...(record.deliveryIds ?? []), request.deliveryId])] }),
+          touchedAt: uploads.now(),
+        });
+        return { ok: true, kind: 'retain' };
+      }
+      case 'release': {
+        const { path, record } = await ownedDraft(uploads, request.draftId, brain);
+        await writeRecord(uploads, path, {
+          ...record,
+          deliveryIds: record.deliveryIds?.filter((id) => id !== request.deliveryId),
+        });
+        return { ok: true, kind: 'release' };
+      }
+      case 'associate': {
+        const { path, record } = await ownedDraft(uploads, request.draftId, brain);
+        const existing = await findThreadDraft(uploads, brain, request.threadId);
+        if (
+          (record.threadId !== undefined && record.threadId !== request.threadId) ||
+          (existing !== undefined && existing !== request.draftId)
+        )
+          throw new AttachmentRefusal('not-allowed', { cause: 'thread-has-another-draft' });
+        if (record.threadId !== request.threadId)
+          await writeRecord(uploads, path, {
+            ...record,
+            threadId: request.threadId,
+            touchedAt: uploads.now(),
+          });
+        return { ok: true, kind: 'associate', directory: path };
+      }
+      case 'discard': {
+        const { path, record } = await ownedDraft(uploads, request.draftId, brain);
+        if (draftInUse(record))
+          throw new AttachmentRefusal('not-allowed', { cause: 'draft-in-use' });
+        await removeDraftFolder(uploads, path, interactiveMoveAttempts());
+        return { ok: true, kind: 'discard' };
+      }
+      case 'delete-thread':
+      case 'touch': {
+        const found = await findThreadDraft(uploads, brain, request.threadId);
+        if (found !== undefined) {
+          const { path, record } = await ownedDraft(uploads, found, brain);
+          if (request.kind === 'delete-thread')
+            await removeDraftFolder(uploads, path, interactiveMoveAttempts());
+          else await writeRecord(uploads, path, { ...record, touchedAt: uploads.now() });
+        }
+        return { ok: true, kind: request.kind };
+      }
+      default: {
+        const exhaustive: never = request;
+        return exhaustive;
+      }
+    }
+  } catch (error) {
+    return logRefusal(uploads.log, error);
+  }
+}
+
+async function sweptRecord(path: string): Promise<SweptRecord> {
+  return readRecord(path).then(
+    (record): SweptRecord => ({ kind: 'recorded', record }),
+    (error: unknown): SweptRecord => {
+      if (error instanceof DamagedRecordRefusal) return { kind: 'damaged' };
+      if (error instanceof AttachmentRefusal || errnoCode(error) !== undefined)
+        return { kind: 'unrecorded' };
+      throw error;
+    },
+  );
+}
+
+async function untouchedFor30Days(uploads: Uploads, path: string): Promise<boolean> {
+  return uploads.now() - (await lstat(path)).mtimeMs >= 30 * DAY;
+}
+
+async function draftExpired(
+  uploads: Uploads,
+  path: string,
+  swept: Exclude<SweptRecord, { kind: 'unrecorded' }>,
+): Promise<boolean> {
+  if (swept.kind === 'damaged') return untouchedFor30Days(uploads, path);
+  return draftInUse(swept.record)
+    ? uploads.now() - swept.record.touchedAt >= 30 * DAY
+    : uploads.now() - swept.record.createdAt >= DAY;
+}
+
+async function removeUnrecordedFolder(uploads: Uploads, path: string): Promise<void> {
+  const { names, complete } = await firstEntries(path, SWEEP_ENTRIES_EXAMINED);
+  if (!complete || !names.every(isRecordLeftover)) return;
+  for (const name of names) await removeOwnFile(uploads, join(path, name));
+  await rmdir(path).catch((error: unknown) => {
+    const code = errnoCode(error);
+    if (code !== 'ENOTEMPTY' && code !== 'EEXIST' && code !== 'ENOENT') throw error;
+  });
+}
+
+async function sweepDraft(uploads: Uploads, entry: string): Promise<void> {
+  const path = await draftDirectory(uploads, entry);
+  const swept = await sweptRecord(path);
+  if (swept.kind === 'unrecorded') {
+    if (await untouchedFor30Days(uploads, path)) await removeUnrecordedFolder(uploads, path);
+    return;
+  }
+  if (swept.kind === 'damaged')
+    uploads.log?.warn(
+      { kind: 'storage-failed', cause: 'record-damaged' },
+      'chat attachment draft record unreadable',
+    );
+  if (await draftExpired(uploads, path, swept)) await removeDraftFolder(uploads, path, 1);
+  else
+    for (const name of (await firstEntries(path, SWEEP_ENTRIES_EXAMINED)).names)
+      if (isRecordLeftover(name)) await removeOwnFile(uploads, join(path, name));
+}
+
+async function sweepUploads(uploads: Uploads, copying: ReadonlySet<string>): Promise<void> {
+  try {
+    await prepareUploads(uploads);
+    for (const entry of await readdir(uploads.staging))
+      if (!copying.has(join(uploads.staging, entry)))
+        await rm(join(uploads.staging, entry), { recursive: true, force: true }).catch(
+          (error: unknown) => logRefusal(uploads.log, error),
+        );
+    for (const entry of await draftIds(uploads)) {
+      try {
+        await sweepDraft(uploads, entry);
+      } catch (error) {
+        logRefusal(uploads.log, error);
+      }
+    }
+  } catch (error) {
+    logRefusal(uploads.log, error);
+  }
+}
+
 export function createChatAttachments(opts: {
   home: string;
   now?: () => number;
-  log?: {
-    warn(
-      fields: { kind: ChatAttachmentRefusal; code?: string; cause?: string; errorClass?: string },
-      message: string,
-    ): void;
-  };
+  log?: AttachmentLog;
   stagingLimits?: StagingLimits;
   scheduleTimer?: TimerSchedule;
   sources: AttachmentSources;
 }) {
-  const now = opts.now ?? Date.now;
+  const root = uploadsRoot(currentDesktopProduct(), opts.home);
+  const uploads: Uploads = {
+    root,
+    staging: join(dirname(root), 'attachment-staging'),
+    now: opts.now ?? Date.now,
+    log: opts.log,
+  };
   const scheduleTimer = opts.scheduleTimer ?? scheduleOnTimers;
   const stagingLimits = opts.stagingLimits ?? DEFAULT_STAGING_LIMITS;
   const copyPollMs = Math.max(
     MIN_COPY_POLL_MS,
     Math.min(MAX_COPY_POLL_MS, Math.floor(stagingLimits.idleMs / COPY_POLLS_PER_IDLE_LIMIT)),
   );
-  const root = uploadsRoot(currentDesktopProduct(), opts.home);
-  const channelHome = dirname(root);
-  const staging = join(channelHome, 'attachment-staging');
-  async function prepare(): Promise<void> {
-    await privateDirectory(channelHome, false);
-    await privateDirectory(root);
-    await privateDirectory(staging);
-  }
-  async function directory(draftId: string): Promise<string> {
-    const path = join(root, draftId);
-    const stat = await lstatIfPresent(path);
-    if (!stat) throw new AttachmentRefusal('cancelled', { cause: 'draft-missing' });
-    if (!stat.isDirectory() || stat.isSymbolicLink() || (await realpath(path)) !== path)
-      throw new AttachmentRefusal('unsafe-path', { cause: 'draft-not-canonical' });
-    await privateDirectory(path);
-    return path;
-  }
-  async function readRecord(path: string): Promise<FolderRecord> {
-    const bytes = await readPrivateFile(join(path, '.record.json'), (handle) =>
-      readAtMost(handle, MAX_RECORD_BYTES),
-    );
-    if (bytes === undefined) throw new DamagedRecordRefusal();
-    const text = bytes.toString('utf8');
-    let json: unknown;
-    try {
-      json = JSON.parse(text);
-    } catch {
-      throw new DamagedRecordRefusal();
-    }
-    const parsed = RecordSchema.safeParse(readStoredBrainKeys(json, RECORD_BRAIN_KEYS));
-    if (!parsed.success) throw new DamagedRecordRefusal();
-    return parsed.data;
-  }
-  async function writeRecord(path: string, record: FolderRecord): Promise<void> {
-    const temporary = join(path, `.record-${randomUUID()}`);
-    const handle = await open(
-      temporary,
-      constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
-      0o600,
-    );
-    try {
-      try {
-        if (process.platform !== 'win32') await handle.chmod(0o600);
-        await handle.writeFile(JSON.stringify(writeStoredBrainKeys(record, RECORD_BRAIN_KEYS)));
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename(temporary, join(path, '.record.json'));
-    } finally {
-      await removeOwnFile(temporary);
-    }
-  }
-  async function owned(
-    draftId: string,
-    brain: string,
-  ): Promise<{ path: string; record: FolderRecord }> {
-    const path = await directory(draftId);
-    const record = await readRecord(path);
-    if (record.project !== brain)
-      throw new AttachmentRefusal('not-allowed', { cause: 'other-project' });
-    return { path, record };
-  }
-  async function folders(): Promise<string[]> {
-    return (await readdir(root)).filter((entry) => id.safeParse(entry).success);
-  }
-  async function findThread(brain: string, target: string): Promise<string | undefined> {
-    for (const entry of await folders()) {
-      try {
-        const record = await readRecord(await directory(entry));
-        if (record.project === brain && record.threadId === target) return entry;
-      } catch (error) {
-        refusal(error);
-      }
-    }
-    return undefined;
-  }
-  async function grantedDraft(brain: string, thread: string, draftId: string): Promise<string> {
-    const path = join(root, draftId);
-    const fresh: FolderRecord = {
-      version: 1,
-      project: brain,
-      createdAt: now(),
-      touchedAt: now(),
-      threadId: thread,
-    };
-    if ((await lstatIfPresent(path)) === undefined) {
-      await privateDirectory(path);
-      await writeRecord(path, fresh);
-      return path;
-    }
-    await directory(draftId);
-    const record = await readRecord(path).catch((error: unknown) => {
-      if (error instanceof DamagedRecordRefusal) {
-        opts.log?.warn(
-          { kind: error.reason, ...error.detail },
-          'chat attachment draft claimed again',
-        );
-        return undefined;
-      }
-      if (errnoCode(error) === 'ENOENT') {
-        opts.log?.warn(
-          { kind: 'storage-failed', code: 'ENOENT' },
-          'chat attachment draft claimed again',
-        );
-        return undefined;
-      }
-      throw error;
-    });
-    if (record === undefined) {
-      await writeRecord(path, fresh);
-      return path;
-    }
-    if (record.project !== brain)
-      throw new AttachmentRefusal('not-allowed', { cause: 'other-project' });
-    if (record.threadId !== undefined && record.threadId !== thread)
-      throw new AttachmentRefusal('not-allowed', { cause: 'other-thread' });
-    await writeRecord(path, { ...record, threadId: thread, touchedAt: now() });
-    return path;
-  }
-  function refusal(error: unknown, message = 'chat attachment refused'): ChatAttachmentResult {
-    const reason = error instanceof AttachmentRefusal ? error.reason : 'storage-failed';
-    const code = errnoCode(error);
-    const detail =
-      error instanceof AttachmentRefusal
-        ? error.detail
-        : code !== undefined
-          ? { code }
-          : {
-              code: 'unknown',
-              errorClass: error instanceof Error ? error.constructor.name : typeof error,
-            };
-    opts.log?.warn({ kind: reason, ...detail }, message);
-    return { ok: false, reason };
-  }
-  async function removeOwnFile(path: string): Promise<void> {
-    await unlink(path).catch((error: unknown) => {
-      const code = errnoCode(error);
-      if (code !== 'ENOENT')
-        opts.log?.warn(
-          { kind: 'storage-failed', code: code ?? 'unknown' },
-          'chat attachment record leftover was not removed',
-        );
-    });
-  }
-  async function removeUnrecordedFolder(path: string): Promise<void> {
-    const { names, complete } = await firstEntries(path, SWEEP_ENTRIES_EXAMINED);
-    if (!complete || !names.every(isRecordLeftover)) return;
-    for (const name of names) await removeOwnFile(join(path, name));
-    await rmdir(path).catch((error: unknown) => {
-      const code = errnoCode(error);
-      if (code !== 'ENOTEMPTY' && code !== 'EEXIST' && code !== 'ENOENT') throw error;
-    });
-  }
-  async function removeDraftFolder(path: string, attempts: number): Promise<void> {
-    const moved = join(staging, randomUUID());
-    await moveFolder(path, moved, attempts);
-    await rm(moved, { recursive: true, maxRetries: 2 });
-  }
+  const sourceNotes = sourceNotesFor(opts.log);
   const copying = new Set<string>();
   let tail: Promise<unknown> = Promise.resolve();
   function exclusive<T>(work: () => Promise<T>): Promise<T> {
@@ -672,8 +939,8 @@ export function createChatAttachments(opts: {
     request: Extract<ParsedRequest, { kind: 'stage-path' }>,
   ): Promise<ChatAttachmentResult> {
     const path = await exclusive(async () => {
-      await prepare();
-      return (await owned(request.draftId, brain)).path;
+      await prepareUploads(uploads);
+      return (await ownedDraft(uploads, request.draftId, brain)).path;
     });
     const watch = stallWatch(stagingLimits, scheduleTimer);
     const stalled = watch.stalled.then((phase): never => {
@@ -685,25 +952,13 @@ export function createChatAttachments(opts: {
     } catch (error) {
       if (watch.signal.aborted)
         attempt.catch((late: unknown) =>
-          refusal(late, 'chat attachment staging ended after it was refused'),
+          logRefusal(uploads.log, late, 'chat attachment staging ended after it was refused'),
         );
       throw error;
     } finally {
       watch.settle();
     }
   }
-  const sourceNotes: SourceNotes = {
-    unmarked: (code) =>
-      opts.log?.warn(
-        { kind: 'unreadable', code, cause: 'download-mark-unsupported' },
-        'chat attachment copied without its download mark',
-      ),
-    closeFailed: (error) =>
-      opts.log?.warn(
-        { kind: 'unreadable', code: errnoCode(error) ?? 'unknown' },
-        'chat attachment source was not closed',
-      ),
-  };
   async function stageFromSource(
     brain: string,
     request: Extract<ParsedRequest, { kind: 'stage-path' }>,
@@ -711,7 +966,7 @@ export function createChatAttachments(opts: {
     watch: StallWatch,
   ): Promise<ChatAttachmentResult> {
     const name = basename(request.path);
-    const assembled = join(staging, randomUUID());
+    const assembled = join(uploads.staging, randomUUID());
     copying.add(assembled);
     try {
       await privateDirectory(assembled);
@@ -724,17 +979,17 @@ export function createChatAttachments(opts: {
         throw new AttachmentRefusal('unreadable', { cause: 'source-changed' });
       const planned = await stagedTarget(path, copied.hash, name, copied.size);
       return await exclusive(async (): Promise<ChatAttachmentResult> => {
-        const { record } = await owned(request.draftId, brain);
+        const { record } = await ownedDraft(uploads, request.draftId, brain);
         const { target, reused } = (await stagedTargetHolds(planned))
           ? planned
           : uniqueTarget(path, copied.hash, name);
         if (!reused) await publishAssembled(assembled, dirname(target));
-        await writeRecord(path, { ...record, touchedAt: now() });
+        await writeRecord(uploads, path, { ...record, touchedAt: uploads.now() });
         return { ok: true, kind: 'stage', path: target, sizeBytes: copied.size, reused };
       });
     } finally {
       await rm(assembled, { recursive: true, force: true }).catch((error: unknown) => {
-        opts.log?.warn(
+        uploads.log?.warn(
           { kind: 'storage-failed', code: errnoCode(error) ?? 'unknown' },
           'chat attachment staging copy was not removed',
         );
@@ -742,212 +997,26 @@ export function createChatAttachments(opts: {
       copying.delete(assembled);
     }
   }
-  const store = {
-    async dispatch(
-      brain: string,
-      request: Exclude<ParsedRequest, { kind: 'stage-path' }>,
-    ): Promise<ChatAttachmentResult> {
-      try {
-        await prepare();
-        switch (request.kind) {
-          case 'create': {
-            if (request.draftId !== undefined) {
-              const path = await grantedDraft(brain, request.threadId, request.draftId);
-              return { ok: true, kind: 'create', draftId: request.draftId, directory: path };
-            }
-            const existing =
-              request.threadId === undefined
-                ? undefined
-                : await findThread(brain, request.threadId);
-            const draftId = existing ?? randomUUID();
-            const path = join(root, draftId);
-            if (existing === undefined) {
-              await privateDirectory(path);
-              await writeRecord(path, {
-                version: 1,
-                project: brain,
-                createdAt: now(),
-                touchedAt: now(),
-                threadId: request.threadId,
-              });
-            } else {
-              const record = await readRecord(await directory(draftId));
-              await writeRecord(path, { ...record, touchedAt: now() });
-            }
-            return { ok: true, kind: 'create', draftId, directory: path };
-          }
-          case 'stage': {
-            const { path, record } = await owned(request.draftId, brain);
-            if (isProtectedUploadSource(request.name, request.bytes))
-              throw new AttachmentRefusal('protected', { cause: 'protected-name' });
-            const { target, reused } = await stagedTarget(
-              path,
-              await attachmentDigest(request.bytes),
-              request.name,
-              request.bytes.byteLength,
-            );
-            if (!reused) {
-              const assembled = join(staging, randomUUID());
-              await privateDirectory(assembled);
-              const handle = await open(
-                join(assembled, basename(target)),
-                constants.O_WRONLY |
-                  constants.O_CREAT |
-                  constants.O_EXCL |
-                  (constants.O_NOFOLLOW ?? 0),
-                0o600,
-              );
-              try {
-                try {
-                  if (process.platform !== 'win32') await handle.chmod(0o600);
-                  await handle.writeFile(request.bytes);
-                  await handle.sync();
-                } finally {
-                  await handle.close();
-                }
-                await publishAssembled(assembled, dirname(target));
-              } finally {
-                await rm(assembled, { recursive: true, force: true });
-              }
-            }
-            await writeRecord(path, { ...record, touchedAt: now() });
-            return {
-              ok: true,
-              kind: 'stage',
-              path: target,
-              sizeBytes: request.bytes.byteLength,
-              reused,
-            };
-          }
-          case 'retain': {
-            const { path, record } = await owned(request.draftId, brain);
-            await writeRecord(path, {
-              ...record,
-              ...(request.deliveryId === undefined
-                ? { deliveryPending: true }
-                : {
-                    deliveryIds: [...new Set([...(record.deliveryIds ?? []), request.deliveryId])],
-                  }),
-              touchedAt: now(),
-            });
-            return { ok: true, kind: 'retain' };
-          }
-          case 'release': {
-            const { path, record } = await owned(request.draftId, brain);
-            await writeRecord(path, {
-              ...record,
-              deliveryIds: record.deliveryIds?.filter((id) => id !== request.deliveryId),
-            });
-            return { ok: true, kind: 'release' };
-          }
-          case 'associate': {
-            const { path, record } = await owned(request.draftId, brain);
-            const existing = await findThread(brain, request.threadId);
-            if (
-              (record.threadId !== undefined && record.threadId !== request.threadId) ||
-              (existing !== undefined && existing !== request.draftId)
-            )
-              throw new AttachmentRefusal('not-allowed', { cause: 'thread-has-another-draft' });
-            if (record.threadId !== request.threadId)
-              await writeRecord(path, { ...record, threadId: request.threadId, touchedAt: now() });
-            return { ok: true, kind: 'associate', directory: path };
-          }
-          case 'discard': {
-            const { path, record } = await owned(request.draftId, brain);
-            if (
-              record.threadId !== undefined ||
-              record.deliveryPending === true ||
-              (record.deliveryIds?.length ?? 0) > 0
-            )
-              throw new AttachmentRefusal('not-allowed', { cause: 'draft-in-use' });
-            await removeDraftFolder(path, interactiveMoveAttempts());
-            return { ok: true, kind: 'discard' };
-          }
-          case 'delete-thread':
-          case 'touch': {
-            const found = await findThread(brain, request.threadId);
-            if (found !== undefined) {
-              const { path, record } = await owned(found, brain);
-              if (request.kind === 'delete-thread')
-                await removeDraftFolder(path, interactiveMoveAttempts());
-              else await writeRecord(path, { ...record, touchedAt: now() });
-            }
-            return { ok: true, kind: request.kind };
-          }
-          default: {
-            const exhaustive: never = request;
-            return exhaustive;
-          }
-        }
-      } catch (error) {
-        return refusal(error);
-      }
-    },
-    async sweep(): Promise<void> {
-      try {
-        await prepare();
-        for (const entry of await readdir(staging))
-          if (!copying.has(join(staging, entry)))
-            await rm(join(staging, entry), { recursive: true, force: true }).catch(refusal);
-        for (const entry of await folders()) {
-          try {
-            const path = await directory(entry);
-            const swept = await readRecord(path).then(
-              (record): SweptRecord => ({ kind: 'recorded', record }),
-              (error: unknown): SweptRecord => {
-                if (error instanceof DamagedRecordRefusal) return { kind: 'damaged' };
-                if (error instanceof AttachmentRefusal || errnoCode(error) !== undefined)
-                  return { kind: 'unrecorded' };
-                throw error;
-              },
-            );
-            const untouchedFor30Days = async () => now() - (await lstat(path)).mtimeMs >= 30 * DAY;
-            if (swept.kind === 'unrecorded') {
-              if (await untouchedFor30Days()) await removeUnrecordedFolder(path);
-              continue;
-            }
-            if (swept.kind === 'damaged')
-              opts.log?.warn(
-                { kind: 'storage-failed', cause: 'record-damaged' },
-                'chat attachment draft record unreadable',
-              );
-            const expired =
-              swept.kind === 'damaged'
-                ? await untouchedFor30Days()
-                : swept.record.threadId === undefined &&
-                    swept.record.deliveryPending !== true &&
-                    (swept.record.deliveryIds?.length ?? 0) === 0
-                  ? now() - swept.record.createdAt >= DAY
-                  : now() - swept.record.touchedAt >= 30 * DAY;
-            if (expired) await removeDraftFolder(path, 1);
-            else
-              for (const name of (await firstEntries(path, SWEEP_ENTRIES_EXAMINED)).names)
-                if (isRecordLeftover(name)) await removeOwnFile(join(path, name));
-          } catch (error) {
-            refusal(error);
-          }
-        }
-      } catch (error) {
-        refusal(error);
-      }
-    },
-  };
   return {
     async dispatch(brainKey: string, input: unknown): Promise<ChatAttachmentResult> {
       const parsed = Request.safeParse(input);
       if (!parsed.success)
-        return refusal(new AttachmentRefusal('invalid-request', { cause: 'malformed-request' }));
+        return logRefusal(
+          uploads.log,
+          new AttachmentRefusal('invalid-request', { cause: 'malformed-request' }),
+        );
       const request = parsed.data;
       const brain = digest(cloudBrainStorageKey(brainKey));
-      if (request.kind !== 'stage-path') return exclusive(() => store.dispatch(brain, request));
+      if (request.kind !== 'stage-path')
+        return exclusive(() => dispatchQueued(uploads, brain, request));
       try {
         return await stagePath(brain, request);
       } catch (error) {
-        return refusal(error);
+        return logRefusal(uploads.log, error);
       }
     },
     sweep(): Promise<void> {
-      return exclusive(() => store.sweep());
+      return exclusive(() => sweepUploads(uploads, copying));
     },
   };
 }
