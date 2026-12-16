@@ -41,6 +41,7 @@ function context(
     document: (_transaction, docId) => documents.get(docId),
     asset: () => undefined,
     path: () => rootPath(occupant),
+    ancestors: () => [],
   };
   const fence: FolderSyncFence = {
     assertOperationExecutable: () => {
@@ -232,6 +233,7 @@ describe('an attachment rename onto another spelling of its own name', () => {
       document: () => undefined,
       asset: (_transaction, assetId) => (assetId === ITEM ? photo : undefined),
       path: () => heldBy(occupant),
+      ancestors: () => [],
       folderHolds: () => false,
     },
   });

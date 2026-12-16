@@ -164,6 +164,7 @@ async function runSourceOnlyTransition(input: {
             };
           return emptyPath;
         },
+        ancestors: () => [],
       },
       fence: {
         assertOperationExecutable: () => ({
@@ -420,6 +421,7 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
         occupant: occupant === undefined ? null : { kind: 'document' as const, itemId: occupant },
       };
     },
+    ancestors: () => [],
   };
   const host = {
     projectId: BRAIN,

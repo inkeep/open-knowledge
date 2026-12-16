@@ -1,7 +1,9 @@
 import {
+  type FolderSyncAncestorObservation,
   type FolderSyncAssetObservation,
   type FolderSyncDocumentObservation,
   type FolderSyncPathObservation,
+  type FolderSyncPathOccupant,
   foldAssetName,
   foldCatalogName,
   parseDocId,
@@ -246,6 +248,28 @@ export function folderSyncFolderHolds(
       [brainId, folderId, brainId, folderId, brainId, folderId, brainId, folderId],
     ).rows.length > 0
   );
+}
+
+export function observeFolderSyncAncestors(
+  tx: BrainTransaction,
+  brainId: string,
+  path: string,
+): FolderSyncAncestorObservation[] {
+  const { parentPath } = splitPath(path);
+  const ancestors: FolderSyncAncestorObservation[] = [];
+  let ancestorPath = '';
+  let parentFolderId: string | null = null;
+  let reached = true;
+  for (const segment of parentPath === '' ? [] : parentPath.split('/')) {
+    ancestorPath = joined(ancestorPath, segment);
+    const occupant: FolderSyncPathOccupant = reached
+      ? occupantOf(tx, brainId, parentFolderId, segment).occupant
+      : null;
+    ancestors.push({ path: ancestorPath, occupant });
+    if (occupant?.kind === 'folder') parentFolderId = occupant.itemId;
+    else reached = false;
+  }
+  return ancestors;
 }
 
 export function observeFolderSyncPath(

@@ -46,6 +46,7 @@ import {
 } from './fence.ts';
 import {
   folderSyncFolderHolds,
+  observeFolderSyncAncestors,
   observeFolderSyncAsset,
   observeFolderSyncDocument,
   observeFolderSyncPath,
@@ -230,6 +231,8 @@ export function createSqliteFolderSyncStore(
     asset: (transaction, assetId) =>
       observeFolderSyncAsset(asTransaction(transaction), brainId, assetId),
     path: (transaction, path) => observeFolderSyncPath(asTransaction(transaction), brainId, path),
+    ancestors: (transaction, path) =>
+      observeFolderSyncAncestors(asTransaction(transaction), brainId, path),
     folderHolds: (transaction, folderId) =>
       folderSyncFolderHolds(asTransaction(transaction), brainId, folderId),
   };
