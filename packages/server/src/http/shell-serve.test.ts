@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
-import { expect, test } from 'vitest';
+import { assert, expect, test } from 'vitest';
 import { closeTestHttpServer } from '../http-server.test-helper.ts';
 import { createShellServeMiddleware } from './shell-serve.ts';
 
@@ -26,7 +26,8 @@ test('a page address answers with the app shell whatever extension its page carr
   await listening;
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('No HTTP address');
-  const get = (path: string) => fetch(`http://127.0.0.1:${address.port}${path}`, { signal });
+  const get = (path: string, headers?: Record<string, string>) =>
+    fetch(`http://127.0.0.1:${address.port}${path}`, { signal, headers });
 
   for (const path of [
     '/test-workspace/test-brain/~/link-77bc5d78-page.md',
@@ -37,7 +38,16 @@ test('a page address answers with the app shell whatever extension its page carr
     expect(response.status, path).toBe(200);
     expect(await response.text(), path).toBe(shell);
   }
-  expect(await (await get('/assets/app.js')).text()).toBe('window.app = 1;');
+  const script = await get('/assets/app.js', { 'accept-encoding': 'gzip' });
+  expect(await script.text()).toBe('window.app = 1;');
+  expect(script.headers.get('vary') ?? '').not.toMatch(/accept-encoding/i);
+  const etag = script.headers.get('etag');
+  assert(etag);
+  const revalidated = await get('/assets/app.js', {
+    'accept-encoding': 'identity',
+    'if-none-match': etag,
+  });
+  expect(revalidated.status).toBe(304);
   for (const path of [
     '/definitely-not-there.m4v',
     '/assets/missing.js',

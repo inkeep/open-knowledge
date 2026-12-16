@@ -7,7 +7,6 @@ export function createShellServeMiddleware(
   options?: { single?: boolean },
 ): RequestHandler {
   const shared = {
-    gzip: true,
     etag: true,
     dev: true,
     setHeaders: createShellHeaderSetter(distDir),
