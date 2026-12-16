@@ -224,7 +224,7 @@ test('restored edit compares the original with a fresh read and requires review 
     brainId: BRAIN_ID,
     id: 'thread',
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
-    target: { kind: 'text' as const },
+    target: { kind: 'text' as const, quote: null, prefix: null, suffix: null },
     visibility: 'private' as const,
     createdBy: { userId: 'me', name: '', image: null, email: '' },
     actor: null,

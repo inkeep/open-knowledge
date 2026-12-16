@@ -59,6 +59,8 @@ function filledIn(path: string, fill: unknown): AnswerEdit {
 const WRITE_SUMMARY = nullsOmitted('summary.hint', 'summary.truncatedFrom');
 const SETTINGS = nullsOmitted('settings.*.changeBlocked');
 const ACCOUNT_SETTINGS = [...SETTINGS, ...nullsOmitted('savedThemesInUse[].scheme.author')];
+const COMMENT_THREAD_FIELDS = ['passage.reason', 'target.quote', 'target.prefix', 'target.suffix'];
+const COMMENT_THREAD = nullsOmitted(...COMMENT_THREAD_FIELDS);
 
 const { me, brains } = publicApiContract;
 
@@ -72,10 +74,11 @@ const EARLIER_ANSWER_EDITS = new Map<PublicApiProcedure['procedure'], readonly A
   [me.settings.themes.get, nullsOmitted('scheme.author')],
   [me.settings.themes.create, nullsOmitted('scheme.author')],
   [me.settings.themes.update, nullsOmitted('scheme.author')],
-  [brains.comments.list, nullsOmitted('items[].passage.reason')],
-  [brains.comments.get, nullsOmitted('passage.reason')],
-  [brains.comments.create, nullsOmitted('passage.reason')],
-  [brains.comments.update, nullsOmitted('passage.reason')],
+  [brains.comments.list, nullsOmitted(...COMMENT_THREAD_FIELDS.map((path) => `items[].${path}`))],
+  [brains.comments.get, COMMENT_THREAD],
+  [brains.comments.create, COMMENT_THREAD],
+  [brains.comments.update, COMMENT_THREAD],
+  [brains.comments.delete, COMMENT_THREAD],
   [brains.documents.create, WRITE_SUMMARY],
   [brains.documents.content.write, WRITE_SUMMARY],
   [brains.documents.content.findReplace, WRITE_SUMMARY],

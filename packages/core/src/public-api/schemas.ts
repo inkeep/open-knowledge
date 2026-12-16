@@ -378,6 +378,7 @@ export const WorkspaceFieldsSchema = z.object({
   }),
   capabilities: WorkspaceCapabilitiesSchema,
   usage: WorkspaceUsageSchema.optional().meta({
+    'x-openknowledge-omitted-when': 'not_supported',
     description:
       'Storage totals and brain count against plan limits, by measure ID, with `includeUsage=true`. Over `documentStorage` blocks creating and importing documents, over `assetStorage` adding assets; reading, editing, commenting and deleting still work.',
   }),
@@ -1604,6 +1605,7 @@ export const CloudBrainSchema = BrainFieldsSchema.extend({
     }),
   owners: BrainOwnersSchema,
   usage: BrainUsageSchema.optional().meta({
+    'x-openknowledge-omitted-when': 'not_supported',
     description:
       'Latest `documentStorage` and `assetStorage` counts, only from `brains_get` and `brains_list` with `includeUsage=true`. A `0` can mean empty storage or no measurement yet. Limits are `null`; check `brains_space_get` for remaining capacity. Failed creations omit usage.',
   }),

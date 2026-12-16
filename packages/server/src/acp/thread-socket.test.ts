@@ -2958,7 +2958,12 @@ describe('cloud agent host attachment handshake', () => {
       token: 'secret',
       log,
       manager: async () => manager,
-      catalog: async () => ({ agents: [], stale: false, maxThreads: 8 }),
+      catalog: async () => ({
+        agents: [],
+        stale: false,
+        registryUnreachable: false,
+        maxThreads: 8,
+      }),
       models: async (agentId) => ({ agentId, candidates: [], reason: 'unsupported' }),
     });
     hosts.push(host);
@@ -3069,7 +3074,12 @@ test.each(['local', 'cloud'] as const)(
         token: 'secret',
         log: logger,
         manager: async () => manager,
-        catalog: async () => ({ agents: [], stale: false, maxThreads: 8 }),
+        catalog: async () => ({
+          agents: [],
+          stale: false,
+          registryUnreachable: false,
+          maxThreads: 8,
+        }),
         models: async (agentId) => ({ agentId, candidates: [], reason: 'unsupported' }),
       });
       hosts.push(host);

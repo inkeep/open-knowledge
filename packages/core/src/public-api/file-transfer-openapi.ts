@@ -501,7 +501,7 @@ const schemas = {
       nextBatchNumber: batchNumber.meta({
         description: 'Next batch number. Equals `batches + 1` once all batches are applied.',
       }),
-      duplicate: z.literal(true).optional().meta({
+      duplicate: z.boolean().meta({
         description:
           '`true` if the server already applied an identical batch. The retry changes nothing.',
       }),

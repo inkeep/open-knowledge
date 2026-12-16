@@ -114,6 +114,7 @@ describe('computeWriteAdvisoryLinks', () => {
           resolvedTarget: 'logo.png',
           reason: 'no_such_asset',
           resolutionMethod: 'source-relative',
+          fallbackTarget: null,
         },
       },
     ] satisfies WriteAdvisoryLink[]);
@@ -144,6 +145,7 @@ describe('computeWriteAdvisoryLinks', () => {
           resolvedTarget: 'dist/logo.png',
           reason: 'no_such_asset',
           resolutionMethod: 'source-relative',
+          fallbackTarget: null,
         },
       },
     ] satisfies WriteAdvisoryLink[]);
@@ -165,6 +167,7 @@ describe('computeWriteAdvisoryLinks', () => {
       resolvedTarget: 'banner.png',
       reason: 'no_such_asset',
       resolutionMethod: 'source-relative',
+      fallbackTarget: null,
     });
   });
 
@@ -187,6 +190,7 @@ describe('computeWriteAdvisoryLinks', () => {
           resolvedTarget: 'spec.pdf',
           reason: 'no_such_asset',
           resolutionMethod: 'source-relative',
+          fallbackTarget: null,
           definition: { line: 2, label: 'spec' },
         },
       },
@@ -305,6 +309,7 @@ describe('computeWriteAdvisoryLinks', () => {
           resolvedTarget: null,
           reason: 'unresolvable',
           resolutionMethod: 'none',
+          fallbackTarget: null,
         },
       },
     ] satisfies WriteAdvisoryLink[]);
@@ -643,6 +648,7 @@ describe('file targets that exist but are excluded by ignore rules (PRD-8896)', 
           resolvedTarget: 'ig.png',
           reason: 'excluded',
           resolutionMethod: 'source-relative',
+          fallbackTarget: null,
         },
       },
     ] satisfies WriteAdvisoryLink[]);

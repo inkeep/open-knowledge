@@ -12,12 +12,40 @@ const procedures = new Map(
 
 const settingsAnswer = { settings: { name: { value: 1 } } };
 const settingsFilled = { settings: { name: { value: 1, changeBlocked: null } } };
-const writeAnswer = { summary: { value: 'Fix typo' } };
-const writeFilled = { summary: { value: 'Fix typo', hint: null, truncatedFrom: null } };
-const lostThread = { passage: { kind: 'lost' } };
-const lostThreadFilled = { passage: { kind: 'lost', reason: null } };
+const writeAnswer = {
+  summary: { value: 'Fix typo' },
+  brokenLinks: [
+    { localTarget: {} },
+    { href: 'missing.md' },
+    { localTarget: { fallbackTarget: 'Guide.md' } },
+  ],
+};
+const writeFilled = {
+  summary: { value: 'Fix typo', hint: null, truncatedFrom: null },
+  brokenLinks: [
+    { localTarget: { fallbackTarget: null } },
+    { href: 'missing.md' },
+    { localTarget: { fallbackTarget: 'Guide.md' } },
+  ],
+};
+const lostThread = { target: { kind: 'text' }, passage: { kind: 'lost' } };
+const lostThreadFilled = {
+  target: { kind: 'text', quote: null, prefix: null, suffix: null },
+  passage: { kind: 'lost', reason: null },
+};
 
 const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
+  ['local_agents_catalog_get', { agents: [] }, { agents: [], registryUnreachable: false }],
+  [
+    'local_agents_applyIntegrations',
+    { actions: [{ action: 'written' }, { action: 'failed', errorId: 'write-failed' }] },
+    {
+      actions: [
+        { action: 'written', errorId: null },
+        { action: 'failed', errorId: 'write-failed' },
+      ],
+    },
+  ],
   ['brains_settings_get', settingsAnswer, settingsFilled],
   ['brains_settings_update', settingsAnswer, settingsFilled],
   ['local_device_settings_get', settingsAnswer, settingsFilled],
@@ -29,7 +57,7 @@ const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
     { ...settingsAnswer, savedThemesInUse: [{ scheme: { name: 'Ocean' } }] },
     { ...settingsFilled, savedThemesInUse: [{ scheme: { name: 'Ocean', author: null } }] },
   ],
-  ['local_me_settings_update', settingsAnswer, settingsFilled],
+  ['local_me_settings_update', settingsAnswer, { ...settingsFilled, savedThemesInUse: [] }],
   [
     'local_me_settings_themes_list',
     { items: [{ scheme: { name: 'Ocean' } }] },
@@ -45,10 +73,16 @@ const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
     { items: [{ id: 'doc_1', kind: 'document' }, { kind: 'heading' }] },
     { items: [{ id: 'doc_1', kind: 'document', snippet: null }, { kind: 'heading' }] },
   ],
+  [
+    'local_comments_mentionCandidates_list',
+    { candidates: [] },
+    { candidates: [], people: [], peopleComplete: false },
+  ],
   ['brains_comments_list', { items: [lostThread] }, { items: [lostThreadFilled] }],
   ['brains_comments_get', lostThread, lostThreadFilled],
   ['brains_comments_create', lostThread, lostThreadFilled],
   ['brains_comments_update', lostThread, lostThreadFilled],
+  ['brains_comments_delete', lostThread, lostThreadFilled],
   ['brains_comments_messages_create', { thread: lostThread }, { thread: lostThreadFilled }],
   ['brains_comments_messages_update', { thread: lostThread }, { thread: lostThreadFilled }],
   ['brains_comments_messages_delete', { thread: lostThread }, { thread: lostThreadFilled }],

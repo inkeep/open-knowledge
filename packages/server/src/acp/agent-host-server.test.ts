@@ -36,7 +36,7 @@ async function start(
     token: 'secret',
     log: log ?? getLogger('agent-host-test'),
     manager: async () => manager,
-    catalog: async () => ({ agents: [], stale: false, maxThreads: 8 }),
+    catalog: async () => ({ agents: [], stale: false, registryUnreachable: false, maxThreads: 8 }),
     models: async (agentId) => ({ agentId, candidates: [], reason: 'unsupported' }),
   });
   return host;
@@ -89,7 +89,7 @@ describe('startAgentHostServer', () => {
 
   test('finishes a catalog response in flight when shutdown starts', async ({ signal }) => {
     const requestStarted = Promise.withResolvers<void>();
-    const expected = { agents: [], stale: true, maxThreads: 8 };
+    const expected = { agents: [], stale: true, registryUnreachable: false, maxThreads: 8 };
     const catalog = Promise.withResolvers<typeof expected>();
     const server = await startAgentHostServer({
       token: 'secret',
@@ -145,7 +145,12 @@ describe('startAgentHostServer', () => {
     expect(await requestTargetStatus(url, 'http://[')).toBe(400);
     const response = await fetch(`${url}${CATALOG}`, { headers: AUTHORIZED });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ agents: [], stale: false, maxThreads: 8 });
+    expect(await response.json()).toEqual({
+      agents: [],
+      stale: false,
+      registryUnreachable: false,
+      maxThreads: 8,
+    });
   });
 
   test('closes a malformed upgrade target and serves the next valid request', async () => {
@@ -155,7 +160,12 @@ describe('startAgentHostServer', () => {
     ).rejects.toMatchObject({ code: 'ECONNRESET' });
     const response = await fetch(`${url}${CATALOG}`, { headers: AUTHORIZED });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ agents: [], stale: false, maxThreads: 8 });
+    expect(await response.json()).toEqual({
+      agents: [],
+      stale: false,
+      registryUnreachable: false,
+      maxThreads: 8,
+    });
   });
 
   test('serves the catalog and model list only with the token', async () => {
@@ -163,7 +173,12 @@ describe('startAgentHostServer', () => {
     expect((await fetch(`${url}${CATALOG}`)).status).toBe(401);
     const catalog = await fetch(`${url}${CATALOG}`, { headers: AUTHORIZED });
     expect((await fetch(`${url}${CATALOG}?token=secret`)).status).toBe(401);
-    expect(await catalog.json()).toEqual({ agents: [], stale: false, maxThreads: 8 });
+    expect(await catalog.json()).toEqual({
+      agents: [],
+      stale: false,
+      registryUnreachable: false,
+      maxThreads: 8,
+    });
     const models = await fetch(`${url}${MODELS}?agent=codex-acp`, { headers: AUTHORIZED });
     expect(await models.json()).toEqual({
       agentId: 'codex-acp',

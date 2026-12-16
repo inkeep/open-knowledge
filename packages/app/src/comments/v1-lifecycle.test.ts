@@ -1,5 +1,5 @@
 import { findCommentThreadRange, MarkdownManager } from '@inkeep/openknowledge-core';
-import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
+import { type CommentThread, presentCommentTarget } from '@inkeep/openknowledge-core/comments-api';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
@@ -30,7 +30,7 @@ const thread: CommentThread = {
   brainId: FIXTURE_BRAIN_ID,
   id: THREAD_ID,
   documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
-  target: { kind: 'text' },
+  target: { kind: 'text', quote: null, prefix: null, suffix: null },
   visibility: 'shared',
   createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
   actor: null,
@@ -424,7 +424,12 @@ describe('quote anchors', () => {
         prefix: 'Before the ',
         suffix: ' and after.',
       });
-      expect(locateQuotedCommentRange(editor.state.doc, { ...thread, target })).toEqual({
+      expect(
+        locateQuotedCommentRange(editor.state.doc, {
+          ...thread,
+          target: presentCommentTarget(target),
+        }),
+      ).toEqual({
         from: selection.from,
         to: selection.to,
       });
@@ -436,7 +441,10 @@ describe('quote anchors', () => {
       const target = commentTextTarget(editor, selectWords(editor));
       editor.commands.insertContentAt(1, 'New start. ');
 
-      const range = locateQuotedCommentRange(editor.state.doc, { ...thread, target });
+      const range = locateQuotedCommentRange(editor.state.doc, {
+        ...thread,
+        target: presentCommentTarget(target),
+      });
 
       expect(editor.state.doc.textBetween(range?.from ?? 0, range?.to ?? 0)).toBe(SELECTED);
     });

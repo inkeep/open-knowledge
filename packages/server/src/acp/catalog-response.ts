@@ -70,7 +70,7 @@ export async function acpCatalogBody(deps: {
   return {
     agents: [...rows, ...testRows],
     stale: registry?.stale ?? false,
-    ...(registry === null ? { registryUnreachable: true as const } : {}),
+    registryUnreachable: registry === null,
     maxThreads: MAX_ACP_THREADS,
   };
 }

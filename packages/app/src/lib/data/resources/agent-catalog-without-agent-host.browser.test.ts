@@ -36,6 +36,7 @@ test('a single file the Cloud desktop app gives no agent host has no in-app agen
   await expect(loadResource(agentCatalog, {})).resolves.toEqual({
     agents: [],
     stale: false,
+    registryUnreachable: false,
     maxThreads: 8,
     unavailable: true,
   });

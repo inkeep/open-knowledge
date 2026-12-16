@@ -362,7 +362,12 @@ function makeRig(
     logger: { warn: (data, message) => warnings.push({ data, message }) },
     closeGuard,
     agentsEndpoint: async () => ({ brainId: null, endpoint: null }),
-    agentsCatalog: async () => ({ agents: [], stale: false, maxThreads: 8 }),
+    agentsCatalog: async () => ({
+      agents: [],
+      stale: false,
+      registryUnreachable: false,
+      maxThreads: 8,
+    }),
     cloudOrigin: () => ACCOUNT.origin,
     ...(backgroundHost ? { backgroundHost } : {}),
     windowStatus,
@@ -1022,7 +1027,7 @@ describe('ok:cloud:dispatch agents-catalog', () => {
     const answer = await rig.dispatch({ kind: 'agents-catalog' }, HOME_WINDOW);
     expect(answer).toEqual({
       kind: 'agents-catalog',
-      result: { agents: [], stale: false, maxThreads: 8 },
+      result: { agents: [], stale: false, registryUnreachable: false, maxThreads: 8 },
     });
   });
 });

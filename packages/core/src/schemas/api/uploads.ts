@@ -508,8 +508,14 @@ const CURL_COMMANDS_DESCRIPTION =
 const POWERSHELL_COMMANDS_DESCRIPTION = 'Equivalent PowerShell commands using `Invoke-WebRequest`.';
 
 const UploadPartCommandsShape = {
-  curl: z.array(z.string()).optional().meta({ description: CURL_COMMANDS_DESCRIPTION }),
-  powershell: z.array(z.string()).optional().meta({ description: POWERSHELL_COMMANDS_DESCRIPTION }),
+  curl: z.array(z.string()).optional().meta({
+    'x-openknowledge-omitted-when': 'not_requested_in_body',
+    description: CURL_COMMANDS_DESCRIPTION,
+  }),
+  powershell: z.array(z.string()).optional().meta({
+    'x-openknowledge-omitted-when': 'not_requested_in_body',
+    description: POWERSHELL_COMMANDS_DESCRIPTION,
+  }),
 };
 
 const UploadRequestPageUrlSchema = z.url().nullable().meta({
@@ -531,7 +537,9 @@ export const UploadCreatedSchema = UploadSchema.extend({
       'Always empty in a create response. Use `brains_uploads_get` to see which parts arrived.',
   }),
   result: z.null().meta({ description: 'Always `null` in a create response.' }),
-  descriptors: UploadPartDescriptorsSchema.optional(),
+  descriptors: UploadPartDescriptorsSchema.optional().meta({
+    'x-openknowledge-omitted-when': 'not_requested_in_body',
+  }),
   ...UploadPartCommandsShape,
   pageUrl: UploadRequestPageUrlSchema,
   warnings: warningsField,

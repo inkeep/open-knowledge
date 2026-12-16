@@ -3332,6 +3332,23 @@ describe('an output union marked open', () => {
 
   const result = { $ref: '#/components/schemas/Result' };
 
+  test('an omission annotation keeps the referenced reply fields visible to comparison', () => {
+    const reply = (usage: object, target: object) =>
+      scopedResponse({ type: 'object', properties: { usage } }, target);
+    const target = {
+      type: 'object',
+      properties: { label },
+      required: ['label'],
+      additionalProperties: {},
+    };
+    const annotated = { ...result, 'x-openknowledge-omitted-when': 'not_supported' };
+    const before = reply(result, target);
+    expect(publicApiBreaks(before, reply(annotated, target))).toEqual([]);
+    expect(publicApiBreaks(before, reply(annotated, { ...target, required: [] }))).toContain(
+      'GET /v1/workspaces response 200.usage.label: no longer always returned',
+    );
+  });
+
   test('honors closure beside a constrained reference', () => {
     const site = { ...result, 'x-openknowledge-closed-union': true, minProperties: 1 };
     const next = union(true, [...subject.oneOf, variant('c')]);

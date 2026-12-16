@@ -26,7 +26,7 @@ export interface LocalTargetDiagnosticEvidence extends Record<string, unknown> {
   resolvedTarget: string | null;
   reason: BrokenLinkReason;
   resolutionMethod: LocalTargetResolutionMethod;
-  fallbackTarget?: string;
+  fallbackTarget: string | null;
   definition?: {
     [key: string]: unknown;
     line: number;

@@ -1728,7 +1728,9 @@ describe('sharing from the dialog', () => {
       'lee@northwind.com{Enter}',
     );
     await userEvent.click(within(dialog).getByTestId('share-send'));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(UNCONFIRMED_CHANGE);
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(UNCONFIRMED_CHANGE),
+    );
     expect(notices('success')).toEqual([]);
     expect(
       within(dialog).queryByRole('button', { name: 'Copy link for lee@northwind.com' }),
@@ -2582,8 +2584,10 @@ describe('managing people who were added', () => {
     );
     await userEvent.click(await within(dialog).findByRole('button', { name: 'Remove access' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Who has access changed. Check the list and try again.',
+    await waitFor(() =>
+      expect(within(dialog).getByRole('alert')).toHaveTextContent(
+        'Who has access changed. Check the list and try again.',
+      ),
     );
     expect(within(dialog).getByRole('button', { name: 'Remove access' })).toBeDisabled();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));

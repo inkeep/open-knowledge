@@ -57,7 +57,7 @@ describe('local mention candidates', () => {
     ]);
   });
 
-  test('leaves out the people list when the brain cannot name everyone', async () => {
+  test('lists known candidates and reports an incomplete directory without a workspace list', async () => {
     const res = await callProcedure(
       rig({
         listMentionCandidates: async () => ({
@@ -78,7 +78,17 @@ describe('local mention candidates', () => {
             mentionToken: '<@usr_7km2xp9qa4ls>',
           },
         ],
+        people: [{ userId: 'usr_7km2xp9qa4ls', displayName: 'Ada', removed: false }],
+        peopleComplete: false,
       },
     ]);
+  });
+
+  test('returns an empty people list when the brain knows no candidates', async () => {
+    const res = await callProcedure(
+      rig({ listMentionCandidates: async () => ({ ok: true, candidates: [] }) }),
+      MENTION_CANDIDATES_PATH,
+    );
+    expect(res.body).toStrictEqual({ candidates: [], people: [], peopleComplete: false });
   });
 });

@@ -1,8 +1,6 @@
-import {
-  type CommentMentionCandidate,
-  type CommentMentionPerson,
-  mentionPeopleComplete,
-  namedMentionPeople,
+import type {
+  CommentMentionCandidate,
+  CommentMentionPerson,
 } from '@inkeep/openknowledge-core/comments-api';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { isHiddenDocName } from '@inkeep/openknowledge-core/util/doc-name';
@@ -117,7 +115,7 @@ export function getCachedMentionPerson(userId: string): CommentMentionPerson | u
   const response = readResource(mentionPeople);
   return response === undefined
     ? undefined
-    : namedMentionPeople(response).find((person) => person.userId === userId);
+    : response.people.find((person) => person.userId === userId);
 }
 
 export function hasCachedMentionPeople(): boolean {
@@ -161,7 +159,7 @@ export async function loadMentionNamingList(): Promise<MentionNamingList | undef
     const response = await loadResource(mentionPeople, { revalidate: false });
     return response === undefined
       ? undefined
-      : { people: namedMentionPeople(response), complete: mentionPeopleComplete(response) };
+      : { people: response.people, complete: response.peopleComplete };
   } catch (error) {
     reportReadFailure(error);
     throw error;
@@ -244,8 +242,8 @@ export async function settledMentionNames(
   userIds: Iterable<string>,
 ): Promise<ReadonlyMap<string, string>> {
   const response = readResource(mentionPeople);
-  if (response === undefined || mentionPeopleComplete(response)) return new Map();
-  const listed = new Set(namedMentionPeople(response).map((person) => person.userId));
+  if (response === undefined || response.peopleComplete) return new Map();
+  const listed = new Set(response.people.map((person) => person.userId));
   const found = await Promise.all(
     [...userIds]
       .filter((userId) => !listed.has(userId))
@@ -259,8 +257,7 @@ export async function settledMentionNames(
 }
 
 export function cachedMentionNamingListComplete(): boolean {
-  const response = readResource(mentionPeople);
-  return response !== undefined && mentionPeopleComplete(response);
+  return readResource(mentionPeople)?.peopleComplete === true;
 }
 
 export function mentionPersonMatches(person: CommentMentionCandidate, query: string): boolean {

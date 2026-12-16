@@ -54,10 +54,13 @@ const ME = {
   companyDomain: null,
   deactivatedAt: null,
 } as const;
-const SETTINGS = await createSettingsService({
-  settings: ACCOUNT_SETTINGS,
-  store: memorySettingsStore({ 'appearance.theme': 'dark' }),
-}).read({ canChange: true });
+const SETTINGS = {
+  ...(await createSettingsService({
+    settings: ACCOUNT_SETTINGS,
+    store: memorySettingsStore({ 'appearance.theme': 'dark' }),
+  }).read({ canChange: true })),
+  savedThemesInUse: [],
+};
 const EMPTY_FILES = { items: [], nextCursor: null, folderRevision: null };
 
 const CLOUD_SERVER = parseCloudServer(ORIGIN) ?? expect.unreachable('the Cloud server parses');

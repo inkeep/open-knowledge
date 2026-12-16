@@ -114,7 +114,7 @@ function thread(threadId: string, status: 'open' | 'resolved'): CommentThread {
     brainId: FIXTURE_BRAIN_ID,
     id: threadId,
     documentId: 'doc-1',
-    target: { kind: 'text' },
+    target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
     actor: null,

@@ -2,6 +2,7 @@ import type { OutgoingHttpHeaders } from 'node:http';
 import {
   type LocalEndpointState,
   type LocalMySettings,
+  LocalMySettingsSchema,
   type LocalSettingsThemeDelete,
   LocalSettingsThemeDeleteInputSchema,
   LocalSettingsThemeGetSchema,
@@ -15,6 +16,7 @@ import {
   ACCOUNT_SETTINGS,
   type AccountSettingsList,
   createSettingsService,
+  type SettingsAnswer,
   type SettingsChange,
   type SettingsChangeIssue,
   savedThemeIdsInUse,
@@ -195,15 +197,19 @@ export function checkMyThemeWrite(
   }
 }
 
-function withThemesInUse(settings: LocalMySettings, themes: SavedThemesInFolder): LocalMySettings {
+function withThemesInUse(
+  settings: SettingsAnswer<AccountSettingsList>,
+  themes: SavedThemesInFolder,
+): LocalMySettings {
   const savedThemesInUse = savedThemeIdsInUse(settings.settings).flatMap((themeId) => {
     const found = themes.lookup(themeId);
     return found.ok ? [found.value] : [];
   });
-  return { ...settings, savedThemesInUse };
+  return LocalMySettingsSchema.parse({ ...settings, savedThemesInUse });
 }
 
 export interface ThisComputersSettings extends LocalEndpointMySettings {
+  readForSignIn(): Promise<SettingsAnswer<AccountSettingsList>>;
   read(): Promise<{ readonly kind: 'settings'; readonly settings: LocalMySettings }>;
   listThemes(
     page: MyThemesPage,
@@ -238,6 +244,7 @@ export function createThisComputersSettings(options: {
     return { kind: 'written', status, value };
   };
   return {
+    readForSignIn: () => service.read({ canChange: true }),
     read: async () => ({
       kind: 'settings',
       settings: withThemesInUse(await service.read({ canChange: true }), themes),

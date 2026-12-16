@@ -154,7 +154,7 @@ test.each([
       brainId: BRAIN_ID,
       id: 'image-thread',
       documentId: docId,
-      target: { kind: 'text', quote: 'Architecture diagram' },
+      target: { kind: 'text', quote: 'Architecture diagram', prefix: null, suffix: null },
       visibility: 'shared',
       createdBy: { userId: 'comment-author', name: '', image: null, email: '' },
       actor: null,
@@ -205,7 +205,7 @@ function noteThread(docId: string, paragraph: number): CommentThread {
     brainId: BRAIN_ID,
     id: threadId,
     documentId: docId,
-    target: { kind: 'text', quote: `Paragraph ${paragraph} body` },
+    target: { kind: 'text', quote: `Paragraph ${paragraph} body`, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'comment-author', name: '', image: null, email: '' },
     actor: null,
@@ -284,7 +284,7 @@ test('comments that share a line become one count that steps through them', asyn
     return {
       ...note,
       id: name,
-      target: { kind: 'text' as const, quote },
+      target: { kind: 'text' as const, quote, prefix: null, suffix: null },
       messages: note.messages.map((message) => ({ ...message, threadId: name })),
     };
   });

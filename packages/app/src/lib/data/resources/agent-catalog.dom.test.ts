@@ -21,10 +21,17 @@ const CATALOG = {
     },
   ],
   stale: false,
+  registryUnreachable: false,
   maxThreads: 4,
 };
 
-const NO_IN_APP_AGENTS = { agents: [], stale: false, maxThreads: 8, unavailable: true };
+const NO_IN_APP_AGENTS = {
+  agents: [],
+  stale: false,
+  registryUnreachable: false,
+  maxThreads: 8,
+  unavailable: true,
+};
 
 function answer(response: () => Response): void {
   vi.stubGlobal(

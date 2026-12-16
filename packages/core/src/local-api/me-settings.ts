@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { nullFilledIn } from '../public-api/answer.ts';
+import { isPublicApiAnswerObject, nullFilledIn } from '../public-api/answer.ts';
 import { procedure } from '../public-api/define.ts';
 import {
   AccountSettingsAnswerSchema,
@@ -10,10 +10,15 @@ import { timestampSchema } from '../public-api/timestamps.ts';
 import { LocalSettingsThemeResourceSchema } from '../theme/settings-themes.ts';
 import { localEndpoint } from './admission.ts';
 
-const accountSettingsFilledIn = nullFilledIn(
+const fillSettingsNulls = nullFilledIn(
   'settings.*.changeBlocked',
   'savedThemesInUse[].scheme.author',
 );
+
+function accountSettingsFilledIn(answer: unknown): unknown {
+  const filled = fillSettingsNulls(answer);
+  return isPublicApiAnswerObject(filled) ? { savedThemesInUse: [], ...filled } : filled;
+}
 
 export const LOCAL_ME_SETTINGS_PATH = '/v1/local/me/settings';
 
@@ -35,9 +40,10 @@ const LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION =
 export const LocalMySettingsSchema = AccountSettingsAnswerSchema.extend({
   savedThemesInUse: z
     .array(LocalSettingsThemeResourceSchema)
-    .optional()
     .meta({ description: LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION }),
-  cloudUnreachable: CloudUnreachableSchema.optional(),
+  cloudUnreachable: CloudUnreachableSchema.optional().meta({
+    'x-openknowledge-omitted-when': 'not_applicable',
+  }),
 }).meta({
   id: 'LocalMySettings',
   description: 'Settings for the signed-in account, or local settings when signed out.',

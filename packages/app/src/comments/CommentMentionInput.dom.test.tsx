@@ -40,7 +40,11 @@ function answerPeopleRequests(): void {
         throw new Error(`unexpected request to ${pathname}`);
       const result = await listCandidates();
       if (result.ok)
-        return Response.json({ candidates: result.value, people: named(result.value) });
+        return Response.json({
+          candidates: result.value,
+          people: named(result.value),
+          peopleComplete: false,
+        });
       return Response.json(
         { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' },
         {
@@ -461,7 +465,7 @@ test('after a reload the composer shows the persisted people at once and then re
   expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual({
     savedAt: expect.any(Number),
     expiresAt: expect.any(Number),
-    value: { candidates: [sheila], people: named([sheila]) },
+    value: { candidates: [sheila], people: named([sheila]), peopleComplete: false },
   });
 
   await reloadPage();
@@ -486,7 +490,7 @@ test('after a reload the composer shows the persisted people at once and then re
   expect(JSON.parse(localStorage.getItem(key) ?? 'null')).toEqual({
     savedAt: now + 10 * 60_000,
     expiresAt: now + 10 * 60_000 + 7 * DAY_MS,
-    value: { candidates: [sheila, priya], people: named([sheila, priya]) },
+    value: { candidates: [sheila, priya], people: named([sheila, priya]), peopleComplete: false },
   });
 });
 

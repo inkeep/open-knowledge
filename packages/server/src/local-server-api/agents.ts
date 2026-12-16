@@ -62,7 +62,11 @@ function appliedIntegrationsBody(
   snapshot: HostSnapshot,
 ): AppliedIntegrationsBody {
   return {
-    actions: report.actions.map(({ kind, ...step }) => ({ ...step, method: kind })),
+    actions: report.actions.map(({ kind, errorId, ...step }) => ({
+      ...step,
+      method: kind,
+      errorId: errorId ?? null,
+    })),
     conflicts: report.conflicts.map(({ kind, satisfierIds, agentIds, ...conflict }) => ({
       ...conflict,
       code: kind,

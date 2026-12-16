@@ -79,7 +79,7 @@ function thread(): CommentThread {
     brainId: FIXTURE_BRAIN_ID,
     id: 'thread-1',
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
-    target: { kind: 'text' },
+    target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
     actor: null,

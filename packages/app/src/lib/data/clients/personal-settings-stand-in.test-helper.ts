@@ -1,14 +1,22 @@
 import type { CloudUnreachable } from '@inkeep/openknowledge-core/local-api';
 import {
   ACCOUNT_SETTINGS,
+  type AccountSettingsList,
   createSettingsService,
+  type SettingsReadings,
   type StoredValues,
   type UnreadableSettings,
 } from '@inkeep/openknowledge-core/settings';
+import type { LocalSettingsThemeResource } from '@inkeep/openknowledge-core/user-settings-api';
 import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import { memorySettingsStore } from '../../../../../server/src/public-api/settings-store-contract.test-helper';
 
-export function personalSettingsStandIn(initial: StoredValues = {}) {
+export function personalSettingsStandIn(
+  initial: StoredValues = {},
+  themesInUse: (
+    settings: SettingsReadings<AccountSettingsList>,
+  ) => LocalSettingsThemeResource[] = () => [],
+) {
   const store = memorySettingsStore(initial);
   let unreadable: UnreadableSettings | undefined;
   let cloudUnreachable: CloudUnreachable | undefined;
@@ -28,7 +36,11 @@ export function personalSettingsStandIn(initial: StoredValues = {}) {
   });
   async function read() {
     const answer = await service.read({ canChange: cloudUnreachable === undefined });
-    return { ...answer, ...(cloudUnreachable === undefined ? {} : { cloudUnreachable }) };
+    return {
+      ...answer,
+      savedThemesInUse: themesInUse(answer.settings),
+      ...(cloudUnreachable === undefined ? {} : { cloudUnreachable }),
+    };
   }
   return {
     read,

@@ -37,7 +37,11 @@ import {
   writeErrors,
 } from './shared.ts';
 
-export const writeSummaryFilledIn = nullFilledIn('summary.hint', 'summary.truncatedFrom');
+export const writeSummaryFilledIn = nullFilledIn(
+  'summary.hint',
+  'summary.truncatedFrom',
+  'brokenLinks[].localTarget.fallbackTarget',
+);
 
 const CurrentEtagSchema = z
   .object({
@@ -118,14 +122,19 @@ export function publicWriteOutcomeShape(answer: { readonly carriesDetail: boolea
   return {
     outcome: responseEnum(PUBLIC_WRITE_OUTCOMES, {
       description: `File save status, when known: \`applied\`; \`merged_first\` (an outside edit came first; reread); \`both_kept\` (review both versions); \`refused\` (see ${detail('`nextStep` and `detail`', '`nextStep`')}); \`projection_held\` (changed, file save pending; do not repeat).`,
-    }).optional(),
+    })
+      .optional()
+      .meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
     saved: z.boolean().optional().meta({
+      'x-openknowledge-omitted-when': 'not_supported',
       description:
         'Whether the server saved the edit to the file. If `false`, check `nextStep` before retrying. Omitted when the server doesn’t report save status.',
     }),
     nextStep: responseEnum(PUBLIC_WRITE_NEXT_STEPS, {
       description: `Recommended action, when available.\n\n- \`retry\` means send the edit again${detail(' after following `detail`', '')}.\n- \`re_read\` means reload the document before editing.\n- \`none\` means do not retry.${detail(' Share any instructions in `detail` with the user.', '')}`,
-    }).optional(),
+    })
+      .optional()
+      .meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
   };
 }
 

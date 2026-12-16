@@ -97,7 +97,9 @@ function installCommentDirectory(place: CloudPlace) {
         url.pathname === `/brains/${place.brainId}${brain}/comments/mention-candidates` &&
         !url.search
       )
-        return Promise.resolve(Response.json({ candidates: [], people: [] }));
+        return Promise.resolve(
+          Response.json({ candidates: [], people: [], peopleComplete: false }),
+        );
       if (
         url.pathname === `${brain}/members` &&
         (!url.search || url.search === '?inheritedFrom=workspace')

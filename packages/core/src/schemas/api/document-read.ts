@@ -66,6 +66,7 @@ export const DocumentSchema = z
         'Whether the document is executable. Only sync with a linked folder can change this flag.',
     }),
     capabilities: DocumentCapabilitiesSchema.optional().meta({
+      'x-openknowledge-omitted-when': 'not_supported',
       description:
         'What you can do with this document and why not; a document share alone allows viewing (`document_share_only`). Cloud sends it on document reads, writes and `brains_documentShares_list` entries; local servers, file lists and upload answers omit it.',
     }),
@@ -660,7 +661,8 @@ export const ForwardLinksSuccessSchema = z
     totalCount: ListTotalCountSchema,
     assets: z.array(ForwardLinkAssetSchema).optional().meta({
       description:
-        'Files this document references, one entry per file: `resolved` with its `id`, `untracked` with a `path` only (not indexed), `missing` with a `reason`, or `unresolvable`. First page only; empty on Cloud until it stores a copy.',
+        'Referenced files: `resolved` with `id`, `untracked` with only `path`, `missing` with `reason`, or `unresolvable`. Only on the first page with brain-wide access and a ready file index. Empty until Cloud stores a document copy.',
+      'x-openknowledge-omitted-when': 'not_applicable',
     }),
   })
   .loose();

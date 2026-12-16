@@ -1,5 +1,8 @@
 import * as z from 'zod';
-import { newChatSettingsDocumentSchema } from '../acp/new-chat-settings/index.ts';
+import {
+  agentNewChatSettingsSchema,
+  newChatSettingsDocumentSchema,
+} from '../acp/new-chat-settings/index.ts';
 import { HANDOFF_TARGET_IDS, HandoffTargetIdSchema } from '../agent-registry/ids.ts';
 import {
   type AttachmentFolderPathVariableIssue,
@@ -275,10 +278,20 @@ const backgroundShowIcon = defineSetting({
     'Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows.',
 });
 
+const newChatSettingsAnswer = z.record(
+  z.string(),
+  z.object({
+    configOptions: agentNewChatSettingsSchema.shape.configOptions.default({}),
+    mode: agentNewChatSettingsSchema.shape.mode.default(null),
+    contextWindow: agentNewChatSettingsSchema.shape.contextWindow.default(null),
+  }),
+);
+
 const agentsNewChats = defineSetting({
   name: 'agents.newChats',
   per: ['account'],
   schema: newChatSettingsDocumentSchema,
+  answer: (meta) => newChatSettingsAnswer.meta(meta),
   default: {},
   description:
     'Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files.',
@@ -454,7 +467,10 @@ export const COLOUR_THEME_SETTINGS = [
 ] as const;
 
 export function savedThemeIdsInUse(
-  settings: z.output<ReturnType<typeof settingsAnswerSchema<AccountSettingsList>>>['settings'],
+  settings: Pick<
+    z.output<ReturnType<typeof settingsAnswerSchema<AccountSettingsList>>>['settings'],
+    (typeof COLOUR_THEME_SETTINGS)[number]
+  >,
 ): string[] {
   const ids = new Set<string>();
   for (const name of COLOUR_THEME_SETTINGS) {

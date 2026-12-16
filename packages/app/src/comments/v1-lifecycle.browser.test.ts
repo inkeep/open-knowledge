@@ -1,6 +1,6 @@
 import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import { findCommentThreadRange, MarkdownManager } from '@inkeep/openknowledge-core';
-import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
+import { type CommentThread, presentCommentTarget } from '@inkeep/openknowledge-core/comments-api';
 import { Editor } from '@tiptap/core';
 import { TextSelection } from '@tiptap/pm/state';
 import { expect, onTestFinished, test, vi } from 'vitest';
@@ -25,7 +25,7 @@ const thread: CommentThread = {
   brainId: FIXTURE_BRAIN_ID,
   id: 'thread-1',
   documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
-  target: { kind: 'text' },
+  target: { kind: 'text', quote: null, prefix: null, suffix: null },
   visibility: 'shared',
   createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
   actor: null,
@@ -223,8 +223,14 @@ test('captures an image by its alt text and posts it without a mark', async () =
   expect(changes()).toBe(0);
   const target = commentTextTarget(editor, selection);
   expect(target).toMatchObject({ kind: 'text', quote: ALT });
-  expect(deriveCommentThreadAnchorStates(editor, [{ ...thread, target }])).toEqual([
-    { thread: { ...thread, target }, anchorState: 'attached', anchorText: ALT },
+  expect(
+    deriveCommentThreadAnchorStates(editor, [{ ...thread, target: presentCommentTarget(target) }]),
+  ).toEqual([
+    {
+      thread: { ...thread, target: presentCommentTarget(target) },
+      anchorState: 'attached',
+      anchorText: ALT,
+    },
   ]);
 });
 
@@ -275,7 +281,11 @@ test('places a requested thread by its mark or, without one, by its quote, and l
   onTestFinished(() => editor.destroy());
   const from = 'Before the '.length + 1;
   const selection = { from, to: from + 'selected words'.length, text: 'selected words' };
-  const quoted = { ...thread, id: 'quoted', target: commentTextTarget(editor, selection) };
+  const quoted = {
+    ...thread,
+    id: 'quoted',
+    target: presentCommentTarget(commentTextTarget(editor, selection)),
+  };
   const bare = { ...thread, id: 'bare' };
   editor.commands.setTextSelection({ from: 1, to: 7 });
   editor.commands.setCommentThread(thread.id);
@@ -301,7 +311,7 @@ test('a quoted passage that now appears twice is ambiguous, not lost', () => {
   };
   const rewrittenThread: CommentThread = {
     ...thread,
-    target: { kind: 'text', quote: 'words that were rewritten away' },
+    target: { kind: 'text', quote: 'words that were rewritten away', prefix: null, suffix: null },
   };
   expect(deriveCommentThreadAnchorStates(editor, [quotedThread])).toEqual([
     { thread: quotedThread, anchorState: 'attached', anchorText: 'selected words' },

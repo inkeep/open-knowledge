@@ -15,6 +15,7 @@ const CATALOG_TIMEOUT_MS = AGENT_READ_BUDGETS_MS.local_agents_catalog_get + 5_00
 const NO_IN_APP_AGENTS: AgentCatalog = {
   agents: [],
   stale: false,
+  registryUnreachable: false,
   maxThreads: 8,
   unavailable: true,
 };

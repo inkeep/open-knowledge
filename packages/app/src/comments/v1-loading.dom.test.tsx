@@ -94,7 +94,7 @@ test.each(['ready', 'error'] as const)(
       brainId: FIXTURE_BRAIN_ID,
       id: 'added-while-away',
       documentId: scope.docId,
-      target: { kind: 'text' },
+      target: { kind: 'text', quote: null, prefix: null, suffix: null },
       visibility: 'shared',
       createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
       actor: null,

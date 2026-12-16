@@ -220,3 +220,66 @@ describe('brain replies for Cloud desktop builds at or before 0.90.0-cloud.29240
     ).toStrictEqual(BRAIN_SERVER);
   });
 });
+
+const BARE_TEXT_THREAD = {
+  id: 'cth_earlier_app',
+  target: { kind: 'text', quote: null, prefix: null, suffix: null },
+  passage: { kind: 'lost', reason: null },
+};
+
+const QUOTED_TEXT_THREAD = {
+  id: 'cth_quoted',
+  target: { kind: 'text', quote: 'Ask for access', prefix: 'Please ', suffix: null },
+  passage: { kind: 'found', from: 1, to: 15 },
+};
+
+describe('comment threads for Cloud desktop builds at or before 0.90.0-cloud.29240', () => {
+  test.for([
+    'brains_comments_get',
+    'brains_comments_create',
+    'brains_comments_update',
+    'brains_comments_delete',
+  ])('%s leaves out the null quote, prefix, suffix and reason', async (operationId) => {
+    expect(await answerTo(RELEASED_CLOUD_DESKTOP, operationId, BARE_TEXT_THREAD)).toStrictEqual({
+      id: 'cth_earlier_app',
+      target: { kind: 'text' },
+      passage: { kind: 'lost' },
+    });
+  });
+
+  test('a thread list leaves out null target text on every thread and keeps saved text', async () => {
+    const answer = await answerTo(RELEASED_CLOUD_DESKTOP, 'brains_comments_list', {
+      items: [BARE_TEXT_THREAD, QUOTED_TEXT_THREAD],
+      nextCursor: null,
+    });
+    expect(answer).toStrictEqual({
+      items: [
+        { id: 'cth_earlier_app', target: { kind: 'text' }, passage: { kind: 'lost' } },
+        {
+          id: 'cth_quoted',
+          target: { kind: 'text', quote: 'Ask for access', prefix: 'Please ' },
+          passage: { kind: 'found', from: 1, to: 15 },
+        },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  test.for([
+    [
+      'a Cloud desktop build after 0.90.0-cloud.29240',
+      { ...RELEASED_CLOUD_DESKTOP, 'openknowledge-client-runtime': '0.90.0-cloud.29241' },
+    ],
+    [
+      'the web app',
+      {
+        'openknowledge-connection-type': 'browser',
+        'openknowledge-client-runtime': '0.90.0-cloud.29240',
+      },
+    ],
+  ] as const)('%s gets the null target text as sent', async ([, headers]) => {
+    expect(await answerTo(headers, 'brains_comments_get', BARE_TEXT_THREAD)).toStrictEqual(
+      BARE_TEXT_THREAD,
+    );
+  });
+});

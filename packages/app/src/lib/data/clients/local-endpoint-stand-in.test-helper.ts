@@ -15,6 +15,7 @@ import {
   type LocalEndpointCloseCode,
   type LocalEndpointEvent,
   type LocalEndpointState,
+  LocalMySettingsSchema,
   LocalSettingsThemeDeleteInputSchema,
   LocalSettingsThemeUpdateSchema,
   localEndpointContract,
@@ -441,28 +442,21 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
     const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change');
     return new Response(error.body, { status: error.status, headers: error.headers });
   });
-  const rawSettings = personalSettingsStandIn();
   const personalThemes = personalThemesStandIn();
-  const personalSettings = {
-    ...rawSettings,
-    read: async () => {
-      const answer = await rawSettings.read();
-      const ids = [
-        answer.settings['appearance.colorThemeLight'].value,
-        answer.settings['appearance.colorThemeDark'].value,
-      ];
-      return {
-        ...answer,
-        savedThemesInUse: personalThemes.list().items.filter(({ id }) => ids.includes(id)),
-      };
-    },
-    change: async (request: Request) => {
-      const answer = await rawSettings.change(request);
-      return answer instanceof Response ? answer : personalSettings.read();
-    },
-  };
-  answers.set('local:me.settings.get', personalSettings.read);
-  answers.set('local:me.settings.update', personalSettings.change);
+  const personalSettings = personalSettingsStandIn({}, (settings) => {
+    const ids = [
+      settings['appearance.colorThemeLight'].value,
+      settings['appearance.colorThemeDark'].value,
+    ];
+    return personalThemes.list().items.filter(({ id }) => ids.includes(id));
+  });
+  answers.set('local:me.settings.get', async () =>
+    LocalMySettingsSchema.parse(await personalSettings.read()),
+  );
+  answers.set('local:me.settings.update', async (request) => {
+    const answer = await personalSettings.change(request);
+    return answer instanceof Response ? answer : LocalMySettingsSchema.parse(answer);
+  });
   answers.set('local:me.settings.themes.list', personalThemes.list);
   answers.set('local:me.settings.themes.create', personalThemes.create);
   answers.set('local:me.settings.themes.update', personalThemes.update);

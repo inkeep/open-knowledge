@@ -172,7 +172,7 @@ async function mountFileWithHistory({ name, assetClass, liveBody, olderBody }: D
     if (versions?.kind === 'list' && versions.assetId === assetIdOf(path))
       return Response.json({ items: [currentEntry, olderEntry], nextCursor: null });
     if (localApiRoute(input) === 'comments/mention-candidates')
-      return Response.json({ candidates: [], people: [] });
+      return Response.json({ candidates: [], people: [], peopleComplete: false });
     switch (brainApiRoute(input)) {
       case 'files':
         return Response.json(listing);

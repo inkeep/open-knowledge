@@ -35,6 +35,7 @@ beforeEach(() => {
                 { userId, displayName: 'Alex', email: null, mentionToken: `<@${userId}>` },
               ],
               people: [{ userId, displayName: 'Alex', removed: false }],
+              peopleComplete: false,
             }),
           );
       }),

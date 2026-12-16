@@ -2,8 +2,9 @@ import {
   CommentMentionCandidatesResponseSchema,
   commentMentionToken,
   isUserMentionId,
+  mentionCandidatesFilledIn,
 } from '@inkeep/openknowledge-core/comments-api';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
   commentsAvailabilityKnown,
   commentsAvailable,
@@ -154,5 +155,8 @@ export const mentionPeople = defineResource({
   fresh: MENTION_PEOPLE_REVALIDATE_MS,
   keepInMemory: Number.POSITIVE_INFINITY,
   fetch: (context) => (isCloudHost() ? cloudMentionPeople(context) : localMentionPeople(context)),
-  persist: { maxAge: days(7), schema: CommentMentionCandidatesResponseSchema },
+  persist: {
+    maxAge: days(7),
+    schema: z.preprocess(mentionCandidatesFilledIn, CommentMentionCandidatesResponseSchema),
+  },
 });

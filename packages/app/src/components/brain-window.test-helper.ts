@@ -111,6 +111,7 @@ export async function openBrainWindow(options: BrainWindowOptions) {
             featured: false,
           })),
           stale: false,
+          registryUnreachable: false,
           maxThreads: threadServer?.maxThreads ?? 1,
         });
       if (url.pathname.endsWith('/notices')) return Response.json({ notices: [] });

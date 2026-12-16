@@ -83,7 +83,7 @@ function thread(overrides: Partial<CommentThread> = {}): CommentThread {
     brainId: FIXTURE_BRAIN_ID,
     id: 'thread-1',
     documentId: 'doc-1',
-    target: { kind: 'text' },
+    target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'private',
     createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
     actor: null,

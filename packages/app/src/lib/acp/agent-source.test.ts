@@ -32,6 +32,7 @@ describe('withKnownSourceAgents', () => {
         },
       ],
       stale: true,
+      registryUnreachable: false,
       maxThreads: 4,
     });
     expect(catalog.agents.map((entry) => `${entry.source}:${entry.id}`)).toEqual([
@@ -56,6 +57,7 @@ describe('withKnownSourceAgents', () => {
         { ...AGENT, id: 'no-harness', harness: null },
       ],
       stale: false,
+      registryUnreachable: false,
       maxThreads: 4,
     });
     expect(catalog.agents.map((entry) => entry.harness?.availability ?? null)).toEqual([

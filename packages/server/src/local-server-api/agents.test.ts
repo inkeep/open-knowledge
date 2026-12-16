@@ -127,6 +127,7 @@ describe('local_agents_catalog_get', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     const catalog = AcpCatalogSuccessSchema.parse(res.body);
+    expect(catalog.registryUnreachable).toBe(false);
     expect(catalog.stale).toBe(false);
     expect(catalog.agents.map((agent) => [agent.id, agent.source])).toEqual([
       ['gemini', 'registry'],
@@ -494,7 +495,7 @@ describe('local_agents_applyIntegrations', () => {
     expect(res.status).toBe(200);
     const { actions } = AgentIntegrationsApplySuccessSchema.parse(res.body);
     expect(actions).toMatchObject([
-      { satisfierId: CLAUDE_BRAIN_MCP, method: 'config-entry', action: 'written' },
+      { satisfierId: CLAUDE_BRAIN_MCP, method: 'config-entry', action: 'written', errorId: null },
     ]);
     expect(actions[0]).not.toHaveProperty('kind');
     expect(executorCalls).toHaveLength(1);

@@ -95,12 +95,18 @@ describe('document edit idempotency', () => {
     return { restart, backing, rows };
   }
 
-  test('a replay fills in the summary fields an earlier build left out of the stored answer', async () => {
+  test('a replay fills in the summary and link fields missing from an earlier answer', async () => {
     const { restart } = persistedEdits();
     const edit = { idempotencyKey: KEY };
-    await restart().run(edit, async () => ({ summary: { value: 'Fix typo' } }));
+    await restart().run(edit, async () => ({
+      summary: { value: 'Fix typo' },
+      brokenLinks: [{ localTarget: { href: 'logo.png' } }],
+    }));
     expect(await restart().run(edit)).toEqual({
-      answer: { summary: { value: 'Fix typo', hint: null, truncatedFrom: null } },
+      answer: {
+        summary: { value: 'Fix typo', hint: null, truncatedFrom: null },
+        brokenLinks: [{ localTarget: { href: 'logo.png', fallbackTarget: null } }],
+      },
       replay: 'replayed',
     });
   });

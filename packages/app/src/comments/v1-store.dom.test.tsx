@@ -17,7 +17,7 @@ function thread(docId: string): CommentThread {
     brainId: FIXTURE_BRAIN_ID,
     id: `thread-of-${docId}`,
     documentId: docId,
-    target: { kind: 'text' },
+    target: { kind: 'text', quote: null, prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-1', name: '', image: null, email: '' },
     actor: null,

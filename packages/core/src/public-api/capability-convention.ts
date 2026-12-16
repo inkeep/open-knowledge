@@ -51,6 +51,7 @@ const ANNOTATION_KEYWORDS = [
   'readOnly',
   'writeOnly',
   '$comment',
+  'x-openknowledge-omitted-when',
 ];
 const NARROWING_KEYWORDS = ['const', 'enum', 'x-extensible-enum', 'anyOf', 'oneOf', 'allOf', 'not'];
 const ENUM_KEYWORDS = ['enum', 'x-extensible-enum'];

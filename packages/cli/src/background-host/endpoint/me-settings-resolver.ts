@@ -11,6 +11,7 @@ import {
 import {
   type LocalEndpointState,
   type LocalMySettings,
+  LocalMySettingsSchema,
   type LocalSettingsThemeList,
   LocalSettingsThemeListSchema,
 } from '@inkeep/openknowledge-core/local-api';
@@ -384,16 +385,14 @@ export function copyAnswer(
     if (held !== undefined)
       settings[entry.name] = mark === undefined ? held : { ...held, canChange: false };
   }
-  return {
-    settings: settings as LocalMySettings['settings'],
+  return LocalMySettingsSchema.parse({
+    settings,
     ...(reading.unreadable === undefined
       ? {}
       : { unreadable: knownUnreadable(reading.unreadable) }),
-    ...(reading.savedThemesInUse === undefined
-      ? {}
-      : { savedThemesInUse: [...reading.savedThemesInUse] }),
+    savedThemesInUse: reading.savedThemesInUse ?? [],
     ...(mark === undefined ? {} : { cloudUnreachable: { readAt: mark.readAt } }),
-  };
+  });
 }
 
 function savedThemeInSetting(name: string, value: unknown): string | undefined {
@@ -405,7 +404,7 @@ function savedThemeInSetting(name: string, value: unknown): string | undefined {
 }
 
 function savedThemesNamedHere(
-  thisComputer: LocalMySettings['settings'],
+  thisComputer: SettingsReading<AccountSettingsList>['settings'],
   except: readonly string[] = [],
 ): Set<string> {
   return new Set(
@@ -420,7 +419,7 @@ function savedThemesNamedHere(
 
 export function settingsToSendUp(
   account: SettingsReading<AccountSettingsList>,
-  thisComputer: LocalMySettings['settings'],
+  thisComputer: SettingsReading<AccountSettingsList>['settings'],
   accountThemeIds: ReadonlyMap<string, string> = new Map(),
 ): Record<string, unknown> {
   const toSet: Record<string, unknown> = {};
@@ -442,7 +441,7 @@ export function settingsToSendUp(
 
 function settingsToRemoveFromThisComputer(
   account: SettingsReading<AccountSettingsList>,
-  thisComputer: LocalMySettings['settings'],
+  thisComputer: SettingsReading<AccountSettingsList>['settings'],
   accountThemeIds: ReadonlyMap<string, string> = new Map(),
 ): AccountSettingName[] {
   if (account.unreadable !== undefined) return [];
@@ -838,7 +837,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       if (read.kind !== 'another-account') unread(unreadReason(read));
       return false;
     }
-    const thisComputersReading = (await thisComputers.read()).settings;
+    const thisComputersReading = await thisComputers.readForSignIn();
     if (thisComputersReading.unreadable !== undefined) notSettingsRead();
     const thisComputer = thisComputersReading.settings;
     let reading = readAccountSettingsAnswer(account);

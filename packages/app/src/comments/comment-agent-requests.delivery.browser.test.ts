@@ -43,7 +43,7 @@ test('a follow-up that never left this window fails at once instead of showing a
     id: commentThreadId,
     documentId: 'doc_01m7p56r9wf3jtg6dpvx1et023',
     path: 'pricing/plans.md',
-    target: { kind: 'text', quote: 'ten dollars' },
+    target: { kind: 'text', quote: 'ten dollars', prefix: null, suffix: null },
     visibility: 'shared',
     createdBy: { userId: 'principal-Dana', name: '', image: null, email: '' },
     actor: null,

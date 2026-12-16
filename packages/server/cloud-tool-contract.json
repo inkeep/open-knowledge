@@ -996,6 +996,7 @@
                                   }
                                 ]
                               },
+                              "default": {},
                               "propertyNames": {
                                 "type": "string"
                               },
@@ -1010,7 +1011,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             },
                             "mode": {
                               "anyOf": [
@@ -1021,9 +1023,15 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             }
                           },
+                          "required": [
+                            "configOptions",
+                            "mode",
+                            "contextWindow"
+                          ],
                           "type": "object"
                         },
                         "propertyNames": {
@@ -1038,7 +1046,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeDark": {
                     "properties": {
@@ -1107,7 +1116,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeLight": {
                     "properties": {
@@ -1176,7 +1186,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.language": {
                     "properties": {
@@ -1278,7 +1289,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.theme": {
                     "properties": {
@@ -1356,7 +1368,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.previewTabs": {
                     "properties": {
@@ -1424,7 +1437,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.wordWrap": {
                     "properties": {
@@ -1492,7 +1506,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "emails.subscribedToMarketing": {
                     "properties": {
@@ -1560,7 +1575,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -1604,11 +1620,13 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
-              "settings"
+              "settings",
+              "savedThemesInUse"
             ],
             "type": "object"
           },
@@ -1857,6 +1875,7 @@
                                   }
                                 ]
                               },
+                              "default": {},
                               "propertyNames": {
                                 "type": "string"
                               },
@@ -1871,7 +1890,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             },
                             "mode": {
                               "anyOf": [
@@ -1882,9 +1902,15 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             }
                           },
+                          "required": [
+                            "configOptions",
+                            "mode",
+                            "contextWindow"
+                          ],
                           "type": "object"
                         },
                         "propertyNames": {
@@ -1899,7 +1925,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeDark": {
                     "properties": {
@@ -1968,7 +1995,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeLight": {
                     "properties": {
@@ -2037,7 +2065,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.language": {
                     "properties": {
@@ -2139,7 +2168,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.theme": {
                     "properties": {
@@ -2217,7 +2247,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.previewTabs": {
                     "properties": {
@@ -2285,7 +2316,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.wordWrap": {
                     "properties": {
@@ -2353,7 +2385,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "emails.subscribedToMarketing": {
                     "properties": {
@@ -2421,7 +2454,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -2465,11 +2499,13 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
-              "settings"
+              "settings",
+              "savedThemesInUse"
             ],
             "type": "object"
           },
@@ -3919,6 +3955,7 @@
                                 }
                               ]
                             },
+                            "default": {},
                             "propertyNames": {
                               "type": "string"
                             },
@@ -3933,7 +3970,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           },
                           "mode": {
                             "anyOf": [
@@ -3944,9 +3982,15 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           }
                         },
+                        "required": [
+                          "configOptions",
+                          "mode",
+                          "contextWindow"
+                        ],
                         "type": "object"
                       },
                       "propertyNames": {
@@ -3961,7 +4005,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeDark": {
                   "properties": {
@@ -4030,7 +4075,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeLight": {
                   "properties": {
@@ -4099,7 +4145,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.language": {
                   "properties": {
@@ -4201,7 +4248,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.theme": {
                   "properties": {
@@ -4279,7 +4327,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.previewTabs": {
                   "properties": {
@@ -4347,7 +4396,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.wordWrap": {
                   "properties": {
@@ -4415,7 +4465,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "emails.subscribedToMarketing": {
                   "properties": {
@@ -4483,7 +4534,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "type": "object"
@@ -4527,11 +4579,13 @@
                 "line",
                 "column"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_applicable"
             }
           },
           "required": [
-            "settings"
+            "settings",
+            "savedThemesInUse"
           ],
           "type": "object"
         },
@@ -4780,6 +4834,7 @@
                                 }
                               ]
                             },
+                            "default": {},
                             "propertyNames": {
                               "type": "string"
                             },
@@ -4794,7 +4849,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           },
                           "mode": {
                             "anyOf": [
@@ -4805,9 +4861,15 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           }
                         },
+                        "required": [
+                          "configOptions",
+                          "mode",
+                          "contextWindow"
+                        ],
                         "type": "object"
                       },
                       "propertyNames": {
@@ -4822,7 +4884,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeDark": {
                   "properties": {
@@ -4891,7 +4954,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeLight": {
                   "properties": {
@@ -4960,7 +5024,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.language": {
                   "properties": {
@@ -5062,7 +5127,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.theme": {
                   "properties": {
@@ -5140,7 +5206,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.previewTabs": {
                   "properties": {
@@ -5208,7 +5275,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.wordWrap": {
                   "properties": {
@@ -5276,7 +5344,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "emails.subscribedToMarketing": {
                   "properties": {
@@ -5344,7 +5413,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "type": "object"
@@ -5388,11 +5458,13 @@
                 "line",
                 "column"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_applicable"
             }
           },
           "required": [
-            "settings"
+            "settings",
+            "savedThemesInUse"
           ],
           "type": "object"
         },
@@ -7105,7 +7177,8 @@
                         "documentStorage",
                         "assetStorage"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_supported"
                     },
                     "workspaceId": {
                       "maxLength": 200,
@@ -7746,7 +7819,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -8175,7 +8249,8 @@
                   "documentStorage",
                   "assetStorage"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "workspaceId": {
                 "maxLength": 200,
@@ -8603,7 +8678,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -9032,7 +9108,8 @@
                   "documentStorage",
                   "assetStorage"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "workspaceId": {
                 "maxLength": 200,
@@ -9731,7 +9808,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -10261,7 +10339,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -10902,7 +10981,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -11331,7 +11411,8 @@
                 "documentStorage",
                 "assetStorage"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "workspaceId": {
               "maxLength": 200,
@@ -11759,7 +11840,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -12188,7 +12270,8 @@
                 "documentStorage",
                 "assetStorage"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "workspaceId": {
               "maxLength": 200,
@@ -13236,18 +13319,42 @@
                               "type": "string"
                             },
                             "prefix": {
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "quote": {
-                              "minLength": 1,
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "suffix": {
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
-                            "kind"
+                            "kind",
+                            "quote",
+                            "prefix",
+                            "suffix"
                           ],
                           "type": "object"
                         },
@@ -13701,18 +13808,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -14292,18 +14423,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -14733,18 +14888,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -15324,18 +15503,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -23632,7 +23835,8 @@
                   ],
                   "x-openknowledge-open-union": true
                 },
-                "type": "array"
+                "type": "array",
+                "x-openknowledge-omitted-when": "not_applicable"
               },
               "items": {
                 "items": {
@@ -27223,7 +27427,8 @@
                             "line",
                             "label"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_applicable"
                         },
                         "fallbackTarget": {
                           "anyOf": [
@@ -27271,9 +27476,11 @@
                         "sourceForm",
                         "resolvedTarget",
                         "reason",
-                        "resolutionMethod"
+                        "resolutionMethod",
+                        "fallbackTarget"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_applicable"
                     },
                     "reason": {
                       "examples": [
@@ -27397,7 +27604,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -27479,7 +27687,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -27496,7 +27705,8 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "properties": {
                 "additionalProperties": {
@@ -27550,7 +27760,8 @@
                 "type": "object"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "sessionId": {
                 "minLength": 1,
@@ -29160,7 +29371,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -30428,7 +30640,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -31154,7 +31367,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "validation.links": {
                     "properties": {
@@ -31230,7 +31444,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -31274,7 +31489,8 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -31352,7 +31568,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "validation.links": {
                     "properties": {
@@ -31428,7 +31645,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -31472,7 +31690,8 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               },
               "warnings": {
                 "items": {
@@ -33470,7 +33689,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -35174,7 +35394,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -35729,7 +35950,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -35866,7 +36088,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -36008,7 +36231,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -36163,7 +36387,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -36301,7 +36526,8 @@
                             "line",
                             "label"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_applicable"
                         },
                         "fallbackTarget": {
                           "anyOf": [
@@ -36349,9 +36575,11 @@
                         "sourceForm",
                         "resolvedTarget",
                         "reason",
-                        "resolutionMethod"
+                        "resolutionMethod",
+                        "fallbackTarget"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_applicable"
                     },
                     "reason": {
                       "examples": [
@@ -36469,7 +36697,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -36615,7 +36844,8 @@
                               "comment",
                               "share"
                             ],
-                            "type": "object"
+                            "type": "object",
+                            "x-openknowledge-omitted-when": "not_supported"
                           },
                           "createdAt": {
                             "format": "date-time",
@@ -36716,7 +36946,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -36733,10 +36964,12 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "sessionId": {
                 "minLength": 1,
@@ -37008,7 +37241,8 @@
                             "line",
                             "label"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_applicable"
                         },
                         "fallbackTarget": {
                           "anyOf": [
@@ -37056,9 +37290,11 @@
                         "sourceForm",
                         "resolvedTarget",
                         "reason",
-                        "resolutionMethod"
+                        "resolutionMethod",
+                        "fallbackTarget"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_applicable"
                     },
                     "reason": {
                       "examples": [
@@ -37176,7 +37412,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -37258,7 +37495,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -37275,10 +37513,12 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "sessionId": {
                 "minLength": 1,
@@ -37563,7 +37803,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -37759,7 +38000,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -37836,7 +38078,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -37853,10 +38096,12 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "undone": {
                 "type": "boolean"
@@ -38321,7 +38566,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -38458,7 +38704,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -38600,7 +38847,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -38755,7 +39003,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -38893,7 +39142,8 @@
                           "line",
                           "label"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "fallbackTarget": {
                         "anyOf": [
@@ -38941,9 +39191,11 @@
                       "sourceForm",
                       "resolvedTarget",
                       "reason",
-                      "resolutionMethod"
+                      "resolutionMethod",
+                      "fallbackTarget"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_applicable"
                   },
                   "reason": {
                     "examples": [
@@ -39061,7 +39313,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -39207,7 +39460,8 @@
                             "comment",
                             "share"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_supported"
                         },
                         "createdAt": {
                           "format": "date-time",
@@ -39308,7 +39562,8 @@
                 "retry",
                 "re_read",
                 "none"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "outcome": {
               "examples": [
@@ -39325,10 +39580,12 @@
                 "both_kept",
                 "refused",
                 "projection_held"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "saved": {
-              "type": "boolean"
+              "type": "boolean",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "sessionId": {
               "minLength": 1,
@@ -39600,7 +39857,8 @@
                           "line",
                           "label"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "fallbackTarget": {
                         "anyOf": [
@@ -39648,9 +39906,11 @@
                       "sourceForm",
                       "resolvedTarget",
                       "reason",
-                      "resolutionMethod"
+                      "resolutionMethod",
+                      "fallbackTarget"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_applicable"
                   },
                   "reason": {
                     "examples": [
@@ -39768,7 +40028,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -39850,7 +40111,8 @@
                 "retry",
                 "re_read",
                 "none"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "outcome": {
               "examples": [
@@ -39867,10 +40129,12 @@
                 "both_kept",
                 "refused",
                 "projection_held"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "saved": {
-              "type": "boolean"
+              "type": "boolean",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "sessionId": {
               "minLength": 1,
@@ -40155,7 +40419,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -40351,7 +40616,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -40428,7 +40694,8 @@
                 "retry",
                 "re_read",
                 "none"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "outcome": {
               "examples": [
@@ -40445,10 +40712,12 @@
                 "both_kept",
                 "refused",
                 "projection_held"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "saved": {
-              "type": "boolean"
+              "type": "boolean",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "undone": {
               "type": "boolean"
@@ -41090,7 +41359,8 @@
                           ],
                           "type": "object"
                         },
-                        "type": "array"
+                        "type": "array",
+                        "x-openknowledge-omitted-when": "not_supported"
                       },
                       "forks": {
                         "items": {
@@ -41512,7 +41782,8 @@
                           ],
                           "type": "object"
                         },
-                        "type": "array"
+                        "type": "array",
+                        "x-openknowledge-omitted-when": "not_supported"
                       },
                       "forks": {
                         "items": {
@@ -43941,7 +44212,8 @@
                     "items": {
                       "type": "string"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_requested_in_body"
                   },
                   "descriptors": {
                     "items": {
@@ -43978,7 +44250,8 @@
                       ],
                       "type": "object"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_requested_in_body"
                   },
                   "expiresAt": {
                     "format": "date-time",
@@ -44045,7 +44318,8 @@
                     "items": {
                       "type": "string"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_requested_in_body"
                   },
                   "reason": {
                     "type": "null"
@@ -44682,7 +44956,8 @@
                           "comment",
                           "share"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       },
                       "createdAt": {
                         "format": "date-time",
@@ -45395,7 +45670,8 @@
                                             "comment",
                                             "share"
                                           ],
-                                          "type": "object"
+                                          "type": "object",
+                                          "x-openknowledge-omitted-when": "not_supported"
                                         },
                                         "createdAt": {
                                           "format": "date-time",
@@ -46004,7 +46280,8 @@
                                       "comment",
                                       "share"
                                     ],
-                                    "type": "object"
+                                    "type": "object",
+                                    "x-openknowledge-omitted-when": "not_supported"
                                   },
                                   "createdAt": {
                                     "format": "date-time",
@@ -46589,7 +46866,8 @@
                                       "comment",
                                       "share"
                                     ],
-                                    "type": "object"
+                                    "type": "object",
+                                    "x-openknowledge-omitted-when": "not_supported"
                                   },
                                   "createdAt": {
                                     "format": "date-time",
@@ -47324,7 +47602,8 @@
                                       "comment",
                                       "share"
                                     ],
-                                    "type": "object"
+                                    "type": "object",
+                                    "x-openknowledge-omitted-when": "not_supported"
                                   },
                                   "createdAt": {
                                     "format": "date-time",
@@ -48262,7 +48541,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -48844,7 +49124,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -49312,7 +49593,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -51383,7 +51665,8 @@
                             "assetStorage",
                             "brainCount"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_supported"
                         }
                       },
                       "required": [
@@ -52047,7 +52330,8 @@
                             "assetStorage",
                             "brainCount"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_supported"
                         }
                       },
                       "required": [
@@ -52740,7 +53024,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -53404,7 +53689,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -54086,7 +54372,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -54750,7 +55037,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -55426,7 +55714,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -56090,7 +56379,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -57359,7 +57649,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -58023,7 +58314,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -58716,7 +59008,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -59380,7 +59673,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -60062,7 +60356,8 @@
                         "assetStorage",
                         "brainCount"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_supported"
                     }
                   },
                   "required": [
@@ -60726,7 +61021,8 @@
                         "assetStorage",
                         "brainCount"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_supported"
                     }
                   },
                   "required": [
@@ -61402,7 +61698,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -62066,7 +62363,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [

@@ -192,6 +192,30 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
     });
   });
 
+  test('agent defaults are explicit on reads and writes but stay absent from the file', async () => {
+    const window = await page();
+    const chats = { sample: { mode: 'plan' }, second: { configOptions: { a: true } } };
+    const change = await changeMySettings(
+      window,
+      JSON.stringify({ set: { 'agents.newChats': chats } }),
+    );
+    for (const answer of [change, await readMySettings(window)]) {
+      expect(answer.status).toBe(200);
+      expect(answer.json).toMatchObject({
+        settings: {
+          'agents.newChats': {
+            value: {
+              sample: { mode: 'plan', contextWindow: null, configOptions: {} },
+              second: { mode: null, contextWindow: null, configOptions: { a: true } },
+            },
+          },
+        },
+        savedThemesInUse: [],
+      });
+    }
+    expect(parseYaml(readFileSync(settingsPath, 'utf8')).agents.newChats).toEqual(chats);
+  });
+
   test('a change applies to the file, keeps what it did not name, comments and names the list does not know included, and answers the settings as read after it', async () => {
     writeFileSync(
       settingsPath,

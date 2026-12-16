@@ -14,8 +14,8 @@ export interface TextIndex {
 }
 
 export interface AnchorContext {
-  prefix?: string;
-  suffix?: string;
+  prefix?: string | null;
+  suffix?: string | null;
 }
 
 export interface FindRangeOptions {

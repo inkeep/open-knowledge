@@ -78,8 +78,10 @@ export const AssetSchema = z
       description:
         'Why the text file was stored as a read-only asset, or `null` if inapplicable. Treat unknown reasons as read-only.',
     }),
-    link: DownloadLinkSchema.optional(),
-    expiresAt: DownloadLinkExpirySchema.optional(),
+    link: DownloadLinkSchema.optional().meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
+    expiresAt: DownloadLinkExpirySchema.optional().meta({
+      'x-openknowledge-omitted-when': 'not_supported',
+    }),
   })
   .meta({
     id: 'Asset',

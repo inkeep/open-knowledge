@@ -9380,6 +9380,7 @@
                                   }
                                 ]
                               },
+                              "default": {},
                               "propertyNames": {
                                 "type": "string"
                               },
@@ -9394,7 +9395,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             },
                             "mode": {
                               "anyOf": [
@@ -9405,9 +9407,15 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             }
                           },
+                          "required": [
+                            "configOptions",
+                            "mode",
+                            "contextWindow"
+                          ],
                           "type": "object"
                         },
                         "propertyNames": {
@@ -9422,7 +9430,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeDark": {
                     "properties": {
@@ -9491,7 +9500,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeLight": {
                     "properties": {
@@ -9560,7 +9570,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.language": {
                     "properties": {
@@ -9662,7 +9673,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.theme": {
                     "properties": {
@@ -9740,7 +9752,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.previewTabs": {
                     "properties": {
@@ -9808,7 +9821,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.wordWrap": {
                     "properties": {
@@ -9876,7 +9890,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "emails.subscribedToMarketing": {
                     "properties": {
@@ -9944,7 +9959,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -9988,11 +10004,13 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
-              "settings"
+              "settings",
+              "savedThemesInUse"
             ],
             "type": "object"
           },
@@ -10241,6 +10259,7 @@
                                   }
                                 ]
                               },
+                              "default": {},
                               "propertyNames": {
                                 "type": "string"
                               },
@@ -10255,7 +10274,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             },
                             "mode": {
                               "anyOf": [
@@ -10266,9 +10286,15 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "default": null
                             }
                           },
+                          "required": [
+                            "configOptions",
+                            "mode",
+                            "contextWindow"
+                          ],
                           "type": "object"
                         },
                         "propertyNames": {
@@ -10283,7 +10309,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeDark": {
                     "properties": {
@@ -10352,7 +10379,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeLight": {
                     "properties": {
@@ -10421,7 +10449,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.language": {
                     "properties": {
@@ -10523,7 +10552,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.theme": {
                     "properties": {
@@ -10601,7 +10631,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.previewTabs": {
                     "properties": {
@@ -10669,7 +10700,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.wordWrap": {
                     "properties": {
@@ -10737,7 +10769,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "emails.subscribedToMarketing": {
                     "properties": {
@@ -10805,7 +10838,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -10849,11 +10883,13 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
-              "settings"
+              "settings",
+              "savedThemesInUse"
             ],
             "type": "object"
           },
@@ -12297,6 +12333,7 @@
                                 }
                               ]
                             },
+                            "default": {},
                             "propertyNames": {
                               "type": "string"
                             },
@@ -12311,7 +12348,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           },
                           "mode": {
                             "anyOf": [
@@ -12322,9 +12360,15 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           }
                         },
+                        "required": [
+                          "configOptions",
+                          "mode",
+                          "contextWindow"
+                        ],
                         "type": "object"
                       },
                       "propertyNames": {
@@ -12339,7 +12383,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeDark": {
                   "properties": {
@@ -12408,7 +12453,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeLight": {
                   "properties": {
@@ -12477,7 +12523,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.language": {
                   "properties": {
@@ -12579,7 +12626,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.theme": {
                   "properties": {
@@ -12657,7 +12705,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.previewTabs": {
                   "properties": {
@@ -12725,7 +12774,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.wordWrap": {
                   "properties": {
@@ -12793,7 +12843,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "emails.subscribedToMarketing": {
                   "properties": {
@@ -12861,7 +12912,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "type": "object"
@@ -12905,11 +12957,13 @@
                 "line",
                 "column"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_applicable"
             }
           },
           "required": [
-            "settings"
+            "settings",
+            "savedThemesInUse"
           ],
           "type": "object"
         },
@@ -13158,6 +13212,7 @@
                                 }
                               ]
                             },
+                            "default": {},
                             "propertyNames": {
                               "type": "string"
                             },
@@ -13172,7 +13227,8 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           },
                           "mode": {
                             "anyOf": [
@@ -13183,9 +13239,15 @@
                               {
                                 "type": "null"
                               }
-                            ]
+                            ],
+                            "default": null
                           }
                         },
+                        "required": [
+                          "configOptions",
+                          "mode",
+                          "contextWindow"
+                        ],
                         "type": "object"
                       },
                       "propertyNames": {
@@ -13200,7 +13262,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeDark": {
                   "properties": {
@@ -13269,7 +13332,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeLight": {
                   "properties": {
@@ -13338,7 +13402,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.language": {
                   "properties": {
@@ -13440,7 +13505,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.theme": {
                   "properties": {
@@ -13518,7 +13584,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.previewTabs": {
                   "properties": {
@@ -13586,7 +13653,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.wordWrap": {
                   "properties": {
@@ -13654,7 +13722,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "emails.subscribedToMarketing": {
                   "properties": {
@@ -13722,7 +13791,8 @@
                     "canChange",
                     "changeBlocked"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "type": "object"
@@ -13766,11 +13836,13 @@
                 "line",
                 "column"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_applicable"
             }
           },
           "required": [
-            "settings"
+            "settings",
+            "savedThemesInUse"
           ],
           "type": "object"
         },
@@ -16934,7 +17006,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -17407,7 +17480,8 @@
                   "documentStorage",
                   "assetStorage"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "workspaceId": {
                 "maxLength": 200,
@@ -17835,7 +17909,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -18308,7 +18383,8 @@
                   "documentStorage",
                   "assetStorage"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "workspaceId": {
                 "maxLength": 200,
@@ -20449,7 +20525,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -20922,7 +20999,8 @@
                 "documentStorage",
                 "assetStorage"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "workspaceId": {
               "maxLength": 200,
@@ -21350,7 +21428,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -21823,7 +21902,8 @@
                 "documentStorage",
                 "assetStorage"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "workspaceId": {
               "maxLength": 200,
@@ -22877,18 +22957,42 @@
                               "type": "string"
                             },
                             "prefix": {
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "quote": {
-                              "minLength": 1,
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "suffix": {
-                              "type": "string"
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
-                            "kind"
+                            "kind",
+                            "quote",
+                            "prefix",
+                            "suffix"
                           ],
                           "type": "object"
                         },
@@ -23342,18 +23446,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -23933,18 +24061,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -24374,18 +24526,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -24965,18 +25141,42 @@
                         "type": "string"
                       },
                       "prefix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "quote": {
-                        "minLength": 1,
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "suffix": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "required": [
-                      "kind"
+                      "kind",
+                      "quote",
+                      "prefix",
+                      "suffix"
                     ],
                     "type": "object"
                   },
@@ -33273,7 +33473,8 @@
                   ],
                   "x-openknowledge-open-union": true
                 },
-                "type": "array"
+                "type": "array",
+                "x-openknowledge-omitted-when": "not_applicable"
               },
               "items": {
                 "items": {
@@ -36864,7 +37065,8 @@
                             "line",
                             "label"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_applicable"
                         },
                         "fallbackTarget": {
                           "anyOf": [
@@ -36912,9 +37114,11 @@
                         "sourceForm",
                         "resolvedTarget",
                         "reason",
-                        "resolutionMethod"
+                        "resolutionMethod",
+                        "fallbackTarget"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_applicable"
                     },
                     "reason": {
                       "examples": [
@@ -37038,7 +37242,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -37120,7 +37325,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -37137,7 +37343,8 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "properties": {
                 "additionalProperties": {
@@ -37191,7 +37398,8 @@
                 "type": "object"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "sessionId": {
                 "minLength": 1,
@@ -38801,7 +39009,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -40063,7 +40272,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -40944,7 +41154,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "agents.skipSetupPrompt": {
                     "properties": {
@@ -41037,7 +41248,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "background.showIcon": {
                     "properties": {
@@ -41105,7 +41317,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "diagnostics.record": {
                     "properties": {
@@ -41173,7 +41386,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "graph.skillNodesFullscreen": {
                     "properties": {
@@ -41241,7 +41455,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "graph.urlNodesDocked": {
                     "properties": {
@@ -41309,7 +41524,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "graph.urlNodesFullscreen": {
                     "properties": {
@@ -41377,7 +41593,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "skills.dockExpanded": {
                     "properties": {
@@ -41445,7 +41662,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "skills.dockHeight": {
                     "properties": {
@@ -41522,7 +41740,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "slides.enabled": {
                     "properties": {
@@ -41590,7 +41809,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "spelling.checkWhileTyping": {
                     "properties": {
@@ -41658,7 +41878,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "spelling.languages": {
                     "properties": {
@@ -41730,7 +41951,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "terminal.windowsShell": {
                     "properties": {
@@ -41812,7 +42034,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "updates.mode": {
                     "properties": {
@@ -41888,7 +42111,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -41932,7 +42156,8 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -42017,7 +42242,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "agents.skipSetupPrompt": {
                     "properties": {
@@ -42110,7 +42336,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "background.showIcon": {
                     "properties": {
@@ -42178,7 +42405,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "diagnostics.record": {
                     "properties": {
@@ -42246,7 +42474,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "graph.skillNodesFullscreen": {
                     "properties": {
@@ -42314,7 +42543,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "graph.urlNodesDocked": {
                     "properties": {
@@ -42382,7 +42612,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "graph.urlNodesFullscreen": {
                     "properties": {
@@ -42450,7 +42681,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "skills.dockExpanded": {
                     "properties": {
@@ -42518,7 +42750,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "skills.dockHeight": {
                     "properties": {
@@ -42595,7 +42828,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "slides.enabled": {
                     "properties": {
@@ -42663,7 +42897,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "spelling.checkWhileTyping": {
                     "properties": {
@@ -42731,7 +42966,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "spelling.languages": {
                     "properties": {
@@ -42803,7 +43039,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "terminal.windowsShell": {
                     "properties": {
@@ -42885,7 +43122,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "updates.mode": {
                     "properties": {
@@ -42961,7 +43199,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -43005,7 +43244,8 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -43083,7 +43323,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "validation.links": {
                     "properties": {
@@ -43159,7 +43400,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -43203,7 +43445,8 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -43281,7 +43524,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "validation.links": {
                     "properties": {
@@ -43357,7 +43601,8 @@
                       "canChange",
                       "changeBlocked"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
@@ -43401,7 +43646,8 @@
                   "line",
                   "column"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_applicable"
               },
               "warnings": {
                 "items": {
@@ -45399,7 +45645,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -47097,7 +47344,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -47658,7 +47906,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -47795,7 +48044,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -47937,7 +48187,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -48092,7 +48343,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -48230,7 +48482,8 @@
                             "line",
                             "label"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_applicable"
                         },
                         "fallbackTarget": {
                           "anyOf": [
@@ -48278,9 +48531,11 @@
                         "sourceForm",
                         "resolvedTarget",
                         "reason",
-                        "resolutionMethod"
+                        "resolutionMethod",
+                        "fallbackTarget"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_applicable"
                     },
                     "reason": {
                       "examples": [
@@ -48398,7 +48653,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -48544,7 +48800,8 @@
                               "comment",
                               "share"
                             ],
-                            "type": "object"
+                            "type": "object",
+                            "x-openknowledge-omitted-when": "not_supported"
                           },
                           "createdAt": {
                             "format": "date-time",
@@ -48645,7 +48902,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -48662,10 +48920,12 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "sessionId": {
                 "minLength": 1,
@@ -48937,7 +49197,8 @@
                             "line",
                             "label"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_applicable"
                         },
                         "fallbackTarget": {
                           "anyOf": [
@@ -48985,9 +49246,11 @@
                         "sourceForm",
                         "resolvedTarget",
                         "reason",
-                        "resolutionMethod"
+                        "resolutionMethod",
+                        "fallbackTarget"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_applicable"
                     },
                     "reason": {
                       "examples": [
@@ -49105,7 +49368,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -49187,7 +49451,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -49204,10 +49469,12 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "sessionId": {
                 "minLength": 1,
@@ -49492,7 +49759,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -49688,7 +49956,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -49765,7 +50034,8 @@
                   "retry",
                   "re_read",
                   "none"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "outcome": {
                 "examples": [
@@ -49782,10 +50052,12 @@
                   "both_kept",
                   "refused",
                   "projection_held"
-                ]
+                ],
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "saved": {
-                "type": "boolean"
+                "type": "boolean",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "undone": {
                 "type": "boolean"
@@ -50244,7 +50516,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -50381,7 +50654,8 @@
                 "comment",
                 "share"
               ],
-              "type": "object"
+              "type": "object",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "createdAt": {
               "format": "date-time",
@@ -50523,7 +50797,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -50678,7 +50953,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -50816,7 +51092,8 @@
                           "line",
                           "label"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "fallbackTarget": {
                         "anyOf": [
@@ -50864,9 +51141,11 @@
                       "sourceForm",
                       "resolvedTarget",
                       "reason",
-                      "resolutionMethod"
+                      "resolutionMethod",
+                      "fallbackTarget"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_applicable"
                   },
                   "reason": {
                     "examples": [
@@ -50984,7 +51263,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -51130,7 +51410,8 @@
                             "comment",
                             "share"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_supported"
                         },
                         "createdAt": {
                           "format": "date-time",
@@ -51231,7 +51512,8 @@
                 "retry",
                 "re_read",
                 "none"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "outcome": {
               "examples": [
@@ -51248,10 +51530,12 @@
                 "both_kept",
                 "refused",
                 "projection_held"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "saved": {
-              "type": "boolean"
+              "type": "boolean",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "sessionId": {
               "minLength": 1,
@@ -51523,7 +51807,8 @@
                           "line",
                           "label"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "fallbackTarget": {
                         "anyOf": [
@@ -51571,9 +51856,11 @@
                       "sourceForm",
                       "resolvedTarget",
                       "reason",
-                      "resolutionMethod"
+                      "resolutionMethod",
+                      "fallbackTarget"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_applicable"
                   },
                   "reason": {
                     "examples": [
@@ -51691,7 +51978,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -51773,7 +52061,8 @@
                 "retry",
                 "re_read",
                 "none"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "outcome": {
               "examples": [
@@ -51790,10 +52079,12 @@
                 "both_kept",
                 "refused",
                 "projection_held"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "saved": {
-              "type": "boolean"
+              "type": "boolean",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "sessionId": {
               "minLength": 1,
@@ -52078,7 +52369,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -52274,7 +52566,8 @@
                     "comment",
                     "share"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "createdAt": {
                   "format": "date-time",
@@ -52351,7 +52644,8 @@
                 "retry",
                 "re_read",
                 "none"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "outcome": {
               "examples": [
@@ -52368,10 +52662,12 @@
                 "both_kept",
                 "refused",
                 "projection_held"
-              ]
+              ],
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "saved": {
-              "type": "boolean"
+              "type": "boolean",
+              "x-openknowledge-omitted-when": "not_supported"
             },
             "undone": {
               "type": "boolean"
@@ -53031,7 +53327,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -53506,7 +53803,8 @@
                       "documentStorage",
                       "assetStorage"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "workspaceId": {
                     "maxLength": 200,
@@ -54164,7 +54462,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -54639,7 +54938,8 @@
                     "documentStorage",
                     "assetStorage"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 },
                 "workspaceId": {
                   "maxLength": 200,
@@ -56113,7 +56413,8 @@
                           ],
                           "type": "object"
                         },
-                        "type": "array"
+                        "type": "array",
+                        "x-openknowledge-omitted-when": "not_supported"
                       },
                       "forks": {
                         "items": {
@@ -56576,7 +56877,8 @@
                           ],
                           "type": "object"
                         },
-                        "type": "array"
+                        "type": "array",
+                        "x-openknowledge-omitted-when": "not_supported"
                       },
                       "forks": {
                         "items": {
@@ -57049,7 +57351,8 @@
                       ],
                       "type": "object"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "forks": {
                     "items": {
@@ -59722,7 +60025,8 @@
                     "items": {
                       "type": "string"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_requested_in_body"
                   },
                   "descriptors": {
                     "items": {
@@ -59759,7 +60063,8 @@
                       ],
                       "type": "object"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_requested_in_body"
                   },
                   "expiresAt": {
                     "format": "date-time",
@@ -59826,7 +60131,8 @@
                     "items": {
                       "type": "string"
                     },
-                    "type": "array"
+                    "type": "array",
+                    "x-openknowledge-omitted-when": "not_requested_in_body"
                   },
                   "reason": {
                     "type": "null"
@@ -60463,7 +60769,8 @@
                           "comment",
                           "share"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       },
                       "createdAt": {
                         "format": "date-time",
@@ -61176,7 +61483,8 @@
                                             "comment",
                                             "share"
                                           ],
-                                          "type": "object"
+                                          "type": "object",
+                                          "x-openknowledge-omitted-when": "not_supported"
                                         },
                                         "createdAt": {
                                           "format": "date-time",
@@ -61785,7 +62093,8 @@
                                       "comment",
                                       "share"
                                     ],
-                                    "type": "object"
+                                    "type": "object",
+                                    "x-openknowledge-omitted-when": "not_supported"
                                   },
                                   "createdAt": {
                                     "format": "date-time",
@@ -62370,7 +62679,8 @@
                                       "comment",
                                       "share"
                                     ],
-                                    "type": "object"
+                                    "type": "object",
+                                    "x-openknowledge-omitted-when": "not_supported"
                                   },
                                   "createdAt": {
                                     "format": "date-time",
@@ -63105,7 +63415,8 @@
                                       "comment",
                                       "share"
                                     ],
-                                    "type": "object"
+                                    "type": "object",
+                                    "x-openknowledge-omitted-when": "not_supported"
                                   },
                                   "createdAt": {
                                     "format": "date-time",
@@ -63964,7 +64275,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -64559,7 +64871,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -65144,7 +65457,8 @@
                   "comment",
                   "share"
                 ],
-                "type": "object"
+                "type": "object",
+                "x-openknowledge-omitted-when": "not_supported"
               },
               "createdAt": {
                 "format": "date-time",
@@ -65612,7 +65926,8 @@
                       "comment",
                       "share"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   },
                   "createdAt": {
                     "format": "date-time",
@@ -67683,7 +67998,8 @@
                             "assetStorage",
                             "brainCount"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_supported"
                         }
                       },
                       "required": [
@@ -68347,7 +68663,8 @@
                             "assetStorage",
                             "brainCount"
                           ],
-                          "type": "object"
+                          "type": "object",
+                          "x-openknowledge-omitted-when": "not_supported"
                         }
                       },
                       "required": [
@@ -69040,7 +69357,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -69704,7 +70022,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -70386,7 +70705,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -71050,7 +71370,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -71726,7 +72047,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -72390,7 +72712,8 @@
                       "assetStorage",
                       "brainCount"
                     ],
-                    "type": "object"
+                    "type": "object",
+                    "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "required": [
@@ -73653,7 +73976,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -74317,7 +74641,8 @@
                           "assetStorage",
                           "brainCount"
                         ],
-                        "type": "object"
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_supported"
                       }
                     },
                     "required": [
@@ -75010,7 +75335,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -75674,7 +76000,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -76356,7 +76683,8 @@
                         "assetStorage",
                         "brainCount"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_supported"
                     }
                   },
                   "required": [
@@ -77020,7 +77348,8 @@
                         "assetStorage",
                         "brainCount"
                       ],
-                      "type": "object"
+                      "type": "object",
+                      "x-openknowledge-omitted-when": "not_supported"
                     }
                   },
                   "required": [
@@ -77696,7 +78025,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -78360,7 +78690,8 @@
                     "assetStorage",
                     "brainCount"
                   ],
-                  "type": "object"
+                  "type": "object",
+                  "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "required": [
@@ -79010,21 +79341,21 @@
     "cli workspaces list_plans": "8071e12f974923ea",
     "cli workspaces list_trial_offers": "4a3af1fbeae50d64",
     "cli workspaces update": "e130c5ed451fa6d4",
-    "mcp account": "ed22ee67e5adf534",
+    "mcp account": "f77816709de5dba8",
     "mcp brains": "640511a2e44e437b",
     "mcp bug_report": "60b521c1ef7a461e",
-    "mcp comments": "9a8f17d371481b5e",
+    "mcp comments": "aeea31ef1ae27862",
     "mcp exec": "d4a33beacf59f94a",
     "mcp invitations": "039941c84126774f",
-    "mcp links": "dac75c0d27692885",
+    "mcp links": "e1921cb8c708aee4",
     "mcp members": "72be9d7d6718b1ed",
-    "mcp properties": "434c884e94d98dd9",
+    "mcp properties": "7d26adab5c43359b",
     "mcp publish": "86ca2005401af4a0",
     "mcp read_asset": "3a4496c5a04851aa",
     "mcp search": "fd875d24faf45119",
     "mcp settings": "cf24bc1cff3836aa",
     "mcp share": "66dd58e89c1bc69a",
-    "mcp shared_with_me": "76b7dfe33bbd437b",
+    "mcp shared_with_me": "ebbaa151b48bca6d",
     "mcp single-brain brains": "adc8b774f0105bec",
     "mcp skill_registry": "a84c17b8177adcb1",
     "mcp skills": "f1182399dddc0687",
@@ -79036,103 +79367,103 @@
   "cliSchemas": {
     "cli account": {
       "input": "5ca20d77941de9a6",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account create_my_theme": {
       "input": "e39435d286be7259",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account delete_my_theme": {
       "input": "3cfd589cd03084c1",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account get_my": {
       "input": "0824e4bce5c36068",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account get_my_settings": {
       "input": "06c35a9c8e5c38ad",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account get_my_theme": {
       "input": "ea003426a5fe0322",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account list_my_themes": {
       "input": "08c22e0d65a08163",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account update_my": {
       "input": "825b5c91c95bd57f",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account update_my_settings": {
       "input": "5a46b079597fa5ec",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli account update_my_theme": {
       "input": "1e0d54e93555145e",
-      "output": "92d37d1ec2550b08"
+      "output": "df973dbe5fabe94e"
     },
     "cli brains": {
       "input": "c7e4c8c0af9f8420",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains bind_folder": {
       "input": "d69971f0fc249cb7",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains create": {
       "input": "bee8aaa035318874",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains create_from_folder": {
       "input": "50e91c868e6cad91",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains create_local": {
       "input": "c25879a97fd16c79",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains delete": {
       "input": "88a4ce5801dac277",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains get": {
       "input": "8dadf5561d85e085",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains get_space": {
       "input": "8e60ddbe679da30f",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains leave": {
       "input": "0cbb347eb65cea31",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains list": {
       "input": "1aa770824f77f94a",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains preview_transfer": {
       "input": "58aef1445315ad1b",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains preview_workspace_brain_alias": {
       "input": "13ac40e84b5f90e7",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains sync_folder": {
       "input": "775a951bcc5fff64",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains transfer": {
       "input": "e9e85fb84d00dcd4",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli brains update": {
       "input": "15456b94f832835c",
-      "output": "5b143a5b1d3f32a5"
+      "output": "737b808fd0c2c70e"
     },
     "cli bug_report": {
       "input": "951b7c808e4e8f6a",
@@ -79140,39 +79471,39 @@
     },
     "cli comments": {
       "input": "56f22a069ac7ab18",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments create": {
       "input": "795a4ea39a23d687",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments create_message": {
       "input": "a66d7146e1c3e8a0",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments delete": {
       "input": "e14748572e8c9efd",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments delete_message": {
       "input": "170ce622f6d9f946",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments get": {
       "input": "73cca260de21d535",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments list": {
       "input": "4b031d3d38c47965",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments update": {
       "input": "8f410a81f33439e7",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli comments update_message": {
       "input": "77162097c80bf8e2",
-      "output": "669b7fae9326b483"
+      "output": "e1984db23615e1e9"
     },
     "cli exec": {
       "input": "7b535f11133b0aa9",
@@ -79224,27 +79555,27 @@
     },
     "cli links": {
       "input": "d662cde9e0984fbc",
-      "output": "28c8b927dc3a5dda"
+      "output": "1beed50ba920d0b0"
     },
     "cli links list_backlinks": {
       "input": "5af5f3d3bfe7b20d",
-      "output": "28c8b927dc3a5dda"
+      "output": "1beed50ba920d0b0"
     },
     "cli links list_dead": {
       "input": "e12bd14bde9aadac",
-      "output": "28c8b927dc3a5dda"
+      "output": "1beed50ba920d0b0"
     },
     "cli links list_forward": {
       "input": "34e08e80f968391e",
-      "output": "28c8b927dc3a5dda"
+      "output": "1beed50ba920d0b0"
     },
     "cli links list_hubs": {
       "input": "3d867a854e9be8aa",
-      "output": "28c8b927dc3a5dda"
+      "output": "1beed50ba920d0b0"
     },
     "cli links list_orphans": {
       "input": "4fd689b84830ec06",
-      "output": "28c8b927dc3a5dda"
+      "output": "1beed50ba920d0b0"
     },
     "cli members": {
       "input": "176b909df9fbf3bb",
@@ -79280,39 +79611,39 @@
     },
     "cli properties": {
       "input": "1ed31691255638b3",
-      "output": "36ff2ff86f7eb57c"
+      "output": "4994a7ca3b793c7b"
     },
     "cli publish": {
       "input": "ca990748fbbaa517",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish get_page": {
       "input": "b9c5db4f5f6d6469",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish get_snapshot": {
       "input": "e219c39087a0dade",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish list_pages": {
       "input": "fcd26465e0f28548",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish publish_page": {
       "input": "e3ba0cef2abfd5f0",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli publish unpublish_page": {
       "input": "9ffd9b8b05bba793",
-      "output": "4a9ab76248d9d399"
+      "output": "539e6f34dc73b12a"
     },
     "cli read_asset": {
       "input": "661307d9f9d5fbbf",
@@ -79324,91 +79655,91 @@
     },
     "cli settings": {
       "input": "44481850a1a66063",
-      "output": "8aaa40835e903793"
+      "output": "b91939b96966f3b4"
     },
     "cli settings get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "8aaa40835e903793"
+      "output": "b91939b96966f3b4"
     },
     "cli settings get_device": {
       "input": "c08804dd43523fd3",
-      "output": "8aaa40835e903793"
+      "output": "b91939b96966f3b4"
     },
     "cli settings update": {
       "input": "cc6547088631f88e",
-      "output": "8aaa40835e903793"
+      "output": "b91939b96966f3b4"
     },
     "cli settings update_device": {
       "input": "eaa9fa39d9d42687",
-      "output": "8aaa40835e903793"
+      "output": "b91939b96966f3b4"
     },
     "cli share": {
       "input": "54371b379f3ee42e",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli share add": {
       "input": "8e13bb01f21c8128",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli share get": {
       "input": "243a405f982e036f",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli share list": {
       "input": "bc6428fd918e1065",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli share lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli share remove": {
       "input": "9a65c0d31ac223d8",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli share update": {
       "input": "b1992328a2572add",
-      "output": "556ceca63c3343df"
+      "output": "3aab1d1c6617c049"
     },
     "cli shared_with_me": {
       "input": "b048e5f4444d3574",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me find_replace_content": {
       "input": "25f177d6f0997b9a",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me get": {
       "input": "bc18aa2d6f023f4f",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me get_content": {
       "input": "16dd03d8e077f3df",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me list_headings": {
       "input": "ebbb784909b55700",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me list_my_shared": {
       "input": "635fbc1bef135703",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me lookup": {
       "input": "45679de304c8f2fa",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me lookup_content": {
       "input": "73556cd0caf65c17",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me undo": {
       "input": "95c2c115ab99e841",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli shared_with_me write_content": {
       "input": "9e8b082f03f6abab",
-      "output": "58c59b6fa565de95"
+      "output": "1492c1066604c8a5"
     },
     "cli skill_registry": {
       "input": "68f523dabb505787",
@@ -79432,31 +79763,31 @@
     },
     "cli skills": {
       "input": "2c660f783e435012",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli skills get_upstream": {
       "input": "4b1c5b082323ab48",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli skills reimport": {
       "input": "0b9cf2a4add2d2a3",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli skills revert": {
       "input": "e917ce2f9338d2a9",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli skills update": {
       "input": "97270ed0c2f16bf0",
-      "output": "d0e30672b54ad2b7"
+      "output": "1668b47948951abb"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",
@@ -79484,79 +79815,79 @@
     },
     "cli versions": {
       "input": "8f599875404f36a4",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions get_asset": {
       "input": "4b5842be2374c955",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions get_document": {
       "input": "561c116646305784",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions list_asset": {
       "input": "f0f483b1f1508617",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions list_document": {
       "input": "74c7e1d458a7fa7c",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions restore_asset": {
       "input": "3c5b9fb37993a5e3",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli versions restore_document": {
       "input": "27f64e542b4e8eb8",
-      "output": "f2620f91e3dc1796"
+      "output": "9f850aa8f5b4c561"
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces get": {
       "input": "bccd0cae32710203",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces get_plan": {
       "input": "ed0de57a1e3da5d6",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces get_trial_offer": {
       "input": "7b05bc2b482d8999",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces join": {
       "input": "3da1793e34bc2694",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces leave": {
       "input": "d33d13b31823018a",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces list": {
       "input": "ea30237b060386cb",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces list_my_joinable": {
       "input": "fb778b173d394f01",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces list_plans": {
       "input": "0376cd14ad7b3864",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces list_trial_offers": {
       "input": "d446bb1669bed722",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     },
     "cli workspaces update": {
       "input": "1bbf1ac046a92773",
-      "output": "0600aa27bd332dcb"
+      "output": "16a904f5626cac73"
     }
   }
 }

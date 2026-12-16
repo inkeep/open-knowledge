@@ -32,7 +32,14 @@ export function isSingleValueSchema(schema: unknown): boolean {
   return types.length > 0 && types.every((type) => SINGLE_VALUE_TYPES.has(String(type)));
 }
 
-const ANNOTATION_KEYS = new Set(['description', 'title', 'deprecated', 'examples', 'example']);
+const ANNOTATION_KEYS = new Set([
+  'description',
+  'title',
+  'deprecated',
+  'examples',
+  'example',
+  'x-openknowledge-omitted-when',
+]);
 
 function isBareReference(schema: unknown): boolean {
   return (

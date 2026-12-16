@@ -61,7 +61,14 @@ export function branchKind(branch: unknown): string | null | undefined {
   return kinds.size === 1 ? kinds.values().next().value : undefined;
 }
 
-const ANNOTATIONS = new Set(['description', 'title', 'examples', 'deprecated', '$comment']);
+const ANNOTATIONS = new Set([
+  'description',
+  'title',
+  'examples',
+  'deprecated',
+  '$comment',
+  'x-openknowledge-omitted-when',
+]);
 
 const GROUP_ANNOTATIONS = new Set([
   ...ANNOTATIONS,

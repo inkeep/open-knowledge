@@ -1,6 +1,7 @@
 import {
   type CommentMentionCandidatesOutcome,
   commentMentionToken,
+  peopleFromCandidates,
 } from '@inkeep/openknowledge-core/comments-api';
 import { localApiContract } from '@inkeep/openknowledge-core/local-api';
 import { implement } from '@orpc/server';
@@ -27,9 +28,11 @@ export function createLocalCommentsApi(deps: LocalCommentsApiDeps, semantics: Lo
               ...candidate,
               mentionToken: commentMentionToken(candidate.userId),
             })),
-            ...(listed.people === undefined
-              ? {}
-              : { people: [...listed.people], peopleComplete: listed.peopleComplete }),
+            people:
+              listed.people === undefined
+                ? peopleFromCandidates(listed.candidates)
+                : [...listed.people],
+            peopleComplete: listed.peopleComplete ?? false,
           };
         }),
       },

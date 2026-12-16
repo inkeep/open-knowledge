@@ -85,7 +85,7 @@ describe('agent host routing', () => {
     setFreshBrainRuntime(true);
     expect(mod.desktopHostsAgents()).toBe(true);
     const fetched = vi.fn(async (_url: URL | string, _init?: RequestInit) =>
-      Response.json({ agents: [], stale: false, maxThreads: 8 }),
+      Response.json({ agents: [], stale: false, registryUnreachable: false, maxThreads: 8 }),
     );
     vi.stubGlobal('fetch', fetched);
     const api = await mod.connectAgentHostApi({ validation: 'except-outputs' });

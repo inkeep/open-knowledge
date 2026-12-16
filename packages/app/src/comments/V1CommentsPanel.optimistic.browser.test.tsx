@@ -1,5 +1,5 @@
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
-import type { PublicApiOutputs } from '@inkeep/openknowledge-core/public-api';
+import type { LocalApiOutputs } from '@inkeep/openknowledge-core/local-api';
 import { type Span, type SpanOptions, type Tracer, trace } from '@opentelemetry/api';
 import {
   act,
@@ -95,7 +95,12 @@ function thread(
     brainId: FIXTURE_BRAIN_ID,
     id: threadId,
     documentId: DOC_ID,
-    target: { kind: 'text', quote: threadId === 'alpha' ? 'Alpha passage' : 'beta passage' },
+    target: {
+      kind: 'text',
+      quote: threadId === 'alpha' ? 'Alpha passage' : 'beta passage',
+      prefix: null,
+      suffix: null,
+    },
     visibility: 'shared',
     createdBy: { userId: 'principal-me', name: '', image: null, email: '' },
     actor: null,
@@ -145,12 +150,13 @@ beforeAll(() => {
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() === 'GET' &&
     new URL(input instanceof Request ? input.url : String(input), location.href).pathname ===
-      '/v1/brains/local/comments/mention-candidates'
+      '/v1/local/comments/mention-candidates'
       ? Promise.resolve(
           Response.json({
             candidates: [],
             people: [],
-          } satisfies PublicApiOutputs['brains']['comments']['mentionCandidates']['list']),
+            peopleComplete: false,
+          } satisfies LocalApiOutputs['comments']['mentionCandidates']['list']),
         )
       : beneath(input, init),
   );

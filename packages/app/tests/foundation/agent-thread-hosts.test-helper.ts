@@ -168,7 +168,7 @@ async function openHosts(report: (line: string) => void, testPath: string | unde
   const server = await startAgentHostServer({
     token,
     log,
-    catalog: async () => ({ agents: [], stale: false, maxThreads: 8 }),
+    catalog: async () => ({ agents: [], stale: false, registryUnreachable: false, maxThreads: 8 }),
     models: async (agentId) => ({ agentId, candidates: [], reason: 'unsupported' }),
     manager: async (brain) => {
       connections.set(brain, (connections.get(brain) ?? 0) + 1);
