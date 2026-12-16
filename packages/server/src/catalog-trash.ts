@@ -160,7 +160,7 @@ export function createCatalogTrashOperations(
         ...(await authorized(pageWrite(application, caller.context))),
       });
       if (!outcome.ok) throw restoreRefusal(outcome.reason);
-      return { entry: publicTrashEntry(outcome.entry) };
+      return publicTrashEntry(outcome.entry);
     },
 
     async emptyTrash(caller) {

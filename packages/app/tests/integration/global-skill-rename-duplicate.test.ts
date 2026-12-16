@@ -137,10 +137,9 @@ describe('global skill duplicate and rename', () => {
     const response = await post(`/${fromName}/move`, { toName });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      from: `.agents/skills/${fromName}`,
-      to: `.agents/skills/${toName}`,
-    });
+    const renamed = await response.json();
+    expect(renamed).toMatchObject({ name: toName, path: `.agents/skills/${toName}/SKILL.md` });
+    expect(renamed).not.toHaveProperty('warnings');
     for (const host of ['claude', 'cursor']) {
       expect(existsSync(hostDir(host, fromName))).toBe(false);
       expect(skillMd(host, toName)).toBe(
@@ -265,7 +264,8 @@ describe('global skill duplicate and rename', () => {
 
     expect(response.status).toBe(201);
     expect(await response.json()).toMatchObject({
-      skill: { name: toName, path: `.agents/skills/${toName}/SKILL.md` },
+      name: toName,
+      path: `.agents/skills/${toName}/SKILL.md`,
     });
     expect(skillMd('agents', toName)).toBe(skillMdOf(toName));
     expect(readFileSync(join(hostDir('agents', toName), 'references', 'notes.md'), 'utf8')).toBe(

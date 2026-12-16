@@ -120,13 +120,13 @@ export function skillsCommand(): Command {
         process.exitCode = 1;
         return;
       }
-      const name = imported.skill.name;
+      const name = imported.name;
       if (imported.outcome === 'unchanged') {
         process.stdout.write(`${info('Already imported:')} ${accent(name)} (identical content).\n`);
         return;
       }
       process.stdout.write(
-        `${success('Imported')} ${accent(name)} from ${dim(imported.skill.origin?.source ?? source)}.\n` +
+        `${success('Imported')} ${accent(name)} from ${dim(imported.origin?.source ?? source)}.\n` +
           `${dim("Saved as versioned content in this brain's skill home. Scripts shown, never run.")}\n`,
       );
       for (const w of imported.warnings ?? []) {

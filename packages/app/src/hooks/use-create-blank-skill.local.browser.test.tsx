@@ -37,7 +37,6 @@ vi.mock('@/lib/skills-api', () => ({
     return (
       saveResult ?? {
         ok: true as const,
-        created: true,
         warnings: [],
         path: `.openknowledge/skills/${input.name}`,
       }

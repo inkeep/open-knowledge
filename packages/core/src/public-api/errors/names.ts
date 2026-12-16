@@ -115,7 +115,6 @@ export const ERROR_NAMES = {
   'collab-server-not-running': 'The collaboration server is not running.',
   'collision-exhaustion': 'No free name could be found for the new file.',
   'comment-document-not-found': 'The commented document does not exist.',
-  'comment-last-message': 'A thread keeps at least one message; delete the thread instead.',
   'comment-mention-invalid': 'The comment mentions someone who cannot be mentioned here.',
   'comment-message-not-found': 'The comment message does not exist.',
   'comment-passage-not-found':
@@ -262,6 +261,7 @@ export const ERROR_NAMES = {
   'invitation-limit': 'Too many invitations were sent; try again later.',
   'invitation-unusable': 'The invitation was already answered, has expired or was revoked.',
   'last-brain-owner': 'You are the only Owner of one or more brains.',
+  'last-message-not-deletable': 'A thread keeps at least one message; delete the thread instead.',
   'last-owner': 'The change would leave no Owner.',
   'legacy-arguments': 'The call used arguments from an earlier tool version.',
   'links-not-permitted': 'Links and tags are not available to this caller.',

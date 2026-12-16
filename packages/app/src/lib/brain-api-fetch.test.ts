@@ -101,7 +101,21 @@ const brainSkill = (name: string, fields: Record<string, unknown> = {}) => ({
   plugin: null,
   ...fields,
 });
-const imported = (name: string) => ({ skill: brainSkill(name), outcome: 'created' });
+const imported = (name: string) => ({ ...brainSkill(name), outcome: 'created' });
+const reimported = (name: string, source: string, fields: Record<string, unknown> = {}) => ({
+  ...brainSkill(name, {
+    origin: {
+      source,
+      publisher: null,
+      skill: null,
+      marketplaceUrl: null,
+      importedAt: '2026-12-06T00:00:00.000Z',
+      autoUpdate: null,
+    },
+  }),
+  source,
+  ...fields,
+});
 
 const connection = vi.hoisted(() => ({ failure: undefined as unknown }));
 const accountConnection = vi.hoisted(() => ({
@@ -2903,12 +2917,13 @@ describe('brain API operations', () => {
     const reimport = brains.skills.reimport;
     onTestFinished(() => reimport.mockReset());
     reimport
-      .mockResolvedValueOnce({
-        updated: true,
-        source: 'o/r',
-        warnings: [{ code: 'skill_body_too_long', detail: 'w' }],
-      })
-      .mockResolvedValueOnce({ updated: false, source: 'o/r' })
+      .mockResolvedValueOnce(
+        reimported('a', 'o/r', {
+          updated: true,
+          warnings: [{ code: 'skill_body_too_long', detail: 'w' }],
+        }),
+      )
+      .mockResolvedValueOnce(reimported('b', 'o/r', { updated: false }))
       .mockRejectedValueOnce(
         await reimportRefused(400, 'This skill has no recorded import source to update from.', {
           reason: 'invalid_request',
@@ -2926,7 +2941,7 @@ describe('brain API operations', () => {
           type: 'urn:openknowledge:error:not-found',
         }),
       )
-      .mockResolvedValueOnce({ updated: true, source: 'x/y' });
+      .mockResolvedValueOnce(reimported('f', 'x/y', { updated: true }));
     const response = await callBrainSkills('reimportEach', {
       body: { scope: 'project', names: ['a', 'b', 'c', 'd', 'e', 'a', 'f'] },
     });
@@ -3006,21 +3021,9 @@ describe('brain API operations', () => {
     const reimport = brains.skills.reimport;
     onTestFinished(() => reimport.mockReset());
     reimport
-      .mockResolvedValueOnce({
-        name: 'a',
-        updated: true,
-        source: 'o/r',
-        warnings: [],
-        warningCodes: [],
-      })
+      .mockResolvedValueOnce(reimported('a', 'o/r', { updated: true }))
       .mockRejectedValueOnce(await serverRefused('permission', { permission: 'can_edit' }))
-      .mockResolvedValue({
-        name: 'unexpected',
-        updated: true,
-        source: 'o/r',
-        warnings: [],
-        warningCodes: [],
-      });
+      .mockResolvedValue(reimported('unexpected', 'o/r', { updated: true }));
     const response = await callBrainSkills('reimportEach', {
       body: { scope: 'project', names: ['a', 'b', 'c'] },
     });

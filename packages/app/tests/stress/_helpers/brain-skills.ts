@@ -33,10 +33,8 @@ export async function createBrainSkill(
   const text = await res.text();
   if (res.status !== 200 && res.status !== 201)
     throw new Error(`PUT skill failed for ${name}: ${res.status} ${text}`);
-  const { skill, created } = JSON.parse(text) as { skill: { path: string }; created: boolean };
-  if (res.status !== (created ? 201 : 200))
-    throw new Error(`PUT skill for ${name} answered ${res.status} with created ${created}`);
-  return { path: skill.path, created };
+  const { path } = JSON.parse(text) as { path: string };
+  return { path, created: res.status === 201 };
 }
 
 export async function writeBrainSkillFile(

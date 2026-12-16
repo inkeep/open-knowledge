@@ -4048,13 +4048,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           shares.filter((share) => share !== selected),
         );
         return ok({
-          entry: {
-            kind: selected.person.kind,
-            user: selected.person.user,
-            role: selected.role,
-            direct: { role: selected.role, etag: selected.etag },
-            accessFrom: 'document',
-          },
+          kind: selected.person.kind,
+          user: selected.person.user,
+          role: selected.role,
+          direct: { role: selected.role, etag: selected.etag },
+          accessFrom: 'document',
         });
       }
       case 'brains.trash.list': {
@@ -4088,7 +4086,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (trash === undefined || entry === undefined)
           return refusal(operation, 'NOT_FOUND', 'Trash entry not found');
         trash.entries = trash.entries.filter((candidate) => candidate !== entry);
-        if (operation === 'brains.trash.delete') return ok({ entry });
+        if (operation === 'brains.trash.delete') return ok(entry);
         return ok({
           entry,
           restoredPath: trash.restoredPaths[entry.id] ?? entry.path,

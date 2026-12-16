@@ -229,7 +229,7 @@ describe('adding an Explore skill on a computer with Global skills', () => {
     serveDeviceSkills().answerLocal('device.skills.import', async (request) => {
       const body = (await request.json()) as Record<string, unknown>;
       requests.push({ method: request.method, path: new URL(request.url).pathname, body });
-      return { skill: deviceSkill(NAME), outcome: 'created' };
+      return { ...deviceSkill(NAME), outcome: 'created' };
     });
     renderPreview();
 

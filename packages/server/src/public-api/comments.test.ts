@@ -271,7 +271,7 @@ const providerFailures: Record<
   'last-message': {
     failure: { ok: false, reason: 'last-message' },
     status: 409,
-    code: 'COMMENT_LAST_MESSAGE',
+    code: 'LAST_MESSAGE_NOT_DELETABLE',
     message: 'A thread keeps at least one message; delete the thread instead',
     writesOnly: true,
   },

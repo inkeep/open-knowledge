@@ -598,7 +598,7 @@ describe.each(['sqlite', 'cloud-in-electron'] as const)(
           route: `${request.method} ${new URL(request.url).pathname}`,
           body: await request.json(),
         };
-        return { skill: deviceSkill('blank-skill'), created: true };
+        return deviceSkill('blank-skill');
       });
       vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
         const url = new URL(input instanceof Request ? input.url : input, window.location.href);

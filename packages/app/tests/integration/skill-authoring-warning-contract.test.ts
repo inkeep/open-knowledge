@@ -14,7 +14,12 @@ let sourceRoot: string;
 const codes = ['skill_name_vendor_word', 'skill_body_too_long'];
 const brainSkills = '/v1/brains/local/skills';
 const body = (count: number) => Array.from({ length: count }, (_, i) => `Line ${i}.`).join('\n');
-const request = async (path: string, input: Record<string, unknown>, method = 'POST') => {
+const request = async (
+  path: string,
+  input: Record<string, unknown>,
+  method = 'POST',
+  status?: 200 | 201,
+) => {
   const response = await cliFetch(`http://127.0.0.1:${server.port}${path}`, {
     method,
     headers: { 'content-type': 'application/json' },
@@ -22,7 +27,7 @@ const request = async (path: string, input: Record<string, unknown>, method = 'P
   });
   const result = await response.json();
   expect(response.status, JSON.stringify(result)).toBe(
-    result.created === true || result.outcome === 'created' ? 201 : 200,
+    status ?? (result.outcome === 'created' ? 201 : 200),
   );
   return result;
 };
@@ -58,12 +63,16 @@ afterAll(async () => {
 describe('authoring warning codes across skill entry points', () => {
   test('create and edit emit each authoring warning once with the matching code', async () => {
     const name = 'claude-write-warning';
-    for (const lines of [601, 602]) {
+    for (const [lines, status] of [
+      [601, 201],
+      [602, 200],
+    ] as const) {
       expectBrainWarnings(
         await request(
           `${brainSkills}/${name}`,
           { body: body(lines), frontmatter: { name, description: 'Warnings' } },
           'PUT',
+          status,
         ),
       );
     }

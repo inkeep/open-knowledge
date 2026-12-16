@@ -9,7 +9,8 @@ let server: TestServer;
 let tmpHome: string;
 
 interface Written {
-  skill: { description: string | null; unservableReason: string | null };
+  description: string | null;
+  unservableReason: string | null;
   warnings: Array<{ code: string }>;
 }
 
@@ -35,7 +36,7 @@ describe('a skill with an empty description (PRD-7596)', () => {
   test('is written and moved, and lists as unservable, instead of a hard error', async () => {
     const written = await put('nodesc', '');
     expect(written.status).toBe(201);
-    const { skill } = (await written.json()) as Written;
+    const skill = (await written.json()) as Written;
     expect(skill.description).toBeNull();
     expect(skill.unservableReason).toBe('description_missing');
     const moved = await moveToAgents('nodesc');

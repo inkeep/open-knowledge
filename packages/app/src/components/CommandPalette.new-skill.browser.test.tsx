@@ -30,10 +30,8 @@ const skills = vi.hoisted(() => {
     },
     pendingSave(scope: string, name: string) {
       skills.saved.push(`${scope}:${name}`);
-      return new Promise<{ ok: true; created: true; warnings: []; path: string }>((resolve) => {
-        settlers.push(() =>
-          resolve({ ok: true, created: true, warnings: [], path: `${name}/SKILL.md` }),
-        );
+      return new Promise<{ ok: true; warnings: []; path: string }>((resolve) => {
+        settlers.push(() => resolve({ ok: true, warnings: [], path: `${name}/SKILL.md` }));
       });
     },
   };

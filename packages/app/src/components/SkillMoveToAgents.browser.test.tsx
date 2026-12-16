@@ -159,9 +159,8 @@ function serveGlobalSkill() {
 
 function globalMoved(): Response {
   return Response.json({
-    path: '.agents/skills/release-notes/SKILL.md',
+    ...deviceSkill('release-notes', { hosts: ['agents', 'claude'], symlinkedHosts: ['claude'] }),
     moved: true,
-    symlinkedHosts: ['claude'],
   });
 }
 

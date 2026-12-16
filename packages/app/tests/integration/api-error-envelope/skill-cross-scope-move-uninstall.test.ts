@@ -102,9 +102,9 @@ async function moveCrossScope(
 ): Promise<string> {
   const put = await putSkill(to, name);
   expect(put.status).toBe(201);
-  const payload = (await put.json()) as { path?: string; skill?: { path: string } };
+  const payload = (await put.json()) as { path?: string };
   expect((await delSkill(from, name)).status).toBe(200);
-  return (payload.skill?.path ?? payload.path ?? '').replace(/\/SKILL\.md$/, '');
+  return (payload.path ?? '').replace(/\/SKILL\.md$/, '');
 }
 
 beforeAll(async () => {

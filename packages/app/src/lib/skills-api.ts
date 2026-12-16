@@ -450,19 +450,17 @@ export async function saveSkill(input: {
   host?: string;
   frontmatter: SkillFrontmatter;
   body: string;
-}): Promise<WriteResult<{ created: boolean; warnings: string[]; path?: string }>> {
+}): Promise<WriteResult<{ warnings: string[]; path?: string }>> {
   try {
     const res = await callSkills('update', input.scope, { body: input });
     if (!res.ok) return { ok: false, error: await readErrorBody(res) };
     const payload = (await res.json().catch(() => null)) as {
-      created?: boolean;
       warnings?: string[];
       path?: string;
     } | null;
     emitSkillsChanged();
     return {
       ok: true,
-      created: payload?.created ?? false,
       warnings: payload?.warnings ?? [],
       ...(typeof payload?.path === 'string' ? { path: payload.path } : {}),
     };

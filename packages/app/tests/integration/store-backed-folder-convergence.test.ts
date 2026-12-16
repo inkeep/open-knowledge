@@ -1172,15 +1172,12 @@ describe('skill list properties on the store-backed folder host', () => {
       },
       201,
     );
-    expect(created).toMatchObject({
-      skill: { path: '.agents/skills/writer/SKILL.md' },
-      created: true,
-    });
+    expect(created).toMatchObject({ path: '.agents/skills/writer/SKILL.md' });
     expect(created).not.toHaveProperty('warnings');
     const patched = await patchSkill('writer', {
       listChanges: { tags: { add: ['prose', 'docs'], remove: ['draft'] } },
     });
-    expect(patched).toMatchObject({ skill: { name: 'writer' } });
+    expect(patched).toMatchObject({ name: 'writer' });
     expect(patched).not.toHaveProperty('warnings');
     const changed =
       '---\nname: writer\ndescription: Writes.\nowner: Docs team\ntags:\n  - docs\n  - prose\n---\n# Writer\n\nWrites things.\n';

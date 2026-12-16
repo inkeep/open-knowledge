@@ -96,7 +96,8 @@ describe('skill rename moves, never copies (PRD-7603)', () => {
       body: JSON.stringify({ toName: 'bar' }),
     });
     expect(rename.status).toBe(200);
-    const moved = (await rename.json()) as { to: string };
+    const moved = (await rename.json()) as { name: string; path: string };
+    expect(moved.name).toBe('bar');
 
     expect(existsSync(editorCopy('claude', 'foo'))).toBe(false);
     expect(existsSync(editorCopy('cursor', 'foo'))).toBe(false);
@@ -106,7 +107,7 @@ describe('skill rename moves, never copies (PRD-7603)', () => {
     for (const editor of ['claude', 'cursor'] as const)
       expect(lstatSync(editorDir(editor, 'bar')).isSymbolicLink()).toBe(true);
     for (const copy of [
-      join(server.contentDir, moved.to, 'SKILL.md'),
+      join(server.contentDir, moved.path),
       editorCopy('claude', 'bar'),
       editorCopy('cursor', 'bar'),
     ])

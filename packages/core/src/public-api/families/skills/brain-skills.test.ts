@@ -69,17 +69,94 @@ describe('brain skills replies', () => {
     );
   });
 
-  it('answers a fork resolution with the skill and the trashed copies, leaving warnings out when there are none', async () => {
-    const resolved = {
-      skill: { ...skill, forks: [] },
-      trashEntries: [{ trashEntryId: 'trs_2' }],
+  it('answers a create or replace with the skill itself and its warnings, and refuses the former wrapper', async () => {
+    const written = {
+      ...skill,
+      warnings: [{ code: 'skill_body_too_long', detail: 'The body is long.' }],
     };
+    const input = {
+      brainId: BRAIN_ID,
+      name: 'trip-log',
+      frontmatter: { description: 'Use when logging a trip.' },
+    };
+    expect(await answering(written).update(input)).toStrictEqual(written);
+    await expect(answering({ skill, created: true }).update(input)).rejects.toThrow();
+  });
+
+  it('answers a list change and a duplicate with the skill itself', async () => {
     expect(
-      await answering(resolved).resolveFork({
+      await answering(skill).patch({ brainId: BRAIN_ID, name: 'trip-log', listChanges: {} }),
+    ).toStrictEqual(skill);
+    const copy = { ...skill, name: 'trip-log-2', path: '.agents/skills/trip-log-2/SKILL.md' };
+    expect(
+      await answering(copy).duplicate({
         brainId: BRAIN_ID,
         name: 'trip-log',
-        keep: 'agents',
+        toName: 'trip-log-2',
       }),
-    ).toStrictEqual(resolved);
+    ).toStrictEqual(copy);
+  });
+
+  it('answers an import with the skill itself and its outcome beside it', async () => {
+    const imported = { ...skill, outcome: 'replaced' };
+    expect(
+      await answering(imported).import({
+        brainId: BRAIN_ID,
+        source: 'acme/skills',
+        skill: 'trip-log',
+      }),
+    ).toStrictEqual(imported);
+    await expect(
+      answering({ skill, outcome: 'replaced' }).import({
+        brainId: BRAIN_ID,
+        source: 'acme/skills',
+        skill: 'trip-log',
+      }),
+    ).rejects.toThrow();
+  });
+
+  it('answers a rename with the skill under its new name, and refuses the former from and to', async () => {
+    const renamed = {
+      ...skill,
+      name: 'trip-journal',
+      path: '.agents/skills/trip-journal/SKILL.md',
+    };
+    const input = { brainId: BRAIN_ID, name: 'trip-log', toName: 'trip-journal' };
+    expect(await answering(renamed).move(input)).toStrictEqual(renamed);
+    await expect(
+      answering({ from: '.agents/skills/trip-log', to: '.agents/skills/trip-journal' }).move(input),
+    ).rejects.toThrow();
+  });
+
+  it('answers a move into .agents/skills, an update from the source and a revert with the skill itself and what happened beside it', async () => {
+    const input = { brainId: BRAIN_ID, name: 'trip-log' };
+    const moved = { ...skill, moved: true };
+    expect(await answering(moved).moveToAgents(input)).toStrictEqual(moved);
+    const updated = { ...skill, updated: true, source: 'acme/skills' };
+    expect(await answering(updated).reimport(input)).toStrictEqual(updated);
+    await expect(
+      answering({ updated: true, source: 'acme/skills' }).reimport(input),
+    ).rejects.toThrow();
+    const reverted = { ...skill, restoredFiles: ['SKILL.md'] };
+    expect(await answering(reverted).revert(input)).toStrictEqual(reverted);
+  });
+
+  it('answers a fork resolution with the skill itself and the trash entries of the discarded copies, leaving warnings out when there are none', async () => {
+    const trashEntry = {
+      id: 'trs_2',
+      kind: 'folder',
+      path: '.codex/skills/trip-log',
+      deletedAt: '2026-12-07T10:00:00.000Z',
+      createdAt: '2026-12-07T10:00:00.000Z',
+      expiresAt: '2026-12-14T10:00:00.000Z',
+      bytes: 120,
+      fileCount: 2,
+    };
+    const resolved = { ...skill, forks: [], trashEntries: [trashEntry] };
+    const input = { brainId: BRAIN_ID, name: 'trip-log', keep: 'agents' };
+    expect(await answering(resolved).resolveFork(input)).toStrictEqual(resolved);
+    await expect(
+      answering({ ...resolved, trashEntries: [{ trashEntryId: 'trs_2' }] }).resolveFork(input),
+    ).rejects.toThrow();
   });
 });

@@ -11,11 +11,8 @@ import {
   refuseTextListChanges,
   SKILL_CONTENT_LIST_MAX_BYTES,
   SkillDeleteSuccessSchema,
-  SkillMoveSuccessSchema,
   SkillMoveToAgentsSuccessSchema,
   SkillNameSchema,
-  SkillPutSuccessSchema,
-  SkillResolveForkSuccessSchema,
   SkillWriteSuccessSchema,
   skillForkKeepField,
   skillListChangesField,
@@ -132,7 +129,7 @@ const putLocalDeviceSkill = procedure(
     path: skillPath,
     operationId: 'local_device_skills_update',
     summary: 'Create or replace a Global skill',
-    description: `Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in \`~/.agents/skills\` if needed. An omitted \`body\` keeps the current one. \`created\` says whether this call created the skill. To add or remove values of a list property such as \`tags\`, use \`local_device_skills_patch\`. ${WRITE_RULE}`,
+    description: `Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in \`~/.agents/skills\` if needed. An omitted \`body\` keeps the current one. A new skill answers \`201\`. To add or remove values of a list property such as \`tags\`, use \`local_device_skills_patch\`. ${WRITE_RULE}`,
     tags,
     successResponses: {
       200: { description: 'The replacement skill.' },
@@ -149,7 +146,7 @@ const putLocalDeviceSkill = procedure(
       body: SkillPutRequestSchema.shape.body,
     }),
   )
-  .output(SkillPutSuccessSchema);
+  .output(SkillWriteSuccessSchema);
 
 const patchLocalDeviceSkill = procedure(
   {
@@ -207,7 +204,7 @@ const moveLocalDeviceSkill = procedure(
       }),
     }),
   )
-  .output(SkillMoveSuccessSchema);
+  .output(SkillWriteSuccessSchema);
 
 const duplicateLocalDeviceSkill = procedure(
   {
@@ -262,7 +259,7 @@ const resolveLocalDeviceSkillFork = procedure(
 )
   .errors({ ...errors, ...causes('NOT_FORKED') })
   .input(z.strictObject({ name: writableName, keep: skillForkKeepField }))
-  .output(SkillResolveForkSuccessSchema.omit({ trashEntries: true }));
+  .output(SkillWriteSuccessSchema);
 
 const importLocalDeviceSkill = procedure(
   {

@@ -39,7 +39,7 @@ describe('scope-move round-trip keeps the skill openable', () => {
       }),
     });
     expect(put.status).toBe(201);
-    const createdPath = ((await put.json()) as { skill: { path: string } }).skill.path;
+    const createdPath = ((await put.json()) as { path: string }).path;
     const brainDocName = createdPath;
 
     const move = async (fromScope: string, toScope: string) => {

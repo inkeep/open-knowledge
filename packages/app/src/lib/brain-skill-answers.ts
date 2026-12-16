@@ -91,20 +91,24 @@ export function storedSkillContent(skill: BrainSkill, scope: StoredScope = 'proj
 }
 
 export function storedSkillPut({
-  skill,
-  created,
+  path,
   warnings,
-}: Pick<SkillOutputs['update'], 'skill' | 'created' | 'warnings'>) {
-  return { path: skill.path, created, ...storedWarnings(warnings) };
+}: Pick<SkillOutputs['update'], 'path' | 'warnings'>) {
+  return { path, ...storedWarnings(warnings) };
 }
 
 export function storedSkillImport(
-  { skill, outcome, warnings }: Pick<SkillOutputs['import'], 'skill' | 'outcome' | 'warnings'>,
+  {
+    name,
+    path,
+    outcome,
+    warnings,
+  }: Pick<SkillOutputs['import'], 'name' | 'path' | 'outcome' | 'warnings'>,
   source: unknown,
 ) {
   return {
-    name: skill.name,
-    path: skill.path,
+    name,
+    path,
     created: outcome === 'created',
     alreadyImported: outcome === 'unchanged',
     provenance: { source: typeof source === 'string' ? source : '', contentHash: '' },

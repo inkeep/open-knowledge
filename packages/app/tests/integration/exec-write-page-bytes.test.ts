@@ -77,10 +77,7 @@ async function createSkillReference(
     }),
   });
   expect(created.status, await created.clone().text()).toBe(201);
-  const skillDir = ((await created.json()) as { skill: { path: string } }).skill.path.replace(
-    /\/SKILL\.md$/,
-    '',
-  );
+  const skillDir = ((await created.json()) as { path: string }).path.replace(/\/SKILL\.md$/, '');
   const docName = `${skillDir}/references/notes.md`;
   const seeded = await putSkillFile(s, docName, SKILL_REFERENCE);
   expect(seeded.status, await seeded.clone().text()).toBe(200);

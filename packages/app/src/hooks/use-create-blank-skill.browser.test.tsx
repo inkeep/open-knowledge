@@ -24,7 +24,7 @@ vi.mock('@/lib/toast', () => ({
 vi.mock('@/lib/skills-api', () => ({
   saveSkill: async (input: { name: string }) => {
     state.saved.push(input.name);
-    return { ok: true as const, created: true, warnings: [], path: `${input.name}/SKILL.md` };
+    return { ok: true as const, warnings: [], path: `${input.name}/SKILL.md` };
   },
   listSkills: async (scope: string) => {
     state.listCalls.push(scope);

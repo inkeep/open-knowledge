@@ -38,13 +38,12 @@ describe('skill CRDT docs — end to end', () => {
       }),
     });
     expect(createRes.status).toBe(201);
-    const createBody = (await createRes.json()) as { skill: { path: string }; created: boolean };
-    expect(createBody.created).toBe(true);
-    expect(createBody.skill.path.startsWith('.openknowledge/skills/')).toBe(false);
-    const skillFile = resolve(server.contentDir, createBody.skill.path);
+    const createBody = (await createRes.json()) as { path: string };
+    expect(createBody.path.startsWith('.openknowledge/skills/')).toBe(false);
+    const skillFile = resolve(server.contentDir, createBody.path);
     expect(await pollFor(skillFile)).toBe(true);
 
-    const client = await createTestClient(server.port, createBody.skill.path, {
+    const client = await createTestClient(server.port, createBody.path, {
       skipInvariantWatcher: true,
     });
     const editRes = await cliFetch(brainApiUrl(server.port, 'skills/put-routed'), {

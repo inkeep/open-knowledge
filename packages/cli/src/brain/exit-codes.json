@@ -195,7 +195,7 @@
     "comment-passage-not-found": 64,
     "comment-mention-invalid": 64,
     "comments-forbidden": 65,
-    "comment-last-message": 65,
+    "last-message-not-deletable": 65,
     "payload-too-large": 65,
     "comments-authority-unavailable": 75
   },

@@ -227,7 +227,7 @@ test('project skill moves refresh backlinks and tags at the relocated content do
       ),
     );
     expect(created.status).toBe(201);
-    const createdDoc = String((created.body.skill as { path: string }).path);
+    const createdDoc = String((created.body as { path: string }).path);
 
     await pollUntil(async () => {
       const tags = await tagDocuments(server.baseUrl, 'skill-lifecycle');

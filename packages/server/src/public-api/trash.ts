@@ -1,5 +1,4 @@
 import type {
-  PublicTrashDeleteAnswer,
   PublicTrashEntryAnswer,
   PublicTrashListAnswer,
   PublicTrashRestoreAnswer,
@@ -57,7 +56,7 @@ export interface TrashOperations {
   deleteTrashEntry(
     input: { readonly entryId: string },
     caller: TrashCaller,
-  ): Promise<PublicTrashDeleteAnswer>;
+  ): Promise<PublicTrashEntryAnswer>;
 }
 
 export interface BrainTrashPublicApiOptions

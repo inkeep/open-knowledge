@@ -172,8 +172,20 @@
   "projectWarnings": {
     "status": 200,
     "body": {
-      "from": ".agents/skills/old-name",
-      "to": ".agents/skills/new-name",
+      "name": "new-name",
+      "description": null,
+      "path": ".agents/skills/new-name/SKILL.md",
+      "hosts": ["agents"],
+      "symlinkedHosts": [],
+      "forks": [],
+      "filePaths": [],
+      "size": null,
+      "unservableReason": null,
+      "managed": false,
+      "origin": null,
+      "modified": false,
+      "revertable": false,
+      "plugin": null,
       "warnings": [
         {
           "code": "incomplete",

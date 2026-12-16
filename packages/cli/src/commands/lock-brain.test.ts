@@ -70,7 +70,7 @@ test("skills import names the lock's brain and a different server refuses the im
     const header = request.headers.get(BRAIN_ID_HEADER);
     sent.push(header);
     const response = await respondFrom(answering, send)(input, init);
-    if (response.ok) importedPath = (await response.clone().json()).skill?.path;
+    if (response.ok) importedPath = (await response.clone().json()).path;
     return response;
   });
 

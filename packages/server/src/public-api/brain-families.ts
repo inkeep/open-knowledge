@@ -110,6 +110,7 @@ export function createBrainPublicApiFamilies(
     ...(source.skillProvenance === undefined ? {} : { skillProvenance: source.skillProvenance }),
     ...(source.fetch === undefined ? {} : { fetch: source.fetch }),
     ...(source.localSkills === undefined ? {} : { localSkills: source.localSkills }),
+    ...(source.catalogTrash === undefined ? {} : { catalogTrash: source.catalogTrash }),
   });
   const folderSyncPaths =
     source.folderSyncAdmission === undefined ? {} : { folderSync: source.folderSyncAdmission };

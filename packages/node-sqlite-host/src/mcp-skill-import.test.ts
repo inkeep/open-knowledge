@@ -99,7 +99,8 @@ test('an import lands in .agents/skills, credited to the calling agent session, 
   });
   expect(imported.isError, JSON.stringify(imported)).toBeFalsy();
   expect(imported.structuredContent).toMatchObject({
-    skill: { name: 'normal', path: '.agents/skills/normal/SKILL.md' },
+    name: 'normal',
+    path: '.agents/skills/normal/SKILL.md',
     outcome: 'created',
   });
   expect(imported.structuredContent).not.toHaveProperty('warnings');

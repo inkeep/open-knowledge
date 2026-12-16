@@ -67,7 +67,7 @@ type CommentErrors = Pick<
   Partial<
     Pick<
       CommentWriteErrors,
-      'PAYLOAD_TOO_LARGE' | 'IDEMPOTENCY_KEY_REUSED' | 'COMMENT_LAST_MESSAGE' | 'STORAGE_FULL'
+      'PAYLOAD_TOO_LARGE' | 'IDEMPOTENCY_KEY_REUSED' | 'LAST_MESSAGE_NOT_DELETABLE' | 'STORAGE_FULL'
     >
   >;
 
@@ -135,8 +135,8 @@ function providerFailure(errors: CommentErrors, failure: CommentsProviderFailure
           'This key is in use and the original comment could not be matched. Check the thread before trying again.',
       });
     case 'last-message':
-      if (!errors.COMMENT_LAST_MESSAGE) return unexpected(failure);
-      throw errors.COMMENT_LAST_MESSAGE({
+      if (!errors.LAST_MESSAGE_NOT_DELETABLE) return unexpected(failure);
+      throw errors.LAST_MESSAGE_NOT_DELETABLE({
         message: 'A thread keeps at least one message; delete the thread instead',
       });
     case 'stored-state-invalid':

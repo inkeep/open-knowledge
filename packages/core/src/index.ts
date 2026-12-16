@@ -1371,8 +1371,6 @@ export {
 } from './public-api/brain-routes.ts';
 export { epochMillisToIso } from './public-api/timestamps.ts';
 export {
-  type PublicTrashDeleteAnswer,
-  type PublicTrashDeleteSuccess,
   type PublicTrashEntry,
   type PublicTrashEntryAnswer,
   type PublicTrashEntryKind,

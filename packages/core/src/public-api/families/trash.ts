@@ -6,7 +6,6 @@ import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts'
 import { IncludeTotalCountSchema } from '../list-count.ts';
 import { CursorSchema, LimitSchema, PAGE_PAGINATION } from '../schemas.ts';
 import {
-  PublicTrashDeleteSchema,
   PublicTrashEntrySchema,
   PublicTrashListSchema,
   PublicTrashRestoreSchema,
@@ -84,7 +83,7 @@ export const deleteTrashEntry = procedure(
     path: `${trashBase}/{entryId}`,
     operationId: 'brains_trash_delete',
     summary: 'Permanently delete a trash entry',
-    description: `Permanently deletes one trash entry. If someone restored or deleted the item after you read it, cloud requests return \`409\` (\`TRASH_ENTRY_STALE\`). ${noTrash} ${AGENT_IDENTITY_HEADERS_DESCRIPTION}\n\n${hostCoverage}`,
+    description: `Permanently deletes one trash entry and returns it as \`brains_trash_get\` answered it. If someone restored or deleted the item after you read it, cloud requests return \`409\` (\`TRASH_ENTRY_STALE\`). ${noTrash} ${AGENT_IDENTITY_HEADERS_DESCRIPTION}\n\n${hostCoverage}`,
   },
   {
     credentials: 'api-client',
@@ -97,7 +96,7 @@ export const deleteTrashEntry = procedure(
 )
   .errors(writeErrors)
   .input(z.strictObject({ ...brainRef, entryId: TrashEntryIdSchema }))
-  .output(PublicTrashDeleteSchema);
+  .output(PublicTrashEntrySchema);
 
 export const restoreTrashEntry = procedure(
   {

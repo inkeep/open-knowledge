@@ -18,7 +18,7 @@ import {
 import { skillFileTabId } from '@/editor/editor-tabs';
 import { __resetPageListCacheForTests, setPageListCache } from '@/editor/page-list-cache';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
-import { serveDeviceSkills } from '@/lib/device-skills.test-helper';
+import { deviceSkill, serveDeviceSkills } from '@/lib/device-skills.test-helper';
 import { readManagedHashHistoryEntry } from '@/lib/doc-hash';
 import { i18n } from '@/lib/i18n';
 import { __resetBrainRuntimeForTests, setBrainRuntime } from '@/lib/runtime-profile';
@@ -396,8 +396,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
           : {
               status: 200,
               body: {
-                from: reply.body.from,
-                to: reply.body.to,
+                ...deviceSkill('new-name'),
                 ...(warnings.length > 0
                   ? { warnings: warnings.map((detail) => ({ code: 'incomplete', detail })) }
                   : {}),

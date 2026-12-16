@@ -259,7 +259,7 @@ test.each([
         { kind: 'delete_message', threadId: 'thread-1', messageId: 'message-1' },
         { ok: false, reason: 'last-message' },
       ),
-    expected: { code: 'comment-last-message', retryable: false },
+    expected: { code: 'last-message-not-deletable', retryable: false },
   },
   {
     name: 'a thread the caller cannot see',

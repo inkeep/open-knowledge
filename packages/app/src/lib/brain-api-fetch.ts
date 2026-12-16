@@ -236,7 +236,7 @@ function failedRow(requested: string, error: string) {
   return { requested, status: 'failed' as const, error, warnings: [], warningCodes: [] };
 }
 
-type SkillImporter = (input: Body) => Promise<{ readonly skill: { readonly name: string } }>;
+type SkillImporter = (input: Body) => Promise<{ readonly name: string }>;
 
 async function importEach(importOne: SkillImporter, body: Body, options: CallOptions) {
   const { skills = [], ...rest } = importFields(body) as Body & { skills?: readonly string[] };
@@ -249,11 +249,11 @@ async function importEach(importOne: SkillImporter, body: Body, options: CallOpt
       continue;
     }
     try {
-      const { skill } = await importOne({ ...rest, skill: requested });
+      const { name } = await importOne({ ...rest, skill: requested });
       results.push({
         requested,
         status: 'imported',
-        name: skill.name,
+        name,
         warnings: [],
         warningCodes: [],
       });
@@ -1134,7 +1134,7 @@ const BRAIN_SKILL_OPERATIONS = {
     const { name, frontmatter, listChanges, summary } = fields(body);
     if (frontmatter === undefined) {
       const patched = await api.skills.patch(ref(id, { name, listChanges, summary }), options);
-      return storedSkillPut({ ...patched, created: false });
+      return storedSkillPut(patched);
     }
     return storedSkillPut(
       await api.skills.update(
@@ -1146,11 +1146,15 @@ const BRAIN_SKILL_OPERATIONS = {
   move: async (api, id, _q, body, options) => {
     const refusal = await differingCopyRefusal(api, id, body.fromName, body.host, options);
     if (refusal !== null) return refusal;
-    const { from, to, warnings } = await api.skills.move(
+    const { path, warnings } = await api.skills.move(
       ref(id, { name: body.fromName, toName: body.toName }),
       options,
     );
-    return { from, to, committed: true, warnings: storedWarnings(warnings).warnings };
+    return {
+      to: path.replace(/\/SKILL\.md$/, ''),
+      committed: true,
+      warnings: storedWarnings(warnings).warnings,
+    };
   },
   delete: async (api, id, query, _body, options) => {
     const name = query.get('name') ?? '';
@@ -1189,11 +1193,11 @@ const BRAIN_SKILL_OPERATIONS = {
     };
   },
   duplicate: async (api, id, _q, body, options) => {
-    const { skill } = await api.skills.duplicate(
+    const { name } = await api.skills.duplicate(
       ref(id, { name: body.name, toName: body.toName }),
       options,
     );
-    return { name: skill.name };
+    return { name };
   },
   import: async (api, id, _q, body, options) =>
     storedSkillImport(await api.skills.import(ref(id, importFields(body)), options), body.source),
@@ -1281,18 +1285,22 @@ const DEVICE_SKILL_OPERATIONS = {
     const { name, frontmatter, listChanges } = fields(body);
     if (frontmatter === undefined) {
       const patched = await skills.patch(sent({ name, listChanges }), options);
-      return storedSkillPut({ ...patched, created: false });
+      return storedSkillPut(patched);
     }
     return storedSkillPut(
       await skills.update(sent({ name, frontmatter, body: fields(body).body }), options),
     );
   },
   move: async (skills, _q, body, options) => {
-    const { from, to, warnings } = await skills.move(
+    const { path, warnings } = await skills.move(
       sent({ name: body.fromName, toName: body.toName }),
       options,
     );
-    return { from, to, committed: true, warnings: storedWarnings(warnings).warnings };
+    return {
+      to: path.replace(/\/SKILL\.md$/, ''),
+      committed: true,
+      warnings: storedWarnings(warnings).warnings,
+    };
   },
   delete: async (skills, query, _body, options) => {
     if (query.has('host'))
@@ -1349,11 +1357,11 @@ const DEVICE_SKILL_OPERATIONS = {
     };
   },
   duplicate: async (skills, _q, body, options) => {
-    const { skill } = await skills.duplicate(
+    const { name } = await skills.duplicate(
       sent({ name: body.name, toName: body.toName }),
       options,
     );
-    return { name: skill.name };
+    return { name };
   },
   import: async (skills, _q, body, options) =>
     storedSkillImport(await skills.import(sent(importFields(body)), options), body.source),

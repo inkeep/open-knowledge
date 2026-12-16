@@ -64,7 +64,6 @@ function brainServer() {
       if (operation === 'update' && body !== undefined) {
         listed = [...listed, entry(String(body.name))];
         return Response.json({
-          created: true,
           warnings: [],
           path: `.claude/skills/${body.name}/SKILL.md`,
         });

@@ -38,8 +38,8 @@ describe('skill bundle files via the brain skill and document routes', () => {
       body,
     });
     if (!res.ok) throw new Error(`skill PUT failed: ${res.status} ${await res.text()}`);
-    const payload = (await res.json()) as { skill: { path: string } };
-    return payload.skill.path.replace(/\/SKILL\.md$/, '');
+    const payload = (await res.json()) as { path: string };
+    return payload.path.replace(/\/SKILL\.md$/, '');
   }
 
   const putSkillFile = (dir: string, path: string, content: string) =>
