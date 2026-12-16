@@ -1,5 +1,9 @@
 import { expect, test, vi } from 'vitest';
-import { createLocalApiDocs, createPublicApiDocs } from './public-api-docs.ts';
+import {
+  createLocalApiDocs,
+  createPublicApiDocs,
+  PUBLIC_API_DOC_PATHS,
+} from './public-api-docs.ts';
 
 const loaded = vi.hoisted(() => new Set<string>());
 
@@ -18,7 +22,7 @@ test('opening the API reference page leaves both specifications unloaded until r
   const local = createLocalApiDocs();
   const page = await api.request('/v1/docs');
   expect(page.status).toBe(200);
-  expect(await page.text()).toContain('/v1/openapi.json');
+  expect(await page.text()).toContain('data-url="/v1/docs/openapi.json"');
   expect(loaded.size).toBe(0);
 
   const reference = await api.request('/v1/openapi.json');
@@ -32,4 +36,23 @@ test('opening the API reference page leaves both specifications unloaded until r
   expect(localReference.status).toBe(200);
   expect(await localReference.json()).toHaveProperty('paths');
   expect([...loaded]).toEqual(['public', 'local']);
+});
+
+test('every public docs path answers', async () => {
+  const api = createPublicApiDocs();
+  for (const path of PUBLIC_API_DOC_PATHS) expect((await api.request(path)).status, path).toBe(200);
+});
+
+test('the reference page reads the docs view of the API and offers no download, while /v1/openapi.json stays the published document', async () => {
+  const { apiReferenceView, publicApiOpenApiDocument } = await import(
+    '@inkeep/openknowledge-core/public-api-openapi'
+  );
+  const api = createPublicApiDocs();
+  const page = await (await api.request('/v1/docs')).text();
+  const configuration = /data-configuration='([^']*)'/.exec(page)?.[1];
+  expect(JSON.parse(configuration ?? '{}')).toMatchObject({ documentDownloadType: 'none' });
+  const view = await api.request('/v1/docs/openapi.json');
+  expect(view.headers.get('cache-control')).toBe('public, max-age=300');
+  expect(await view.json()).toEqual(apiReferenceView(publicApiOpenApiDocument));
+  expect(await (await api.request('/v1/openapi.json')).json()).toEqual(publicApiOpenApiDocument);
 });

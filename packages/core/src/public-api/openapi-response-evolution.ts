@@ -1,24 +1,27 @@
-import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import * as z from 'zod';
 import { DescribedProblemDetailsSchema } from '../schemas/api/_envelope.ts';
 import { RETRY_AFTER_HEADERS } from './guard-refusals.ts';
 import { documentOperations } from './openapi-document-builders.ts';
+import {
+  COMPONENT_SCHEMA_REF,
+  UNDEFINED_ERROR,
+  UNLISTED_ERROR_DESCRIPTION,
+  UNLISTED_PROBLEM,
+  UNLISTED_STATUS_DESCRIPTION,
+  UNLISTED_STATUS_RANGES,
+} from './openapi-unlisted.ts';
 import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
 
-const COMPONENT_REF = '#/components/schemas/';
-
-const UNDEFINED_ERROR_REF = `${COMPONENT_REF}UndefinedError`;
+const UNDEFINED_ERROR_REF = `${COMPONENT_SCHEMA_REF}${UNDEFINED_ERROR}`;
 
 const REQUEST_COPY_SUFFIX = 'Input';
 
 const PROBLEM_MEDIA = 'application/problem+json';
 
-const UNLISTED_PROBLEM = 'UnlistedProblem';
-
-const UNLISTED_PROBLEM_REF = `${COMPONENT_REF}${UNLISTED_PROBLEM}`;
+const UNLISTED_PROBLEM_REF = `${COMPONENT_SCHEMA_REF}${UNLISTED_PROBLEM}`;
 
 const UnlistedProblemSchema = DescribedProblemDetailsSchema.extend({
   type: DescribedProblemDetailsSchema.shape.type.meta({
@@ -64,8 +67,8 @@ function eachNode(node: unknown, visit: (node: JsonRecord) => void): void {
 
 function componentNameOf(node: JsonRecord): string | undefined {
   const { $ref } = node;
-  return typeof $ref === 'string' && $ref.startsWith(COMPONENT_REF)
-    ? $ref.slice(COMPONENT_REF.length)
+  return typeof $ref === 'string' && $ref.startsWith(COMPONENT_SCHEMA_REF)
+    ? $ref.slice(COMPONENT_SCHEMA_REF.length)
     : undefined;
 }
 
@@ -113,7 +116,7 @@ function pointAtRequestCopies(node: unknown, copies: ReadonlyMap<string, string>
   eachNode(node, (child) => {
     const name = componentNameOf(child);
     const copy = name === undefined ? undefined : copies.get(name);
-    if (copy !== undefined) child.$ref = `${COMPONENT_REF}${copy}`;
+    if (copy !== undefined) child.$ref = `${COMPONENT_SCHEMA_REF}${copy}`;
   });
 }
 
@@ -213,40 +216,35 @@ function literalsOf(
   throw new Error(`${where} has a branch whose ${property} is not a set of literals`);
 }
 
-function excluding(ref: string, listed: JsonRecord, required: readonly string[]): JsonRecord {
-  return { allOf: [{ $ref: ref }, { not: { required: [...required], properties: listed } }] };
-}
-
-function unlistedErrorBranch(listedCodes: readonly string[]): JsonRecord {
-  return excluding(
-    UNDEFINED_ERROR_REF,
-    { defined: { const: true }, code: { enum: [...new Set(listedCodes)] } },
-    ['defined', 'code'],
-  );
-}
-
-const UNLISTED_ERROR_DESCRIPTION =
-  'An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema.';
-
 const UNLISTED_PROBLEM_TYPE_DESCRIPTION =
   'A problem type this operation does not list, such as one a later release added. A type the operation lists always matches its own schema.';
 
 const PROBLEM_CHOICE_DESCRIPTION =
   'Check `type` for the cause and `detail` for an explanation. A type this operation does not list is one a later release added.';
 
-function hoisted(
-  schemas: Record<string, unknown>,
-  prefix: string,
-  schema: JsonRecord,
-  description: string,
-): JsonRecord {
-  const digest = createHash('sha256').update(JSON.stringify(schema)).digest('hex').slice(0, 6);
-  const name = `${prefix}_${digest}`;
-  const component = { ...schema, description };
-  if (Object.hasOwn(schemas, name) && !isDeepStrictEqual(schemas[name], component))
-    throw new Error(`Two different fallbacks share the component name ${name}`);
-  schemas[name] = component;
-  return { $ref: `${COMPONENT_REF}${name}` };
+function unlistedErrorBranch(listedCodes: readonly string[]): JsonRecord {
+  return {
+    allOf: [
+      { $ref: UNDEFINED_ERROR_REF },
+      {
+        not: {
+          required: ['defined', 'code'],
+          properties: { defined: { const: true }, code: { enum: [...new Set(listedCodes)] } },
+        },
+      },
+    ],
+    description: UNLISTED_ERROR_DESCRIPTION,
+  };
+}
+
+function unlistedProblemBranch(listedTypes: readonly string[]): JsonRecord {
+  return {
+    allOf: [
+      { $ref: UNLISTED_PROBLEM_REF },
+      { not: { required: ['type'], properties: { type: { enum: [...new Set(listedTypes)] } } } },
+    ],
+    description: UNLISTED_PROBLEM_TYPE_DESCRIPTION,
+  };
 }
 
 function isPlainRef(node: unknown, ref: string): boolean {
@@ -264,13 +262,8 @@ export function acceptUnlistedErrors(
     if (branches === undefined || !isPlainRef(branches.at(-1), UNDEFINED_ERROR_REF)) return;
     const listed = branches.slice(0, -1);
     if (listed.length === 0) return;
-    branches[branches.length - 1] = hoisted(
-      schemas,
-      'UnlistedError',
-      unlistedErrorBranch(
-        listed.flatMap((branch) => literalsOf(branch, 'code', schemas, 'An error response')),
-      ),
-      UNLISTED_ERROR_DESCRIPTION,
+    branches[branches.length - 1] = unlistedErrorBranch(
+      listed.flatMap((branch) => literalsOf(branch, 'code', schemas, 'An error response')),
     );
   });
 }
@@ -310,32 +303,19 @@ export function acceptUnlistedProblems(
       const component = name === undefined ? media.schema : schemas[name];
       const branches = branchesOf(component);
       if (name !== undefined && branches !== undefined && extended.has(name)) continue;
-      const types = literalsOf(component, 'type', schemas, `The ${status} problem response`);
-      const unlisted = hoisted(
-        schemas,
-        'UnlistedProblem',
-        excluding(UNLISTED_PROBLEM_REF, { type: { enum: [...new Set(types)] } }, ['type']),
-        UNLISTED_PROBLEM_TYPE_DESCRIPTION,
+      const unlisted = unlistedProblemBranch(
+        literalsOf(component, 'type', schemas, `The ${status} problem response`),
       );
-      if (branches !== undefined) {
+      if (branches === undefined)
+        media.schema = { anyOf: [media.schema, unlisted], description: PROBLEM_CHOICE_DESCRIPTION };
+      else {
         branches.push(unlisted);
         if (name !== undefined) extended.add(name);
-      } else if (name === undefined) media.schema = { anyOf: [media.schema, unlisted] };
-      else {
-        const wrapper = `${name}OrUnlistedProblem`;
-        schemas[wrapper] = {
-          anyOf: [{ $ref: `${COMPONENT_REF}${name}` }, unlisted],
-          description: PROBLEM_CHOICE_DESCRIPTION,
-        };
-        media.schema = { $ref: `${COMPONENT_REF}${wrapper}` };
       }
     }
   }
   if (listed) schemas[UNLISTED_PROBLEM] = unlistedProblemSchema();
 }
-
-const UNLISTED_STATUS_DESCRIPTION =
-  'An error at a status this operation does not list, such as one a later release added. Handle it by its HTTP status and retry only after `Retry-After`.';
 
 export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
   for (const operation of documentOperations({ paths }) as OperationParts[]) {
@@ -351,7 +331,7 @@ export function acceptUnlistedStatuses(paths: Record<string, unknown>): void {
     if (media.has(PROBLEM_MEDIA))
       content[PROBLEM_MEDIA] = { schema: { $ref: UNLISTED_PROBLEM_REF } };
     if (Object.keys(content).length === 0) continue;
-    for (const range of ['4XX', '5XX'])
+    for (const range of UNLISTED_STATUS_RANGES)
       if (!Object.hasOwn(responses, range))
         responses[range] = {
           description: UNLISTED_STATUS_DESCRIPTION,
@@ -420,6 +400,6 @@ export function acceptUnknownKinds(
     const unknown = `Unknown${name}`;
     if (Object.hasOwn(schemas, unknown)) throw new Error(`${unknown} is already a component`);
     schemas[unknown] = unknownKindSchema(name, schema, schemas);
-    branches.push({ $ref: `${COMPONENT_REF}${unknown}` });
+    branches.push({ $ref: `${COMPONENT_SCHEMA_REF}${unknown}` });
   }
 }

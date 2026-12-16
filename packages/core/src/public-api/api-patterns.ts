@@ -1394,7 +1394,7 @@ const RULES = [
   {
     name: 'shared-components',
     subject: 'document',
-    expects: `publishes each parameter, response header, response and object or union schema that it would repeat identically, at ${SHARED_COMPONENT_MIN_BYTES} bytes of JSON or more (\`SHARED_COMPONENT_MIN_BYTES\`), once under \`components\` and refers to it with \`$ref\`: a schema by registering its zod definition with \`.meta({ id })\`, and a parameter, header or response through the generator's \`shareRepeatedComponents\`, and publishes no single value, a string, number, boolean or enum, nullable or not, or a list of them, as a component of its own, and no component that is only another component's \`$ref\`, nullable or not, with its own description, so the API reference shows each field's type and description`,
+    expects: `publishes each parameter, response header, response and object or union schema that it would repeat identically, at ${SHARED_COMPONENT_MIN_BYTES} bytes of JSON or more (\`SHARED_COMPONENT_MIN_BYTES\`), once under \`components\` and refers to it with \`$ref\`: a schema by registering its zod definition with \`.meta({ id })\`, and a parameter, header or response through the generator's \`shareRepeatedComponents\`, except an operation's list of errors, the union at the root of a \`4xx\` or \`5xx\` response body and each of its branches that narrows a shared model with \`allOf\`, and publishes no single value, a string, number, boolean or enum, nullable or not, or a list of them, as a component of its own, and no component that is only another component's \`$ref\`, nullable or not, with its own description, so the API reference shows each field's type and description`,
     locations: unsharedRepeats,
   },
   {
@@ -2061,6 +2061,55 @@ function addRepeatSite(sites: Map<string, RepeatSite[]>, value: unknown, site: R
   sites.set(canonical, [...(sites.get(canonical) ?? []), site]);
 }
 
+const ERROR_STATUS = /^[45](?:\d\d|XX)$/;
+
+const RESPONSE_COMPONENT_REF = '#/components/responses/';
+
+function narrowsASharedModel(branch: unknown): boolean {
+  const [base] = isSchema(branch) && Array.isArray(branch.allOf) ? branch.allOf : [];
+  return isSchema(base) && typeof base.$ref === 'string';
+}
+
+function errorListSites(source: PatternSource): {
+  readonly unions: ReadonlySet<string>;
+  readonly narrowings: ReadonlySet<string>;
+} {
+  const unions = new Set<string>();
+  const narrowings = new Set<string>();
+  const sharedResponses = isSchema(source.components.responses) ? source.components.responses : {};
+  const addBodies = (response: unknown, owner: string, field: string) => {
+    if (!isSchema(response) || !isSchema(response.content)) return;
+    for (const [mediaType, media] of Object.entries(response.content)) {
+      const body = isSchema(media) ? media.schema : undefined;
+      const root = pointerPath(field, 'content', mediaType, 'schema');
+      for (const keyword of ['oneOf', 'anyOf']) {
+        const branches = isSchema(body) ? body[keyword] : undefined;
+        if (!Array.isArray(branches)) continue;
+        unions.add(siteKey({ owner, field: root }));
+        branches.forEach((branch: unknown, index) => {
+          if (narrowsASharedModel(branch))
+            narrowings.add(siteKey({ owner, field: pointerPath(root, keyword, String(index)) }));
+        });
+      }
+    }
+  };
+  const errorResponses = new Set<string>();
+  for (const item of Object.values(source.paths))
+    for (const method of HTTP_METHODS) {
+      const operation = isSchema(item) ? item[method] : undefined;
+      if (!isSchema(operation)) continue;
+      for (const [status, response] of Object.entries(responsesOf(operation))) {
+        if (!ERROR_STATUS.test(status)) continue;
+        const ref = isSchema(response) ? response.$ref : undefined;
+        if (typeof ref === 'string' && ref.startsWith(RESPONSE_COMPONENT_REF))
+          errorResponses.add(ref.slice(RESPONSE_COMPONENT_REF.length));
+        else addBodies(response, String(operation.operationId), pointerPath('responses', status));
+      }
+    }
+  for (const name of errorResponses) addBodies(sharedResponses[name], `responses:${name}`, '');
+  return { unions, narrowings };
+}
+
 function unsharedRepeats(source: PatternSource): string[] {
   const objects = new Map<string, Map<string, RepeatSite[]>>(
     ['parameter', 'header', 'response'].map((kind) => [kind, new Map()]),
@@ -2115,11 +2164,18 @@ function unsharedRepeats(source: PatternSource): string[] {
       if (copies.has(`${owner}\u0000${at}`)) return true;
     return false;
   };
+  const errorLists = errorListSites(source);
+  const inErrorList = (owner: string, field: string) =>
+    errorLists.unions.has(siteKey({ owner, field })) ||
+    [field, ...enclosingFields(field)].some((at) =>
+      errorLists.narrowings.has(siteKey({ owner, field: at })),
+    );
   const schemas = new Map<string, RepeatSite[]>();
   walkDocumentSchemas(source, (node, owner, field) => {
     if (
       field === '' ||
       insideCopy(owner, field) ||
+      inErrorList(owner, field) ||
       isSingleValueSchema(node) ||
       isReferenceAlias(node)
     )
