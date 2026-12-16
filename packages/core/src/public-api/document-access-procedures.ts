@@ -134,7 +134,7 @@ export const addDocumentAccess = procedure(
     path: base,
     operationId: 'brains_documents_access_add',
     summary: 'Share a document with existing accounts',
-    description: `Grants Viewer access to up to 100 existing accounts. Each must be an active workspace member, a Guest whose verified current address accepted a document invitation in this brain, or someone this document is already shared with; others get \`INVITATION_REQUIRED\` naming their \`userIds\`, and nothing changes. This preserves inherited access and leaves identical roles unchanged. ${ACCESS_APPLIES}\n\nTo invite someone by email, use \`workspaces_invitations_create\` with \`kind: document\`.`,
+    description: `Grants Viewer access to up to 100 existing accounts. Each must be an active workspace member, a Guest whose verified current address accepted a document invitation in this brain, or someone this document is already shared with; others get \`INVITATION_REQUIRED\` naming their \`userIds\`, and nothing changes. New shares may send email and app notifications. Inherited and identical roles stay unchanged. ${ACCESS_APPLIES}\n\nFor invitations, use \`workspaces_invitations_create\` with \`kind: document\`.`,
   },
   {
     credentials: 'api-client',
@@ -144,7 +144,7 @@ export const addDocumentAccess = procedure(
     idempotent: false,
     mcp: {
       summary:
-        "Share a document by account ID with active workspace members, Guests whose verified current address accepted a document invitation in this brain, or people it is already shared with; anyone else returns invitation-required and needs a document invitation by email, sent from the app's Share dialog or the Cloud API. Access can take a moment to apply",
+        'Grant Viewer access to one document by account ID to active workspace members, Guests whose verified current address accepted a document invitation in this brain, or people it is already shared with; anyone else returns invitation-required and needs a document invitation from the app or Cloud API. New shares may notify recipients in the app and by email. Access can take a moment to apply',
     },
   },
 )
@@ -168,7 +168,7 @@ export const updateDocumentAccess = procedure(
     idempotent: false,
     mcp: {
       summary:
-        'Open a document in a Private brain to everyone in its workspace as Viewers, or back to the people added and those the brain gives access; access can take a moment to apply',
+        'Open a document in a Private brain to workspace members except Guests as Viewers, or back to the people added and those the brain gives access; access can take a moment to apply',
     },
   },
 )

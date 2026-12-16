@@ -1345,13 +1345,13 @@ export const BrainTransferPreviewSchema = z
     }),
     affected: z.array(BrainTransferEffectSchema).max(BRAIN_TRANSFER_EFFECTS.length).meta({
       description:
-        'Each applicable change appears once, in order of `keeps_role`, `keeps_documents`, `loses_access`, `loses_workspace_access` and `loses_documents`. Check `audience` for inherited access at the destination. Even an empty list excludes the loss of workspace-wide document shares.',
+        'Each applicable change appears once, in enum order. Check `audience` for inherited access. Transfer closes workspace-wide document shares, cancels pending document invitations and removes this brain from pending workspace invitations, even when `affected` is empty.',
     }),
   })
   .meta({
     id: 'BrainTransferPreview',
     description:
-      'Access changes, without names or counts: you stay an Owner, only destination members keep direct roles, members and Guests who accepted an invitation to this brain keep direct shares, and every workspace-wide document share closes, even with `affected` empty.',
+      'You remain Owner. Only destination members keep brain roles. They and Guests with accepted document invitations here keep direct shares. Workspace-wide document shares close; pending document invitations cancel; pending workspace invitations lose this brain, even with empty `affected`.',
   });
 
 export const BrainLifecycleSchema = z
