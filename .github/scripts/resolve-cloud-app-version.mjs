@@ -12,7 +12,7 @@ import {
   maxReleaseType,
 } from '../../scripts/changeset-versions.mjs';
 
-const PUBLIC_RELEASE_REMOTE = 'https://github.com/inkeep/openknowledge.git';
+export const PUBLIC_RELEASE_REMOTE = 'https://github.com/inkeep/openknowledge.git';
 const STABLE_TAG = /^refs\/tags\/v(\d+)\.(\d+)\.(\d+)$/;
 const TAG_LIST_TIMEOUT_MS = 120_000;
 const RELEASED_TAG_FETCH_ATTEMPTS = 2;

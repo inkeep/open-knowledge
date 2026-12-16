@@ -14,9 +14,8 @@ import {
 import { devNull, tmpdir } from 'node:os';
 import { delimiter, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLOUD_API_RETIREMENT_ROUTE } from '@inkeep/openknowledge-core/cloud-constants';
 import { FRAGMENT_FORMAT_VERSION } from '@inkeep/openknowledge-core/protocol-version';
-import { describe, expect, onTestFinished, type TestContext, test, vi } from 'vitest';
+import { afterAll, describe, expect, onTestFinished, type TestContext, test, vi } from 'vitest';
 import { preMovePath } from '../../../scripts/pre-move-path.mjs';
 import { spawnUnderOwnerLifeline } from '../../../test-support/owner-lifeline';
 import {
@@ -45,11 +44,14 @@ import {
   publicApiBreaks,
   pullRequestBase,
   type ReadAppMajors,
+  type ReleaseRead,
   readBasePublicApi,
   readBaseSnapshot,
   readLatestCloudRelease,
   readNewestStable,
+  readPublicApiBaseline,
   readServedToolContract,
+  readStableRelease,
   releaseBreakPolicy,
   releasesOnUpdateFeed,
   resolveCloudAppFloor,
@@ -603,6 +605,40 @@ test('a /v1-backed tool compares each operation output, and adding an operation 
 
 const CHECKER_OUTPUT_LIMIT = 1024 * 1024;
 
+let publicMirror: string | undefined;
+
+function publicMirrorFixture(): NodeJS.ProcessEnv {
+  if (publicMirror === undefined) {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-public-mirror-'));
+    const env = {
+      ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))),
+      GIT_DIR: dir,
+      GIT_AUTHOR_NAME: 'Fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.com',
+      GIT_COMMITTER_NAME: 'Fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.com',
+    };
+    const git = (args: readonly string[], input?: string) => {
+      const result = spawnSync('git', args, { env, input, encoding: 'utf8' });
+      if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
+      return result.stdout.trim();
+    };
+    git(['init', '-q', '--bare', dir]);
+    const commit = git(['commit-tree', git(['mktree'], ''), '-m', 'v0 stable']);
+    git(['update-ref', 'refs/tags/v0.89.0', commit]);
+    publicMirror = dir;
+  }
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `url.${publicMirror}.insteadOf`,
+    GIT_CONFIG_VALUE_0: 'https://github.com/inkeep/openknowledge.git',
+  };
+}
+
+afterAll(() => {
+  if (publicMirror !== undefined) rmSync(publicMirror, { recursive: true, force: true });
+});
+
 async function runCloudChecker(
   args: string[],
   env: NodeJS.ProcessEnv,
@@ -636,7 +672,7 @@ async function runCloudChecker(
   ];
   const runner = spawnUnderOwnerLifeline(process.execPath, commandArgs, {
     cwd: PACKAGE_DIR,
-    env: { ...env, OK_CLOUD_CHECKER_TRACE_FILE: traceFile },
+    env: { ...publicMirrorFixture(), ...env, OK_CLOUD_CHECKER_TRACE_FILE: traceFile },
   });
   const child = runner.child;
   const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
@@ -2270,7 +2306,7 @@ describe('a Cloud API change against the latest released app', () => {
     );
     expect(result.status).toBe('breaking');
     expect(result.message).toContain('v0.84.1-cloud.1927');
-    expect(result.message).toContain(CLOUD_API_RETIREMENT_ROUTE);
+    expect(result.message).toContain('To retire an operation, declare it with procedure(');
   });
 
   test('an accepted pattern change covers that change only', () => {
@@ -2933,7 +2969,7 @@ describe('reviewed greenfield breaking-change approval', () => {
     };
     expect(activeGreenfieldApproval(approval, later, unused, tools, api)).toBeUndefined();
     expect(inactiveGreenfieldApprovalMessage(approval, later)).toContain(
-      'for v0.86.2-cloud.2426 is inactive: the latest Cloud release is v0.86.2-cloud.2427',
+      'for v0.86.2-cloud.2426 is inactive: the /v1 baseline release is v0.86.2-cloud.2427',
     );
     expect(inactiveGreenfieldApprovalMessage(approval, later)).toContain(
       'Ordinary compatibility checks apply. Remove the superseded record',
@@ -4267,7 +4303,7 @@ describe('a break against the latest Cloud release where a change lands on main,
     expect(api.message).toContain('`breaking-<name>.md`');
     expect(api.message).toContain('some may already be on main');
     expect(api.message).toContain('declares only the breaks it introduces');
-    expect(api.message).not.toContain(CLOUD_API_RETIREMENT_ROUTE);
+    expect(api.message).not.toContain('To retire an operation, declare it with procedure(');
     expect(api.message).not.toContain('Keep the old operation or field working');
 
     const run = outcomes(api);
@@ -4283,7 +4319,7 @@ describe('a break against the latest Cloud release where a change lands on main,
       expect(api.status, tag).toBe('breaking');
       expect(api.message, tag).toContain(`\n${breakLine}\n`);
       expect(api.message, tag).toContain(`the newest public stable tag is ${tag}`);
-      expect(api.message, tag).toContain(CLOUD_API_RETIREMENT_ROUTE);
+      expect(api.message, tag).toContain('To retire an operation, declare it with procedure(');
       const run = outcomes(api);
       expect(run.passes, tag).toBe(false);
       expect(run.stderr, tag).toContain(`\n${breakLine}\n`);
@@ -4571,6 +4607,152 @@ describe('a break against the latest Cloud release where a change lands on main,
       expect(outcome.status).toBe('breaking');
   });
 
+  test('the /v1 baseline is the newest stable once it is v1.x and the newest Cloud release before that, and an unreadable stable picks neither', () => {
+    const cloud: ReleaseRead = { kind: 'found', tag: 'v0.90.0-cloud.1', document: '{}' };
+    const readStable = (tag: string): ReleaseRead => ({
+      kind: 'found',
+      tag,
+      document: '{}',
+      baseline: 'stable',
+    });
+    const notCloud = (): ReleaseRead => {
+      throw new Error('the Cloud releases were read once a v1.x stable exists');
+    };
+    expect(readPublicApiBaseline(stableAt('v1.0.0', 1), notCloud, readStable)).toEqual(
+      readStable('v1.0.0'),
+    );
+    expect(readPublicApiBaseline(stableAt('v2.3.1', 2), notCloud, readStable)).toEqual(
+      readStable('v2.3.1'),
+    );
+    const notStable = (): ReleaseRead => {
+      throw new Error('a stable release was read before a v1.x stable');
+    };
+    expect(readPublicApiBaseline(stableAt('v0.89.23', 0), () => cloud, notStable)).toBe(cloud);
+    const notCloudEither = (): ReleaseRead => {
+      throw new Error('the Cloud releases were read although the stable could not be');
+    };
+    expect(readPublicApiBaseline(unreadable, notCloudEither, notStable)).toEqual({
+      kind: 'failed',
+      message: expect.stringContaining('The newest public stable tag could not be read'),
+    });
+    const unfetched = (tag: string): ReleaseRead => ({
+      kind: 'failed',
+      message: `Could not fetch ${tag}, the newest stable OpenKnowledge release, from https://github.com/inkeep/openknowledge.git: fatal: unable to access`,
+    });
+    expect(readPublicApiBaseline(stableAt('v1.0.0', 1), notCloudEither, unfetched)).toEqual({
+      kind: 'failed',
+      message: expect.stringContaining(
+        'Could not fetch v1.0.0, the newest stable OpenKnowledge release',
+      ),
+    });
+  });
+
+  test("a stable release is fetched from the public mirror, without its blobs, into a repository of its own that is removed after, and read at the mirror's path", () => {
+    const calls: string[][] = [];
+    const git =
+      (fetches: boolean, shows: boolean): Git =>
+      (args) => {
+        calls.push([...args]);
+        const command = args[3];
+        if (command === 'init') return { ok: true, stdout: '', stderr: '' };
+        if (command === 'fetch')
+          return { ok: fetches, stdout: '', stderr: fetches ? '' : 'fatal: unreachable' };
+        return shows
+          ? { ok: true, stdout: '{"paths":{}}', stderr: '' }
+          : { ok: false, stdout: '', stderr: 'fatal: path does not exist' };
+      };
+    expect(readStableRelease('v1.0.0', git(true, true))).toEqual({
+      kind: 'found',
+      tag: 'v1.0.0',
+      document: '{"paths":{}}',
+      baseline: 'stable',
+    });
+    const repositories = new Set(calls.map(([gitDir]) => gitDir));
+    expect(repositories.size).toBe(1);
+    const [repository] = repositories;
+    expect(repository).toMatch(/^--git-dir=/);
+    expect(existsSync(repository.slice('--git-dir='.length))).toBe(false);
+    expect(calls.map((call) => call.slice(1).join(' '))).toEqual([
+      '-c maintenance.auto=false init --quiet',
+      '-c maintenance.auto=false fetch --quiet --no-tags --depth=1 --filter=blob:none https://github.com/inkeep/openknowledge.git +refs/tags/v1.0.0:refs/tags/v1.0.0',
+      '-c maintenance.auto=false show refs/tags/v1.0.0:packages/core/openapi/public-api.v1.json',
+    ]);
+    expect(readStableRelease('v1.0.0', git(false, true))).toMatchObject({
+      kind: 'failed',
+      message: expect.stringContaining(
+        'Could not fetch v1.0.0, the newest stable OpenKnowledge release',
+      ),
+    });
+    expect(readStableRelease('v1.0.0', git(true, false))).toMatchObject({
+      kind: 'failed',
+      message: expect.stringContaining('packages/core/openapi/public-api.v1.json at v1.0.0'),
+    });
+  });
+
+  test("reading a stable release leaves the checkout's history whole", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ok-stable-read-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+    const mirror = join(dir, 'mirror.git');
+    const checkout = join(dir, 'checkout.git');
+    const gitIn = (gitDir: string, args: readonly string[], input?: string): string => {
+      const result = spawnSync('git', args, {
+        env: {
+          ...isolatedEnv,
+          GIT_DIR: gitDir,
+          GIT_AUTHOR_NAME: 'Fixture',
+          GIT_AUTHOR_EMAIL: 'fixture@example.com',
+          GIT_COMMITTER_NAME: 'Fixture',
+          GIT_COMMITTER_EMAIL: 'fixture@example.com',
+        },
+        input,
+        encoding: 'utf8',
+      });
+      expect(result.status, `git ${args.join(' ')}: ${result.stderr}`).toBe(0);
+      return result.stdout.trim();
+    };
+    const document = '{"paths":{}}\n';
+    gitIn(mirror, ['init', '-q', '--bare', mirror]);
+    const mktree = (entry: string) => gitIn(mirror, ['mktree'], `${entry}\n`);
+    const api = gitIn(mirror, ['hash-object', '-w', '--stdin'], document);
+    const tree = mktree(
+      `040000 tree ${mktree(`040000 tree ${mktree(`040000 tree ${mktree(`100644 blob ${api}\tpublic-api.v1.json`)}\topenapi`)}\tcore`)}\tpackages`,
+    );
+    const earlier = gitIn(mirror, ['commit-tree', tree, '-m', 'earlier']);
+    gitIn(mirror, [
+      'update-ref',
+      'refs/tags/v1.0.0',
+      gitIn(mirror, ['commit-tree', tree, '-p', earlier, '-m', 'stable']),
+    ]);
+    gitIn(checkout, ['init', '-q', '--bare', checkout]);
+    const empty = gitIn(checkout, ['mktree'], '');
+    const first = gitIn(checkout, ['commit-tree', empty, '-m', 'first']);
+    gitIn(checkout, [
+      'update-ref',
+      'refs/heads/main',
+      gitIn(checkout, ['commit-tree', empty, '-p', first, '-m', 'second']),
+    ]);
+    const run: Git = (args) => {
+      const result = spawnSync('git', args, {
+        env: {
+          ...isolatedEnv,
+          GIT_DIR: checkout,
+          GIT_CONFIG_COUNT: '1',
+          GIT_CONFIG_KEY_0: `url.${mirror}.insteadOf`,
+          GIT_CONFIG_VALUE_0: 'https://github.com/inkeep/openknowledge.git',
+        },
+        encoding: 'utf8',
+      });
+      return { ok: result.status === 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+    };
+    expect(readStableRelease('v1.0.0', run)).toEqual({
+      kind: 'found',
+      tag: 'v1.0.0',
+      document,
+      baseline: 'stable',
+    });
+    expect(gitIn(checkout, ['rev-parse', '--is-shallow-repository'])).toBe('false');
+  });
+
   test('reading the newest public stable turns a failed listing into a refusal input, not an exception', () => {
     expect(readNewestStable(() => ({ major: 0, tag: 'v0.89.23' }))).toEqual({
       kind: 'read',
@@ -4706,7 +4888,7 @@ describe('the check where a change lands', () => {
 
       const compared = await check(context, repo, {
         ...unreachable,
-        ...publicStable(repo, 'v1.0.0'),
+        ...publicStable(repo, 'v0.9.0'),
         OK_CLOUD_RELEASE_BASELINE_TAG: RELEASE_TAG,
       });
       expect(compared.stdout).toContain(`Breaks against ${RELEASE_TAG} are checked`);
@@ -4785,11 +4967,13 @@ describe('the check where a change lands', () => {
       };
       const inherited = await check(context, repo, scenario, `--base=${broken}`);
       expect(inherited.status, inherited.stderr).toBe(0);
-      expect(inherited.stdout).toContain(`already on ${broken} break ${RELEASE_TAG}`);
+      expect(inherited.stdout).toContain(`already on ${broken} break v1.0.0`);
       expect(inherited.stdout).toContain(`${breakLine}\n`);
       const own = await check(context, repo, scenario, `--base=${repo.commits.main}`);
       expect(own.status).toBe(1);
-      expect(own.stderr).toContain(`since ${repo.commits.main} break ${RELEASE_TAG}`);
+      expect(own.stderr).toContain(
+        `since ${repo.commits.main} break v1.0.0, the newest stable OpenKnowledge release`,
+      );
     });
   });
 
@@ -4827,11 +5011,11 @@ describe('the check where a change lands', () => {
       repo.checkout('pull-9-merge', merge);
       const run = await check(context, repo, scenario);
       expect(run.status, run.stderr).toBe(0);
-      expect(run.stdout).toContain(`already on ${broken} break ${RELEASE_TAG}`);
+      expect(run.stdout).toContain(`already on ${broken} break v1.0.0`);
       repo.checkout('pull-9-merge', repo.commits.cloudIntoMain);
       const own = await check(context, repo, scenario);
       expect(own.status).toBe(1);
-      expect(own.stderr).toContain(`since ${repo.commits.main} break ${RELEASE_TAG}`);
+      expect(own.stderr).toContain(`since ${repo.commits.main} break v1.0.0`);
     });
   });
 
@@ -4855,7 +5039,7 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('the CLI uses a configured baseline without consulting an unreachable remote', async (context) => {
+  test('once a v1.x stable exists, /v1 is compared with that release, without consulting the Cloud releases', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       const run = await check(
         context,
@@ -4870,9 +5054,40 @@ describe('the check where a change lands', () => {
       );
       expect(run.status).toBe(1);
       expect(run.stdout).toContain(
-        `Breaks against ${RELEASE_TAG} are checked because this pull request merges into main.\n`,
+        'Breaks against v1.0.0 are checked because this pull request merges into main.\n',
       );
       expect(run.stderr).not.toContain('Could not list the OpenKnowledge Cloud release tags');
+      expect(run.stderr).toContain('ship a stable OpenKnowledge release built from that change');
+    });
+  });
+
+  test('the newest v1.x stable replaces the newest Cloud release as the /v1 baseline, so a break only the Cloud release sees does not count', async (context) => {
+    await withScratchRepo(releasedApi(), async (repo) => {
+      const current = readFileSync(
+        new URL('../../core/openapi/public-api.v1.json', import.meta.url),
+        'utf8',
+      );
+      const mktree = (entries: string) => repo.git(['mktree'], `${entries}\n`);
+      const api = repo.git(['hash-object', '-w', '--stdin'], current);
+      const server = repo.git(['rev-parse', `${repo.commits.main}:packages/server`]);
+      const core = mktree(
+        `040000 tree ${mktree(`100644 blob ${api}\tpublic-api.v1.json`)}\topenapi`,
+      );
+      const root = mktree(
+        `040000 tree ${mktree(`040000 tree ${core}\tcore\n040000 tree ${server}\tserver`)}\tpackages`,
+      );
+      const stableCommit = repo.git(['commit-tree', root, '-m', 'stable']);
+      const scenario = { ...pullRequestInto('main'), OK_CLOUD_RELEASE_BASELINE_TAG: RELEASE_TAG };
+      const beforeV1 = await check(context, repo, { ...scenario, ...publicStable(repo, 'v0.9.0') });
+      expect(beforeV1.stdout).toContain(`Breaks against ${RELEASE_TAG} are checked`);
+      expect(beforeV1.stdout).toContain(`${breakLine}\n`);
+      const stable = publicStable(repo, 'v1.2.0');
+      repo.git(['update-ref', 'refs/tags/v1.2.0', stableCommit]);
+      const fromV1 = await check(context, repo, { ...scenario, ...stable });
+      expect(fromV1.status, fromV1.stderr).toBe(0);
+      expect(fromV1.stdout).toContain(
+        'The Cloud API is compatible with v1.2.0, the newest stable OpenKnowledge release.',
+      );
     });
   });
 
@@ -4883,7 +5098,7 @@ describe('the check where a change lands', () => {
         OK_CLOUD_RELEASE_REMOTE: UNREACHABLE_REMOTE,
       });
       expect(cloud.stdout).toContain(
-        'Breaks against the latest Cloud release are not checked because this pull request merges into research/ok-cloud, not main.\n',
+        'Breaks against the /v1 baseline release are not checked because this pull request merges into research/ok-cloud, not main.\n',
       );
       expect(cloud.stdout + cloud.stderr).not.toContain(breakLine);
       expect(cloud.stderr).not.toContain('Could not list the OpenKnowledge Cloud release tags');
@@ -4916,14 +5131,13 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a pull request into main fails on its break when the newest public stable cannot be read', async (context) => {
+  test('a pull request into main fails when the newest public stable cannot be read, since its /v1 baseline is then unknown', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       const unlisted = await check(context, repo, {
         ...pullRequestInto('main'),
         ...publicStable(repo, null, join(repo.gitDir, '..', '..', 'absent-public-mirror')),
       });
-      expect(unlisted.stderr).toContain(`\n${breakLine}\n`);
-      expect(unlisted.stderr).toContain('could not be read');
+      expect(unlisted.stderr).toContain('The newest public stable tag could not be read');
       expect(unlisted.stderr).toContain('Could not list public stable release tags');
       expect(unlisted.stdout).not.toContain('::warning::');
       expect(unlisted.status).toBe(1);
@@ -4932,7 +5146,7 @@ describe('the check where a change lands', () => {
         ...pullRequestInto('main'),
         ...publicStable(repo, null),
       });
-      expect(untagged.stderr).toContain(`\n${breakLine}\n`);
+      expect(untagged.stderr).toContain('The newest public stable tag could not be read');
       expect(untagged.stderr).toContain('no vX.Y.Z stable tag');
       expect(untagged.status).toBe(1);
     });
@@ -4960,7 +5174,7 @@ describe('the check where a change lands', () => {
         ...publicStable(repo, 'v1.0.0'),
       });
       expect(run.stdout).toContain(
-        `Breaks against ${RELEASE_TAG} are checked because OK_CLOUD_LANDING_BRANCH names main.\n`,
+        'Breaks against v1.0.0 are checked because OK_CLOUD_LANDING_BRANCH names main.\n',
       );
       expect(run.stderr).toContain(`\n${breakLine}\n`);
       expect(run.stdout).not.toContain('::warning::');
