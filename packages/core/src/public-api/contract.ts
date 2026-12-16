@@ -2475,13 +2475,17 @@ const deleteSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
     operationId: 'workspaces_invitations_delete',
     summary: 'Cancel an invitation the workspace sent',
-    description: `Cancels a pending invitation, invalidates its link and returns it with status \`canceled\`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns \`TEAM_WORKSPACE_REQUIRED\`. Omit the request body. ${INVITATION_IN_WORKSPACE}`,
+    description: `Cancels a pending invitation; delivered mail cannot be recalled and accepted access is not removed. Invalidates its link and returns it with status \`canceled\`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns \`TEAM_WORKSPACE_REQUIRED\`. Omit the request body. ${INVITATION_IN_WORKSPACE}`,
   },
   {
     credentials: 'api-client',
     permission: invitationRevocationPermission,
     stability: 'beta',
     effect: 'delete',
+    mcp: {
+      summary:
+        'Cancel a pending invitation and disable its link. Delivered email cannot be recalled and accepted access is not removed. Repeating the cancellation succeeds. Workspace invitations cannot be canceled in a Personal workspace.',
+    },
     idempotent: true,
   },
 )
@@ -2498,7 +2502,7 @@ const updateSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}',
     operationId: 'workspaces_invitations_update',
     summary: 'Update a pending invitation the workspace sent',
-    description: `Changes the offered access and makes you the sender. The recipient and target stay the same. Resend separately to email the recipient and renew the expiry. ${INVITATION_IN_WORKSPACE}`,
+    description: `Changes the offered access and makes you the sender. Recipient and target stay unchanged. Sends no email or expiry renewal; resend separately. Workspace acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. ${INVITATION_IN_WORKSPACE}`,
   },
   {
     credentials: 'api-client',
@@ -2508,7 +2512,11 @@ const updateSentInvitation = procedure(
     stability: 'beta',
     effect: 'update',
     idempotent: true,
-    mcp: { fixed: { kind: 'workspace' } },
+    mcp: {
+      summary:
+        'Change the membership and brain access a pending workspace invitation offers on acceptance. Sends no email and does not renew expiry; resend separately. Acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. You become the inviter; recipient and target stay the same.',
+      fixed: { kind: 'workspace' },
+    },
   },
 )
   .errors(invitationUpdateErrors)
@@ -2535,7 +2543,7 @@ const resendSentInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations/{invitationId}/resend',
     operationId: 'workspaces_invitations_resend',
     summary: 'Resend a pending invitation the workspace sent',
-    description: `Emails a pending invitation again and makes you its sender. Expired invitations qualify if no newer invitation replaced them. Renews expiry to ${INVITATION_LIFETIME_DAYS} days. A workspace invitation keeps its link; a document invitation gets a new one, invalidating the old. Returns the invitation, its link and the email outcome. ${INVITATION_IN_WORKSPACE}`,
+    description: `Resends; you become sender. Expired invitations qualify unless replaced. Renewing expired workspace invitations notifies other Owners; workspace acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. Renews expiry to ${INVITATION_LIFETIME_DAYS} days. Workspace links stay; document links replace old ones. Returns invitation, link and email outcome. ${INVITATION_IN_WORKSPACE}`,
   },
   {
     credentials: 'api-client',
@@ -2544,6 +2552,10 @@ const resendSentInvitation = procedure(
     ),
     stability: 'beta',
     effect: 'action',
+    mcp: {
+      summary:
+        'Email an invitation again and renew expiry; you become sender. Renewing an expired workspace invitation notifies other Owners. Workspace acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. Workspace links stay; document links replace old ones. On INVITATION_LIMIT report retryAt; for another conflict check list.',
+    },
   },
 )
   .errors({
@@ -2654,13 +2666,17 @@ const acceptInvitationForYou = procedure(
     operationId: 'me_invitations_accept',
     summary: 'Accept an invitation sent to you',
     description:
-      'Accepts an invitation addressed to your verified email and returns it as you see it, with status `accepted`. A workspace invitation grants membership with the offered role and brain access; `workspaceId` names the workspace you joined. A document invitation grants access only to that document; `url` opens it. Send no request body.\n\nAccess can take a moment to apply. Retrying returns the accepted invitation and does not reinstate revoked access.',
+      'Accepts an invitation for your verified email. Workspace invitations grant membership and selected brain roles, notify Owners and can charge a seat on a per-seat subscription, except during trial or when already paid this period. Document invitations grant only document access without a seat charge. Returns the accepted invitation; `workspaceId` names the workspace and `url` opens the document. Send no body. Access can lag. Retrying does not restore revoked access.',
   },
   {
     credentials: 'api-client',
     permission: invitationAcceptancePermission,
     stability: 'beta',
     effect: 'action',
+    mcp: {
+      summary:
+        'Accept the offered access and return the accepted invitation. Workspace invitations grant membership and selected brain roles, notify workspace Owners and can charge a seat on a per-seat subscription, except during trial or when already paid this period. Document invitations grant only document access without a workspace seat charge. Access can lag. Retrying does not restore revoked access.',
+    },
     idempotent: true,
   },
 )
@@ -2751,7 +2767,7 @@ const brainSharingPermission = {
   text: brainMemberWriteText,
 };
 
-const brainMemberChangeText = `Removing or reducing a role cancels that person’s pending invitations that include this brain. Send the member’s \`etag\` as \`ifMatch\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`; review the role before retrying.`;
+const brainMemberChangeText = `Removing or reducing a role cancels the recipient’s entire pending workspace invitations that include this brain. Send the member’s \`etag\` as \`ifMatch\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`; review the role before retrying.`;
 
 const brainMemberWriteErrors = {
   ...BRAIN_ACCESS_CAUSES,
@@ -2771,13 +2787,17 @@ const addBrainMembers = procedure(
     path: '/v1/brains/{brainId}/members',
     operationId: 'brains_members_add',
     summary: 'Grant brain access to workspace members',
-    description: `Assigns Viewer, Editor or Owner roles to workspace members in a single update. Existing assignments with the same role stay unchanged. For a different existing role, use \`brains_members_update\` to avoid a conflict. Returns each requested member with their direct role. ${ACCESS_APPLIES}`,
+    description: `Assigns Viewer, Editor or Owner roles to workspace members. Owners can manage Owners, delete or transfer the brain. New additions may notify recipients in the app and by email. Existing assignments with the same role stay unchanged. For a different existing role, use \`brains_members_update\` to avoid a conflict. Returns each requested member with their direct role. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
     permission: brainSharingPermission,
     stability: 'beta',
     effect: 'action',
+    mcp: {
+      summary:
+        'Grant workspace members Viewer, Editor or Owner access to the whole brain. New additions may notify recipients in the app and by email. Owners can manage Owners, delete or transfer the brain; only Owners grant Owner roles. Identical assignments stay unchanged; use update for an existing different role. Access can take a moment to apply.',
+    },
     idempotent: false,
   },
 )
@@ -2792,13 +2812,17 @@ const updateBrainMemberRole = procedure(
     path: '/v1/brains/{brainId}/members/{userId}',
     operationId: 'brains_members_update',
     summary: 'Change a brain member’s role',
-    description: `Changes a member’s direct role to Viewer, Editor or Owner. At least one Owner must remain. Returns the member with the saved role. ${ACCESS_APPLIES}`,
+    description: `Changes a direct Viewer, Editor or Owner role using the member’s \`etag\` as \`ifMatch\`. Only Owners manage Owner roles; Owners can delete or transfer the brain. Reducing access cancels the recipient’s entire pending workspace invitations that include this brain. Inherited access can remain. At least one Owner must remain. Returns the saved member. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
     permission: brainMemberAction('changeRole', brainMemberChangeText),
     stability: 'beta',
     effect: 'update',
+    mcp: {
+      summary:
+        'Change a direct Viewer, Editor or Owner role using etag from get or list as ifMatch. Only Owners manage Owner roles; Owners can delete or transfer the brain. Reducing a role cancels the recipient’s entire pending workspace invitations that include this brain. Inherited access can remain; at least one Owner must remain. Access can lag.',
+    },
     idempotent: false,
   },
 )
@@ -2820,13 +2844,17 @@ const removeBrainMember = procedure(
     path: '/v1/brains/{brainId}/members/{userId}',
     operationId: 'brains_members_remove',
     summary: 'Remove a member’s direct brain access',
-    description: `Removes a member’s direct role. Other roles and content stay intact. At least one Owner must remain. Pass the direct member’s \`etag\` as the \`ifMatch\` query parameter. To remove your own role without sharing permission, use \`brains_leave\`. Returns the direct role as it was before removal. ${ACCESS_APPLIES}`,
+    description: `Removes a direct role and cancels the recipient’s entire pending workspace invitations that include this brain. Inherited access and content remain. Only Owners remove Owners; at least one must remain. Pass the member’s \`etag\` as the \`ifMatch\` query parameter. To leave without sharing permission use \`brains_leave\`. Returns the prior role. ${ACCESS_APPLIES}`,
   },
   {
     credentials: 'api-client',
     permission: brainMemberAction('remove', brainMemberChangeText),
     stability: 'beta',
     effect: 'delete',
+    mcp: {
+      summary:
+        'Remove a direct brain role using etag from get or list as ifMatch. Cancels the recipient’s entire pending workspace invitations that include this brain. Inherited access and content remain. Only Owners can remove Owners; at least one must remain. Access can lag.',
+    },
     idempotent: false,
   },
 )

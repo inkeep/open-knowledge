@@ -451,7 +451,7 @@ export const createInvitation = procedure(
     path: '/v1/workspaces/{workspaceId}/invitations',
     operationId: 'workspaces_invitations_create',
     summary: 'Invite someone to a workspace or document',
-    description: `Emails a link to join the workspace (\`kind: workspace\`) or open one document (\`kind: document\`), valid ${INVITATION_LIFETIME_DAYS} days for the verified address it was sent to; \`invitationUrl\` can also be shared. After a lost response, check \`workspaces_invitations_list\` (\`sender=me\`, \`status=pending\`, same \`kind\`) before retrying.\n\nA \`409\` \`RECIPIENT_IS_MEMBER\` means change their access instead; \`RECIPIENT_IS_GUEST\` gives a \`userId\` for \`brains_documents_access_add\`; \`ALREADY_INVITED\` gives managers the pending \`invitationId\`.`,
+    description: `Emails a ${INVITATION_LIFETIME_DAYS}-day link for the recipient’s verified address; share \`invitationUrl\` only with that recipient. Workspace invitations notify other Owners; acceptance can charge a seat on a per-seat subscription, except during trial or when already paid this period. Document invitations grant only document access without a seat charge. After a lost response, check \`workspaces_invitations_list\` (\`sender=me\`, \`status=pending\`, same \`kind\`) before retrying. \`RECIPIENT_IS_MEMBER\`: change access; \`RECIPIENT_IS_GUEST\`: share using returned \`userId\`; \`ALREADY_INVITED\`: managers receive pending \`invitationId\`.`,
     successStatus: 201,
   },
   {
@@ -484,7 +484,7 @@ export const createInvitation = procedure(
     effect: 'create',
     mcp: {
       fixed: { kind: 'workspace' },
-      summary: `Invite a person by email to a workspace; ${INVITATION_CREATION_ADVICE}`,
+      summary: `Invite a person by email to a workspace; other workspace Owners are notified. Acceptance can charge a seat on a per-seat subscription, except during trial or when already paid for this period; ${INVITATION_CREATION_ADVICE}`,
     },
   },
 )
@@ -582,8 +582,11 @@ export const deleteBrainProcedure = procedure(
   )
   .output(BrainLifecycleSchema);
 
+const transferNoUndoText =
+  'No undo: moving it back does not restore removed roles, closed shares or canceled invitations.';
+
 const transferAccessText =
-  'Only target workspace members keep brain roles; direct shares stay for them and Guests who accepted an invitation to this brain; everyone else loses access. You stay an Owner, and no invitations are sent.';
+  'You remain Owner. Only destination members keep brain roles. Direct shares stay for them and Guests with accepted document invitations here. Workspace-wide document shares close; pending document invitations cancel; pending workspace invitations lose this brain, even with empty affected. No invitations sent.';
 
 export const previewBrainTransfer = procedure(
   {
@@ -591,7 +594,7 @@ export const previewBrainTransfer = procedure(
     path: '/v1/brains/{brainId}/transfers/preview',
     operationId: 'brains_transfers_preview',
     summary: 'Preview brain transfer access changes',
-    description: `Previews how moving the brain to \`targetWorkspaceId\` with the selected \`audience\` would affect access. Makes no changes. Pass \`preview\` to \`brains_transfer\`.\n\n${transferAccessText}`,
+    description: `Previews access changes without moving the brain. Pass \`preview\` to \`brains_transfer\` for the same destination and audience; it detects changed access, not human approval.\n\n${transferAccessText}`,
   },
   {
     credentials: 'api-client',
@@ -601,6 +604,9 @@ export const previewBrainTransfer = procedure(
     },
     stability: 'beta',
     effect: 'read',
+    mcp: {
+      summary: `Preview without moving the brain. Match preview to transfer destination and audience. Moving can end access. Even with empty affected, transfer closes workspace-wide document shares, cancels pending document invitations and removes this brain from pending workspace invitations. The preview checks changed access, not human approval.`,
+    },
   },
 )
   .errors({
@@ -628,7 +634,7 @@ export const transferBrain = procedure(
     path: '/v1/brains/{brainId}/transfer',
     operationId: 'brains_transfer',
     summary: 'Transfer a brain to another workspace',
-    description: `Moves the brain, with content, files and site, to another workspace, keeping its ID; \`alias\` sets a new alias and old ones stop working. Send the \`preview\` from \`brains_transfers_preview\` for the same target and audience, or a new one after \`PREVIEW_CHANGED\`.\n\n${transferAccessText} Pending document invitations are cancelled.`,
+    description: `Moves content, files and site, keeping the brain ID; old aliases stop working. Match the preview’s destination and audience.\n\n${transferAccessText} ${transferNoUndoText}`,
   },
   {
     credentials: 'api-client',
@@ -638,7 +644,11 @@ export const transferBrain = procedure(
     },
     stability: 'stable',
     effect: 'action',
-    mcp: { retired: RETIRED_OPERATION_ID },
+    mcp: {
+      summary:
+        'Move; ID stays, old aliases break. Match preview_transfer destination and audience. You stay Owner; only destination members keep roles; they and Guests with accepted document invites keep direct shares. Workspace-wide shares close, pending document invitations cancel, pending workspace invitations lose this brain, even with empty affected. No invitations sent. No undo: moving back restores none.',
+      retired: RETIRED_OPERATION_ID,
+    },
   },
 )
   .errors({
