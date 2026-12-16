@@ -1,7 +1,4 @@
-import {
-  FOLDER_SYNC_SWITCH_TIMEOUT_MS,
-  FolderSyncSwitchRefusalSchema,
-} from '@inkeep/openknowledge-core/local-api';
+import { FOLDER_SYNC_SWITCH_TIMEOUT_MS } from '@inkeep/openknowledge-core/local-api';
 import {
   classifyPublicApiError,
   publicApiChangeMayHaveApplied,
@@ -96,15 +93,13 @@ function switchRequest(wayOut: FolderSyncWayOut) {
 
 function refusedAnswer(error: unknown): FolderSyncSwitchAnswer | undefined {
   const failure = classifyPublicApiError(error);
-  if (!failure.defined || failure.code !== 'CONFLICT') return undefined;
-  const refusal = FolderSyncSwitchRefusalSchema.safeParse(failure.data).data;
-  switch (refusal?.reason) {
-    case undefined:
+  switch (failure.cause) {
+    case 'FOLDER_SYNC_BLOCKED_BY_GIT':
+      return { kind: 'refused', reasons: failure.data.pauses };
+    case 'FOLDER_SYNC_NOT_CHECKED_OUT':
+      return { kind: 'not-checked-out', branch: failure.data.branch };
+    default:
       return undefined;
-    case 'blocked_by_git':
-      return { kind: 'refused', reasons: refusal.pauses };
-    case 'not_checked_out':
-      return { kind: 'not-checked-out', branch: refusal.branch };
   }
 }
 
@@ -118,8 +113,8 @@ export async function requestFolderSyncSwitch(
       timeoutMs: FOLDER_SYNC_SWITCH_TIMEOUT_MS,
     });
     if (api === undefined) return { kind: 'failed' };
-    const answer = await api.folderSync.switch(switchRequest(wayOut));
-    if (generation === getBrainScopeGeneration()) setFolderSync(answer.folderSync);
+    const folderSync = await api.folderSync.switch(switchRequest(wayOut));
+    if (generation === getBrainScopeGeneration()) setFolderSync(folderSync);
     return { kind: 'switched' };
   } catch (error) {
     const refused = refusedAnswer(error);

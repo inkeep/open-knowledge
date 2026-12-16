@@ -276,7 +276,8 @@ export const BRAIN_CAUSES = {
     summary: 'This server or brain does not support the operation. Retrying does not help.',
     data: {
       operations: z.array(z.string()).optional().meta({
-        description: 'Operations this server supports instead, when it names them.',
+        description:
+          'Requested operations this server cannot run, when it names them. An empty list means it runs none of the operations the family offers.',
       }),
     },
     legacyReason: 'not_supported',

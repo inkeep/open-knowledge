@@ -33,15 +33,7 @@ function pausedHost(requested: unknown[]): LocalFolderSyncApiDeps {
       requested.push(expected);
       return expected.branch === undefined || expected.branch === 'feature'
         ? { outcome: 'switched', folderSync: SYNCING_FEATURE }
-        : {
-            outcome: 'refused',
-            refusal: {
-              reason: 'not_checked_out',
-              retryable: false,
-              branch: expected.branch,
-              checkedOutBranches: ['feature'],
-            },
-          };
+        : { outcome: 'not_checked_out', branch: expected.branch, checkedOutBranches: ['feature'] };
     },
   };
 }
@@ -67,10 +59,10 @@ describe('folder sync procedures', () => {
 
     expect(
       await callProcedure(api, '/v1/local/folder-sync/switch', { method: 'POST', body: {} }),
-    ).toMatchObject({ status: 200, body: { outcome: 'switched', folderSync: SYNCING_FEATURE } });
+    ).toEqual(expect.objectContaining({ status: 200, body: SYNCING_FEATURE }));
     expect(
       await callProcedure(api, '/v1/local/folder-sync/switch', { method: 'POST', body: confirmed }),
-    ).toMatchObject({ status: 200, body: { outcome: 'switched' } });
+    ).toEqual(expect.objectContaining({ status: 200, body: SYNCING_FEATURE }));
     const refused = await callProcedure(api, '/v1/local/folder-sync/switch', {
       method: 'POST',
       body: { branch: 'main' },
@@ -87,13 +79,9 @@ describe('folder sync procedures', () => {
     const api = rig({
       read: () => PAUSED,
       switchBranch: async () => ({
-        outcome: 'refused',
-        refusal: {
-          reason: 'blocked_by_git',
-          retryable: false,
-          pauses: [{ kind: 'detached', path: '', lockedBranch: 'main', checkedOutBranch: null }],
-          description: 'this folder has a detached HEAD; check out main to resume',
-        },
+        outcome: 'blocked_by_git',
+        pauses: [{ kind: 'detached', path: '', lockedBranch: 'main', checkedOutBranch: null }],
+        description: 'this folder has a detached HEAD; check out main to resume',
       }),
     });
     const answer = await callProcedure(api, '/v1/local/folder-sync/switch', {

@@ -120,7 +120,7 @@ import {
   type FolderSyncEnforcement,
   observeFolderSyncRevocations,
 } from './folder-sync/admission.ts';
-import { type FolderSyncExecution, NO_FOLDER_SYNC_EXECUTION } from './folder-sync/execution.ts';
+import type { FolderSyncExecution } from './folder-sync/execution.ts';
 import type { FolderSyncAssetUploads } from './folder-sync/operations.ts';
 import { createRuntimeFolderSyncService } from './folder-sync/runtime-host.ts';
 import { createFolderSyncSocketAdmission } from './folder-sync/socket-admission.ts';
@@ -2015,16 +2015,16 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
       ...(catalogTrash === undefined ? {} : { catalogTrash }),
       ...(options.localTrash === undefined ? {} : { localTrash: options.localTrash }),
       folderSyncAdmission,
-      ...(storage.folderSync === undefined
+      ...(storage.folderSync === undefined || options.folderSyncExecution === undefined
         ? {}
         : {
             folderSync: {
               store: observeFolderSyncRevocations(storage.folderSync, folderSyncAdmission),
-              execution: options.folderSyncExecution ?? NO_FOLDER_SYNC_EXECUTION,
+              execution: options.folderSyncExecution,
               service: createRuntimeFolderSyncService({
                 projectId: options.projectId ?? LOCAL_BRAIN_ALIAS,
                 store: storage.folderSync,
-                execution: options.folderSyncExecution ?? NO_FOLDER_SYNC_EXECUTION,
+                execution: options.folderSyncExecution,
                 registry,
                 persistence,
                 admission,

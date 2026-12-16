@@ -578,8 +578,8 @@ describe('forward-compatible response validation', () => {
     });
   });
 
-  const folderSyncBinding = (status: string, bindingId: string, incarnationId: string) => ({
-    bindingId,
+  const folderSyncBinding = (status: string, id: string, incarnationId: string) => ({
+    id,
     clientBindingId: 'c1',
     incarnationId,
     status,
@@ -601,7 +601,7 @@ describe('forward-compatible response validation', () => {
       call: (api: PublicApiClient) =>
         api.brains.folderSync.bindings.replace({
           brainId: 'p',
-          bindingId: replaced.bindingId,
+          bindingId: replaced.id,
           incarnationId: replaced.incarnationId,
           clientBindingId: 'c1',
         }),

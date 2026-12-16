@@ -191,11 +191,8 @@ test('a pause and its resume reach a connected app as server-info, and the switc
     body: JSON.stringify({ branch: 'feature' }),
   });
   expect(await accepted.json()).toEqual({
-    outcome: 'switched',
-    folderSync: {
-      kind: 'syncing',
-      repositories: [{ path: '', lockedBranch: 'feature', checkedOutBranch: 'feature' }],
-    },
+    kind: 'syncing',
+    repositories: [{ path: '', lockedBranch: 'feature', checkedOutBranch: 'feature' }],
   });
   await expect.poll(() => states.at(-1)).toBe('syncing:feature');
   expect(await reportedBranch(host)).toBe('feature');

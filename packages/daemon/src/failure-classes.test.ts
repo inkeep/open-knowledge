@@ -317,8 +317,9 @@ describe('classifyFailure', () => {
         {
           kind: 'refused',
           status: reason === 'storage_full' ? 507 : 409,
+          code: reason === 'storage_full' ? 'STORAGE_FULL' : 'FOLDER_SYNC_BATCH_ACTIVE',
           reason,
-          retryable: false,
+          retryAfterMs: null,
           activeBatchId: null,
           operations: [],
         },

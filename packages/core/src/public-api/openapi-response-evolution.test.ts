@@ -34,7 +34,7 @@ const BASE = 'https://openknowledge.invalid/api.v1.json';
 
 const DOCUMENTS = [
   ['public', buildPublicApiDocument, ['DocumentCommentTargetInput', 'FolderSyncItemInput']],
-  ['local', buildLocalApiDocument, ['FolderSyncItemInput']],
+  ['local', buildLocalApiDocument, []],
 ] as const;
 
 const LATER_CAUSE = {

@@ -68,7 +68,10 @@ export function cloudReviewFailureCode(failure: FolderSyncFailure): CloudFolderR
       if (failure.reason === 'binding_revoked' || failure.reason === 'stale_incarnation')
         return 'binding-refused';
       if (failure.reason === 'not_supported') return 'client-update-required';
-      return folderSyncRefusalRetryable(failure.reason) ? 'cloud-retryable' : 'cloud-refused';
+      return failure.retryAfterMs !== null ||
+        (failure.reason !== null && folderSyncRefusalRetryable(failure.reason))
+        ? 'cloud-retryable'
+        : 'cloud-refused';
   }
 }
 

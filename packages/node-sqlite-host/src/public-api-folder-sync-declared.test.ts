@@ -2,11 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  listPublicApiProcedures,
-  type PublicApiMeta,
-  publicApiContract,
-} from '@inkeep/openknowledge-core/public-api';
+import { listPublicApiProcedures, type PublicApiMeta } from '@inkeep/openknowledge-core/public-api';
 import {
   GUARD_REFUSALS,
   type GuardRefusal,
@@ -18,10 +14,8 @@ import { implement } from '@orpc/server';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { brainOwnership } from '../../server/src/public-api/brain-ownership.ts';
 import { concretePath } from '../../server/src/public-api/concrete-path.test-helper.ts';
-import {
-  answeringCreatedOrExisting,
-  createPublicApiPolicyHandler,
-} from '../../server/src/public-api/handler.ts';
+import { createPublicApiPolicyHandler } from '../../server/src/public-api/handler.ts';
+import { localV1Routes } from '../../server/src/public-api/local-v1-routes.ts';
 import { type RawResponse, rawRequest } from '../../server/src/synthetic-http.test-helper.ts';
 import { startNodeBrain } from './boot.ts';
 import {
@@ -56,7 +50,6 @@ interface Answered {
 type LocalGuardRecipe =
   | {
       readonly provoke: 'socket';
-      readonly unreached?: { readonly reason: string; matches(call: FolderSyncCall): boolean };
       collect(rig: FolderHostRig, calls: readonly FolderSyncCall[]): Promise<Answered[]>;
     }
   | {
@@ -74,21 +67,18 @@ interface SocketShape {
 
 type HeldEffect = 'read' | 'write';
 
-const FOLDER_SYNC_CONTRACT = { brains: { folderSync: publicApiContract.brains.folderSync } };
-
-const CALLS: readonly FolderSyncCall[] = listPublicApiProcedures(FOLDER_SYNC_CONTRACT).map(
-  ({ route, meta }) => ({
-    operationId: route.operationId,
-    method: route.method,
-    template: route.path,
-    path: concretePath(route.path),
-    effect: meta.effect,
-  }),
-);
+const CALLS: readonly FolderSyncCall[] = listPublicApiProcedures(
+  localV1Routes.folderSync.contract,
+).map(({ route, meta }) => ({
+  operationId: route.operationId,
+  method: route.method,
+  template: route.path,
+  path: concretePath(route.path),
+  effect: meta.effect,
+}));
 
 const OTHER_BRAIN = '550e8400-e29b-41d4-a716-446655440000';
 const BRAIN_ID = '12345678-1234-4234-8234-123456789012';
-const ONE_MIB = 1024 * 1024;
 
 function send(
   port: number,
@@ -138,15 +128,7 @@ function fromPeerOnAnotherMachine(rig: FolderHostRig): Send {
 type FailingRead = 'throws' | 'never settles';
 
 function failingFolderSyncHandler(read: FailingRead) {
-  const contract = {
-    brains: {
-      folderSync: {
-        capabilities: { get: publicApiContract.brains.folderSync.capabilities.get },
-        bindings: { register: publicApiContract.brains.folderSync.bindings.register },
-      },
-    },
-  };
-  const os = implement(contract).$context<{ request: Request }>();
+  const os = implement(localV1Routes.folderSync.contract).$context<{ request: Request }>();
   const authorization = os.middleware(({ next }) => next());
   const owned = os
     .use(authorization)
@@ -158,15 +140,8 @@ function failingFolderSyncHandler(read: FailingRead) {
           capabilities: {
             get: owned.brains.folderSync.capabilities.get.handler(() =>
               read === 'throws'
-                ? Promise.reject(new Error('the folder sync store failed'))
+                ? Promise.reject(new Error('the folder sync capabilities read failed'))
                 : new Promise<never>(() => undefined),
-            ),
-          },
-          bindings: {
-            register: owned.brains.folderSync.bindings.register.handler(
-              answeringCreatedOrExisting(async (): Promise<never> => {
-                throw new Error('the folder sync store failed');
-              }),
             ),
           },
         },
@@ -180,36 +155,12 @@ function failingFolderSyncHandler(read: FailingRead) {
   );
 }
 
-const FAILING_CALLS: Readonly<Record<FailingRead, Readonly<Record<string, string | undefined>>>> = {
-  throws: {
-    brains_folderSync_capabilities_get: undefined,
-    brains_folderSync_bindings_register: JSON.stringify({
-      clientBindingId: 'client-1',
-      protocol: 1,
-    }),
-  },
-  'never settles': { brains_folderSync_capabilities_get: undefined },
-};
-
 function handlerShapes(read: FailingRead) {
   return async (calls: readonly FolderSyncCall[]) => {
     const handler = failingFolderSyncHandler(read);
     const answered: Answered[] = [];
     for (const call of calls) {
-      if (!Object.hasOwn(FAILING_CALLS[read], call.operationId)) continue;
-      const body = FAILING_CALLS[read][call.operationId];
-      const request = new Request(`http://127.0.0.1${call.path}`, {
-        method: call.method,
-        ...(body === undefined
-          ? {}
-          : {
-              headers: {
-                'content-type': 'application/json',
-                'openknowledge-connection-type': 'cli',
-              },
-              body,
-            }),
-      });
+      const request = new Request(`http://127.0.0.1${call.path}`, { method: call.method });
       const response = await handler.handle(request, { request });
       if (response === undefined) throw new Error(`${call.operationId} matched no procedure`);
       answered.push({
@@ -327,21 +278,6 @@ const LOCAL_GUARD_RECIPES = {
       },
     }),
   },
-  'payload-too-large': {
-    provoke: 'socket',
-    unreached: {
-      reason:
-        'a GET folder sync operation takes no body, so a local server answers it without reading an oversize one',
-      matches: (call) => call.method === 'GET',
-    },
-    collect: socketShapes({
-      'a body over 1 MiB': {
-        send: (port, call) =>
-          send(port, call, { 'content-type': 'application/json' }, `"${'a'.repeat(ONE_MIB)}"`),
-        retryAfter: null,
-      },
-    }),
-  },
   'body-not-json': {
     provoke: 'socket',
     collect: socketShapes({
@@ -353,13 +289,9 @@ const LOCAL_GUARD_RECIPES = {
   },
   'agent-header': {
     provoke: 'socket',
-    unreached: {
-      reason: 'a folder sync read does not read the agent headers, so a local server runs it',
-      matches: (call) => call.effect === 'read',
-    },
     collect: socketShapes({
-      'a malformed session ID': {
-        send: (port, call) => send(port, call, { 'openknowledge-session-id': 'bad connection' }),
+      'an unlisted connection type': {
+        send: (port, call) => send(port, call, { 'openknowledge-connection-type': 'unlisted' }),
         retryAfter: null,
       },
     }),
@@ -387,16 +319,16 @@ const LOCAL_GUARD_RECIPES = {
   internal: {
     provoke: 'unit',
     reason:
-      'nothing a request sends makes a folder sync procedure on the folder host fail unexpectedly, so this drives the shared /v1 handler with a folder sync read and change that throw',
+      'nothing a request sends makes the folder sync capabilities check on the folder host fail unexpectedly, so this drives the shared /v1 handler with a capabilities read that throws',
     collect: handlerShapes('throws'),
   },
   'read-deadline': {
     provoke: 'unit',
     reason:
-      'a folder sync read on the folder host settles well inside the 15-second read deadline, so this drives the shared /v1 handler with a folder sync read that never settles under a 1 ms deadline',
+      'the folder sync capabilities check on the folder host settles well inside the 15-second read deadline, so this drives the shared /v1 handler with a capabilities read that never settles under a 1 ms deadline',
     collect: handlerShapes('never settles'),
   },
-} as const satisfies Record<LocalGuardCause, LocalGuardRecipe>;
+} as const satisfies Record<Exclude<LocalGuardCause, 'payload-too-large'>, LocalGuardRecipe>;
 
 let rig: FolderHostRig;
 
@@ -414,19 +346,16 @@ function servedCode({ headers, body }: ServedAnswer): unknown {
   return (JSON.parse(body) as { code?: unknown }).code;
 }
 
-test.each(Object.entries(LOCAL_GUARD_RECIPES) as [LocalGuardCause, LocalGuardRecipe][])(
+test.each(
+  Object.entries(LOCAL_GUARD_RECIPES) as [keyof typeof LOCAL_GUARD_RECIPES, LocalGuardRecipe][],
+)(
   'the %s refusal answers each folder sync operation it fronts as the local API reference lists it',
   async (cause, recipe) => {
     const refusal: GuardRefusal = GUARD_REFUSALS[cause];
-    const fronted = CALLS.filter(
-      (call) => !(recipe.provoke === 'socket' && recipe.unreached?.matches(call) === true),
-    );
     const answered =
-      recipe.provoke === 'socket'
-        ? await recipe.collect(rig, fronted)
-        : await recipe.collect(fronted);
-    if (recipe.provoke === 'socket') expect(answered.length).toBeGreaterThanOrEqual(fronted.length);
-    else expect(answered.length).toBeGreaterThan(0);
+      recipe.provoke === 'socket' ? await recipe.collect(rig, CALLS) : await recipe.collect(CALLS);
+    expect(answered.length).toBeGreaterThan(0);
+    if (recipe.provoke === 'socket') expect(answered.length).toBeGreaterThanOrEqual(CALLS.length);
     expect(
       answered.map(({ call, shape, answer }) => ({
         operation: `${call.operationId} with ${shape}`,

@@ -11,14 +11,6 @@
         "#/components/schemas/FolderSyncUnavailableSnapshotEntry/properties/reason/description",
         "#/paths/~1v1~1brains~1{brainId}~1folder-sync~1bindings~1{bindingId}~1batches~1stage/post/description",
         "#/paths/~1v1~1brains~1{brainId}~1folder-sync~1bindings~1{bindingId}~1batches~1{batchId}~1operations~1{operationId}~1execute/post/description"
-      ],
-      "local": [
-        "#/components/schemas/FolderSyncAssetCreateOperation/properties/executable/description",
-        "#/components/schemas/FolderSyncAssetUpdateOperation/properties/executable/description",
-        "#/components/schemas/FolderSyncIncompleteRenameDependencies/properties/reason/description",
-        "#/components/schemas/FolderSyncRefusedOperationOutcome/properties/reason/description",
-        "#/components/schemas/FolderSyncRefusedOperationResult/properties/reason/description",
-        "#/components/schemas/FolderSyncUnavailableSnapshotEntry/properties/reason/description"
       ]
     }
   },

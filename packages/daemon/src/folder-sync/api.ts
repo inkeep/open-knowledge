@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  type CauseCode,
   classifyPublicApiError,
   createPublicApiClient,
   FOLDER_SYNC_LIMITS,
@@ -8,11 +9,12 @@ import {
   type FolderSyncOperation,
   type FolderSyncOperationKind,
   type FolderSyncRefusalReason,
-  folderSyncRefusalRetryable,
-  type OperationRefusalReason,
+  knownRows,
   type PublicApiClient,
   publicApiBrainAddress,
+  publicApiRefusalRetryAfterMs,
   refusalBlockedOnlyBy,
+  type UnknownVariant,
   WORKSPACE_READ_ONLY_REASON,
 } from '@inkeep/openknowledge-core/public-api';
 import { BrainAuthorizationRefusalSchema } from '@inkeep/openknowledge-core/public-api/brain-authorization-refusal';
@@ -30,17 +32,17 @@ import type { FolderSyncBindingIdentity } from './identity.ts';
 
 type Procedures = PublicApiClient['brains']['folderSync'];
 
-const FOLDER_SYNC_IDENTITY_REQUIRED =
-  'folder_sync_identity_required' satisfies OperationRefusalReason;
-
 type FolderSyncCapabilities = Awaited<ReturnType<Procedures['capabilities']['get']>>;
 type FolderSyncReplacement = Awaited<ReturnType<Procedures['bindings']['replace']>>;
 type SnapshotInput = Parameters<Procedures['bindings']['snapshot']['get']>[0];
 export type FolderSyncSnapshotSubject = SnapshotInput['subjects'][number];
 type FolderSyncSnapshotRename = SnapshotInput['renames'][number];
 type SnapshotPage = Awaited<ReturnType<Procedures['bindings']['snapshot']['get']>>;
-export type FolderSyncSnapshotEntry = SnapshotPage['entries'][number];
-export type FolderSyncRenameDependency = SnapshotPage['dependencies'][number];
+export type FolderSyncSnapshotEntry = Exclude<SnapshotPage['entries'][number], UnknownVariant>;
+export type FolderSyncRenameDependency = Exclude<
+  SnapshotPage['dependencies'][number],
+  UnknownVariant
+>;
 type FolderSyncOperationResult = Awaited<ReturnType<Procedures['batches']['execute']>>;
 type ExecuteInput = Parameters<Procedures['batches']['execute']>[0];
 export type FolderSyncOperationContent = NonNullable<ExecuteInput['content']>;
@@ -62,8 +64,9 @@ export type FolderSyncFailure =
   | {
       readonly kind: 'refused';
       readonly status: number;
-      readonly reason: FolderSyncRefusalReason;
-      readonly retryable: boolean;
+      readonly code: string;
+      readonly reason: FolderSyncRefusalReason | null;
+      readonly retryAfterMs: number | null;
       readonly activeBatchId: string | null;
       readonly operations: readonly FolderSyncOperationKind[];
     }
@@ -76,42 +79,53 @@ export type FolderSyncFailure =
     }
   | { readonly kind: 'not-supported'; readonly operations: readonly FolderSyncOperationKind[] }
   | { readonly kind: 'client-outdated' }
-  | { readonly kind: 'identity-refused'; readonly refusal: string; readonly reason: string | null }
-  | { readonly kind: 'unavailable'; readonly cause: string | null }
-  | { readonly kind: 'unreachable' }
+  | { readonly kind: 'identity-refused'; readonly refusal: string; readonly reason: string }
+  | {
+      readonly kind: 'unavailable';
+      readonly cause: string | null;
+      readonly retryAfterMs: number | null;
+    }
+  | { readonly kind: 'unreachable'; readonly answered: boolean }
   | { readonly kind: 'malformed' }
   | { readonly kind: 'invalid' };
 
-const FOLDER_SYNC_REFUSALS = {
-  invalid_manifest: true,
-  operation_mismatch: true,
-  content_mismatch: true,
-  dependency_pending: true,
-  terminal_details_compacted: true,
-  not_supported: true,
-  binding_revoked: true,
-  stale_incarnation: true,
-  batch_active: true,
-  idempotency_conflict: true,
-  manifest_mismatch: true,
-  summary_mismatch: true,
-  batch_not_terminal: true,
-  replacement_conflict: true,
-  storage_full: true,
-  unavailable: true,
-  batch_staging: true,
-  page_out_of_order: true,
-  page_conflict: true,
-  manifest_incomplete: true,
-  upload_incomplete: true,
-  batch_closed: true,
-  manifest_too_large: true,
-} as const satisfies Record<FolderSyncRefusalReason, true>;
+const REFUSAL_BY_CAUSE = {
+  FOLDER_SYNC_MANIFEST_INVALID: 'invalid_manifest',
+  FOLDER_SYNC_OPERATION_MISMATCH: 'operation_mismatch',
+  CONTENT_MISMATCH: 'content_mismatch',
+  FOLDER_SYNC_DEPENDENCY_PENDING: 'dependency_pending',
+  FOLDER_SYNC_DETAILS_COMPACTED: 'terminal_details_compacted',
+  FOLDER_SYNC_BINDING_REVOKED: 'binding_revoked',
+  FOLDER_SYNC_STALE_INCARNATION: 'stale_incarnation',
+  FOLDER_SYNC_BATCH_ACTIVE: 'batch_active',
+  IDEMPOTENCY_KEY_REUSED: 'idempotency_conflict',
+  FOLDER_SYNC_MANIFEST_MISMATCH: 'manifest_mismatch',
+  FOLDER_SYNC_SUMMARY_MISMATCH: 'summary_mismatch',
+  FOLDER_SYNC_BATCH_NOT_TERMINAL: 'batch_not_terminal',
+  FOLDER_SYNC_REPLACEMENT_CONFLICT: 'replacement_conflict',
+  STORAGE_FULL: 'storage_full',
+  FOLDER_SYNC_BATCH_STAGING: 'batch_staging',
+  FOLDER_SYNC_PAGE_OUT_OF_ORDER: 'page_out_of_order',
+  FOLDER_SYNC_PAGE_CONFLICT: 'page_conflict',
+  FOLDER_SYNC_MANIFEST_INCOMPLETE: 'manifest_incomplete',
+  ASSET_NOT_READY: 'upload_incomplete',
+  FOLDER_SYNC_BATCH_CLOSED: 'batch_closed',
+  FOLDER_SYNC_MANIFEST_TOO_LARGE: 'manifest_too_large',
+} as const satisfies Partial<Record<CauseCode, FolderSyncRefusalReason>>;
 
-function refusalReasonOf(reason: string | null): FolderSyncRefusalReason | null {
-  return reason !== null && Object.hasOwn(FOLDER_SYNC_REFUSALS, reason)
-    ? (reason as FolderSyncRefusalReason)
-    : null;
+const IDENTITY_REFUSAL_BY_CAUSE = {
+  FOLDER_SYNC_BINDING_NOT_CURRENT: 'binding_not_current',
+  FOLDER_SYNC_OPERATION_REQUIRED: 'operation_required',
+  FOLDER_SYNC_IDENTITY_REQUIRED: 'folder_sync_identity_required',
+} as const satisfies Partial<Record<CauseCode, string>>;
+
+function listedFor<Table extends Partial<Record<CauseCode, string>>>(
+  table: Table,
+  cause: CauseCode | undefined,
+): Table[keyof Table] | undefined {
+  return cause !== undefined && Object.hasOwn(table, cause)
+    ? table[cause as keyof Table]
+    : undefined;
 }
 
 class FolderSyncCallError extends Error {
@@ -127,7 +141,7 @@ class FolderSyncCallError extends Error {
 function describeFailure(failure: FolderSyncFailure): string {
   switch (failure.kind) {
     case 'refused':
-      return `${failure.status} ${failure.reason}`;
+      return `${failure.status} ${failure.reason ?? failure.code}`;
     case 'missing':
       return `missing ${failure.resource}`;
     case 'not-supported':
@@ -136,6 +150,8 @@ function describeFailure(failure: FolderSyncFailure): string {
       return `identity refused: ${failure.refusal}`;
     case 'unavailable':
       return failure.cause === null ? 'unavailable' : `unavailable: ${failure.cause}`;
+    case 'unreachable':
+      return failure.answered ? 'write outcome unknown' : 'unreachable';
     default:
       return failure.kind;
   }
@@ -176,61 +192,73 @@ const EditAccessRefusalSchema = BrainAuthorizationRefusalSchema.pick({
   reasons: true,
 }).loose();
 
+const NO_ANSWER: FolderSyncFailure = { kind: 'unreachable', answered: false };
+
 function classifyFolderSyncError(error: unknown, qualification?: 'edit-access'): FolderSyncFailure {
   const failure = classifyPublicApiError(error);
-  const data = errorData(error, failure.defined ? failure.data : undefined);
-  const reason = typeof data?.reason === 'string' ? data.reason : null;
-  if (failure.source === 'transport') return { kind: 'unreachable' };
+  if (failure.source === 'transport') return NO_ANSWER;
   if (failure.source === 'response') return { kind: 'malformed' };
   if (failure.source === 'unknown' || (failure.source === 'client' && failure.kind === 'internal'))
-    return { kind: 'unreachable' };
+    return NO_ANSWER;
   if (failure.source === 'client') return { kind: 'invalid' };
   const status = failure.status ?? 500;
-  if (failure.kind === 'client-outdated') return { kind: 'client-outdated' };
-  if (typeof data?.folderSyncRefusal === 'string')
-    return { kind: 'identity-refused', refusal: data.folderSyncRefusal, reason };
-  if (reason === FOLDER_SYNC_IDENTITY_REQUIRED)
-    return { kind: 'identity-refused', refusal: reason, reason };
-  if (reason === 'not_supported')
-    return { kind: 'not-supported', operations: operationKinds(data?.operations) };
   if (failure.source === 'gateway') {
     if (status === 404) return { kind: 'route-missing' };
-    if (status >= 500 || status === 429) return { kind: 'unavailable', cause: null };
+    if (status >= 500 || status === 429)
+      return { kind: 'unavailable', cause: null, retryAfterMs: null };
     return { kind: 'malformed' };
   }
+  if (failure.kind === 'client-outdated') return { kind: 'client-outdated' };
+  const data = errorData(error, failure.defined ? failure.data : undefined);
+  const { cause } = failure;
+  const identityRefusal = listedFor(IDENTITY_REFUSAL_BY_CAUSE, cause);
+  if (identityRefusal !== undefined)
+    return {
+      kind: 'identity-refused',
+      refusal:
+        typeof data?.folderSyncRefusal === 'string' ? data.folderSyncRefusal : identityRefusal,
+      reason: identityRefusal,
+    };
+  if (cause === 'NOT_IMPLEMENTED')
+    return { kind: 'not-supported', operations: operationKinds(data?.operations) };
   if (status === 404) {
     const resource = typeof data?.resource === 'string' ? data.resource : null;
     if (resource === 'brain') return { kind: 'forbidden', onlyWorkspaceReadOnly: false };
     return resource === null ? { kind: 'route-missing' } : { kind: 'missing', resource };
   }
-  if (status === 403 || (failure.cause !== undefined && BRAIN_ACCESS_REFUSALS.has(failure.cause))) {
+  if (status === 403 || (cause !== undefined && BRAIN_ACCESS_REFUSALS.has(cause))) {
     const refusal = qualification && EditAccessRefusalSchema.safeParse(data).data;
     return {
       kind: 'forbidden',
       onlyWorkspaceReadOnly: refusalBlockedOnlyBy(data, WORKSPACE_READ_ONLY_REASON),
       ...(refusal?.permission === 'can_edit' &&
-      (refusal.reasons?.includes('insufficient_role') === true ||
-        failure.cause === 'INSUFFICIENT_ROLE')
+      (refusal.reasons?.includes('insufficient_role') === true || cause === 'INSUFFICIENT_ROLE')
         ? { requiresEditAccess: true }
         : {}),
     };
   }
-  if (status === 429) return { kind: 'unavailable', cause: 'rate-limited' };
-  if (reason === 'unavailable' || (status >= 500 && reason === null && status !== 507))
-    return { kind: 'unavailable', cause: typeof data?.cause === 'string' ? data.cause : null };
-  const known = refusalReasonOf(reason);
-  if (known !== null)
+  if (cause === 'WRITE_OUTCOME_UNKNOWN') return { kind: 'unreachable', answered: true };
+  const retryAfterMs = publicApiRefusalRetryAfterMs(error, Date.now()) ?? null;
+  if (cause === 'FOLDER_SYNC_UNAVAILABLE')
     return {
-      kind: 'refused',
-      status,
-      reason: known,
-      retryable:
-        typeof data?.retryable === 'boolean' ? data.retryable : folderSyncRefusalRetryable(known),
-      activeBatchId: typeof data?.activeBatchId === 'string' ? data.activeBatchId : null,
-      operations: operationKinds(data?.operations),
+      kind: 'unavailable',
+      cause: typeof data?.cause === 'string' ? data.cause : null,
+      retryAfterMs,
     };
-  if (reason !== null) return status === 400 ? { kind: 'invalid' } : { kind: 'malformed' };
-  return status === 400 ? { kind: 'invalid' } : { kind: 'unavailable', cause: null };
+  const reason = listedFor(REFUSAL_BY_CAUSE, cause) ?? null;
+  if (reason === null && status === 400) return { kind: 'invalid' };
+  if (reason === null && status === 429)
+    return { kind: 'unavailable', cause: 'rate-limited', retryAfterMs };
+  if (reason === null && status >= 500) return { kind: 'unavailable', cause: null, retryAfterMs };
+  return {
+    kind: 'refused',
+    status,
+    code: cause ?? ('laterCause' in failure ? failure.laterCause : undefined) ?? failure.code,
+    reason,
+    retryAfterMs,
+    activeBatchId: typeof data?.activeBatchId === 'string' ? data.activeBatchId : null,
+    operations: operationKinds(data?.operations),
+  };
 }
 
 async function call<T>(
@@ -380,8 +408,8 @@ export function createFolderSyncApi(serverUrl: string, transport?: DaemonTranspo
       if (snapshotId !== null && page.id !== snapshotId)
         throw new FolderSyncCallError('snapshot', { kind: 'malformed' });
       snapshotId = page.id;
-      entries.push(...page.entries);
-      dependencies.push(...page.dependencies);
+      entries.push(...knownRows(page.entries));
+      dependencies.push(...knownRows(page.dependencies));
       if (page.page.kind === 'complete') break;
       cursor = page.page.cursor;
     }

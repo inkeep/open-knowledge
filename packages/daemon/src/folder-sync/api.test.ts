@@ -68,15 +68,106 @@ describe('a folder sync request the cloud refuses for brain access', () => {
 
 describe('a folder sync operation whose predecessor is not applied', () => {
   test.each([
-    ['still pending, with Retry-After', { 'retry-after': '2' }, true],
-    ['refused, without Retry-After', {}, false],
-  ])('is retryable only while the predecessor is %s', async (_case, headers, retryable) => {
+    ['still pending, with Retry-After', { 'retry-after': '2' }, 2_000],
+    ['refused, without Retry-After', {}, null],
+  ])('is retryable only while the predecessor is %s', async (_case, headers, retryAfterMs) => {
     expect(await failureFrom(409, 'FOLDER_SYNC_DEPENDENCY_PENDING', {}, headers)).toMatchObject({
       kind: 'refused',
       reason: 'dependency_pending',
-      retryable,
+      retryAfterMs,
     });
   });
+});
+
+describe('a folder sync answer with a code this version does not know', () => {
+  test.each([
+    [
+      409,
+      'FOLDER_SYNC_NEW_REFUSAL',
+      {},
+      {
+        kind: 'refused',
+        status: 409,
+        code: 'FOLDER_SYNC_NEW_REFUSAL',
+        reason: null,
+        retryAfterMs: null,
+      },
+    ],
+    [
+      409,
+      'FOLDER_SYNC_NEW_REFUSAL',
+      { 'retry-after': '3' },
+      { kind: 'refused', code: 'FOLDER_SYNC_NEW_REFUSAL', reason: null, retryAfterMs: 3_000 },
+    ],
+    [422, 'NEW_INPUT_RULE', {}, { kind: 'refused', status: 422, reason: null }],
+    [413, 'PAYLOAD_TOO_LARGE', {}, { kind: 'refused', code: 'PAYLOAD_TOO_LARGE', reason: null }],
+    [400, 'NEW_INPUT_RULE', {}, { kind: 'invalid' }],
+    [403, 'NEW_ACCESS_RULE', {}, { kind: 'forbidden', onlyWorkspaceReadOnly: false }],
+    [503, 'NEW_OUTAGE', { 'retry-after': '4' }, { kind: 'unavailable', retryAfterMs: 4_000 }],
+    [503, 'NEW_OUTAGE', {}, { kind: 'unavailable', retryAfterMs: null }],
+    [
+      503,
+      'MEMBERSHIP_PENDING',
+      { 'retry-after': '2' },
+      { kind: 'unavailable', retryAfterMs: 2_000 },
+    ],
+    [
+      503,
+      'BRAIN_ACTION_STALE',
+      { 'retry-after': '2' },
+      { kind: 'unavailable', retryAfterMs: 2_000 },
+    ],
+    [507, 'STORAGE_LIMIT_REACHED', {}, { kind: 'unavailable', retryAfterMs: null }],
+  ])(
+    'is handled by its status %i (%s), never as a malformed reply',
+    async (status, code, headers, expected) => {
+      expect(await failureFrom(status, code, {}, headers)).toMatchObject(expected);
+    },
+  );
+});
+
+describe('a folder sync write whose outcome the cloud lost', () => {
+  test('is an unknown outcome, not an incompatible reply', async () => {
+    expect(await failureFrom(504, 'WRITE_OUTCOME_UNKNOWN', {})).toEqual({
+      kind: 'unreachable',
+      answered: true,
+    });
+  });
+});
+
+describe('a folder sync answer that asks for a wait', () => {
+  test.each([
+    [503, 'FOLDER_SYNC_UNAVAILABLE', { cause: 'busy' }, '7', 7_000],
+    [429, 'BRAIN_BUSY', {}, '3', 3_000],
+    [409, 'ASSET_NOT_READY', { state: 'uploading' }, '2', 2_000],
+    [500, 'INTERNAL_SERVER_ERROR', {}, undefined, null],
+  ])(
+    'carries the Retry-After delay of %i %s',
+    async (status, code, data, retryAfter, retryAfterMs) => {
+      expect(
+        await failureFrom(
+          status,
+          code,
+          data,
+          retryAfter === undefined ? {} : { 'retry-after': retryAfter },
+        ),
+      ).toMatchObject({ retryAfterMs });
+    },
+  );
+});
+
+test('a reply that fails validation is still a malformed reply', async () => {
+  const api = createFolderSyncApi(
+    URL_OF_BRAIN,
+    createAuthenticatedTransport(
+      URL_OF_BRAIN,
+      async () => ({ authorization: 'Bearer test' }),
+      async () => Response.json({ protocol: 'one', operations: 'none' }),
+    ),
+  );
+  await expect(api.capabilities()).rejects.toSatisfy(
+    (error) => failureOf(error)?.kind === 'malformed',
+  );
 });
 
 describe('a folder sync request the cloud answers with a 404', () => {

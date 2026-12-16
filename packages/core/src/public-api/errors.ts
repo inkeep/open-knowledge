@@ -8,6 +8,7 @@ import {
 import { ValidationError } from '@orpc/contract';
 import * as z from 'zod';
 import { type ProblemType, problemType } from '../schemas/api/_envelope.ts';
+import { retryAfterMs } from '../utils/retry-after.ts';
 import { isPublicApiAnswerObject } from './answer.ts';
 import {
   AssetLinkRemovalProgressSchema,
@@ -325,14 +326,18 @@ export function recordThrownFailure(error: unknown, failure: ThrownFailure): voi
     thrownFailures.set(error, failure);
 }
 
-const refusalsSentWithRetryAfter = new WeakSet<object>();
+const refusalRetryAfter = new WeakMap<object, string>();
 
-export function recordRefusalSentWithRetryAfter(error: unknown): void {
-  if (error instanceof ORPCError) refusalsSentWithRetryAfter.add(error);
+export function recordRefusalRetryAfter(error: unknown, retryAfter: string): void {
+  if (error instanceof ORPCError) refusalRetryAfter.set(error, retryAfter);
 }
 
 export function publicApiRefusalSentRetryAfter(error: unknown): boolean {
-  return error instanceof ORPCError && refusalsSentWithRetryAfter.has(error);
+  return error instanceof ORPCError && refusalRetryAfter.has(error);
+}
+
+export function publicApiRefusalRetryAfterMs(error: unknown, now: number): number | undefined {
+  return error instanceof ORPCError ? retryAfterMs(refusalRetryAfter.get(error), now) : undefined;
 }
 
 export function publicApiCallNotSent<Failure>(error: Failure): Failure {

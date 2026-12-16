@@ -5,9 +5,7 @@ import { isPublicApiAnswerObject } from '../answer.ts';
 import { editBrain } from '../brain/actions.ts';
 import { StorageRefusalReasonsSchema } from '../capabilities.ts';
 import { procedure } from '../define.ts';
-import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
 import { FOLDER_SYNC_MANIFEST_RULES } from '../errors/causes/folder-sync.ts';
-import { FOLDER_SYNC_ADMISSION_CAUSES } from '../errors/causes/folder-sync-admission.ts';
 import { causes } from '../errors/causes/index.ts';
 import {
   FOLDER_SYNC_LIMITS,
@@ -25,7 +23,7 @@ import { reasonMeanings } from '../reasons.ts';
 import { REFERENCE_WITHHELD } from '../reference-withheld.ts';
 import { idFormsDescription } from '../resource-id-descriptions.ts';
 import { closedResponseEnum, readSnakeCaseEnumValue, responseEnum } from '../response-enum.ts';
-import { closedResponseUnion } from '../response-union.ts';
+import { closedResponseUnion, responseUnion } from '../response-union.ts';
 import { StorageFullCapacitySchema } from './capacity.ts';
 import { brainBase, brainRef } from './shared.ts';
 
@@ -71,7 +69,7 @@ const executesNothingLocally =
 
 const localServing = {
   capabilities: `${executesNothingLocally}. The \`operations\` list is empty.`,
-  bookkeeping: `${executesNothingLocally}. This endpoint is still available locally.`,
+  bookkeeping: `${executesNothingLocally} and answer this endpoint with \`404\`.`,
 } as const;
 
 type LocalServing = (typeof localServing)[keyof typeof localServing];
@@ -188,7 +186,7 @@ function isRelativeSymlinkTarget(target: string): boolean {
 }
 
 const symlinkTargetDescription =
-  'Link target relative to the folder containing the link. Use `/` separators. You can use `..` to move up within the brain.';
+  'Symlink target relative to the folder containing the symlink. Use `/` separators. You can use `..` to move up within the brain.';
 
 const FolderSyncSymlinkTargetSchema = z
   .string()
@@ -196,7 +194,7 @@ const FolderSyncSymlinkTargetSchema = z
   .max(FOLDER_SYNC_LIMITS.pathLength)
   .refine(isRelativeSymlinkTarget, {
     error:
-      'A link target must be relative, with `/` separators and no leading slash, backslash or control character.',
+      'A symlink target must be relative, with `/` separators and no leading slash, backslash or control character.',
   })
   .meta({ description: symlinkTargetDescription });
 
@@ -236,17 +234,12 @@ const ItemResourceKindSchema = z
 
 const CHANGED_ITEM_KINDS = ['document', 'asset', 'symlink', 'folder'] as const;
 
-const ItemRefSchema = z
+const ItemSchema = z
   .strictObject({
     kind: closedResponseEnum(ItemResourceKindSchema),
     itemId: FolderSyncItemIdSchema,
   })
-  .meta({ description: 'A document or asset by its ID.' });
-
-const ItemSchema = ItemRefSchema.meta({
-  id: 'FolderSyncItem',
-  description: 'A document or asset by its ID.',
-});
+  .meta({ id: 'FolderSyncItem', description: 'A document or asset by its ID.' });
 
 const ParentResourceSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
@@ -286,6 +279,18 @@ const ParentResourceSchema = closedResponseUnion(
   },
 );
 
+const ReferencesGuardResourceSchema = z
+  .strictObject({
+    kind: z.literal('references').meta({
+      description: 'Documents that linked to this item in the reviewed snapshot.',
+    }),
+    target: ItemSchema.meta({ description: 'Target of the links.' }),
+  })
+  .meta({
+    id: 'FolderSyncReferencesGuardResource',
+    description: 'Documents that linked to this item in the reviewed snapshot.',
+  });
+
 export const FolderSyncGuardResourceSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
     ItemSchema,
@@ -301,19 +306,7 @@ export const FolderSyncGuardResourceSchema = closedResponseUnion(
         id: 'FolderSyncPathGuardResource',
         description: 'Item at a specific path in a parent folder.',
       }),
-    z
-      .strictObject({
-        kind: z.literal('references').meta({
-          description: 'Documents that linked to this item in the reviewed snapshot.',
-        }),
-        target: ItemRefSchema.meta({
-          description: 'Target of the links.',
-        }),
-      })
-      .meta({
-        id: 'FolderSyncReferencesGuardResource',
-        description: 'Documents that linked to this item in the reviewed snapshot.',
-      }),
+    ReferencesGuardResourceSchema,
   ]),
   {
     id: 'FolderSyncGuardResource',
@@ -336,7 +329,7 @@ const FolderSyncGuardSchema = z
 
 const ItemGuardSchema = z
   .strictObject({
-    resource: ItemRefSchema.meta({
+    resource: ItemSchema.meta({
       description: 'The existing item the operation changes.',
     }),
     expected: FolderSyncExpectationSchema,
@@ -567,7 +560,7 @@ export const FolderSyncOperationSchema = z
       .strictObject({
         kind: z.literal('symlink_create').meta({
           description:
-            'Create a link at `path`. Its `target` can point to an item that does not exist yet.',
+            'Create a symlink at `path`. Its `target` can point to an item that does not exist yet.',
         }),
         ...operationFields,
         ...createFields,
@@ -575,23 +568,23 @@ export const FolderSyncOperationSchema = z
       })
       .meta({
         id: 'FolderSyncSymlinkCreateOperation',
-        description: 'Creates a symbolic link.',
+        description: 'Creates a symlink.',
       }),
     z
       .strictObject({
         kind: z.literal('symlink_delete').meta({
-          description: 'Delete the link at `path` without changing its target.',
+          description: 'Delete the symlink at `path` without changing its target.',
         }),
         ...operationFields,
         path: FolderSyncPathSchema,
         target: FolderSyncSymlinkTargetSchema.meta({
-          description: `Expected link target. ${symlinkTargetDescription}`,
+          description: `Expected symlink target. ${symlinkTargetDescription}`,
         }),
         symlink: PathGuardSchema,
       })
       .meta({
         id: 'FolderSyncSymlinkDeleteOperation',
-        description: 'Deletes a symbolic link without changing its target.',
+        description: 'Deletes a symlink without changing its target.',
       }),
     z
       .strictObject({
@@ -643,7 +636,7 @@ export const FolderSyncReceiptSchema = z
     item: z
       .strictObject({
         kind: closedResponseEnum(CHANGED_ITEM_KINDS, {
-          description: 'Whether the operation changed a document, an asset, a link or a folder.',
+          description: 'Whether the operation changed a document, an asset, a symlink or a folder.',
         }),
         itemId: FolderSyncChangedItemIdSchema,
       })
@@ -714,13 +707,13 @@ const FOLDER_SYNC_OPERATION_REFUSAL_REACTIONS = {
     'The batch closed before the change took effect. Review the remaining changes in a new batch.',
   folder_not_empty:
     'The cloud folder still contains items. Review a new snapshot before deleting it.',
-  symlink_outside_brain: 'The link points outside the brain and cannot sync.',
-  symlink_loop: 'The link loops back to itself. Change its target and review it again.',
+  symlink_outside_brain: 'The symlink points outside the brain and cannot sync.',
+  symlink_loop: 'The symlink loops back to itself. Change its target and review it again.',
   symlink_kind_mismatch:
-    'A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the link or change its target, then review it again.',
-  symlink_reserved_path: 'The link or its target uses a reserved path and cannot sync.',
+    'A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the symlink or change its target, then review it again.',
+  symlink_reserved_path: 'The symlink or its target uses a reserved path and cannot sync.',
   symlink_into_own_ancestor:
-    'The link points to a folder that contains it. Change its target and review it again.',
+    'The symlink points to a folder that contains it. Change its target and review it again.',
 } as const;
 
 export const FOLDER_SYNC_OPERATION_REFUSAL_REASONS = Object.keys(
@@ -823,9 +816,6 @@ const FolderSyncBatchSchema = readingOwnIdFrom(
               'An `open` batch can still apply changes. A `sealed` batch closed early and rejected the remaining operations. A `completed` batch finished all operations before closing.',
           }),
           reviewId: FolderSyncClientIdSchema,
-          executionGeneration: z.int().min(1).meta({
-            description: 'Batch version. Increases when you seal the batch.',
-          }),
           summaryDigest: FolderSyncDigestSchema.optional().meta({
             'x-openknowledge-omitted-when': 'not_applicable',
             description:
@@ -855,9 +845,6 @@ const FolderSyncBatchSchema = readingOwnIdFrom(
             description: 'Total operations in the manifest.',
           }),
           pagesReceived: z.int().min(0).meta({ description: 'Pages stored so far, in order.' }),
-          operationsReceived: z.int().min(0).meta({
-            description: 'Number of operations received so far.',
-          }),
         })
         .meta({
           id: 'FolderSyncStagingBatch',
@@ -874,10 +861,6 @@ const FolderSyncBatchSchema = readingOwnIdFrom(
               'The server removed the operation details after acknowledgment. This batch cannot run again.',
           }),
           summaryDigest: FolderSyncDigestSchema,
-          closedSequence: z.int().min(1).meta({
-            description:
-              'Last closed batch sequence for this binding version. Batches at or below this number cannot run.',
-          }),
         })
         .meta({
           id: 'FolderSyncCompactedBatch',
@@ -896,7 +879,7 @@ export type FolderSyncBatch = z.output<typeof FolderSyncBatchSchema>;
 
 const FolderSyncBindingSchema = z
   .object({
-    bindingId: FolderSyncBindingIdSchema,
+    id: FolderSyncBindingIdSchema,
     clientBindingId: FolderSyncClientIdSchema,
     incarnationId: FolderSyncServerIncarnationIdSchema,
     status: responseEnum(['active', 'revoked'], {
@@ -1174,11 +1157,7 @@ function folderSyncErrors<
   NotFound extends keyof typeof FOLDER_SYNC_NOT_FOUND,
   const Causes extends object,
 >(notFound: NotFound, own: Causes) {
-  return {
-    ...BRAIN_ACCESS_CAUSES,
-    NOT_FOUND: FOLDER_SYNC_NOT_FOUND[notFound],
-    ...own,
-  };
+  return { NOT_FOUND: FOLDER_SYNC_NOT_FOUND[notFound], ...own };
 }
 
 const bindingRef = { ...brainRef, bindingId: FolderSyncBindingIdSchema };
@@ -1190,11 +1169,12 @@ export const getFolderSyncCapabilities = procedure(
     path: `${folderSyncBase}/capabilities`,
     operationId: 'brains_folderSync_capabilities_get',
     summary: 'Get folder sync capabilities',
-    description: `Lists the supported folder sync protocol and operations. Start syncing only if \`protocol\` matches your client and \`operations\` includes every change you need. Support for \`document_update\` also covers \`document_mode\`, which is never listed separately.`,
+    description: `Lists the supported folder sync protocol and operations. Start syncing only if \`protocol\` matches your client and \`operations\` includes every change you need. \`operations\` never lists \`document_mode\`. A brain that cannot run it refuses a batch that contains it.`,
   },
   {
     credentials: 'api-client',
     permission: folderSyncReadPermission(localServing.capabilities),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'read',
   },
@@ -1215,8 +1195,7 @@ export const getFolderSyncCapabilities = procedure(
             }),
           )
           .meta({
-            description:
-              'Operations available for this brain. Support for `document_update` includes `document_mode`.',
+            description: 'Operations available for this brain. It never lists `document_mode`.',
           }),
       })
       .meta({
@@ -1232,7 +1211,7 @@ export const registerFolderSyncBinding = procedure(
     operationId: 'brains_folderSync_bindings_register',
     summary: 'Register a folder sync binding',
     description:
-      'Registers a folder using `clientBindingId`. A new binding returns `201` with a server-issued `bindingId` and `incarnationId`. Reusing the same `clientBindingId` returns `200` with the active binding.\n\nIf the binding was replaced (`409` `FOLDER_SYNC_BINDING_REVOKED`), use the replacement or register with a new `clientBindingId`.',
+      'Registers a folder using `clientBindingId`. A new binding returns `201` with a server-issued `id` and `incarnationId`. Reusing the same `clientBindingId` returns `200` with the active binding.\n\nIf the binding was replaced (`409` `FOLDER_SYNC_BINDING_REVOKED`), use the replacement or register with a new `clientBindingId`.',
     successStatus: 201,
     successResponses: {
       200: { description: 'The existing active binding.' },
@@ -1242,6 +1221,7 @@ export const registerFolderSyncBinding = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'create',
     idempotent: true,
@@ -1275,6 +1255,7 @@ export const replaceFolderSyncBinding = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -1332,6 +1313,7 @@ export const registerFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'create',
     idempotent: true,
@@ -1399,6 +1381,7 @@ export const stageFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'create',
     idempotent: true,
@@ -1457,6 +1440,7 @@ export const putFolderSyncBatchPage = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -1505,6 +1489,7 @@ export const finalizeFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -1542,11 +1527,12 @@ export const getFolderSyncBatch = procedure(
     operationId: 'brains_folderSync_batches_get',
     summary: 'Get a folder sync batch',
     description:
-      'Returns each operation’s status (`pending`, `applied` or `refused`) and cleanup progress. A `pending` operation may already have taken effect. After acknowledgment, the response includes the closed batch sequence and `terminal_details_compacted`.',
+      'Returns each operation’s status (`pending`, `applied` or `refused`) and cleanup progress. A `pending` operation may already have taken effect. After acknowledgment, the response is the compacted record, with `status` set to `terminal_details_compacted`.',
   },
   {
     credentials: 'api-client',
     permission: folderSyncReadPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'read',
   },
@@ -1568,6 +1554,7 @@ export const sealFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -1607,6 +1594,7 @@ export const acknowledgeFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -1667,7 +1655,7 @@ const SnapshotSubjectSchema = closedResponseUnion(
 
 const SnapshotRenameSchema = z
   .strictObject({
-    item: ItemRefSchema.meta({
+    item: ItemSchema.meta({
       description: 'The document or asset a reviewed rename would move.',
     }),
     toPath: FolderSyncPathSchema,
@@ -1736,7 +1724,7 @@ const pathFields = {
   }),
 };
 
-const SnapshotEntrySchema = closedResponseUnion(
+const SnapshotEntrySchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -1752,7 +1740,7 @@ const SnapshotEntrySchema = closedResponseUnion(
       .meta({
         id: 'FolderSyncDocumentSnapshotEntry',
         description:
-          'Document with its saved edits. For a path that names a page by its other extension, `.md` or `.mdx`, `path` is the page’s own path.',
+          'Document with its saved edits. For a path that names a document by its other extension, `.md` or `.mdx`, `path` is the document’s own path.',
       }),
     z
       .object({
@@ -1789,14 +1777,15 @@ const SnapshotEntrySchema = closedResponseUnion(
       .object({
         ...snapshotEntryFields,
         kind: z.literal('symlink').meta({
-          description: 'The path contains a link. Paths below a link to a folder return `absent`.',
+          description:
+            'The path contains a symlink. Paths below a symlink to a folder return `absent`.',
         }),
         target: z.string().meta({ description: symlinkTargetDescription }),
         ...pathFields,
       })
       .meta({
         id: 'FolderSyncSymlinkSnapshotEntry',
-        description: 'Symbolic link at the requested path.',
+        description: 'Symlink at the requested path.',
       }),
     z
       .object({
@@ -1871,7 +1860,7 @@ const ReferrerSchema = z
       'Document affected by the rename. Apply the proposed link changes in a separately reviewed document update.',
   });
 
-const DependencySchema = closedResponseUnion(
+const DependencySchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -1882,12 +1871,9 @@ const DependencySchema = closedResponseUnion(
         }),
         references: z
           .object({
-            resource: z
-              .object({
-                kind: z.literal('references').meta({ description: 'A reference set.' }),
-                target: ItemSchema,
-              })
-              .meta({ description: 'Set of links to check before renaming.' }),
+            resource: ReferencesGuardResourceSchema.meta({
+              description: 'Set of links to check before renaming.',
+            }),
             version: FolderSyncVersionSchema,
           })
           .meta({
@@ -1936,6 +1922,7 @@ export const readFolderSyncSnapshot = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncReadPermission(),
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'read',
   },
@@ -2092,6 +2079,7 @@ export const executeFolderSyncOperation = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncExecutePermission,
+    brainAccess: 'from-permission',
     stability: 'beta',
     effect: 'action',
     idempotent: true,
@@ -2099,9 +2087,11 @@ export const executeFolderSyncOperation = procedure(
   },
 )
   .errors(
-    folderSyncErrors('operation', {
-      ...FOLDER_SYNC_ADMISSION_CAUSES,
-      ...causes(
+    folderSyncErrors(
+      'operation',
+      causes(
+        'UPGRADE_REQUIRED',
+        'FOLDER_SYNC_BINDING_NOT_CURRENT',
         'NOT_IMPLEMENTED',
         'STORAGE_FULL',
         'FOLDER_SYNC_UNAVAILABLE',
@@ -2115,7 +2105,7 @@ export const executeFolderSyncOperation = procedure(
         'CONTENT_MISMATCH',
         'FOLDER_SYNC_IDENTITY_REQUIRED',
       ),
-    }),
+    ),
   )
 
   .input(

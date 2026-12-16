@@ -1,43 +1,15 @@
 {
-  "local brains_folderSync_batches_get": {
-    "rules": ["get-has-list"],
-    "reason": "The local document lists the Folder sync operations a local server answers, and none of them lists batches: a sync client reads a batch only by the ID it got when it staged or registered it."
-  },
-  "local kind[\"FolderSyncItem\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncItem holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "local kind[\"FolderSyncItemGuard\"][\"properties/resource\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncItemGuard resource holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "local kind[\"FolderSyncItemInput\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncItemInput holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. The request body form of `FolderSyncItem`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
-  },
-  "local kind[\"FolderSyncReceipt\"][\"properties/item\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncReceipt item holds `kind` document | asset | symlink | folder in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "local kind[\"FolderSyncReferencesGuardResource\"][\"properties/target\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "The `FolderSyncReferencesGuardResource` target holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "local kind[\"FolderSyncReferencesGuardResourceInput\"][\"properties/target\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "The `FolderSyncReferencesGuardResourceInput` target holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. The request body form of `FolderSyncReferencesGuardResource`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
-  },
-  "local kind[\"FolderSyncSnapshotRename\"][\"properties/item\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncSnapshotRename item holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "local kind[\"FolderSyncSnapshotRenameInput\"][\"properties/item\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncSnapshotRenameInput item holds `kind` document | asset in one schema in the local API; it becomes an object union with one branch per kind. The request body form of `FolderSyncSnapshotRename`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
+  "local enum[\"UnknownLocalFolderSync\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownLocalFolderSync` names the kinds `LocalFolderSync` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-16 with the branch for a later kind."
   },
   "local kind[\"LocalFolderSyncPause\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "LocalFolderSyncPause holds `kind` lock_unreadable | mismatch | detached | ref_missing | repository_changed | git_removed | busy | unreadable | submodule, published open, in one schema; callers read it as a category with one shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
+  },
+  "local kind[\"UnknownLocalFolderSync\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownLocalFolderSync` is the branch the open union `LocalFolderSync` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-16 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
   "local local_comments_mentionCandidates_list": {
     "rules": ["list-items", "list-paginated", "list-limit", "list-has-get", "list-created-at"],
@@ -59,14 +31,6 @@
     "rules": ["path-id-has-get"],
     "reason": "The local document holds only the brain's Folder sync operations under `/v1/brains/{brainId}`. A local server also serves `GET /v1/brains/{brainId}`, which the public document at `/v1/openapi.json` publishes."
   },
-  "local path:/v1/brains/{brainId}/folder-sync/bindings/{bindingId}": {
-    "rules": ["path-id-has-get"],
-    "reason": "The local document's Folder sync operations serve no `GET` at `…/folder-sync/bindings/{bindingId}`: a sync client registers a binding and then works under its `bindingId` without reading the binding alone."
-  },
-  "local path:/v1/brains/{brainId}/folder-sync/bindings/{bindingId}/batches/{batchId}/operations/{operationId}": {
-    "rules": ["path-id-has-get"],
-    "reason": "The local document's Folder sync operations execute a batch operation by its ID and read it only inside its batch, so no `GET` serves that path."
-  },
   "local path:/v1/local/device/brains/{brainKey}": {
     "rules": ["path-id-has-get"],
     "reason": "A brain this computer keeps has its settings under `{brainKey}`, and no `GET` reads that brain by its key; `local_brains_list` lists them. Listed when this rule was added."
@@ -75,13 +39,13 @@
     "rules": ["record-has-id"],
     "reason": "`LocalSignedInAccount` names the Cloud account by `accountId`, the user ID `GET /v1/me` answers there as `userId`, which points at that account rather than naming this reply. Listed when this rule was added."
   },
-  "local record[\"itemId\"][\"FolderSyncItem\"]": {
-    "rules": ["record-has-id"],
-    "reason": "The local document's `FolderSyncItem`, which `brains_folderSync_bindings_snapshot_get` answers, names a document or attachment by its `itemId` and has no identity of its own, so the field points at another resource."
-  },
   "local repeated[\"schema\"][\"local_server_diagnostics_update\"][\"requestBody/content/application~1json/schema\"]": {
     "rules": ["shared-components"],
     "reason": "The request body and the reply of `local_server_diagnostics_update` both hold only `record`. They read the same now that replies are published open (2026-12-14), but they are two contract schemas and one can gain a field the other does not."
+  },
+  "local union[\"LocalFolderSync\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`LocalFolderSync` is an open union: besides one branch per listed kind it has `UnknownLocalFolderSync`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-16 so the frozen document accepts a later kind."
   },
   "local value[\"\\u002a\"][\"local_device_skills_files_update\"][\"requestBody/content/application~1json/schema/properties/ifNoneMatch\"]": {
     "rules": ["enum-value-snake-case"],
@@ -179,6 +143,14 @@
     "rules": ["reply-enum-declared"],
     "reason": "The value list under `not` in `UnknownFileReference` names the kinds `FileReference` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
   },
+  "public enum[\"UnknownFolderSyncRenameDependencies\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownFolderSyncRenameDependencies` names the kinds `FolderSyncRenameDependencies` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-16 with the branch for a later kind."
+  },
+  "public enum[\"UnknownFolderSyncSnapshotEntry\"][\"properties/kind/not\"]": {
+    "rules": ["reply-enum-declared"],
+    "reason": "The value list under `not` in `UnknownFolderSyncSnapshotEntry` names the kinds `FolderSyncSnapshotEntry` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-16 with the branch for a later kind."
+  },
   "public enum[\"UnknownInvitationForYou\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The enum under `not` excludes the known kinds of `InvitationForYou` from its fallback branch. None of those values can appear in this branch."
@@ -215,10 +187,6 @@
     "rules": ["kind-is-discriminator"],
     "reason": "FolderSyncItem holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
   },
-  "public kind[\"FolderSyncItemGuard\"][\"properties/resource\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncItemGuard resource holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
   "public kind[\"FolderSyncItemInput\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "FolderSyncItemInput holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncItem`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
@@ -226,22 +194,6 @@
   "public kind[\"FolderSyncReceipt\"][\"properties/item\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "FolderSyncReceipt item holds `kind` document | asset | symlink | folder in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "public kind[\"FolderSyncReferencesGuardResource\"][\"properties/target\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "The `FolderSyncReferencesGuardResource` target holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "public kind[\"FolderSyncReferencesGuardResourceInput\"][\"properties/target\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "The `FolderSyncReferencesGuardResourceInput` target holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncReferencesGuardResource`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
-  },
-  "public kind[\"FolderSyncSnapshotRename\"][\"properties/item\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncSnapshotRename item holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "public kind[\"FolderSyncSnapshotRenameInput\"][\"properties/item\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncSnapshotRenameInput item holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. The request body form of `FolderSyncSnapshotRename`, split from the open reply form on 2026-12-14 so that request bodies stay closed, carries the same exception."
   },
   "public kind[\"UnknownAcceptedInvitationForYou\"]": {
     "rules": ["kind-is-discriminator"],
@@ -254,6 +206,14 @@
   "public kind[\"UnknownFileReference\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownFileReference` is the branch the open union `FileReference` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownFolderSyncRenameDependencies\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownFolderSyncRenameDependencies` is the branch the open union `FolderSyncRenameDependencies` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-16 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
+  },
+  "public kind[\"UnknownFolderSyncSnapshotEntry\"]": {
+    "rules": ["kind-is-discriminator"],
+    "reason": "`UnknownFolderSyncSnapshotEntry` is the branch the open union `FolderSyncSnapshotEntry` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-16 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
   "public kind[\"UnknownInvitationForYou\"]": {
     "rules": ["kind-is-discriminator"],
@@ -394,6 +354,14 @@
   "public union[\"FileReference\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`FileReference` is an open union: besides one branch per listed kind it has `UnknownFileReference`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
+  },
+  "public union[\"FolderSyncRenameDependencies\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`FolderSyncRenameDependencies` is an open union: besides one branch per listed kind it has `UnknownFolderSyncRenameDependencies`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-16 so the frozen document accepts a later kind."
+  },
+  "public union[\"FolderSyncSnapshotEntry\"]": {
+    "rules": ["union-kind-discriminator"],
+    "reason": "`FolderSyncSnapshotEntry` is an open union: besides one branch per listed kind it has `UnknownFolderSyncSnapshotEntry`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-16 so the frozen document accepts a later kind."
   },
   "public union[\"InvitationForYou\"]": {
     "rules": ["union-kind-discriminator"],

@@ -72,12 +72,7 @@ export {
   type LocalEndpointState,
   localEndpointSubprotocols,
 } from './local-api/endpoint.ts';
-export {
-  FOLDER_SYNC_SWITCH_TIMEOUT_MS,
-  type FolderSyncSwitchRefusal,
-  FolderSyncSwitchRefusalSchema,
-  type KnownFolderSyncSwitchRefusal,
-} from './local-api/folder-sync.ts';
+export { FOLDER_SYNC_SWITCH_TIMEOUT_MS } from './local-api/folder-sync.ts';
 export {
   encodeLocalListCursor,
   type LocalListCursorRead,

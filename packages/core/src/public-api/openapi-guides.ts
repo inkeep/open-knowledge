@@ -288,7 +288,7 @@ export const GUIDES = {
         [
           '- Account and workspace management require the cloud.',
           '- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.',
-          `- Run folder sync in the cloud. Locally, ${operationRequest('brains_folderSync_capabilities_get').replace('{brainId}', 'local')} returns \`operations: []\`. Finalizing a local batch returns \`FOLDER_SYNC_MANIFEST_INCOMPLETE\`.`,
+          `- Run folder sync in the cloud. Locally, ${operationRequest('brains_folderSync_capabilities_get').replace('{brainId}', 'local')} returns \`operations: []\`, and the other folder sync endpoints return \`404\`.`,
         ].join('\n'),
         '### How its uploads differ',
         '[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:',

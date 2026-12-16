@@ -30,11 +30,6 @@ const {
   ...folderReads
 } = publicApiContract.brains.folders;
 
-const folderSyncSlice: LocalV1Slice = {
-  contract: { brains: { folderSync: publicApiContract.brains.folderSync } },
-  servedWhen: 'always',
-};
-
 type PublicContract = typeof publicApiContract;
 type BrainsContract = PublicContract['brains'];
 
@@ -107,7 +102,11 @@ export interface LocalV1Routes {
       };
     };
   }>;
-  readonly folderSync: LocalV1Slice;
+  readonly folderSync: SliceOf<{
+    brains: {
+      folderSync: { capabilities: BrainsContract['folderSync']['capabilities'] };
+    };
+  }>;
 }
 
 export const localV1Routes: LocalV1Routes = {
@@ -218,7 +217,12 @@ export const localV1Routes: LocalV1Routes = {
     },
     servedWhen: 'asset-uploads',
   },
-  folderSync: folderSyncSlice,
+  folderSync: {
+    contract: {
+      brains: { folderSync: { capabilities: publicApiContract.brains.folderSync.capabilities } },
+    },
+    servedWhen: 'always',
+  },
 };
 
 const BRAIN_HOSTS = 'Cloud brains serve';
@@ -239,6 +243,8 @@ export const LOCAL_V1_NOT_SERVED = {
     'The folder server keeps uploads only while they run and lists none; Cloud brains serve this procedure',
   'brains.uploads.refresh':
     'The folder server issues no upload descriptors; Cloud brains serve this procedure',
+  'brains.folderSync.bindings': `The folder server runs no folder sync operations; ${BRAIN_HOSTS} these procedures`,
+  'brains.folderSync.batches': `The folder server runs no folder sync operations; ${BRAIN_HOSTS} these procedures`,
 } as const satisfies Readonly<Record<string, string>>;
 
 const CHANGES_FILES_DIRECTLY = `The folder server routes this write but changes content only through its files and answers 503 not_supported; ${BRAIN_HOSTS} it`;

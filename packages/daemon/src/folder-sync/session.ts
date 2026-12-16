@@ -71,6 +71,7 @@ import { ASSET_OPERATION_KINDS } from './local-phases.ts';
 const DEFAULT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
 const STATUS_THROTTLE_MS = 250;
 const DEFAULT_STARTUP_BUDGET_MS = 15_000;
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 export interface FolderSyncStatus {
   readonly pendingOutcomeCount: number;
@@ -232,6 +233,10 @@ export class FolderSyncSession {
   #recoveryOwed = true;
   #crashedApproved = new Set<string>();
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
+  #retryDueAt = 0;
+  #retryNotBefore = 0;
+  #negotiationNotBefore = 0;
+  readonly #stopping = new AbortController();
   #retryIndex = 0;
   #ticking: Promise<void> | null = null;
   #statusTimer: ReturnType<typeof setTimeout> | null = null;
@@ -286,6 +291,8 @@ export class FolderSyncSession {
       journal: this.#journal,
       logger: this.#log,
       ...(config.sleep === undefined ? {} : { sleep: config.sleep }),
+      stopping: this.#stopping.signal,
+      retryAfter: (ms) => this.#retryAfter(ms),
       changed: () => this.#statusChanged(),
       onWriteEditAccess: (batchKey, requiresEditAccess) => {
         if (requiresEditAccess) this.#batchesNeedingEditAccess.add(batchKey);
@@ -407,8 +414,13 @@ export class FolderSyncSession {
     return this.#stopped;
   }
 
+  endWaits(): void {
+    this.#stopping.abort();
+  }
+
   async stop(): Promise<void> {
     this.#stopped = true;
+    this.#stopping.abort();
     this.#clearRetry();
     if (this.#statusTimer !== null) clearTimeout(this.#statusTimer);
     this.#statusTimer = null;
@@ -552,6 +564,7 @@ export class FolderSyncSession {
     const identity = await this.ready();
     const release = await this.#acquireUnlessParked(acquire);
     try {
+      if (this.#stopped) throw new FolderSyncNotReadyError('stopping', { beforeSend: true });
       await this.#recoverPending();
       if (this.#hasUnresolved())
         throw this.#batchesWithUnknownStatus.size > 0
@@ -762,6 +775,12 @@ export class FolderSyncSession {
     if (this.#ticking !== null) return this.#ticking;
     this.#ticking = Promise.resolve().then(async () => {
       try {
+        const throttledMs = this.#negotiationNotBefore - Date.now();
+        if (throttledMs > 0) {
+          if (!this.#stopped && this.#halted === null && this.#retryTimer === null)
+            this.#armRetry(throttledMs);
+          return;
+        }
         if (!this.#negotiated) {
           const negotiated = await this.#negotiate();
           if (negotiated !== 'ready') {
@@ -781,6 +800,7 @@ export class FolderSyncSession {
             return;
           }
           try {
+            if (this.#stopped) return;
             await this.#recoverPending();
           } finally {
             release();
@@ -862,7 +882,7 @@ export class FolderSyncSession {
         return 'held';
       }
       if (binding.status !== 'active') return this.#holdBindingStatus(binding);
-      return this.#adopt({ bindingId: binding.bindingId, incarnationId: binding.incarnationId });
+      return this.#adopt({ bindingId: binding.id, incarnationId: binding.incarnationId });
     } catch (error) {
       if (error instanceof DaemonAuthenticationError) throw error;
       const failure = failureOf(error);
@@ -922,7 +942,7 @@ export class FolderSyncSession {
     if (replacement.binding.status !== 'active')
       return this.#holdBindingStatus(replacement.binding);
     return this.#adopt({
-      bindingId: replacement.binding.bindingId,
+      bindingId: replacement.binding.id,
       incarnationId: replacement.binding.incarnationId,
     });
   }
@@ -931,7 +951,7 @@ export class FolderSyncSession {
     try {
       const binding = await this.#api.registerBinding(clientBindingId);
       if (binding.status === 'active')
-        return this.#adopt({ bindingId: binding.bindingId, incarnationId: binding.incarnationId });
+        return this.#adopt({ bindingId: binding.id, incarnationId: binding.incarnationId });
       if (binding.status !== 'revoked') return this.#holdBindingStatus(binding);
     } catch (error) {
       const failure = failureOf(error);
@@ -966,13 +986,26 @@ export class FolderSyncSession {
     failure: FolderSyncFailure | null,
     step: 'capabilities' | 'binding',
   ): 'held' | 'unreachable' {
+    if (
+      (failure?.kind === 'refused' || failure?.kind === 'unavailable') &&
+      failure.retryAfterMs !== null
+    ) {
+      this.#negotiationNotBefore = Date.now() + failure.retryAfterMs;
+      this.#retryAfter(failure.retryAfterMs);
+    }
     switch (failure?.kind) {
+      case 'refused':
+      case 'missing':
+      case 'identity-refused':
+        this.#log.warn(
+          { step, failure },
+          'the cloud refused folder sync negotiation; it is checked again',
+        );
+        return this.#waitForRegistration();
       case 'unreachable':
       case 'unavailable':
       case undefined:
-        if (this.#identity.current === null && !this.#gate.has('access-unavailable'))
-          this.#gate.raise('access-unavailable', { cause: FOLDER_SYNC_UNREGISTERED_CAUSE });
-        return 'unreachable';
+        return this.#waitForRegistration();
       case 'forbidden': {
         const detail = {
           cause: 'folder-sync-forbidden',
@@ -988,10 +1021,18 @@ export class FolderSyncSession {
       case 'not-supported':
         this.#holdNotSupported(failure.operations);
         return 'held';
-      default:
-        this.#holdUpgrade({ cause: step === 'capabilities' ? 'capabilities' : 'binding' });
+      case 'route-missing':
+      case 'malformed':
+      case 'invalid':
+        this.#holdUpgrade({ cause: step });
         return 'held';
     }
+  }
+
+  #waitForRegistration(): 'unreachable' {
+    if (this.#identity.current === null && !this.#gate.has('access-unavailable'))
+      this.#gate.raise('access-unavailable', { cause: FOLDER_SYNC_UNREGISTERED_CAUSE });
+    return 'unreachable';
   }
 
   #requireUpdate(cause: string): void {
@@ -1032,13 +1073,13 @@ export class FolderSyncSession {
     this.#gate.raise('protocol-upgrade-required', { ...detail, source: 'folder-sync' });
   }
 
-  #holdBindingStatus(binding: { readonly bindingId: string; readonly status: string }): 'held' {
+  #holdBindingStatus(binding: { readonly id: string; readonly status: string }): 'held' {
     this.#holdUpgrade({ cause: 'binding-status' });
-    const logged = `${binding.bindingId} ${binding.status}`;
+    const logged = `${binding.id} ${binding.status}`;
     if (!this.#bindingStatusesLogged.has(logged)) {
       this.#bindingStatusesLogged.add(logged);
       this.#log.error(
-        { bindingId: binding.bindingId, status: binding.status },
+        { bindingId: binding.id, status: binding.status },
         'the cloud answered with a folder sync binding status this version cannot sync under; folder sync stays paused',
       );
     }
@@ -1057,6 +1098,7 @@ export class FolderSyncSession {
       if (this.#gate.has('outcome-checking')) this.#reflectPendingOutcomes();
       return;
     }
+    if (Date.now() < this.#retryNotBefore) return;
     await withSpan(
       'daemon.folder_sync.recover',
       { attributes: { 'recover.batches': pending.length } },
@@ -1206,13 +1248,30 @@ export class FolderSyncSession {
 
   #scheduleRetry(): void {
     if (this.#stopped || this.#halted !== null || this.#retryTimer !== null) return;
-    const delayMs =
+    const backoffMs =
       this.#retryDelaysMs[Math.min(this.#retryIndex, this.#retryDelaysMs.length - 1)] ?? 60_000;
     this.#retryIndex += 1;
-    this.#retryTimer = setTimeout(() => {
-      this.#retryTimer = null;
-      void this.#tick();
-    }, delayMs);
+    this.#armRetry(Math.max(backoffMs, this.#retryNotBefore - Date.now()));
+  }
+
+  #retryAfter(delayMs: number): void {
+    const notBefore = Date.now() + delayMs;
+    if (notBefore <= this.#retryNotBefore) return;
+    this.#retryNotBefore = notBefore;
+    if (this.#retryTimer === null || this.#retryDueAt >= notBefore) return;
+    this.#clearRetry();
+    this.#armRetry(delayMs);
+  }
+
+  #armRetry(delayMs: number): void {
+    this.#retryDueAt = Date.now() + delayMs;
+    this.#retryTimer = setTimeout(
+      () => {
+        this.#retryTimer = null;
+        void this.#tick();
+      },
+      Math.min(delayMs, MAX_TIMER_DELAY_MS),
+    );
     this.#retryTimer.unref?.();
   }
 

@@ -49,7 +49,7 @@
     },
     {
       "name": "Local server",
-      "description": "Run `openknowledge start` or open the desktop app to start a local server for one brain. Use `local` as the `brainId`. You don’t need an access token.\n\n### Local limitations\n\n- Account and workspace management require the cloud.\n- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.\n- Run folder sync in the cloud. Locally, `GET /v1/brains/local/folder-sync/capabilities` returns `operations: []`. Finalizing a local batch returns `FOLDER_SYNC_MANIFEST_INCOMPLETE`.\n\n### How its uploads differ\n\n[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:\n\n- **Size.** A file can be at most 20 MiB and is sent as one part.\n- **Refused options.** A `folder_sync` target, `descriptors` and `requestId` answer `BAD_REQUEST`.\n- **Documents.** An editable Markdown or text file returns a `result` of kind `document`. Other uploads, including oversized Markdown, are stored as assets.\n- **Names that differ only by letter case.** A `new` target reuses the stored file when its bytes match, and otherwise takes a numbered name. Only `naming` `exact` answers `ASSET_NAME_REFUSED`, with `data.nameReason` `case_clash`.\n- **Not indexed yet.** Completing can answer `CONCURRENT_OPERATION` while the server still indexes the stored file. Wait for `Retry-After`, then complete the same upload again. Until then a part, an end and a delete answer the same and change nothing. A create whose destination already holds the same bytes can also answer `CONCURRENT_OPERATION` until the server indexes that version. Wait for `Retry-After`, then repeat the create.\n- **Sessions end with the server.** Uploads are kept in memory. After a restart, an upload’s ID answers `404` and its `idempotencyKey` starts a new upload. A retry does not replay an `existing_asset` answer: the server checks the folder again.\n- **Expiry.** An upload that has not completed expires after 24 hours without progress, or 30 minutes with `agentHold`. There is no limit on its total age.\n- **Attribution.** An upload is recorded as a folder change by the local account. Agent headers sent with it are not recorded.\n- **Part errors.** If the local server blocks a part upload because of where the request came from, it returns `403` with the [standard JSON error body](#tag/errors-and-limits).\n\n### Connecting to the local server\n\nConnect from the same machine using a loopback address such as `localhost` or `127.0.0.1`. The server refuses forwarding headers such as `X-Forwarded-For`.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\nUse `local` in the path. If you also send `openknowledge-brain-id` as a header or query parameter, use the brain’s actual ID. A nonempty value that names a different brain returns `421 BRAIN_MISMATCH`.\n\nSee `/v1/local/openapi.json` for local-only operations.\n\n### Local errors\n\n- A settings or brain configuration request can return `409` if `.openknowledge/config.yml` is invalid. Check the error message for the key or YAML line and column.\n- A `503` can mean the server couldn’t read or write the configuration file. Check the message for the file name and error code.\n- `499 CLIENT_CLOSED_REQUEST` means the client closed the connection.\n\nEverything else follows [Errors and limits](#tag/errors-and-limits)."
+      "description": "Run `openknowledge start` or open the desktop app to start a local server for one brain. Use `local` as the `brainId`. You don’t need an access token.\n\n### Local limitations\n\n- Account and workspace management require the cloud.\n- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.\n- Run folder sync in the cloud. Locally, `GET /v1/brains/local/folder-sync/capabilities` returns `operations: []`, and the other folder sync endpoints return `404`.\n\n### How its uploads differ\n\n[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:\n\n- **Size.** A file can be at most 20 MiB and is sent as one part.\n- **Refused options.** A `folder_sync` target, `descriptors` and `requestId` answer `BAD_REQUEST`.\n- **Documents.** An editable Markdown or text file returns a `result` of kind `document`. Other uploads, including oversized Markdown, are stored as assets.\n- **Names that differ only by letter case.** A `new` target reuses the stored file when its bytes match, and otherwise takes a numbered name. Only `naming` `exact` answers `ASSET_NAME_REFUSED`, with `data.nameReason` `case_clash`.\n- **Not indexed yet.** Completing can answer `CONCURRENT_OPERATION` while the server still indexes the stored file. Wait for `Retry-After`, then complete the same upload again. Until then a part, an end and a delete answer the same and change nothing. A create whose destination already holds the same bytes can also answer `CONCURRENT_OPERATION` until the server indexes that version. Wait for `Retry-After`, then repeat the create.\n- **Sessions end with the server.** Uploads are kept in memory. After a restart, an upload’s ID answers `404` and its `idempotencyKey` starts a new upload. A retry does not replay an `existing_asset` answer: the server checks the folder again.\n- **Expiry.** An upload that has not completed expires after 24 hours without progress, or 30 minutes with `agentHold`. There is no limit on its total age.\n- **Attribution.** An upload is recorded as a folder change by the local account. Agent headers sent with it are not recorded.\n- **Part errors.** If the local server blocks a part upload because of where the request came from, it returns `403` with the [standard JSON error body](#tag/errors-and-limits).\n\n### Connecting to the local server\n\nConnect from the same machine using a loopback address such as `localhost` or `127.0.0.1`. The server refuses forwarding headers such as `X-Forwarded-For`.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\nUse `local` in the path. If you also send `openknowledge-brain-id` as a header or query parameter, use the brain’s actual ID. A nonempty value that names a different brain returns `421 BRAIN_MISMATCH`.\n\nSee `/v1/local/openapi.json` for local-only operations.\n\n### Local errors\n\n- A settings or brain configuration request can return `409` if `.openknowledge/config.yml` is invalid. Check the error message for the key or YAML line and column.\n- A `503` can mean the server couldn’t read or write the configuration file. Check the message for the file name and error code.\n- `499 CLIENT_CLOSED_REQUEST` means the client closed the connection.\n\nEverything else follows [Errors and limits](#tag/errors-and-limits)."
     },
     {
       "name": "Retries and removals",
@@ -1442,7 +1442,7 @@
             "type": "object",
             "properties": {
               "operations": {
-                "description": "Operations this server supports instead, when it names them.",
+                "description": "Requested operations this server cannot run, when it names them. An empty list means it runs none of the operations the family offers.",
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -15703,7 +15703,7 @@
                 "folder_delete"
               ]
             },
-            "description": "Operations available for this brain. Support for `document_update` includes `document_mode`."
+            "description": "Operations available for this brain. It never lists `document_mode`."
           }
         },
         "required": ["protocol", "operations"],
@@ -15712,7 +15712,7 @@
       "FolderSyncBinding": {
         "type": "object",
         "properties": {
-          "bindingId": {
+          "id": {
             "type": "string",
             "description": "Server-issued ID. Opaque; new IDs start with `bnd_`."
           },
@@ -15735,7 +15735,7 @@
             "examples": ["active", "revoked"]
           }
         },
-        "required": ["bindingId", "clientBindingId", "incarnationId", "status"],
+        "required": ["id", "clientBindingId", "incarnationId", "status"],
         "description": "Version of a folder sync binding registered by your account."
       },
       "FolderSyncUnavailable": {
@@ -15861,12 +15861,6 @@
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$",
             "description": "ID generated and stored by the folder sync client. Start with a letter or digit. Use up to 128 ASCII letters, digits, dots, underscores, colons or hyphens."
           },
-          "executionGeneration": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Batch version. Increases when you seal the batch."
-          },
           "summaryDigest": {
             "x-openknowledge-omitted-when": "not_applicable",
             "description": "Digest of a sealed or completed batch. Send it to `brains_folderSync_batches_acknowledge` when every operation has a result. The hash uses `new-folder` for parent folders with `kind` set to `new_folder` in a receipt.",
@@ -15886,7 +15880,6 @@
           "kind",
           "status",
           "reviewId",
-          "executionGeneration",
           "operations"
         ],
         "description": "Batch and its operation results."
@@ -16049,7 +16042,7 @@
               "kind": {
                 "type": "string",
                 "enum": ["document", "asset", "symlink", "folder"],
-                "description": "Whether the operation changed a document, an asset, a link or a folder.",
+                "description": "Whether the operation changed a document, an asset, a symlink or a folder.",
                 "x-openknowledge-closed-enum": true
               },
               "itemId": {
@@ -16240,21 +16233,8 @@
             "description": "Documents that linked to this item in the reviewed snapshot."
           },
           "target": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["document", "asset"],
-                "description": "Whether the item is a document or an asset.",
-                "x-openknowledge-closed-enum": true
-              },
-              "itemId": {
-                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "itemId"],
-            "description": "Target of the links."
+            "description": "Target of the links.",
+            "$ref": "#/components/schemas/FolderSyncItem"
           }
         },
         "required": ["kind", "target"],
@@ -16314,7 +16294,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the operation failed. The change cannot take effect, but other operations in the batch can still run.\n\n- `stale_version` The item changed. Refresh the snapshot and review the change again.\n- `identity_changed` The item was removed or replaced. Refresh the snapshot and review the change again.\n- `invalid_name` The destination name is invalid. Rename the file or folder and review the change again.\n- `destination_conflict` The destination is occupied. Refresh the snapshot and review the change again.\n- `parent_changed` The parent folder was created, moved, deleted or replaced. Review a new snapshot.\n- `dependency_changed` Links to the item changed. Take a new snapshot that includes the rename and review it again.\n- `dependency_not_applied` A required operation failed. Review the remaining changes.\n- `content_mismatch` The content differs from the registered hash, length or type. Rebuild the review from the local files.\n- `document_too_large` The document exceeds the size limit. Reduce its size or sync it as an asset, then review it again.\n- `permission_changed` Your account lost access. Restore access and review the change again.\n- `storage_full` The brain is full. Free some space and review the remaining changes.\n- `storage_limit_reached` Your plan’s storage limit has been reached. Editable files count toward Documents. Images, PDFs and other assets count toward Assets. Delete content or upgrade the plan, then review the changes again.\n- `batch_sealed` The batch closed before the change took effect. Review the remaining changes in a new batch.\n- `folder_not_empty` The cloud folder still contains items. Review a new snapshot before deleting it.\n- `symlink_outside_brain` The link points outside the brain and cannot sync.\n- `symlink_loop` The link loops back to itself. Change its target and review it again.\n- `symlink_kind_mismatch` A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the link or change its target, then review it again.\n- `symlink_reserved_path` The link or its target uses a reserved path and cannot sync.\n- `symlink_into_own_ancestor` The link points to a folder that contains it. Change its target and review it again.",
+            "description": "Why the operation failed. The change cannot take effect, but other operations in the batch can still run.\n\n- `stale_version` The item changed. Refresh the snapshot and review the change again.\n- `identity_changed` The item was removed or replaced. Refresh the snapshot and review the change again.\n- `invalid_name` The destination name is invalid. Rename the file or folder and review the change again.\n- `destination_conflict` The destination is occupied. Refresh the snapshot and review the change again.\n- `parent_changed` The parent folder was created, moved, deleted or replaced. Review a new snapshot.\n- `dependency_changed` Links to the item changed. Take a new snapshot that includes the rename and review it again.\n- `dependency_not_applied` A required operation failed. Review the remaining changes.\n- `content_mismatch` The content differs from the registered hash, length or type. Rebuild the review from the local files.\n- `document_too_large` The document exceeds the size limit. Reduce its size or sync it as an asset, then review it again.\n- `permission_changed` Your account lost access. Restore access and review the change again.\n- `storage_full` The brain is full. Free some space and review the remaining changes.\n- `storage_limit_reached` Your plan’s storage limit has been reached. Editable files count toward Documents. Images, PDFs and other assets count toward Assets. Delete content or upgrade the plan, then review the changes again.\n- `batch_sealed` The batch closed before the change took effect. Review the remaining changes in a new batch.\n- `folder_not_empty` The cloud folder still contains items. Review a new snapshot before deleting it.\n- `symlink_outside_brain` The symlink points outside the brain and cannot sync.\n- `symlink_loop` The symlink loops back to itself. Change its target and review it again.\n- `symlink_kind_mismatch` A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the symlink or change its target, then review it again.\n- `symlink_reserved_path` The symlink or its target uses a reserved path and cannot sync.\n- `symlink_into_own_ancestor` The symlink points to a folder that contains it. Change its target and review it again.",
             "x-extensible-enum": [
               "stale_version",
               "identity_changed",
@@ -16423,12 +16403,6 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "Pages stored so far, in order."
-          },
-          "operationsReceived": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Number of operations received so far."
           }
         },
         "required": [
@@ -16441,8 +16415,7 @@
           "status",
           "reviewId",
           "operationCount",
-          "pagesReceived",
-          "operationsReceived"
+          "pagesReceived"
         ],
         "description": "Batch receiving manifest pages."
       },
@@ -16487,12 +16460,6 @@
             "type": "string",
             "pattern": "^sha256:[0-9a-f]{64}$",
             "description": "SHA-256 digest written as `sha256:` and 64 lowercase hex digits."
-          },
-          "closedSequence": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Last closed batch sequence for this binding version. Batches at or below this number cannot run."
           }
         },
         "required": [
@@ -16503,8 +16470,7 @@
           "manifestHash",
           "kind",
           "status",
-          "summaryDigest",
-          "closedSequence"
+          "summaryDigest"
         ],
         "description": "Acknowledgment record that prevents the batch from running again."
       },
@@ -16585,21 +16551,8 @@
         "type": "object",
         "properties": {
           "item": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["document", "asset"],
-                "description": "Whether the item is a document or an asset.",
-                "x-openknowledge-closed-enum": true
-              },
-              "itemId": {
-                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "itemId"],
-            "description": "The document or asset a reviewed rename would move."
+            "description": "The document or asset a reviewed rename would move.",
+            "$ref": "#/components/schemas/FolderSyncItem"
           },
           "toPath": {
             "type": "string",
@@ -16671,10 +16624,13 @@
           },
           {
             "$ref": "#/components/schemas/FolderSyncUnavailableSnapshotEntry"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFolderSyncSnapshotEntry"
           }
         ],
         "description": "Snapshot result for one path or item.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "FolderSyncDocumentSnapshotEntry": {
         "type": "object",
@@ -16734,7 +16690,7 @@
           "pathVersion",
           "content"
         ],
-        "description": "Document with its saved edits. For a path that names a page by its other extension, `.md` or `.mdx`, `path` is the page’s own path."
+        "description": "Document with its saved edits. For a path that names a document by its other extension, `.md` or `.mdx`, `path` is the document’s own path."
       },
       "FolderSyncDocumentSource": {
         "type": "object",
@@ -16943,11 +16899,11 @@
           "kind": {
             "type": "string",
             "const": "symlink",
-            "description": "The path contains a link. Paths below a link to a folder return `absent`."
+            "description": "The path contains a symlink. Paths below a symlink to a folder return `absent`."
           },
           "target": {
             "type": "string",
-            "description": "Link target relative to the folder containing the link. Use `/` separators. You can use `..` to move up within the brain."
+            "description": "Symlink target relative to the folder containing the symlink. Use `/` separators. You can use `..` to move up within the brain."
           },
           "path": {
             "type": "string",
@@ -16967,7 +16923,7 @@
           }
         },
         "required": ["index", "subject", "kind", "target", "path", "parent", "pathVersion"],
-        "description": "Symbolic link at the requested path."
+        "description": "Symlink at the requested path."
       },
       "FolderSyncAbsentSnapshotEntry": {
         "type": "object",
@@ -17072,10 +17028,13 @@
           },
           {
             "$ref": "#/components/schemas/FolderSyncIncompleteRenameDependencies"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFolderSyncRenameDependencies"
           }
         ],
         "description": "Documents affected by the rename, or the reason the list is incomplete.",
-        "x-openknowledge-closed-union": true
+        "x-openknowledge-open-union": true
       },
       "FolderSyncCompleteRenameDependencies": {
         "type": "object",
@@ -17098,19 +17057,8 @@
             "type": "object",
             "properties": {
               "resource": {
-                "type": "object",
-                "properties": {
-                  "kind": {
-                    "type": "string",
-                    "const": "references",
-                    "description": "A reference set."
-                  },
-                  "target": {
-                    "$ref": "#/components/schemas/FolderSyncItem"
-                  }
-                },
-                "required": ["kind", "target"],
-                "description": "Set of links to check before renaming."
+                "description": "Set of links to check before renaming.",
+                "$ref": "#/components/schemas/FolderSyncReferencesGuardResource"
               },
               "version": {
                 "type": "string",
@@ -17534,22 +17482,8 @@
         "type": "object",
         "properties": {
           "resource": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["document", "asset"],
-                "description": "Whether the item is a document or an asset.",
-                "x-openknowledge-closed-enum": true
-              },
-              "itemId": {
-                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "itemId"],
-            "additionalProperties": false,
-            "description": "The existing item the operation changes."
+            "description": "The existing item the operation changes.",
+            "$ref": "#/components/schemas/FolderSyncItemInput"
           },
           "expected": {
             "$ref": "#/components/schemas/FolderSyncExpectation"
@@ -17929,7 +17863,7 @@
           "kind": {
             "type": "string",
             "const": "symlink_create",
-            "description": "Create a link at `path`. Its `target` can point to an item that does not exist yet."
+            "description": "Create a symlink at `path`. Its `target` can point to an item that does not exist yet."
           },
           "operationId": {
             "type": "string",
@@ -17969,7 +17903,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "Link target relative to the folder containing the link. Use `/` separators. You can use `..` to move up within the brain."
+            "description": "Symlink target relative to the folder containing the symlink. Use `/` separators. You can use `..` to move up within the brain."
           }
         },
         "required": [
@@ -17983,7 +17917,7 @@
           "target"
         ],
         "additionalProperties": false,
-        "description": "Creates a symbolic link."
+        "description": "Creates a symlink."
       },
       "FolderSyncSymlinkDeleteOperation": {
         "type": "object",
@@ -17991,7 +17925,7 @@
           "kind": {
             "type": "string",
             "const": "symlink_delete",
-            "description": "Delete the link at `path` without changing its target."
+            "description": "Delete the symlink at `path` without changing its target."
           },
           "operationId": {
             "type": "string",
@@ -18025,7 +17959,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "Expected link target. Link target relative to the folder containing the link. Use `/` separators. You can use `..` to move up within the brain."
+            "description": "Expected symlink target. Symlink target relative to the folder containing the symlink. Use `/` separators. You can use `..` to move up within the brain."
           },
           "symlink": {
             "$ref": "#/components/schemas/FolderSyncPathGuard"
@@ -18033,7 +17967,7 @@
         },
         "required": ["kind", "operationId", "dependsOn", "guards", "path", "target", "symlink"],
         "additionalProperties": false,
-        "description": "Deletes a symbolic link without changing its target."
+        "description": "Deletes a symlink without changing its target."
       },
       "FolderSyncPathGuard": {
         "type": "object",
@@ -18434,7 +18368,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the operation failed. The change cannot take effect, but other operations in the batch can still run.\n\n- `stale_version` The item changed. Refresh the snapshot and review the change again.\n- `identity_changed` The item was removed or replaced. Refresh the snapshot and review the change again.\n- `invalid_name` The destination name is invalid. Rename the file or folder and review the change again.\n- `destination_conflict` The destination is occupied. Refresh the snapshot and review the change again.\n- `parent_changed` The parent folder was created, moved, deleted or replaced. Review a new snapshot.\n- `dependency_changed` Links to the item changed. Take a new snapshot that includes the rename and review it again.\n- `dependency_not_applied` A required operation failed. Review the remaining changes.\n- `content_mismatch` The content differs from the registered hash, length or type. Rebuild the review from the local files.\n- `document_too_large` The document exceeds the size limit. Reduce its size or sync it as an asset, then review it again.\n- `permission_changed` Your account lost access. Restore access and review the change again.\n- `storage_full` The brain is full. Free some space and review the remaining changes.\n- `storage_limit_reached` Your plan’s storage limit has been reached. Editable files count toward Documents. Images, PDFs and other assets count toward Assets. Delete content or upgrade the plan, then review the changes again.\n- `batch_sealed` The batch closed before the change took effect. Review the remaining changes in a new batch.\n- `folder_not_empty` The cloud folder still contains items. Review a new snapshot before deleting it.\n- `symlink_outside_brain` The link points outside the brain and cannot sync.\n- `symlink_loop` The link loops back to itself. Change its target and review it again.\n- `symlink_kind_mismatch` A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the link or change its target, then review it again.\n- `symlink_reserved_path` The link or its target uses a reserved path and cannot sync.\n- `symlink_into_own_ancestor` The link points to a folder that contains it. Change its target and review it again.",
+            "description": "Why the operation failed. The change cannot take effect, but other operations in the batch can still run.\n\n- `stale_version` The item changed. Refresh the snapshot and review the change again.\n- `identity_changed` The item was removed or replaced. Refresh the snapshot and review the change again.\n- `invalid_name` The destination name is invalid. Rename the file or folder and review the change again.\n- `destination_conflict` The destination is occupied. Refresh the snapshot and review the change again.\n- `parent_changed` The parent folder was created, moved, deleted or replaced. Review a new snapshot.\n- `dependency_changed` Links to the item changed. Take a new snapshot that includes the rename and review it again.\n- `dependency_not_applied` A required operation failed. Review the remaining changes.\n- `content_mismatch` The content differs from the registered hash, length or type. Rebuild the review from the local files.\n- `document_too_large` The document exceeds the size limit. Reduce its size or sync it as an asset, then review it again.\n- `permission_changed` Your account lost access. Restore access and review the change again.\n- `storage_full` The brain is full. Free some space and review the remaining changes.\n- `storage_limit_reached` Your plan’s storage limit has been reached. Editable files count toward Documents. Images, PDFs and other assets count toward Assets. Delete content or upgrade the plan, then review the changes again.\n- `batch_sealed` The batch closed before the change took effect. Review the remaining changes in a new batch.\n- `folder_not_empty` The cloud folder still contains items. Review a new snapshot before deleting it.\n- `symlink_outside_brain` The symlink points outside the brain and cannot sync.\n- `symlink_loop` The symlink loops back to itself. Change its target and review it again.\n- `symlink_kind_mismatch` A symlink with a `.md` or `.mdx` name must point to a Markdown document. Other symlinks cannot point to Markdown documents. Rename the symlink or change its target, then review it again.\n- `symlink_reserved_path` The symlink or its target uses a reserved path and cannot sync.\n- `symlink_into_own_ancestor` The symlink points to a folder that contains it. Change its target and review it again.",
             "x-extensible-enum": [
               "stale_version",
               "identity_changed",
@@ -20590,22 +20524,8 @@
         "type": "object",
         "properties": {
           "item": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["document", "asset"],
-                "description": "Whether the item is a document or an asset.",
-                "x-openknowledge-closed-enum": true
-              },
-              "itemId": {
-                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "itemId"],
-            "additionalProperties": false,
-            "description": "The document or asset a reviewed rename would move."
+            "description": "The document or asset a reviewed rename would move.",
+            "$ref": "#/components/schemas/FolderSyncItemInput"
           },
           "toPath": {
             "type": "string",
@@ -20667,22 +20587,8 @@
             "description": "Documents that linked to this item in the reviewed snapshot."
           },
           "target": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["document", "asset"],
-                "description": "Whether the item is a document or an asset.",
-                "x-openknowledge-closed-enum": true
-              },
-              "itemId": {
-                "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-                "type": "string"
-              }
-            },
-            "required": ["kind", "itemId"],
-            "additionalProperties": false,
-            "description": "Target of the links."
+            "description": "Target of the links.",
+            "$ref": "#/components/schemas/FolderSyncItemInput"
           }
         },
         "required": ["kind", "target"],
@@ -21269,6 +21175,52 @@
           }
         },
         "required": ["kind", "path", "title", "snippet"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownFolderSyncSnapshotEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "asset", "folder", "symlink", "absent", "missing", "unavailable"]
+            },
+            "description": "A kind a later release added."
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Position of the subject in the request."
+          },
+          "subject": {
+            "$ref": "#/components/schemas/FolderSyncSnapshotSubject"
+          }
+        },
+        "required": ["kind", "index", "subject"],
+        "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
+      },
+      "UnknownFolderSyncRenameDependencies": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["complete", "incomplete"]
+            },
+            "description": "A kind a later release added."
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Position of the rename in the request."
+          },
+          "rename": {
+            "$ref": "#/components/schemas/FolderSyncSnapshotRename"
+          }
+        },
+        "required": ["kind", "index", "rename"],
         "description": "An object of a kind this document does not list yet, with the fields every listed kind carries. Keep it, and handle it as unknown."
       },
       "WithWarnings": {
@@ -23856,6 +23808,60 @@
             "description": "Returns `account-deactivated` for a deleted account.",
             "schema": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "ForbiddenOrInsufficientRoleOrBrainActionSuperseded": {
+        "description": "403",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["FORBIDDEN"],
+                          "x-enumDescriptions": {
+                            "FORBIDDEN": "You don’t have permission to perform this operation."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/InsufficientRole"
+                },
+                {
+                  "$ref": "#/components/schemas/BrainActionSuperseded"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["FORBIDDEN", "INSUFFICIENT_ROLE", "BRAIN_ACTION_SUPERSEDED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
             }
           }
         }
@@ -27843,17 +27849,34 @@
           }
         }
       },
-      "Status4XX": {
-        "description": "An error at a status this operation does not list, such as one a later release added. Handle it by its HTTP status and retry only after `Retry-After`.",
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter7"
-          }
-        },
+      "StorageFull": {
+        "description": "507",
         "content": {
           "application/json": {
             "schema": {
-              "$ref": "#/components/schemas/ErrorBody"
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StorageFull"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["STORAGE_FULL"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
             }
           }
         }
@@ -28184,6 +28207,21 @@
             "description": "Bearer challenge for a cloud brain when credentials are missing or invalid.",
             "schema": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "UnlistedStatus": {
+        "description": "An error at a status this operation does not list, such as one a later release added. Handle it by its HTTP status and retry only after `Retry-After`.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter7"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
             }
           }
         }
@@ -28678,106 +28716,6 @@
           }
         },
         "headers": {
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError2"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter7"
-          }
-        }
-      },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict": {
-        "description": "409",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": [
-                            "FOLDER_SYNC_BINDING_REVOKED",
-                            "IDEMPOTENCY_KEY_REUSED",
-                            "PRINCIPAL_MISMATCH"
-                          ],
-                          "x-enumDescriptions": {
-                            "FOLDER_SYNC_BINDING_REVOKED": "This binding was replaced. Use the replacement or register the folder again. Retrying the same request does not help.",
-                            "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/FolderSyncStaleIncarnation"
-                },
-                {
-                  "$ref": "#/components/schemas/FolderSyncBatchActive"
-                },
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "WORKSPACE_READ_ONLY",
-                              "BRAIN_SETTING_UP",
-                              "BRAIN_REOPENING",
-                              "BRAIN_CREATION_FAILED",
-                              "FOLDER_SYNC_BINDING_REVOKED",
-                              "FOLDER_SYNC_STALE_INCARNATION",
-                              "FOLDER_SYNC_BATCH_ACTIVE",
-                              "IDEMPOTENCY_KEY_REUSED",
-                              "CONFLICT",
-                              "PRINCIPAL_MISMATCH"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
           "openknowledge-auth-error": {
             "$ref": "#/components/headers/OpenknowledgeAuthError2"
           },
@@ -29858,6 +29796,91 @@
           }
         }
       },
+      "WorkspaceReadOnlyOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict": {
+        "description": "409",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WorkspaceReadOnly"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "FOLDER_SYNC_BINDING_REVOKED",
+                            "IDEMPOTENCY_KEY_REUSED",
+                            "PRINCIPAL_MISMATCH"
+                          ],
+                          "x-enumDescriptions": {
+                            "FOLDER_SYNC_BINDING_REVOKED": "This binding was replaced. Use the replacement or register the folder again. Retrying the same request does not help.",
+                            "IDEMPOTENCY_KEY_REUSED": "The idempotency key was already used for a different request. Check whether the first request took effect before you send a new key. Retrying the same request does not help.",
+                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/FolderSyncStaleIncarnation"
+                },
+                {
+                  "$ref": "#/components/schemas/FolderSyncBatchActive"
+                },
+                {
+                  "$ref": "#/components/schemas/Conflict"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "WORKSPACE_READ_ONLY",
+                              "FOLDER_SYNC_BINDING_REVOKED",
+                              "FOLDER_SYNC_STALE_INCARNATION",
+                              "FOLDER_SYNC_BATCH_ACTIVE",
+                              "IDEMPOTENCY_KEY_REUSED",
+                              "CONFLICT",
+                              "PRINCIPAL_MISMATCH"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "openknowledge-min-app-version": {
+            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "openknowledge-auth-error": {
+            "$ref": "#/components/headers/OpenknowledgeAuthError2"
+          }
+        }
+      },
       "WriteOutcomeUnknown": {
         "description": "504",
         "content": {
@@ -30010,10 +30033,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -30131,10 +30154,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -30279,10 +30302,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -30392,10 +30415,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -30529,10 +30552,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -30708,10 +30731,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -30958,10 +30981,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -31130,10 +31153,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -31241,10 +31264,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -31315,10 +31338,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -31469,10 +31492,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -31573,10 +31596,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -31681,10 +31704,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -31898,10 +31921,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -32091,10 +32114,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -32214,10 +32237,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -32327,10 +32350,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -32430,10 +32453,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -32585,10 +32608,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -32661,10 +32684,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -32795,10 +32818,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -32943,10 +32966,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -33209,10 +33232,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -33369,10 +33392,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "parameters": [
@@ -33535,10 +33558,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -33633,10 +33656,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -33801,10 +33824,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -34024,10 +34047,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -34224,10 +34247,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -34336,10 +34359,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -34438,10 +34461,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -34836,10 +34859,10 @@
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -35019,10 +35042,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -35221,10 +35244,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -35329,10 +35352,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -35505,10 +35528,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -35732,10 +35755,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -35848,10 +35871,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -35959,10 +35982,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -36146,10 +36169,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -36322,10 +36345,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -36467,10 +36490,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -36601,10 +36624,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -36793,10 +36816,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -36989,10 +37012,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -37202,10 +37225,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -37503,10 +37526,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -37732,10 +37755,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -37949,10 +37972,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -38174,10 +38197,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -38425,10 +38448,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -38661,10 +38684,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -38794,10 +38817,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -38919,10 +38942,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39045,10 +39068,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39154,10 +39177,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39286,10 +39309,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39395,10 +39418,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39592,10 +39615,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [],
@@ -39682,10 +39705,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39840,10 +39863,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -39967,10 +39990,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -40108,10 +40131,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -40223,10 +40246,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -40384,10 +40407,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -40603,10 +40626,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -40821,10 +40844,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -41105,10 +41128,10 @@
             "$ref": "#/components/responses/WriteOutcomeUnknown"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -41273,10 +41296,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -41560,10 +41583,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -41803,10 +41826,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -41901,10 +41924,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -42111,10 +42134,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -42374,10 +42397,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -42616,10 +42639,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -42719,10 +42742,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -42831,10 +42854,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -42945,10 +42968,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -43218,10 +43241,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -43478,10 +43501,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -43584,10 +43607,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -43689,10 +43712,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -43895,10 +43918,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -44137,10 +44160,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -44268,10 +44291,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -44386,10 +44409,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -44514,10 +44537,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -44632,10 +44655,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -44734,10 +44757,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -44878,10 +44901,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -45171,10 +45194,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -45336,10 +45359,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -45440,10 +45463,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -45566,10 +45589,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -45737,10 +45760,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -45877,10 +45900,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -45984,10 +46007,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -46120,10 +46143,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -46331,10 +46354,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -46571,10 +46594,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -46729,10 +46752,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -46945,10 +46968,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47095,10 +47118,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47220,10 +47243,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47343,10 +47366,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47450,10 +47473,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47570,10 +47593,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47668,10 +47691,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -47975,10 +47998,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -48482,10 +48505,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -48852,10 +48875,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -49020,10 +49043,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -49289,10 +49312,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -49568,10 +49591,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -49737,10 +49760,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -49884,10 +49907,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -50065,10 +50088,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -50303,10 +50326,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -50595,10 +50618,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -51003,10 +51026,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -51146,10 +51169,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -51297,10 +51320,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -51434,10 +51457,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -51550,10 +51573,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -51649,10 +51672,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -51803,10 +51826,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -51952,10 +51975,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -52102,10 +52125,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -52216,10 +52239,10 @@
             "$ref": "#/components/responses/GatewayTimeout"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -52340,10 +52363,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -52511,10 +52534,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -52647,10 +52670,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -52789,10 +52812,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -52949,10 +52972,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -53139,10 +53162,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -53257,10 +53280,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -53395,10 +53418,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -53539,10 +53562,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -53663,10 +53686,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -53830,10 +53853,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -54042,10 +54065,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -54261,10 +54284,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -54382,10 +54405,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -54541,10 +54564,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -54729,10 +54752,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -54857,10 +54880,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -55126,10 +55149,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -55260,10 +55283,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -55387,10 +55410,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -55577,10 +55600,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -55724,10 +55747,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -56022,10 +56045,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -56228,10 +56251,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFullOrStorageQuotaExceeded"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -56425,10 +56448,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -56548,10 +56571,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -56656,10 +56679,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -56793,10 +56816,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFullOrStorageQuotaExceeded"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -56924,10 +56947,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -57188,10 +57211,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -57393,10 +57416,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -57527,10 +57550,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -57813,10 +57836,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -57995,10 +58018,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -58163,10 +58186,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -58360,10 +58383,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -58521,10 +58544,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -58691,10 +58714,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -58878,10 +58901,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -59033,10 +59056,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -59190,10 +59213,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -59303,10 +59326,10 @@
             "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -59434,10 +59457,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -59584,10 +59607,10 @@
             "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -59639,7 +59662,7 @@
       "get": {
         "operationId": "brains_folderSync_capabilities_get",
         "summary": "Get folder sync capabilities",
-        "description": "Lists the supported folder sync protocol and operations. Start syncing only if `protocol` matches your client and `operations` includes every change you need. Support for `document_update` also covers `document_mode`, which is never listed separately.\n\n### Required permissions\n\n`can_view` on the brain. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. The `operations` list is empty.",
+        "description": "Lists the supported folder sync protocol and operations. Start syncing only if `protocol` matches your client and `operations` includes every change you need. `operations` never lists `document_mode`. A brain that cannot run it refuses a batch that contains it.\n\n### Required permissions\n\n`can_view` on the brain. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. The `operations` list is empty.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -59676,13 +59699,13 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound2"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPrincipalMismatch"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -59702,14 +59725,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -59741,7 +59761,7 @@
       "post": {
         "operationId": "brains_folderSync_bindings_register",
         "summary": "Register a folder sync binding",
-        "description": "Registers a folder using `clientBindingId`. A new binding returns `201` with a server-issued `bindingId` and `incarnationId`. Reusing the same `clientBindingId` returns `200` with the active binding.\n\nIf the binding was replaced (`409` `FOLDER_SYNC_BINDING_REVOKED`), use the replacement or register with a new `clientBindingId`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Registers a folder using `clientBindingId`. A new binding returns `201` with a server-issued `id` and `incarnationId`. Reusing the same `clientBindingId` returns `200` with the active binding.\n\nIf the binding was replaced (`409` `FOLDER_SYNC_BINDING_REVOKED`), use the replacement or register with a new `clientBindingId`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -59814,7 +59834,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound2"
@@ -59827,15 +59847,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
                       "allOf": [
@@ -59872,9 +59883,6 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_BINDING_REVOKED",
                                   "CONFLICT",
                                   "PRINCIPAL_MISMATCH"
@@ -59899,9 +59907,6 @@
               },
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError2"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter7"
               }
             }
           },
@@ -59923,14 +59928,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -59982,7 +59984,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           },
           "idempotent": true
         }
@@ -59992,7 +59994,7 @@
       "post": {
         "operationId": "brains_folderSync_bindings_replace",
         "summary": "Replace a folder sync binding",
-        "description": "Revokes the current binding, seals its open batch and creates a replacement for `clientBindingId` in one transaction. Content stays unchanged.\n\nAn identical retry returns the same binding. A different replacement returns `409` `FOLDER_SYNC_REPLACEMENT_CONFLICT`. An outdated `incarnationId` returns `409` `FOLDER_SYNC_STALE_INCARNATION`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Revokes the current binding, seals its open batch and creates a replacement for `clientBindingId` in one transaction. Content stays unchanged.\n\nAn identical retry returns the same binding. A different replacement returns `409` `FOLDER_SYNC_REPLACEMENT_CONFLICT`. An outdated `incarnationId` returns `409` `FOLDER_SYNC_STALE_INCARNATION`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -60044,7 +60046,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound3"
@@ -60057,15 +60059,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
                       "$ref": "#/components/schemas/FolderSyncStaleIncarnation"
@@ -60105,9 +60098,6 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "FOLDER_SYNC_REPLACEMENT_CONFLICT",
                                   "CONFLICT",
@@ -60133,9 +60123,6 @@
               },
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError2"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter7"
               }
             }
           },
@@ -60157,14 +60144,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -60216,7 +60200,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           },
           "idempotent": true
         }
@@ -60266,7 +60250,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound3"
@@ -60277,18 +60261,6 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
                     {
                       "allOf": [
                         {
@@ -60323,10 +60295,6 @@
                             "properties": {
                               "code": {
                                 "enum": [
-                                  "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_BINDING_REVOKED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "PRINCIPAL_MISMATCH"
@@ -60345,9 +60313,6 @@
             "headers": {
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError2"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter7"
               }
             }
           },
@@ -60372,14 +60337,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -60503,13 +60465,13 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound3"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -60533,13 +60495,13 @@
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
           "507": {
-            "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
+            "$ref": "#/components/responses/StorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -60643,7 +60605,7 @@
       "post": {
         "operationId": "brains_folderSync_batches_stage",
         "summary": "Stage a folder sync batch",
-        "description": "Starts a large batch with the review ID, manifest hash and operation count. A `staging` batch blocks other batches for this binding version. To retrieve the same batch, resend the request with the same `idempotencyKey`.\n\nSend pages in order with `brains_folderSync_batches_pages_add`. Call `brains_folderSync_batches_finalize` before executing any operations.\n\n**Calculate the manifest hash**\n\n1. Before hashing, convert each `kind` in the operation, its expectations and its parent folders. Replace `\"after_operation\"` with `\"afterOperation\"` and leave `\"document_mode\"` unchanged. In all other values, replace underscores with hyphens, as in `\"document-create\"` and `\"new-folder\"`. Send the original values in the request.\n2. Serialize each operation as canonical JSON with sorted keys and no whitespace. Hash it with SHA-256. Prefix each lowercase hexadecimal digest with `sha256:`.\n3. Set `operations` to the ordered array of hashes in `{\"operations\":[…],\"protocol\":1}`. Apply the same serialization, hash and prefix to this object to produce `manifestHash`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Starts a large batch with the review ID, manifest hash and operation count. A `staging` batch blocks other batches for this binding version. To retrieve the same batch, resend the request with the same `idempotencyKey`.\n\nSend pages in order with `brains_folderSync_batches_pages_add`. Call `brains_folderSync_batches_finalize` before executing any operations.\n\n**Calculate the manifest hash**\n\n1. Before hashing, convert each `kind` in the operation, its expectations and its parent folders. Replace `\"after_operation\"` with `\"afterOperation\"` and leave `\"document_mode\"` unchanged. In all other values, replace underscores with hyphens, as in `\"document-create\"` and `\"new-folder\"`. Send the original values in the request.\n2. Serialize each operation as canonical JSON with sorted keys and no whitespace. Hash it with SHA-256. Prefix each lowercase hexadecimal digest with `sha256:`.\n3. Set `operations` to the ordered array of hashes in `{\"operations\":[…],\"protocol\":1}`. Apply the same serialization, hash and prefix to this object to produce `manifestHash`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -60688,13 +60650,13 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound3"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrFolderSyncBindingRevokedOrIdempotencyKeyReusedOrPrincipalMismatchOrFolderSyncStaleIncarnationOrFolderSyncBatchActiveOrConflict"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -60715,13 +60677,13 @@
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
           "507": {
-            "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
+            "$ref": "#/components/responses/StorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -60818,7 +60780,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           },
           "idempotent": true
         }
@@ -60876,7 +60838,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound4"
@@ -60889,15 +60851,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
                       "allOf": [
@@ -60948,9 +60901,6 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_BINDING_REVOKED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "FOLDER_SYNC_PAGE_OUT_OF_ORDER",
@@ -60980,9 +60930,6 @@
               },
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError2"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter7"
               }
             }
           },
@@ -61008,13 +60955,13 @@
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
           "507": {
-            "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
+            "$ref": "#/components/responses/StorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -61084,7 +61031,7 @@
       "post": {
         "operationId": "brains_folderSync_batches_finalize",
         "summary": "Finalize a staged folder sync batch",
-        "description": "Combines the pages, verifies the manifest and its hash, and opens the batch with all operations pending. Repeating the request returns the open batch.\n\nMissing operations return `409` `FOLDER_SYNC_MANIFEST_INCOMPLETE`. A different hash returns `409` `FOLDER_SYNC_MANIFEST_MISMATCH`. The batch stays in `staging` after an error. Seal it to allow a new batch.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Combines the pages, verifies the manifest and its hash, and opens the batch with all operations pending. Repeating the request returns the open batch.\n\nMissing operations return `409` `FOLDER_SYNC_MANIFEST_INCOMPLETE`. A different hash returns `409` `FOLDER_SYNC_MANIFEST_MISMATCH`. The batch stays in `staging` after an error. Seal it to allow a new batch.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -61132,7 +61079,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound4"
@@ -61145,15 +61092,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
                       "allOf": [
@@ -61202,9 +61140,6 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_BINDING_REVOKED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "FOLDER_SYNC_MANIFEST_MISMATCH",
@@ -61260,14 +61195,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -61317,7 +61249,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           },
           "idempotent": true
         }
@@ -61327,7 +61259,7 @@
       "get": {
         "operationId": "brains_folderSync_batches_get",
         "summary": "Get a folder sync batch",
-        "description": "Returns each operation’s status (`pending`, `applied` or `refused`) and cleanup progress. A `pending` operation may already have taken effect. After acknowledgment, the response includes the closed batch sequence and `terminal_details_compacted`.\n\n### Required permissions\n\n`can_view` on the brain. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Returns each operation’s status (`pending`, `applied` or `refused`) and cleanup progress. A `pending` operation may already have taken effect. After acknowledgment, the response is the compacted record, with `status` set to `terminal_details_compacted`.\n\n### Required permissions\n\n`can_view` on the brain. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -61370,13 +61302,13 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound4"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrPrincipalMismatch"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "413": {
             "$ref": "#/components/responses/PayloadTooLarge"
@@ -61396,14 +61328,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -61426,7 +61355,7 @@
                 "relation": "can_view"
               }
             },
-            "text": "`can_view` on the brain. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "`can_view` on the brain. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           }
         }
       }
@@ -61435,7 +61364,7 @@
       "post": {
         "operationId": "brains_folderSync_batches_seal",
         "summary": "Seal a folder sync batch",
-        "description": "Closes the batch and returns the final results. The server marks any operations still pending as refused with `batch_sealed`. No further changes can occur through this batch. Sealing a staging batch discards its pages. After acknowledgment, retries return `409` `FOLDER_SYNC_DETAILS_COMPACTED` without operation details.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Closes the batch and returns the final results. The server marks any operations still pending as refused with `batch_sealed`. No further changes can occur through this batch. Sealing a staging batch discards its pages. After acknowledgment, retries return `409` `FOLDER_SYNC_DETAILS_COMPACTED` without operation details.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -61483,7 +61412,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound4"
@@ -61496,15 +61425,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
                       "$ref": "#/components/schemas/FolderSyncStaleIncarnation"
@@ -61544,9 +61464,6 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "FOLDER_SYNC_MANIFEST_MISMATCH",
                                   "CONFLICT",
@@ -61572,9 +61489,6 @@
               },
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError2"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter7"
               }
             }
           },
@@ -61596,14 +61510,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -61653,7 +61564,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           },
           "idempotent": true
         }
@@ -61663,7 +61574,7 @@
       "post": {
         "operationId": "brains_folderSync_batches_acknowledge",
         "summary": "Acknowledge a folder sync batch",
-        "description": "Verifies `summaryDigest` and removes the finished batch’s operation details. The server keeps a permanent record to prevent reruns. Retries return that record.\n\nPending operations return `409` `FOLDER_SYNC_BATCH_NOT_TERMINAL`. A different digest returns `409` `FOLDER_SYNC_SUMMARY_MISMATCH`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally.",
+        "description": "Verifies `summaryDigest` and removes the finished batch’s operation details. The server keeps a permanent record to prevent reruns. Retries return that record.\n\nPending operations return `409` `FOLDER_SYNC_BATCH_NOT_TERMINAL`. A different digest returns `409` `FOLDER_SYNC_SUMMARY_MISMATCH`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`.",
         "tags": ["folder_sync"],
         "parameters": [
           {
@@ -61711,7 +61622,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound4"
@@ -61724,15 +61635,6 @@
                   "anyOf": [
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
                       "$ref": "#/components/schemas/FolderSyncStaleIncarnation"
@@ -61781,9 +61683,6 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "FOLDER_SYNC_MANIFEST_MISMATCH",
                                   "FOLDER_SYNC_BATCH_NOT_TERMINAL",
@@ -61836,14 +61735,11 @@
           "504": {
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
-          },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -61898,7 +61794,7 @@
                 "relation": "can_edit"
               }
             },
-            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes. This endpoint is still available locally."
+            "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. Only the account that registered a binding can use it. Local `openknowledge start` servers cannot apply folder sync changes and answer this endpoint with `404`."
           },
           "idempotent": true
         }
@@ -62069,7 +61965,7 @@
             "$ref": "#/components/responses/UnauthorizedWithWWWAuthenticate"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrDocumentShareOnlyOrBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrInsufficientRoleOrBrainActionSuperseded"
           },
           "404": {
             "description": "404",
@@ -62141,22 +62037,10 @@
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
                     {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
                       "$ref": "#/components/schemas/UpgradeRequired"
                     },
                     {
                       "$ref": "#/components/schemas/FolderSyncBindingNotCurrent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/FolderSyncOperationRequired"
                     },
                     {
                       "allOf": [
@@ -62213,12 +62097,8 @@
                               "code": {
                                 "enum": [
                                   "WORKSPACE_READ_ONLY",
-                                  "BRAIN_SETTING_UP",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_CREATION_FAILED",
                                   "UPGRADE_REQUIRED",
                                   "FOLDER_SYNC_BINDING_NOT_CURRENT",
-                                  "FOLDER_SYNC_OPERATION_REQUIRED",
                                   "FOLDER_SYNC_BINDING_REVOKED",
                                   "FOLDER_SYNC_STALE_INCARNATION",
                                   "FOLDER_SYNC_DETAILS_COMPACTED",
@@ -62278,13 +62158,13 @@
             "$ref": "#/components/responses/GatewayTimeoutOrWriteOutcomeUnknown"
           },
           "507": {
-            "$ref": "#/components/responses/StorageLimitReachedOrStorageFull"
+            "$ref": "#/components/responses/StorageFull"
           },
           "4XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           },
           "5XX": {
-            "$ref": "#/components/responses/Status4XX"
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "requestBody": {
@@ -63196,7 +63076,7 @@
           {
             "in": "header",
             "name": "openknowledge-folder-sync-protocol",
-            "description": "Folder sync protocol version. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, a missing or unsupported version from that client returns `409` `upgrade_required`.",
+            "description": "Folder sync protocol version. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, a missing or unsupported version from that client returns `409` `upgrade-required`.",
             "required": false,
             "schema": {
               "type": "string"

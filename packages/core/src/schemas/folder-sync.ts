@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { responseEnum } from '../public-api/response-enum.ts';
-import { closedResponseUnion } from '../public-api/response-union.ts';
+import { responseUnion, type UnknownVariant } from '../public-api/response-union.ts';
 
 export const FOLDER_SYNC_MAX_REPOSITORIES = 64;
 
@@ -66,7 +66,7 @@ const repositories = z.array(FolderSyncRepositorySchema).max(FOLDER_SYNC_MAX_REP
 export const FOLDER_SYNC_ACTIONS = ['switch', 'resume'] as const;
 export type FolderSyncAction = (typeof FOLDER_SYNC_ACTIONS)[number];
 
-export const FolderSyncSchema = closedResponseUnion(
+export const FolderSyncSchema = responseUnion(
   z.discriminatedUnion('kind', [
     z
       .object({
@@ -104,5 +104,5 @@ export const FolderSyncSchema = closedResponseUnion(
   ]),
   { id: 'LocalFolderSync' },
 );
-export type FolderSync = z.infer<typeof FolderSyncSchema>;
+export type FolderSync = Exclude<z.output<typeof FolderSyncSchema>, UnknownVariant>;
 export type KnownFolderSync = z.input<typeof FolderSyncSchema>;

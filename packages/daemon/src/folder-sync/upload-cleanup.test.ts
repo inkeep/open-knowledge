@@ -74,7 +74,6 @@ function fixture() {
     summaryDigest: digest,
     kind: 'compacted',
     status: 'terminal_details_compacted',
-    closedSequence: 1,
   };
   const discard = vi.fn(async (_id: string) => true);
   const ack = vi.fn(async () => compacted);

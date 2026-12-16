@@ -366,6 +366,7 @@ export {
   publicApiGatewayErrorKind,
   publicApiNotFoundResource,
   publicApiRefusalApplied,
+  publicApiRefusalRetryAfterMs,
   publicApiRefusalSavedChanges,
   publicApiRefusalSentRetryAfter,
   publicApiRequestIssues,

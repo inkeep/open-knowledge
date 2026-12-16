@@ -1125,7 +1125,8 @@ interface ModeSend {
 function unsendableModeChangeReason(error: unknown): string | null {
   if (!(error instanceof FolderSyncOperationFailedError) || error.stop.kind !== 'refused')
     return null;
-  return UNSENDABLE_MODE_CHANGE_REASONS.has(error.stop.reason) ? error.stop.reason : null;
+  const { reason } = error.stop;
+  return reason !== null && UNSENDABLE_MODE_CHANGE_REASONS.has(reason) ? reason : null;
 }
 
 const INITIAL_SCAN_CHUNK = 100;
@@ -4110,6 +4111,7 @@ export class SyncCoordinator {
     this.#unsubscribeClientOutdated?.();
     this.#unsubscribeClientOutdated = null;
     const watcherClosed = finish('watcher', () => this.#running?.stopWatching());
+    this.#folderSync.session.endWaits();
     this.#dropServerChanges();
     this.#stepLifecycle({ kind: 'inputs-closed' });
     this.#config.transport?.releaseHeld?.();

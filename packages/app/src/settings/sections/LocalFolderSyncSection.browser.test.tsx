@@ -36,22 +36,17 @@ vi.mock('@/lib/local-api-client', async () => {
 });
 
 function switched(folderSync: FolderSync): SwitchAnswer {
-  return { status: 200, body: { outcome: 'switched', folderSync } };
+  return { status: 200, body: folderSync };
 }
 
-const SWITCH_REFUSAL_CODES = {
-  blocked_by_git: 'FOLDER_SYNC_BLOCKED_BY_GIT',
-  not_checked_out: 'FOLDER_SYNC_NOT_CHECKED_OUT',
-} as const;
-
-function refused({
-  reason,
-  ...data
-}: { readonly reason: keyof typeof SWITCH_REFUSAL_CODES } & Record<string, unknown>): SwitchAnswer {
+function refused(
+  code: 'FOLDER_SYNC_BLOCKED_BY_GIT' | 'FOLDER_SYNC_NOT_CHECKED_OUT',
+  data: Record<string, unknown>,
+): SwitchAnswer {
   return {
     status: 409,
     body: {
-      code: SWITCH_REFUSAL_CODES[reason],
+      code,
       message: 'Folder sync did not switch to the checked-out branch; nothing changed.',
       data,
     },
@@ -280,8 +275,7 @@ test('an unreadable branch record on a detached checkout asks for a branch witho
 
 test('a refused switch shows why under the row', async () => {
   rig.switch.mockResolvedValue(
-    refused({
-      reason: 'blocked_by_git',
+    refused('FOLDER_SYNC_BLOCKED_BY_GIT', {
       pauses: [{ kind: 'unreadable', path: '', lockedBranch: 'main', checkedOutBranch: null }],
       description: 'Git metadata cannot be read',
     }),

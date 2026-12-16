@@ -995,7 +995,7 @@ export const fileTransferOpenApi: {
             ),
             header(
               FOLDER_SYNC_IDENTITY_HEADER.protocol,
-              'Folder sync protocol version. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, a missing or unsupported version from that client returns `409` `upgrade_required`.',
+              'Folder sync protocol version. Only the OpenKnowledge folder sync client needs this header. When enforcement is enabled, a missing or unsupported version from that client returns `409` `upgrade-required`.',
             ),
             header(
               FOLDER_SYNC_IDENTITY_HEADER.binding,

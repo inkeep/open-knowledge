@@ -317,23 +317,15 @@ export function folderSyncApi(
             return { outcome: 'switched', folderSync: gitFence.folderSync() };
           case 'not-checked-out':
             return {
-              outcome: 'refused',
-              refusal: {
-                reason: 'not_checked_out',
-                retryable: false,
-                branch: result.branch,
-                checkedOutBranches: [...result.checkedOutBranches],
-              },
+              outcome: 'not_checked_out',
+              branch: result.branch,
+              checkedOutBranches: result.checkedOutBranches,
             };
           case 'refused':
             return {
-              outcome: 'refused',
-              refusal: {
-                reason: 'blocked_by_git',
-                retryable: false,
-                pauses: [...result.pauses],
-                description: result.description,
-              },
+              outcome: 'blocked_by_git',
+              pauses: result.pauses,
+              description: result.description,
             };
         }
       },

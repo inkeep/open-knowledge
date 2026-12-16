@@ -12,22 +12,27 @@ import {
 
 describe('pre-send reviewed failure classification', () => {
   test.each([
-    [{ kind: 'unreachable' }, 'cloud-unavailable'],
-    [{ kind: 'unavailable', cause: 'rate-limited' }, 'cloud-unavailable'],
+    [{ kind: 'unreachable', answered: false }, 'cloud-unavailable'],
+    [{ kind: 'unreachable', answered: true }, 'cloud-unavailable'],
+    [{ kind: 'unavailable', cause: 'rate-limited', retryAfterMs: 3_000 }, 'cloud-unavailable'],
     [{ kind: 'forbidden', onlyWorkspaceReadOnly: false }, 'cloud-access-refused'],
     [{ kind: 'client-outdated' }, 'client-update-required'],
     [{ kind: 'not-supported', operations: [] }, 'client-update-required'],
     [{ kind: 'route-missing' }, 'client-update-required'],
-    [{ kind: 'identity-refused', refusal: 'binding-revoked' }, 'binding-refused'],
+    [
+      { kind: 'identity-refused', refusal: 'binding_revoked', reason: 'binding_not_current' },
+      'binding-refused',
+    ],
     [{ kind: 'malformed' }, 'cloud-incompatible'],
     [{ kind: 'invalid' }, 'cloud-incompatible'],
     [{ kind: 'missing', resource: 'document' }, 'cloud-refused'],
     [
       {
         kind: 'refused',
+        code: 'STORAGE_FULL',
         reason: 'storage_full',
         status: 507,
-        retryable: false,
+        retryAfterMs: null,
         activeBatchId: null,
         operations: [],
       },
@@ -36,9 +41,10 @@ describe('pre-send reviewed failure classification', () => {
     [
       {
         kind: 'refused',
+        code: 'FOLDER_SYNC_DEPENDENCY_PENDING',
         reason: 'dependency_pending',
         status: 409,
-        retryable: true,
+        retryAfterMs: 2_000,
         activeBatchId: null,
         operations: [],
       },
@@ -47,9 +53,34 @@ describe('pre-send reviewed failure classification', () => {
     [
       {
         kind: 'refused',
+        code: 'FOLDER_SYNC_NEW_REFUSAL',
+        reason: null,
+        status: 409,
+        retryAfterMs: null,
+        activeBatchId: null,
+        operations: [],
+      },
+      'cloud-refused',
+    ],
+    [
+      {
+        kind: 'refused',
+        code: 'FOLDER_SYNC_NEW_REFUSAL',
+        reason: null,
+        status: 409,
+        retryAfterMs: 3_000,
+        activeBatchId: null,
+        operations: [],
+      },
+      'cloud-retryable',
+    ],
+    [
+      {
+        kind: 'refused',
+        code: 'FOLDER_SYNC_BINDING_REVOKED',
         reason: 'binding_revoked',
         status: 409,
-        retryable: false,
+        retryAfterMs: null,
         activeBatchId: null,
         operations: [],
       },
@@ -86,9 +117,10 @@ test.each([
     expect(
       cloudReviewFailureCode({
         kind: 'refused',
+        code: 'FOLDER_SYNC_REFUSAL',
         reason,
         status: 409,
-        retryable: false,
+        retryAfterMs: null,
         activeBatchId: null,
         operations: [],
       }),

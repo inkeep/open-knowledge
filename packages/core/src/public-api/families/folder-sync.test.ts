@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { resourceIdFromUuid } from '../../resource-id-format.ts';
+import { publicApiContract } from '../contract.ts';
+import { BRAIN_ACCESS_CAUSE_CODES } from '../errors/causes/brain.ts';
+import { listPublicApiProcedures } from '../procedures.ts';
 import {
   FolderSyncOperationSchema,
   FolderSyncPathSchema,
@@ -284,12 +287,50 @@ test('a staging batch reads as staging even when a newer server adds the fields 
     manifestHash: `sha256:${'a'.repeat(64)}`,
     status: 'staging',
     reviewId: 'review-1',
-    executionGeneration: 1,
     operations: [],
   };
-  const counters = { operationCount: 3, pagesReceived: 1, operationsReceived: 1 };
+  const counters = { operationCount: 3, pagesReceived: 1 };
   expect(batchSchema['~standard'].validate({ ...executableFields, ...counters })).toMatchObject({
     value: { kind: 'staging', status: 'staging', pagesReceived: 1 },
   });
   expect(batchSchema['~standard'].validate(executableFields)).toHaveProperty('issues');
+});
+
+describe('the errors each folder sync operation declares', () => {
+  const READS = new Set([
+    'brains_folderSync_capabilities_get',
+    'brains_folderSync_bindings_snapshot_get',
+    'brains_folderSync_batches_get',
+  ]);
+  const procedures = listPublicApiProcedures({
+    brains: { folderSync: publicApiContract.brains.folderSync },
+  });
+  const declared = (errorMap: object) => Object.keys(errorMap).toSorted();
+
+  test.each(procedures.map(({ route, procedure }) => [route.operationId, procedure] as const))(
+    '%s declares the brain access causes a Cloud request can reach: role and access currency, and a read-only workspace only on a write',
+    (operationId, procedure) => {
+      const brainAccess = declared(procedure['~orpc'].errorMap).filter((code) =>
+        (BRAIN_ACCESS_CAUSE_CODES as readonly string[]).includes(code),
+      );
+      expect(brainAccess).toEqual(
+        READS.has(String(operationId))
+          ? ['BRAIN_ACTION_STALE', 'BRAIN_ACTION_SUPERSEDED', 'INSUFFICIENT_ROLE']
+          : [
+              'BRAIN_ACTION_STALE',
+              'BRAIN_ACTION_SUPERSEDED',
+              'INSUFFICIENT_ROLE',
+              'WORKSPACE_READ_ONLY',
+            ],
+      );
+    },
+  );
+
+  test('execute declares the two admission refusals it can answer and not the operation-required one uploads use', () => {
+    const codes = declared(publicApiContract.brains.folderSync.batches.execute['~orpc'].errorMap);
+    expect(codes).toEqual(
+      expect.arrayContaining(['UPGRADE_REQUIRED', 'FOLDER_SYNC_BINDING_NOT_CURRENT']),
+    );
+    expect(codes).not.toContain('FOLDER_SYNC_OPERATION_REQUIRED');
+  });
 });

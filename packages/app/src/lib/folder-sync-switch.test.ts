@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 test('a switch answer for this brain shows its new state', async () => {
-  rig.switch.mockResolvedValue({ outcome: 'switched', folderSync: FIRST_BRAIN_SYNCING });
+  rig.switch.mockResolvedValue(FIRST_BRAIN_SYNCING);
 
   const answer = await requestFolderSyncSwitch({
     action: 'switch',
@@ -59,7 +59,7 @@ test('a switch answer that arrives after another brain opened leaves that brain 
 
   switchBrainScope({ brainPath: '/p/other' });
   setFolderSync(OTHER_BRAIN_PAUSED);
-  answer.resolve({ outcome: 'switched', folderSync: FIRST_BRAIN_SYNCING });
+  answer.resolve(FIRST_BRAIN_SYNCING);
   await pending;
 
   expect(getFolderSync()).toEqual(OTHER_BRAIN_PAUSED);
