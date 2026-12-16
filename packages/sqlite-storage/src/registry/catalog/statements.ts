@@ -560,12 +560,12 @@ export function sqlDeleteDoc(
   return source.current_epoch;
 }
 
-function resumeLogPending(conn: BrainTransaction, id: DocId): void {
+function resumeLogPending(conn: BrainTransaction, id: DocId, now: number): void {
   const row = conn.query<{ current_epoch: string }>(
     'SELECT current_epoch FROM docs WHERE doc_id = $1',
     [id],
   ).rows[0];
-  if (row !== undefined) recomputeLogPending(conn, id, row.current_epoch);
+  if (row !== undefined) recomputeLogPending(conn, id, row.current_epoch, now);
 }
 
 function undeleteDoc(
@@ -581,7 +581,7 @@ function undeleteDoc(
        path_revision = path_revision + 1 WHERE doc_id = $2`,
     [restoredAt, id],
   );
-  resumeLogPending(conn, id);
+  resumeLogPending(conn, id, restoredAt);
   ctx.observer?.docsCataloged?.(conn, [id]);
   ctx.observer?.docsRevived?.(conn, [id]);
   recordNamespaceCreate(conn, {
@@ -701,7 +701,7 @@ export function sqlReviveDocAt(
   );
   if (revived.rowCount === 0)
     throw new Error(`Deleted document changed before it was revived: ${deleted.id}`);
-  resumeLogPending(conn, deleted.id);
+  resumeLogPending(conn, deleted.id, revivedAt);
   noteKindChange(ctx, conn, deleted.id, before, docFileSuffix(plan.leaf));
   ctx.observer?.docsMoved?.(conn, [deleted.id]);
   ctx.observer?.docsCataloged?.(conn, [deleted.id]);
@@ -881,7 +881,7 @@ function undeleteSubtreeRows(
         AND parent_folder_id IN (SELECT folder_id FROM subtree)`,
     [...args, restoredAt],
   );
-  for (const docId of docIds) resumeLogPending(conn, docId);
+  for (const docId of docIds) resumeLogPending(conn, docId, restoredAt);
   conn.query(
     `${TOMBSTONED_SUBTREE} UPDATE folders SET deleted_at = NULL, restorable_until = NULL, updated_at = $4
       WHERE folder_id IN (SELECT folder_id FROM subtree) AND deleted_at = $3`,

@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { ARCHIVE_OFF } from '../archive/archive-mode.ts';
+import { MemoryArchive } from '../archive/memory-archive.test-helper.ts';
 import { sealBrainImport } from '../brain-import/apply.ts';
 import { type BrainStorageBundle, createBrainStorageProviders } from '../brain-storage.ts';
 import type { BrainTransaction } from '../db/contract.ts';
@@ -21,8 +22,9 @@ import {
   StaleLineageAppendError,
   UpdateAppender,
 } from '../persistence/append.ts';
-import { sqlRestoreDoc } from '../registry/catalog/statements.ts';
+import { sqlDeletedDoc, sqlRestoreDoc, sqlReviveDocAt } from '../registry/catalog/statements.ts';
 import { appendLogRowAtSeq, appendLogUpdate } from './append.ts';
+import { DEFAULT_ARCHIVE_SEAL_SETTINGS, sealArchive } from './archive-seal.ts';
 import { DEFAULT_SEAL_THRESHOLDS, type SealThresholds } from './archive-settings.ts';
 import { blockLog, holdLog, type LogBlockCause } from './log-state.ts';
 import { type LogPending, readDueLogs, readLogPending, recomputeLogPending } from './pending.ts';
@@ -123,7 +125,7 @@ function pendingOf(lineage: Lineage): Promise<LogPending | null> {
 
 function recomputedPendingOf(lineage: Lineage): Promise<LogPending | null> {
   return db.transaction((tx) => {
-    recomputeLogPending(tx, lineage.doc, lineage.epoch);
+    recomputeLogPending(tx, lineage.doc, lineage.epoch, T0 + DAY);
     return readLogPending(tx, lineage.doc, lineage.epoch);
   });
 }
@@ -145,7 +147,7 @@ function sealedThrough(lineage: Lineage, seq: number): Promise<void> {
       lineage.doc,
       lineage.epoch,
     ]);
-    recomputeLogPending(tx, lineage.doc, lineage.epoch);
+    recomputeLogPending(tx, lineage.doc, lineage.epoch, T0 + DAY);
   });
 }
 
@@ -204,11 +206,14 @@ async function lineageOf(name: DocumentPath): Promise<Lineage> {
 test('an import holds its rows out of the pending record until it seals, and the seal makes its live documents pending', async () => {
   const imported = await created(storedDocumentPath('imported.md'));
   const removed = await created(storedDocumentPath('removed.md'));
+  const future = await created(storedDocumentPath('future.md'));
+  const futureTime = Date.parse('9999-12-31T23:59:59.999Z');
   await db.transaction((tx) => {
     for (const [lineage, seq, totalBytes, at] of [
       [imported, 1, 900_000, T0 - 3 * DAY],
       [imported, 2, 12, T0 - 2 * DAY],
       [removed, 1, 40, T0 - 4 * DAY],
+      [future, 1, 10, futureTime],
     ] as const) {
       const appended = appendLogRowAtSeq(tx, {
         docId: lineage.doc,
@@ -248,7 +253,72 @@ test('an import holds its rows out of the pending record until it seals, and the
   });
   expect(await pendingOf(removed)).toBeNull();
   expect(await dueAt(T0)).toEqual([imported]);
+  expect(await pendingOf(future)).toEqual({ bytes: 10, since: T0, lastEditAt: T0 });
+  expect(await dueAt(T0 + DAY)).toContainEqual(future);
+  const stored = await db.query('SELECT actor_timestamp FROM doc_updates WHERE doc_id = ?', [
+    future.doc,
+  ]);
+  expect(stored.rows).toEqual([{ actor_timestamp: futureTime }]);
 });
+
+test.each([false, true])(
+  'a partial seal keeps the original deadline for a future-dated tail (live edit %s)',
+  async (liveEdit) => {
+    const notes = await created(storedDocumentPath('notes.md'));
+    await logged(notes, [
+      [10, T0 + 10 * DAY],
+      [11, T0 + 11 * DAY],
+    ]);
+    await db.transaction((tx) => sealBrainImport(tx, { brainId, now: T0 }));
+    const latest = liveEdit ? T0 + 60 * MINUTE : T0;
+    if (liveEdit) await logged(notes, [[12, latest]]);
+    expect(await dueAt(T0 + DAY)).toEqual([notes]);
+    const result = await sealArchive({
+      db,
+      archive: new MemoryArchive(),
+      leaseKey: brainId,
+      docId: notes.doc,
+      epoch: notes.epoch,
+      now: () => T0 + DAY,
+      settings: { ...DEFAULT_ARCHIVE_SEAL_SETTINGS, maxAttemptRows: 1 },
+    });
+    expect(result).toMatchObject({ outcome: 'committed', attempt: { through: 1 } });
+    expect(await pendingOf(notes)).toEqual({
+      bytes: liveEdit ? 23 : 11,
+      since: T0,
+      lastEditAt: latest,
+    });
+    expect(await dueAt(T0 + DAY)).toEqual([notes]);
+  },
+);
+
+test.each(['restore', 'revive'])(
+  'resuming a future edit on %s starts its wait now',
+  async (action) => {
+    const path = storedDocumentPath('notes.md');
+    const notes = await created(path);
+    await logged(notes, [[10, T0 + 10 * DAY]]);
+    const removed = await storage.docRegistry.delete({
+      scope: 'doc',
+      path,
+      attribution: ATTRIBUTION,
+    });
+    expect(removed.ok).toBe(true);
+    const ctx = { brainId, now: () => T0 + 1 };
+    await db.transaction((tx) => {
+      if (action === 'restore') return sqlRestoreDoc(ctx, tx, notes.doc);
+      const deleted = sqlDeletedDoc(ctx, tx, notes.doc);
+      if (!deleted) throw new Error('missing deleted document');
+      sqlReviveDocAt(ctx, tx, deleted, {
+        parentFolderId: null,
+        leaf: path,
+        path,
+        attribution: ATTRIBUTION,
+      });
+    });
+    expect(await pendingOf(notes)).toEqual({ bytes: 10, since: T0 + 1, lastEditAt: T0 + 1 });
+  },
+);
 
 test('rows appended while a seal is in flight stay pending after its commit recomputes the record', async () => {
   const notes = await created(storedDocumentPath('notes.md'));
@@ -257,12 +327,23 @@ test('rows appended while a seal is in flight stay pending after its commit reco
     [100, T0 + 1],
     [100, T0 + 2],
   ]);
-  await logged(notes, [
-    [7, T0 + 30],
-    [9, T0 + 40],
-  ]);
-
-  await sealedThrough(notes, 3);
+  const result = await sealArchive({
+    db,
+    archive: new MemoryArchive(),
+    leaseKey: brainId,
+    docId: notes.doc,
+    epoch: notes.epoch,
+    now: () => T0 + DAY,
+    onStep: async (step) => {
+      if (step === 'uploaded') {
+        await logged(notes, [
+          [7, T0 + 30],
+          [9, T0 + 40],
+        ]);
+      }
+    },
+  });
+  expect(result).toMatchObject({ outcome: 'committed', attempt: { through: 3 } });
 
   expect(await pendingOf(notes)).toEqual({ bytes: 16, since: T0 + 30, lastEditAt: T0 + 40 });
 

@@ -14,6 +14,8 @@ import {
 
 export const CLOUD_DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
 
+export const ARCHIVE_MAX_TEXT_BYTES = 64 * 1024;
+
 export const CLOUD_REQUEST_MAX_BYTES = 8 * 1024 * 1024;
 
 export function documentSourceBytes(markdown: string): number {

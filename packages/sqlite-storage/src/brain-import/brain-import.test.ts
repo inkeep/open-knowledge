@@ -9,10 +9,12 @@ import {
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { ARCHIVE_OFF } from '../archive/archive-mode.ts';
+import { MemoryArchive } from '../archive/memory-archive.test-helper.ts';
 import { type BrainStorageBundle, createBrainStorageProviders } from '../brain-storage.ts';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { insertUpdateFixture } from '../doclog/append.test-helper.ts';
+import { sealArchive } from '../doclog/archive-seal.ts';
 import { eraseDeletedPage } from '../doclog/erase-leftovers.test-helper.ts';
 import { highestLogSeqs, storedLogHeads } from '../doclog/log-heads.test-helper.ts';
 import { replayDocStateInTransaction } from '../persistence/replay.ts';
@@ -33,6 +35,7 @@ import {
 } from './format.ts';
 import { importedContributorId, normalizeOwnerLocalIds } from './principals.ts';
 import { computeBrainImportReceipt, diffBrainImportReceipts } from './receipt.ts';
+import { ImportBatchCodec } from './records.ts';
 import {
   buildLinkedImportSource,
   expectLinksImported,
@@ -618,6 +621,80 @@ test('a tampered update fails receipt comparison', async () => {
   const actual = await cloud.transaction((tx) => computeBrainImportReceipt(tx));
   expect(diffBrainImportReceipts(expected, actual).length).toBeGreaterThan(0);
 });
+
+const ARCHIVE_LIMIT_TEXT = 'é'.repeat(32 * 1024);
+
+function updateAtArchiveLimits(documentId: string, epoch: string) {
+  const { bytes, doc } = updateFor('Hello');
+  doc.destroy();
+  return {
+    documentId,
+    epoch,
+    sequence: 1,
+    bytes: Buffer.from(bytes).toString('base64'),
+    byteLength: bytes.length,
+    chunkCount: 1,
+    session: ARCHIVE_LIMIT_TEXT,
+    actedAt: '1969-12-31T19:00:00-05:00',
+    summary: ARCHIVE_LIMIT_TEXT,
+  };
+}
+
+test.each([
+  ['a zero date', 'actedAt', '0001-01-01T00:00:00Z'],
+  ['one millisecond before Unix time zero', 'actedAt', '1970-01-01T00:59:59.999+01:00'],
+  ['a session over 64 KiB', 'session', `${ARCHIVE_LIMIT_TEXT}x`],
+  ['a summary over 64 KiB', 'summary', `${ARCHIVE_LIMIT_TEXT}x`],
+  ['an oversized ASCII summary', 'summary', 'x'.repeat(65537)],
+])('refuses a document update with %s', (_, field, value) => {
+  const parsed = ImportBatchCodec.safeParse({
+    kind: 'document_update',
+    records: [{ ...updateAtArchiveLimits(randomUUID(), randomUUID()), [field]: value }],
+  });
+  expect(parsed.error?.issues).toEqual([expect.objectContaining({ path: ['records', 0, field] })]);
+});
+
+test('an imported update at Unix time zero with two 64 KiB UTF-8 fields seals into the archive', async () => {
+  const path = storedDocumentPath('notes.md');
+  const created = await sourceStorage.docRegistry.create(path);
+  const epoch = sourceStorage.docRegistry.currentEpochForPath(path);
+  if (!created.ok || !epoch) throw new Error('fixture create failed');
+  const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
+  const update = ImportBatchCodec.parse({
+    kind: 'document_update',
+    records: [updateAtArchiveLimits(created.id, epoch)],
+  });
+  expect(update.rows[0]?.actor_timestamp).toBe(0);
+  const db = await freshDb();
+  const brainId = randomUUID();
+  await importInto(db, brainId, [...batches, update]);
+  const result = await sealArchive({
+    db,
+    archive: new MemoryArchive(),
+    leaseKey: brainId,
+    docId: created.id,
+    epoch,
+  });
+  expect(result).toMatchObject({ outcome: 'committed', attempt: { through: 1 } });
+});
+
+test.each(['doc_updates', 'doc_update_chunks'])(
+  'refuses %s for a history other than the imported document’s current epoch',
+  async (table) => {
+    await seedSource();
+    const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
+    const index = batches.findIndex((batch) => batch.table === table);
+    const batch = batches[index];
+    if (!batch) throw new Error(`fixture has no ${table} batch`);
+    const wrongEpoch = { ...batch, rows: [{ ...batch.rows[0], epoch: randomUUID() }] };
+    await expect(
+      importInto(await freshDb(), randomUUID(), [...batches.slice(0, index), wrongEpoch], false),
+    ).rejects.toMatchObject({
+      code: 'invalid-record',
+      details: { field: 'epoch', recordIndex: 0 },
+    });
+  },
+);
 
 test('an import refuses a document log that starts above seq 1 or skips a seq', async () => {
   const { notesId } = await seedSource();

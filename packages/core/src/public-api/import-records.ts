@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { COMMENT_THREAD_STATUSES, COMMENT_VISIBILITIES } from '../comments/v1-contract.ts';
+import { ARCHIVE_MAX_TEXT_BYTES, documentSourceBytes } from '../constants/cloud.ts';
 import { CLOUD_UPLOAD_IDLE_EXPIRY_MS } from '../constants/upload.ts';
 import { DocumentEpochSchema, type ResourceIdKind, ResourceIdSchemas } from '../resource-ids.ts';
 import { SYMLINK_TARGET_KINDS } from '../schemas/api/document-read.ts';
@@ -48,8 +49,14 @@ const sortFields = () => ({
   sortLowerRank: rank('Exported lowercase-first sort rank, or `null`.'),
 });
 const principalId = (description: string) => nonEmpty(`Principal ID of ${description}`);
-const session = () => nonEmpty('Session that recorded the change.');
-const summary = () => nullableText('Author’s change summary, or `null`.');
+const archiveTextLimit = `At most ${ARCHIVE_MAX_TEXT_BYTES} UTF-8 bytes.`;
+const archiveText = z
+  .string()
+  .max(ARCHIVE_MAX_TEXT_BYTES, { error: archiveTextLimit, abort: true })
+  .refine((value) => documentSourceBytes(value) <= ARCHIVE_MAX_TEXT_BYTES, {
+    error: archiveTextLimit,
+  });
+const updateEpoch = () => epoch('Must match `currentEpoch` of the imported document.');
 export const IMPORT_WRITER_FIELD_MAX_LENGTH = 1024;
 const recorded = (description: string) =>
   z
@@ -147,12 +154,12 @@ export const IMPORT_RECORD_SCHEMAS = {
       }),
       fromName: nullableText('Name before the event, or `null`.'),
       toName: nullableText('Name after the event, or `null`.'),
-      session: session(),
+      session: nonEmpty('Session that recorded the change.'),
       actedAt: timestampInputSchema('When the change was made.'),
       documentSequence: z.number().int().nonnegative().nullable().meta({
         description: 'Sequence number of the associated document update, or `null`.',
       }),
-      summary: summary(),
+      summary: nullableText('Author’s change summary, or `null`.'),
       createdAt: timestampInputSchema('When the event was recorded.'),
       ...writerAttribution(),
     })
@@ -160,25 +167,30 @@ export const IMPORT_RECORD_SCHEMAS = {
   document_update: z
     .strictObject({
       documentId: id('document', 'ID of the updated document.'),
-      epoch: epoch('GUID identifying this document history.'),
+      epoch: updateEpoch(),
       sequence: fromOne('Update number within this history. Start at 1 and skip no numbers.'),
       bytes: bytes('Yjs update or its first chunk if `chunkCount` exceeds 1.'),
       byteLength: whole('Size of the whole update in bytes.'),
       chunkCount: fromOne(
         'Total chunks, including this record and all following `document_update_chunk` records for the same update.',
       ),
-      session: session(),
-      actedAt: timestampInputSchema('When the change was made.'),
-      summary: summary(),
+      session: archiveText
+        .min(1)
+        .meta({ description: `Session that recorded the change. ${archiveTextLimit}` }),
+      actedAt: timestampInputSchema('When the change was made.', 0),
+      summary: archiveText
+        .nullable()
+        .meta({ description: `Author’s change summary, or \`null\`. ${archiveTextLimit}` }),
       ...writerAttribution(),
     })
     .meta({
-      description: 'One document update. Send updates in sequence order within each epoch.',
+      description:
+        'One document update. Send updates in sequence order for the document’s current epoch.',
     }),
   document_update_chunk: z
     .strictObject({
       documentId: id('document', 'ID of the updated document.'),
-      epoch: epoch('GUID identifying the update’s history.'),
+      epoch: updateEpoch(),
       sequence: fromOne('Sequence number of the update.'),
       chunkIndex: fromOne('Number of this additional chunk, starting at 1.'),
       bytes: bytes('Chunk contents.'),

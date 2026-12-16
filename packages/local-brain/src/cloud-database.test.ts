@@ -15,25 +15,40 @@ test.each([
     page: 'whose UTF-8 source is exactly the page line',
     source: AT_THE_LINE,
     metadata: '',
-    lands: { documents: 1, readOnlyPages: [], tooLargePages: [], freshPages: [] },
+    lands: { documents: 1, readOnlyPages: [], tooLargePages: [], pagesWithOversizedHistory: [] },
   },
   {
     page: 'whose UTF-8 source is one byte over the page line',
     source: `${AT_THE_LINE}x`,
     metadata: '',
-    lands: { documents: 0, readOnlyPages: ['notes.md'], tooLargePages: [], freshPages: [] },
+    lands: {
+      documents: 0,
+      readOnlyPages: ['notes.md'],
+      tooLargePages: [],
+      pagesWithOversizedHistory: [],
+    },
   },
   {
     page: 'whose source fits but whose encoded history is over the state limit',
     source: 'small',
     metadata: 'x'.repeat(MAX_DOCUMENT_STATE_BYTES),
-    lands: { documents: 1, readOnlyPages: [], tooLargePages: [], freshPages: ['notes.md'] },
+    lands: {
+      documents: 1,
+      readOnlyPages: [],
+      tooLargePages: [],
+      pagesWithOversizedHistory: ['notes.md'],
+    },
   },
   {
     page: 'over the page line and too large to move as a file',
     source: 'x'.repeat(CLOUD_INTAKE_MAX_ASSET_BYTES + 1),
     metadata: '',
-    lands: { documents: 0, readOnlyPages: [], tooLargePages: ['notes.md'], freshPages: [] },
+    lands: {
+      documents: 0,
+      readOnlyPages: [],
+      tooLargePages: ['notes.md'],
+      pagesWithOversizedHistory: [],
+    },
   },
 ])('the cloud preflight sorts a page $page', async ({ source, metadata, lands }) => {
   const db = openNodeSqliteDb(':memory:');
@@ -79,7 +94,7 @@ test.each([
       documents: preflight.stats.documents,
       readOnlyPages: preflight.readOnlyPages,
       tooLargePages: preflight.tooLargePages,
-      freshPages: preflight.freshPages,
+      pagesWithOversizedHistory: preflight.pagesWithOversizedHistory,
     }).toEqual(lands);
     expect(preflight.stats.historyEntries).toBe(lands.documents === 1 && !metadata ? 1 : 0);
   } finally {

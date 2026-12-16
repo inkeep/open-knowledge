@@ -5,6 +5,7 @@ import {
   isReservedConfigSegment,
   SkillLockEntrySchema,
 } from '@inkeep/openknowledge-core';
+import { ARCHIVE_MAX_TEXT_BYTES } from '@inkeep/openknowledge-core/cloud-constants';
 import type { CloudConvertInclude } from '@inkeep/openknowledge-core/desktop-bridge';
 import { sourceWithoutCredentials } from '@inkeep/openknowledge-core/skills-catalog/source-fields';
 import { seedEmptyFragment, stageFileContentInto } from '@inkeep/openknowledge-server';
@@ -115,12 +116,12 @@ async function readBrainDatabaseStats(
   ownerLocalIds: ReadonlySet<string>,
   measured: readonly MeasuredDocument[],
 ): Promise<BrainDatabaseStats> {
-  const ids = (moves: (disposition: ImportedDocumentDisposition) => boolean): Set<string> =>
-    new Set(
-      measured.flatMap(({ document, disposition }) => (moves(disposition) ? [document.docId] : [])),
-    );
-  const pages = ids((disposition) => disposition !== 'attachment');
-  const withHistory = ids((disposition) => disposition === 'page');
+  const pages = new Set<string>();
+  const withHistory = new Set<string>();
+  for (const { document, disposition, keepHistory } of measured) {
+    if (disposition !== 'attachment') pages.add(document.docId);
+    if (keepHistory) withHistory.add(document.docId);
+  }
   const threads = (
     await db.query<{ doc_id: string; visibility: string; created_by: string }>(
       `SELECT doc_id, visibility, created_by FROM comment_threads WHERE doc_id IN (${LIVE_DOCS})${await liveThreadFilter(db)}`,
@@ -297,22 +298,6 @@ export function keptDocuments(
   return documents.filter((doc) => !exclusions.docIds.has(doc.docId));
 }
 
-async function replayLatestState(db: BrainDb, doc: LiveDocument): Promise<Y.Doc> {
-  const ydoc = new Y.Doc();
-  try {
-    await db.transaction(
-      (tx) => {
-        replayDocStateInTransaction(tx, ydoc, parseDocId(doc.docId), doc.epoch);
-      },
-      { mode: 'deferred' },
-    );
-    return ydoc;
-  } catch (error) {
-    ydoc.destroy();
-    throw error;
-  }
-}
-
 export interface PageText {
   readonly document: LiveDocument;
   readonly source: string;
@@ -320,27 +305,39 @@ export interface PageText {
 
 interface MeasuredDocument extends ImportedDocumentSize, PageText {
   readonly disposition: ImportedDocumentDisposition;
+  readonly keepHistory: boolean;
 }
 
-function measure(document: LiveDocument, source: string, state: Uint8Array): MeasuredDocument {
-  const size = { sourceBytes: documentSourceBytes(source), stateBytes: state.byteLength };
-  return { document, source, ...size, disposition: importedDocumentDisposition(size) };
-}
-
-async function measureDocuments(
-  db: BrainDb,
-  documents: readonly LiveDocument[],
-): Promise<MeasuredDocument[]> {
-  const measured: MeasuredDocument[] = [];
-  for (const doc of documents) {
-    const ydoc = await replayLatestState(db, doc);
-    try {
-      measured.push(measure(doc, ydoc.getText('source').toString(), Y.encodeStateAsUpdate(ydoc)));
-    } finally {
-      ydoc.destroy();
-    }
+async function measureDocument(db: BrainDb, document: LiveDocument) {
+  const ydoc = new Y.Doc();
+  try {
+    const oversizedMetadata = await db.transaction(
+      (tx) => {
+        replayDocStateInTransaction(tx, ydoc, parseDocId(document.docId), document.epoch);
+        const candidates = tx.query<{ session: string; summary: string | null }>(
+          `SELECT session, summary FROM doc_updates
+             WHERE doc_id = ? AND (length(CAST(session AS BLOB)) > ?
+                OR length(CAST(summary AS BLOB)) > ? OR instr(summary, '@') > 0)`,
+          [document.docId, ARCHIVE_MAX_TEXT_BYTES, ARCHIVE_MAX_TEXT_BYTES],
+        );
+        return candidates.rows.some(
+          ({ session, summary }) =>
+            documentSourceBytes(session) > ARCHIVE_MAX_TEXT_BYTES ||
+            (summary !== null &&
+              documentSourceBytes(exportedSummary(summary)) > ARCHIVE_MAX_TEXT_BYTES),
+        );
+      },
+      { mode: 'deferred' },
+    );
+    const source = ydoc.getText('source').toString();
+    const update = Y.encodeStateAsUpdate(ydoc);
+    const size = { sourceBytes: documentSourceBytes(source), stateBytes: update.byteLength };
+    const disposition = importedDocumentDisposition(size);
+    const keepHistory = disposition === 'page' && !oversizedMetadata;
+    return { measured: { document, source, ...size, disposition, keepHistory }, update };
+  } finally {
+    ydoc.destroy();
   }
-  return measured;
 }
 
 export interface DocumentPreflight {
@@ -348,7 +345,7 @@ export interface DocumentPreflight {
   readonly pages: readonly PageText[];
   readonly readOnlyPages: readonly string[];
   readonly tooLargePages: readonly string[];
-  readonly freshPages: readonly string[];
+  readonly pagesWithOversizedHistory: readonly string[];
 }
 
 export async function preflightDocuments(
@@ -356,23 +353,26 @@ export async function preflightDocuments(
   documents: readonly LiveDocument[],
   ownerLocalIds: ReadonlySet<string>,
 ): Promise<DocumentPreflight> {
-  const measured = await measureDocuments(db, documents);
+  const measured: MeasuredDocument[] = [];
   const readOnlyPages: string[] = [];
   const tooLargePages: string[] = [];
-  const freshPages: string[] = [];
-  for (const { document, disposition, sourceBytes } of measured) {
-    if (disposition === 'fresh-page') freshPages.push(document.path);
-    else if (disposition === 'attachment')
+  const pagesWithOversizedHistory: string[] = [];
+  for (const document of documents) {
+    const { measured: page } = await measureDocument(db, document);
+    measured.push(page);
+    const { disposition, sourceBytes, keepHistory } = page;
+    if (disposition === 'attachment')
       (sourceBytes > CLOUD_INTAKE_MAX_ASSET_BYTES ? tooLargePages : readOnlyPages).push(
         document.path,
       );
+    else if (!keepHistory) pagesWithOversizedHistory.push(document.path);
   }
   return {
     stats: await readBrainDatabaseStats(db, ownerLocalIds, measured),
     pages: measured.filter(({ disposition }) => disposition !== 'attachment'),
     readOnlyPages,
     tooLargePages,
-    freshPages,
+    pagesWithOversizedHistory,
   };
 }
 
@@ -473,18 +473,12 @@ async function replayDocuments(
 ): Promise<ReplayedDocument[]> {
   const replayed: ReplayedDocument[] = [];
   for (const doc of documents) {
-    const ydoc = await replayLatestState(db, doc);
-    try {
-      const source = ydoc.getText('source').toString();
-      const update = Y.encodeStateAsUpdate(ydoc);
-      const measured = measure(doc, source, update);
-      replayed.push({
-        ...measured,
-        update: measured.disposition === 'fresh-page' ? freshPageUpdate(doc, source) : update,
-      });
-    } finally {
-      ydoc.destroy();
-    }
+    const { measured, update } = await measureDocument(db, doc);
+    replayed.push({
+      ...measured,
+      update:
+        measured.disposition === 'fresh-page' ? freshPageUpdate(doc, measured.source) : update,
+    });
   }
   return replayed;
 }
@@ -519,7 +513,10 @@ async function latestStateRows(
       bytes0: encodeImportValue(manifest.bytes0),
       total_bytes: manifest.totalBytes,
       chunk_count: manifest.chunkCount,
-      session: last?.session ?? 'local-import',
+      session:
+        last && documentSourceBytes(last.session) <= ARCHIVE_MAX_TEXT_BYTES
+          ? last.session
+          : 'local-import',
       brain_id: doc.projectId,
       actor_timestamp: last ? Number(last.actor_timestamp) : doc.updatedAt,
       summary: null,
@@ -595,10 +592,14 @@ function skillImportWithoutCredentials(row: BrainImportRow): BrainImportRow {
     : { ...row, entry_json: JSON.stringify({ ...entry.data, source }) };
 }
 
+function exportedSummary(summary: string): string {
+  return summary.split(' ').map(sourceWithoutCredentials).join(' ');
+}
+
 function summaryWithoutCredentials(row: BrainImportRow): BrainImportRow {
   const summary = text(row, 'summary');
   if (summary === null) return row;
-  const cleaned = summary.split(' ').map(sourceWithoutCredentials).join(' ');
+  const cleaned = exportedSummary(summary);
   return cleaned === summary ? row : { ...row, summary: cleaned };
 }
 
@@ -733,9 +734,7 @@ export async function planCloudImport(
       ),
       latestOnly: await latestStateRows(
         db,
-        options.include.history
-          ? pages.filter(({ disposition }) => disposition === 'fresh-page')
-          : pages,
+        options.include.history ? pages.filter(({ keepHistory }) => !keepHistory) : pages,
       ),
     },
   );

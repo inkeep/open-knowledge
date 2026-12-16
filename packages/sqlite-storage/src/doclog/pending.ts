@@ -30,15 +30,23 @@ export function readLogPending(tx: BrainTransaction, doc: DocId, epoch: string):
   return row === undefined ? null : pendingOf(row);
 }
 
-export function recomputeLogPending(tx: BrainTransaction, doc: DocId, epoch: string): void {
+export function recomputeLogPending(
+  tx: BrainTransaction,
+  doc: DocId,
+  epoch: string,
+  now: number,
+  partialSealSince: number | null = null,
+): void {
   tx.query(
     `UPDATE doc_log_state SET (pending_bytes, pending_since, last_edit_at) = (
-       SELECT COALESCE(SUM(u.total_bytes), 0), MIN(u.actor_timestamp), MAX(u.actor_timestamp)
+       SELECT COALESCE(SUM(u.total_bytes), 0),
+              MIN(MIN(u.actor_timestamp), $1),
+              MIN(MAX(u.actor_timestamp), COALESCE(doc_log_state.last_edit_at, $2), $2)
          FROM doc_updates u
         WHERE u.doc_id = doc_log_state.doc_id AND u.epoch = doc_log_state.epoch
           AND u.seq > doc_log_state.archived_through)
-     WHERE doc_id = ? AND epoch = ?`,
-    [doc, epoch],
+     WHERE doc_id = $3 AND epoch = $4`,
+    [Math.min(partialSealSince ?? now, now), now, doc, epoch],
   );
 }
 

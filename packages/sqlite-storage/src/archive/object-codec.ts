@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { ARCHIVE_MAX_TEXT_BYTES } from '@inkeep/openknowledge-core/cloud-constants';
 import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
 import { z } from 'zod';
 import {
@@ -21,7 +22,6 @@ const FRAME_BYTES = 12;
 const MAX_HEADER_BYTES = 64 * 1024;
 const MAX_ARCHIVE_KEY_BYTES = 1024;
 const ARCHIVE_DIGEST_LENGTH = 64;
-const MAX_TEXT_BYTES = 64 * 1024;
 const INFLATE_INPUT_SLICE_BYTES = 64 * 1024;
 const DEFLATE_INPUT_SLICE_BYTES = 512 * 1024;
 
@@ -448,7 +448,7 @@ export class ByteCursor {
 
   async text(): Promise<string> {
     const length = await this.uleb();
-    if (length > MAX_TEXT_BYTES) {
+    if (length > ARCHIVE_MAX_TEXT_BYTES) {
       throw new ObjectDecodeError('malformed', `a text field of ${length} bytes is over the limit`);
     }
     const bytes = new Uint8Array(length);
@@ -598,7 +598,7 @@ const fatalDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 function utf8(text: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(textEncoder.encode(text));
-  if (bytes.byteLength > MAX_TEXT_BYTES) {
+  if (bytes.byteLength > ARCHIVE_MAX_TEXT_BYTES) {
     throw new RangeError(`a text field of ${bytes.byteLength} bytes is over the limit`);
   }
   return bytes;

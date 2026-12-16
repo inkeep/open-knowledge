@@ -249,7 +249,7 @@ export async function inventoryLocalBrainForCloud(
           ...database.pages.tooLargePages,
         ].sort(),
       ),
-      ...staysLocalItem('oversized-history', database.pages.freshPages),
+      ...staysLocalItem('oversized-history', database.pages.pagesWithOversizedHistory),
       ...staysLocalItem('unstorable-name', scan.unstorableNames),
       ...staysLocalItem('secret-file', scan.secrets),
       ...staysLocalItem('ignored-document', database.ignored),

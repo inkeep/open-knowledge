@@ -175,7 +175,7 @@ export async function inventoryNamedBrainForCloud(
       readOnlyPages: pathSample(pages.readOnlyPages),
       staysLocal: [
         ...staysLocalItem('too-large-file', pages.tooLargePages),
-        ...staysLocalItem('oversized-history', pages.freshPages),
+        ...staysLocalItem('oversized-history', pages.pagesWithOversizedHistory),
       ],
       blockers: blocker('schema-mismatch', newerSchema),
       settings: await readSettingsWithoutUpgrade(db, brain.brainId),
