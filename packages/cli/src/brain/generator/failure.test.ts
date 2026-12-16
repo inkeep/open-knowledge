@@ -339,6 +339,39 @@ test('a write whose answer timed out warns that it may already have been applied
   );
 });
 
+test.each([
+  ['cancelled', new DOMException('stopped', 'AbortError'), 'was cancelled before it finished.'],
+  ['timed out', new DOMException('slow', 'TimeoutError'), 'did not respond in time.'],
+  ['cut off', new TypeError('fetch failed'), 'Could not reach OpenKnowledge Cloud.'],
+])(
+  'a write whose request was %s says to check the current state, never to run it again first',
+  async (_case, cause, what) => {
+    const error = await apiError(thrown(cause), 'me_invitations_decline');
+    const failure = operationFailure(error, { effect: 'write' });
+    expect(failure.message).toContain(what);
+    expect(failure.message).toMatch(
+      /The change may already have been applied\. Check the current state before running the command again\.$/,
+    );
+    expect(failure.message).not.toMatch(/(^|\. )(Run the command again|Try again)\b/);
+    expect(failure.message).not.toMatch(/and try again/);
+    expect(failure.detail?.retryable).toBe(false);
+    const relayed = apiCallFailed(error, false).structuredContent.error;
+    expect(relayed.retryable).toBe(false);
+    expect(relayed.message).toContain('The change may already have been applied');
+  },
+);
+
+test('a read whose request was cancelled still says to run the command again', async () => {
+  const failure = operationFailure(
+    await apiError(thrown(new DOMException('stopped', 'AbortError')), 'me_invitations_get'),
+    { effect: 'read' },
+  );
+  expect(failure.message).toBe(
+    'The request to OpenKnowledge Cloud was cancelled before it finished. Run the command again.',
+  );
+  expect(failure.detail?.retryable).toBe(true);
+});
+
 test('an unexpected failure inside a command exits 1, the documented code for an unexpected error', async () => {
   const err: string[] = [];
   const cli = createBrainCommand({

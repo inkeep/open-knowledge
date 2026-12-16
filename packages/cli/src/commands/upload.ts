@@ -735,7 +735,12 @@ interface MarkdownImport {
   readonly file: string;
 }
 
-function importFailureExit(error: unknown, name: string, fail: Fail): number {
+function importFailureExit(
+  error: unknown,
+  name: string,
+  fail: Fail,
+  effect: 'read' | 'create',
+): number {
   const failure = classifyPublicApiError(error);
   if (failure.source === 'api' && failure.defined && IMPORT_REFUSAL_KINDS.has(failure.kind)) {
     const data = (failure.data ?? {}) as {
@@ -775,7 +780,7 @@ function importFailureExit(error: unknown, name: string, fail: Fail): number {
       exit: EXIT.refused,
       ...(failure.status === undefined ? {} : { detail: { status: failure.status } }),
     });
-  return fail(operationFailure(error, { effect: 'create' }));
+  return fail(operationFailure(error, { effect }));
 }
 
 function readOnlyNote(path: string, size: number, shortfall: DocumentBytesShortfall): string {
@@ -874,7 +879,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
         exit: EXIT.failed,
         detail: { retryable: false },
       });
-    return importFailureExit(error, name, fail);
+    return importFailureExit(error, name, fail, sentTo === undefined ? 'read' : 'create');
   }
   const { body: imported, status } = answer;
   if (status === 200) io.err(alreadyHeld(imported.path));
