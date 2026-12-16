@@ -527,7 +527,7 @@ function SetupSteps({
         shownRow?.kind === 'invitation' ? (
           <InvitationDetails
             inviterName={shownRow.invitation.invitedBy.name}
-            workspaceRole={shownRow.invitation.role}
+            role={shownRow.invitation.role}
             expiresAt={shownRow.invitation.expiresAt}
           />
         ) : undefined

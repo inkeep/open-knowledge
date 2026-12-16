@@ -39,8 +39,7 @@ test('a deleted account opening a file invitation on the Cloud web launcher sees
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-      if (url.pathname.endsWith('/v1/invitations/finv_1/preview'))
-        return Response.json(FILE_PREVIEW);
+      if (url.pathname.endsWith('/v1/invitations/finv_1')) return Response.json(FILE_PREVIEW);
       if (url.pathname.endsWith('/v1/me')) return Response.json(DELETED_ADA);
       return publicApiError(404, 'NOT_FOUND', 'Not found');
     }),

@@ -1,3 +1,4 @@
+import type { MessageDescriptor } from '@lingui/core';
 import { msg, plural, t } from '@lingui/core/macro';
 import { renderEntityName } from '@/components/entity-name';
 import { copyLinkWithToast } from '@/lib/copy-text-with-toast';
@@ -7,22 +8,29 @@ import { toast } from '@/lib/toast';
 
 export type InvitationChange = 'created' | 'renewed';
 
-function notEmailedMessage(change: InvitationChange): string {
+function notEmailedMessage(change: InvitationChange): MessageDescriptor {
   switch (change) {
     case 'created':
-      return t`Invitation created, but the email didn't send. Copy the link to share it.`;
+      return msg`Invitation created, but the email didn't send. Copy the link to share it.`;
     case 'renewed':
-      return t`Invitation renewed, but the email didn't send. Copy the link to share it.`;
+      return msg`Invitation renewed, but the email didn't send. Copy the link to share it.`;
   }
 }
 
-function unconfirmedEmailMessage(change: InvitationChange): string {
+function unconfirmedEmailMessage(change: InvitationChange): MessageDescriptor {
   switch (change) {
     case 'created':
-      return t`Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it.`;
+      return msg`Invitation created, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it.`;
     case 'renewed':
-      return t`Invitation renewed, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it.`;
+      return msg`Invitation renewed, but OpenKnowledge couldn't confirm the email sent. Copy the link to share it.`;
   }
+}
+
+export function invitationLinkMessage(
+  change: InvitationChange,
+  delivery: InvitationLinkNeeded,
+): MessageDescriptor {
+  return delivery.kind === 'not-sent' ? notEmailedMessage(change) : unconfirmedEmailMessage(change);
 }
 
 function showInvitationLinkToast(
@@ -31,8 +39,7 @@ function showInvitationLinkToast(
   delivery: InvitationLinkNeeded,
 ): void {
   toast.show({
-    title:
-      delivery.kind === 'not-sent' ? notEmailedMessage(change) : unconfirmedEmailMessage(change),
+    title: t(invitationLinkMessage(change, delivery)),
     tone: 'warning',
     description: renderEntityName(email),
     lifetime: { kind: 'until-closed' },
@@ -44,14 +51,6 @@ function showInvitationLinkToast(
       },
     },
   });
-}
-
-export function showNotEmailedToast(
-  change: InvitationChange,
-  email: string,
-  invitationUrl: string,
-): void {
-  showInvitationLinkToast(change, email, { kind: 'not-sent', invitationUrl });
 }
 
 export function announceInvitationEmail(

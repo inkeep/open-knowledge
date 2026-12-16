@@ -111,7 +111,7 @@ function pendingInvitation(
     kind: 'workspace',
     id: invitationId,
     email,
-    workspaceRole: 'member',
+    role: 'member',
     status: 'pending',
     createdAt: '2026-11-20T12:00:00.000Z',
     expiresAt: '2099-12-20T12:00:00.000Z',
@@ -279,16 +279,16 @@ describe('Invite people to a workspace: Owners and Admins', () => {
     expect(created(h.fake)).toEqual([
       expect.objectContaining({
         email: 'dana@northwind.test',
-        workspaceRole: 'member',
+        role: 'member',
         brains: [
           { brainId: LAUNCH_PLAN.brainId, role: 'editor' },
           { brainId: SALES_PLAYBOOK.brainId, role: 'viewer' },
         ],
       }),
-      expect.objectContaining({ email: 'lee@harbor.test', workspaceRole: 'admin', brains: [] }),
+      expect.objectContaining({ email: 'lee@harbor.test', role: 'admin', brains: [] }),
       expect.objectContaining({
         email: 'sam.ortiz@northwind.test',
-        workspaceRole: 'member',
+        role: 'member',
         brains: [],
       }),
     ]);
@@ -745,7 +745,7 @@ describe('Invite people to a workspace: Members under company access', () => {
       expect(created(h.fake)).toEqual([
         expect.objectContaining({
           email: 'kim@example.com',
-          workspaceRole: 'member',
+          role: 'member',
           brains: [{ brainId: LAUNCH_PLAN.brainId, role: 'viewer' }],
         }),
       ]),

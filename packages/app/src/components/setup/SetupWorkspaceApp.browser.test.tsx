@@ -259,6 +259,14 @@ function invitation() {
   return {
     kind: 'workspace' as const,
     id: 'i',
+    workspaceId: 'w-team',
+    email: 'ana@acme.com',
+    role: 'member',
+    invitedBy: { userId: 'usr_setup', name: 'Sarah Lee', email: 'sarah@example.com', image: null },
+    status: 'pending',
+    brains: [],
+    createdAt: '2026-12-01T00:00:00.000Z',
+    emailDelivery: 'sent',
     invitationUrl: 'https://example.test/i',
     expiresAt: TRIAL_END,
   };
@@ -308,7 +316,6 @@ function invitationForYou(
     role: 'member',
     status: 'pending',
     acceptedByYou: false,
-    workspaceRole: 'member',
     brains: [],
     member: false,
     createdAt: TRIAL_END,
@@ -501,7 +508,7 @@ function inviteError(status: number, code: string, data?: unknown): Promise<unkn
       workspaceId: 'w',
       kind: 'workspace',
       email: 'x@acme.com',
-      workspaceRole: 'member',
+      role: 'member',
       brains: [],
     }),
   );
@@ -1638,7 +1645,6 @@ describe('SetupWorkspaceApp', () => {
       invitationsList: servedInvitations([
         invitationForYou('w-beta', {
           workspaceName: 'Beta',
-          workspaceRole: 'admin',
           role: 'admin',
         }),
         invitationForYou('w-acme', {
@@ -3719,7 +3725,7 @@ describe('invite teammates step', () => {
         workspaceId: 'w-team',
         kind: 'workspace',
         email,
-        workspaceRole: 'member',
+        role: 'member',
         brains: [],
       })),
     );

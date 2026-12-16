@@ -1,14 +1,14 @@
 import {
   BrainSkillsWithoutContentListSchema,
   InvitationForYouPageSchema,
+  InvitationPageSchema,
   listPublicApiProcedures,
   type PrefixTool,
   type PublicApiProcedure,
   publicApiContract,
+  SentWorkspaceInvitationSchema,
   toolOfOperation,
   WorkspaceInvitationCreationSchema,
-  WorkspaceInvitationPageSchema,
-  WorkspaceInvitationSchema,
 } from '@inkeep/openknowledge-core/public-api';
 import { z } from 'zod';
 import { toolOperationReads } from '../../definitions/derive.ts';
@@ -31,9 +31,8 @@ import { TOOL_TABLE, type ToolRow, toolRow } from './registry.ts';
 
 const FIXED_OUTPUTS: Readonly<Record<string, z.ZodType>> = {
   'workspaces.invitations.create': WorkspaceInvitationCreationSchema,
-  'invitations.resend': WorkspaceInvitationCreationSchema,
-  'invitations.update': WorkspaceInvitationSchema,
-  'workspaces.invitations.list': WorkspaceInvitationPageSchema,
+  'workspaces.invitations.update': SentWorkspaceInvitationSchema,
+  'workspaces.invitations.list': InvitationPageSchema,
   'me.invitations.list': InvitationForYouPageSchema,
   'brains.skills.list': BrainSkillsWithoutContentListSchema,
   'brains.assets.lookup': UploadReadSchema,

@@ -439,7 +439,6 @@ function invitationForYou(workspaceId: string, workspaceName: string, fields = {
     role: 'member' as const,
     status: 'pending',
     acceptedByYou: false,
-    workspaceRole: 'member' as const,
     brains: [],
     member: false,
     createdAt: '2026-12-01T12:00:00.000Z',
@@ -458,7 +457,7 @@ describe('invitations for you in the web shell inbox', () => {
   test('lists your pending invitations at the top; Decline takes its invitation away and Join opens the joined workspace', async () => {
     const router = renderBellAt('/acme', [], {
       invitationsForYou: [
-        invitationForYou('ws_northwind', 'Northwind', { workspaceRole: 'admin', role: 'admin' }),
+        invitationForYou('ws_northwind', 'Northwind', { role: 'admin' }),
         invitationForYou(ACME.workspaceId, ACME.name, { member: true }),
       ],
     });

@@ -2,17 +2,14 @@ import { expect, it } from 'vitest';
 import { publicApiContract } from './contract.ts';
 import { getPublicApiMeta } from './define.ts';
 import { causeOf } from './errors/causes/index.ts';
-import { listPublicApiProcedures } from './procedures.ts';
 import {
-  FileInvitationManagementSchema,
-  InvitationAcceptanceSchema,
   InvitationCreationSchema,
-  InvitationDetailSchema,
-  InvitationSchema,
+  SentInvitationSchema,
   UnifiedInvitationCreationInputSchema,
 } from './schemas.ts';
 
-const InvitationUpdateInputSchema = publicApiContract.invitations.update['~orpc'].inputSchemas[0];
+const InvitationUpdateInputSchema =
+  publicApiContract.workspaces.invitations.update['~orpc'].inputSchemas[0];
 
 const invitationId = '00000000-0000-4000-8000-000000000001';
 const BRAIN_ID = '00000000-0000-4000-8000-000000000002';
@@ -47,7 +44,7 @@ it('preserves workspace creation defaults and rejects cross-kind offers', () => 
     workspaceId: 'workspace',
     kind: 'workspace',
     email: 'ada@example.com',
-    workspaceRole: 'member',
+    role: 'member',
     brains: [],
   });
   const input = {
@@ -85,13 +82,12 @@ it('preserves workspace creation defaults and rejects cross-kind offers', () => 
 });
 
 it('updates only offered access and requires a nonempty workspace patch', () => {
-  const target = { invitationId };
+  const target = { workspaceId: 'workspace', invitationId };
   expect(
     InvitationUpdateInputSchema.safeParse({ ...target, kind: 'workspace', brains: [] }).success,
   ).toBe(true);
   expect(
-    InvitationUpdateInputSchema.safeParse({ ...target, kind: 'workspace', workspaceRole: 'admin' })
-      .success,
+    InvitationUpdateInputSchema.safeParse({ ...target, kind: 'workspace', role: 'admin' }).success,
   ).toBe(true);
   expect(InvitationUpdateInputSchema.safeParse({ ...target, kind: 'workspace' }).success).toBe(
     false,
@@ -131,6 +127,7 @@ it('changes named offered brains with set and remove, each brain once', () => {
   const other = '00000000-0000-4000-8000-000000000004';
   const issues = (fields: object) =>
     InvitationUpdateInputSchema.safeParse({
+      workspaceId: 'workspace',
       invitationId,
       kind: 'workspace',
       ...fields,
@@ -141,7 +138,7 @@ it('changes named offered brains with set and remove, each brain once', () => {
     { set: [{ brainId: BRAIN_ID, role: 'viewer' }], remove: [other] },
   ])
     expect(issues({ brainChanges: changes }), JSON.stringify(changes)).toEqual([]);
-  expect(issues({ workspaceRole: 'admin', brainChanges: { remove: [BRAIN_ID] } })).toEqual([]);
+  expect(issues({ role: 'admin', brainChanges: { remove: [BRAIN_ID] } })).toEqual([]);
   expect(issues({ brainChanges: {} })).toEqual([
     { path: ['brainChanges'], message: 'Name at least one brain to set or remove' },
   ]);
@@ -172,6 +169,7 @@ it('changes named offered brains with set and remove, each brain once', () => {
   expect(issues({ brainChanges: { set: [{ brainId: BRAIN_ID, role: 'owner' }] } })).not.toEqual([]);
   expect(
     InvitationUpdateInputSchema.safeParse({
+      workspaceId: 'workspace',
       invitationId,
       kind: 'document',
       role: 'viewer',
@@ -180,58 +178,40 @@ it('changes named offered brains with set and remove, each brain once', () => {
   ).toBe(false);
 });
 
-it('returns discriminated file records and acceptance receipts', () => {
-  expect(InvitationSchema.parse(file)).toEqual(file);
-  expect(FileInvitationManagementSchema.parse({ ...file, role: 'editor' }).role).toBe('editor');
-  expect(InvitationDetailSchema.parse(file)).toEqual(file);
-  expect(
-    InvitationCreationSchema.safeParse({
-      ...file,
-      invitationUrl: 'https://example.com/invitations/opaque',
-      emailSent: true,
-    }).success,
-  ).toBe(true);
-  const receipt = {
-    kind: 'document',
-    brainId: BRAIN_ID,
-    documentId,
-    url: 'https://example.com/acme/notes/~/shared.md',
+it('returns the sender view with delivery details only when issuing a link', () => {
+  const sent = {
+    ...file,
+    updatedAt: file.createdAt,
+    invitedBy: { userId: 'ada', name: 'Ada', email: 'ada@example.test', image: null },
   };
-  expect(InvitationAcceptanceSchema.parse(receipt)).toEqual(receipt);
-  expect(InvitationAcceptanceSchema.safeParse({ ...receipt, kind: 'workspace' }).success).toBe(
-    false,
-  );
-  expect(InvitationSchema.safeParse({ ...file, kind: 'workspace' }).success).toBe(false);
+  expect(SentInvitationSchema.parse(sent)).toEqual(sent);
+  const issued = {
+    ...sent,
+    invitationUrl: 'https://example.com/invitations/opaque',
+    emailDelivery: 'off',
+  };
+  expect(InvitationCreationSchema.parse(issued)).toEqual(issued);
+  expect(SentInvitationSchema.safeParse(issued).success).toBe(false);
+  expect(InvitationCreationSchema.safeParse({ ...issued, emailSent: false }).success).toBe(false);
+  expect(SentInvitationSchema.safeParse({ ...sent, kind: 'workspace' }).success).toBe(false);
 });
 
-it('serves unified invitation routes and validates their list and credential inputs', async () => {
-  const procedures = listPublicApiProcedures(publicApiContract);
-  expect(
-    procedures.find(({ route }) => route.operationId === 'workspaces_invitations_create')?.route,
-  ).toMatchObject({ method: 'POST', path: '/v1/workspaces/{workspaceId}/invitations' });
-  expect(
-    procedures.find(({ route }) => route.operationId === 'invitations_update')?.route,
-  ).toMatchObject({ method: 'PATCH', path: '/v1/invitations/{invitationId}' });
-  const input = publicApiContract.brains.invitations.list['~orpc'].inputSchemas[0];
-  expect(await input['~standard'].validate({ brainId: BRAIN_ID })).toMatchObject({
-    value: { limit: 50 },
-  });
-  expect(
-    (await input['~standard'].validate({ brainId: BRAIN_ID, cursor: 'x'.repeat(201) })).issues,
-  ).toBeDefined();
-  for (const operation of [
-    publicApiContract.invitations.get,
-    publicApiContract.invitations.accept,
-  ]) {
-    const credential = operation['~orpc'].inputSchemas[0];
-    expect((await credential['~standard'].validate({ invitationId })).issues).toBeUndefined();
+it('requires a workspace for sender reads, resends and cancellations and accepts the email token only on the public read', () => {
+  const { get, resend, delete: cancel } = publicApiContract.workspaces.invitations;
+  for (const action of [get, resend, cancel]) {
+    const input = action['~orpc'].inputSchemas[0];
+    expect(input.safeParse({ invitationId }).success).toBe(false);
+    expect(input.safeParse({ invitationId, workspaceId: 'workspace' }).success).toBe(true);
     expect(
-      (await credential['~standard'].validate({ invitationId, token: 'short' })).issues,
-    ).toBeDefined();
-    expect(
-      (await credential['~standard'].validate({ invitationId, token: 'x'.repeat(32) })).issues,
-    ).toBeUndefined();
+      input.safeParse({ invitationId, workspaceId: 'workspace', kind: 'workspace' }).success,
+    ).toBe(false);
   }
+  const read = publicApiContract.invitations.get;
+  const input = read['~orpc'].inputSchemas[0];
+  expect(getPublicApiMeta(read)?.credentials).toBe('none');
+  expect(input.safeParse({ invitationId }).success).toBe(true);
+  expect(input.safeParse({ invitationId, token: 'short' }).success).toBe(false);
+  expect(input.safeParse({ invitationId, token: 'x'.repeat(32) }).success).toBe(true);
 });
 
 it('takes only an invitation ID for each signed-in recipient action', () => {
@@ -261,7 +241,6 @@ it('distinguishes an unsupported document decline from an ended invitation', () 
     [code]: {},
     INVITATION_UNUSABLE: {},
   });
-  expect(publicApiContract.invitations.decline['~orpc'].errorMap).not.toHaveProperty(code);
 });
 
 it('declares kind-aware invitation authority rather than workspace discovery alone', () => {
@@ -284,7 +263,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
       {
         kind: 'action-by-input',
         resource: 'workspace',
-        input: 'workspaceRole',
+        input: 'role',
         byValue: {
           member: { ...action('inviteMembers', 'can_invite_members'), ...brains },
           admin: { ...action('manageMembers', 'can_manage_members'), ...brains },
@@ -292,7 +271,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
       },
     ],
     [
-      publicApiContract.invitations.revoke,
+      publicApiContract.workspaces.invitations.delete,
       {
         ...action('manageMembers', 'can_manage_members'),
         ...stored,
@@ -304,8 +283,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
         },
       },
     ],
-    [publicApiContract.invitations.resend, management],
-    [publicApiContract.invitations.update, management],
+    [publicApiContract.workspaces.invitations.resend, management],
     [publicApiContract.workspaces.invitations.update, management],
   ] as const;
   for (const [operation, workspace] of cases)
@@ -314,12 +292,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
       workspace,
       document: documentInvitation,
     });
-  expect(getPublicApiMeta(publicApiContract.invitations.get)?.permission.requires).toEqual({
-    kind: 'invitation-recipient',
-    email: 'verified-match',
-    tokenWhenDocument: 'required',
-  });
-  expect(getPublicApiMeta(publicApiContract.invitations.accept)?.permission.requires).toEqual({
+  expect(getPublicApiMeta(publicApiContract.me.invitations.accept)?.permission.requires).toEqual({
     kind: 'invitation-acceptance',
     recipient: 'verified-email-match',
     workspace: {
@@ -328,7 +301,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
       eachSelectedBrain: { object: 'brain', relation: 'can_share' },
     },
     document: {
-      token: 'optional',
+      token: 'none',
       inviterWhenPending: { object: 'document', relation: 'can_share' },
     },
   });
@@ -361,7 +334,6 @@ it('declares the workspace invitation list permission by sender, admitting a bra
 
 it('rejects document filters whose effective invitation kind cannot contain files', async () => {
   const workspace = publicApiContract.workspaces.invitations.list['~orpc'].inputSchemas[0];
-  const brain = publicApiContract.brains.invitations.list['~orpc'].inputSchemas[0];
   for (const kind of [undefined, 'workspace']) {
     expect(
       (
@@ -382,19 +354,4 @@ it('rejects document filters whose effective invitation kind cannot contain file
   expect(
     (await workspace['~standard'].validate({ workspaceId: 'workspace' })).issues,
   ).toBeUndefined();
-  for (const kind of [undefined, 'document', 'all']) {
-    const filter = { documentId, ...(kind === undefined ? {} : { kind }) };
-    expect(
-      (await brain['~standard'].validate({ brainId: BRAIN_ID, ...filter })).issues,
-    ).toBeUndefined();
-  }
-  expect(
-    (await brain['~standard'].validate({ brainId: BRAIN_ID, documentId, kind: 'workspace' }))
-      .issues,
-  ).toBeDefined();
-});
-
-it('names the unified file invitation components', () => {
-  expect(FileInvitationManagementSchema.meta()?.id).toBe('DocumentInvitationManagement');
-  expect(InvitationCreationSchema.options[0].meta()?.id).toBe('DocumentInvitationCreation');
 });

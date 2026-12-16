@@ -373,7 +373,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('accepts an underscore name that is already the canonical operation ID', () => {
-    expect(noncanonicalOperationNames('Use `brains_invitations_list`.')).toEqual([]);
+    expect(noncanonicalOperationNames('Use `workspaces_invitations_list`.')).toEqual([]);
   });
 
   it('names only current operations, commands and terms in published prose', async () => {
@@ -528,9 +528,9 @@ describe('public API OpenAPI snapshot', () => {
       expect.arrayContaining(['PERSONAL_WORKSPACE', 'COMPANY_DOMAIN_REQUIRED']),
     );
     for (const operationId of [
-      'invitations_update',
-      'invitations_revoke',
-      'invitations_resend',
+      'workspaces_invitations_update',
+      'workspaces_invitations_delete',
+      'workspaces_invitations_resend',
       'workspaces_companyDomains_approve',
       'workspaces_companyDomains_remove',
     ]) {
@@ -922,13 +922,14 @@ describe('public API OpenAPI snapshot', () => {
 
   it('publishes unified invitation routes', async () => {
     const document = await buildPublicApiDocument();
-    const management = document.paths?.['/v1/invitations/{invitationId}'];
+    const management = document.paths?.['/v1/workspaces/{workspaceId}/invitations/{invitationId}'];
     expect(management?.delete).toBeDefined();
-    expect(management?.patch).toBeDefined();
+    expect(management?.patch?.operationId).toBe('workspaces_invitations_update');
     expect(management?.delete?.parameters).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ in: 'query', name: 'documentId' })]),
     );
     expect(management?.delete?.parameters).toEqual([
+      expect.objectContaining({ in: 'path', name: 'workspaceId', required: true }),
       expect.objectContaining({ in: 'path', name: 'invitationId', required: true }),
       expect.objectContaining({
         in: 'header',
@@ -945,7 +946,11 @@ describe('public API OpenAPI snapshot', () => {
       expect.objectContaining({ in: 'header', name: 'x-request-id' }),
       expect.objectContaining({ in: 'header', name: 'traceparent' }),
     ]);
-    expect(document.paths?.['/v1/brains/{brainId}/invitations']?.get).toBeDefined();
+    expect(document.paths?.['/v1/brains/{brainId}/invitations']).toBeUndefined();
+    const flat = '/v1/invitations/{invitationId}';
+    expect(Object.keys(document.paths?.[flat] ?? {}).sort()).toEqual(['get']);
+    for (const suffix of ['preview', 'accept', 'decline', 'resend'])
+      expect(document.paths?.[`${flat}/${suffix}`]).toBeUndefined();
     const recipient = document.paths?.['/v1/invitations/{invitationId}']?.get;
     const token = recipient?.parameters?.find(
       (parameter) => parameter.in === 'query' && parameter.name === 'token',
@@ -986,9 +991,8 @@ describe('public API OpenAPI snapshot', () => {
       document.paths?.[base]?.post?.requestBody?.content?.['application/json']?.schema,
     );
     const update = compile(
-      document.paths?.['/v1/invitations/{invitationId}']?.patch?.requestBody?.content?.[
-        'application/json'
-      ]?.schema,
+      document.paths?.['/v1/workspaces/{workspaceId}/invitations/{invitationId}']?.patch
+        ?.requestBody?.content?.['application/json']?.schema,
     );
     const documentId = '00000000-0000-4000-8000-000000000001';
     const file = {
@@ -1004,6 +1008,11 @@ describe('public API OpenAPI snapshot', () => {
     expect(create({ ...file, brains: [] })).toBe(false);
     expect(create({ ...file, documentId: undefined })).toBe(false);
     expect(create({ kind: 'workspace', email: 'ada@example.com', role: 'viewer' })).toBe(false);
+    expect(create({ kind: 'workspace', email: 'ada@example.com', workspaceRole: 'admin' })).toBe(
+      false,
+    );
+    expect(update({ kind: 'workspace', role: 'admin' })).toBe(true);
+    expect(update({ kind: 'workspace', workspaceRole: 'admin' })).toBe(false);
     expect(update({ kind: 'workspace', brains: [] })).toBe(true);
     expect(create({ ...file, role: 'editor' })).toBe(false);
     expect(
@@ -1445,7 +1454,6 @@ describe('public API OpenAPI snapshot', () => {
       'brains_documents_versions_get',
       'brains_documents_versions_list',
       'brains_documents_versions_restore',
-      'brains_invitations_list',
       'brains_site_pages_list',
       'brains_site_pages_publish',
       'brains_space_documents_get',

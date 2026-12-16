@@ -327,10 +327,6 @@
     "rules": ["get-has-list"],
     "reason": "Answers `Brain`, a `oneOf` of `CloudBrain`, the record `brains_list` lists, and `LocalBrain`, which a local server answers for its own brain and lists nowhere, since a local server serves no `brains_list`. Listed when this rule was added."
   },
-  "public brains_invitations_list": {
-    "rules": ["list-has-get"],
-    "reason": "Lists a brain's invitations as a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitation`, which the single-get rule reports rather than evaluates. Listed when this rule was added."
-  },
   "public brains_links_backlinks_list": {
     "rules": ["list-has-get", "list-created-at"],
     "reason": "Its rows are the documents that link to this one, read from the link index, not records of the list's own: each names its document by that document's own `id`, which `brains_documents_get` and the other document operations answer, so no `_get` answers a row and a row has no `createdAt` of its own."
@@ -386,10 +382,6 @@
   "public enum[\"UnknownInvitationResend\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
     "reason": "The enum under `not` excludes the known kinds from `UnknownInvitationResend`. It lists values that this branch cannot return."
-  },
-  "public enum[\"UnknownListedInvitation\"][\"properties/kind/not\"]": {
-    "rules": ["reply-enum-declared"],
-    "reason": "The value list under `not` in `UnknownListedInvitation` names the kinds `ListedInvitation` already lists, which this branch excludes; it is not a value the reply can carry. Added on 2026-12-14 with the branch for a later kind."
   },
   "public enum[\"UnknownNotificationSubject\"][\"properties/kind/not\"]": {
     "rules": ["reply-enum-declared"],
@@ -705,7 +697,7 @@
   },
   "public invitations_get": {
     "rules": ["get-has-list"],
-    "reason": "Answers a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitationDetail`, and no `_list` lists that union. Listed when this rule was added."
+    "reason": "A public read requires an individual invitation link. The API never lists invitation links for signed-out callers."
   },
   "public kind[\"DocumentEditHint\"]": {
     "rules": ["kind-is-discriminator"],
@@ -763,10 +755,6 @@
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownInvitationResend` accepts any future invitation kind outside the workspace and document variants of `InvitationResend`, so its kind cannot be a single literal."
   },
-  "public kind[\"UnknownListedInvitation\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "`UnknownListedInvitation` is the branch the open union `ListedInvitation` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
-  },
   "public kind[\"UnknownNotificationSubject\"]": {
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownNotificationSubject` is the branch the open union `NotificationSubject` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
@@ -783,17 +771,13 @@
     "rules": ["kind-is-discriminator"],
     "reason": "`UnknownTrashEntry` is the branch the open union `TrashEntry` keeps for a kind a later release adds: its `kind` is any string other than the listed kinds, so it cannot hold one literal. Added on 2026-12-14 so the frozen document accepts a later kind, as the Stability guide promises for `x-openknowledge-open-union`."
   },
-  "public kind[\"invitations_resend\"][\"requestBody/content/application~1json/schema\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "The invitations_resend request holds an optional `kind` workspace | document that filters which invitation is resent; it selects no shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
   "public me_invitations_get": {
     "rules": ["get-has-list"],
-    "reason": "The get returns invitations in any state. Its pending list keeps the legacy workspaceRole and guarantees a populated document title and path."
+    "reason": "Single reads allow a null document title or path on unavailable documents. The pending list only includes available documents."
   },
   "public me_invitations_list": {
     "rules": ["list-has-get"],
-    "reason": "The list narrows InvitationForYou to pending invitations and keeps workspaceRole for existing clients. The get also returns ended invitations."
+    "reason": "The pending list guarantees a populated document title and path. A single read also covers ended invitations and unavailable documents."
   },
   "public me_joinableWorkspaces_list": {
     "rules": ["list-has-get", "list-created-at"],
@@ -834,10 +818,6 @@
   "public record[\"brainId\"][\"InvitationForYouBrains\"][\"items\"]": {
     "rules": ["record-has-id"],
     "reason": "Each selection points to a brain by `brainId`. The selection has no identity of its own."
-  },
-  "public record[\"brainId\"][\"WorkspaceInvitationDetail\"][\"properties/brains/items\"]": {
-    "rules": ["record-has-id"],
-    "reason": "Each brain selection on `WorkspaceInvitationDetail` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
   },
   "public record[\"itemId\"][\"FolderSyncItem\"]": {
     "rules": ["record-has-id"],
@@ -918,10 +898,6 @@
   "public union[\"InvitationResend\"]": {
     "rules": ["union-kind-discriminator"],
     "reason": "`InvitationResend` is open. Its `UnknownInvitationResend` branch excludes both declared kinds so that a client can retain a later kind without treating it as either known variant."
-  },
-  "public union[\"ListedInvitation\"]": {
-    "rules": ["union-kind-discriminator"],
-    "reason": "`ListedInvitation` is an open union: besides one branch per listed kind it has `UnknownListedInvitation`, whose `kind` is any string other than the listed ones, so the kinds are disjoint without being literals. Added on 2026-12-14 so the frozen document accepts a later kind."
   },
   "public union[\"NotificationSubject\"]": {
     "rules": ["union-kind-discriminator"],

@@ -106,7 +106,7 @@ const replace = vi.fn<(href: string) => void>();
 
 function client(): PublicApiClient {
   return {
-    invitations: { preview: (input: unknown) => api.preview(input) },
+    invitations: { get: (input: unknown) => api.preview(input) },
     me: {
       get: () => api.me(),
       invitations: {
@@ -136,7 +136,7 @@ function renderRecipientInvitation(accept: () => Response) {
     fetch: async (input, init) => {
       const request = new Request(input, init);
       const url = new URL(request.url);
-      if (request.method === 'GET' && url.pathname === `/v1/invitations/${invitationId}/preview`) {
+      if (request.method === 'GET' && url.pathname === `/v1/invitations/${invitationId}`) {
         expect(url.searchParams.get('token')).toBe(RECIPIENT_LINK.token);
         return Response.json(preview({ id: invitationId, viewer: 'recipient' }));
       }

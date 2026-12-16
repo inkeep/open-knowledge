@@ -69,7 +69,7 @@ describe('invitation creation input', () => {
   test('an omitted brain selection is the empty selection', () => {
     expect(input.parse({ email: 'Ada@Example.com' })).toEqual({
       email: 'ada@example.com',
-      workspaceRole: 'member',
+      role: 'member',
       brains: [],
     });
   });

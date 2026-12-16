@@ -345,7 +345,6 @@ describe('the settings API fake', () => {
           kind: 'workspace',
           id: 'inv-acme',
           role: 'member',
-          workspaceRole: 'member',
           brains: [],
           member: false,
           createdAt: '2026-12-01T12:00:00.000Z',
@@ -396,7 +395,7 @@ describe('the settings API fake', () => {
               kind: 'workspace',
               id: 'inv_olu',
               email: 'olu@example.com',
-              workspaceRole: 'member',
+              role: 'member',
               status: 'pending',
               createdAt: new Date().toISOString(),
               expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
@@ -414,25 +413,44 @@ describe('the settings API fake', () => {
           sender: 'me',
           status: 'pending',
         })
-      ).items.map(({ id }) => id);
+      ).items.map((invitation) => {
+        if (invitation.kind !== 'workspace') throw new Error('expected a workspace invitation');
+        expect(invitation.invitedBy.userId).toBe(SETTINGS_API_ACCOUNT.userId);
+        expect(invitation).not.toHaveProperty('invitationUrl');
+        expect(invitation).not.toHaveProperty('emailDelivery');
+        return invitation.id;
+      });
 
     const beforeSending = await sent();
-    const { id: invitationId } = await api.workspaces.invitations.create({
+    const created = await api.workspaces.invitations.create({
       kind: 'workspace',
       workspaceId: 'ws_acme',
       email: 'lin@example.com',
-      workspaceRole: 'member',
+      role: 'member',
       brains: [],
     });
+    if (created.kind !== 'workspace') throw new Error('expected a workspace invitation');
+    const invitationId = created.id;
     const afterSending = await sent();
     const resent = await api.workspaces.invitations.resend({
       workspaceId: 'ws_acme',
       invitationId: 'inv_olu',
     });
+    if (resent.kind !== 'workspace') throw new Error('expected a workspace invitation');
+    for (const issued of [created, resent]) {
+      expect(issued).toMatchObject({
+        kind: 'workspace',
+        workspaceId: 'ws_acme',
+        role: 'member',
+        status: 'pending',
+        invitedBy: { userId: SETTINGS_API_ACCOUNT.userId },
+        invitationUrl: expect.any(String),
+        emailDelivery: 'sent',
+      });
+    }
     const afterResending = await sent();
     await api.workspaces.invitations.delete({ workspaceId: 'ws_acme', invitationId });
     const afterCanceling = await sent();
-    if (resent.kind === 'unknown') throw new Error('the resend answered an unknown invitation');
     fake.serverNow = () => Date.parse(resent.expiresAt);
     const onceExpired = await sent();
 
@@ -473,7 +491,7 @@ describe('the settings API fake', () => {
               kind: 'workspace',
               id: 'inv_from_owner',
               email: 'olu@example.com',
-              workspaceRole: 'member',
+              role: 'member',
               status: 'pending',
               createdAt: new Date().toISOString(),
               expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
@@ -484,14 +502,16 @@ describe('the settings API fake', () => {
       ],
     });
     const api = accountApi();
-    const { id: invitationId } = await api.workspaces.invitations.create({
+    const created = await api.workspaces.invitations.create({
       kind: 'workspace',
       workspaceId: 'ws_acme',
       email: 'lin@example.com',
-      workspaceRole: 'member',
+      role: 'member',
       brains: [],
     });
 
+    if (created.kind !== 'workspace') throw new Error('expected a workspace invitation');
+    const invitationId = created.id;
     const resend = await failureOf(
       api.workspaces.invitations.resend({ workspaceId: 'ws_acme', invitationId }),
     );
@@ -511,7 +531,7 @@ describe('the settings API fake', () => {
     expect([
       classifyPublicApiError(resend).status,
       classifyPublicApiError(othersCancel).status,
-      canceled.id,
+      canceled.kind === 'workspace' ? canceled.id : null,
       sent.items,
     ]).toEqual([403, 403, invitationId, []]);
   });

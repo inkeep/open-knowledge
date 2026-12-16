@@ -26,7 +26,6 @@ const NORTHWIND: InvitationForYou = {
   role: 'member',
   status: 'pending',
   acceptedByYou: false,
-  workspaceRole: 'member',
   brains: [],
   member: false,
   createdAt: '2026-12-01T12:00:00.000Z',

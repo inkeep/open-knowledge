@@ -114,8 +114,8 @@ test.each(FAILURES)(
   'a %s failure exits and is coded the same from a tool command and from upload',
   async (_name, fetchImpl, readExit, writeExit) => {
     for (const [name, effect, read, expected] of [
-      ['invitations_get', 'read', true, readExit],
-      ['invitations_decline', 'write', false, writeExit],
+      ['me_invitations_get', 'read', true, readExit],
+      ['me_invitations_decline', 'write', false, writeExit],
     ] as const) {
       const error = await apiError(fetchImpl(), name);
       const operation = operationFailure(error, { effect });
@@ -131,8 +131,8 @@ test.each(FAILURES)(
 
 test('a refusal naming another brain exits 64 with its own name, and so does a 421 without its code', async () => {
   for (const [name, effect, read] of [
-    ['invitations_get', 'read', true],
-    ['invitations_decline', 'write', false],
+    ['me_invitations_get', 'read', true],
+    ['me_invitations_decline', 'write', false],
   ] as const) {
     const error = await apiError(
       reply(421, {
@@ -160,7 +160,7 @@ test.each([
   const message = 'The write was saved. Do not repeat the write.';
   const error = await apiError(
     reply(503, { code: 'SERVICE_UNAVAILABLE', message, data }),
-    'invitations_decline',
+    'me_invitations_decline',
   );
   const failure = operationFailure(error, { effect: 'write' });
   expect(failure.exit).toBe(1);
@@ -234,7 +234,7 @@ test('an unexpected server failure reads as internal with the request ID the ser
       'application/json',
       { 'x-request-id': reference },
     ),
-    'invitations_decline',
+    'me_invitations_decline',
   );
   const failure = operationFailure(error, { effect: 'write' });
   expect(failure).toMatchObject({ code: 'internal', detail: { status: 500, reference } });
@@ -248,7 +248,7 @@ test('a storage failure that committed nothing stays busy or retryable', async (
       message: 'Storage failed.',
       data: { reason: 'storage_error', committed: false },
     }),
-    'invitations_decline',
+    'me_invitations_decline',
   );
   expect(operationFailure(error, { effect: 'write' })).toMatchObject({
     exit: 75,
@@ -259,7 +259,7 @@ test('a storage failure that committed nothing stays busy or retryable', async (
 test('a 503 read with a code this build does not know exits as try again with the status it was answered with', async () => {
   const error = await apiError(
     reply(503, { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' }),
-    'invitations_get',
+    'me_invitations_get',
   );
   expect(operationFailure(error, { effect: 'read' })).toMatchObject({
     exit: 75,
@@ -270,7 +270,7 @@ test('a 503 read with a code this build does not know exits as try again with th
 test('a 503 write with a code this build does not know exits 1 and warns it may have been applied', async () => {
   const error = await apiError(
     reply(503, { code: 'A_CODE_THIS_BUILD_DOES_NOT_KNOW', message: 'Try again later.' }),
-    'invitations_decline',
+    'me_invitations_decline',
   );
   const failure = operationFailure(error, { effect: 'write' });
   expect(failure).toMatchObject({ exit: 1, detail: { status: 503, retryable: false } });
@@ -281,7 +281,7 @@ test('a client version refusal exits 78 with upgrade advice and no suggestion th
   const data = { reason: 'client-outdated', minAppVersion: '0.88.0', appVersion: '0.87.0' };
   const error = await apiError(
     reply(409, { code: 'CONFLICT', message: 'Update OpenKnowledge', data }),
-    'invitations_decline',
+    'me_invitations_decline',
   );
 
   const failure = operationFailure(error, { effect: 'write' });
@@ -313,7 +313,7 @@ test('a client version refusal exits 78 with upgrade advice and no suggestion th
 
 test('upload prints neither a gateway body nor data the contract does not declare', async () => {
   const gateway = operationFailure(
-    await apiError(reply(502, '<html>upstream-secret</html>', 'text/html'), 'invitations_get'),
+    await apiError(reply(502, '<html>upstream-secret</html>', 'text/html'), 'me_invitations_get'),
     { effect: 'read' },
   );
   expect(gateway.message).toContain('Something other than OpenKnowledge Cloud answered.');
@@ -321,7 +321,7 @@ test('upload prints neither a gateway body nor data the contract does not declar
   const undeclared = operationFailure(
     await apiError(
       reply(410, { code: 'GONE', message: 'Gone', data: { path: '/srv/secret' } }),
-      'invitations_get',
+      'me_invitations_get',
     ),
     { effect: 'read' },
   );
@@ -331,7 +331,7 @@ test('upload prints neither a gateway body nor data the contract does not declar
 
 test('a write whose answer timed out warns that it may already have been applied', async () => {
   const failure = operationFailure(
-    await apiError(thrown(new DOMException('slow', 'TimeoutError')), 'invitations_decline'),
+    await apiError(thrown(new DOMException('slow', 'TimeoutError')), 'me_invitations_decline'),
     { effect: 'write' },
   );
   expect(failure.message).toContain(
@@ -361,7 +361,7 @@ test('a seat billing outage on an accept exits as try again', async () => {
       message: 'Your seat could not be added because workspace billing is unavailable.',
       data: { reason: 'seat_billing_unavailable', retryable: true },
     }),
-    'invitations_accept',
+    'me_invitations_accept',
   );
   const failure = operationFailure(error, { effect: 'write' });
   expect(failure.exit).toBe(75);
@@ -572,7 +572,7 @@ test('every error code a generated command prints for a failed API call is on th
   ];
   const codes = new Set<string>();
   for (const failure of failures) {
-    const error = await apiError(failure(), 'invitations_get');
+    const error = await apiError(failure(), 'me_invitations_get');
     for (const effect of ['read', 'update', 'action'] as const)
       codes.add(operationFailure(error, { effect }).code);
   }

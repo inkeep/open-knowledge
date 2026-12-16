@@ -36,11 +36,11 @@ export const TOOL_CATALOG = {
       'Find members by name or email and manage workspace and brain roles. Workspace member replies put the profile under `user` and keep `role` and `capabilities` on the membership. Only Owners and Admins can list removed workspace members.',
   },
   invitations: {
-    prefixes: ['invitations', 'workspaces_invitations', 'brains_invitations', 'me_invitations'],
+    prefixes: ['invitations', 'workspaces_invitations', 'me_invitations'],
     title: 'Invitations',
     referenceGroup: 'workspaces',
     referenceDescription:
-      'Send, preview and manage workspace and document invitations. Recipients can accept invitations or decline a workspace invitation.',
+      'Send and manage workspace and document invitations. Recipients can accept invitations or decline a workspace invitation.',
   },
   billing: {
     prefixes: ['workspaces_billing', 'workspaces_trial'],

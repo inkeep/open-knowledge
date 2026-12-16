@@ -24,7 +24,7 @@ test('workspace invitation creation refuses unknown and mixed-in fields before a
       }),
       { context: {} },
     );
-  for (const valid of [{}, { brains: [brain] }]) {
+  for (const valid of [{}, { role: 'admin', brains: [brain] }]) {
     const accepted = await request({ kind: 'workspace', email: 'ada@example.com', ...valid });
     expect(accepted.matched).toBe(true);
     expect(accepted.response?.status).toBe(200);
@@ -35,6 +35,7 @@ test('workspace invitation creation refuses unknown and mixed-in fields before a
     { kind: 'workspace', email: 'ada@example.com', unexpected: true },
     { kind: 'workspace', email: 'ada@example.com', documentId: brain.brainId },
     { kind: 'workspace', email: 'ada@example.com', role: 'viewer' },
+    { kind: 'workspace', email: 'ada@example.com', workspaceRole: 'admin' },
     { kind: 'workspace', email: 'ada@example.com', brains: [brain, brain] },
   ]) {
     const refused = await request(body);

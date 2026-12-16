@@ -487,7 +487,7 @@ describe('forward-compatible output schemas', () => {
     );
   });
 
-  it('rejects an unfamiliar invitation as the result of an update', async () => {
+  it('preserves an unfamiliar invitation returned by a sender update', async () => {
     const client = createContractClient(publicApiContract, {
       connection: { connectionType: 'cli' },
       validation: 'full',
@@ -495,12 +495,13 @@ describe('forward-compatible output schemas', () => {
       fetch: async () => Response.json({ kind: 'collection' }),
     });
     await expect(
-      client.invitations.update({
+      client.workspaces.invitations.update({
+        workspaceId: 'workspace',
         invitationId: 'inv-1',
         kind: 'workspace',
-        workspaceRole: 'admin',
+        role: 'admin',
       }),
-    ).rejects.toMatchObject({ message: 'Output validation failed' });
+    ).resolves.toEqual({ kind: 'unknown', raw: { kind: 'collection' } });
   });
 
   it.each(['full', 'except-outputs'] as const)(
@@ -519,7 +520,11 @@ describe('forward-compatible output schemas', () => {
       const invitation = answering(raw).invitations;
       const page = answering({ items: [raw], nextCursor: null });
       expect.soft(await invitation.get(input)).toStrictEqual(unknown);
-      expect.soft(await invitation.preview(input)).toStrictEqual(unknown);
+      expect.soft(await answering(raw).me.invitations.get(input)).toStrictEqual(unknown);
+      const sent = answering(raw).workspaces.invitations;
+      const target = { ...input, workspaceId: 'wk_00000000000000000000000000' };
+      expect(await sent.get(target)).toStrictEqual(unknown);
+      expect(await sent.resend(target)).toStrictEqual(unknown);
       expect.soft((await page.me.invitations.list({ kind: 'all' })).items).toStrictEqual([unknown]);
       expect
         .soft(
@@ -527,9 +532,6 @@ describe('forward-compatible output schemas', () => {
             .items,
         )
         .toStrictEqual([unknown]);
-      expect((await page.brains.invitations.list({ brainId: 'local' })).items).toStrictEqual([
-        unknown,
-      ]);
       const links = await answering({
         items: [],
         assets: [raw],

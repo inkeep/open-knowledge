@@ -8,11 +8,11 @@ import { absoluteTime } from '@/lib/time-display';
 
 export function InvitationDetails({
   inviterName,
-  workspaceRole,
+  role,
   expiresAt,
 }: {
   inviterName: string;
-  workspaceRole: string;
+  role: string;
   expiresAt: string;
 }) {
   const { t, i18n } = useLingui();
@@ -21,9 +21,9 @@ export function InvitationDetails({
   return (
     <div className="mb-2 text-muted-foreground text-sm wrap-break-word **:data-[slot=entity-name]:text-foreground">
       <p>
-        {workspaceRole === 'admin' ? (
+        {role === 'admin' ? (
           <Trans>{inviter} invited you to join as an admin.</Trans>
-        ) : workspaceRole === 'member' ? (
+        ) : role === 'member' ? (
           <Trans>{inviter} invited you to join as a member.</Trans>
         ) : (
           <Trans>{inviter} invited you to join.</Trans>

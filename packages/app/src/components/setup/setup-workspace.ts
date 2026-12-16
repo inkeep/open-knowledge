@@ -725,7 +725,6 @@ function deliveredOutcome(delivery: InvitationEmail): InviteOutcome {
     case 'unconfirmed':
       return { status: 'email-unconfirmed', invitationUrl: delivery.invitationUrl };
     case 'sent':
-    case 'unknown':
       return { status: 'sent' };
   }
 }
@@ -754,7 +753,7 @@ export async function sendWorkspaceInvitations(
           workspaceId,
           kind: 'workspace',
           email,
-          workspaceRole: 'member',
+          role: 'member',
           brains: [],
         }),
       );

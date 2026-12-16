@@ -54,9 +54,6 @@ const SCOPED_OPERATIONS = {
     'workspaces_update',
   ],
   invitation: [
-    'invitations_resend',
-    'invitations_revoke',
-    'invitations_update',
     'workspaces_invitations_delete',
     'workspaces_invitations_get',
     'workspaces_invitations_resend',
@@ -199,13 +196,14 @@ describe('a route declares its scope through its required permission', () => {
       expect(() => checkFor(status), String(status)).toThrow(/No workspace requirement/);
   });
 
-  it('chooses the invitation capability by workspaceRole, which validation defaults to member', () => {
+  it('chooses the invitation capability by role, which validation defaults to member', () => {
     const scope = scopeOf('workspaces_invitations_create');
     if (scope.kind !== 'workspace' || scope.check.kind !== 'action') throw new Error('unscoped');
     const { requirement } = scope.check;
     if (requirement.kind !== 'invitation-kinds') throw new Error('not an invitation');
     const byRole = requirement.workspace;
     if (byRole.kind !== 'action-by-input') throw new Error('not chosen by input');
+    expect(byRole.input).toBe('role');
     const actionFor = (role: unknown) => {
       const chosen = requirementForInput(byRole, role);
       return chosen.kind === 'action' ? chosen.action : chosen.kind;
@@ -221,7 +219,7 @@ describe('a route declares its scope through its required permission', () => {
   });
 
   it('takes the workspace of a stored invitation for the invitation writes, and the target workspace for a transfer', () => {
-    expect(scopeOf('invitations_revoke')).toMatchObject({
+    expect(scopeOf('workspaces_invitations_delete')).toMatchObject({
       kind: 'invitation',
       from: 'invitationId',
     });
@@ -313,9 +311,6 @@ describe('a route declares its scope through its required permission', () => {
   it("reads the caller's own account, an invitation's recipient, and each deliberate exception as a named audience", () => {
     expect(scopeOf('me_get')).toEqual({ kind: 'account' });
     for (const operationId of [
-      'invitations_get',
-      'invitations_accept',
-      'invitations_decline',
       'me_invitations_get',
       'me_invitations_accept',
       'me_invitations_decline',
@@ -324,7 +319,7 @@ describe('a route declares its scope through its required permission', () => {
         kind: 'invitation-recipient',
         from: 'invitationId',
       });
-    expect(scopeOf('invitations_preview')).toEqual({
+    expect(scopeOf('invitations_get')).toEqual({
       kind: 'audience',
       audience: 'signed-out',
     });
@@ -343,7 +338,7 @@ describe('a route declares its scope through its required permission', () => {
         }),
       );
     expect(audiences(publishedDocument)).toEqual({
-      invitations_preview: 'signed-out',
+      invitations_get: 'signed-out',
       workspaces_join: 'workspace-join-list',
     });
     const local = publishedPermissions(publishedLocalDocument);

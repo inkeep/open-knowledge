@@ -218,7 +218,7 @@ export const GUIDES = {
         [
           '- Workspace Members have `can_discover`. Owners and Admins can manage the workspace. Only Owners have `can_remove_owners` and `can_manage_billing`.',
           '- Everyone, including workspace Owners, needs `can_view` to read a brain or list its members. A brain role or the Team audience can grant access.',
-          `- Only ${operationLabel('invitations_preview')} allows anonymous access. Keep the invitation ID secret.`,
+          `- Only ${operationLabel('invitations_get')} allows anonymous access. Keep the invitation ID secret.`,
         ].join('\n'),
         '### Verify the account',
         'To prevent a request from running under the wrong account, set `openknowledge-expected-principal-id` to the `userId` from `GET /v1/me`. If the IDs differ, the API returns `PRINCIPAL_MISMATCH` (`409`) before running the request, and the `openknowledge-auth-error` header contains `principal_mismatch`.',

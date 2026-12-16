@@ -12,7 +12,7 @@ import {
 
 const RETRY_AT = '2026-12-01T18:30:00.000Z';
 
-type Answer = () => Response;
+type Answer = (email: string) => Response;
 
 function limit(kind: 'workspace' | 'email' | 'inviter'): Answer {
   return () =>
@@ -24,7 +24,24 @@ function limit(kind: 'workspace' | 'email' | 'inviter'): Answer {
 }
 
 const ANSWERS = {
-  sent: () => Response.json({ id: 'i-1', deliveryIds: [] }),
+  sent: (email) =>
+    Response.json(
+      {
+        kind: 'workspace',
+        id: 'i-1',
+        workspaceId: 'w-1',
+        email,
+        role: 'member',
+        status: 'pending',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2026-12-15T00:00:00.000Z',
+        invitedBy: { userId: 'user-inviter', name: 'Ada', email: 'ada@example.test', image: null },
+        brains: [],
+        invitationUrl: 'https://cloud.example.test/invitations/i-1',
+        emailDelivery: 'sent',
+      },
+      { status: 201 },
+    ),
   workspaceLimit: limit('workspace'),
   inviterLimit: limit('inviter'),
   emailLimit: limit('email'),
@@ -73,7 +90,7 @@ async function send(answers: readonly AnswerName[]) {
     fetch: async (input, init) => {
       const email = await requestEmail(input, init);
       asked.push(email);
-      return ANSWERS[answers[emails.indexOf(email)] ?? 'sent']();
+      return ANSWERS[answers[emails.indexOf(email)] ?? 'sent'](email);
     },
   });
   const batch = await sendWorkspaceInvitations(api, 'w-1', emails);

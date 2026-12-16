@@ -44,9 +44,9 @@ test.each(REMEDIES)('a %s answer exits on the docs row that names its remedy', (
 
 async function failedCall(fetchImpl: typeof fetch): Promise<unknown> {
   const entry = listPublicApiProcedures(publicApiContract).find(
-    (procedure) => procedure.route.operationId === 'invitations_get',
+    (procedure) => procedure.route.operationId === 'me_invitations_get',
   );
-  if (entry === undefined) throw new Error('no operation invitations_get');
+  if (entry === undefined) throw new Error('no operation me_invitations_get');
   const client = createPublicApiClient({
     connection: { connectionType: 'cli' },
     origin: 'https://cloud.test',

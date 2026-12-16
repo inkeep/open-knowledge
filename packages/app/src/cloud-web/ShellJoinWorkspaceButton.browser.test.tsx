@@ -80,7 +80,6 @@ const INVITATION_TO_REVIEW_CREW = {
   role: 'member' as const,
   status: 'pending',
   acceptedByYou: false,
-  workspaceRole: 'member' as const,
   brains: [],
   member: false,
   createdAt: '2026-12-01T12:00:00.000Z',

@@ -546,7 +546,7 @@ describe('Invite people on Home opens the same invite dialog as Settings › Mem
     expect(invitationsCreated(fake)).toEqual([
       expect.objectContaining({
         email: 'dana@northwind.test',
-        workspaceRole: 'admin',
+        role: 'admin',
         brains: [{ brainId: LAUNCH_PLAN.brainId, role: 'editor' }],
       }),
     ]);

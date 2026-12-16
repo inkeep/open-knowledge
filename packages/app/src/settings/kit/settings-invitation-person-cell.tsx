@@ -12,7 +12,7 @@ import { SettingsMemberRole } from './settings-member-role';
 import { SettingsPersonCell } from './settings-person-cell';
 
 type ListedInvitation = PublicApiOutputs['workspaces']['invitations']['list']['items'][number];
-type WorkspaceInvitation = Extract<ListedInvitation, { readonly workspaceRole: unknown }>;
+type WorkspaceInvitation = Extract<ListedInvitation, { readonly kind: 'workspace' }>;
 
 export interface InvitedPerson {
   readonly email: string;

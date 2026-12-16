@@ -170,7 +170,6 @@ async function acceptDocsInvitation(source: 'email' | 'setup' = 'email', workspa
         role: 'member',
         status: 'pending',
         acceptedByYou: false,
-        workspaceRole: 'member',
         brains: [],
         member: false,
         createdAt: '2026-11-01T12:00:00.000Z',
