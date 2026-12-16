@@ -107,6 +107,25 @@ it('updates only offered access and requires a nonempty workspace patch', () => 
     expect(InvitationUpdateInputSchema.safeParse({ ...input, ...extra }).success).toBe(false);
 });
 
+it('selects sender edits by kind and accepts exactly one form of brain changes', () => {
+  const patch = publicApiContract.workspaces.invitations.update['~orpc'].inputSchemas[0];
+  const target = { workspaceId: 'workspace', invitationId };
+  const workspace = { ...target, kind: 'workspace' };
+  const document = { ...target, kind: 'document' };
+  const brainChanges = { remove: [BRAIN_ID] };
+  for (const change of [{ role: 'admin' }, { brains: [] }, { brainChanges }])
+    expect(patch.safeParse({ ...workspace, ...change }).success).toBe(true);
+  for (const change of [
+    {},
+    { workspaceRole: 'admin' },
+    { role: 'viewer' },
+    { brains: [], brainChanges },
+  ])
+    expect(patch.safeParse({ ...workspace, ...change }).success).toBe(false);
+  expect(patch.safeParse({ ...document, role: 'viewer' }).success).toBe(true);
+  expect(patch.safeParse({ ...document, role: 'editor' }).success).toBe(false);
+});
+
 it('changes named offered brains with set and remove, each brain once', () => {
   const other = '00000000-0000-4000-8000-000000000004';
   const issues = (fields: object) =>
@@ -256,6 +275,7 @@ it('declares kind-aware invitation authority rather than workspace discovery alo
     ],
     [publicApiContract.invitations.resend, management],
     [publicApiContract.invitations.update, management],
+    [publicApiContract.workspaces.invitations.update, management],
   ] as const;
   for (const [operation, workspace] of cases)
     expect(getPublicApiMeta(operation)?.permission.requires).toEqual({

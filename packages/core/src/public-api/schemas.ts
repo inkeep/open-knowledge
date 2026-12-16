@@ -678,7 +678,7 @@ const INVITATION_BRAINS_DESCRIPTION = 'Selected brains. Access starts only after
 
 const InvitationBrainsSchema = z
   .array(InvitationBrainSchema)
-  .meta({ description: INVITATION_BRAINS_DESCRIPTION });
+  .meta({ id: 'InvitationBrains', description: INVITATION_BRAINS_DESCRIPTION });
 
 const InvitationStatusSchema = z.string().meta({
   description:
@@ -965,6 +965,10 @@ const InvitedBySchema = UserSchema.meta({
   description: 'The person who most recently sent, resent or changed the invitation.',
 });
 
+const InvitationUpdatedAtSchema = z.iso.datetime().meta({
+  description: 'When the invitation last changed, or when it was created if unchanged.',
+});
+
 const SentWorkspaceInvitationSchema = z
   .strictObject({
     kind: z.literal('workspace').meta({ description: invitationKindDescription }),
@@ -972,9 +976,11 @@ const SentWorkspaceInvitationSchema = z
     workspaceId: WorkspaceIdSchema,
     email: emailSchema('Invited email address, lowercased.'),
     role: InvitationWorkspaceRoleSchema,
+    workspaceRole: InvitationWorkspaceRoleSchema.meta({ description: 'Same as role.' }),
     status: InvitationStatusSchema,
     invitedBy: InvitedBySchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
+    updatedAt: InvitationUpdatedAtSchema,
     expiresAt: InvitationExpirySchema,
     brains: InvitationBrainsSchema,
   })
@@ -984,6 +990,7 @@ const SentWorkspaceInvitationSchema = z
   });
 
 const SentDocumentInvitationSchema = FileInvitationManagementSchema.extend({
+  updatedAt: InvitationUpdatedAtSchema,
   invitedBy: InvitedBySchema,
 }).meta({
   id: 'SentDocumentInvitation',
@@ -1095,6 +1102,10 @@ export const InvitationPageSchema = z.object({
     .meta({ description: 'Invitations on this page.' }),
   nextCursor: NextCursorSchema,
   totalCount: ListTotalCountSchema,
+});
+
+export const SentInvitationPageSchema = InvitationPageSchema.extend({
+  items: z.array(SentInvitationSchema).meta({ description: 'Invitations on this page.' }),
 });
 
 const InvitationWorkspaceNameSchema = z

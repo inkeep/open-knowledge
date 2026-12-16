@@ -851,17 +851,13 @@
     "rules": ["path-id-has-get"],
     "reason": "An upload's part is sent with `PUT` by its number and never read back; `brains_uploads_get` reports the parts received in `partsReceived`. The part route moved here from `/brains/{brainId}/api/uploads/{uploadId}/parts/{partNumber}`, which was listed for the same reason when this rule was added."
   },
+  "public record[\"brainId\"][\"InvitationBrains\"][\"items\"]": {
+    "rules": ["record-has-id"],
+    "reason": "Each brain selection on `InvitationBrains` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this schema was added."
+  },
   "public record[\"brainId\"][\"ReceivedInvitation\"][\"properties/brains/items\"]": {
     "rules": ["record-has-id"],
     "reason": "Each brain selection on `ReceivedInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
-  },
-  "public record[\"brainId\"][\"SentWorkspaceInvitation\"][\"properties/brains/items\"]": {
-    "rules": ["record-has-id"],
-    "reason": "Each brain selection on `SentWorkspaceInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this schema was added."
-  },
-  "public record[\"brainId\"][\"WorkspaceInvitation\"][\"properties/brains/items\"]": {
-    "rules": ["record-has-id"],
-    "reason": "Each brain selection on `WorkspaceInvitation` has no identity of its own: its `brainId` points at the selected brain and keeps that name. Listed when this rule was added."
   },
   "public record[\"brainId\"][\"WorkspaceInvitationDetail\"][\"properties/brains/items\"]": {
     "rules": ["record-has-id"],
@@ -894,10 +890,6 @@
   "public repeated[\"schema\"][\"BrainSettings\"][\"properties/settings\"]": {
     "rules": ["shared-components"],
     "reason": "`BrainSettings` repeats its `properties/settings` schema elsewhere in the public document. Registering it would move a location another rule's backlog lists by place."
-  },
-  "public repeated[\"schema\"][\"WorkspaceInvitation\"][\"properties/brains\"]": {
-    "rules": ["shared-components"],
-    "reason": "`SentWorkspaceInvitation` and `WorkspaceInvitationResend` repeat the brain selections of `WorkspaceInvitation`, which the flat invitation routes and the invitation lists still answer. Sharing them as a component now would change those existing answers' published schemas; when `WorkspaceInvitation` retires with the flat routes, the two remaining copies are shared as one component."
   },
   "public repeated[\"schema\"][\"WorkspaceInvitationCreationRequest\"][\"properties/brains/items\"]": {
     "rules": ["shared-components"],
@@ -978,14 +970,6 @@
   "public workspaces_companyDomains_get": {
     "rules": ["get-has-id"],
     "reason": "Answers `WorkspaceCompanyDomain`, the record `workspaces_companyDomains_list` lists, which is named by its `domain`, with no `id`. Listed when this operation was added."
-  },
-  "public workspaces_invitations_get": {
-    "rules": ["get-has-list"],
-    "reason": "Answers `SentInvitation`, the sender's view with `role`, `workspaceId` and `invitedBy`, while `workspaces_invitations_list` still lists `ListedInvitation` with `workspaceRole`. The list moves to the same view in the follow-up that retires the flat invitation routes. Listed when this operation was added."
-  },
-  "public workspaces_invitations_list": {
-    "rules": ["list-has-get"],
-    "reason": "Lists a workspace's invitations as a `oneOf` of `DocumentInvitationManagement` and `WorkspaceInvitation`, which the single-get rule reports rather than evaluates. Listed when this rule was added."
   },
   "public workspaces_members_get": {
     "rules": ["get-has-id"],
