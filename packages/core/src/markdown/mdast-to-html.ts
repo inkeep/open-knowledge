@@ -19,6 +19,7 @@ import {
   makePosition,
   sliceTextWithProvenance,
   valueOffsetAtSourceOffset,
+  withSharedPositionLookups,
 } from './promoter-position.ts';
 import { remarkMdxAgnostic } from './remark-mdx-agnostic.ts';
 import { isSafeUrl } from './safe-url.ts';
@@ -307,5 +308,9 @@ export function markdownToHtml(md: string, options: MarkdownToHtmlOptions = {}):
     .use(rehypeDecodeSourcePreservedAttrs)
     .use(rehypeSanitizeUrls)
     .use(rehypeStringify);
-  return String(processor.processSync(protectFromMdx(encodeBackslashEscapes(md))));
+  return String(
+    withSharedPositionLookups(() =>
+      processor.processSync(protectFromMdx(encodeBackslashEscapes(md))),
+    ),
+  );
 }
