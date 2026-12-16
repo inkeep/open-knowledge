@@ -56,7 +56,7 @@ function seed(prefix: string): Seed {
   const tmpHome = realpathSync(mkdtempSync(join(tmpdir(), `ok-notewin-${prefix}-home-`)));
   const brainDir = realpathSync(mkdtempSync(join(tmpdir(), `ok-notewin-${prefix}-proj-`)));
   writeFileSync(join(brainDir, 'start.md'), '# Start\n\nSeed document.\n');
-  writeFileSync(join(brainDir, 'second.md'), '# Second\n\nAnother document.\n');
+  writeFileSync(join(brainDir, SECOND_PATH), '# Second\n\nAnother document.\n');
   seedTerminalShellProfiles(tmpHome, { posixRestrictPath: true });
 
   const userDataDir = userDataDirFor(tmpHome);
@@ -97,6 +97,7 @@ async function showBrain(app: ElectronApplication, s: Seed): Promise<ShownBrain>
 type PopOutAnswer = Awaited<ReturnType<OkDesktopBridge['noteWindow']['open']>>;
 
 const START_PATH = storedDocumentPath('start.md');
+const SECOND_PATH = storedDocumentPath('second.md');
 
 function popOut(page: Page, path: DocumentPath): Promise<PopOutAnswer> {
   return page.evaluate(async (at) => {
@@ -304,12 +305,14 @@ test.describe('Pop-out note windows on live Electron', () => {
       .waitFor({ state: 'visible', timeout: 0 });
 
     expect(
-      await note.evaluate(() =>
-        window.okDesktop?.noteWindow.dispatchToMain({
-          kind: 'reveal-comments',
-          docName: 'second',
-          scope: 'doc',
-        }),
+      await note.evaluate(
+        (docName) =>
+          window.okDesktop?.noteWindow.dispatchToMain({
+            kind: 'reveal-comments',
+            docName,
+            scope: 'doc',
+          }),
+        SECOND_PATH,
       ),
     ).toEqual({ ok: true });
     await expect(editorBody(editor)).toContainText('Second', { timeout: 15_000 });

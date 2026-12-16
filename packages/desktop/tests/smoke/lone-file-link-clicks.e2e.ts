@@ -165,18 +165,20 @@ async function toastsSince(note: NoteWindow, mark: number): Promise<string[]> {
 async function clickToOpenNote(
   note: NoteWindow,
   link: Locator,
-  target: { readonly file: string; readonly heading: string; readonly toast: string },
+  target: { readonly file: string; readonly heading: string; readonly toast: string | null },
   click: ClickOptions = {},
 ): Promise<Page> {
   await readyToClick(note);
   const mark = (await toastsShown(note.editor)).length;
   await link.click({ ...click, timeout: 15_000 });
-  await expect
-    .poll(() => toastsSince(note, mark), {
-      timeout: 15_000,
-      message: `the click showed no "${target.toast}" while its note opened`,
-    })
-    .toEqual([target.toast]);
+  if (target.toast !== null) {
+    await expect
+      .poll(() => toastsSince(note, mark), {
+        timeout: 15_000,
+        message: `the click showed no "${target.toast}" while its note opened`,
+      })
+      .toEqual([target.toast]);
+  }
   const opened = await waitForLoneFileWindowAt(note.app, target.file, { timeout: 45_000 });
   expect(opened, 'the link opened its file in the window that showed the link').not.toBe(
     note.editor,
@@ -188,6 +190,11 @@ async function clickToOpenNote(
     [note.file, realpathSync.native(target.file)].sort(),
   );
   await expectNoteUnchanged(note);
+  if (target.toast === null) {
+    expect(await toastsSince(note, mark), 'the click showed a toast while its note opened').toEqual(
+      [],
+    );
+  }
   return opened;
 }
 
@@ -359,7 +366,7 @@ test.describe('links in a lone-file window', () => {
       await clickToOpenNote(note, linkInNote(note, 'route'), {
         file: join(trips, 'route.md'),
         heading: 'Route',
-        toast: 'Opening route.md…',
+        toast: null,
       }),
     );
     await closeOpenedNote(
@@ -367,7 +374,7 @@ test.describe('links in a lone-file window', () => {
       await clickToOpenNote(note, wikiLinkInNote(note, 'gear'), {
         file: join(trips, 'gear.md'),
         heading: 'Gear',
-        toast: 'Opening gear.md…',
+        toast: 'Opening gear…',
       }),
     );
     await closeOpenedNote(
@@ -375,7 +382,7 @@ test.describe('links in a lone-file window', () => {
       await clickToOpenNote(note, wikiLinkInNote(note, 'days/day-one'), {
         file: join(trips, 'days', 'day-one.md'),
         heading: 'Day one',
-        toast: 'Opening day-one.md…',
+        toast: 'Opening day-one…',
       }),
     );
     await closeOpenedNote(
@@ -383,7 +390,7 @@ test.describe('links in a lone-file window', () => {
       await clickToOpenNote(note, wikiLinkInNote(note, 'Packing List'), {
         file: join(trips, 'Packing List.md'),
         heading: 'Packing List',
-        toast: 'Opening Packing List.md…',
+        toast: 'Opening Packing List…',
       }),
     );
     await closeOpenedNote(
@@ -391,7 +398,7 @@ test.describe('links in a lone-file window', () => {
       await clickToOpenNote(note, wikiLinkInNote(note, 'packing-list'), {
         file: join(trips, 'Packing List.md'),
         heading: 'Packing List',
-        toast: 'Opening packing-list.md…',
+        toast: 'Opening packing-list…',
       }),
     );
 
@@ -417,11 +424,10 @@ test.describe('links in a lone-file window', () => {
       'Opening day-one.md…',
       'Opening budget.md…',
       'Opening last-year.md…',
-      'Opening route.md…',
-      'Opening gear.md…',
-      'Opening day-one.md…',
-      'Opening Packing List.md…',
-      'Opening packing-list.md…',
+      'Opening gear…',
+      'Opening day-one…',
+      'Opening Packing List…',
+      'Opening packing-list…',
       'Opening plan.md…',
     ]);
   });
@@ -586,10 +592,7 @@ test.describe('links in a lone-file window', () => {
     await clickToBeTold(note, linkInNote(note, 'Bundle.app'), [
       "Bundle.app can't be opened from here.",
     ]);
-    await clickToBeTold(note, linkInNote(note, 'setup'), [
-      'Opening setup.md…',
-      "Couldn't find setup.md.",
-    ]);
+    await clickToBeTold(note, linkInNote(note, 'setup'), ["Couldn't find setup."]);
     await clickToBeTold(note, linkInNote(note, 'deleted.md'), [
       'Opening deleted.md…',
       "Couldn't find deleted.md.",
@@ -613,8 +616,7 @@ test.describe('links in a lone-file window', () => {
       "setup.command can't be opened from here.",
       "itinerary.pdf can't be opened from here.",
       "Bundle.app can't be opened from here.",
-      'Opening setup.md…',
-      "Couldn't find setup.md.",
+      "Couldn't find setup.",
       'Opening deleted.md…',
       "Couldn't find deleted.md.",
       "Couldn't find missing.pdf.",
@@ -729,9 +731,9 @@ test.describe('links in a lone-file window', () => {
     await expect
       .poll(() => toastsSince(note, gearMark), {
         timeout: 15_000,
-        message: `choosing "${OPEN_IN_DEFAULT_APP}" for [[gear]] showed no "Opening gear.md…"`,
+        message: `choosing "${OPEN_IN_DEFAULT_APP}" for [[gear]] showed no "Opening gear…"`,
       })
-      .toEqual(['Opening gear.md…']);
+      .toEqual(['Opening gear…']);
     const opened = await waitForLoneFileWindowAt(app, gear, { timeout: 45_000 });
     expect(opened, 'the menu opened its note in the window that showed the link').not.toBe(
       note.editor,
@@ -759,6 +761,6 @@ test.describe('links in a lone-file window', () => {
 
     expect(await poppedNativeMenus(app)).toHaveLength(2);
     expect(await openedFiles(app)).toEqual([photo]);
-    expect(await toastsShown(note.editor)).toEqual(['Opening gear.md…']);
+    expect(await toastsShown(note.editor)).toEqual(['Opening gear…']);
   });
 });
