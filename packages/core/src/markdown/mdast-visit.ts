@@ -28,14 +28,15 @@ type Step = number | undefined | typeof EXITED;
 
 function walk(
   node: Nodes,
+  position: number | undefined,
   parent: Parents | undefined,
   type: string | undefined,
-  call: (node: Nodes, parent: Parents | undefined) => VisitResult,
+  visitor: MdastVisitor,
 ): Step {
   let action: unknown;
   let index: unknown;
   if (type === undefined || node.type === type) {
-    const result = call(node, parent);
+    const result = visitor(node, position, parent);
     if (Array.isArray(result)) {
       action = result[0];
       index = result[1];
@@ -51,7 +52,7 @@ function walk(
     const container = node as Parents;
     let offset = 0;
     while (offset > -1 && offset < container.children.length) {
-      const next = walk(container.children[offset] as Nodes, container, type, call);
+      const next = walk(container.children[offset] as Nodes, offset, container, type, visitor);
       if (next === EXITED) return EXITED;
       offset = typeof next === 'number' ? next : offset + 1;
     }
@@ -74,13 +75,7 @@ export function visitMdast(
   const visitor = (
     typeof typeOrVisitor === 'string' ? maybeVisitor : typeOrVisitor
   ) as MdastVisitor;
-  walk(tree, undefined, type, (node, parent) =>
-    visitor(
-      node,
-      parent === undefined ? undefined : (parent.children as Nodes[]).indexOf(node),
-      parent,
-    ),
-  );
+  walk(tree, undefined, undefined, type, visitor);
 }
 
 export function visitMdastNodes(tree: Nodes, visitor: MdastNodeVisitor): void;
@@ -98,5 +93,5 @@ export function visitMdastNodes(
   const visitor = (
     typeof typeOrVisitor === 'string' ? maybeVisitor : typeOrVisitor
   ) as MdastNodeVisitor;
-  walk(tree, undefined, type, visitor);
+  walk(tree, undefined, undefined, type, visitor);
 }

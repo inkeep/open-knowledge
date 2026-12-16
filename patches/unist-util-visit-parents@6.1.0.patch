@@ -1,8 +1,8 @@
 diff --git a/lib/index.js b/lib/index.js
-index 713595d4bd8c45f10f87c428c84c49c312b9c9b3..e657135161a153f55ef772ec4faea6e683539d59 100644
+index 636fa650c9b6d903bf29e52a5e2d8e0d157996bd..6fc4ca6032f738376010a3eff8af8cc1fe2a4957 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -219,7 +219,6 @@
+@@ -282,7 +282,6 @@
   */
  
  import {convert} from 'unist-util-is'
@@ -10,8 +10,8 @@ index 713595d4bd8c45f10f87c428c84c49c312b9c9b3..e657135161a153f55ef772ec4faea6e6
  
  /** @type {Readonly<ActionTuple>} */
  const empty = []
-@@ -310,26 +309,6 @@ export function visitParents(tree, test, visitor, reverse) {
-    * @param {Array<UnistParent>} parents
+@@ -481,26 +480,6 @@ export function visitParents(
+    *   Visit `node`.
     */
    function factory(node, index, parents) {
 -    const value = /** @type {Record<string, unknown>} */ (
