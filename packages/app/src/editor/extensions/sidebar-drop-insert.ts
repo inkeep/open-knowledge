@@ -5,13 +5,13 @@ import { NodeSelection, Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { hasSidebarDragType, parseThisWindowSidebarDragPayload } from '@/lib/sidebar-drag';
 import { existingPathInsertContent } from '../image-upload/existing-path-content';
-import { getDescriptor, hasEditableChildren } from '../registry/index.ts';
 import {
   canInsertThisWindowSidebarDrag,
   SIDEBAR_DROP_INSERT_ATTRIBUTE,
   sidebarDropReference,
 } from '../sidebar-drop';
 import { dispatchAsOwnUndoStep } from '../undo-isolation';
+import { isSelfClosingComponent } from './self-closing-component-selection.ts';
 
 const key = new PluginKey('okSidebarDropInsert');
 const SIDEBAR_INSERT_DRAG_ACTIVE_ATTRIBUTE = 'data-sidebar-insert-drag-active';
@@ -37,11 +37,7 @@ function textOnlyNodeTypes(schema: Schema): ReadonlySet<NodeType> {
 }
 
 export function isClosedToSidebarDrop(node: ProseMirrorNode): boolean {
-  if (textOnlyNodeTypes(node.type.schema).has(node.type)) return true;
-  return (
-    node.type.name === 'jsxComponent' &&
-    !hasEditableChildren(getDescriptor(node.attrs.componentName as string))
-  );
+  return textOnlyNodeTypes(node.type.schema).has(node.type) || isSelfClosingComponent(node);
 }
 
 function sidebarDropTarget(view: EditorView, coords: DropCoords): number | null {

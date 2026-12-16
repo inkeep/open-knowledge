@@ -1,7 +1,7 @@
 import { MarkdownManager, sharedExtensions } from '@inkeep/openknowledge-core';
 import { Editor, Extension, getExtensionField, type JSONContent } from '@tiptap/core';
 import { GapCursor } from '@tiptap/pm/gapcursor';
-import type { Plugin } from '@tiptap/pm/state';
+import { type Plugin, TextSelection } from '@tiptap/pm/state';
 import { beforeEach, expect, test, vi } from 'vitest';
 import {
   __resetFileOpsCapabilityStoreForTests,
@@ -82,12 +82,21 @@ function noteWithImages(markdown: string): Editor {
   return editor;
 }
 
-function imageSources(editor: Editor): unknown[] {
-  const sources: unknown[] = [];
+function blocks(editor: Editor): unknown[] {
+  const found: unknown[] = [];
   editor.state.doc.forEach((block) => {
-    sources.push((block.attrs.props as { src?: unknown } | undefined)?.src ?? block.type.name);
+    found.push((block.attrs.props as { src?: unknown } | undefined)?.src ?? block.textContent);
   });
-  return sources;
+  return found;
+}
+
+function caretOnEmptyLineBetween(editor: Editor): void {
+  const paragraph = editor.state.schema.nodes.paragraph;
+  if (!paragraph) throw new Error('paragraph node missing from schema');
+  const emptyLine = editor.state.doc.child(0).nodeSize;
+  const tr = editor.state.tr.insert(emptyLine, paragraph.create());
+  editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, emptyLine + 1)));
+  expect(blocks(editor)).toEqual(['Before', '', 'After']);
 }
 
 function pastedFileUploadPlugins(editor: Editor): Plugin[] {
@@ -121,7 +130,7 @@ async function pasteImageFile(editor: Editor, name: string): Promise<void> {
     editor.state.doc.slice(0, 0),
   );
   expect(taken).toBe(true);
-  await vi.waitFor(() => expect(imageSources(editor)).toContain(`/assets/${name}`), {
+  await vi.waitFor(() => expect(blocks(editor)).toContain(`/assets/${name}`), {
     timeout: 5_000,
   });
 }
@@ -143,7 +152,7 @@ test('an image pasted after a pasted upload at the gap between two images lands 
   await pasteImageFile(editor, 'three.png');
   pasteMarkdownImage(editor, '/four.png');
 
-  expect(imageSources(editor)).toEqual(['/one.png', '/assets/three.png', '/four.png', '/two.png']);
+  expect(blocks(editor)).toEqual(['/one.png', '/assets/three.png', '/four.png', '/two.png']);
 });
 
 test('pasted uploads at the gap between two images stay there, in paste order', async () => {
@@ -153,12 +162,7 @@ test('pasted uploads at the gap between two images stay there, in paste order', 
   await pasteImageFile(editor, 'three.png');
   await pasteImageFile(editor, 'four.png');
 
-  expect(imageSources(editor)).toEqual([
-    '/one.png',
-    '/assets/three.png',
-    '/assets/four.png',
-    '/two.png',
-  ]);
+  expect(blocks(editor)).toEqual(['/one.png', '/assets/three.png', '/assets/four.png', '/two.png']);
 });
 
 test('pasted uploads into an empty note keep every image in order, and a later pasted image lands after them', async () => {
@@ -168,5 +172,15 @@ test('pasted uploads into an empty note keep every image in order, and a later p
   await pasteImageFile(editor, 'two.png');
   pasteMarkdownImage(editor, '/three.png');
 
-  expect(imageSources(editor)).toEqual(['/assets/one.png', '/assets/two.png', '/three.png']);
+  expect(blocks(editor)).toEqual(['/assets/one.png', '/assets/two.png', '/three.png']);
+});
+
+test('an image pasted after a pasted upload on an empty line between paragraphs lands after the upload', async () => {
+  const editor = noteWithImages('Before\n\nAfter');
+  caretOnEmptyLineBetween(editor);
+
+  await pasteImageFile(editor, 'three.png');
+  pasteMarkdownImage(editor, '/four.png');
+
+  expect(blocks(editor)).toEqual(['Before', '/assets/three.png', '/four.png', 'After']);
 });

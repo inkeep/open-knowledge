@@ -12,6 +12,7 @@ import {
   ySyncPositions,
 } from '../ysync-positions.ts';
 import { listItemIntersectsSelection, normalizeList } from './list-editing-helpers.ts';
+import { positionOutsideSelfClosingComponent } from './self-closing-component-selection.ts';
 
 type DragRange = {
   from: number;
@@ -355,9 +356,10 @@ export function createListItemDragController() {
               return true;
             }
             const { doc } = view.state;
+            const dropTarget = positionOutsideSelfClosingComponent(doc, hit.pos);
             const sourceSlice = doc.slice(source.from, source.to);
             let slice = source.listPos === null ? closeMixedSlice(sourceSlice) : sourceSlice;
-            let insertPos = dropPoint(doc, hit.pos, slice);
+            let insertPos = dropPoint(doc, dropTarget, slice);
             if (insertPos === null || (insertPos >= source.from && insertPos <= source.to)) {
               return true;
             }
@@ -366,7 +368,7 @@ export function createListItemDragController() {
             const sourceList = source.listPos === null ? null : doc.nodeAt(source.listPos);
             if (sourceList && targetListPos === null) {
               slice = new Slice(Fragment.from(sourceList.copy(slice.content)), 0, 0);
-              insertPos = dropPoint(doc, hit.pos, slice);
+              insertPos = dropPoint(doc, dropTarget, slice);
               if (insertPos === null) {
                 return true;
               }

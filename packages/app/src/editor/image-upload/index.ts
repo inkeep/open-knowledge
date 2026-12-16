@@ -20,13 +20,7 @@ import { i18n } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
 import type { Editor } from '@tiptap/core';
 import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model';
-import {
-  type EditorState,
-  NodeSelection,
-  Plugin,
-  PluginKey,
-  type Transaction,
-} from '@tiptap/pm/state';
+import { type EditorState, Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { type AnchoredRange, anchorRange, moveAnchoredRange } from '@/comments/anchored-range';
 import { renderFilePath } from '@/components/entity-name';
@@ -48,7 +42,7 @@ import {
 } from '@/lib/workspace-storage-refusal';
 import { getEditorDocName, getEditorPageId } from '../extensions/doc-context.ts';
 import { getEditorSingleFileMode } from '../extensions/editor-mode-context.ts';
-import { placeCaretAfterPastedImage } from '../selection/place-caret.ts';
+import { caretAfterBlock } from '../selection/place-caret.ts';
 import { mediaSrcOfAssetPath } from '../utils/media-src.ts';
 import { isYSyncTransaction, ySyncPositions } from '../ysync-positions.ts';
 import {
@@ -585,7 +579,7 @@ export async function uploadAndInsert(
     );
     return;
   }
-  await insertDaemonWrite(editor, attempt, insertPos, file, parentDocName, written, origin.intake);
+  await insertDaemonWrite(editor, attempt, insertPos, file, parentDocName, written);
 }
 
 function announceDeduped(assetContentPath: string): void {
@@ -638,7 +632,6 @@ async function insertDaemonWrite(
   file: File,
   parentDocName: string,
   written: Exclude<DaemonWrite, { readonly kind: 'not-active' }>,
-  intake: PastedUploadIntake | undefined,
 ): Promise<void> {
   const uploadId = attempt.id;
   noteDaemonUploadSettled(attempt, written);
@@ -656,7 +649,6 @@ async function insertDaemonWrite(
     assetContentPath: path,
     pagePath: written.page ? pagePathOf(path) : undefined,
     shape: insertShapeForUpload(path, parentDocName),
-    pasted: intake === 'clipboard_paste',
     track,
   });
   if (written.page) {
@@ -762,7 +754,6 @@ async function uploadCloudAndInsert(
           assetContentPath: link.path,
           pagePath: link.docName,
           shape: insertShapeForUpload(link.path, parentDocName),
-          pasted: target.intake === 'clipboard_paste',
           track: !link.deduped,
         });
         return;
@@ -825,7 +816,6 @@ async function uploadCloudAndInsert(
 }
 
 interface UploadedLink {
-  readonly pasted: boolean;
   readonly fileName: string;
   readonly fileSize: number;
   readonly parentDocName: string;
@@ -939,12 +929,10 @@ function insertUploadedLink(
       .insertContentAt(mappedPos, fileNodeData)
       .command(({ tr: chainTr, dispatch }) => {
         if (!dispatch) return true;
-        const realPos = chainTr.mapping.map(mappedPos);
-        const inserted = chainTr.doc.nodeAt(realPos);
-        if (inserted?.type.name === 'jsxComponent') {
-          chainTr.setSelection(NodeSelection.create(chainTr.doc, realPos));
-        }
-        track(chainTr, insertedJsxNode(chainTr, resolvedSrc));
+        const owned = insertedJsxNode(chainTr, resolvedSrc);
+        const caret = owned && caretAfterBlock(chainTr.doc.resolve(owned.label.to));
+        if (caret) chainTr.setSelection(caret);
+        track(chainTr, owned);
         return true;
       })
       .run();
@@ -970,13 +958,10 @@ function insertUploadedLink(
       .insertContentAt(mappedPos, childData)
       .command(({ tr: chainTr, dispatch }) => {
         if (!dispatch) return true;
-        const realPos = chainTr.mapping.map(mappedPos);
-        const inserted = chainTr.doc.nodeAt(realPos);
-        if (inserted?.type.name === 'jsxComponent') {
-          chainTr.setSelection(NodeSelection.create(chainTr.doc, realPos));
-        }
-        if (link.pasted) placeCaretAfterPastedImage(chainTr);
-        track(chainTr, insertedJsxNode(chainTr, mediaSrc));
+        const owned = insertedJsxNode(chainTr, mediaSrc);
+        const caret = owned && caretAfterBlock(chainTr.doc.resolve(owned.label.to));
+        if (caret) chainTr.setSelection(caret);
+        track(chainTr, owned);
         return true;
       })
       .run();

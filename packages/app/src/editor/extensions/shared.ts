@@ -44,6 +44,7 @@ import { RawMdxFallback } from './raw-mdx-fallback';
 import { ReadOnlyPointerSelection } from './read-only-pointer-selection';
 import { RetargetedPressCaret } from './retargeted-press-caret';
 import { SelectionStatePlugin } from './selection-state-plugin';
+import { positionOutsideSelfClosingComponent } from './self-closing-component-selection';
 import { SlashCommand } from './slash-command';
 import { SourceDirtyObserver } from './source-dirty-observer';
 import { SuggestionCompositionEnd } from './suggestion-ime';
@@ -117,8 +118,9 @@ export const sharedExtensions = [
   FileHandler.configure({
     onDrop(editor, files, pos) {
       if (!admitAssetUpload(editor, files)) return;
+      const insertPos = positionOutsideSelfClosingComponent(editor.state.doc, pos);
       for (const file of files) {
-        uploadAndInsert(file, editor, pos, { entry: 'drop' });
+        uploadAndInsert(file, editor, insertPos, { entry: 'drop' });
       }
     },
   }),
