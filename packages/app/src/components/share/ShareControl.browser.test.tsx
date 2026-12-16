@@ -132,7 +132,7 @@ test('Share discloses no audience until access answers, with a tooltip only for 
   const api = fakeShareApi({
     role: 'owner',
     audience: 'restricted',
-    access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+    access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
   });
   const brainRequested = Promise.withResolvers<void>();
   const brain = Promise.withResolvers<void>();
@@ -187,7 +187,7 @@ test.for([
   {
     audience: 'people',
     generalAccess: 'restricted',
-    shared: [{ ...MAYA, role: 'viewer', inheritedFrom: 'document' }],
+    shared: [{ ...MAYA, role: 'viewer', accessFrom: 'document' }],
     words: 'Shared with people',
   },
   { audience: 'workspace', generalAccess: 'workspace', shared: [], words: 'Everyone in Inkeep' },
@@ -199,7 +199,7 @@ test.for([
       role: 'owner',
       audience: 'restricted',
       generalAccess,
-      access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }, ...shared],
+      access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }, ...shared],
     });
     vi.stubGlobal('fetch', api.fetch);
     const document = new Y.Doc();
@@ -231,7 +231,7 @@ async function openPendingShare(result: 'share' | 'hidden' | 'copy') {
   const api = fakeShareApi({
     role,
     audience: 'restricted',
-    access: [{ ...SARAH, role, inheritedFrom: 'brain' }],
+    access: [{ ...SARAH, role, accessFrom: 'brain' }],
   });
   if (result === 'copy') {
     api.failNextRead('project', publicApiError(500, 'INTERNAL_SERVER_ERROR', 'Brain unavailable'));
@@ -442,7 +442,7 @@ test.each(['owner'] as const)(
     const api = fakeShareApi({
       role,
       audience: 'restricted',
-      access: [{ ...SARAH, role, inheritedFrom: 'brain' }],
+      access: [{ ...SARAH, role, accessFrom: 'brain' }],
     });
     const workspace = Promise.withResolvers<void>();
     const requested = Promise.withResolvers<void>();
@@ -493,7 +493,7 @@ test.each([
   const api = fakeShareApi({
     role: 'owner',
     audience: 'restricted',
-    access: [{ ...SARAH, role: 'owner', inheritedFrom: 'brain' }],
+    access: [{ ...SARAH, role: 'owner', accessFrom: 'brain' }],
   });
   vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
     api.fetch(input instanceof Request ? input : new Request(String(input), init)),
@@ -566,7 +566,7 @@ test('a Desktop viewer gets neither Share nor Copy link once its access is known
   const api = fakeShareApi({
     role: 'viewer',
     audience: 'restricted',
-    access: [{ ...SARAH, role: 'viewer', inheritedFrom: 'brain' }],
+    access: [{ ...SARAH, role: 'viewer', accessFrom: 'brain' }],
   });
   let brainAnswered = false;
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {

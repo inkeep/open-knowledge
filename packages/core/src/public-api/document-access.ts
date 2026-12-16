@@ -123,13 +123,16 @@ export const DocumentAccessReadConflictSchema = z
       'Check `reason` for a server error or stale permissions. `brain_access_blocked` means an earlier access update needs attention. The response includes `brainId` only if you can view the brain.',
   });
 
-const inheritedAccessSource = {
-  workspace: 'Workspace members inherit Editor access in a Team brain.',
-  brain: 'Access comes from an assigned brain role.',
+const accessFromMeanings = {
+  workspace: 'Editor access through workspace membership in a Team brain.',
+  brain: 'A role on the brain.',
+  document: 'Viewer access shared directly with the person on this document.',
 };
-const inheritedAccessSourceDescription = Object.entries(inheritedAccessSource)
+const accessFromDescription = `Where the person’s access comes from:\n${Object.entries(
+  accessFromMeanings,
+)
   .map(([value, meaning]) => `- \`${value}\` ${meaning}`)
-  .join('\n');
+  .join('\n')}`;
 
 const directRoleDescription = 'Role assigned directly on the document. Preserves inherited access.';
 export const DocumentDirectRoleSchema = z
@@ -175,7 +178,6 @@ export const DocumentAccessEntrySchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('member'), user: UserSchema, ...documentAccessEntryFields }),
   z.strictObject({ kind: z.literal('guest'), user: GuestUserSchema, ...documentAccessEntryFields }),
 ]);
-const accessViaDescription = `${inheritedAccessSourceDescription}\n- \`document\` Direct Viewer access applies because the person has no inherited access.`;
 const publicDocumentAccessEntryFields = {
   role: responseEnum(['owner', 'editor', 'viewer'], { description: effectiveRoleDescription }),
   direct: z
@@ -189,8 +191,8 @@ const publicDocumentAccessEntryFields = {
     })
     .nullable()
     .meta({ description: directGrantDescription }),
-  inheritedFrom: responseEnum(['workspace', 'brain', 'document'], {
-    description: accessViaDescription,
+  accessFrom: responseEnum(['workspace', 'brain', 'document'], {
+    description: accessFromDescription,
   }),
 };
 export const recipientKindDescription =
@@ -293,7 +295,7 @@ export const PublicDocumentAccessRemovedSchema = z
   .strictObject({
     entry: PublicDocumentAccessEntrySchema.meta({
       description:
-        'The person’s access as it was before removal. If `inheritedFrom` is `brain` or `workspace`, they keep that inherited `role`; if it is `document`, they no longer have access.',
+        'The person’s access as it was before removal. If `accessFrom` is `brain` or `workspace`, they keep that `role`. If it is `document`, the direct share is gone, though the document’s general access can still let them view it.',
     }),
   })
   .meta({
@@ -317,7 +319,7 @@ export const PublicDocumentGeneralAccessChangeSchema = PublicBrainMembershipChan
   description: 'A document’s saved general access setting and its `etag` for the next change.',
 });
 
-function publicInheritedFrom(
+function publicAccessFrom(
   via: 'project' | 'workspace' | 'document',
 ): 'brain' | 'workspace' | 'document' {
   return via === 'project' ? 'brain' : via;
@@ -325,7 +327,7 @@ function publicInheritedFrom(
 
 export function publicDocumentAccessEntry(entry: DocumentAccessEntry): PublicDocumentAccessEntry {
   const { via, ...rest } = entry;
-  return { ...rest, inheritedFrom: publicInheritedFrom(via) };
+  return { ...rest, accessFrom: publicAccessFrom(via) };
 }
 
 export function publicDocumentAccessList(list: DocumentAccessList): PublicDocumentAccessList {

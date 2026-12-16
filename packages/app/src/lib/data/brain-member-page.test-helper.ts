@@ -23,7 +23,7 @@ export function brainMemberPage(people: readonly ListedPerson[]): BrainMemberPag
         image: null,
       },
       role,
-      inheritedFrom: 'workspace',
+      accessFrom: 'workspace',
       etag: null,
       createdAt: null,
       updatedAt: null,
@@ -48,7 +48,7 @@ export function directBrainMembers(
   return roster.map((member) => ({
     user: { userId: member.userId, name: member.name, email: member.email, image: null },
     role: member.role,
-    inheritedFrom: 'brain' as const,
+    accessFrom: 'brain' as const,
     etag: '"role-1"',
     createdAt: null,
     updatedAt: null,

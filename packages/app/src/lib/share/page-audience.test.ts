@@ -7,14 +7,14 @@ const inherited: DocumentAccessPerson = {
   kind: 'member',
   user: { userId: 'usr_sarah', name: 'Sarah', image: null, email: 'sarah@example.test' },
   role: 'owner',
-  inheritedFrom: 'brain',
+  accessFrom: 'brain',
   direct: null,
 };
 const added: DocumentAccessPerson = {
   kind: 'guest',
   user: { userId: 'usr_jamie', name: 'Jamie', image: null, email: 'jamie@acme.co' },
   role: 'viewer',
-  inheritedFrom: 'document',
+  accessFrom: 'document',
   direct: { role: 'viewer', etag: '"grant_1"' },
 };
 const invite: PendingFileInvitation = {

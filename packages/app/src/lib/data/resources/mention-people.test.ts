@@ -18,7 +18,7 @@ test('a named Viewer who also has workspace access is offered for mentions, and 
     validation: 'full',
     fetch: async (url) =>
       Response.json(
-        new URL(url).searchParams.get('inheritedFrom') === 'workspace'
+        new URL(url).searchParams.get('accessFrom') === 'workspace'
           ? brainMemberPage([owner, namedViewer, workspaceEditor])
           : brainMemberPage([
               { ...owner, role: 'owner' },

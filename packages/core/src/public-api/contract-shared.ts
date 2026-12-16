@@ -15,7 +15,7 @@ export const ACCESS_APPLIES =
   'A successful response confirms the change. Permissions may take a moment to update.';
 
 export const LOST_LEAVE_RESPONSE =
-  'If you lose the response to `brains_leave`, check every page of `brains_members_list` with `inheritedFrom=brain` for your direct role. Inherited access can remain. A `404` on that check is inconclusive. Retrying can remove a newly granted role.';
+  'If you lose the response to `brains_leave`, check every page of `brains_members_list` with `accessFrom=brain` for your direct role. Inherited access can remain. A `404` on that check is inconclusive. Retrying can remove a newly granted role.';
 
 export const BrainIdOrAliasSchema = BrainIdSchema.meta({
   description:

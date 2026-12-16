@@ -2119,7 +2119,7 @@ export const listBrainMembers = procedure(
     operationId: 'brains_members_list',
     summary: 'List who can access a brain',
     description:
-      'Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `inheritedFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.',
+      'Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `accessFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.',
   },
   {
     credentials: 'api-client',
@@ -2133,7 +2133,7 @@ export const listBrainMembers = procedure(
     pagination: page,
     mcp: {
       summary:
-        "List who can access a brain, each person by their named role or else the workspace's Editor; inheritedFrom=workspace lists workspace access, each as Editor; a conflict means the list changed, so restart paging without a cursor",
+        "List who can access a brain, each person by their named role or else the workspace's Editor; accessFrom=workspace lists workspace access, each as Editor; a conflict means the list changed, so restart paging without a cursor",
     },
   },
 )
@@ -2141,7 +2141,7 @@ export const listBrainMembers = procedure(
   .input(
     z.strictObject({
       brainId: BrainPathIdSchema,
-      inheritedFrom: BrainMemberAccessSourceSchema.optional().meta({
+      accessFrom: BrainMemberAccessSourceSchema.optional().meta({
         description:
           'Use `brain` for direct roles. Use `workspace` for all active workspace members who inherit Editor access to a Team brain, including those with direct roles. Restricted brains have no inherited members. Omit to list everyone once.',
       }),
@@ -2159,7 +2159,7 @@ const getBrainMember = procedure(
     operationId: 'brains_members_get',
     summary: 'Get a person’s brain access',
     description:
-      'Returns a member’s direct role or inherited Editor access, where it comes from (`inheritedFrom`) and the actions you can take (`capabilities`). Use this after `brains_members_update` or `brains_members_remove` to check one person’s access. If access changes during the lookup (`CONCURRENT_OPERATION`), repeat the lookup.',
+      'Returns a member’s direct role or inherited Editor access, where it comes from (`accessFrom`) and the actions you can take (`capabilities`). Use this after `brains_members_update` or `brains_members_remove` to check one person’s access. If access changes during the lookup (`CONCURRENT_OPERATION`), repeat the lookup.',
   },
   {
     credentials: 'api-client',

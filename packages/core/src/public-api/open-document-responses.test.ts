@@ -25,7 +25,7 @@ it('a fully validating client keeps file access values this version does not kno
         user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
         role: 'commenter',
         direct: { role: 'commenter', etag: '"direct"' },
-        inheritedFrom: 'group',
+        accessFrom: 'group',
       },
     ],
     etag: '"general"',
@@ -49,7 +49,7 @@ it('a fully validating client keeps file access values this version does not kno
       user: { userId: 'user_kai', name: 'Kai', image: null, email: 'kai@example.com' },
       role: 'commenter',
       direct: { role: 'commenter', etag: '"direct"' },
-      inheritedFrom: 'group',
+      accessFrom: 'group',
     },
   });
 });

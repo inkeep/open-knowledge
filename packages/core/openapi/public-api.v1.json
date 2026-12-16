@@ -53,7 +53,7 @@
     },
     {
       "name": "Retries and removals",
-      "description": "For [file transfers](#tag/file-transfer), follow the retry instructions for that operation. For other requests, check the operation’s `x-openknowledge` fields.\n\n- **`effect`** identifies reads, creates, updates, deletes and actions. Reads, including `QUERY`, can record history and count toward rate limits. All other operations are writes. See [Paths and methods](#tag/paths-and-methods).\n- **`idempotent: true`** means repeating the same request has the same effect. The response can differ. For example, a second delete can return `404`. If the first request changed your permissions or the resource revision, a retry can return `403` or `412`.\n- **Writes without `idempotent`** can apply twice. Check the current state before retrying.\n- **`destructive: true`** flags a deletion. Check the operation description for what remains. Other writes, such as replacing brain members, can also remove access.\n\nFor a role change or removal, reuse the version from the original request. On `412`, review the current access before submitting a new change. Check before repeating an add. It could restore access that someone has since removed.\n\nIf you lose the response to `brains_leave`, check every page of `brains_members_list` with `inheritedFrom=brain` for your direct role. Inherited access can remain. A `404` on that check is inconclusive. Retrying can remove a newly granted role.\n\nDelete a brain using its stable ID. An alias can point to a different brain later. Keep the original `expectedWorkspaceId` when retrying. The server compares the current workspace ID only. If the brain moved away and came back, the IDs match.\n\n### Retrying comments and replies\n\nResend the original text with the same `idempotencyKey`, even if someone edited the comment or updated a link. If the server can’t match the request to the original, it returns `IDEMPOTENCY_KEY_REUSED`. Check the thread before posting again. A retry never restores a deleted comment.\n\n### Retrying document and file changes\n\nFor operations that accept `idempotencyKey`, generate a new UUID for each change. To retry, use the same account, key and request, even if the first attempt is still running.\n\nReusing an active key for a different request returns `IDEMPOTENCY_KEY_REUSED`. The key still belongs to the original request, even when the error says `committed: false`.\n\nExcept for key mismatches, you can reuse the key if the first attempt returns `committed: false` or a `400`, `403`, `404`, `409` or `412` response without `committed`. Correct the request or wait for `Retry-After` before retrying.\n\n#### Editing text and frontmatter\n\nFor `brains_documents_content_write`, `brains_documents_content_findReplace` and `brains_documents_content_frontmatter_patch`, keep the same document, body (including `ifMatch` and `summary`) and editing session. Reuse `openknowledge-session-id` if you sent it. A matching retry waits for an edit in progress or returns the original result while it’s available. A mismatch returns `IDEMPOTENCY_KEY_REUSED`.\n\n- **Expiration.** Cloud keys expire 10 minutes after the first attempt. Local keys last up to 10 minutes and expire when the server stops. After expiration, a retry can repeat the edit. Send `ifMatch` to get `412` if the text has changed. Undoing an edit can make the original tag valid again.\n- **Unknown outcome.** If a retry returns `WRITE_OUTCOME_UNKNOWN` or `STORAGE_ERROR`, check the document. With `committed: true`, never repeat the edit. Otherwise, use a new key only if the change is missing.\n- **Busy.** For `CONCURRENT_OPERATION` or `TOO_MANY_AGENT_SESSIONS`, wait for the delay in `Retry-After` and retry with the same key.\n\n#### Other file operations\n\nThese rules apply to document creation, import, undo, folder creation, and the move and duplicate operations of documents, folders and assets. A key mismatch returns `IDEMPOTENCY_KEY_REUSED`.\n\n- **Expiration.** Keys can expire before the 10-minute limit. Local servers clear keys on shutdown. Once a key expires, a retry can repeat the change.\n- **Unknown outcome.** `WRITE_OUTCOME_UNKNOWN` means the server couldn’t confirm whether the change took effect. Check the current state before retrying, even with the same key.\n- **Busy.** For `CONCURRENT_OPERATION`, follow `Retry-After`."
+      "description": "For [file transfers](#tag/file-transfer), follow the retry instructions for that operation. For other requests, check the operation’s `x-openknowledge` fields.\n\n- **`effect`** identifies reads, creates, updates, deletes and actions. Reads, including `QUERY`, can record history and count toward rate limits. All other operations are writes. See [Paths and methods](#tag/paths-and-methods).\n- **`idempotent: true`** means repeating the same request has the same effect. The response can differ. For example, a second delete can return `404`. If the first request changed your permissions or the resource revision, a retry can return `403` or `412`.\n- **Writes without `idempotent`** can apply twice. Check the current state before retrying.\n- **`destructive: true`** flags a deletion. Check the operation description for what remains. Other writes, such as replacing brain members, can also remove access.\n\nFor a role change or removal, reuse the version from the original request. On `412`, review the current access before submitting a new change. Check before repeating an add. It could restore access that someone has since removed.\n\nIf you lose the response to `brains_leave`, check every page of `brains_members_list` with `accessFrom=brain` for your direct role. Inherited access can remain. A `404` on that check is inconclusive. Retrying can remove a newly granted role.\n\nDelete a brain using its stable ID. An alias can point to a different brain later. Keep the original `expectedWorkspaceId` when retrying. The server compares the current workspace ID only. If the brain moved away and came back, the IDs match.\n\n### Retrying comments and replies\n\nResend the original text with the same `idempotencyKey`, even if someone edited the comment or updated a link. If the server can’t match the request to the original, it returns `IDEMPOTENCY_KEY_REUSED`. Check the thread before posting again. A retry never restores a deleted comment.\n\n### Retrying document and file changes\n\nFor operations that accept `idempotencyKey`, generate a new UUID for each change. To retry, use the same account, key and request, even if the first attempt is still running.\n\nReusing an active key for a different request returns `IDEMPOTENCY_KEY_REUSED`. The key still belongs to the original request, even when the error says `committed: false`.\n\nExcept for key mismatches, you can reuse the key if the first attempt returns `committed: false` or a `400`, `403`, `404`, `409` or `412` response without `committed`. Correct the request or wait for `Retry-After` before retrying.\n\n#### Editing text and frontmatter\n\nFor `brains_documents_content_write`, `brains_documents_content_findReplace` and `brains_documents_content_frontmatter_patch`, keep the same document, body (including `ifMatch` and `summary`) and editing session. Reuse `openknowledge-session-id` if you sent it. A matching retry waits for an edit in progress or returns the original result while it’s available. A mismatch returns `IDEMPOTENCY_KEY_REUSED`.\n\n- **Expiration.** Cloud keys expire 10 minutes after the first attempt. Local keys last up to 10 minutes and expire when the server stops. After expiration, a retry can repeat the edit. Send `ifMatch` to get `412` if the text has changed. Undoing an edit can make the original tag valid again.\n- **Unknown outcome.** If a retry returns `WRITE_OUTCOME_UNKNOWN` or `STORAGE_ERROR`, check the document. With `committed: true`, never repeat the edit. Otherwise, use a new key only if the change is missing.\n- **Busy.** For `CONCURRENT_OPERATION` or `TOO_MANY_AGENT_SESSIONS`, wait for the delay in `Retry-After` and retry with the same key.\n\n#### Other file operations\n\nThese rules apply to document creation, import, undo, folder creation, and the move and duplicate operations of documents, folders and assets. A key mismatch returns `IDEMPOTENCY_KEY_REUSED`.\n\n- **Expiration.** Keys can expire before the 10-minute limit. Local servers clear keys on shutdown. Once a key expires, a retry can repeat the change.\n- **Unknown outcome.** `WRITE_OUTCOME_UNKNOWN` means the server couldn’t confirm whether the change took effect. Check the current state before retrying, even with the same key.\n- **Busy.** For `CONCURRENT_OPERATION`, follow `Retry-After`."
     },
     {
       "name": "Stability",
@@ -6626,9 +6626,9 @@
             ],
             "description": "Identifies this assignment of the direct role. Send it as `ifMatch` to change or remove the role. A workspace row always returns `null`, even if the person also has a direct role."
           },
-          "inheritedFrom": {
+          "accessFrom": {
             "type": "string",
-            "description": "`brain` means a direct role. `workspace` means Editor access inherited through active workspace membership in a Team brain. When both apply, only the direct role appears by default. Use `inheritedFrom=workspace` to see inherited access.",
+            "description": "Where the person’s access comes from. `brain` means a direct role. `workspace` means Editor access through active workspace membership in a Team brain. When both apply, only the direct role appears by default. Use `accessFrom=workspace` to see workspace access.",
             "x-extensible-enum": ["brain", "workspace"],
             "examples": ["brain", "workspace"]
           },
@@ -6665,7 +6665,7 @@
           "user",
           "role",
           "etag",
-          "inheritedFrom",
+          "accessFrom",
           "createdAt",
           "updatedAt",
           "capabilities"
@@ -8497,14 +8497,14 @@
             ],
             "description": "Direct Viewer access, or `null` if the person has no direct role."
           },
-          "inheritedFrom": {
+          "accessFrom": {
             "type": "string",
-            "description": "- `workspace` Workspace members inherit Editor access in a Team brain.\n- `brain` Access comes from an assigned brain role.\n- `document` Direct Viewer access applies because the person has no inherited access.",
+            "description": "Where the person’s access comes from:\n- `workspace` Editor access through workspace membership in a Team brain.\n- `brain` A role on the brain.\n- `document` Viewer access shared directly with the person on this document.",
             "x-extensible-enum": ["workspace", "brain", "document"],
             "examples": ["workspace", "brain", "document"]
           }
         },
-        "required": ["kind", "user", "role", "direct", "inheritedFrom"],
+        "required": ["kind", "user", "role", "direct", "accessFrom"],
         "description": "A workspace member’s document role and how they received access."
       },
       "DocumentDirectGrant": {
@@ -8553,14 +8553,14 @@
             ],
             "description": "Direct Viewer access, or `null` if the person has no direct role."
           },
-          "inheritedFrom": {
+          "accessFrom": {
             "type": "string",
-            "description": "- `workspace` Workspace members inherit Editor access in a Team brain.\n- `brain` Access comes from an assigned brain role.\n- `document` Direct Viewer access applies because the person has no inherited access.",
+            "description": "Where the person’s access comes from:\n- `workspace` Editor access through workspace membership in a Team brain.\n- `brain` A role on the brain.\n- `document` Viewer access shared directly with the person on this document.",
             "x-extensible-enum": ["workspace", "brain", "document"],
             "examples": ["workspace", "brain", "document"]
           }
         },
-        "required": ["kind", "user", "role", "direct", "inheritedFrom"],
+        "required": ["kind", "user", "role", "direct", "accessFrom"],
         "description": "A Guest’s document role. Guests have only the documents shared with them directly."
       },
       "DocumentAccessAdded": {
@@ -8648,7 +8648,7 @@
         "type": "object",
         "properties": {
           "entry": {
-            "description": "The person’s access as it was before removal. If `inheritedFrom` is `brain` or `workspace`, they keep that inherited `role`; if it is `document`, they no longer have access.",
+            "description": "The person’s access as it was before removal. If `accessFrom` is `brain` or `workspace`, they keep that `role`. If it is `document`, the direct share is gone, though the document’s general access can still let them view it.",
             "$ref": "#/components/schemas/DocumentAccessEntry"
           },
           "warnings": {
@@ -38973,7 +38973,7 @@
       "get": {
         "operationId": "brains_members_list",
         "summary": "List who can access a brain",
-        "description": "Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `inheritedFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.\n\nDefault order: `createdAt` descending, then `user.userId` descending.\n\n### Required permissions\n\n`can_view` on the brain. Workspace administration does not grant access to the member list.",
+        "description": "Lists each person once with their direct brain role or inherited Editor access from the workspace. Use `accessFrom` to filter by source. Check `capabilities` for actions on direct roles. If access changes during a read or between pages, the API returns `CONCURRENT_OPERATION` or `CURSOR_STALE`. Restart from the first page. Inherited members, with no `createdAt`, come last.\n\nDefault order: `createdAt` descending, then `user.userId` descending.\n\n### Required permissions\n\n`can_view` on the brain. Workspace administration does not grant access to the member list.",
         "tags": ["members"],
         "parameters": [
           {
@@ -38981,7 +38981,7 @@
           },
           {
             "in": "query",
-            "name": "inheritedFrom",
+            "name": "accessFrom",
             "schema": {
               "description": "Use `brain` for direct roles. Use `workspace` for all active workspace members who inherit Editor access to a Team brain, including those with direct roles. Restricted brains have no inherited members. Omit to list everyone once.",
               "type": "string",
@@ -39121,7 +39121,7 @@
             "next": "nextCursor"
           },
           "mcp": {
-            "summary": "List who can access a brain, each person by their named role or else the workspace's Editor; inheritedFrom=workspace lists workspace access, each as Editor; a conflict means the list changed, so restart paging without a cursor"
+            "summary": "List who can access a brain, each person by their named role or else the workspace's Editor; accessFrom=workspace lists workspace access, each as Editor; a conflict means the list changed, so restart paging without a cursor"
           }
         }
       },
@@ -39278,7 +39278,7 @@
       "get": {
         "operationId": "brains_members_get",
         "summary": "Get a person’s brain access",
-        "description": "Returns a member’s direct role or inherited Editor access, where it comes from (`inheritedFrom`) and the actions you can take (`capabilities`). Use this after `brains_members_update` or `brains_members_remove` to check one person’s access. If access changes during the lookup (`CONCURRENT_OPERATION`), repeat the lookup.\n\n### Required permissions\n\nRequires `can_view` on the brain. If the person has no access, the API returns `404`.",
+        "description": "Returns a member’s direct role or inherited Editor access, where it comes from (`accessFrom`) and the actions you can take (`capabilities`). Use this after `brains_members_update` or `brains_members_remove` to check one person’s access. If access changes during the lookup (`CONCURRENT_OPERATION`), repeat the lookup.\n\n### Required permissions\n\nRequires `can_view` on the brain. If the person has no access, the API returns `404`.",
         "tags": ["members"],
         "parameters": [
           {
@@ -39667,7 +39667,7 @@
       "post": {
         "operationId": "brains_leave",
         "summary": "Leave a brain",
-        "description": "Removes your direct role. Send no request body. Without a direct role, you get `404`. If you lose the response to `brains_leave`, check every page of `brains_members_list` with `inheritedFrom=brain` for your direct role. Inherited access can remain. A `404` on that check is inconclusive. Retrying can remove a newly granted role. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_view` on the brain and `can_discover` on the workspace. The last Owner must assign another Owner before leaving (`LAST_OWNER`). Leaving cancels your pending invitations that include this brain.",
+        "description": "Removes your direct role. Send no request body. Without a direct role, you get `404`. If you lose the response to `brains_leave`, check every page of `brains_members_list` with `accessFrom=brain` for your direct role. Inherited access can remain. A `404` on that check is inconclusive. Retrying can remove a newly granted role. A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_view` on the brain and `can_discover` on the workspace. The last Owner must assign another Owner before leaving (`LAST_OWNER`). Leaving cancels your pending invitations that include this brain.",
         "tags": ["brains"],
         "parameters": [
           {

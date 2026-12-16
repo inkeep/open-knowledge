@@ -58,7 +58,7 @@ function serverAnswering(role: Exclude<FakeRole, 'guest'>) {
   return fakeShareApi({
     role,
     audience: 'restricted',
-    access: [{ ...SARAH, role, inheritedFrom: 'brain' }],
+    access: [{ ...SARAH, role, accessFrom: 'brain' }],
   });
 }
 

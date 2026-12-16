@@ -517,7 +517,7 @@ test('removing the displayed role preserves a later grant already in the member 
         },
         role: 'viewer',
         etag: '"original"',
-        inheritedFrom: 'brain',
+        accessFrom: 'brain',
         createdAt: null,
         updatedAt: null,
         ...brainMemberCapabilities({
@@ -560,7 +560,7 @@ test('a role visible after a lost leave response may be a new grant, so the outc
           {
             user: { userId: member.userId, name: 'Test', email: 'member@example.com', image: null },
             role: member.role,
-            inheritedFrom: 'brain',
+            accessFrom: 'brain',
             etag: '"new"',
             createdAt: null,
             updatedAt: null,
@@ -578,7 +578,7 @@ test('a role visible after a lost leave response may be a new grant, so the outc
   ]);
   const read = new URL(requests[1].url);
   expect(read.pathname).toBe(`${BRAIN_PATH}/members`);
-  expect(read.searchParams.get('inheritedFrom')).toBe('brain');
+  expect(read.searchParams.get('accessFrom')).toBe('brain');
 });
 
 const notFoundAnswer: Answer = async () =>

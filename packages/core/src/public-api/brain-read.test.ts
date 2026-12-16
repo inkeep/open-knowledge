@@ -131,11 +131,11 @@ describe('brain member etags', () => {
     ['workspace', null, true],
     ['workspace', '"sha256-1"', false],
     ['future-source', null, true],
-  ] as const)('checks etag %s / %s', (inheritedFrom, etag, valid) => {
+  ] as const)('checks etag %s / %s', (accessFrom, etag, valid) => {
     const result = BrainMemberSchema.safeParse({
       user: { userId: 'user-1', name: 'Kai', email: 'kai@example.com', image: null },
       role: 'editor',
-      inheritedFrom,
+      accessFrom,
       etag,
       createdAt: null,
       updatedAt: null,

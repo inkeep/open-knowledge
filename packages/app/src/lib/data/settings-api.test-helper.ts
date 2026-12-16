@@ -2372,7 +2372,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         {
           user,
           role,
-          inheritedFrom: 'brain' as const,
+          accessFrom: 'brain' as const,
           etag: memberEtagOf(state, userId),
           createdAt: FAKE_CREATED_AT,
           updatedAt: FAKE_CREATED_AT,
@@ -4053,7 +4053,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
             user: selected.person.user,
             role: selected.role,
             direct: { role: selected.role, etag: selected.etag },
-            inheritedFrom: 'document',
+            accessFrom: 'document',
           },
         });
       }
