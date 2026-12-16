@@ -21,6 +21,7 @@ import GithubIcon from '@/components/icons/github.svg?react';
 import GoogleIcon from '@/components/icons/google.svg?react';
 import MicrosoftIcon from '@/components/icons/microsoft.svg?react';
 import OkIcon from '@/components/icons/ok.svg?react';
+import { PageHelpMenu } from '@/components/PageHelpMenu';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/base-badge';
 import { Button } from '@/components/ui/base-button';
@@ -300,7 +301,8 @@ export function WelcomeApp() {
         : '';
 
   return (
-    <main className="flex min-h-svh w-full items-start justify-center bg-primary-foreground px-6 pt-[clamp(3rem,14svh,8rem)] pb-12 text-foreground dark:bg-background">
+    <main className="relative flex min-h-svh w-full items-start justify-center bg-primary-foreground px-6 pt-[clamp(3rem,14svh,8rem)] pb-12 text-foreground dark:bg-background">
+      <PageHelpMenu />
       <div className="flex w-full max-w-md flex-col items-center gap-8" data-testid="welcome">
         <div className="flex flex-col items-center gap-4">
           <OkIcon className="size-12" />

@@ -10,12 +10,11 @@ import {
 } from '@/components/ui/shell-sidebar';
 import { formatShortcut } from '@/lib/keyboard-shortcuts';
 import { emitLocalMenuAction } from '@/lib/local-menu-action-bus';
-import { useOfferCloudReportInSidebar, useReportBug } from '@/lib/report-bug';
+import { useReportBug } from '@/lib/report-bug';
 
 export function ReportBugSidebarItem() {
   const report = useReportBug();
   const { dismissDrawer } = useShellSidebar();
-  useOfferCloudReportInSidebar(report.kind === 'web' && report.available);
   if (!report.available) return null;
   return (
     <SidebarMenuItem>

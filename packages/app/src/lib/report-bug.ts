@@ -1,13 +1,10 @@
 import { CLOUD_REPORT_APP_ATTRIBUTE } from '@inkeep/openknowledge-core/bug-report-consent';
 import {
-  CLOUD_REPORT_MENU_ATTRIBUTE,
   CLOUD_REPORT_READY_ATTRIBUTE,
   CLOUD_REPORT_READY_EVENT,
-  CLOUD_REPORT_SIDEBAR_ATTRIBUTE,
   requestCloudReport,
 } from '@inkeep/openknowledge-core/cloud-request-headers';
-import { useEffect, useSyncExternalStore } from 'react';
-import { useControlPlane } from '@/lib/brain-capabilities';
+import { useSyncExternalStore } from 'react';
 import { type BugReportState, launchersLeft, useBugReport } from '@/lib/bug-report-capture';
 
 export type ReportBug =
@@ -46,7 +43,6 @@ export function announceAppReporter(): () => void {
 
 export function useReportBug(): ReportBug {
   const bugReport = useBugReport();
-  const controlPlane = useControlPlane();
   const reporterReady = useSyncExternalStore(
     subscribeReporterReady,
     readReporterReady,
@@ -56,27 +52,10 @@ export function useReportBug(): ReportBug {
     return { kind: 'desktop', available: true, ...bugReport };
   return {
     kind: 'web',
-    available: controlPlane.kind === 'cloud' && reporterReady,
+    available: reporterReady,
     start(_origin, beforeOpen) {
       beforeOpen?.();
       void launchersLeft().then(() => requestCloudReport(window));
     },
   };
-}
-
-function useOfferCloudReport(attribute: string, offered: boolean): void {
-  useEffect(() => {
-    if (!offered) return;
-    const root = document.documentElement;
-    root.setAttribute(attribute, '');
-    return () => root.removeAttribute(attribute);
-  }, [attribute, offered]);
-}
-
-export function useOfferCloudReportInMenu(offered: boolean): void {
-  useOfferCloudReport(CLOUD_REPORT_MENU_ATTRIBUTE, offered);
-}
-
-export function useOfferCloudReportInSidebar(offered: boolean): void {
-  useOfferCloudReport(CLOUD_REPORT_SIDEBAR_ATTRIBUTE, offered);
 }

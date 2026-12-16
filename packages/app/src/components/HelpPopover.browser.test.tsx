@@ -1,7 +1,4 @@
-import {
-  CLOUD_REPORT_MENU_ATTRIBUTE,
-  CLOUD_REPORT_OPEN_EVENT,
-} from '@inkeep/openknowledge-core/cloud-request-headers';
+import { CLOUD_REPORT_OPEN_EVENT } from '@inkeep/openknowledge-core/cloud-request-headers';
 import { FALLBACK_LOCALE } from '@inkeep/openknowledge-core/i18n/resolve-locale';
 import type { Messages } from '@lingui/core';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -275,20 +272,6 @@ describe('HelpPopover on a Cloud web page', () => {
     expect(within(nav).getByRole('button', { name: 'Report a bug' })).not.toBeNull();
   });
 
-  test('tells the page its menu offers Report a bug for as long as it does', async () => {
-    const offered = () => document.documentElement.hasAttribute(CLOUD_REPORT_MENU_ATTRIBUTE);
-    const { unmount } = renderWithI18n(
-      <TooltipProvider>
-        <HelpPopover />
-      </TooltipProvider>,
-    );
-    expect(offered()).toBe(false);
-    act(() => announceCloudReporter());
-    expect(offered()).toBe(true);
-    unmount();
-    expect(offered()).toBe(false);
-  });
-
   test('Report a bug closes the popover, then opens the web reporter once', async () => {
     const recorded = recordCloudReportRequests();
     try {
@@ -303,6 +286,59 @@ describe('HelpPopover on a Cloud web page', () => {
     } finally {
       recorded.stop();
     }
+  });
+});
+
+describe('HelpPopover with only its Resources', () => {
+  async function openResourcesOnly(): Promise<HTMLElement> {
+    renderWithI18n(
+      <TooltipProvider>
+        <HelpPopover resourcesOnly />
+      </TooltipProvider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Resources' }));
+    return screen.findByRole('navigation', { name: 'Resources' });
+  }
+
+  test('on a Cloud page it lists the Resources rows under no heading, and nothing else', async () => {
+    onTestFinished(enterCloudWebPage());
+    announceCloudReporter();
+    onTestFinished(forgetCloudReporter);
+
+    const resources = await openResourcesOnly();
+
+    expect(
+      within(resources)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual(['Docs', 'Download app', 'Report a bug', 'Send feedback']);
+    const content = popoverContent(resources);
+    expect(within(content).queryByText('Resources')).toBeNull();
+    expect(within(content).getAllByRole('navigation')).toEqual([resources]);
+    expect(screen.queryByTestId('help-popover-version')).toBeNull();
+  });
+
+  test('on a Cloud page outside any brain, such as sign-in, it offers Report a bug once the reporter is ready', async () => {
+    expect(getControlPlane().kind).not.toBe('cloud');
+    const recorded = recordCloudReportRequests();
+    onTestFinished(recorded.stop);
+    onTestFinished(forgetCloudReporter);
+
+    const resources = await openResourcesOnly();
+    expect(within(resources).queryByRole('button', { name: 'Report a bug' })).toBeNull();
+    act(() => announceCloudReporter());
+    await userEvent.click(within(resources).getByRole('button', { name: 'Report a bug' }));
+
+    await waitFor(() => expect(recorded.requests).toEqual([{ popoverOpen: false }]));
+  });
+
+  test('in the desktop app it offers no Download app link', async () => {
+    installDesktopBridge(CLOUD_VERSION);
+
+    const resources = await openResourcesOnly();
+
+    expect(within(resources).getByRole('link', { name: 'Docs' })).not.toBeNull();
+    expect(within(resources).queryByRole('link', { name: 'Download app' })).toBeNull();
   });
 });
 

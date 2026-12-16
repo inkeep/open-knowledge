@@ -1,6 +1,7 @@
 import { useLingui } from '@lingui/react/macro';
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import OkIcon from '@/components/icons/ok.svg?react';
+import { PageHelpMenu } from '@/components/PageHelpMenu';
 import { Spinner } from '@/components/ui/spinner';
 import { isOkDesktopHost } from '@/lib/ok-desktop-host';
 import { cn } from '@/lib/utils';
@@ -58,6 +59,7 @@ export function SetupShell({
           {backAction}
         </div>
       ) : null}
+      {embedded ? null : <PageHelpMenu />}
       <div className="my-auto flex w-full max-w-md flex-col gap-6" data-testid={testId}>
         <div className="flex flex-col gap-4">
           <OkIcon className="size-12" />
