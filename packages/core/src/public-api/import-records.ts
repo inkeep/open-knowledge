@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { COMMENT_THREAD_STATUSES, COMMENT_VISIBILITIES } from '../comments/v1-contract.ts';
+import { CLOUD_UPLOAD_IDLE_EXPIRY_MS } from '../constants/upload.ts';
 import { DocumentEpochSchema, type ResourceIdKind, ResourceIdSchemas } from '../resource-ids.ts';
 import { SYMLINK_TARGET_KINDS } from '../schemas/api/document-read.ts';
 import { MAX_DOCUMENT_AUTHORIZATION_OBJECT_CODE_POINTS } from './authz-permissions.ts';
@@ -8,6 +9,7 @@ import { nullableTimestampInputSchema, timestampInputSchema } from './timestamps
 export const MAX_NEW_IMPORTED_DOCUMENT_ID_BYTES = 2048;
 
 export const IMPORT_FORMAT_VERSION = 3;
+export const UNSEALED_IMPORT_EXPIRY_MS = CLOUD_UPLOAD_IDLE_EXPIRY_MS;
 export const CATALOG_EVENT_OPERATIONS = [
   'create',
   'rename',
