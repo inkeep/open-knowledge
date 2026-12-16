@@ -89,6 +89,12 @@
       "types": "./dist/comments-api.d.mts",
       "default": "./dist/comments-api.mjs"
     },
+    "./api-docs-layout": {
+      "@inkeep/source": "./src/api-docs-layout.ts",
+      "development": "./src/api-docs-layout.ts",
+      "types": "./dist/api-docs-layout.d.mts",
+      "default": "./dist/api-docs-layout.mjs"
+    },
     "./skill-registry-api": {
       "@inkeep/source": "./src/skill-registry-api.ts",
       "development": "./src/skill-registry-api.ts",
