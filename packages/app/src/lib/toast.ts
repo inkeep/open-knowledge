@@ -96,6 +96,10 @@ export function isNoticeActive(
   );
 }
 
+export function hasActiveNotices(): boolean {
+  return notices.size > 0;
+}
+
 export function attachToastHost(to: ToastHost) {
   let attached = true;
   queueMicrotask(() => {

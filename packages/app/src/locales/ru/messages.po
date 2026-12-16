@@ -8868,6 +8868,12 @@ msgstr "Переместить редактор к правому краю ок�
 msgid "Move Editor to the top edge of the window"
 msgstr "Переместить редактор к верхнему краю окна"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "Переместить фокус между терминалом и его элементами управления"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "Переход из терминала к его уведомлениям или вкладке и обратно без скрытия терминала."
+
 msgid "Move it here"
 msgstr "Перенести сюда"
 

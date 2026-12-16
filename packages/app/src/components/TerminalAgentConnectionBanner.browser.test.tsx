@@ -7,6 +7,7 @@ import type { ApplyAgentConnectionsResult } from '@/lib/agent-connections';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { CONNECTIONS_READ_DEADLINE_MS } from './settings/agent-connections-read-state';
 import { TerminalAgentConnectionBanner } from './TerminalAgentConnectionBanner';
+import { TerminalBannerStack } from './TerminalNoticeBanner';
 import { terminalAgentSnapshot } from './terminal-agent-connections.test-helper';
 
 function result(snapshot: HostSnapshot | null): ApplyAgentConnectionsResult {
@@ -15,20 +16,21 @@ function result(snapshot: HostSnapshot | null): ApplyAgentConnectionsResult {
 
 function renderBanner(
   reads: ((value: ApplyAgentConnectionsResult) => void)[],
-  onFocusTerminal?: () => void,
+  onFocusTerminal: () => void = () => {},
 ) {
   return renderWithI18n(
     <TooltipProvider>
-      <TerminalAgentConnectionBanner
-        cli="claude"
-        onRestart={() => {}}
-        onFocusTerminal={onFocusTerminal}
-        applyConnections={() => {
-          const { promise, resolve } = Promise.withResolvers<ApplyAgentConnectionsResult>();
-          reads.push(resolve);
-          return promise;
-        }}
-      />
+      <TerminalBannerStack onFocusLost={onFocusTerminal}>
+        <TerminalAgentConnectionBanner
+          cli="claude"
+          onRestart={() => {}}
+          applyConnections={() => {
+            const { promise, resolve } = Promise.withResolvers<ApplyAgentConnectionsResult>();
+            reads.push(resolve);
+            return promise;
+          }}
+        />
+      </TerminalBannerStack>
     </TooltipProvider>,
   );
 }
@@ -41,7 +43,8 @@ afterEach(() => {
 test('Try again says it is checking and starts one read however often it is pressed', async () => {
   const user = userEvent.setup();
   const reads: ((value: ApplyAgentConnectionsResult) => void)[] = [];
-  const view = renderBanner(reads);
+  const onFocusTerminal = vi.fn();
+  const view = renderBanner(reads, onFocusTerminal);
   await waitFor(() => expect(reads).toHaveLength(1));
   reads[0](result(null));
 
@@ -64,6 +67,7 @@ test('Try again says it is checking and starts one read however often it is pres
   expect(screen.queryByTestId('terminal-connection-check-failed-banner')).toBeNull();
   expect(reads).toHaveLength(2);
   await waitFor(() => expect(document.activeElement).toBe(connect));
+  expect(onFocusTerminal).not.toHaveBeenCalled();
 });
 
 test('a retry that finds the tools connected hands focus back to the terminal', async () => {

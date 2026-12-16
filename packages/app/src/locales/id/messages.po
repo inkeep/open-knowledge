@@ -8866,6 +8866,12 @@ msgstr "Pindahkan Penyunting ke tepi kanan jendela"
 msgid "Move Editor to the top edge of the window"
 msgstr "Pindahkan Penyunting ke tepi atas jendela"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "Pindahkan fokus antara Terminal dan kontrolnya"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "Pindah dari Terminal ke pemberitahuan atau tabnya, lalu kembali, tanpa menyembunyikannya."
+
 msgid "Move it here"
 msgstr "Pindahkan ke sini"
 

@@ -294,6 +294,28 @@ describe('keyboard shortcut registry', () => {
     ).toBe(false);
   });
 
+  test('move-terminal-focus matches bare F6 and Shift+F6 only, leaving modified F6 to the shell', () => {
+    const f6 = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, key: 'F6' };
+    for (const platform of ['mac', 'windowsLinux'] as const) {
+      expect(matchesKeyboardShortcut(f6, 'move-terminal-focus', platform)).toBe(true);
+      expect(
+        matchesKeyboardShortcut({ ...f6, shiftKey: true }, 'move-terminal-focus', platform),
+      ).toBe(true);
+      expect(
+        matchesKeyboardShortcut({ ...f6, ctrlKey: true }, 'move-terminal-focus', platform),
+      ).toBe(false);
+      expect(
+        matchesKeyboardShortcut({ ...f6, altKey: true }, 'move-terminal-focus', platform),
+      ).toBe(false);
+      expect(
+        matchesKeyboardShortcut({ ...f6, metaKey: true }, 'move-terminal-focus', platform),
+      ).toBe(false);
+      expect(matchesKeyboardShortcut({ ...f6, key: 'F7' }, 'move-terminal-focus', platform)).toBe(
+        false,
+      );
+    }
+  });
+
   test('⌘J stays bindings[0] so the menu-accelerator parity ratchet keeps matching', () => {
     expect(formatShortcut('toggle-terminal-panel', 'mac')).toBe('⌘ J');
     const terminalShortcut = KEYBOARD_SHORTCUTS.find((s) => s.id === 'toggle-terminal-panel');

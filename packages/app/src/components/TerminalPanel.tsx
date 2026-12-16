@@ -247,6 +247,19 @@ function opensContextMenu(
   return button === 2 || (platform === 'darwin' && ctrlKey && button === 0);
 }
 
+function sessionHostOf(element: Element | undefined): Element | undefined {
+  return element?.closest('[data-session-id]') ?? element;
+}
+
+function focusUnclaimedIn(sessionHost: Element | undefined): boolean {
+  const active = document.activeElement;
+  return active === null || active === document.body || sessionHost?.contains(active) === true;
+}
+
+function focusIfUnclaimed(button: HTMLButtonElement | null): void {
+  if (button !== null && focusUnclaimedIn(sessionHostOf(button))) button.focus();
+}
+
 function TerminalSession({
   bridge,
   onClose,
@@ -552,10 +565,8 @@ function TerminalSession({
       if (cancelled || sessionEnded || terminalInputEnabledRef.current) return;
       terminalInputEnabledRef.current = true;
       setStatus('running');
-      const active = document.activeElement;
-      const sessionHost = term.element?.closest('[data-session-id]') ?? term.element;
-      const focusUnclaimed =
-        active === null || active === document.body || sessionHost?.contains(active) === true;
+      const sessionHost = sessionHostOf(term.element);
+      const focusUnclaimed = focusUnclaimedIn(sessionHost);
       const hostRect = sessionHost?.getBoundingClientRect();
       const hostOnScreen =
         sessionHost?.closest('[inert]') == null &&
@@ -1324,7 +1335,7 @@ function TerminalSession({
 
   return (
     <div className="flex h-full w-full flex-col">
-      <TerminalBannerStack>
+      <TerminalBannerStack onFocusLost={() => termRef.current?.focus()}>
         {status === 'running' && rerun !== null ? (
           <TerminalNoticeBanner
             testId="terminal-rerun-notice-banner"
@@ -1333,10 +1344,7 @@ function TerminalSession({
                 {t`Run again`}
               </Button>
             }
-            onDismiss={() => {
-              rerun.onDismiss();
-              termRef.current?.focus();
-            }}
+            onDismiss={rerun.onDismiss}
           >
             {t`This tab ran ${rerunName} before it closed.`}
           </TerminalNoticeBanner>
@@ -1346,7 +1354,6 @@ function TerminalSession({
             key={connectionCli}
             cli={connectionCli}
             onRestart={onRestart}
-            onFocusTerminal={() => termRef.current?.focus()}
           />
         ) : null}
         {status === 'running' && cliNotice ? (
@@ -1387,10 +1394,7 @@ function TerminalSession({
           ) : unavailableShellName !== null ? (
             <TerminalNoticeBanner
               testId="terminal-chosen-shell-notice-banner"
-              onDismiss={() => {
-                setChosenShellNotice(null);
-                termRef.current?.focus();
-              }}
+              onDismiss={() => setChosenShellNotice(null)}
             >
               {t`${unavailableShellName} wasn't found in Program Files, the Windows folder or your user folder, so this terminal opened the shell Automatic finds instead. You can change the terminal shell in Settings.`}
             </TerminalNoticeBanner>
@@ -1409,7 +1413,11 @@ function TerminalSession({
         ) : null}
       </div>
       {status === 'exited' && exitInfo ? (
-        <TerminalExitNotice info={exitInfo} onRestart={onRestart} />
+        <TerminalExitNotice
+          info={exitInfo}
+          onRestart={onRestart}
+          actionRef={exitInfo.phase === 'start' ? focusIfUnclaimed : undefined}
+        />
       ) : null}
       {status === 'no-project' ? <TerminalRefusalNotice onClose={onClose} /> : null}
     </div>

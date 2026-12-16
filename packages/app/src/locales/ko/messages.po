@@ -8866,6 +8866,12 @@ msgstr "편집기를 창 오른쪽 가장자리로 이동"
 msgid "Move Editor to the top edge of the window"
 msgstr "편집기를 창 위쪽 가장자리로 이동"
 
+msgid "Move focus between Terminal and its controls"
+msgstr "터미널과 해당 컨트롤 사이에서 포커스 이동"
+
+msgid "Move from Terminal to its notices or tab, and back, without hiding it."
+msgstr "터미널을 숨기지 않고 터미널의 알림이나 탭으로 이동했다가 돌아옵니다."
+
 msgid "Move it here"
 msgstr "여기로 옮기기"
 

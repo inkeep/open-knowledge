@@ -2,7 +2,7 @@ import { agentIdForTerminalCli, getAgentRecord } from '@inkeep/openknowledge-cor
 import { TERMINAL_CLIS, type TerminalCli } from '@inkeep/openknowledge-core/handoff';
 import { useLingui } from '@lingui/react/macro';
 import { TriangleAlert } from 'lucide-react';
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
+import { use, useEffect, useEffectEvent, useReducer, useRef, useState } from 'react';
 import { Button } from '@/components/ui/base-button';
 import { Spinner } from '@/components/ui/spinner';
 import {
@@ -25,7 +25,7 @@ import {
   FIRST_CONNECTIONS_READ,
   transitionConnectionsRead,
 } from './settings/agent-connections-read-state';
-import { TerminalNoticeBanner } from './TerminalNoticeBanner';
+import { FocusLostFromBanner, TerminalNoticeBanner } from './TerminalNoticeBanner';
 
 function checkFailed(read: ConnectionsRead): boolean {
   const failure = connectionsReadFailure(read);
@@ -35,12 +35,10 @@ function checkFailed(read: ConnectionsRead): boolean {
 export function TerminalAgentConnectionBanner({
   cli,
   onRestart,
-  onFocusTerminal,
   applyConnections = applyAgentConnectionIntents,
 }: {
   cli: TerminalCli;
   onRestart: () => void;
-  onFocusTerminal?: () => void;
   applyConnections?: ApplyConnections;
 }) {
   const { t } = useLingui();
@@ -56,15 +54,11 @@ export function TerminalAgentConnectionBanner({
   const snapshot = read.snapshot;
   const awaitedAttempt = connectionsReadAwaiting(read);
 
-  function keepFocusWhenRemoved(button: HTMLButtonElement | null) {
-    if (button === null) return;
-    return () => {
-      if (button.ownerDocument.activeElement !== button) return;
-      queueMicrotask(() => {
-        if (actionRef.current?.isConnected === true) actionRef.current.focus();
-        else onFocusTerminal?.();
-      });
-    };
+  const focusLostFromStack = use(FocusLostFromBanner);
+
+  function focusReplacementAction() {
+    if (actionRef.current?.isConnected === true) actionRef.current.focus();
+    else focusLostFromStack();
   }
 
   function receiveInstall(result: ApplyAgentConnectionsResult) {
@@ -132,78 +126,79 @@ export function TerminalAgentConnectionBanner({
   const connectionCheckFailed = manageable && (checkFailed(read) || status === 'no-status');
 
   return (
-    <div
-      className="contents"
-      data-read-state={read.kind}
-      data-read-failure={connectionsReadFailure(read) ?? undefined}
-    >
-      {connectionCheckFailed && !restartRequired ? (
-        <TerminalNoticeBanner
-          testId="terminal-connection-check-failed-banner"
-          icon={
-            checkingAgain ? <Spinner className="size-4 shrink-0" aria-hidden="true" /> : undefined
-          }
-          action={
-            <Button
-              ref={keepFocusWhenRemoved}
-              size="sm"
-              aria-disabled={checkingAgain || undefined}
-              className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
-              onClick={() => sendRead({ kind: 'retry-requested' })}
-            >{t`Try again`}</Button>
-          }
-        >
-          {checkingAgain
-            ? t`Checking your AI tools…`
-            : t`Couldn't check which tools are connected.`}
-        </TerminalNoticeBanner>
-      ) : null}
-      {status === 'not-connected' &&
-      manageable &&
-      connection !== undefined &&
-      !connectionCheckFailed &&
-      !notConnectedDismissed &&
-      !restartRequired ? (
-        <TerminalNoticeBanner
-          testId="terminal-readiness-banner"
-          onDismiss={() => setNotConnectedDismissed(true)}
-          icon={<TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />}
-          action={
-            <Button ref={actionRef} size="sm" onClick={() => setOpen(true)}>
-              {t`Connect tools`}
-            </Button>
-          }
-        >
-          {t`${displayName} is installed, but OpenKnowledge tools aren't connected to it yet.`}
-        </TerminalNoticeBanner>
-      ) : null}
-      {restartRequired ? (
-        <TerminalNoticeBanner
-          testId="terminal-restart-banner"
-          onDismiss={() => setRestartRequired(false)}
-          icon={<TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />}
-          action={
-            <Button ref={actionRef} size="sm" onClick={onRestart}>
-              {t`Restart terminal`}
-            </Button>
-          }
-        >
-          {t`Restart this terminal session to use the newly installed OpenKnowledge tools.`}
-        </TerminalNoticeBanner>
-      ) : null}
-      {open && connection !== undefined ? (
-        <ConnectToolDialog
-          connection={connection}
-          open
-          onOpenChange={setOpen}
-          finalFocus={() => actionRef.current ?? true}
-          onSave={async (parts, alsoRemove) => {
-            const result = await applyConnections(intentsForParts(connection, parts, alsoRemove));
-            receiveInstall(result);
-            return result;
-          }}
-        />
-      ) : null}
-    </div>
+    <FocusLostFromBanner value={focusReplacementAction}>
+      <div
+        className="contents"
+        data-read-state={read.kind}
+        data-read-failure={connectionsReadFailure(read) ?? undefined}
+      >
+        {connectionCheckFailed && !restartRequired ? (
+          <TerminalNoticeBanner
+            testId="terminal-connection-check-failed-banner"
+            icon={
+              checkingAgain ? <Spinner className="size-4 shrink-0" aria-hidden="true" /> : undefined
+            }
+            action={
+              <Button
+                size="sm"
+                aria-disabled={checkingAgain || undefined}
+                className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                onClick={() => sendRead({ kind: 'retry-requested' })}
+              >{t`Try again`}</Button>
+            }
+          >
+            {checkingAgain
+              ? t`Checking your AI tools…`
+              : t`Couldn't check which tools are connected.`}
+          </TerminalNoticeBanner>
+        ) : null}
+        {status === 'not-connected' &&
+        manageable &&
+        connection !== undefined &&
+        !connectionCheckFailed &&
+        !notConnectedDismissed &&
+        !restartRequired ? (
+          <TerminalNoticeBanner
+            testId="terminal-readiness-banner"
+            onDismiss={() => setNotConnectedDismissed(true)}
+            icon={<TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />}
+            action={
+              <Button ref={actionRef} size="sm" onClick={() => setOpen(true)}>
+                {t`Connect tools`}
+              </Button>
+            }
+          >
+            {t`${displayName} is installed, but OpenKnowledge tools aren't connected to it yet.`}
+          </TerminalNoticeBanner>
+        ) : null}
+        {restartRequired ? (
+          <TerminalNoticeBanner
+            testId="terminal-restart-banner"
+            onDismiss={() => setRestartRequired(false)}
+            icon={<TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-warning" />}
+            action={
+              <Button ref={actionRef} size="sm" onClick={onRestart}>
+                {t`Restart terminal`}
+              </Button>
+            }
+          >
+            {t`Restart this terminal session to use the newly installed OpenKnowledge tools.`}
+          </TerminalNoticeBanner>
+        ) : null}
+        {open && connection !== undefined ? (
+          <ConnectToolDialog
+            connection={connection}
+            open
+            onOpenChange={setOpen}
+            finalFocus={() => actionRef.current ?? true}
+            onSave={async (parts, alsoRemove) => {
+              const result = await applyConnections(intentsForParts(connection, parts, alsoRemove));
+              receiveInstall(result);
+              return result;
+            }}
+          />
+        ) : null}
+      </div>
+    </FocusLostFromBanner>
   );
 }

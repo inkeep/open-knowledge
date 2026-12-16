@@ -1,17 +1,27 @@
 import { useLingui } from '@lingui/react/macro';
 import { X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { createContext, type ReactNode, use } from 'react';
 import { Button } from '@/components/ui/base-button';
 import { cn } from '@/lib/utils';
 
 const TERMINAL_NOTICE_CHROME_CLASS =
   'gap-3 border-border border-b bg-muted px-3 py-2 text-foreground text-xs';
 
-export function TerminalBannerStack({ children }: { readonly children: ReactNode }) {
+export const FocusLostFromBanner = createContext<() => void>(() => {});
+
+export function TerminalBannerStack({
+  children,
+  onFocusLost,
+}: {
+  readonly children: ReactNode;
+  readonly onFocusLost: () => void;
+}) {
   return (
-    <div className="subtle-scrollbar scroll-fade-mask-bottom min-h-0 overflow-y-auto">
-      {children}
-    </div>
+    <FocusLostFromBanner value={onFocusLost}>
+      <div className="subtle-scrollbar scroll-fade-mask-bottom min-h-0 overflow-y-auto">
+        {children}
+      </div>
+    </FocusLostFromBanner>
   );
 }
 
@@ -31,8 +41,22 @@ export function TerminalNoticeBanner({
   onDismiss,
 }: TerminalNoticeBannerProps) {
   const { t } = useLingui();
+  const onFocusLost = use(FocusLostFromBanner);
+
+  function reportFocusLostOnRemoval(banner: HTMLDivElement) {
+    return () => {
+      const doc = banner.ownerDocument;
+      if (!banner.contains(doc.activeElement)) return;
+      queueMicrotask(() => {
+        if (banner.isConnected) return;
+        if (doc.activeElement === null || doc.activeElement === doc.body) onFocusLost();
+      });
+    };
+  }
+
   return (
     <div
+      ref={reportFocusLostOnRemoval}
       role="status"
       data-testid={testId}
       className={cn('flex shrink-0 items-center', TERMINAL_NOTICE_CHROME_CLASS)}

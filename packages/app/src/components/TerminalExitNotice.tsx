@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro';
+import type { Ref } from 'react';
 import { Button } from '@/components/ui/base-button';
 
 type TerminalStartFailureReason =
@@ -31,9 +32,10 @@ export type TerminalExitInfo =
 interface TerminalExitNoticeProps {
   readonly info: TerminalExitInfo;
   readonly onRestart: () => void;
+  readonly actionRef?: Ref<HTMLButtonElement>;
 }
 
-export function TerminalExitNotice({ info, onRestart }: TerminalExitNoticeProps) {
+export function TerminalExitNotice({ info, onRestart, actionRef }: TerminalExitNoticeProps) {
   const { t } = useLingui();
 
   const startFailureCopy = (reason: TerminalStartFailureReason): string => {
@@ -82,7 +84,13 @@ export function TerminalExitNotice({ info, onRestart }: TerminalExitNoticeProps)
           {info.detail}
         </p>
       ) : null}
-      <Button size="sm" variant="outline" className="uppercase font-mono" onClick={onRestart}>
+      <Button
+        ref={actionRef}
+        size="sm"
+        variant="outline"
+        className="uppercase font-mono"
+        onClick={onRestart}
+      >
         {info.phase === 'start' ? t`Try again` : t`Restart terminal`}
       </Button>
     </div>
