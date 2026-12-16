@@ -341,6 +341,24 @@ function ensurePrincipalRow(tx: BrainTransaction, mapped: MappedPrincipal): void
   );
 }
 
+function importedLogIdentity(tx: BrainTransaction, row: DecodedRow) {
+  const docId = parseDocId(text(row, 'doc_id'));
+  const epoch = text(row, 'epoch');
+  const doc = tx.query<{ current_epoch: string }>(
+    'SELECT current_epoch FROM docs WHERE doc_id = ?',
+    [docId],
+  ).rows[0];
+  if (!doc) throw new BrainImportRefusedError('batch-rejected', IMPORT_RECORD_NAMES_UNSUPPLIED);
+  if (epoch !== doc.current_epoch)
+    throw new BrainImportRefusedError(
+      'invalid-record',
+      `The epoch must match the currentEpoch of document ${docId}`,
+      {},
+      { column: 'epoch' },
+    );
+  return { docId, epoch };
+}
+
 function requireSuppliedThread(tx: BrainTransaction, threadId: string): void {
   if (tx.query('SELECT 1 FROM comment_threads WHERE thread_id = ?', [threadId]).rows.length === 0)
     throw new BrainImportRefusedError('batch-rejected', IMPORT_RECORD_NAMES_UNSUPPLIED);
@@ -473,11 +491,11 @@ function applyRow(
       return;
     }
     case 'doc_updates': {
-      const docId = parseDocId(text(row, 'doc_id'));
+      const { docId, epoch } = importedLogIdentity(tx, row);
       const seq = integer(row, 'seq');
       const appended = appendLogRowAtSeq(tx, {
         docId,
-        epoch: text(row, 'epoch'),
+        epoch,
         seq,
         bytes0: binary(row, 'bytes0'),
         totalBytes: integer(row, 'total_bytes'),
@@ -499,8 +517,7 @@ function applyRow(
     }
     case 'doc_update_chunks':
       appendLogRowChunk(tx, {
-        docId: parseDocId(text(row, 'doc_id')),
-        epoch: text(row, 'epoch'),
+        ...importedLogIdentity(tx, row),
         seq: integer(row, 'seq'),
         chunkIndex: integer(row, 'chunk_index'),
         bytes: binary(row, 'bytes'),
@@ -667,7 +684,7 @@ export function sealBrainImport(
   assertImportedNamesDistinct(tx, context.brainId);
   dropLeftOutCommentThreads(tx);
   const heads = readLiveDocumentLogHeads(tx);
-  for (const head of heads) recomputeLogPending(tx, head.docId, head.epoch);
+  for (const head of heads) recomputeLogPending(tx, head.docId, head.epoch, context.now);
   HeadMirrorProjection.enqueueMany(tx, heads, context.now);
   tx.query(
     'UPDATE brains SET namespace_revision = namespace_revision + 1, search_initialized = 0 WHERE brain_id = ?',

@@ -111,6 +111,7 @@ export interface ArchiveSealOptions {
 type ArchiveSealPlan =
   | {
       readonly planned: true;
+      readonly partial: boolean;
       readonly attempt: ArchiveSealAttempt;
       readonly fenceToken: number | null;
     }
@@ -224,6 +225,7 @@ function planArchiveSeal(
     }
     return {
       planned: true,
+      partial: Number(recorded.through_seq) < head,
       fenceToken,
       attempt: {
         brainId: state.brain_id,
@@ -258,6 +260,7 @@ function planArchiveSeal(
   );
   return {
     planned: true,
+    partial: range.through < head,
     fenceToken,
     attempt: {
       brainId: state.brain_id,
@@ -528,12 +531,13 @@ function stagedShortfall(
 
 function commitArchiveSeal(
   tx: BrainTransaction,
-  attempt: ArchiveSealAttempt,
+  plan: Extract<ArchiveSealPlan, { planned: true }>,
   leaseKey: string,
-  fenceToken: number | null,
   fragmentedRows: number,
   committedAt: number,
+  oldestPendingAt: number | null,
 ): CommitRefusal | 'committed' {
+  const { attempt, fenceToken } = plan;
   const refusal = commitRefusal(tx, attempt, leaseKey, fenceToken, fragmentedRows);
   if (refusal?.outcome === 'incomplete') {
     tx.query('DELETE FROM doc_seal_attempts WHERE doc_id = ? AND epoch = ?', [
@@ -557,7 +561,13 @@ function commitArchiveSeal(
     attempt.docId,
     attempt.epoch,
   ]);
-  recomputeLogPending(tx, attempt.docId, attempt.epoch);
+  recomputeLogPending(
+    tx,
+    attempt.docId,
+    attempt.epoch,
+    committedAt,
+    plan.partial ? oldestPendingAt : null,
+  );
   finishAttempt(tx, 'seal', attempt.docId, attempt.epoch);
   replanPruneDue(tx, attempt.docId, attempt.epoch);
   return 'committed';
@@ -597,7 +607,7 @@ async function sealArchiveInner(options: ArchiveSealOptions): Promise<ArchiveSea
     if (plan.run.outcome !== 'idle') report(plan.run);
     return plan.run;
   }
-  const { attempt, fenceToken } = plan;
+  const { attempt } = plan;
   await options.onStep?.('attempt-recorded', attempt);
   const meter = options.meter ?? new BufferMeter();
   const checker = new ArchiveSourceChecker(db, attempt);
@@ -663,7 +673,7 @@ async function sealArchiveInner(options: ArchiveSealOptions): Promise<ArchiveSea
   }
   await options.onStep?.('uploaded', attempt);
   const committed = await db.transaction(
-    (tx) => commitArchiveSeal(tx, attempt, leaseKey, fenceToken, upload.fragmentedRows, now()),
+    (tx) => commitArchiveSeal(tx, plan, leaseKey, upload.fragmentedRows, now(), oldestPendingAt),
     { mode: 'immediate' },
   );
   if (committed !== 'committed') {

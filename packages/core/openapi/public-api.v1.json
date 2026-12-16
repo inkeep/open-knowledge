@@ -65,7 +65,7 @@
     },
     {
       "name": "Importing a brain",
-      "description": "Import an OpenKnowledge export into a new cloud brain. To add individual Markdown files, use the document API.\n\n1. **Create an empty brain** with `POST /v1/workspaces/{workspaceId}/brains` and `contentSource` set to `local_import`.\n2. **Register the import.** Choose a UUID for `importId` and send the manifest to `PUT /v1/brains/{brainId}/imports/{importId}`. The export’s `migrationTag` must match the destination.\n3. **Send the batches.** Call `PUT …/imports/{importId}/batches/{batchNumber}` in order, starting at 1.\n4. **Send the assets** to `PUT …/imports/{importId}/asset`.\n5. **Seal the import.** Calculate `expectedDigest` from the source using [Import receipt](#tag/import-receipt). Send it to `POST …/imports/{importId}/seal`.\n\nTo cancel the import and remove its data, call `DELETE …/imports/{importId}`.\n\n- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.\n- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.\n- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.\n- **Expiry.** An unsealed import expires 24 hours after its last progress. Only the registration that starts the import, an applied batch and a newly stored asset count as progress. Expiry removes the imported records and staged assets, and later batch, asset and seal requests return `409` `not-importing`. Registering the same `importId` again starts over from batch 1, so send every batch and asset again.\n- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.\n- **After cancellation or expiry.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, call `DELETE` with the previous `importId` to finish cleanup, or register again later.\n\nIf the brain has no import or the `importId` is wrong, batch, asset and seal requests return `404` `import-not-found`. Cancellation does too unless the brain is sealed or another import is active.\n\n### Import conflicts (`409`)\n\n| Type | Meaning |\n| --- | --- |\n| `not-importing` | The import was cancelled or expired. |\n| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |\n| `attempt-mismatch` | This `importId` was registered with a different manifest. |\n| `already-sealed` | The import is finished. |\n| `cleanup-pending` | Cleanup for the cancelled or expired import is in progress. |\n\n**Verifying the import**\n\nCalculate `expectedDigest` from the normalized catalog, history, comments and folders. Exclude assets and request metadata. If sealing returns `receipt-mismatch`, check the source data and calculation. Never substitute the server’s digest."
+      "description": "Import an OpenKnowledge export into a new cloud brain. To add individual Markdown files, use the document API.\n\n1. **Create an empty brain** with `POST /v1/workspaces/{workspaceId}/brains` and `contentSource` set to `local_import`.\n2. **Register the import.** Choose a UUID for `importId` and send the manifest to `PUT /v1/brains/{brainId}/imports/{importId}`. The export’s `migrationTag` must match the destination.\n3. **Send the batches.** Call `PUT …/imports/{importId}/batches/{batchNumber}` in order, starting at 1.\n4. **Send the assets** to `PUT …/imports/{importId}/asset`.\n5. **Seal the import.** Calculate `expectedDigest` from the source using [Import receipt](#tag/import-receipt). Send it to `POST …/imports/{importId}/seal`.\n\nTo cancel the import and remove its data, call `DELETE …/imports/{importId}`.\n\n- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.\n- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.\n- **Document history.** For `document_update` and `document_update_chunk`, set `epoch` to the document’s `currentEpoch`. Each update’s `actedAt` must be at or after `1970-01-01T00:00:00.000Z`. Limit `session` and `summary` to 64 KiB of UTF-8 text each.\n- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.\n- **Expiry.** An unsealed import expires 24 hours after its last progress. Only the registration that starts the import, an applied batch and a newly stored asset count as progress. Expiry removes the imported records and staged assets, and later batch, asset and seal requests return `409` `not-importing`. Registering the same `importId` again starts over from batch 1, so send every batch and asset again.\n- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.\n- **After cancellation or expiry.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, call `DELETE` with the previous `importId` to finish cleanup, or register again later.\n\nIf the brain has no import or the `importId` is wrong, batch, asset and seal requests return `404` `import-not-found`. Cancellation does too unless the brain is sealed or another import is active.\n\n### Import conflicts (`409`)\n\n| Type | Meaning |\n| --- | --- |\n| `not-importing` | The import was cancelled or expired. |\n| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |\n| `attempt-mismatch` | This `importId` was registered with a different manifest. |\n| `already-sealed` | The import is finished. |\n| `cleanup-pending` | Cleanup for the cancelled or expired import is in progress. |\n\n**Verifying the import**\n\nCalculate `expectedDigest` from the normalized catalog, history, comments and folders. Exclude assets and request metadata. If sealing returns `receipt-mismatch`, check the source data and calculation. Never substitute the server’s digest."
     },
     {
       "name": "Import receipt",
@@ -19828,7 +19828,7 @@
                 "epoch": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "GUID identifying this document history."
+                  "description": "Must match `currentEpoch` of the imported document."
                 },
                 "sequence": {
                   "type": "integer",
@@ -19858,16 +19858,25 @@
                 "session": {
                   "type": "string",
                   "minLength": 1,
-                  "description": "Session that recorded the change."
+                  "maxLength": 65536,
+                  "description": "Session that recorded the change. At most 65536 UTF-8 bytes."
                 },
                 "actedAt": {
                   "type": "string",
                   "format": "date-time",
-                  "description": "When the change was made. Use RFC 3339 with `Z` or a numeric offset and up to three fractional digits. The UTC time must fall between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z`."
+                  "description": "When the change was made. Use RFC 3339 with `Z` or a numeric offset and up to three fractional digits. The UTC time must fall between `1970-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z`."
                 },
                 "summary": {
-                  "description": "Author’s change summary, or `null`.",
-                  "type": ["string", "null"]
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Author’s change summary, or `null`. At most 65536 UTF-8 bytes."
                 },
                 "principalId": {
                   "description": "Principal ID of the original author. The import maps each principal ID independently. Maximum 1024 characters. Omit or set to `null` if unavailable.",
@@ -19942,7 +19951,7 @@
                 "summary"
               ],
               "additionalProperties": false,
-              "description": "One document update. Send updates in sequence order within each epoch."
+              "description": "One document update. Send updates in sequence order for the document’s current epoch."
             },
             "description": "Records to apply in order. Include at least one."
           }
@@ -19972,7 +19981,7 @@
                 "epoch": {
                   "type": "string",
                   "format": "uuid",
-                  "description": "GUID identifying the update’s history."
+                  "description": "Must match `currentEpoch` of the imported document."
                 },
                 "sequence": {
                   "type": "integer",

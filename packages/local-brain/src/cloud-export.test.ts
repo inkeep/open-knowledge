@@ -31,9 +31,11 @@ import {
   normalizeOwnerLocalIds,
   sealBrainImport,
 } from '@inkeep/openknowledge-sqlite-storage/brain-import';
+import { ImportBatchCodec } from '@inkeep/openknowledge-sqlite-storage/brain-import/records';
 import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
+import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { TEXT_BYTES_FIXTURES } from '../../core/src/text-bytes-oracle.test-helper.ts';
@@ -177,10 +179,11 @@ async function applyIntoScratch(
       await db.query<{
         doc_id: string;
         seq: number;
+        bytes0: Uint8Array;
         principal_id: string | null;
         actor_connection_type: string | null;
       }>(
-        'SELECT doc_id, seq, principal_id, actor_connection_type FROM doc_updates ORDER BY doc_id, seq',
+        'SELECT doc_id, seq, bytes0, principal_id, actor_connection_type FROM doc_updates ORDER BY doc_id, seq',
       )
     ).rows;
     const threads = (
@@ -1220,6 +1223,96 @@ async function appendSummarizedUpdates(
     db.close();
   }
 }
+
+function encodedUpdates(batches: readonly BrainImportBatch[]) {
+  return batches.flatMap((batch) => {
+    const encoded = ImportBatchCodec.encode(batch);
+    return encoded.kind === 'document_update' ? encoded.records : [];
+  });
+}
+
+test.each([true, false])(
+  'a move reports oversized update metadata and exports a usable snapshot (history %s)',
+  async (history) => {
+    const active = await startRuntime();
+    const brainId = active.project.projectId;
+    const lineage = active.storage.docRegistry.lookupForLoad(storedDocumentPath('guides/setup.md'));
+    if (!lineage) throw new Error('missing setup page');
+    const original = new Y.Doc();
+    onTestFinished(() => original.destroy());
+    await active.project.db.transaction((tx) => {
+      replayDocStateInTransaction(tx, original, lineage.id, lineage.epoch);
+    });
+    const originalState = Y.decodeStateVector(Y.encodeStateVector(original));
+    expect(originalState.size).toBeGreaterThan(0);
+    await stopRuntime();
+    const limit = 'é'.repeat(32 * 1024);
+    await appendSummarizedUpdates(brainId, 'note.md', { [`${limit}x`]: 'session too large' });
+    await appendSummarizedUpdates(brainId, 'guides/setup.md', {
+      setup: `${limit}x`,
+      latest: 'fits',
+    });
+    await appendSummarizedUpdates(brainId, 'data.json', { [limit]: limit });
+    const options = { contentDir: folder, projectDir: folder, stateRoot, ownerLocalIds: [OWNER] };
+    const inventory = await inventoryLocalBrainForCloud(options);
+    expect(inventory.staysLocal).toContainEqual(
+      expect.objectContaining({
+        kind: 'oversized-history',
+        count: 2,
+        examples: expect.arrayContaining(['note.md', 'guides/setup.md']),
+      }),
+    );
+
+    const exported = await exportLocalBrainForCloud({
+      ...options,
+      include: { history, comments: false, attachments: false, settings: false },
+    });
+    const updates = encodedUpdates(exported.batches);
+    expect(inventory.counts.historyEntries).toBe(2);
+    expect(updates).toHaveLength(history ? 4 : 3);
+    expect(updates).toContainEqual(
+      expect.objectContaining({ session: 'local-import', summary: null }),
+    );
+    const setup = updates.find((row) => row.session === 'latest');
+    expect(setup).toMatchObject({ sequence: 1, summary: null });
+    expect(updates).toContainEqual(
+      expect.objectContaining({ session: limit, summary: history ? limit : null }),
+    );
+    const scratch = await applyIntoScratch(exported.manifest, exported.batches);
+    const snapshot = scratch.updates.find((row) => row.doc_id === setup?.documentId);
+    if (!snapshot) throw new Error('missing setup snapshot');
+    const restored = new Y.Doc();
+    onTestFinished(() => restored.destroy());
+    Y.applyUpdate(restored, snapshot.bytes0);
+    expect(restored.getText('source').toString()).toBe('# Setup\n');
+    expect(Y.decodeStateVector(Y.encodeStateVector(restored))).toEqual(originalState);
+  },
+);
+
+test('the move measures history summaries after removing credentials', async () => {
+  const brainId = (await startRuntime()).project.projectId;
+  await stopRuntime();
+  await appendSummarizedUpdates(brainId, 'note.md', {
+    expanded: `https://u:p@example.com/${'é'.repeat(12000)}`,
+  });
+  await appendSummarizedUpdates(brainId, 'guides/setup.md', {
+    reduced: `https://u:${'x'.repeat(65536)}@example.com/path`,
+  });
+  const options = { contentDir: folder, projectDir: folder, stateRoot, ownerLocalIds: [OWNER] };
+  const inventory = await inventoryLocalBrainForCloud(options);
+  expect(inventory.staysLocal).toContainEqual(
+    expect.objectContaining({ kind: 'oversized-history', count: 1, examples: ['note.md'] }),
+  );
+  const exported = await exportLocalBrainForCloud({
+    ...options,
+    include: { history: true, comments: false, attachments: false, settings: false },
+  });
+  const updates = encodedUpdates(exported.batches);
+  expect(updates).toContainEqual(expect.objectContaining({ session: 'expanded', summary: null }));
+  expect(updates).toContainEqual(
+    expect.objectContaining({ session: 'reduced', summary: 'https://example.com/path' }),
+  );
+});
 
 test('a brain moved to Cloud with its history names a private git repository by its address alone in version summaries', async () => {
   await mkdir(join(folder, '.agents/skills/pdf'), { recursive: true });

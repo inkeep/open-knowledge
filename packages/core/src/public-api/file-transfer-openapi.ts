@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { OpenAPIV3_1 } from '@orpc/openapi';
 import { z } from 'zod';
 import { CLIENT_CONNECTION_TYPES } from '../client-version.ts';
+import { ARCHIVE_MAX_TEXT_BYTES } from '../constants/cloud.ts';
 import { ImportAttemptIdSchema, ResourceIdSchemas } from '../resource-ids.ts';
 import {
   DescribedProblemDetailsSchema,
@@ -886,6 +887,7 @@ export const fileTransferGuides = [
       [
         '- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.',
         '- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.',
+        `- **Document history.** For \`document_update\` and \`document_update_chunk\`, set \`epoch\` to the document’s \`currentEpoch\`. Each update’s \`actedAt\` must be at or after \`1970-01-01T00:00:00.000Z\`. Limit \`session\` and \`summary\` to ${ARCHIVE_MAX_TEXT_BYTES / 1024} KiB of UTF-8 text each.`,
         '- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.',
         `- **Expiry.** An unsealed import expires ${UNSEALED_IMPORT_EXPIRY_HOURS} hours after its last progress. Only the registration that starts the import, an applied batch and a newly stored asset count as progress. Expiry removes the imported records and staged assets, and later batch, asset and seal requests return \`409\` \`not-importing\`. Registering the same \`importId\` again starts over from batch 1, so send every batch and asset again.`,
         '- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.',
