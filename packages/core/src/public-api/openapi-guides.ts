@@ -149,7 +149,7 @@ export const GUIDES = {
         '### Request limits',
         [
           'Requests over the size limit return `413 PAYLOAD_TOO_LARGE`.\n\n| Request body | Maximum size |\n| --- | --- |\n| Brain operation | 1 MiB |\n| Upload operation | 16 KiB |\n| Management operation | 16 KiB |\n| Add brain members, remove a workspace member or change a brain’s audience | 256 KiB |\n| Submit a bug report | 2 MiB |\n| Publish a page | 4 MiB |\n',
-          '- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as site build status. If you use one timeout, choose the longer one.',
+          '- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as page build status. If you use one timeout, choose the longer one.',
           '- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers and downloads have separate rules below.',
         ].join('\n'),
         '### Other errors',

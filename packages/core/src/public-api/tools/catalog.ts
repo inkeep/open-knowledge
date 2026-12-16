@@ -150,7 +150,7 @@ export const TOOL_CATALOG = {
     prefixes: ['brains_site'],
     title: 'Publish',
     referenceGroup: 'brains',
-    referenceDescription: 'Publish and unpublish pages and check the status of site builds.',
+    referenceDescription: 'Publish and unpublish pages and check the status of page builds.',
   },
   folder_sync: {
     prefixes: ['brains_folderSync'],

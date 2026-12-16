@@ -96,7 +96,7 @@ const SiteSchema = z
   })
   .meta({ id: 'Site', description: 'A brain’s public site.' });
 
-const SitePagePageSchema = z
+const SitePageListSchema = z
   .object({
     items: z.array(SitePageSchema).meta({
       description: 'Site pages and their `status`. Includes unpublished pages.',
@@ -104,7 +104,7 @@ const SitePagePageSchema = z
     nextCursor: NextCursorSchema,
     totalCount: ListTotalCountSchema,
   })
-  .meta({ id: 'SitePagePage', description: 'Paginated list of site pages.' });
+  .meta({ id: 'SitePageList', description: 'Paginated list of site pages.' });
 
 const PublishDiagramSchema = z
   .strictObject({
@@ -128,7 +128,7 @@ const PublishPageInputShape = {
   }),
 };
 
-const SiteSnapshotSchema = z
+const SitePageSnapshotSchema = z
   .object({
     id: SiteSnapshotIdSchema,
     siteId: SiteIdSchema,
@@ -151,7 +151,7 @@ const SiteSnapshotSchema = z
       description: 'Build completion time in ISO 8601 UTC, or `null` while the build runs.',
     }),
   })
-  .meta({ id: 'SiteSnapshot', description: 'A page build and its current status.' });
+  .meta({ id: 'SitePageSnapshot', description: 'A page build and its current status.' });
 
 const readPermission = {
   requires: brainMembership,
@@ -223,7 +223,7 @@ export const listSitePages = procedure(
       includeTotalCount: IncludeTotalCountSchema,
     }),
   )
-  .output(SitePagePageSchema);
+  .output(SitePageListSchema);
 
 export const getSitePage = procedure(
   {
@@ -271,14 +271,14 @@ export const publishBrainPage = procedure(
       }),
     }),
   )
-  .output(SiteSnapshotSchema);
+  .output(SitePageSnapshotSchema);
 
 export const getSiteSnapshot = procedure(
   {
     method: 'GET',
     path: '/v1/brains/{brainId}/site/snapshots/{snapshotId}',
     operationId: 'brains_site_snapshots_get',
-    summary: 'Get a site build’s status',
+    summary: 'Get a page build’s status',
     description:
       'Poll every 1 to 2 seconds, with a time limit, while `status` is `queued` or `building`. Publishing continues without polling.\n\nIf `status` is `failed`, `errorCode` says what to do next.',
   },
@@ -286,7 +286,7 @@ export const getSiteSnapshot = procedure(
 )
   .errors({ NOT_FOUND: {} })
   .input(z.strictObject({ brainId: BrainPathIdSchema, snapshotId: SiteSnapshotIdSchema }))
-  .output(SiteSnapshotSchema);
+  .output(SitePageSnapshotSchema);
 
 export const unpublishSitePage = procedure(
   {

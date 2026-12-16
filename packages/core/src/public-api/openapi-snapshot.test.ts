@@ -217,7 +217,7 @@ describe('public API OpenAPI snapshot', () => {
   it('lists the open snapshot statuses and uses ready for a page that can be served', async () => {
     const document = await buildPublicApiDocument();
     const statuses = ['queued', 'building', 'ready', 'retained', 'failed', 'cancelled'];
-    expect(document.components?.schemas?.SiteSnapshot).toMatchObject({
+    expect(document.components?.schemas?.SitePageSnapshot).toMatchObject({
       properties: { status: { type: 'string', 'x-extensible-enum': statuses, examples: statuses } },
     });
   });
