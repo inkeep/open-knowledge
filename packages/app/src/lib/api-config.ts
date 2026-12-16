@@ -42,6 +42,10 @@ import { rememberRouteBrain } from './offline-routes';
 import { pageAccountId } from './page-account';
 import type { PrincipalIdentity } from './principal-identity';
 import { setBrainRuntime } from './runtime-profile';
+import {
+  isAgentThreadCapabilityPending,
+  setOpeningAgentThreads,
+} from './server-capabilities-store';
 import { setServerSkillMoves } from './server-skill-moves';
 
 interface ApiConfig {
@@ -165,7 +169,7 @@ function stopReadyBrainRefresh(): void {
 
 type CloudConfigShape = typeof ConfigApiResponseSchema.shape;
 type CloudConfigBody = { [K in keyof CloudConfigShape]: z.input<CloudConfigShape[K]> };
-type DesktopOnlyConfigField = 'serverSkillMoves';
+type DesktopOnlyConfigField = 'serverSkillMoves' | 'agentThreads';
 
 function pendingBrainConfig({
   projectId: brainId,
@@ -205,21 +209,25 @@ function cloudBrainConfig(shown: CloudBrainShown, facts: BrainServer) {
     collabLiveness: facts.collaborationKeepAlive === 'ping' ? 'ping' : undefined,
     account: cloudAccountLinks(shown.brain.workspaceId),
     serverSkillMoves: facts.serves.skillMoves,
+    agentThreads: facts.serves.agentThreads,
   } satisfies Omit<CloudConfigBody, 'localIdentity'>;
 }
 
 type ServerCapabilities = {
+  readonly agentThreads: boolean | null;
   readonly serverSkillMoves: boolean;
   readonly commentsAvailable: boolean;
 };
 
 const DEFAULT_SERVER_CAPABILITIES: ServerCapabilities = {
+  agentThreads: null,
   serverSkillMoves: false,
   commentsAvailable: false,
 };
 
 function readServerCapabilities(obj: Record<string, unknown>): ServerCapabilities | null {
-  const { commentsProvider, searchProvider } = obj;
+  const { agentThreads, commentsProvider, searchProvider } = obj;
+  if (agentThreads !== undefined && typeof agentThreads !== 'boolean') return null;
   if (commentsProvider !== undefined && commentsProvider !== 'sqlite-comments-v1') return null;
   if (
     searchProvider !== undefined &&
@@ -228,12 +236,14 @@ function readServerCapabilities(obj: Record<string, unknown>): ServerCapabilitie
   )
     return null;
   return {
+    agentThreads: agentThreads ?? null,
     serverSkillMoves: obj.serverSkillMoves === true,
     commentsAvailable: commentsProvider === 'sqlite-comments-v1',
   };
 }
 
 function applyServerCapabilities(capabilities: ServerCapabilities): void {
+  setOpeningAgentThreads(capabilities.agentThreads);
   setServerSkillMoves(capabilities.serverSkillMoves);
   setCommentsAvailable(capabilities.commentsAvailable);
 }
@@ -337,6 +347,8 @@ export function readSharedApiConfig(): Promise<FetchApiConfigResult> {
     answer: fetchApiConfig(getBrainScopeSignal()).then(
       (result) => {
         if (sharedRead !== read) return result;
+        if (result.status === 'error' && isAgentThreadCapabilityPending())
+          setOpeningAgentThreads(null);
         if (settlesBootstrap(result)) read.answeredAt = Date.now();
         else sharedRead = null;
         return result;

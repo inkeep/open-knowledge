@@ -18,6 +18,7 @@ import {
   getBrowserBrainPrincipal,
   getControlPlane,
   resolveStorageNamespace,
+  serverServesAgentThreads,
   setBrowserBrainId,
   setBrowserBrainName,
   setControlPlaneLinks,
@@ -38,6 +39,14 @@ import {
 } from './data/clients/local-endpoint-stand-in.test-helper';
 import { presentedPendingBrain, presentPendingBrain } from './pending-brain-presentation';
 import { hasBrainRuntime, setBrainRuntime } from './runtime-profile';
+import {
+  getAdvertisedServerCapabilities,
+  isAgentThreadCapabilityPending,
+  isServerInfoFailed,
+  markServerInfoFailed,
+  setAdvertisedServerCapabilities,
+  subscribeToServerCapabilities,
+} from './server-capabilities-store';
 import { hasServerSkillMoves } from './server-skill-moves';
 
 type FetchFn = typeof globalThis.fetch;
@@ -337,6 +346,58 @@ describe('fetchApiConfig', () => {
     stubFetch(async () => Response.json({ runtimeProfile: 'store-backed' }));
     await fetchApiConfig();
     expect(hasServerSkillMoves()).toBe(false);
+  });
+
+  it('keeps the local agent default when the opening response omits agent support', async () => {
+    stubFetch(async () => Response.json({ runtimeProfile: 'store-backed' }));
+    expect((await fetchApiConfig()).status).toBe('ok');
+    expect(isAgentThreadCapabilityPending()).toBe(false);
+    expect(serverServesAgentThreads()).toBe(true);
+  });
+
+  it('uses the local default after an opening error and respects the next answer', async () => {
+    stubFetch(async () => new Response(null, { status: 503 }));
+    expect(isAgentThreadCapabilityPending()).toBe(true);
+    expect((await readSharedApiConfig()).status).toBe('error');
+    expect(isAgentThreadCapabilityPending()).toBe(false);
+    expect(serverServesAgentThreads()).toBe(true);
+    expect(isServerInfoFailed()).toBe(false);
+
+    stubFetch(async () => Response.json({ runtimeProfile: 'store-backed', agentThreads: false }));
+    expect((await readSharedApiConfig()).status).toBe('ok');
+    expect(serverServesAgentThreads()).toBe(false);
+  });
+
+  it('uses the opening agent capability without settling the server-info read', async () => {
+    const observed: boolean[] = [];
+    const stop = subscribeToServerCapabilities(() => observed.push(serverServesAgentThreads()));
+    onTestFinished(stop);
+    expect(serverServesAgentThreads()).toBe(true);
+    stubFetch(async () => Response.json({ runtimeProfile: 'store-backed', agentThreads: false }));
+    await fetchApiConfig();
+    expect(serverServesAgentThreads()).toBe(false);
+    expect(observed).toEqual([false]);
+    expect(getAdvertisedServerCapabilities()).toBeNull();
+    markServerInfoFailed();
+    expect(isServerInfoFailed()).toBe(true);
+    setAdvertisedServerCapabilities({ agentThreads: true });
+    await fetchApiConfig();
+    expect(serverServesAgentThreads()).toBe(true);
+    expect(isServerInfoFailed()).toBe(false);
+  });
+
+  it('forgets the opening agent capability on a brain switch', async () => {
+    stubFetch(async () => Response.json({ runtimeProfile: 'store-backed', agentThreads: false }));
+    await fetchApiConfig();
+    expect(serverServesAgentThreads()).toBe(false);
+    switchBrainScope({ brainPath: null });
+    expect(serverServesAgentThreads()).toBe(true);
+  });
+
+  it('rejects a malformed opening agent capability before changing runtime state', async () => {
+    stubFetch(async () => Response.json({ runtimeProfile: 'store-backed', agentThreads: 'false' }));
+    expect(await fetchApiConfig()).toEqual({ status: 'error', code: 'invalid-body' });
+    expect(hasBrainRuntime()).toBe(false);
   });
 
   it('refuses an unknown runtime profile', async () => {

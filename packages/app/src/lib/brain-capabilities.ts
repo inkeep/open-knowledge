@@ -31,6 +31,7 @@ import {
 import type { PrincipalIdentity } from './principal-identity';
 import {
   getAdvertisedServerCapabilities,
+  getServerAgentThreads,
   subscribeToServerCapabilities,
 } from './server-capabilities-store';
 
@@ -409,14 +410,13 @@ export function useHasLinkGraph(): boolean {
 }
 
 export function serverServesAgentThreads(windowLike?: WindowLike): boolean {
-  const advertised = getAdvertisedServerCapabilities()?.agentThreads;
-  if (advertised !== null && advertised !== undefined) return advertised;
-  return unansweredLocalDefault(windowLike);
+  if (getShownBrain()?.kind === 'lone-file') return false;
+  return getServerAgentThreads() ?? unansweredLocalDefault(windowLike);
 }
 
 export function useServerServesAgentThreads(): boolean {
   return useSyncExternalStore(
-    subscribeToServerCapabilities,
+    subscribeToServedBrain,
     serverServesAgentThreads,
     serverServesAgentThreads,
   );

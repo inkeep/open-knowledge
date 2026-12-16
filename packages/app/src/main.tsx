@@ -29,7 +29,6 @@ import '@/lib/desktop-bridge-types';
 import { installCloudBugReportSendToasts } from '@/components/CloudBugReportSendToast';
 import { CancelledImportNotices } from '@/editor/image-upload/cancelled-import-notices';
 import { installCloudUploadUnloadHandlers } from '@/editor/image-upload/cloud-upload-queue';
-import { useHydrateRegisteredAgentMeta } from '@/lib/acp/catalog';
 import { holdBrainAdmission } from '@/lib/brain-admission';
 import {
   brainSessionSigningOut,
@@ -233,11 +232,6 @@ function pageRoot() {
   );
 }
 
-function RegisteredAgentHydrator(): null {
-  useHydrateRegisteredAgentMeta();
-  return null;
-}
-
 startDisplayLockCrashKeyReporter({ root: document });
 
 createRoot(root, sentryRootOptions).render(
@@ -251,7 +245,6 @@ createRoot(root, sentryRootOptions).render(
           enableSystem
           storageKey="ok-theme-v1"
         >
-          <RegisteredAgentHydrator />
           <TooltipProvider>
             <BaseTooltipProvider>
               {pageRoot()}

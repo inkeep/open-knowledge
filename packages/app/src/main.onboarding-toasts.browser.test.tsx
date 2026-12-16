@@ -23,7 +23,6 @@ vi.mock('@/components/desktop-root-app', () => ({
 vi.mock('@/components/acp/AcpHarnessAgentDetection', () => ({
   AcpHarnessAgentDetection: () => null,
 }));
-vi.mock('@/lib/acp/catalog', () => ({ useHydrateRegisteredAgentMeta: () => {} }));
 vi.mock('@/lib/mcp-consent-store', () => ({ installMcpConsentListener: () => {} }));
 
 test('desktop startup mounts the warning once and closes an ancestor notice independently', async () => {

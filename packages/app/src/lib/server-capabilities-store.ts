@@ -18,6 +18,7 @@ export interface AdvertisedServerCapabilities {
 type ServerInfoFailure = 'none' | 'retryable' | 'refused';
 
 let advertised: AdvertisedServerCapabilities | null = null;
+let openingAgentThreads: boolean | null | undefined;
 let failure: ServerInfoFailure = 'none';
 const listeners = new Set<() => void>();
 
@@ -33,6 +34,20 @@ function notifyListeners(): void {
 
 export function getAdvertisedServerCapabilities(): AdvertisedServerCapabilities | null {
   return advertised;
+}
+
+export function getServerAgentThreads(): boolean | null {
+  return advertised === null ? (openingAgentThreads ?? null) : advertised.agentThreads;
+}
+
+export function isAgentThreadCapabilityPending(): boolean {
+  return openingAgentThreads === undefined && advertised === null && failure === 'none';
+}
+
+export function setOpeningAgentThreads(value: boolean | null): void {
+  if (advertised !== null || openingAgentThreads === value) return;
+  openingAgentThreads = value;
+  notifyListeners();
 }
 
 export function isServerInfoFailed(): boolean {
@@ -56,8 +71,9 @@ export function markServerInfoRefused(): void {
 }
 
 function forgetServerInfo(): boolean {
-  if (advertised === null && failure === 'none') return false;
+  if (isAgentThreadCapabilityPending()) return false;
   advertised = null;
+  openingAgentThreads = undefined;
   failure = 'none';
   return true;
 }

@@ -498,6 +498,7 @@ export async function composeNodeBrain(
         readAssets: createSlideAssetReader(storage.docRegistry, assetStore),
       }),
       brainName: options.brainName,
+      agentThreads: options.agentThreads === true,
       serverSkillMoves: options.serverSkillMoves === true && runtime.skillStores !== undefined,
       singleFile: options.singleFile === true,
       ...(options.search === undefined ? {} : { search: options.search }),

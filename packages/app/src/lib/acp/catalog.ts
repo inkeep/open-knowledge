@@ -49,7 +49,7 @@ export function useAgentCatalogEnabled(): boolean {
   return servesAgentThreads || desktopHostsAgents();
 }
 
-export function useHydrateRegisteredAgentMeta(): void {
+export function useHydrateRegisteredAgentMeta(): AgentCatalog | undefined {
   const enabled = useAgentCatalogEnabled();
   const { data } = useAgentCatalogQuery(enabled);
 
@@ -69,4 +69,5 @@ export function useHydrateRegisteredAgentMeta(): void {
       })),
     );
   }, [agents, unavailable]);
+  return data;
 }

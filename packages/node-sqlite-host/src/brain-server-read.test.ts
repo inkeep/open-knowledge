@@ -38,6 +38,17 @@ async function readFacts(rig: FolderHostRig) {
 }
 
 describe('the server facts read on local servers', () => {
+  test('opening a brain advertises the same agent support as its server facts', async () => {
+    for (const rig of [folder, loneFile]) {
+      const config = await fetch(`${rig.url}/api/config`, {
+        headers: { 'openknowledge-connection-type': 'cli' },
+      });
+      expect(config.status).toBe(200);
+      const { facts } = await readFacts(rig);
+      expect(await config.json()).toMatchObject({ agentThreads: facts.serves.agentThreads });
+    }
+  });
+
   test('a folder brain’s server answers what it serves, with its upload limits and no keep-alive', async () => {
     const { facts, trashRetentionDays } = await readFacts(folder);
     expect(facts).toEqual({

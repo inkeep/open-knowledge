@@ -167,6 +167,9 @@ describe('config API OpenAPI generation', () => {
       content: { 'application/json': { schema: { $ref: '#/components/schemas/ConfigBootstrap' } } },
     });
     expect(document.components?.schemas?.ConfigBootstrap).toMatchObject({
+      properties: {
+        agentThreads: { type: 'boolean', description: expect.stringContaining('unknown') },
+      },
       required: expect.arrayContaining([
         'collabUrl',
         'previewUrl',
