@@ -2156,7 +2156,6 @@ describe('state folding', () => {
         path: 'asset-cloud-delete-reversed.png',
         unseen: true,
       },
-      'asset-case-kept': { kind: 'info', path: 'asset-case-kept.png', unseen: false },
       'asset-uploads-waiting': { kind: 'info', path: 'asset-uploads-waiting.png', unseen: false },
       'asset-storage-full': { kind: 'info', path: 'asset-storage-full.png', unseen: true },
       'asset-storage-quota-exceeded': {

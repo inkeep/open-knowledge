@@ -27,7 +27,6 @@ import {
   textSiblingOfPage,
 } from '@inkeep/openknowledge-core';
 import { decomposedPathSegment } from '@inkeep/openknowledge-core/asset-naming';
-import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import type { FetchLike } from '@inkeep/openknowledge-core/cloud-auth';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import type {
@@ -38,7 +37,10 @@ import type {
   CloudFolderResolution,
   CloudFolderStuckDoc,
 } from '@inkeep/openknowledge-core/desktop-bridge';
-import { cloudFolderRecoveryCause } from '@inkeep/openknowledge-core/desktop-bridge';
+import {
+  cloudFolderRecoveryCause,
+  isFolderSyncUnregisteredHold,
+} from '@inkeep/openknowledge-core/desktop-bridge';
 import {
   createMachineTransitionLog,
   type MachineTransitionLog,
@@ -83,13 +85,14 @@ import type {
 } from './activity-settler.ts';
 import { AdmissionReplicaRetentionError } from './admission-retention.ts';
 import { decideApply, decideLocalPush } from './apply-decision.ts';
-import { type ApprovedBatchRunner, unavailableBatchRunner } from './approved-batch.ts';
+import type { ApprovedBatchRunner } from './approved-batch.ts';
 import {
   handoffBase,
   type StoredFileHandoff,
   storedFilesReplacedByDocuments,
 } from './asset-document-handoff.ts';
 import {
+  type AssetBaseHttp,
   type AssetHttp,
   createAssetHttp,
   parseAssetListingRow,
@@ -221,12 +224,7 @@ import {
   type DocMappingWithId,
   EMPTY_REPLICA_UPDATE,
 } from './custody-store.ts';
-import {
-  type DeleteServerClient,
-  DeleteSync,
-  type LocalDeleteOutcome,
-  serverDeleteClient,
-} from './delete-sync.ts';
+import { DeleteSync, type LocalDeleteOutcome } from './delete-sync.ts';
 import { DiskFullHold, type HeldDownload, measureVolume } from './disk-full-hold.ts';
 import { classifyDiskEntry, type DiskEntry, type DiskLinkFs } from './disk-links.ts';
 import { resolveDiskSpelling } from './disk-spelling.ts';
@@ -259,7 +257,6 @@ import {
 } from './doc-target.ts';
 import { downloadDocument } from './document-download.ts';
 import {
-  createdExecutable,
   documentModeStep,
   keptMode,
   regularFileMode,
@@ -292,8 +289,6 @@ import type {
 } from './events.ts';
 import {
   CloudConflictMarkersError,
-  CloudCreateNotProcessedError,
-  CloudCreateRejectedError,
   CloudNameClashError,
   clashTargetOf,
   classifyFailure,
@@ -310,8 +305,6 @@ import {
   failureErrnoCode,
   folderWideFailure,
   isAuthFailure,
-  isTerminalClientStatus,
-  isUnprocessedStatus,
   TextSiblingSettlingError,
 } from './failure-classes.ts';
 import { fenceUnackedReplicas } from './fence-unacked-replicas.ts';
@@ -339,6 +332,7 @@ import {
   type RefreshableFolderScope,
   scopedRouter,
 } from './folder-scope.ts';
+import { pagePathRefusal } from './folder-sync/document-operations.ts';
 import {
   type ConflictSides,
   HeldConflicts,
@@ -358,14 +352,18 @@ import {
   type FolderSyncProtocolConfig,
   type FolderSyncWiring,
 } from './folder-sync/wiring.ts';
-import { folderSyncRefusalClassOf } from './folder-sync-binding.ts';
 import { nextRefusalRecheckMs } from './folder-sync-binding-machine.ts';
 import {
   countDiskLink,
   recordHoldTransitions,
   registerSafetyTelemetrySource,
 } from './folder-sync-telemetry.ts';
-import { type FolderWalk, type LocalSkipReason, walkFolder } from './folder-walk.ts';
+import {
+  type FolderWalk,
+  type LocalSkipReason,
+  syncedDiskLink,
+  walkFolder,
+} from './folder-walk.ts';
 import {
   type AssetTouchSignals,
   type FileChangeObservation,
@@ -444,9 +442,7 @@ import { type DetectedOp, detectRenames, type FileIdentityHint } from './rename-
 import {
   aliasAwareLookup,
   custodyLookup,
-  httpRenameClient,
   mappingVacated,
-  type RenameServerClient,
   RenameSync,
   renameChangesKind,
   type ServerRename,
@@ -517,14 +513,12 @@ import {
   countRecoveryReplay,
   countRecoveryStart,
   countRepair,
-  traceHeaders,
 } from './telemetry.ts';
 import {
   CollaborationUnavailableError,
   type DaemonTransport,
   daemonBuildIdentity,
   FolderSyncIdentityRefusedError,
-  withRequestAdmission,
 } from './transport.ts';
 import { syncTrashDir, Trash, trashStamp } from './trash.ts';
 import { HOST_NAME_RULES, type HostNameRules, refusesHostName } from './windows-names.ts';
@@ -1095,8 +1089,7 @@ function cloudFolderRecords(config: SyncCoordinatorConfig): CloudFolderRecords {
 
 function unusableRecordsPolicy(config: SyncCoordinatorConfig): UnusableRecords {
   if (config.mode === 'upload-only') return { kind: 'discard' };
-  if (config.folderSync === 'legacy-local' || cloudBrainApiAddress(config.serverUrl) === null)
-    return { kind: 'refuse' };
+  if (cloudBrainApiAddress(config.serverUrl) === null) return { kind: 'refuse' };
   return {
     kind: 'rebuild-if-cloud-matches',
     cloud: cloudFolderRecords(config),
@@ -1170,6 +1163,7 @@ const REFUSED_CREATE_REASONS: ReadonlySet<StuckReason> = new Set([
   'too-large',
   'name-clash',
   'name-refused',
+  'reserved-path',
   'project-storage-full',
   'page-storage-limit',
   'lost-access',
@@ -1262,8 +1256,7 @@ type CreatePageOutcome =
         readonly sha256: string;
         readonly byteLength: number;
       };
-    }
-  | { readonly kind: 'case-clash'; readonly clashesWith: string };
+    };
 
 type CreatedPage = Extract<CreatePageOutcome, 'created' | { readonly kind: 'created' }>;
 
@@ -1511,7 +1504,7 @@ export interface SyncCoordinatorConfig {
   readonly settlerTimers?: SettlerTimers;
   readonly batchRunner?: ApprovedBatchRunner;
   readonly gitCoverage?: GitCoverageOptions;
-  readonly folderSync: FolderSyncProtocolConfig | 'legacy-local';
+  readonly folderSync: FolderSyncProtocolConfig;
   readonly localEffectHaltAfter?: LocalEffectHalt;
 }
 
@@ -1751,7 +1744,7 @@ export class SyncCoordinator {
   #unsubscribeFolderSyncRefused: (() => void) | null = null;
   #unsubscribeClientOutdated: (() => void) | null = null;
   #unregisterSafetyTelemetry: (() => void) | null = null;
-  readonly #folderSync: FolderSyncWiring | null;
+  readonly #folderSync: FolderSyncWiring;
   #heldConflicts: HeldConflicts | null = null;
   #heldLinkFolders: ReadonlyMap<string, readonly string[]> = new Map();
   #awaitingMoves: AwaitingMoves = NO_AWAITING_MOVES;
@@ -1913,53 +1906,49 @@ export class SyncCoordinator {
         config.transport,
       ),
     );
-    this.#folderSync =
-      config.folderSync === 'legacy-local'
-        ? null
-        : createFolderSyncWiring({
-            config: config.folderSync,
-            channel: UPLOAD_CHANNEL_BY_SYNC_MODE[mode],
-            serverUrl: config.serverUrl,
-            transport: config.transport,
-            custody,
-            workspaceId: config.workspaceId,
-            boundFolder,
-            assertAdmitted: (relPath) => this.#assertFolderPathAdmitted(relPath),
-            gate,
-            logger: this.#log,
-            onStatus: () => this.#emitSafety(),
-            onIdentityRefused: () => {
-              this.#teardownBindings();
-              this.#requestReconcile();
-            },
-            onNegotiated: () => {
-              if (this.#activated()) this.#requestReconcile();
-            },
-            nextSeq: (key) => this.#nextSeq(key),
-            noteAssetCloudChange: (assetId) => this.#assets.noteCloudChange(assetId),
-            settleRecoveredAsset: (upload, applied) =>
-              this.#assets.settleRecovered(upload, applied),
-            dropBinding: (docId) => {
-              this.#dropBinding(docId);
-            },
-            clearStuck: (docId) => {
-              this.#stuck.clear(docId, 'local');
-            },
-            relocateStuck: (docId, relPath) => {
-              this.#stuck.relocate(docId, relPath);
-            },
-            completePageCreate: (key, relPath, committedSource, localSource) =>
-              this.#completeFolderSyncPageCreate(key, relPath, committedSource, localSource),
-            documentKey: (docName) => this.#documentKeyFor(docName),
-            settleCreatedPage: (relPath, cloudIdentity) =>
-              this.#settleFolderSyncCreatedPage(relPath, cloudIdentity),
-            settleDiskLink: (relPath, target) => this.#settleFolderSyncDiskLink(relPath, target),
-            ...(config.principal === undefined ? {} : { principal: config.principal }),
-            localPresence: (relPath) => this.#reviewPresence(relPath),
-            documentIdentity: (relPath) => this.#reviewDocumentIdentity(relPath),
-            conflicts: () => this.#heldConflicts,
-            onApprovedRecovered: (reviewId) => this.#completeRecoveredReview(reviewId),
-          });
+    this.#folderSync = createFolderSyncWiring({
+      config: config.folderSync,
+      channel: UPLOAD_CHANNEL_BY_SYNC_MODE[mode],
+      serverUrl: config.serverUrl,
+      transport: config.transport,
+      custody,
+      workspaceId: config.workspaceId,
+      boundFolder,
+      assertAdmitted: (relPath) => this.#assertFolderPathAdmitted(relPath),
+      gate,
+      logger: this.#log,
+      onStatus: () => this.#emitSafety(),
+      onIdentityRefused: () => {
+        this.#teardownBindings();
+        this.#requestReconcile();
+      },
+      onNegotiated: () => {
+        if (this.#activated()) this.#requestReconcile();
+      },
+      nextSeq: (key) => this.#nextSeq(key),
+      noteAssetCloudChange: (assetId) => this.#assets.noteCloudChange(assetId),
+      settleRecoveredAsset: (upload, applied) => this.#assets.settleRecovered(upload, applied),
+      dropBinding: (docId) => {
+        this.#dropBinding(docId);
+      },
+      clearStuck: (docId) => {
+        this.#stuck.clear(docId, 'local');
+      },
+      relocateStuck: (docId, relPath) => {
+        this.#stuck.relocate(docId, relPath);
+      },
+      completePageCreate: (key, relPath, committedSource, localSource) =>
+        this.#completeFolderSyncPageCreate(key, relPath, committedSource, localSource),
+      documentKey: (docName) => this.#documentKeyFor(docName),
+      settleCreatedPage: (relPath, cloudIdentity) =>
+        this.#settleFolderSyncCreatedPage(relPath, cloudIdentity),
+      settleDiskLink: (relPath, target) => this.#settleFolderSyncDiskLink(relPath, target),
+      ...(config.principal === undefined ? {} : { principal: config.principal }),
+      localPresence: (relPath) => this.#reviewPresence(relPath),
+      documentIdentity: (relPath) => this.#reviewDocumentIdentity(relPath),
+      conflicts: () => this.#heldConflicts,
+      onApprovedRecovered: (reviewId) => this.#completeRecoveredReview(reviewId),
+    });
     this.#staging = new StagingCopies({
       custody,
       workspaceId: config.workspaceId,
@@ -1982,7 +1971,7 @@ export class SyncCoordinator {
       workspaceId: config.workspaceId,
       boundFolder,
       custody,
-      server: this.#protocolRename(httpRenameClient(config.serverUrl, config.transport)),
+      server: this.#folderSync.renameClient,
       safety: gate,
       assertAdmitted: (relPath) => this.#assertDocumentAdmitted(relPath),
       ownDirectory: (absDir) => this.#noteOwnDirectory(absDir),
@@ -1991,9 +1980,7 @@ export class SyncCoordinator {
       workspaceId: config.workspaceId,
       boundFolder,
       custody,
-      server: this.#protocolDelete(
-        serverDeleteClient(config.serverUrl, this.#reader, config.transport),
-      ),
+      server: this.#folderSync.deleteClient,
       assertAdmitted: (relPath) => this.#assertDocumentAdmitted(relPath),
       trash: this.#trash,
       notices,
@@ -2060,9 +2047,7 @@ export class SyncCoordinator {
           channel: UPLOAD_CHANNEL_BY_SYNC_MODE[mode],
         }),
       ),
-      ...(this.#folderSync && {
-        publishGroup: this.#folderSync.assets.publishGroup.bind(this.#folderSync.assets),
-      }),
+      publishGroup: this.#folderSync.assets.publishGroup.bind(this.#folderSync.assets),
       trash: noteOwnAssetTrash(this.#trash, this.#ownAssetEffects),
       fs: noteOwnAssetWrites(defaultAssetLaneFs, this.#ownAssetEffects),
       ownDirectory: (absDir) => this.#ownAssetEffects.directory(absDir),
@@ -2131,13 +2116,13 @@ export class SyncCoordinator {
         schedule: (task) => this.#enqueue(task),
         observe: (dirty) => this.#observeSettled(dirty),
         inventory: () => this.#inventoryCount(),
-        cloud: () => this.#cloudSnapshot(),
+        cloud: () => NO_CLOUD_SNAPSHOT,
         refreshCloud: (onlyIfUnknown) => this.#refreshCloudListing(onlyIfUnknown),
         publish: (observation) => this.#publishSettled(observation),
         afterSettled: () => this.#afterSettled(),
         stopping: () => this.#stopRequested(),
         statusChanged: () => this.#emitSafety(),
-        reviewCloud: () => this.#folderSync?.reviewCloud ?? null,
+        reviewCloud: () => this.#folderSync.reviewCloud,
         retireDeletionsDoneInCloud: (operations) => this.#retireDeletionsDoneInCloud(operations),
         stagedReview: () => this.#heldConflicts?.content() ?? Promise.resolve(EMPTY_STAGED_REVIEW),
         stagedCount: () => this.#heldConflicts?.count() ?? 0,
@@ -2166,7 +2151,7 @@ export class SyncCoordinator {
         revertReview: (snapshot, generation) => this.#revertReview(snapshot, generation),
       },
     });
-    if (this.#folderSync !== null) this.#wireHeldConflicts(this.#folderSync.session);
+    this.#wireHeldConflicts(this.#folderSync.session);
     this.#git = new GitCoverageGuard({
       gate,
       store: custody.branchLockFor(config.workspaceId),
@@ -2798,28 +2783,19 @@ export class SyncCoordinator {
     return this.#gate;
   }
 
-  get folderSync(): FolderSyncSession | null {
-    return this.#folderSync?.session ?? null;
+  get folderSync(): FolderSyncSession {
+    return this.#folderSync.session;
   }
 
   get approvedBatches(): ApprovedBatchRunner {
-    return this.#folderSync?.runner ?? unavailableBatchRunner;
+    return this.#folderSync.runner;
   }
 
-  #protocolDelete(base: DeleteServerClient): DeleteServerClient {
-    return this.#folderSync === null ? base : this.#folderSync.deleteClient(base);
-  }
-
-  #protocolRename(base: RenameServerClient): RenameServerClient {
-    return this.#folderSync === null ? base : this.#folderSync.renameClient(base);
-  }
-
-  #protocolAssets(base: AssetHttp): AssetHttp {
-    return this.#folderSync === null ? base : this.#folderSync.assetHttp(base);
+  #protocolAssets(base: AssetBaseHttp): AssetHttp {
+    return this.#folderSync.assetHttp(base);
   }
 
   #outcomeFields(): SafetyOutcomeFields {
-    if (this.#folderSync === null) return {};
     const folderSync = this.#folderSync.status();
     return { pendingOutcomeCount: folderSync.pendingOutcomeCount, outcomes: folderSync.outcomes };
   }
@@ -3084,11 +3060,17 @@ export class SyncCoordinator {
 
   uploadNow(handoff: UploadNowHandoff): UploadNowResult {
     if (this.#stopRequested()) return { kind: 'refused', reason: 'stopping' };
-    if (this.#holdClosed()) return { kind: 'refused', reason: 'held' };
+    const registering = this.#awaitingRegistration();
+    if (this.#holdClosed() && !registering) return { kind: 'refused', reason: 'held' };
     const nudge = parseUploadNudge(handoff, this.#hostNames);
     if (nudge === null) return { kind: 'refused', reason: 'invalid-handoff' };
     if (!this.#assets.routesToAsset(nudge.relPath)) {
       return { kind: 'refused', reason: 'outside-asset-lane' };
+    }
+    if (registering) {
+      this.#recordDropLink(handoff, nudge);
+      this.#assets.awaitConnection(nudge);
+      return { kind: 'accepted' };
     }
     if (this.#settlingOnly()) {
       if (!this.#holdWhileSettling(() => this.#nudgeAfterSettling(nudge))) {
@@ -3145,7 +3127,8 @@ export class SyncCoordinator {
 
   removeLinks(removal: LinkRemoval): RemoveLinksResult {
     if (this.#stopRequested()) return { kind: 'refused', reason: 'stopping' };
-    if (this.#holdClosed()) return { kind: 'refused', reason: 'held' };
+    const registering = this.#awaitingRegistration();
+    if (this.#holdClosed() && !registering) return { kind: 'refused', reason: 'held' };
     const { relPath } = removal;
     const sha256 = typeof removal.sha256 === 'string' ? parseSha256Hex(removal.sha256) : null;
     if (
@@ -3155,7 +3138,8 @@ export class SyncCoordinator {
     ) {
       return { kind: 'refused', reason: 'invalid-removal' };
     }
-    if (!this.#settlingOnly() && this.#effectsClosed()) return { kind: 'refused', reason: 'held' };
+    if (!registering && !this.#settlingOnly() && this.#effectsClosed())
+      return { kind: 'refused', reason: 'held' };
     return { kind: 'accepted', links: this.#assets.removeLinks(relPath as RelPath, sha256) };
   }
 
@@ -3190,7 +3174,7 @@ export class SyncCoordinator {
   }
 
   async reconcileNow(): Promise<void> {
-    if (!this.#stopRequested()) this.#folderSync?.session.reconnected();
+    if (!this.#stopRequested()) this.#folderSync.session.reconnected();
     if (this.#stopRequested() || this.#holdClosed()) return;
     void this.#refreshUploadLimits();
     if (this.#settlingOnly()) this.#assetsReconnectOwed = true;
@@ -3354,9 +3338,6 @@ export class SyncCoordinator {
   }
 
   static async start(config: SyncCoordinatorConfig): Promise<SyncCoordinator> {
-    if (config.folderSync === undefined) {
-      throw new Error('folderSync must select the conditional protocol or legacy-local mode');
-    }
     mkdirSync(config.stateDir, { recursive: true, mode: cloudStateDirectoryMode(config.stateDir) });
     const stateDir = realpathSync(config.stateDir);
     const { folder, workspaceId: brainId, backupsRoot, logger } = config;
@@ -3415,16 +3396,14 @@ export class SyncCoordinator {
         config.transport?.onAuthFailure?.((err) => {
           coordinator.#emit({ kind: 'auth-error', message: err.message });
         }) ?? null;
-      if (coordinator.#folderSync !== null) {
-        const session = coordinator.#folderSync.session;
-        coordinator.#unsubscribeFolderSyncRefused =
-          config.transport?.onFolderSyncRefused?.((notice) => session.folderSyncRefused(notice)) ??
-          null;
-        coordinator.#unsubscribeClientOutdated =
-          config.transport?.onClientOutdated?.(() =>
-            session.cloudRefused({ kind: 'client-outdated' }),
-          ) ?? null;
-      }
+      const session = coordinator.#folderSync.session;
+      coordinator.#unsubscribeFolderSyncRefused =
+        config.transport?.onFolderSyncRefused?.((notice) => session.folderSyncRefused(notice)) ??
+        null;
+      coordinator.#unsubscribeClientOutdated =
+        config.transport?.onClientOutdated?.(() =>
+          session.cloudRefused({ kind: 'client-outdated' }),
+        ) ?? null;
       coordinator.#announceSafety();
       if (gate.holds().length > 0) coordinator.#fenceUnackedReplicas();
       const discovery = coordinator.#discoverLiveness({ provider: false }).then(
@@ -3438,10 +3417,10 @@ export class SyncCoordinator {
       coordinator.#stuck.hydrate();
       coordinator.#clearBrainStateFloorRows();
       if (!coordinator.#scopeUnavailable) await coordinator.#clearOffLaneStuck();
-      await coordinator.#folderSync?.session.start();
+      await coordinator.#folderSync.session.start();
       await coordinator.#recoverLocalEffects();
       gate.finishChecking();
-      if (gate.has('outcome-checking')) coordinator.#folderSync?.session.reconnected();
+      if (gate.has('outcome-checking')) coordinator.#folderSync.session.reconnected();
       if (!coordinator.#holdClosed()) await coordinator.#activate();
       else coordinator.#holdAtStart();
       return coordinator;
@@ -3851,9 +3830,9 @@ export class SyncCoordinator {
     const current = this.#settling.currentReview;
     if (current === null || reviewId === null || current.reviewId !== reviewId) return;
     const steps = this.#heldConflicts?.stepsFor(reviewId) ?? [];
-    const batches = (this.#folderSync?.session.journal.batches() ?? []).filter(
-      (batch) => batch.origin === 'approved' && batch.reviewId === reviewId,
-    );
+    const batches = this.#folderSync.session.journal
+      .batches()
+      .filter((batch) => batch.origin === 'approved' && batch.reviewId === reviewId);
     if (steps.length === 0 && batches.length === 0) return;
     if (steps.some((step) => step.phase !== 'done')) return;
     if (
@@ -4139,7 +4118,7 @@ export class SyncCoordinator {
     await finish('assets', () => this.#assets.stop());
     await watcherClosed;
     await finish('queue', () => this.#tail);
-    await finish('folder-sync-session', () => this.#folderSync?.session.stop());
+    await finish('folder-sync-session', () => this.#folderSync.session.stop());
     this.#retainFencedReplicasForShutdown();
     await finish('bindings', () => this.#teardownBindings());
     await finish('gate', () => this.#gate.dispose());
@@ -5245,6 +5224,11 @@ export class SyncCoordinator {
     return !this.#gate.isOpen();
   }
 
+  #awaitingRegistration(): boolean {
+    const { holds } = this.#gate.status;
+    return holds.length > 0 && holds.every(isFolderSyncUnregisteredHold);
+  }
+
   #holdClosed(): boolean {
     this.#gate.checkRoot();
     const { phase } = this.#gate;
@@ -5440,6 +5424,24 @@ export class SyncCoordinator {
     );
   }
 
+  #handedOverDrop(relPath: string): boolean {
+    const handedOver = this.#assets.handOverHints(relPath);
+    if (handedOver === null) return false;
+    try {
+      const st = lstatSync(join(this.#boundFolder, relPath), { bigint: true });
+      return (
+        st.isFile() &&
+        sameStatHints(handedOver, {
+          ino: fileIdOf(st),
+          size: Number(st.size),
+          mtimeMs: statMtimeMs(st),
+        })
+      );
+    } catch {
+      return false;
+    }
+  }
+
   #verifiedOwnDirectory(relPath: string): boolean {
     const own = this.#ownEffects.get(pathFold(relPath));
     if (own?.kind !== 'directory') return false;
@@ -5549,6 +5551,7 @@ export class SyncCoordinator {
   #intakeSignal(kind: RawEventKind, relPath: string): RelevanceToken | null {
     if (relPath === '' || relPath.startsWith('..') || isTransientName(relPath)) return null;
     if (kind !== 'addDir' && kind !== 'unlinkDir' && this.#verifiedOwnEffect(relPath)) return null;
+    if ((kind === 'add' || kind === 'change') && this.#handedOverDrop(relPath)) return null;
     if (this.#ownsDiskLink(relPath)) return null;
     if (this.#managedCopies.covers(relPath)) {
       this.#requestReconcile();
@@ -5907,39 +5910,6 @@ export class SyncCoordinator {
   async #refreshCloudListing(onlyIfUnknown: boolean): Promise<void> {
     if (this.#stopRequested() || (onlyIfUnknown && this.#lastListing !== null)) return;
     await this.#listServer();
-  }
-
-  #cloudSnapshot(): CloudSnapshotSource {
-    if (this.#folderSync !== null) return NO_CLOUD_SNAPSHOT;
-    const listing = this.#lastListing;
-    if (listing === null) return { item: () => undefined, occupant: () => undefined };
-    const documents = new Map<PathFold, string>();
-    const occupants = new Map<PathFold, string>();
-    for (const row of listing.documents) {
-      documents.set(pathFold(row.relPath), row.relPath);
-      occupants.set(pathFold(row.relPath), documentItemId(row.relPath));
-    }
-    const assets = new Map<string, AssetRecord>();
-    for (const record of listing.assets) {
-      assets.set(record.assetId, record);
-      occupants.set(pathFold(record.path), assetItemId(record.assetId));
-    }
-    return {
-      item: (itemId) => {
-        if (itemId.startsWith('doc:')) {
-          const docName = documents.get(pathFold(itemId.slice('doc:'.length)));
-          if (docName === undefined) return { kind: 'absent' };
-          return { kind: 'present', version: listing.revisions.get(docName) ?? 'listed' };
-        }
-        if (itemId.startsWith('asset:')) {
-          const record = assets.get(itemId.slice('asset:'.length));
-          if (record === undefined) return { kind: 'absent' };
-          return { kind: 'present', version: record.etag ?? record.sha256 ?? 'listed' };
-        }
-        return undefined;
-      },
-      occupant: (relPath) => occupants.get(pathFold(relPath)) ?? null,
-    };
   }
 
   #publishSettled(observation: SettledObservation): Promise<boolean> {
@@ -7217,7 +7187,7 @@ export class SyncCoordinator {
       if (admitted.kind !== 'admitted') throw new DocumentAdmissionRefused();
       return this.#handleEdit(minted.docId, admitted.path, content, null);
     }
-    const textSibling = await this.#releaseTextSiblingOf(relPath, this.#folderSync === null);
+    const textSibling = await this.#releaseTextSiblingOf(relPath);
     if (textSibling !== 'none') {
       setActiveSpanAttributes({ 'create.resolution': `text-sibling-${textSibling}` });
       if (textSibling === 'released') await this.#mint(relPath, content);
@@ -7226,6 +7196,8 @@ export class SyncCoordinator {
     const docName = relPath;
     const key: DocKey = { workspaceId: this.#workspaceId, docId };
     await this.#admitLocalSave({ docId, docName, relPath }, 'local-create');
+    const refused = pagePathRefusal(relPath);
+    if (refused !== null) throw refused;
     const resolution = await this.#collision.resolve(
       { ...(docId === docName ? {} : { docId }), relPath, content, inode },
       this.#nextSeq(key),
@@ -7248,7 +7220,6 @@ export class SyncCoordinator {
 
   async #releaseTextSiblingOf(
     pagePath: AdmittedDocumentPath,
-    release = true,
   ): Promise<'none' | 'released' | 'pending'> {
     const textPath = textSiblingOfPage(pagePath);
     if (textPath === undefined) return 'none';
@@ -7262,12 +7233,6 @@ export class SyncCoordinator {
     const local = await this.#readLocal(admitted.path);
     if (local === null) return 'pending';
     if ((await this.#cloudTextOf(sibling.docId, textPath)) !== local.text) return 'pending';
-    if (release)
-      this.#advanceBaseline({ docId: sibling.docId, docName: textPath, relPath: textPath }, () => {
-        this.#dropBinding(sibling.docId);
-        this.#custody.purgeDoc(key);
-        this.#stuck.clear(sibling.docId, 'local');
-      });
     return 'released';
   }
 
@@ -7308,7 +7273,7 @@ export class SyncCoordinator {
   }
 
   #pendingTextSiblingConversion(textPath: string, pagePath: string): boolean {
-    const batches = this.#folderSync?.session.journal.unacknowledged() ?? [];
+    const batches = this.#folderSync.session.journal.unacknowledged();
     return batches.some(
       (batch) =>
         batch.origin === 'automatic' &&
@@ -7909,6 +7874,7 @@ export class SyncCoordinator {
   #noteDiskLinkEvent(relPath: string): boolean {
     const entry = classifyDiskEntry(this.#boundFolder, relPath);
     if (entry.kind === 'link') {
+      if (syncedDiskLink(this.#scope, relPath) !== 'synced') return true;
       this.#diskLinkPaths.add(relPath);
       if (this.#linkUnsettled(relPath)) this.#requestReconcile();
       return true;
@@ -7995,9 +7961,8 @@ export class SyncCoordinator {
     cloudFolders: readonly string[],
     rowsComplete: boolean,
   ): Promise<LinkRow[]> {
-    const links = this.#folderSync?.links;
+    const links = this.#folderSync.links;
     const current = new Map(rows.map((row) => [pathFold(row.path), row]));
-    if (links === undefined) return [...current.values()];
     const custody = trackManagedCopies(this.#custody.symlinks, this.#managedCopies);
     const candidates = new Map<PathFold, string>();
     for (const relPath of [
@@ -8897,7 +8862,7 @@ export class SyncCoordinator {
                 )
                   return null;
               }
-              const moveName = from !== undefined && this.#folderSync !== null ? name : undefined;
+              const moveName = from !== undefined ? name : undefined;
               const receipt = await this.#admitOriginal(
                 from === undefined ? appeared : boundTarget(from),
                 'cloud-appearance',
@@ -9326,39 +9291,35 @@ export class SyncCoordinator {
         if (operation !== null)
           await this.#config.operationCheckpoint?.('after-creation', operation);
         let boundName: string = docName;
-        if (typeof created === 'object' && created.kind === 'case-clash') {
-          if (operation !== null)
-            this.#custody.recordOriginalCreationResult(operation.operationId, {
-              kind: 'not-created',
-            });
-          const { clashesWith } = created;
-          const aliased = await this.#caseAliasOf(relPath, clashesWith);
-          if (aliased === null) throw new CloudNameClashError(relPath, clashesWith);
-          const mapped = this.#custody.findMappingByPath(this.#workspaceId, clashesWith);
-          if (mapped !== null) {
-            const admitted = await this.#admitDocument(mapped.relPath);
-            if (admitted.kind !== 'admitted') throw new DocumentAdmissionRefused();
-            this.#noteCaseAlias(mapped.docId, mapped.relPath, relPath);
-            await this.#handleEdit(mapped.docId, admitted.path, content, null);
-            return 'adopted';
-          }
-          const cloudSpelling = await this.#admitDocument(clashesWith);
-          if (cloudSpelling.kind !== 'admitted') throw new DocumentAdmissionRefused();
-          const cloud = await this.#reader.fetchServerDoc(aliased, cloudSpelling.path);
-          if (cloud === null) throw new CloudNameClashError(relPath, clashesWith);
-          this.#noteCaseAlias(docId, clashesWith, relPath);
-          return this.#settleMintCollision(
-            key,
-            { ...target, docName: aliased, relPath: cloudSpelling.path },
-            cloud,
-            content,
-          );
-        }
         if (created === 'exists') {
           if (operation !== null)
             this.#custody.recordOriginalCreationResult(operation.operationId, {
               kind: 'not-created',
             });
+          const clashesWith = await this.#cloudLetterCaseTwinOf(docName);
+          if (clashesWith !== null) {
+            const aliased = await this.#caseAliasOf(relPath, clashesWith);
+            if (aliased === null) throw new CloudNameClashError(relPath, clashesWith);
+            const mapped = this.#custody.findMappingByPath(this.#workspaceId, clashesWith);
+            if (mapped !== null) {
+              const admitted = await this.#admitDocument(mapped.relPath);
+              if (admitted.kind !== 'admitted') throw new DocumentAdmissionRefused();
+              this.#noteCaseAlias(mapped.docId, mapped.relPath, relPath);
+              await this.#handleEdit(mapped.docId, admitted.path, content, null);
+              return 'adopted';
+            }
+            const cloudSpelling = await this.#admitDocument(clashesWith);
+            if (cloudSpelling.kind !== 'admitted') throw new DocumentAdmissionRefused();
+            const cloud = await this.#reader.fetchServerDoc(aliased, cloudSpelling.path);
+            if (cloud === null) throw new CloudNameClashError(relPath, clashesWith);
+            this.#noteCaseAlias(docId, clashesWith, relPath);
+            return this.#settleMintCollision(
+              key,
+              { ...target, docName: aliased, relPath: cloudSpelling.path },
+              cloud,
+              content,
+            );
+          }
           let cloudName = await this.#cloudSpellingOf(docName);
           if ((await this.#admitDocument(cloudName)).kind !== 'admitted')
             throw new DocumentAdmissionRefused();
@@ -9977,7 +9938,6 @@ export class SyncCoordinator {
     }
     if (local === null) return held;
     const laterSave = !equalPublicationBytes(local.bytes, held.local);
-    if (laterSave && this.#folderSync === null) return held;
     const docName = mapping.relPath;
     this.#custody.captureFile(key, held.relPath, local.bytes, 'publication-save');
     await this.#finishPublicationOriginal(key, publication.id);
@@ -10773,8 +10733,11 @@ export class SyncCoordinator {
     relPath: AdmittedDocumentPath,
     content: string,
   ): Promise<void> {
+    const live = () =>
+      binding.conn.admissionRefusal === null && binding.conn.liveEditRefusal === null;
+    if (live()) this.#recordPushedReplica(key, binding, content);
     const read = await this.#readLocalWithin(relPath);
-    if (binding.conn.admissionRefusal !== null || binding.conn.liveEditRefusal !== null) return;
+    if (!live()) return;
     const local = read?.kind === 'found' ? read : null;
     const observedFile = local?.text === content ? local.file : undefined;
     const priorMapping = local === null ? this.#custody.readMapping(key) : null;
@@ -10812,6 +10775,25 @@ export class SyncCoordinator {
       this.#advanceConfirmedPush(key, binding.docName, binding.relPath, binding.conn, observedFile)
     )
       this.#resumePageAwaitingTextSibling(key.docId);
+  }
+
+  #recordPushedReplica(key: DocKey, binding: Binding, content: string): void {
+    const prior = this.#custody.readMapping(key);
+    this.#custody.commitReplicaPhase({
+      key,
+      seq: this.#nextSeq(key),
+      replicaUpdate: binding.conn.snapshot(),
+      baseBytes: this.#custody.readBase(key)?.baseBytes ?? new Uint8Array(),
+      mapping: {
+        relPath: binding.relPath,
+        contentHash: contentHash(content),
+        fileIdentity: prior?.fileIdentity ?? null,
+        inode: prior?.inode ?? null,
+        fileBirth: prior?.fileBirth ?? null,
+        size: null,
+        mtimeMs: null,
+      },
+    });
   }
 
   async #ensureBinding(docId: string, relPath: AdmittedDocumentPath): Promise<Binding | null> {
@@ -12032,6 +12014,12 @@ export class SyncCoordinator {
     return null;
   }
 
+  async #cloudLetterCaseTwinOf(docName: string): Promise<string | null> {
+    if (!(await this.#refreshCloudNames())) return null;
+    const twin = [...this.#cloudDocByFold.values()].find((name) => isCaseVariant(name, docName));
+    return twin ?? null;
+  }
+
   async #caseAliasOf(relPath: string, clashesWith: string): Promise<string | null> {
     if (!isDocumentName(clashesWith)) return null;
     const [local, cloud] = await Promise.all(
@@ -12044,14 +12032,6 @@ export class SyncCoordinator {
     );
     if (local === null || local === undefined || cloud === null || cloud === undefined) return null;
     return local.dev === cloud.dev && local.ino === cloud.ino ? clashesWith : null;
-  }
-
-  async #localExecutable(relPath: string): Promise<boolean | undefined> {
-    if (!this.#syncsModes) return undefined;
-    const mode = await regularFileMode(
-      resolveWriteTargetWithinFolder(relPath, this.#boundFolder, this.#hostNames),
-    );
-    return mode === null ? undefined : executableBitOf(mode, process.platform);
   }
 
   async #reconcileModes(serverNames: ReadonlySet<string>): Promise<void> {
@@ -12139,8 +12119,6 @@ export class SyncCoordinator {
     { key, docName, relPath, executable, outstanding }: ModeSend,
     permit: SafetyPermit,
   ): Promise<void> {
-    if (this.#folderSync === null)
-      throw new Error('a document mode change is sent only as a folder sync operation');
     const path = this.#serverPathOf(docName, relPath);
     let dispatched = false;
     const recordAtDispatch = (attempt: OperationAttempt): void => {
@@ -12168,54 +12146,13 @@ export class SyncCoordinator {
   }
 
   async #sendCreatePage(relPath: AdmittedDocumentPath): Promise<CreatePageOutcome> {
-    const base = this.#serverUrl.endsWith('/') ? this.#serverUrl.slice(0, -1) : this.#serverUrl;
     const permit = this.#gate.require('remote-document-create', { relPath });
-    if (this.#folderSync !== null) {
-      const sibling = this.#watchTextSibling(relPath);
-      try {
-        return await this.#folderSync.documents.create(relPath, '', sibling.settledAt, permit);
-      } finally {
-        sibling.release();
-      }
+    const sibling = this.#watchTextSibling(relPath);
+    try {
+      return await this.#folderSync.documents.create(relPath, '', sibling.settledAt, permit);
+    } finally {
+      sibling.release();
     }
-    const send = withRequestAdmission(this.#config.transport?.fetch ?? fetch, () =>
-      this.#assertDocumentAdmitted(relPath),
-    );
-    const executable = createdExecutable(await this.#localExecutable(relPath));
-    const res = await permit.cross(() =>
-      send(`${base}/api/create-page`, {
-        method: 'POST',
-        headers: traceHeaders({
-          'content-type': 'application/json',
-          [CONNECTION_TYPE_HEADER]: 'folder_sync',
-        }),
-        body: JSON.stringify({
-          path: relPath,
-          ...executable,
-        }),
-        signal: httpTimeoutSignal(),
-      }),
-    );
-    if (res.status === 409) {
-      const answer: unknown = await res.json().catch(() => null);
-      if (folderSyncRefusalClassOf(answer) !== null)
-        throw new Error(`create-page ${relPath} failed: 409 ${JSON.stringify(answer)}`);
-      const clashesWith = caseClashOf(answer);
-      return clashesWith === null || formOnlyClash(relPath, clashesWith)
-        ? 'exists'
-        : { kind: 'case-clash', clashesWith };
-    }
-    if (res.ok) {
-      await res.body?.cancel();
-      return 'created';
-    }
-    const detail = await res.text().catch(() => '');
-    if (isTerminalClientStatus(res.status)) {
-      throw new CloudCreateRejectedError(relPath, res.status, detail);
-    }
-    if (isUnprocessedStatus(res.status))
-      throw new CloudCreateNotProcessedError(relPath, res.status, detail);
-    throw new Error(`create-page ${relPath} failed: ${res.status} ${detail}`.trim());
   }
 
   #injectFailure(
@@ -13550,7 +13487,6 @@ export class SyncCoordinator {
           continue;
         }
         if (
-          this.#folderSync === null ||
           !isDocStuckSubject(entry.docId) ||
           entry.reason !== 'internal' ||
           !this.#stuck.hasScheduledRetry(entry.docId) ||
@@ -14809,8 +14745,7 @@ export class SyncCoordinator {
   }
 
   async #retireDeletionsDoneInCloud(operations: readonly ReviewOperation[]): Promise<boolean> {
-    const port = this.#folderSync?.reviewCloud;
-    if (port === undefined) return false;
+    const port = this.#folderSync.reviewCloud;
     const deleted = new Map<string, string>();
     for (const op of operations) {
       if (op.kind !== 'delete' || op.lane !== 'document' || op.derived || op.sourcePath === null)
@@ -14986,10 +14921,9 @@ export class SyncCoordinator {
   }
 
   async #clearStuckOfPagesGoneEverywhere(): Promise<void> {
-    const port = this.#folderSync?.reviewCloud;
+    const port = this.#folderSync.reviewCloud;
     const holds = this.#gate.holds();
     if (
-      port === undefined ||
       this.#gate.phase === 'applying' ||
       holds.length === 0 ||
       holds.some((kind) => kind !== 'bulk-review-required')
@@ -15081,21 +15015,7 @@ function yieldsToOpenConflict(err: unknown): boolean {
 }
 
 function isRefusedContent(err: unknown): boolean {
-  return (
-    isPageRefusal(err) ||
-    err instanceof CloudCreateRejectedError ||
-    err instanceof CloudNameClashError
-  );
-}
-
-function formOnlyClash(relPath: string, clashesWith: string): boolean {
-  const depth = clashesWith.split('/').length;
-  return pathFold(relPath.split('/').slice(0, depth).join('/')) === pathFold(clashesWith);
-}
-
-function caseClashOf(body: unknown): string | null {
-  if (!isRecord(body) || body.reason !== 'case-clash') return null;
-  return typeof body.clashesWith === 'string' && body.clashesWith !== '' ? body.clashesWith : null;
+  return isPageRefusal(err) || err instanceof CloudNameClashError;
 }
 
 function markdownStemFold(path: string): PathFold | undefined {

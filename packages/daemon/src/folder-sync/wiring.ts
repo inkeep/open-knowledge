@@ -1,5 +1,5 @@
 import type { FetchLike } from '@inkeep/openknowledge-core/cloud-auth';
-import type { AssetHttp } from '../asset-http.ts';
+import type { AssetBaseHttp, AssetHttp } from '../asset-http.ts';
 import type { DaemonUploadChannel } from '../asset-model.ts';
 import type { BindingSafetyGate } from '../binding-safety/binding-safety-gate.ts';
 import type { CustodyStore, DocKey } from '../custody-store.ts';
@@ -67,9 +67,9 @@ export interface FolderSyncWiring {
   readonly runner: FolderSyncBatchRunner;
   readonly reviewCloud: FolderSyncReviewCloud;
   status(): FolderSyncStatus;
-  deleteClient(base: DeleteServerClient): DeleteServerClient;
-  renameClient(base: RenameServerClient): RenameServerClient;
-  assetHttp(base: AssetHttp): AssetHttp;
+  readonly deleteClient: DeleteServerClient;
+  readonly renameClient: RenameServerClient;
+  assetHttp(base: AssetBaseHttp): AssetHttp;
 }
 
 function admitsPath(assertAdmitted: (relPath: string) => void, relPath: string): boolean {
@@ -162,20 +162,13 @@ export function createFolderSyncWiring(input: FolderSyncWiringInput): FolderSync
     runner,
     reviewCloud,
     status: () => session.status(),
-    deleteClient: (base) => ({
-      ...base,
-      deletePath: async () => {
-        throw new Error(
-          'path-only cloud deletion is not used once folder sync operations are negotiated',
-        );
-      },
+    deleteClient: {
       conditionalDelete: (relPath, accept, permit, target, onRefused) =>
         documents.delete(relPath, accept, permit, target, onRefused),
-    }),
-    renameClient: (base) => ({
-      ...base,
+    },
+    renameClient: {
       conditionalRename: (fromPath, toPath, permit) => documents.rename(fromPath, toPath, permit),
-    }),
+    },
     assetHttp: (base) => assets.decorate(base),
   };
 }

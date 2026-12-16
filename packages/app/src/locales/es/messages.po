@@ -8138,12 +8138,6 @@ msgstr "Tu contenido se conservó"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "Tu copia se conservó como {detail}. La versión de la nube está en {path}"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "Se conservó tu escritura {path}. En la nube se escribe {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "Se conservó tu escritura {path}. En la nube se escribe de otra forma"
-
 msgid "keyboard shortcuts"
 msgstr "atajos de teclado"
 

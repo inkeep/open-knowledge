@@ -8138,12 +8138,6 @@ msgstr "আপনার বিষয়বস্তু রাখা হয়ে
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "আপনার কপি {detail} হিসেবে রাখা হয়েছে। ক্লাউডের সংস্করণটি {path}-এ আছে"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "আপনার বানান {path} রাখা হয়েছে। ক্লাউডে এর বানান {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "আপনার বানান {path} রাখা হয়েছে। ক্লাউডে এর বানান আলাদা"
-
 msgid "keyboard shortcuts"
 msgstr "কিবোর্ড শর্টকাট"
 

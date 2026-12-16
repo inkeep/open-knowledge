@@ -33,6 +33,7 @@ import {
 } from './custody-preservation.ts';
 import { CustodyStore, discardCustody } from './custody-store.ts';
 import { FolderLock, FolderLockedError } from './folder-lock.ts';
+import { negotiatedFolderSync } from './folder-sync/negotiated.test-helper.ts';
 import { createDaemonLogger } from './logger.ts';
 import { SyncCoordinator } from './sync-coordinator.ts';
 
@@ -74,7 +75,7 @@ const start = (target: { folder?: string; stateDir?: string } = {}) =>
     backupsRoot,
     workspaceId: BRAIN,
     serverUrl: 'http://127.0.0.1:1',
-    folderSync: 'legacy-local',
+    folderSync: negotiatedFolderSync(),
     changeDriven: false,
     logger,
     transport: { fetch: cloud },

@@ -74,6 +74,15 @@ export async function toolRootLinks(
   return found;
 }
 
+export function syncedDiskLink(
+  scope: FolderScope,
+  relPath: string,
+): 'synced' | 'ignored' | 'secret-floor' {
+  if (scope.isIgnoredByRules(relPath, 'file')) return 'ignored';
+  if (isGitOrSecretInboundPath(relPath, null)) return 'secret-floor';
+  return 'synced';
+}
+
 export async function walkFolder(
   root: string,
   router: LaneRouter,
@@ -119,11 +128,13 @@ export async function walkFolder(
         if (entry.isSymbolicLink()) {
           const link = classifyDiskEntry(root, ownRelPath);
           if (link.kind === 'unreadable') throw link.error;
-          if (link.kind !== 'link') skip(ownRelPath, 'symlink', 'file');
-          else if (scope.isIgnoredByRules(ownRelPath, 'file')) continue;
-          else if (isGitOrSecretInboundPath(ownRelPath, null))
-            skip(ownRelPath, 'secret-floor', 'file');
-          else links.push(ownRelPath as RelPath);
+          if (link.kind !== 'link') {
+            skip(ownRelPath, 'symlink', 'file');
+            continue;
+          }
+          const verdict = syncedDiskLink(scope, ownRelPath);
+          if (verdict === 'synced') links.push(ownRelPath as RelPath);
+          else if (verdict !== 'ignored') skip(ownRelPath, verdict, 'file');
           continue;
         }
         if (!entry.isFile()) {

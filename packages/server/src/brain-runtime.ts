@@ -1577,7 +1577,12 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
           if (payload.connectionConfig.isCancelled?.()) throw new HocuspocusAuthCancellation();
           const firstEditView =
             room.kind !== 'system' && !hostOwned && (path === undefined || !documentExists(path));
-          if (firstEditView && (path === undefined || !admitsFirstEditPage(path))) {
+          if (
+            firstEditView &&
+            (parsed?.clientConnectionType === 'folder_sync' ||
+              path === undefined ||
+              !admitsFirstEditPage(path))
+          ) {
             if (options.notTextFiles?.holds(name) === true) {
               setActiveSpanAttributes({ 'auth.reason': COLLABORATION_REJECTION.documentNotText });
               throw new HocuspocusAuthRejection(

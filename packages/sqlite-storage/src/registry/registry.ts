@@ -257,6 +257,7 @@ import {
   type AdmittedUploadRecord,
   type FolderSyncUploadPublication,
   type FolderSyncUploadPublicationResult,
+  type FolderSyncUploadTarget,
   type HeldUploadEntry,
   storageQuotaExceeded,
   type UploadAssembledObject,
@@ -4457,16 +4458,18 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       };
     }
     const content = folderSyncAssetContent(request, executable ?? NEW_ASSET_FILE_FIELDS.executable);
-    const { path } = request.target;
-    const { parentPath, leaf } = splitPath(path);
-    if (!validateDestinationPath(path).ok || isReservedDocName(path) || !isStoredAssetPath(path))
+    const target = request.target;
+    const { parentPath, leaf: requested } = splitPath(target.path);
+    if (
+      !validateDestinationPath(target.path).ok ||
+      isReservedDocName(target.path) ||
+      !isStoredAssetPath(target.path)
+    )
       return { kind: 'name-refused' };
     const ancestors = this.resolveOrPlanAncestors(parentPath, 'folded');
-    if (
-      ancestors.clash !== undefined ||
-      this.landsOnNamespaceEntry(ancestors.parentFolderId, ancestors.missingFolders, leaf)
-    )
-      return { kind: 'destination-taken' };
+    if (ancestors.clash !== undefined) return { kind: 'destination-taken' };
+    const leaf = this.folderSyncLeaf(target, ancestors, requested, request.now);
+    if (leaf === undefined) return { kind: 'destination-taken' };
     const segments = ancestors.path === '' ? [] : ancestors.path.split('/');
     const existing = segments.length - ancestors.missingFolders.length;
     const folderPaths = new Map(
@@ -4486,6 +4489,25 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         nameFold: foldAssetName(leaf),
       },
     };
+  }
+
+  private folderSyncLeaf(
+    target: Extract<FolderSyncUploadTarget, { kind: 'create' }>,
+    ancestors: PlannedAncestors,
+    requested: string,
+    now: number,
+  ): string | undefined {
+    if (target.naming === 'keep' && ancestors.missingFolders.length === 0) {
+      const resolved = this.resolveAssetNameIn(
+        { filename: requested, now: new Date(now) },
+        ancestors.parentFolderId,
+      );
+      return resolved.ok ? resolved.name : undefined;
+    }
+    return this.clashAt(ancestors, requested) !== undefined ||
+      this.landsOnNamespaceEntry(ancestors.parentFolderId, ancestors.missingFolders, requested)
+      ? undefined
+      : requested;
   }
 
   markUploadAssembled(

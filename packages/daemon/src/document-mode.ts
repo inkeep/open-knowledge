@@ -30,10 +30,6 @@ export function documentModeStep({
     : { kind: 'push', executable: local };
 }
 
-export function createdExecutable(local: boolean | undefined): { readonly executable?: true } {
-  return local === true ? { executable: true } : {};
-}
-
 export async function regularFileMode(absPath: string): Promise<number | null> {
   try {
     const stats = await lstat(absPath);

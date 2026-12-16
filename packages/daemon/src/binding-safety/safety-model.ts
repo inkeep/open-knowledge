@@ -163,6 +163,8 @@ export interface SafetyPermit {
   readonly scope: SafetyScope;
   readonly generation: number;
   recheck(): SafetyRefusal | null;
+  settlingRefusal(): SafetyRefusal | null;
+  readmit(signal: AbortSignal): Promise<boolean>;
   cross<T>(effect: () => T): T;
 }
 

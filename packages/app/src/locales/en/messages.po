@@ -8138,12 +8138,6 @@ msgstr "Kept your content"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "Kept your copy as {detail}. The cloud's version is at {path}"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "Kept your spelling {path}. The cloud spells it {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "Kept your spelling {path}. The cloud spells it differently"
-
 msgid "keyboard shortcuts"
 msgstr "keyboard shortcuts"
 

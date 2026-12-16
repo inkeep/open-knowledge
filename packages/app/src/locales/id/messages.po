@@ -8138,12 +8138,6 @@ msgstr "Konten Anda dipertahankan"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "Salinan Anda disimpan sebagai {detail}. Versi cloud ada di {path}"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "Ejaan Anda {path} dipertahankan. Di cloud, ejaannya {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "Ejaan Anda {path} dipertahankan. Di cloud, ejaannya berbeda"
-
 msgid "keyboard shortcuts"
 msgstr "pintasan keyboard"
 

@@ -130,7 +130,6 @@ export interface RunCliDeps {
     serverUrl: string,
     deps?: { readonly identity?: TransportIdentity },
   ) => Promise<DaemonTransport>;
-  readonly legacyOperations?: boolean;
 }
 
 export async function runCli(argv: readonly string[], deps: RunCliDeps = {}): Promise<CliResult> {
@@ -149,21 +148,18 @@ export async function runCli(argv: readonly string[], deps: RunCliDeps = {}): Pr
 
   try {
     const identity = new FolderSyncIdentitySlot();
-    const protocol = deps.legacyOperations !== true;
     const transport =
       args.auth === 'desktop'
         ? await (deps.desktopTransport ?? createDesktopTransport)(args.serverUrl, { identity })
-        : protocol
-          ? createAuthenticatedTransport(
-              args.serverUrl,
-              async () => ({}),
-              globalThis.fetch,
-              undefined,
-              undefined,
-              identity,
-            )
-          : undefined;
-    if (args.auth === 'desktop' && transport) await preflightCloudBrain(args.serverUrl, transport);
+        : createAuthenticatedTransport(
+            args.serverUrl,
+            async () => ({}),
+            globalThis.fetch,
+            undefined,
+            undefined,
+            identity,
+          );
+    if (args.auth === 'desktop') await preflightCloudBrain(args.serverUrl, transport);
     const config: SyncCoordinatorConfig = {
       folder: args.folder,
       serverUrl: args.serverUrl,
@@ -173,8 +169,8 @@ export async function runCli(argv: readonly string[], deps: RunCliDeps = {}): Pr
       onEvent: (event) => logRecoveryEvent(logger, event),
       ...(deps.logger !== undefined && { logger: deps.logger }),
       ...(deps.docFilter !== undefined && { docFilter: deps.docFilter }),
-      ...(transport && { transport }),
-      folderSync: protocol ? { identity } : 'legacy-local',
+      transport,
+      folderSync: { identity },
     };
     const daemon = await SyncCoordinator.start(config);
     logger.info(

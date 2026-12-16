@@ -365,7 +365,11 @@ async function publishOperation(
     object: staged.object,
     target:
       operation.kind === 'asset_create'
-        ? { kind: 'create', path: operation.path }
+        ? {
+            kind: 'create',
+            path: operation.path,
+            ...(operation.naming === undefined ? {} : { naming: operation.naming }),
+          }
         : { kind: 'update', assetId: operation.item.resource.itemId },
     attribution: job.attribution,
     ...(job.executableBit === undefined ? {} : { executable: job.executableBit }),

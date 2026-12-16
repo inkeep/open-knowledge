@@ -919,7 +919,7 @@ export class FolderSyncBatchRunner implements ApprovedBatchRunner {
       )
         throw stagingStop(uploaded, operation, batch.identity, this.#session);
       throw new Error(
-        `the attachment ${path} could not be uploaded (${uploaded.kind === 'refused' ? uploaded.refusal : 'transient'})`,
+        `the attachment ${path} could not be uploaded (${uploaded.kind === 'refused' ? uploaded.refusal.kind : 'transient'})`,
       );
     }
     return { kind: 'none' };

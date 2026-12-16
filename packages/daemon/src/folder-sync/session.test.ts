@@ -22,23 +22,31 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { IgnorePolicyUnavailableError } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { createAssetHttp } from '../asset-http.ts';
 import { pathFold, type RelPath } from '../asset-model.ts';
 import { BindingSafetyGate } from '../binding-safety/binding-safety-gate.ts';
+import { SafetyRefusedError } from '../binding-safety/safety-model.ts';
+import { contentHash } from '../content-hash.ts';
 import { CustodyStore } from '../custody-store.ts';
+import { DeleteSync } from '../delete-sync.ts';
 import {
+  classifyFailure,
   creationNotCommitted,
   DocumentAdmissionRefused,
   FolderSyncNotReadyError,
   FolderSyncOperationFailedError,
+  FolderSyncSnapshotBusyError,
 } from '../failure-classes.ts';
 import { createFolderScope, mayReadFile } from '../folder-scope.ts';
 import { createDaemonLogger, type DaemonLogger } from '../logger.ts';
+import { NoticeRecorder } from '../notices.ts';
 import { buildReviewSnapshot } from '../review-snapshot.ts';
 import {
   createAuthenticatedTransport,
   DaemonAuthenticationError,
   type DaemonTransport,
 } from '../transport.ts';
+import { Trash } from '../trash.ts';
 import { uploadCreateBodyRefusal } from '../upload-create-contract.test-helper.ts';
 import { createFolderSyncApi } from './api.ts';
 import { FolderSyncBatchRunner } from './approved-runner.ts';
@@ -416,6 +424,117 @@ describe('the folder sync session on the final wire contract', () => {
       content: async () => ({ kind: 'none' }),
     });
   }
+
+  test('publications queued behind one that waits out the folder settling are turned away with its refusal, while behind a running one they wait their turn', async () => {
+    await session.ready();
+    const running = Promise.withResolvers<void>();
+    const runningHolder = session.exclusive(() => running.promise);
+    const behindRunning = session.exclusive(async () => 'ran');
+    gate.enterSettling();
+    running.resolve();
+    await runningHolder;
+    await expect(behindRunning).resolves.toBe('ran');
+    gate.finishSettling();
+
+    const publication = gate.require('asset-publication', { relPath: 'a.png' });
+    const park = Promise.withResolvers<void>();
+    const waiting = session.exclusive(async () => {
+      await park.promise;
+      return session.parked(publication, () => publication.readmit(new AbortController().signal));
+    });
+    const behindWaiting = session.exclusive(async () => 'ran');
+    gate.enterSettling();
+    park.resolve();
+
+    await expect(behindWaiting).rejects.toMatchObject({
+      refusal: { reason: 'phase', phase: 'settling', holds: [] },
+    });
+    await expect(session.exclusive(async () => 'ran')).rejects.toBeInstanceOf(SafetyRefusedError);
+    gate.finishSettling();
+    await expect(waiting).resolves.toBe(true);
+    await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+  });
+
+  test('a publication arriving after one of two overlapping waits has ended is still turned away while the other waits', async () => {
+    await session.ready();
+    const running = Promise.withResolvers<void>();
+    const holder = Promise.withResolvers<void>();
+    const holding = session.exclusive(() => {
+      holder.resolve();
+      return running.promise;
+    });
+    await holder.promise;
+    const first = gate.require('asset-publication', { relPath: 'a.png' });
+    const second = gate.require('asset-publication', { relPath: 'b.png' });
+    gate.enterSettling();
+    const earlier = Promise.withResolvers<boolean>();
+    const firstWait = session.parked(first, () => earlier.promise);
+    const secondWait = session.parked(second, () => second.readmit(new AbortController().signal));
+    earlier.resolve(false);
+    await firstWait;
+
+    await expect(session.exclusive(async () => 'ran')).rejects.toBeInstanceOf(SafetyRefusedError);
+    gate.finishSettling();
+    await expect(secondWait).resolves.toBe(true);
+    running.resolve();
+    await holding;
+    await expect(session.exclusive(async () => 'ran')).resolves.toBe('ran');
+  });
+
+  test('a caller that needs the binding while the session registers again is not held behind a batch waiting out the folder settling', async () => {
+    cloud.bindings.push(SECOND);
+    await session.ready();
+    const operation = deleteOperation(1);
+    const waitingOut = Promise.withResolvers<void>();
+    const batch = session.exclusive((current) =>
+      session.runAutomatic(current, [{ operation, sourcePath: null }], {
+        admit: () => gate.require('remote-document-delete', { relPath: operation.path }),
+        content: async () => {
+          gate.enterSettling();
+          return { kind: 'none' };
+        },
+        readmit: (_op, permit, signal) =>
+          session.parked(permit, async () => {
+            waitingOut.resolve();
+            await permit.readmit(signal);
+            return { kind: 'admitted' };
+          }),
+      }),
+    );
+    await waitingOut.promise;
+    session.folderSyncRefused({
+      kind: 'binding-not-current',
+      cause: 'binding-not-found',
+      binding: identityHeaderValue(FIRST),
+    });
+
+    await expect(session.ready()).resolves.toEqual(SECOND);
+    gate.finishSettling();
+    await Promise.allSettled([batch]);
+  });
+
+  test.each([
+    ['a hold is raised', () => gate.raise('bulk-review-required', { cause: 'test' })],
+    ['the safety generation moves', () => gate.revoke('test')],
+  ])(
+    'a caller queued behind a waiting publication waits its turn when %s, since the publication then stops instead of waiting',
+    async (_title, interrupt) => {
+      await session.ready();
+      const publication = gate.require('asset-publication', { relPath: 'a.png' });
+      const park = Promise.withResolvers<void>();
+      const waiting = session.exclusive(async () => {
+        await park.promise;
+        return session.parked(publication, () => publication.readmit(new AbortController().signal));
+      });
+      const behind = session.exclusive(async () => 'ran');
+      gate.enterSettling();
+      interrupt();
+      park.resolve();
+
+      await expect(waiting).rejects.toBeInstanceOf(SafetyRefusedError);
+      await expect(behind).resolves.toBe('ran');
+    },
+  );
 
   test.each(['blocked', 'unknown', 'refused'] as const)(
     'an automatic operation whose registration comes back %s fails before anything is sent',
@@ -1062,6 +1181,31 @@ describe('the folder sync session on the final wire contract', () => {
     },
   );
 
+  test.each([
+    [
+      'cannot reach',
+      () => {
+        throw new TypeError('fetch failed');
+      },
+    ],
+    ['answers unavailable', () => new Response('offline', { status: 503 })],
+  ] as const)(
+    'a first start whose capabilities request the cloud %s keeps the folder held on the missing registration, so nothing syncs before the cloud registers it',
+    async (_answer, answer) => {
+      cloud.overrides.push((seen) =>
+        atCapabilities(seen.path, seen.method) ? answer() : undefined,
+      );
+
+      await session.start();
+
+      expect(cloud.seen.some((seen) => atCapabilities(seen.path, seen.method))).toBe(true);
+      expect(identity.current).toBeNull();
+      expect(gate.status.holds.map((hold) => hold.kind)).toEqual(['access-unavailable']);
+      expect(gate.admit('remote-document-send').kind).toBe('refused');
+      expect(gate.admit('local-landing').kind).toBe('refused');
+    },
+  );
+
   test('a binding the cloud no longer accepts registers again and adopts the new binding, never asking for an update', async () => {
     cloud.bindings.push(SECOND);
     expect(await session.ready()).toEqual(FIRST);
@@ -1595,6 +1739,81 @@ describe('the folder sync session on the final wire contract', () => {
     });
   });
 
+  test('a page path longer than folder sync accepts is refused as a name the cloud will not take, not as an interrupted create', async () => {
+    const relPath = `${'nested/'.repeat(600)}page.md`;
+    expect(relPath.length).toBeGreaterThan(FOLDER_SYNC_LIMITS.pathLength);
+
+    const failure = await new FolderSyncDocuments(session, silent)
+      .create(relPath, '# Deep\n', () => true)
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+    expect(failure).not.toBeNull();
+    expect(creationNotCommitted(failure)).toBe(true);
+    expect(classifyFailure(failure, 'batch-op')).toMatchObject({
+      reason: 'name-refused',
+      owner: 'user',
+    });
+    expect(gate.status.holds).toEqual([]);
+  });
+
+  test('a forced page delete the cloud refuses, whose page then cannot be read settled, records no deletion and fails for a retry', async () => {
+    await session.ready();
+    const relPath = 'forced.md';
+    const text = 'Cloud text.\n';
+    const item = { kind: 'document' as const, itemId: randomUUID() };
+    let reads = 0;
+    vi.spyOn(session.api, 'snapshot').mockImplementation(async (_id, subjects) => {
+      reads += 1;
+      return {
+        entries: subjects.map((subject, index) =>
+          reads === 1
+            ? {
+                index,
+                subject,
+                kind: 'document' as const,
+                path: relPath,
+                item,
+                version: 'ofs1.v1',
+                parent: { kind: 'root' as const },
+                pathVersion: 'ofs1.path1',
+                content: { source: text, digest: sha256Of(text), length: Buffer.byteLength(text) },
+              }
+            : { index, subject, kind: 'unavailable' as const, reason: 'busy' as const },
+        ),
+        dependencies: [],
+      };
+    });
+    cloud.refusalReason = 'stale_version';
+    const docId = 'forced';
+    const key = { workspaceId: WORKSPACE, docId };
+    custody.commit({
+      key,
+      seq: 1,
+      replicaUpdate: new TextEncoder().encode(`replica:${text}`),
+      baseBytes: new TextEncoder().encode(text),
+      mapping: { relPath, contentHash: contentHash(text), size: Buffer.byteLength(text) },
+    });
+    const documents = new FolderSyncDocuments(session, silent);
+    const deleteSync = new DeleteSync({
+      workspaceId: WORKSPACE,
+      boundFolder: join(base, 'folder'),
+      custody,
+      server: { conditionalDelete: (...args) => documents.delete(...args) },
+      trash: new Trash({ boundFolder: join(base, 'folder'), trashDir: join(base, 'trash') }),
+      notices: new NoticeRecorder(custody, silent),
+      safety: gate,
+    });
+
+    await expect(deleteSync.forceLocalDelete({ docId, relPath }, 2)).rejects.toBeInstanceOf(
+      FolderSyncSnapshotBusyError,
+    );
+    expect(reads).toBe(2);
+    expect(custody.findMappingByPath(WORKSPACE, relPath)?.docId).toBe(docId);
+  });
+
   async function renameRefusing(
     kind: 'document' | 'asset',
     refused: 'rename' | 'repair',
@@ -1756,6 +1975,73 @@ describe('the folder sync session on the final wire contract', () => {
     '$label rename the cloud refuses as stale is reported stale and not renamed here',
     async ({ kind }) => {
       expect(await renameRefusing(kind, 'rename', 'stale_version')).toEqual({ kind: 'stale' });
+    },
+  );
+
+  test.each(['rename', 'delete'] as const)(
+    'an attachment %s preserves a local admission failure instead of classifying it as a network failure',
+    async (operation) => {
+      const warn = vi.fn<DaemonLogger['warn']>();
+      const log: DaemonLogger = { debug: () => {}, info: () => {}, warn, error: () => {} };
+      const item = { kind: 'asset' as const, itemId: randomUUID() };
+      vi.spyOn(session.api, 'snapshot').mockImplementation(async (_id, subjects, renames = []) => ({
+        entries: subjects.map((subject, index) => {
+          const path = subject.kind === 'path' ? subject.path : '';
+          if (path !== 'private.png') return absentAt(index, path);
+          return {
+            index,
+            subject,
+            path,
+            kind: 'asset' as const,
+            item,
+            version: 'ofs1.source',
+            parent: { kind: 'root' as const },
+            pathVersion: 'ofs1.source-path',
+            content: {
+              digest: { kind: 'sha256' as const, value: 'a'.repeat(64) },
+              length: 4,
+              contentType: 'image/png',
+            },
+          };
+        }),
+        dependencies: renames.map((rename, index) => ({
+          index,
+          rename,
+          kind: 'complete' as const,
+          references: {
+            resource: { kind: 'references' as const, target: item },
+            version: 'ofs1.references',
+          },
+          referrers: [],
+        })),
+      }));
+      const error = Object.assign(new Error('Synthetic policy read failed'), { code: 'EIO' });
+      const assertAdmitted = () => {
+        throw error;
+      };
+      const http = new FolderSyncAssets({
+        channel: 'desktop_daemon',
+        session,
+        assertAdmitted: () => {},
+        serverUrl: BRAIN_URL,
+        fetch: vi.fn(),
+        logger: log,
+      }).decorate(createAssetHttp(BRAIN_URL, vi.fn(), log, { channel: 'desktop_daemon' }));
+
+      const result =
+        operation === 'rename'
+          ? http.renamePath(
+              'private.png' as RelPath,
+              'renamed.png' as RelPath,
+              undefined,
+              undefined,
+              assertAdmitted,
+            )
+          : http.deletePath('private.png' as RelPath, undefined, undefined, assertAdmitted);
+
+      await expect(result).rejects.toBe(error);
+      expect(cloud.requests((seen) => seen.path.includes('/operations/'))).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
     },
   );
 

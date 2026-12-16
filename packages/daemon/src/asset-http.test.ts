@@ -783,7 +783,7 @@ const replaceInput: UploadCreateInput = {
   target: { kind: 'replace', assetId: ASSET_ID, ifMatch: `"sha256-${OTHER_SHA}"` as CloudEtag },
 };
 
-test.each(['rename', 'delete', 'create', 'part', 'complete'] as const)(
+test.each(['create', 'part', 'complete'] as const)(
   '%s preserves a local admission failure instead of classifying it as a network failure',
   async (operation) => {
     const { http, sent, logged } = cloud(() => json(500, {}));
@@ -792,21 +792,11 @@ test.each(['rename', 'delete', 'create', 'part', 'complete'] as const)(
       throw error;
     };
     const result =
-      operation === 'rename'
-        ? http.renamePath(
-            'private.png' as RelPath,
-            'renamed.png' as RelPath,
-            undefined,
-            undefined,
-            assertAdmitted,
-          )
-        : operation === 'delete'
-          ? http.deletePath('private.png' as RelPath, undefined, undefined, assertAdmitted)
-          : operation === 'part'
-            ? http.sendPart(UPLOAD_ID, 1, new Uint8Array(BODY), BODY_SHA, { assertAdmitted })
-            : operation === 'complete'
-              ? http.completeUpload(UPLOAD_ID, { assertAdmitted })
-              : http.createUpload(mint, { assertAdmitted });
+      operation === 'part'
+        ? http.sendPart(UPLOAD_ID, 1, new Uint8Array(BODY), BODY_SHA, { assertAdmitted })
+        : operation === 'complete'
+          ? http.completeUpload(UPLOAD_ID, { assertAdmitted })
+          : http.createUpload(mint, { assertAdmitted });
     await expect(result).rejects.toBe(error);
     expect(sent).toEqual([]);
     expect(logged).toEqual([]);
@@ -1834,87 +1824,6 @@ describe('the uploader guard on upload calls', () => {
   });
 });
 
-describe('renamePath', () => {
-  test('POSTs an asset-kind rename body', async () => {
-    const { http, sent } = cloud(() =>
-      json(200, { renamed: [], renamedAssets: [], rewrittenDocs: [] }),
-    );
-
-    expect(await http.renamePath('a.png' as RelPath, 'img/b.png' as RelPath)).toEqual({
-      kind: 'renamed',
-    });
-    const [request] = sent;
-    expect(`${request?.method} ${request?.url}`).toBe(
-      'POST http://cloud.test/projects/p1/api/rename-path',
-    );
-    expect(JSON.parse(String(request?.body))).toEqual({
-      kind: 'asset',
-      fromPath: 'a.png',
-      toPath: 'img/b.png',
-    });
-  });
-
-  test.each([
-    [
-      '404',
-      'a.png',
-      'b.png',
-      () => problem(404, 'urn:openknowledge:error:doc-not-found'),
-      { kind: 'source-gone' },
-    ],
-    [
-      '409',
-      'a.png',
-      'b.png',
-      () => problem(409, 'urn:openknowledge:error:doc-already-exists'),
-      { kind: 'name-taken' },
-    ],
-    [
-      '409 on a case clash with another record',
-      'img/a.png',
-      'img/logo.png',
-      () =>
-        problemWith(409, 'urn:openknowledge:error:name-collision', {
-          reason: 'case-clash',
-          clashesWith: 'img/Logo.png',
-        }),
-      { kind: 'name-clash', clashesWith: 'img/Logo.png' },
-    ],
-    [
-      '400 invalid path',
-      'a.png',
-      'b .png',
-      () => problem(400, 'urn:openknowledge:error:invalid-request'),
-      { kind: 'refused', reason: 'invalid-path' },
-    ],
-    [
-      '400 reserved path',
-      'a.png',
-      '.openknowledge/a.png',
-      () => problem(400, 'urn:openknowledge:error:reserved-doc-name'),
-      { kind: 'refused', reason: 'reserved-path' },
-    ],
-    [
-      '422',
-      'a.png',
-      'b.png',
-      () => problem(422, 'urn:openknowledge:error:rename-too-many-documents'),
-      { kind: 'refused', reason: 'too-many-references' },
-    ],
-    [
-      '500',
-      'a.png',
-      'b.png',
-      () => problem(500, 'urn:openknowledge:error:storage-error'),
-      { kind: 'transient' },
-    ],
-  ])('maps %s', async (_label, from, to, respond, expected) => {
-    const { http } = cloud(respond);
-
-    expect(await http.renamePath(from as RelPath, to as RelPath)).toEqual(expected);
-  });
-});
-
 describe('rewriteAssetLinks', () => {
   test('POSTs the paths and the named pages, and answers the rewritten and skipped pages', async () => {
     const { http, sent } = cloud(() =>
@@ -2328,35 +2237,6 @@ describe('pageNames', () => {
       kind: 'transient',
       unreachable: true,
     });
-  });
-});
-
-describe('deletePath', () => {
-  test('POSTs an asset-kind delete body', async () => {
-    const { http, sent } = cloud(() => json(200, { deletedDocNames: [] }));
-
-    expect(await http.deletePath('img/logo.png' as RelPath)).toEqual({ kind: 'deleted' });
-    expect(JSON.parse(String(sent[0]?.body))).toEqual({ kind: 'asset', path: 'img/logo.png' });
-    expect(sent[0]?.url).toBe('http://cloud.test/projects/p1/api/delete-path');
-  });
-
-  test.each([
-    ['404', () => problem(404, 'urn:openknowledge:error:doc-not-found'), { kind: 'already-gone' }],
-    [
-      '400 invalid path',
-      () => problem(400, 'urn:openknowledge:error:invalid-request'),
-      { kind: 'refused', reason: 'invalid-path' },
-    ],
-    [
-      '400 reserved path',
-      () => problem(400, 'urn:openknowledge:error:reserved-doc-name'),
-      { kind: 'refused', reason: 'reserved-path' },
-    ],
-    ['503', () => bare(503), { kind: 'transient' }],
-  ])('maps %s', async (_label, respond, expected) => {
-    const { http } = cloud(respond);
-
-    expect(await http.deletePath('img/logo.png' as RelPath)).toEqual(expected);
   });
 });
 

@@ -12,14 +12,6 @@ import { RETIRING_BRAIN_ROUTES } from './brain-retiring-routes.ts';
 
 const PACKAGES = new URL(`../../../${PACKAGES_SCAN_ROOT}/`, import.meta.url);
 
-const CLOUD_CALLERS = [
-  'daemon/src/asset-http.ts /api/delete-path',
-  'daemon/src/asset-http.ts /api/rename-path',
-  'daemon/src/delete-sync.ts /api/delete-path',
-  'daemon/src/rename-sync.ts /api/rename-path',
-  'daemon/src/sync-coordinator.ts /api/create-page',
-];
-
 const SERVING_OR_TRANSLATING_PACKAGES = new Set(SKIPPED_SCAN_PACKAGES);
 
 function brainHttp() {
@@ -56,8 +48,21 @@ function productionSources(directory: URL): URL[] {
   });
 }
 
-function retiringRouteCallers(): string[] {
-  const paths = [...new Set(RETIRING_BRAIN_ROUTES.map(({ path }) => path))];
+const RETIRING_PATHS = [...new Set(RETIRING_BRAIN_ROUTES.map(({ path }) => path))];
+
+function routeCallsIn(text: string): string[] {
+  const templated = text.includes('/api/${');
+  return RETIRING_PATHS.filter((path) => {
+    const tail = path.slice('/api/'.length);
+    return (
+      new RegExp(`${path.replaceAll('/', '\\/')}(?![\\w/.-])`).test(text) ||
+      (templated && text.includes(`'${tail}'`))
+    );
+  });
+}
+
+function scanForRetiringRouteCallers(): { scanned: string[]; callers: string[] } {
+  const scanned: string[] = [];
   const callers = new Set<string>();
   for (const entry of readdirSync(PACKAGES, { withFileTypes: true })) {
     if (!entry.isDirectory() || SERVING_OR_TRANSLATING_PACKAGES.has(entry.name)) continue;
@@ -69,19 +74,13 @@ function retiringRouteCallers(): string[] {
       continue;
     }
     for (const file of files) {
-      const text = readFileSync(file, 'utf8');
-      const templated = text.includes('/api/${');
-      for (const path of paths) {
-        const tail = path.slice('/api/'.length);
-        if (
-          new RegExp(`${path.replaceAll('/', '\\/')}(?![\\w/.-])`).test(text) ||
-          (templated && text.includes(`'${tail}'`))
-        )
-          callers.add(`${file.href.slice(PACKAGES.href.length)} ${path}`);
-      }
+      const relative = file.href.slice(PACKAGES.href.length);
+      scanned.push(relative);
+      for (const path of routeCallsIn(readFileSync(file, 'utf8')))
+        callers.add(`${relative} ${path}`);
     }
   }
-  return [...callers].sort();
+  return { scanned, callers: [...callers].sort() };
 }
 
 describe('the /api routes kept for installed 0.x apps', () => {
@@ -91,8 +90,20 @@ describe('the /api routes kept for installed 0.x apps', () => {
     );
   });
 
-  it('are called outside the app only by the known callers', () => {
-    expect(retiringRouteCallers()).toEqual(CLOUD_CALLERS);
+  it('are not called outside the app', () => {
+    const { scanned, callers } = scanForRetiringRouteCallers();
+    expect(scanned).toContainEqual(expect.stringMatching(/^daemon\/src\//));
+    expect(callers).toEqual([]);
+  });
+
+  it('are found by the caller scan in source that calls one', () => {
+    expect(routeCallsIn("await fetch('/api/create-page', { method: 'POST' })")).toEqual([
+      '/api/create-page',
+    ]);
+    expect(routeCallsIn(`const route = 'rename-path'; fetch(\`/api/\${route}\`)`)).toEqual([
+      '/api/rename-path',
+    ]);
+    expect(routeCallsIn("fetch('/api/create-pages')")).toEqual([]);
   });
 
   it('each names the /v1 operation that replaces it', () => {

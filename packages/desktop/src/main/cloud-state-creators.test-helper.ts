@@ -465,10 +465,13 @@ export async function runCloudStateCreator(name: string, home: string) {
       const { bindingStateDir } = await import('../../../daemon/src/state-dir.ts');
       const { createDaemonLogger } = await import('../../../daemon/src/logger.ts');
       const { SyncCoordinator } = await import('../../../daemon/src/sync-coordinator.ts');
+      const { FolderSyncIdentitySlot } = await import(
+        '../../../daemon/src/folder-sync/identity.ts'
+      );
       const folder = brainFolder(home);
       const serverUrl = 'http://127.0.0.1:1';
       const running = await SyncCoordinator.start({
-        folderSync: 'legacy-local',
+        folderSync: { identity: new FolderSyncIdentitySlot() },
         folder,
         stateDir: bindingStateDir(serverUrl, folder),
         workspaceId,

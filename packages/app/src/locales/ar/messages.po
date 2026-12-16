@@ -8138,12 +8138,6 @@ msgstr "تم الاحتفاظ بمحتواك"
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "تم الاحتفاظ بنسختك باسم {detail}. نسخة السحابة موجودة في {path}"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "تم الاحتفاظ بتهجئتك {path}. تهجئته في السحابة {detail}"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "تم الاحتفاظ بتهجئتك {path}. تهجئته في السحابة مختلفة"
-
 msgid "keyboard shortcuts"
 msgstr "اختصارات لوحة المفاتيح"
 

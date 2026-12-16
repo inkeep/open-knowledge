@@ -4,14 +4,13 @@ import type {
   FolderSyncOperation,
   FolderSyncOperationRefusalReason,
 } from '@inkeep/openknowledge-core/public-api';
-import { foldCatalogName } from '../storage/asset-naming-policy.ts';
 import type {
   FolderSyncCatalog,
   FolderSyncFence,
   FolderSyncPathOccupant,
 } from '../storage/folder-sync-store.ts';
 import { decodeFolderSyncVersion } from './item-version.ts';
-import { parentPathOf } from './versions.ts';
+import { namesSameDocument, parentPathOf } from './versions.ts';
 
 export type FolderSyncGuardFailure = Extract<
   FolderSyncOperationRefusalReason,
@@ -133,7 +132,7 @@ function checkItem(
       observed.headSeq !== expected.seq ||
       observed.pathRevision !== expected.pathRevision ||
       observed.deleted !== expected.deleted ||
-      (path !== undefined && foldCatalogName(observed.path) !== foldCatalogName(path))
+      (path !== undefined && !namesSameDocument(observed.path, path))
     )
       return 'stale_version';
     return undefined;
@@ -152,11 +151,11 @@ function checkItem(
 }
 
 interface PathCheck {
-  readonly absence: boolean;
+  readonly occupant: 'absent' | 'unchanged' | 'any';
   readonly createsParent: boolean;
   readonly expectation: Expectation;
   readonly admittedSiblingId?: string;
-  readonly renamedInPlaceId?: string;
+  readonly renamedInPlace?: ItemResource;
 }
 
 function checkPath(
@@ -168,7 +167,9 @@ function checkPath(
 ): FolderSyncGuardFailure | undefined {
   const observed = context.catalog.path(transaction, resource.path);
   const renamedItself = (candidate: OccupantIdentity): boolean =>
-    candidate?.kind === 'document' && candidate.itemId === check.renamedInPlaceId;
+    candidate !== null &&
+    candidate.kind === check.renamedInPlace?.kind &&
+    candidate.itemId === check.renamedInPlace.itemId;
   const occupant =
     (observed.occupant?.kind === 'document' &&
       observed.occupant.itemId === check.admittedSiblingId) ||
@@ -177,10 +178,10 @@ function checkPath(
       : observed.occupant;
   const expected = decodeFolderSyncVersion(token, context.projectId);
   if (expected?.resource !== 'path') return 'stale_version';
-  if (check.absence) {
+  if (check.occupant === 'absent') {
     if (occupant !== null || (expected.occupant !== null && !renamedItself(expected.occupant)))
       return 'destination_conflict';
-  } else if (!sameOccupant(occupant, expected.occupant))
+  } else if (check.occupant === 'unchanged' && !sameOccupant(occupant, expected.occupant))
     return occupant !== null && expected.occupant === null
       ? 'destination_conflict'
       : 'identity_changed';
@@ -196,6 +197,10 @@ function checkPath(
   if (parent.kind === 'new_folder' && check.expectation.kind === 'snapshot') return undefined;
   const parentId = observed.parent.kind === 'folder' ? observed.parent.folderId : null;
   return parentId === expected.parentId ? undefined : 'parent_changed';
+}
+
+function keepsName(operation: FolderSyncOperation): boolean {
+  return operation.kind === 'asset_create' && operation.naming === 'keep';
 }
 
 function admittedTextSiblingId(
@@ -216,11 +221,12 @@ function admittedTextSiblingId(
     : undefined;
 }
 
-function renamedInPlaceId(operation: FolderSyncOperation): string | undefined {
+function renamedInPlace(operation: FolderSyncOperation): ItemResource | undefined {
+  if (operation.kind === 'asset_rename') return operation.item.resource;
   if (operation.kind !== 'document_rename') return undefined;
   return textSiblingOfPage(operation.fromPath) === operation.toPath ||
     textSiblingOfPage(operation.toPath) === operation.fromPath
-    ? operation.item.resource.itemId
+    ? operation.item.resource
     : undefined;
 }
 
@@ -356,14 +362,14 @@ export function checkFolderSyncGuards(
     const parent = parentPathOf(resource.path);
     const folders = destination.effects.createsFolders;
     const siblingId = admittedTextSiblingId(context, transaction, operation);
-    const inPlaceId = renamedInPlaceId(operation);
+    const inPlace = renamedInPlace(operation);
     const failure =
       checkPath(context, transaction, resource, versionOf(resource, expected), {
-        absence: true,
+        occupant: keepsName(operation) ? 'any' : 'absent',
         createsParent: parent !== undefined && folders.includes(parent),
         expectation: expected,
         ...(siblingId === undefined ? {} : { admittedSiblingId: siblingId }),
-        ...(inPlaceId === undefined ? {} : { renamedInPlaceId: inPlaceId }),
+        ...(inPlace === undefined ? {} : { renamedInPlace: inPlace }),
       }) ?? checkFolders(context, transaction, resource.path, folders);
     if (failure) return failure;
   }
@@ -371,7 +377,7 @@ export function checkFolderSyncGuards(
     const { resource, expected } = removed.guard;
     const failure =
       checkPath(context, transaction, resource, versionOf(resource, expected), {
-        absence: false,
+        occupant: 'unchanged',
         createsParent: false,
         expectation: expected,
       }) ?? removed.remains(context, transaction);
@@ -382,7 +388,7 @@ export function checkFolderSyncGuards(
     const failure =
       resource.kind === 'path'
         ? checkPath(context, transaction, resource, token, {
-            absence: false,
+            occupant: 'unchanged',
             createsParent: false,
             expectation: expected,
           })

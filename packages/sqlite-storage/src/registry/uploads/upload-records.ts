@@ -373,7 +373,7 @@ export type UploadCommitResult =
   | Exclude<UploadEventResult, { kind: 'moved' } | { kind: 'unchanged' }>;
 
 export type FolderSyncUploadTarget =
-  | { readonly kind: 'create'; readonly path: string }
+  | { readonly kind: 'create'; readonly path: string; readonly naming?: 'exact' | 'keep' }
   | { readonly kind: 'update'; readonly assetId: string };
 
 export interface FolderSyncUploadPublication {

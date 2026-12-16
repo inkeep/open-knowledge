@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { relative } from 'node:path';
+import { isReservedCatalogPath } from '@inkeep/openknowledge-core';
 import type { FetchLike } from '@inkeep/openknowledge-core/cloud-auth';
 import type {
   FolderSyncOperationRefusalReason,
   FolderSyncReceipt,
 } from '@inkeep/openknowledge-core/public-api';
 import { servedDigester, servedDigestMatches } from '@inkeep/openknowledge-core/server';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import type {
+  AssetBaseHttp,
   AssetDeleteOutcome,
   AssetHttp,
   AssetRenameOutcome,
@@ -43,7 +46,7 @@ import type { DaemonLogger } from '../logger.ts';
 import { AdmissionCheck } from './admission-check.ts';
 import { type FolderSyncSnapshotEntry, type FolderSyncSnapshotSubject, failureOf } from './api.ts';
 import { addReferrerRepairs, contentFor } from './document-operations.ts';
-import type { ContentResult, PlannedOperation } from './executor.ts';
+import type { ContentResult, PlannedOperation, Readmission } from './executor.ts';
 import type { FolderSyncBindingIdentity } from './identity.ts';
 import type { JournalBatch, JournalOperation } from './journal.ts';
 import {
@@ -54,13 +57,14 @@ import {
   SnapshotIndex,
 } from './manifest.ts';
 import { type AutomaticResult, effectFor, type FolderSyncSession, targetPath } from './session.ts';
-import { stagingStop, type UploadAttempt, uploadAssetBytes } from './upload.ts';
+import { stagingStop, type UploadAttempt, type UploadRefusal, uploadAssetBytes } from './upload.ts';
 
 type AssetEntry = Extract<FolderSyncSnapshotEntry, { kind: 'asset' }>;
 
 const TRANSIENT = { kind: 'transient' } as const;
 const UNREACHABLE = { kind: 'transient', unreachable: true } as const;
 const NOT_ATTEMPTED = { kind: 'not-attempted' } as const;
+const CHANGED = { kind: 'changed' } as const;
 
 function etagOfEntry(entry: AssetEntry): CloudEtag {
   return etagOf(entry.content.digest);
@@ -115,7 +119,7 @@ export class FolderSyncAssets {
     this.#principal = config.principal ?? (() => null);
   }
 
-  decorate(base: AssetHttp): AssetHttp {
+  decorate(base: AssetBaseHttp): AssetHttp {
     return {
       ...base,
       createUpload: async () => {
@@ -136,7 +140,14 @@ export class FolderSyncAssets {
     for (const upload of uploads) {
       const { input, options } = upload;
       const principal = this.#principal();
-      if (input.localPath === undefined) upload.resolve(TRANSIENT);
+      if (
+        input.target.kind === 'mint' &&
+        isReservedCatalogPath(
+          input.target.folder === '' ? input.name : `${input.target.folder}/${input.name}`,
+        )
+      )
+        upload.resolve({ kind: 'reserved-path' });
+      else if (input.localPath === undefined) upload.resolve(TRANSIENT);
       else if (
         options.expectedPrincipal !== undefined &&
         principal !== null &&
@@ -176,6 +187,7 @@ export class FolderSyncAssets {
         const attempt = member.attempt;
         if (attempt?.kind === 'refused') member.resolve(refusedUpload(attempt.refusal));
         else if (attempt?.kind === 'unreachable') member.resolve(UNREACHABLE);
+        else if (attempt?.kind === 'changed') member.resolve(CHANGED);
         else if (
           siblingStopped &&
           member.operationId !== undefined &&
@@ -246,6 +258,12 @@ export class FolderSyncAssets {
           memberFor(op.operationId).admission.run(() =>
             this.#session.gate.require(effectFor(op.kind), { relPath: targetPath(op.operation) }),
           ),
+        readmit: async (op, permit, signal) => {
+          const member = memberFor(op.operationId);
+          const readmitted = await this.#readmitted(member, op, permit, stopping(member, signal));
+          if (readmitted.kind === 'changed') member.attempt = CHANGED;
+          return readmitted;
+        },
         assertAdmitted: (op) => memberFor(op.operationId).admission.assert(),
         content: (op, batch, permit, signal) =>
           this.#stage(memberFor(op.operationId), op, batch, permit, signal),
@@ -259,7 +277,7 @@ export class FolderSyncAssets {
     );
     if (result.kind !== 'refused') return null;
     const member = memberFor(result.operationId);
-    member.resolve(await this.#refused(identity, result.reason, member.input.target));
+    member.resolve(await this.#refused(identity, result.reason, member.input));
     unfinished.delete(member);
     return result.operationId;
   }
@@ -274,7 +292,7 @@ export class FolderSyncAssets {
     const operation = op.operation;
     if (operation.kind !== 'asset_create' && operation.kind !== 'asset_update')
       throw new Error('Expected a registered attachment publication');
-    const signal = member.options.signal;
+    const signal = stopping(member, cancel);
     const sourcePath = toPosix(relative(this.#session.gate.rootPath, member.localPath));
     const attempt = await uploadAssetBytes({
       serverUrl: this.#serverUrl,
@@ -288,6 +306,7 @@ export class FolderSyncAssets {
             this.#assertAdmitted(operation.path);
           }),
         ),
+      readmit: () => this.#readmitted(member, op, permit, signal),
       operation,
       channel: this.#channel,
       association: {
@@ -298,7 +317,7 @@ export class FolderSyncAssets {
       idempotencyKey: `ok-upload-${randomUUID()}`,
       onCreated: (id, parts) =>
         this.#session.journal.attachUpload(batch.batchKey, op.position, id, parts),
-      signal: signal ? AbortSignal.any([cancel, signal]) : cancel,
+      signal,
     });
     if (attempt.kind === 'uploaded')
       this.#session.journal.attachUploadEtag(batch.batchKey, op.position, attempt.etag);
@@ -314,6 +333,21 @@ export class FolderSyncAssets {
     )
       throw stagingStop(attempt, operation, batch.identity, this.#session);
     throw new FolderSyncNotReadyError(attempt.kind);
+  }
+
+  async #readmitted(
+    member: Publication,
+    op: JournalOperation,
+    permit: SafetyPermit,
+    signal: AbortSignal,
+  ): Promise<Readmission> {
+    return this.#session.parked(permit, async () => {
+      for (;;) {
+        if ((await member.readmit(signal)) === 'changed')
+          return { kind: 'changed', path: targetPath(op.operation) };
+        if (!(await permit.readmit(signal))) return { kind: 'admitted' };
+      }
+    });
   }
 
   async rename(
@@ -333,14 +367,14 @@ export class FolderSyncAssets {
       const source = view.at(fromPath);
       if (source === undefined || source.kind === 'unavailable') return TRANSIENT;
       if (source.kind !== 'asset') return { kind: 'source-gone' };
-      if (!matchesRecord(source, expected)) return { kind: 'stale' };
+      if (source.path !== fromPath || !matchesRecord(source, expected)) return { kind: 'stale' };
       const destination = view.at(toPath);
       if (
-        destination !== undefined &&
-        destination.kind === 'asset' &&
-        destination.item.itemId === source.item.itemId
+        destination?.kind === 'asset' &&
+        destination.item.itemId !== source.item.itemId &&
+        destination.path !== toPath
       )
-        return { kind: 'case-only', cloudPath: source.path as RelPath };
+        return { kind: 'name-clash', clashesWith: destination.path as RelPath };
       const dependencies = await api.snapshot(identity, [], [{ item: source.item, toPath }]);
       const dependency = dependencies.dependencies[0];
       if (dependency === undefined) return TRANSIENT;
@@ -463,6 +497,8 @@ export class FolderSyncAssets {
     }
     const path = target.folder === '' ? input.name : `${target.folder}/${input.name}`;
     const existing = view.at(path);
+    if (existing?.kind === 'asset' && existing.path !== path)
+      return { kind: 'name-clash', clashesWith: existing.path as RelPath };
     if (
       existing?.kind === 'asset' &&
       existing.content.length === content.length &&
@@ -477,8 +513,11 @@ export class FolderSyncAssets {
         etag: etagOfEntry(existing),
       };
     }
+    if (!validateDestinationPath(path).ok) return { kind: 'name-refused' };
     try {
-      return builder.create('asset_create', path, content);
+      return input.naming === 'exact'
+        ? builder.create('asset_create', path, content)
+        : builder.createKeepingName(path, content);
     } catch (error) {
       if (!(error instanceof ManifestProblemError)) throw error;
       return error.problem.code === 'unavailable' ? TRANSIENT : { kind: 'name-refused' };
@@ -524,7 +563,7 @@ export class FolderSyncAssets {
   async #refused(
     identity: FolderSyncBindingIdentity,
     reason: FolderSyncOperationRefusalReason,
-    target: UploadCreateInput['target'],
+    { target, naming }: UploadCreateInput,
   ): Promise<UploadCreateOutcome> {
     switch (reason) {
       case 'stale_version':
@@ -532,8 +571,11 @@ export class FolderSyncAssets {
         return target.kind === 'mint'
           ? { kind: 'name-refused' }
           : this.#currentEtag(identity, target.assetId);
-      case 'invalid_name':
       case 'destination_conflict':
+        return target.kind === 'mint' && naming === 'exact'
+          ? { kind: 'name-taken' }
+          : { kind: 'name-refused' };
+      case 'invalid_name':
       case 'parent_changed':
         return { kind: 'name-refused' };
       case 'storage_full':
@@ -562,7 +604,7 @@ export class FolderSyncAssets {
   }
 
   async #completeUnowned(
-    base: AssetHttp,
+    base: AssetBaseHttp,
     uploadId: string,
     options?: UploadCallOptions,
   ): Promise<UploadCompleteOutcome> {
@@ -618,27 +660,19 @@ function publishedUpload(
   };
 }
 
+function stopping(member: UploadGroupMember, signal: AbortSignal): AbortSignal {
+  const stopped = member.options.signal;
+  return stopped === undefined ? signal : AbortSignal.any([signal, stopped]);
+}
+
 function stoppingOperation(error: unknown): string | null {
   return error instanceof FolderSyncOperationFailedError && 'operationId' in error.stop
     ? error.stop.operationId
     : null;
 }
 
-function refusedUpload(
-  refusal: Extract<UploadAttempt, { kind: 'refused' }>['refusal'],
-): UploadCreateOutcome {
-  switch (refusal) {
-    case 'path-refused':
-      return TRANSIENT;
-    case 'throttled':
-      return { kind: 'throttled', retryAfterMs: 30_000 };
-    case 'over-quota':
-      return { kind: 'over-quota', limitBytes: null };
-    case 'lost-access':
-      return { kind: 'lost-access' };
-    default:
-      return { kind: refusal };
-  }
+function refusedUpload(refusal: UploadRefusal): UploadCreateOutcome {
+  return refusal.kind === 'path-refused' ? TRANSIENT : refusal;
 }
 
 function renameRefusal(reason: FolderSyncOperationRefusalReason): AssetRenameOutcome {

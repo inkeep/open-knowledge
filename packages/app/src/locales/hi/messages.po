@@ -8138,12 +8138,6 @@ msgstr "आपका कॉन्टेंट सुरक्षित रखा
 msgid "Kept your copy as {detail}. The cloud's version is at {path}"
 msgstr "आपकी प्रति {detail} के रूप में रखी गई। क्लाउड वाला संस्करण {path} पर है"
 
-msgid "Kept your spelling {path}. The cloud spells it {detail}"
-msgstr "आपकी वर्तनी {path} रखी गई। क्लाउड में इसकी वर्तनी {detail} है"
-
-msgid "Kept your spelling {path}. The cloud spells it differently"
-msgstr "आपकी वर्तनी {path} रखी गई। क्लाउड में इसकी वर्तनी अलग है"
-
 msgid "keyboard shortcuts"
 msgstr "कीबोर्ड शॉर्टकट"
 

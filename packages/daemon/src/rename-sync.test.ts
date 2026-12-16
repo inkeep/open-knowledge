@@ -21,9 +21,9 @@ import { WriteEscapeError } from './folder-escape.ts';
 import { Materializer } from './materializer.ts';
 import {
   custodyLookup,
-  httpRenameClient,
   mappingVacated,
   type RenameFsAdapter,
+  type RenameServerClient,
   RenameSync,
 } from './rename-sync.ts';
 
@@ -32,23 +32,14 @@ const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
 
 function recordingServer() {
   const calls: Array<{ from: string; to: string }> = [];
-  return {
-    calls,
-    client: {
-      renamePath: async (from: string, to: string) => {
-        calls.push({ from, to });
-        return { renamed: [{ fromPath: from, toPath: to }] };
-      },
+  const client: RenameServerClient = {
+    conditionalRename: async (from, to) => {
+      calls.push({ from, to });
+      return { kind: 'renamed', repairsPending: 0 };
     },
   };
+  return { calls, client };
 }
-
-test('the rename client rejects a receipt with only the old document name fields', async () => {
-  const client = httpRenameClient('http://localhost', {
-    fetch: async () => Response.json({ renamed: [{ fromDocName: 'a', toDocName: 'b' }] }),
-  });
-  await expect(client.renamePath('a.md', 'b.md')).rejects.toThrow(/fromPath/);
-});
 
 describe('RenameSync', () => {
   let folder: string;

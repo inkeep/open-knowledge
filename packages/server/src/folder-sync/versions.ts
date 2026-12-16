@@ -1,4 +1,6 @@
 import type { FolderSyncGuardResource } from '@inkeep/openknowledge-core/public-api';
+import { wikiLinkStem } from '../doc-extensions.ts';
+import { foldCatalogName } from '../storage/asset-naming-policy.ts';
 import type {
   FolderSyncAssetObservation,
   FolderSyncDocumentObservation,
@@ -57,6 +59,14 @@ export function referenceSetDigest(
 
 export function referencesVersion(brainId: string, targetId: string, digest: string): string {
   return encodeFolderSyncVersion({ resource: 'references', projectId: brainId, targetId, digest });
+}
+
+export function namesSameDocument(storedPath: string, askedPath: string): boolean {
+  const stored = foldCatalogName(storedPath);
+  const asked = foldCatalogName(askedPath);
+  const storedStem = wikiLinkStem(stored);
+  const askedStem = wikiLinkStem(asked);
+  return storedStem === askedStem && (storedStem === stored) === (askedStem === asked);
 }
 
 export function parentPathOf(path: string): string | undefined {

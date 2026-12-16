@@ -24,7 +24,14 @@ const deletion = {
 
 describe('FolderSyncPathSchema', () => {
   test('accepts exact normalized brain-relative paths', () => {
-    for (const path of ['a.md', 'notes/plan.md', 'Café/naïve.md', 'a b/c.png'])
+    for (const path of [
+      'a.md',
+      'notes/plan.md',
+      'Café/naïve.md',
+      'a b/c.png',
+      'c\\d.txt',
+      'bell\u0007.txt',
+    ])
       expect(FolderSyncPathSchema.safeParse(path).success, path).toBe(true);
   });
 
@@ -36,7 +43,6 @@ describe('FolderSyncPathSchema', () => {
       'a//b.md',
       './a.md',
       'a/../b.md',
-      'a\\b.md',
       'a\u0000.md',
       'Café.md',
     ])
@@ -106,6 +112,44 @@ describe('FolderSyncOperationSchema', () => {
         JSON.stringify(candidate),
       ).toBe(false);
   });
+});
+
+test('an attachment create or rename destination may hold a backslash for the naming rules to judge, and a document one may not', () => {
+  const named = 'c\\d.md';
+  const destination = {
+    resource: { kind: 'path', path: named, parent: { kind: 'root' } },
+    predicate: 'absent',
+    expected: { kind: 'snapshot', version: 'absent' },
+  };
+  const { item, ...unguarded } = deletion;
+  const create = { ...unguarded, path: named, destination, effects: { createsFolders: [] } };
+  const assetCreate = {
+    ...create,
+    kind: 'asset_create',
+    content: { digest: `sha256:${'f'.repeat(64)}`, length: 3, contentType: 'text/markdown' },
+  };
+  const documentCreate = {
+    ...create,
+    kind: 'document_create',
+    content: { digest: `sha256:${'f'.repeat(64)}`, length: 3 },
+  };
+  const rename = { ...deletion, fromPath: 'a.md', toPath: named, destination };
+  const { path: _path, ...renameFields } = rename;
+  const documentRename = {
+    ...renameFields,
+    kind: 'document_rename',
+    effects: { createsFolders: [] },
+  };
+  const assetRename = {
+    ...documentRename,
+    kind: 'asset_rename',
+    item: { ...item, resource: { kind: 'asset', itemId: ITEM } },
+  };
+
+  for (const operation of [assetCreate, assetRename])
+    expect(FolderSyncOperationSchema.safeParse(operation).success, operation.kind).toBe(true);
+  for (const operation of [documentCreate, documentRename])
+    expect(FolderSyncOperationSchema.safeParse(operation).success, operation.kind).toBe(false);
 });
 
 test('an attachment create or update may say whether the file is executable, and no other operation may', () => {

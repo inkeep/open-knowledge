@@ -1,16 +1,7 @@
 import { join } from 'node:path';
-import { AgentWriteMdSuccessSchema, DocumentContentSchema } from '@inkeep/openknowledge-core';
-import { warningsField } from '@inkeep/openknowledge-core/public-api';
-import { type FileEntry, FilePageSchema } from '@inkeep/openknowledge-core/schemas/api';
 import { FSWatcher } from 'chokidar';
-import { expect, onTestFinished, vi } from 'vitest';
-import {
-  agentWriteMdRequest,
-  createPageRequest,
-  getServerState,
-  pollUntil,
-  type TestServer,
-} from '../../app/tests/integration/test-harness.ts';
+import { onTestFinished, vi } from 'vitest';
+import { pollUntil } from '../../app/tests/integration/test-harness.ts';
 import { CustodyStore } from './custody-store.ts';
 import type { DaemonTransport } from './transport.ts';
 
@@ -34,101 +25,6 @@ export function transportToHostWithoutUploads(
       return Response.json({ ...info, uploadLimits: null });
     },
   };
-}
-
-export async function seedCloudDocument(
-  server: TestServer,
-  path: string,
-  markdown: string,
-): Promise<void> {
-  const created = await createPageRequest(server, { path });
-  if (!created.ok)
-    throw new Error(`Fixture creation failed: ${created.status} ${await created.text()}`);
-  expect(await created.json()).toMatchObject({ document: { path } });
-  const written = await agentWriteMdRequest(server, {
-    docName: path,
-    markdown,
-    position: 'replace',
-  });
-  if (!written.ok)
-    throw new Error(`Fixture seed failed: ${written.status} ${await written.text()}`);
-  AgentWriteMdSuccessSchema.extend({ warnings: warningsField }).parse(await written.json());
-  expect(await listBrainEntries(server.baseUrl)).toContainEqual(
-    expect.objectContaining({ kind: 'document', path }),
-  );
-  expect(getServerState(server, path)?.ytext.toString()).toBe(markdown);
-}
-
-export async function cloudDocumentText(baseUrl: string, path: string): Promise<string | null> {
-  const entry = (await listBrainEntries(baseUrl)).find(
-    (listed) => listed.kind === 'document' && listed.path === path,
-  );
-  if (entry === undefined) return null;
-  return readCloudDocumentText(baseUrl, entry.path);
-}
-
-async function readCloudDocumentText(baseUrl: string, path: string): Promise<string | null> {
-  const response = await fetch(
-    `${baseUrl}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
-    { headers: { 'openknowledge-connection-type': 'cli' } },
-  );
-  if (response.status === 404) {
-    await response.body?.cancel();
-    return null;
-  }
-  if (!response.ok)
-    throw new Error(`Reading ${path} failed: ${response.status} ${await response.text()}`);
-  return DocumentContentSchema.parse(await response.json()).content;
-}
-
-export async function cloudDocumentsMatch(
-  baseUrl: string,
-  expected: Iterable<readonly [string, string]>,
-): Promise<boolean> {
-  const documents = [...expected];
-  if (documents.length === 0) return true;
-  const entries = await listBrainEntries(baseUrl);
-  for (const [path, text] of documents) {
-    const entry = entries.find((listed) => listed.kind === 'document' && listed.path === path);
-    if (entry === undefined || (await readCloudDocumentText(baseUrl, entry.path)) !== text)
-      return false;
-  }
-  return true;
-}
-
-export async function cloudDocumentsAbsent(
-  baseUrl: string,
-  paths: Iterable<string>,
-): Promise<string[]> {
-  const absent: string[] = [];
-  for (const path of paths) {
-    if ((await cloudDocumentText(baseUrl, path)) === null) absent.push(path);
-  }
-  return absent;
-}
-
-export async function listBrainEntries(baseUrl: string): Promise<FileEntry[]> {
-  const entries: FileEntry[] = [];
-  let cursor: string | null = null;
-  do {
-    const query = new URLSearchParams({ recursive: 'true', limit: '5000' });
-    if (cursor !== null) query.set('cursor', cursor);
-    const listed = await fetch(`${baseUrl}/v1/brains/local/files?${query}`, {
-      headers: { 'openknowledge-connection-type': 'cli' },
-    });
-    if (!listed.ok)
-      throw new Error(`Fixture listing failed: ${listed.status} ${await listed.text()}`);
-    const page = FilePageSchema.parse(await listed.json());
-    entries.push(...page.items);
-    cursor = page.nextCursor;
-  } while (cursor !== null);
-  return entries;
-}
-
-export async function listCloudDocNames(baseUrl: string): Promise<string[]> {
-  return (await listBrainEntries(baseUrl)).flatMap((entry) =>
-    entry.kind === 'document' ? [entry.path] : [],
-  );
 }
 
 export function isBrainListing(input: string): boolean {

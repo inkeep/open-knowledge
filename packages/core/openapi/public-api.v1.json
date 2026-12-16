@@ -15807,7 +15807,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+                "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
               },
               "version": {
                 "type": "string",
@@ -15895,7 +15895,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResource"
@@ -15959,7 +15959,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           }
         },
         "required": ["kind", "path"],
@@ -16294,7 +16294,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           }
         },
         "required": ["kind", "path"],
@@ -16339,7 +16339,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           }
         },
         "required": ["item", "toPath"],
@@ -16441,7 +16441,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResource"
@@ -16468,7 +16468,7 @@
           "pathVersion",
           "content"
         ],
-        "description": "Document with its saved edits."
+        "description": "Document with its saved edits. For a path that names a page by its other extension, `.md` or `.mdx`, `path` is the page’s own path."
       },
       "FolderSyncDocumentSource": {
         "type": "object",
@@ -16523,7 +16523,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResource"
@@ -16567,7 +16567,7 @@
           "pathVersion",
           "content"
         ],
-        "description": "Asset at the requested path or ID."
+        "description": "Asset at the requested path or ID. For a path, it can be an asset whose name differs only in letter case or in a way a Mac disk ignores, and `path` is that asset’s own spelling."
       },
       "FolderSyncAssetDigest": {
         "oneOf": [
@@ -16646,7 +16646,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResource"
@@ -16687,7 +16687,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResource"
@@ -16724,7 +16724,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResource"
@@ -16876,7 +16876,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "version": {
             "type": "string",
@@ -17041,7 +17041,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative document path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..`, backslashes and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "destination": {
             "$ref": "#/components/schemas/FolderSyncAbsenceGuard"
@@ -17154,7 +17154,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+                "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
               },
               "parent": {
                 "$ref": "#/components/schemas/FolderSyncParentResourceInput"
@@ -17187,7 +17187,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 4096,
-              "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+              "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
             },
             "description": "Paths of the missing parent folders to create. The operation creates only these folders and leaves links unchanged."
           }
@@ -17249,7 +17249,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -17325,13 +17325,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "toPath": {
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative document path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..`, backslashes and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -17391,7 +17391,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -17435,7 +17435,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "destination": {
             "$ref": "#/components/schemas/FolderSyncAbsenceGuard"
@@ -17449,6 +17449,11 @@
           "executable": {
             "description": "Matches the local file’s executable bit. Set to `true` to enable it or `false` to clear it. Only the OpenKnowledge folder sync client with the current binding can change this setting. Other clients’ values are ignored. New assets are non-executable by default.",
             "type": "boolean"
+          },
+          "naming": {
+            "description": "`exact` (default) refuses the operation when `path` is in use as it runs. `keep` publishes at the first free numbered name instead, such as `photo-1.png`, and the receipt names the path.",
+            "type": "string",
+            "enum": ["exact", "keep"]
           }
         },
         "required": [
@@ -17523,7 +17528,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -17574,13 +17579,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "toPath": {
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -17640,7 +17645,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -17684,7 +17689,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "destination": {
             "$ref": "#/components/schemas/FolderSyncAbsenceGuard"
@@ -17746,7 +17751,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "target": {
             "type": "string",
@@ -17777,7 +17782,7 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 4096,
-                "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+                "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
               },
               "parent": {
                 "$ref": "#/components/schemas/FolderSyncParentResourceInput"
@@ -17829,7 +17834,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "folder": {
             "$ref": "#/components/schemas/FolderSyncPathGuard"
@@ -17873,7 +17878,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "item": {
             "$ref": "#/components/schemas/FolderSyncItemGuard"
@@ -20330,7 +20335,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           }
         },
         "required": ["item", "toPath"],
@@ -20367,7 +20372,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           },
           "parent": {
             "$ref": "#/components/schemas/FolderSyncParentResourceInput"
@@ -20450,7 +20455,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           }
         },
         "required": ["kind", "path"],
@@ -20469,7 +20474,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096,
-            "description": "File path relative to the brain root, including the extension. Normalize to NFC and separate segments with a single `/`. Omit leading and trailing slashes. Empty segments, `.` and `..` are invalid."
+            "description": "Brain-relative path, including the extension, in NFC with single `/` separators. Empty segments, `.`, `..` and NUL are invalid. A new name that breaks the file naming rules is refused with `invalid_name`."
           }
         },
         "required": ["kind", "path"],

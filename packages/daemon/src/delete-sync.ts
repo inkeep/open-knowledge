@@ -1,8 +1,6 @@
 import { constants } from 'node:fs';
-import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { crossWith, type EffectGate, type SafetyPermit } from './binding-safety/safety-model.ts';
 import { contentHash } from './content-hash.ts';
-import { type CollisionServerClient, connectionCollisionClient } from './create-collision.ts';
 import type { BaseRecord, CustodyStore, DocKey } from './custody-store.ts';
 import { type DocReadFs, docReadFlags, nodeDocReadFs } from './doc-target.ts';
 import { isErrno } from './errno.ts';
@@ -13,11 +11,8 @@ import {
 } from './folder-escape.ts';
 import type { ConditionalDeleteOutcome } from './folder-sync/document-operations.ts';
 import type { ItemRef } from './folder-sync/manifest.ts';
-import { httpTimeoutSignal } from './http-timeout.ts';
 import type { NoticeRecorder } from './notices.ts';
 import { PublicationFileError } from './publication.ts';
-import { traceHeaders } from './telemetry.ts';
-import { type DaemonTransport, withRequestAdmission } from './transport.ts';
 import type { Trash } from './trash.ts';
 
 const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
@@ -28,6 +23,17 @@ const REMOTE_DELETE_ACTOR = 'openknowledge-service';
 
 const DELETE_LOST_TO_EDIT = 'delete-lost-to-edit';
 
+const DELETE_SENDS = 2;
+
+class CloudDeleteStaleError extends Error {
+  constructor(relPath: string) {
+    super(
+      `the cloud refused the delete of '${relPath}' as stale again after it was read unchanged; folder sync tries again later`,
+    );
+    this.name = 'CloudDeleteStaleError';
+  }
+}
+
 export type DeleteVsEdit = { readonly kind: 'propagate' } | { readonly kind: 'keep' };
 
 export function resolveDeleteVsEdit(base: string, otherSideCurrent: string): DeleteVsEdit {
@@ -35,50 +41,13 @@ export function resolveDeleteVsEdit(base: string, otherSideCurrent: string): Del
 }
 
 export interface DeleteServerClient {
-  fetchServerSource(docName: string, path: string): Promise<string | null>;
-  deletePath(relPath: string, assertAdmitted?: () => void): Promise<void>;
-  conditionalDelete?(
+  conditionalDelete(
     relPath: string,
     accept: (cloudText: string) => boolean,
     permit: SafetyPermit | undefined,
     target?: ItemRef,
     onRefused?: (item: ItemRef) => void,
   ): Promise<ConditionalDeleteOutcome>;
-}
-
-export function serverDeleteClient(
-  serverUrl: string,
-  reader: CollisionServerClient | undefined = undefined,
-  transport?: DaemonTransport,
-): DeleteServerClient {
-  const sourceReader = reader ?? connectionCollisionClient(serverUrl, undefined, transport);
-  const base = serverUrl.endsWith('/') ? serverUrl.slice(0, -1) : serverUrl;
-  return {
-    async fetchServerSource(docName, path) {
-      const doc = await sourceReader.fetchServerDoc(docName, path);
-      return doc?.content ?? null;
-    },
-    async deletePath(relPath, assertAdmitted) {
-      const send = transport?.fetch ?? fetch;
-      const admittedSend =
-        assertAdmitted === undefined ? send : withRequestAdmission(send, assertAdmitted);
-      const res = await admittedSend(`${base}/api/delete-path`, {
-        method: 'POST',
-        headers: traceHeaders({
-          'content-type': 'application/json',
-          [CONNECTION_TYPE_HEADER]: 'folder_sync',
-        }),
-        body: JSON.stringify({ kind: 'file', path: relPath }),
-        signal: httpTimeoutSignal(),
-      });
-      if (res.ok || res.status === 404) {
-        await res.body?.cancel();
-        return;
-      }
-      const detail = await res.text().catch(() => '');
-      throw new Error(`delete-path ${relPath} failed: ${res.status} ${detail}`.trim());
-    },
-  };
 }
 
 export interface LocalDeleteInput {
@@ -162,46 +131,12 @@ export class DeleteSync {
     this.#custody.readPublicationAbsence(key);
     const base = this.#custody.readBase(key);
     if (base === null) return { kind: 'skipped', reason: 'no-custody-base' };
-    const baseText = decoder.decode(base.baseBytes);
-    const docName = input.relPath;
-    const conditionalDelete = this.#server.conditionalDelete?.bind(this.#server);
-    if (conditionalDelete !== undefined) {
-      const outcome = await this.#deleteIfUnchanged(
-        conditionalDelete,
-        input,
-        key,
-        base,
-        permit,
-        seq,
-      );
-      this.#refusedDeleteTargets.delete(input.docId);
-      return outcome;
-    }
-
-    const serverSource = await this.#server.fetchServerSource(docName, input.relPath);
-    if (serverSource !== null && resolveDeleteVsEdit(baseText, serverSource).kind === 'keep') {
-      this.#recordLostRace(LOCAL_DELETE_ACTOR, docName, 'a newer server edit');
-      return { kind: 'kept', reason: DELETE_LOST_TO_EDIT };
-    }
-
-    if (!this.#stillBound(input.relPath, input.docId)) {
-      return { kind: 'skipped', reason: 'identity-fence' };
-    }
-    this.#assertAdmitted?.(input.relPath);
-    if (serverSource !== null)
-      await crossWith(permit, () =>
-        this.#server.deletePath(input.relPath, () => this.#assertAdmitted?.(input.relPath)),
-      );
-    this.#custody.commitDeletion(
-      key,
-      { relPath: input.relPath, contentHash: contentHash(baseText) },
-      seq,
-    );
-    return { kind: 'propagated' };
+    const outcome = await this.#deleteIfUnchanged(input, key, base, permit, seq);
+    this.#refusedDeleteTargets.delete(input.docId);
+    return outcome;
   }
 
   async #deleteIfUnchanged(
-    conditionalDelete: NonNullable<DeleteServerClient['conditionalDelete']>,
     input: LocalDeleteInput,
     key: DocKey,
     base: BaseRecord,
@@ -216,10 +151,13 @@ export class DeleteSync {
     const pin = (item: ItemRef) =>
       this.#refusedDeleteTargets.set(input.docId, { baseSeq: base.seq, item });
     let outcome: ConditionalDeleteOutcome;
+    let sends = 0;
     do {
+      if (sends === DELETE_SENDS) throw new CloudDeleteStaleError(input.relPath);
       if (!this.#stillBound(input.relPath, input.docId))
         return { kind: 'skipped', reason: 'identity-fence' };
-      outcome = await conditionalDelete(input.relPath, unchanged, permit, target, pin);
+      sends += 1;
+      outcome = await this.#server.conditionalDelete(input.relPath, unchanged, permit, target, pin);
       target = outcome.kind === 'stale' ? outcome.item : undefined;
       if (target !== undefined) pin(target);
     } while (
@@ -257,46 +195,22 @@ export class DeleteSync {
       return { kind: 'skipped', reason: 'identity-fence' };
     }
     this.#custody.readPublicationAbsence(key);
-    const docName = input.relPath;
-    if (this.#server.conditionalDelete !== undefined) {
-      const theirs = fence === undefined ? null : contentHash(fence.theirs);
-      const outcome = await this.#server.conditionalDelete(
-        input.relPath,
-        (cloudText) => theirs === null || contentHash(cloudText) === theirs,
-        permit,
-      );
-      if (outcome.kind === 'kept') return { kind: 'stale', cloudText: outcome.cloudText };
-      if (outcome.kind === 'stale' && outcome.cloudText !== null)
-        return { kind: 'stale', cloudText: outcome.cloudText };
-      const forcedBase = this.#custody.readBase(key);
-      this.#custody.commitDeletion(
-        key,
-        {
-          relPath: input.relPath,
-          contentHash: contentHash(forcedBase === null ? '' : decoder.decode(forcedBase.baseBytes)),
-        },
-        seq,
-      );
-      return { kind: 'propagated' };
-    }
-    const serverSource = await this.#server.fetchServerSource(docName, input.relPath);
-    if (
-      fence !== undefined &&
-      serverSource !== null &&
-      contentHash(serverSource) !== contentHash(fence.theirs)
-    ) {
-      return { kind: 'stale', cloudText: serverSource };
-    }
-    this.#assertAdmitted?.(input.relPath);
-    if (serverSource !== null)
-      await crossWith(permit, () =>
-        this.#server.deletePath(input.relPath, () => this.#assertAdmitted?.(input.relPath)),
-      );
-    const base = this.#custody.readBase(key);
-    const baseText = base === null ? '' : decoder.decode(base.baseBytes);
+    const theirs = fence === undefined ? null : contentHash(fence.theirs);
+    const outcome = await this.#server.conditionalDelete(
+      input.relPath,
+      (cloudText) => theirs === null || contentHash(cloudText) === theirs,
+      permit,
+    );
+    if (outcome.kind === 'kept') return { kind: 'stale', cloudText: outcome.cloudText };
+    if (outcome.kind === 'stale' && outcome.cloudText !== null)
+      return { kind: 'stale', cloudText: outcome.cloudText };
+    const forcedBase = this.#custody.readBase(key);
     this.#custody.commitDeletion(
       key,
-      { relPath: input.relPath, contentHash: contentHash(baseText) },
+      {
+        relPath: input.relPath,
+        contentHash: contentHash(forcedBase === null ? '' : decoder.decode(forcedBase.baseBytes)),
+      },
       seq,
     );
     return { kind: 'propagated' };

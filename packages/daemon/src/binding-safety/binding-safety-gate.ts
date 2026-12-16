@@ -182,13 +182,26 @@ class BatchGrant implements SafetyGrant {
   }
 }
 
+function waitsOutSettling(
+  refusal: SafetyRefusal,
+  generation: number,
+  grant: SafetyGrant | undefined,
+): boolean {
+  return (
+    grant === undefined &&
+    refusal.generation === generation &&
+    refusal.reason === 'phase' &&
+    refusal.phase === 'settling'
+  );
+}
+
 class GatePermit implements SafetyPermit {
   readonly effect: SafetyEffectKind;
   readonly scope: SafetyScope;
   readonly generation: number;
   readonly #gate: BindingSafetyGate;
   readonly #grant: SafetyGrant | undefined;
-  readonly #activity: number;
+  #activity: number;
 
   constructor(
     gate: BindingSafetyGate,
@@ -214,6 +227,27 @@ class GatePermit implements SafetyPermit {
       this.#grant,
       this.#activity,
     );
+  }
+
+  settlingRefusal(): SafetyRefusal | null {
+    const refusal = this.recheck();
+    return refusal !== null && waitsOutSettling(refusal, this.generation, this.#grant)
+      ? refusal
+      : null;
+  }
+
+  async readmit(signal: AbortSignal): Promise<boolean> {
+    const activity = await this.#gate.readmission(
+      this.effect,
+      this.scope,
+      this.generation,
+      this.#grant,
+      this.#activity,
+      signal,
+    );
+    if (activity === this.#activity) return false;
+    this.#activity = activity;
+    return true;
   }
 
   cross<T>(effect: () => T): T {
@@ -420,6 +454,39 @@ export class BindingSafetyGate implements EffectGate {
     if (activity !== this.#activity && revokedByActivity(effect))
       return this.#refusal('revoked', effect, []);
     return null;
+  }
+
+  async readmission(
+    effect: SafetyEffectKind,
+    scope: SafetyScope,
+    generation: number,
+    grant: SafetyGrant | undefined,
+    activity: number,
+    signal: AbortSignal,
+  ): Promise<number> {
+    for (;;) {
+      const refusal = this.recheckPermit(effect, scope, generation, grant, activity);
+      if (refusal === null) return activity;
+      if (waitsOutSettling(refusal, generation, grant)) {
+        await this.#nextChange(signal);
+        continue;
+      }
+      if (grant === undefined && refusal.generation === generation && refusal.reason === 'revoked')
+        return this.#activity;
+      throw new SafetyRefusedError(refusal);
+    }
+  }
+
+  #nextChange(signal: AbortSignal): Promise<void> {
+    signal.throwIfAborted();
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const aborted = () => reject(signal.reason);
+    const unsubscribe = this.onChange(() => resolve());
+    signal.addEventListener('abort', aborted, { once: true });
+    return promise.finally(() => {
+      unsubscribe();
+      signal.removeEventListener('abort', aborted);
+    });
   }
 
   trackInFlight<T>(result: T): T {
