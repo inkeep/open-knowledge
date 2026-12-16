@@ -4625,6 +4625,32 @@ test('a project skill update whose version is not recorded still updates, keeps 
     });
   }));
 
+test('a brain skill update whose version is not recorded names a private repository by its address alone, and fetched from the address it was imported from', () =>
+  inBrain(async (brainDir) => {
+    const upstream = [writerV1()];
+    const rig = await reimportRig(upstream, brainDir);
+    const store = {
+      ...rig.store,
+      recordBaseline: recordingBaselines(rig.read, { ok: false, reason: 'storage-failed' })
+        .recordBaseline,
+    };
+    const imported = 'https://fixture:synthetic-secret@git.example.com/acme/tools.git';
+    await importStudioSkill(store, fetch, { scope: 'project', source: imported, skill: 'writer' });
+    upstream[0] = writerV2();
+
+    const result = await reimportStudioSkill(store, { scope: 'project', name: 'writer' });
+
+    expect(result.warnings).toEqual([
+      {
+        code: 'skill_baseline_not_recorded',
+        detail: expect.stringMatching(
+          / import it again from https:\/\/git\.example\.com\/acme\/tools\.git\.$/,
+        ),
+      },
+    ]);
+    expect(rig.updateSources).toEqual([imported]);
+  }));
+
 test('a brain skill update whose version is too large to record says updating again will not record it', () =>
   inBrain(async (brainDir) => {
     const upstream = [writerV1()];

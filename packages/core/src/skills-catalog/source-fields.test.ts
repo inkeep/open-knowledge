@@ -5,6 +5,7 @@ import {
   ownerOf,
   parseSkillsShCatalogSource,
   skillsShSkillLinks,
+  sourceWithoutCredentials,
 } from './source-fields.ts';
 
 describe('parseSkillsShCatalogSource', () => {
@@ -107,4 +108,21 @@ describe('isLocalSkillSource', () => {
   ])('%s is not local', (source) => {
     expect(isLocalSkillSource(source)).toBe(false);
   });
+});
+
+describe('sourceWithoutCredentials', () => {
+  test.each([
+    ['https://fixture-token@github.com/acme/skills.git', 'https://github.com/acme/skills.git'],
+    ['ssh://git@github.com/acme/skills.git', 'ssh://git@github.com/acme/skills.git'],
+    ['ssh://git:fixture-secret@github.com/acme/skills.git', 'ssh://git@github.com/acme/skills.git'],
+  ])('%s is recorded as %s', (source, recorded) => {
+    expect(sourceWithoutCredentials(source)).toBe(recorded);
+  });
+
+  test.each(['git@github.com:acme/skills.git', 'https://GitHub.com/Acme/Skills'])(
+    '%s comes back unchanged',
+    (source) => {
+      expect(sourceWithoutCredentials(source)).toBe(source);
+    },
+  );
 });
