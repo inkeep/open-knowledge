@@ -76,6 +76,7 @@ import {
   previewConvertAlias,
   readConvertAccount,
   removeImportBrain,
+  storageLimitRefusal,
 } from './account.ts';
 import {
   type ConvertAttemptEvent,
@@ -105,6 +106,7 @@ import {
   keepsAlias,
   NO_LEFTOVER,
 } from './leftover-state.ts';
+import { firstCrossedStorageLimit, type WorkspaceStorageRoom } from './storage-preflight.ts';
 
 const BRAIN_NAME_MAX = 120;
 const TOKEN_RENEW_LEAD_MS = 60_000;
@@ -354,6 +356,8 @@ export function classifyConvertError(err: unknown): {
       return { problem: 'workspace-read-only', message: err.message };
     if (err.code === 'receipt-mismatch')
       return { problem: 'receipt-mismatch', message: err.message };
+    if (err.code === 'storage-limit-reached')
+      return { problem: 'plan-limit', message: err.message };
     if (
       err.code === 'source-schema-newer' ||
       err.code === 'source-schema-older' ||
@@ -711,6 +715,73 @@ export function createCloudConvertCoordinator(
     deps.logger.info({ attemptId: attempt.id, step, ...counts }, 'cloud.convert.step');
   }
 
+  async function readWorkspaceStorage(
+    attempt: Attempt,
+    account: ConvertAccountApi,
+  ): Promise<WorkspaceStorageRoom | undefined> {
+    const workspace = await accountRequest(account, 'Checking workspace storage', (client) =>
+      client.workspaces.get({ workspaceId: attempt.input.workspaceId, includeUsage: true }),
+    );
+    return workspace.usage;
+  }
+
+  async function refuseWithoutStorageRoom(
+    attempt: Attempt,
+    account: ConvertAccountApi,
+    sizes: ConvertExportSummary['storageBytes'],
+  ): Promise<void> {
+    const workspace = await withRetry(attempt, () => readWorkspaceStorage(attempt, account));
+    checkStop(attempt);
+    if (workspace === undefined)
+      throw new ConvertProblemError(
+        'cloud-unavailable',
+        'The cloud did not report how much storage this workspace uses.',
+      );
+    const crossed = firstCrossedStorageLimit(sizes, workspace);
+    if (crossed === null) return;
+    if (crossed.kind === 'brain')
+      throw new ConvertProblemError(
+        'brain-attachment-limit',
+        `This brain's attachments are more than one cloud brain holds (${crossed.maximum} bytes).`,
+      );
+    throw await storageLimitRefusal(
+      account,
+      attempt.input.workspaceId,
+      crossed.limit,
+      crossed.maximum,
+    );
+  }
+
+  async function currentAssetStorageLimit(
+    attempt: Attempt,
+    account: ConvertAccountApi,
+  ): Promise<number | null> {
+    try {
+      return (await readWorkspaceStorage(attempt, account))?.assetStorage.limit ?? null;
+    } catch (err) {
+      deps.logger.warn(
+        { attemptId: attempt.id, err: errorMessage(err) },
+        'cloud.convert.asset-limit-read-failed',
+      );
+      return null;
+    }
+  }
+
+  async function attachmentRefusal(
+    attempt: Attempt,
+    account: ConvertAccountApi,
+    err: unknown,
+  ): Promise<unknown> {
+    if (!(err instanceof CloudImportHttpError)) return err;
+    if (err.code === 'storage-full' && err.body?.capacity === undefined)
+      return new ConvertProblemError('brain-attachment-limit', err.message, { cause: err });
+    if (err.code !== 'storage-limit-reached') return err;
+    await abortImport(attempt);
+    const maximum = await currentAssetStorageLimit(attempt, account);
+    if (maximum === null) return err;
+    return storageLimitRefusal(account, attempt.input.workspaceId, 'assetStorage', maximum);
+  }
+
   function attachmentBytes(exported: ConvertExportSummary): number {
     return exported.attachments.reduce((sum, attachment) => sum + attachment.size, 0);
   }
@@ -720,6 +791,7 @@ export function createCloudConvertCoordinator(
     attempt: Attempt,
     exported: ConvertExportSummary,
     client: CloudImportClient,
+    account: ConvertAccountApi,
   ): Promise<ConvertReceipt> {
     const { attachments } = exported;
     const total = exported.batchFiles.length + attachments.length;
@@ -795,29 +867,33 @@ export function createCloudConvertCoordinator(
       (attachment) => attachment.sha256,
     );
     let sharedUploadFailed = false;
-    await mapWithConcurrency(
-      [...sameBytes.values()],
-      CLOUD_IMPORT_MAX_CONCURRENT_UPLOADS,
-      async (group) => {
-        for (const attachment of group) {
-          if (sharedUploadFailed) return;
-          try {
-            if ((await sendAttachment(attachment, () => sharedUploadFailed)) === 'abandoned')
-              return;
-          } catch (err) {
-            sharedUploadFailed = true;
-            if (!convertStopRequested(attempt.state))
-              deps.logger.warn(
-                { attemptId: attempt.id, sha256: attachment.sha256, err: errorMessage(err) },
-                'cloud.convert.attachment-upload-failed',
-              );
-            throw err;
+    try {
+      await mapWithConcurrency(
+        [...sameBytes.values()],
+        CLOUD_IMPORT_MAX_CONCURRENT_UPLOADS,
+        async (group) => {
+          for (const attachment of group) {
+            if (sharedUploadFailed) return;
+            try {
+              if ((await sendAttachment(attachment, () => sharedUploadFailed)) === 'abandoned')
+                return;
+            } catch (err) {
+              sharedUploadFailed = true;
+              if (!convertStopRequested(attempt.state))
+                deps.logger.warn(
+                  { attemptId: attempt.id, sha256: attachment.sha256, err: errorMessage(err) },
+                  'cloud.convert.attachment-upload-failed',
+                );
+              throw err;
+            }
           }
-        }
-      },
-    );
-    for (const attachment of attachments)
-      if (!sharesUplink(attachment)) await sendAttachment(attachment, () => false);
+        },
+      );
+      for (const attachment of attachments)
+        if (!sharesUplink(attachment)) await sendAttachment(attachment, () => false);
+    } catch (err) {
+      throw await attachmentRefusal(attempt, account, err);
+    }
     logStep(attempt, 'attachments-sent', {
       attachments: attachments.length,
       attachmentBytes: attachmentBytes(exported),
@@ -1247,24 +1323,28 @@ export function createCloudConvertCoordinator(
     }
   }
 
+  async function abortImport(attempt: Attempt): Promise<boolean> {
+    try {
+      await importClient(attempt, undefined).cancel(attempt.id);
+      send(attempt, { kind: 'import-aborted' });
+      return true;
+    } catch (err) {
+      deps.logger.warn(
+        { attemptId: attempt.id, err: errorMessage(err) },
+        'cloud.convert.abort-import-failed',
+      );
+      return false;
+    }
+  }
+
   async function cleanupBeforeSeal(
     host: ConvertHostClient,
     attempt: Attempt,
     cause: unknown,
   ): Promise<void> {
-    let aborted = attempt.state.holds.cloud === 'none';
-    if (attempt.state.holds.cloud === 'importing') {
-      try {
-        await importClient(attempt, undefined).cancel(attempt.id);
-        send(attempt, { kind: 'import-aborted' });
-        aborted = true;
-      } catch (err) {
-        deps.logger.warn(
-          { attemptId: attempt.id, err: errorMessage(err) },
-          'cloud.convert.abort-import-failed',
-        );
-      }
-    }
+    const aborted =
+      attempt.state.holds.cloud === 'none' ||
+      (attempt.state.holds.cloud === 'importing' && (await abortImport(attempt)));
     if (attempt.projectId !== null && attempt.account !== null) {
       if (aborted && attempt.projectUrl !== null) {
         leftover = {
@@ -1468,8 +1548,9 @@ export function createCloudConvertCoordinator(
         attachmentBytes: attachmentBytes(summary),
       });
       checkStop(attempt);
+      await refuseWithoutStorageRoom(attempt, account, summary.storageBytes);
       const client = importClient(attempt, attempt.abort.signal);
-      const expected = await upload(host, attempt, summary, client);
+      const expected = await upload(host, attempt, summary, client, account);
       checkStop(attempt);
 
       send(attempt, { kind: 'stage-reached', stage: 'checking' });

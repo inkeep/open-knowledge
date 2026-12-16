@@ -23,7 +23,7 @@ import {
   sealBrainImport,
   wipeBrainImport,
 } from './apply.ts';
-import { computeExpectedImportReceipt } from './expected-receipt.ts';
+import { computeExpectedImportReceipt, measureImportedDocumentBytes } from './expected-receipt.ts';
 import { buildBrainImportManifest } from './export.ts';
 import {
   type BrainImportBatch,
@@ -1533,4 +1533,27 @@ test.each([
     code: 'invalid-record',
     message,
   });
+});
+
+test('the document bytes measured from an export count what Cloud counts: text files and Markdown pages, including a skill entry document whose extension is upper case', async () => {
+  const seed = async (path: string, text: string) => {
+    const stored = storedDocumentPath(path);
+    const created = await sourceStorage.docRegistry.create(stored);
+    const epoch = sourceStorage.docRegistry.currentEpochForPath(stored);
+    if (!created.ok || !epoch) throw new Error(`fixture create of ${path} failed`);
+    const { bytes, doc } = updateFor(text);
+    doc.destroy();
+    await appendUpdate(created.id, epoch, 1, bytes, OWNER_LOCAL);
+  };
+  await seed('notes.md', '# Notes\n');
+  await seed('scripts/run.txt', 'echo hi\n');
+  await seed('.agents/skills/demo/body.txt', 'Skill body\n');
+  await source.query(
+    "UPDATE docs SET name = 'SKILL.MD', name_fold = 'skill.md' WHERE name = 'body.txt'",
+  );
+  const { manifest, batches } = await buildBrainImportManifest(source, {
+    ownerLocalIds: [OWNER_LOCAL],
+  });
+
+  expect(await measureImportedDocumentBytes(manifest, batches)).toBe(27);
 });

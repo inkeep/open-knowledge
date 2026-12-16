@@ -9070,6 +9070,12 @@ msgstr "브레인을 클라우드로 옮기려면 OpenKnowledge Cloud 앱이 필
 msgid "Moving this brain to the cloud"
 msgstr "이 브레인을 클라우드로 옮기는 중"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "이 브레인의 첨부 파일을 옮기면 워크스페이스가 {limit} 에셋 저장 공간 한도를 초과합니다."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "이 브레인의 페이지를 옮기면 워크스페이스가 {limit} 문서 저장 공간 한도를 초과합니다."
+
 msgid "Moving to .agents"
 msgstr ".agents로 이동 중"
 
@@ -15339,6 +15345,9 @@ msgstr "이 브레인은 <0/>의 파일을 가져옵니다. 동기화가 일시 
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "이 브레인은 폴더의 파일을 지금 상태 그대로 가져옵니다. 동기화가 일시 중지된 뒤 여기서 한 편집은 병합되며, 충돌하는 부분은 두 버전을 모두 유지합니다. 폴더에만 있는 파일은 추가됩니다. 폴더에 없는 페이지는 동기화가 일시 중지된 동안 편집한 경우가 아니면 이 브레인에서 제거됩니다."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "이 브레인의 첨부 파일이 클라우드 브레인 하나에 담을 수 있는 양보다 많습니다. 일부 첨부 파일을 제거한 다음 다시 시도하세요."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "이 브레인의 데이터베이스가 이 컴퓨터에 없습니다"
 
@@ -16326,6 +16335,15 @@ msgstr "계속 저장하려면 새 채팅을 시작하세요. 자세한 내용�
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "원래 폴더를 유지하려면 폴더 찾기를 선택해 그 폴더를 고르거나, 이 브레인을 내려받을 빈 폴더를 고르세요. 지금 그 자리에 있는 폴더를 대신 동기화하려면 이 폴더 사용을 선택하세요. 변경하기 전에 확인을 거칩니다."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "공간을 확보하려면 이 워크스페이스의 콘텐츠를 삭제하거나 워크스페이스 소유자에게 요금제 업그레이드를 요청하세요."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "공간을 확보하려면 이 워크스페이스의 콘텐츠를 삭제하거나 워크스페이스 결제 설정에서 요금제를 업그레이드하세요."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "공간을 확보하려면 이 워크스페이스의 콘텐츠를 삭제하세요. 워크스페이스 소유자는 워크스페이스 결제 설정에서 요금제를 업그레이드할 수도 있습니다."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "로컬 브레인으로 열려면 OpenKnowledge를 다시 시작한 다음 파일 > 폴더 열기를 사용하세요."

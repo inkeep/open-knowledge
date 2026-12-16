@@ -9070,6 +9070,12 @@ msgstr "Memindahkan otak ke cloud memerlukan aplikasi OpenKnowledge Cloud."
 msgid "Moving this brain to the cloud"
 msgstr "Memindahkan otak ini ke cloud"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "Memindahkan lampiran otak ini akan membuat ruang kerja melebihi batas penyimpanan aset sebesar {limit}."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "Memindahkan halaman otak ini akan membuat ruang kerja melebihi batas penyimpanan dokumen sebesar {limit}."
+
 msgid "Moving to .agents"
 msgstr "Memindahkan ke .agents"
 
@@ -15339,6 +15345,9 @@ msgstr "Otak ini akan mengambil file di <0/>. Suntingan yang Anda buat di sini s
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "Otak ini akan mengambil file folder sebagaimana adanya sekarang. Suntingan yang Anda buat di sini sejak sinkronisasi dijeda akan digabungkan; jika bertentangan, kedua versi disimpan. File yang hanya ada di folder akan ditambahkan. Halaman yang tidak ada di folder dihapus dari otak ini, kecuali Anda menyuntingnya selama sinkronisasi dijeda."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "Lampiran otak ini lebih banyak daripada yang dapat ditampung satu otak cloud. Hapus sebagian lampiran, lalu coba lagi."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "Basis data otak ini tidak ada di komputer ini"
 
@@ -16326,6 +16335,15 @@ msgstr "Agar tetap tersimpan, mulai obrolan baru. Log OpenKnowledge berisi detai
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "Untuk mempertahankan folder asli, pilih Temukan folder lalu pilih folder itu, atau pilih folder kosong untuk mengunduh otak ini ke dalamnya. Untuk menyinkronkan folder yang ada di sana sekarang, pilih Gunakan folder ini; Anda mengonfirmasi sebelum ada yang berubah."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "Untuk mengosongkan ruang, hapus konten di ruang kerja ini atau minta pemilik ruang kerja untuk meningkatkan paket."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "Untuk mengosongkan ruang, hapus konten di ruang kerja ini atau tingkatkan paket dari pengaturan Penagihan ruang kerja."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "Untuk mengosongkan ruang, hapus konten di ruang kerja ini, atau pemilik ruang kerja dapat meningkatkan paket dari pengaturan Penagihan ruang kerja."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "Untuk membukanya sebagai otak lokal, mulai ulang OpenKnowledge lalu gunakan Berkas > Buka folder."

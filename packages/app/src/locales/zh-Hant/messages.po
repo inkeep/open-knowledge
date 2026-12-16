@@ -9070,6 +9070,12 @@ msgstr "要將大腦移到雲端，需要 OpenKnowledge Cloud 應用程式。"
 msgid "Moving this brain to the cloud"
 msgstr "正在將這個大腦移到雲端"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "移動這個大腦的附件會使工作區超出 {limit} 的資產儲存空間上限。"
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "移動這個大腦的頁面會使工作區超出 {limit} 的文件儲存空間上限。"
+
 msgid "Moving to .agents"
 msgstr "正在移動到 .agents"
 
@@ -15339,6 +15345,9 @@ msgstr "此大腦將採用 <0/> 上的檔案。同步暫停後你在這裡所做
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "此大腦將依資料夾目前的狀態採用其中的檔案。同步暫停後你在這裡所做的編輯會被合併；發生衝突時，兩個版本都會保留。只存在於資料夾中的檔案會被新增。不在資料夾中的頁面會從此大腦中移除，除非你在同步暫停期間編輯過它們。"
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "這個大腦的附件超出一個雲端大腦能容納的量。請移除部分附件後再試。"
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "這部電腦上沒有這個大腦的資料庫"
 
@@ -16326,6 +16335,15 @@ msgstr "若要繼續儲存，請開始新的對話。OpenKnowledge 記錄檔中�
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "若要保留原本的資料夾，請選擇「找出資料夾」並選取它，或選取一個空資料夾，將這個大腦下載到其中。若要改為同步現在位於那裡的資料夾，請選擇「使用這個資料夾」；變更前需要你確認。"
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "若要騰出空間，請刪除此工作區中的內容，或請工作區擁有者升級方案。"
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "若要騰出空間，請刪除此工作區中的內容，或在工作區的帳單設定中升級方案。"
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "若要騰出空間，請刪除此工作區中的內容，或由工作區擁有者在工作區的帳單設定中升級方案。"
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "若要將它以本機大腦開啟，請重新啟動 OpenKnowledge，然後使用「檔案 > 開啟資料夾」。"

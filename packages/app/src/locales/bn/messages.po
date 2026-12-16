@@ -9070,6 +9070,12 @@ msgstr "ব্রেইন ক্লাউডে সরাতে OpenKnowledge C
 msgid "Moving this brain to the cloud"
 msgstr "এই ব্রেইনটি ক্লাউডে সরানো হচ্ছে"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "এই ব্রেইনের সংযুক্তি সরালে ওয়ার্কস্পেস তার {limit} সম্পদ সংরক্ষণ সীমা ছাড়িয়ে যাবে।"
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "এই ব্রেইনের পাতা সরালে ওয়ার্কস্পেস তার {limit} নথি সংরক্ষণ সীমা ছাড়িয়ে যাবে।"
+
 msgid "Moving to .agents"
 msgstr ".agents-এ সরানো হচ্ছে"
 
@@ -15339,6 +15345,9 @@ msgstr "এই ব্রেইন <0/>-এর ফাইলগুলো নেব
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "এই ব্রেইন ফোল্ডারের ফাইলগুলো এখন যেমন আছে তেমনই নেবে। সিঙ্ক থামার পর থেকে আপনি এখানে যে সম্পাদনা করেছেন সেগুলো মিশিয়ে দেওয়া হয়; যেখানে বিরোধ হয়, দুটি সংস্করণই রাখা হয়। শুধু ফোল্ডারে থাকা ফাইলগুলো যোগ করা হয়। যে পৃষ্ঠাগুলো ফোল্ডারে নেই সেগুলো এই ব্রেইন থেকে সরানো হয়, যদি না সিঙ্ক থেমে থাকার সময় আপনি সেগুলো সম্পাদনা করে থাকেন।"
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "এই ব্রেইনের সংযুক্তি একটি ক্লাউড ব্রেইনের ধারণক্ষমতার চেয়ে বেশি। কিছু সংযুক্তি সরিয়ে আবার চেষ্টা করুন।"
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "এই ব্রেইনের ডেটাবেস এই কম্পিউটারে নেই"
 
@@ -16326,6 +16335,15 @@ msgstr "সংরক্ষণ চালিয়ে যেতে, নতুন �
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "মূল ফোল্ডারটি রাখতে ফোল্ডার খুঁজে নিন বেছে নিয়ে সেটি নির্বাচন করুন, অথবা এই ব্রেইনটি ডাউনলোড করতে একটি খালি ফোল্ডার নির্বাচন করুন। তার বদলে এখন সেখানে থাকা ফোল্ডারটি সিঙ্ক করতে এই ফোল্ডারটি ব্যবহার করুন বেছে নিন; কিছু বদলানোর আগে আপনি নিশ্চিত করবেন।"
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "জায়গা খালি করতে, এই ওয়ার্কস্পেসের কিছু বিষয়বস্তু মুছুন বা ওয়ার্কস্পেসের কোনো মালিককে প্ল্যান আপগ্রেড করতে বলুন।"
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "জায়গা খালি করতে, এই ওয়ার্কস্পেসের কিছু বিষয়বস্তু মুছুন বা ওয়ার্কস্পেসের বিলিং সেটিংস থেকে প্ল্যান আপগ্রেড করুন।"
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "জায়গা খালি করতে, এই ওয়ার্কস্পেসের কিছু বিষয়বস্তু মুছুন, অথবা ওয়ার্কস্পেসের একজন মালিক ওয়ার্কস্পেসের বিলিং সেটিংস থেকে প্ল্যান আপগ্রেড করতে পারেন।"
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "এটি লোকাল ব্রেইন হিসেবে খুলতে, OpenKnowledge আবার শুরু করুন এবং তারপর ফাইল > ফোল্ডার খুলুন ব্যবহার করুন।"

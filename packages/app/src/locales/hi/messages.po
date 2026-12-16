@@ -9070,6 +9070,12 @@ msgstr "ब्रेन को क्लाउड में ले जाने 
 msgid "Moving this brain to the cloud"
 msgstr "इस ब्रेन को क्लाउड में ले जाया जा रहा है"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "इस ब्रेन के संलग्नक ले जाने से कार्यक्षेत्र अपनी {limit} की एसेट संग्रहण सीमा से आगे निकल जाएगा।"
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "इस ब्रेन के पेज ले जाने से कार्यक्षेत्र अपनी {limit} की दस्तावेज़ संग्रहण सीमा से आगे निकल जाएगा।"
+
 msgid "Moving to .agents"
 msgstr ".agents में ले जा रहे हैं"
 
@@ -15339,6 +15345,9 @@ msgstr "यह ब्रेन <0/> की फ़ाइलें ले ले�
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "यह ब्रेन फ़ोल्डर की फ़ाइलें वैसी ही ले लेगा जैसी वे अभी हैं। सिंक रुकने के बाद आपने यहाँ जो बदलाव किए हैं, वे मिला दिए जाते हैं; जहाँ टकराव हो, दोनों संस्करण रखे जाते हैं। जो फ़ाइलें सिर्फ़ फ़ोल्डर में हैं, वे जोड़ दी जाती हैं। जो पेज फ़ोल्डर में नहीं हैं, वे इस ब्रेन से हटा दिए जाते हैं, जब तक कि आपने सिंक रुके रहने के दौरान उन्हें संपादित न किया हो।"
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "इस ब्रेन के संलग्नक एक क्लाउड ब्रेन की क्षमता से ज़्यादा हैं। कुछ संलग्नक हटाएँ, फिर दोबारा कोशिश करें।"
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "इस ब्रेन का डेटाबेस इस कंप्यूटर पर नहीं है"
 
@@ -16326,6 +16335,15 @@ msgstr "सहेजना जारी रखने के लिए, नई �
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "मूल फ़ोल्डर रखने के लिए, फ़ोल्डर ढूँढें चुनें और उसे चुनें, या इस ब्रेन को डाउनलोड करने के लिए कोई खाली फ़ोल्डर चुनें। इसके बजाय अभी वहाँ मौजूद फ़ोल्डर को सिंक करने के लिए यह फ़ोल्डर इस्तेमाल करें चुनें; कुछ भी बदलने से पहले आप पुष्टि करते हैं।"
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "जगह बनाने के लिए, इस कार्यक्षेत्र में कुछ सामग्री हटाएँ या कार्यक्षेत्र के किसी स्वामी से प्लान अपग्रेड करने को कहें।"
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "जगह बनाने के लिए, इस कार्यक्षेत्र में कुछ सामग्री हटाएँ या कार्यक्षेत्र की बिलिंग सेटिंग्स से प्लान अपग्रेड करें।"
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "जगह बनाने के लिए, इस कार्यक्षेत्र में कुछ सामग्री हटाएँ, या कार्यक्षेत्र का कोई स्वामी कार्यक्षेत्र की बिलिंग सेटिंग्स से प्लान अपग्रेड कर सकता है।"
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "इसे लोकल ब्रेन के रूप में खोलने के लिए, OpenKnowledge फिर से शुरू करें और फिर फ़ाइल > फ़ोल्डर खोलें का उपयोग करें।"

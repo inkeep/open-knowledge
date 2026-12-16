@@ -1,6 +1,8 @@
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
+import type { BrainTransaction, Synchronous } from '../db/contract.ts';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { openNodeSqliteDb } from '../db/open.ts';
+import { documentStorageCounts } from '../space-reader.ts';
 import {
   applyBrainImportBatch,
   assertBrainImportManifest,
@@ -17,11 +19,16 @@ export interface ExpectedImportReceiptOptions {
   readonly now?: number;
 }
 
-export async function computeExpectedImportReceipt(
+type ImportBatches = AsyncIterable<BrainImportBatch> | Iterable<BrainImportBatch>;
+
+const MEASURING_OWNER_SUBJECT = 'ImportMeasure0000000000000000Own';
+
+async function readSealedImport<T>(
   manifest: BrainImportManifest,
-  batches: AsyncIterable<BrainImportBatch> | Iterable<BrainImportBatch>,
+  batches: ImportBatches,
   options: ExpectedImportReceiptOptions,
-): Promise<BrainImportReceipt> {
+  read: (tx: BrainTransaction) => Synchronous<T>,
+): Promise<T> {
   assertBrainImportManifest(manifest);
   const db = openNodeSqliteDb(
     ':memory:',
@@ -50,8 +57,37 @@ export async function computeExpectedImportReceipt(
     await db.transaction((tx) => sealBrainImport(tx, { brainId, now: options.now ?? Date.now() }), {
       alarmScheduling: true,
     });
-    return await db.transaction((tx) => computeBrainImportReceipt(tx));
+    return await db.transaction(read);
   } finally {
     db.close();
   }
+}
+
+export function computeExpectedImportReceipt(
+  manifest: BrainImportManifest,
+  batches: ImportBatches,
+  options: ExpectedImportReceiptOptions,
+): Promise<BrainImportReceipt> {
+  return readSealedImport(manifest, batches, options, (tx) => computeBrainImportReceipt(tx));
+}
+
+export function measureImportedDocumentBytes(
+  manifest: BrainImportManifest,
+  batches: ImportBatches,
+  options: { readonly nativeBinding?: string } = {},
+): Promise<number> {
+  return readSealedImport(
+    manifest,
+    batches,
+    { ...options, ownerSubject: MEASURING_OWNER_SUBJECT },
+    (tx) => {
+      let bytes = 0;
+      computeBrainImportReceipt(tx, {
+        onPageBytes: (pageBytes, path) => {
+          if (documentStorageCounts(path)) bytes += pageBytes;
+        },
+      });
+      return bytes;
+    },
+  );
 }

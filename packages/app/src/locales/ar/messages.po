@@ -9070,6 +9070,12 @@ msgstr "يتطلب نقل دماغ إلى السحابة تطبيق OpenKnowledg
 msgid "Moving this brain to the cloud"
 msgstr "جارٍ نقل هذا الدماغ إلى السحابة"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "سيؤدي نقل مرفقات هذا الدماغ إلى تجاوز مساحة العمل حد تخزين الأصول البالغ {limit}."
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "سيؤدي نقل صفحات هذا الدماغ إلى تجاوز مساحة العمل حد تخزين المستندات البالغ {limit}."
+
 msgid "Moving to .agents"
 msgstr "جارٍ النقل إلى ‎.agents"
 
@@ -15339,6 +15345,9 @@ msgstr "سيأخذ هذا الدماغ الملفات الموجودة على <0
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "سيأخذ هذا الدماغ ملفات المجلد كما هي الآن. تُدمج التعديلات التي أجريتها هنا منذ إيقاف المزامنة مؤقتًا؛ وعند التعارض تُحفظ النسختان. تُضاف الملفات الموجودة في المجلد فقط. وتُزال من هذا الدماغ الصفحات غير الموجودة في المجلد، ما لم تكن قد عدّلتها أثناء إيقاف المزامنة."
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "مرفقات هذا الدماغ أكثر مما يتسع له دماغ سحابي واحد. أزل بعض المرفقات، ثم حاول مجددًا."
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "قاعدة بيانات هذا الدماغ ليست على هذا الكمبيوتر"
 
@@ -16326,6 +16335,15 @@ msgstr "لمواصلة الحفظ، ابدأ محادثة جديدة. يحتوي
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "للاحتفاظ بالمجلد الأصلي، اختر «تحديد موقع المجلد» وحدّده، أو حدّد مجلدًا فارغًا لتنزيل هذا الدماغ فيه. لمزامنة المجلد الموجود هناك الآن بدلاً منه، اختر «استخدام هذا المجلد»؛ وتؤكّد قبل أن يتغيّر أي شيء."
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "لإفساح المجال، احذف بعض المحتوى في مساحة العمل هذه أو اطلب من أحد مالكي مساحة العمل ترقية الخطة."
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "لإفساح المجال، احذف بعض المحتوى في مساحة العمل هذه أو رقِّ الخطة من إعدادات الفوترة لمساحة العمل."
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "لإفساح المجال، احذف بعض المحتوى في مساحة العمل هذه، أو يمكن لمالك مساحة العمل ترقية الخطة من إعدادات الفوترة لمساحة العمل."
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "لفتحه كدماغ محلي، أعد تشغيل OpenKnowledge ثم استخدم ملف > فتح مجلد."

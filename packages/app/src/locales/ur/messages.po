@@ -9070,6 +9070,12 @@ msgstr "دماغ کو کلاؤڈ میں منتقل کرنے کے لیے OpenKnow
 msgid "Moving this brain to the cloud"
 msgstr "یہ دماغ کلاؤڈ میں منتقل کیا جا رہا ہے"
 
+msgid "Moving this brain's attachments would take the workspace past its asset storage limit of {limit}."
+msgstr "اس دماغ کی منسلکات منتقل کرنے سے ورک اسپیس اپنی {limit} کی اثاثوں کی اسٹوریج کی حد سے تجاوز کر جائے گی۔"
+
+msgid "Moving this brain's pages would take the workspace past its document storage limit of {limit}."
+msgstr "اس دماغ کے صفحات منتقل کرنے سے ورک اسپیس اپنی {limit} کی دستاویز اسٹوریج کی حد سے تجاوز کر جائے گی۔"
+
 msgid "Moving to .agents"
 msgstr ".agents پر منتقل کیا جا رہا ہے"
 
@@ -15339,6 +15345,9 @@ msgstr "یہ دماغ <0/> کی فائلیں لے لے گا۔ مطابقت پذ�
 msgid "This brain will take the folder's files as they are now. Edits you made here since sync paused are merged in; where they conflict, both versions are kept. Files only in the folder are added. Pages that aren't in the folder are removed from this brain, unless you edited them while sync was paused."
 msgstr "یہ دماغ فولڈر کی فائلیں ویسی ہی لے لے گا جیسی وہ ابھی ہیں۔ مطابقت پذیری رکنے کے بعد سے آپ نے یہاں جو ترامیم کیں وہ ضم کر دی جاتی ہیں؛ جہاں ٹکراؤ ہو وہاں دونوں ورژن رکھے جاتے ہیں۔ جو فائلیں صرف فولڈر میں ہیں وہ شامل کر دی جاتی ہیں۔ جو صفحات فولڈر میں نہیں ہیں وہ اس دماغ سے ہٹا دیے جاتے ہیں، جب تک کہ آپ نے مطابقت پذیری رکی ہونے کے دوران ان میں ترمیم نہ کی ہو۔"
 
+msgid "This brain's attachments are more than one cloud brain can hold. Remove some attachments, then try again."
+msgstr "اس دماغ کی منسلکات ایک کلاؤڈ دماغ کی گنجائش سے زیادہ ہیں۔ کچھ منسلکات ہٹائیں، پھر دوبارہ کوشش کریں۔"
+
 msgid "This brain’s database isn’t on this computer"
 msgstr "اس دماغ کا ڈیٹا بیس اس کمپیوٹر پر نہیں ہے"
 
@@ -16326,6 +16335,15 @@ msgstr "محفوظ کرنا جاری رکھنے کے لیے، نئی گفتگو 
 
 msgid "To keep the original folder, choose Locate folder and pick it, or pick an empty folder to download this brain into. To sync the folder that's there now instead, choose Use this folder; you confirm before anything changes."
 msgstr "اصل فولڈر رکھنے کے لیے فولڈر تلاش کریں منتخب کریں اور اسے چنیں، یا اس دماغ کو ڈاؤن لوڈ کرنے کے لیے کوئی خالی فولڈر چنیں۔ اس کے بجائے ابھی وہاں موجود فولڈر کو مطابقت پذیر کرنے کے لیے یہ فولڈر استعمال کریں منتخب کریں؛ کچھ بھی بدلنے سے پہلے آپ تصدیق کرتے ہیں۔"
+
+msgid "To make room, delete content in this workspace or ask a workspace owner to upgrade the plan."
+msgstr "جگہ بنانے کے لیے، اس ورک اسپیس میں کچھ مواد حذف کریں یا ورک اسپیس کے کسی مالک سے پلان اپ گریڈ کرنے کو کہیں۔"
+
+msgid "To make room, delete content in this workspace or upgrade the plan in the workspace's Billing settings."
+msgstr "جگہ بنانے کے لیے، اس ورک اسپیس میں کچھ مواد حذف کریں یا ورک اسپیس کی بلنگ سیٹنگز سے پلان اپ گریڈ کریں۔"
+
+msgid "To make room, delete content in this workspace, or a workspace owner can upgrade the plan from the workspace Billing settings."
+msgstr "جگہ بنانے کے لیے، اس ورک اسپیس میں کچھ مواد حذف کریں، یا ورک اسپیس کا کوئی مالک ورک اسپیس کی بلنگ سیٹنگز سے پلان اپ گریڈ کر سکتا ہے۔"
 
 msgid "To open it as a local brain, restart OpenKnowledge and then use File > Open folder…"
 msgstr "اسے لوکل دماغ کے طور پر کھولنے کے لیے OpenKnowledge دوبارہ شروع کریں اور پھر فائل > فولڈر کھولیں استعمال کریں۔"
