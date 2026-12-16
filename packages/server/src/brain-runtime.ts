@@ -21,6 +21,7 @@ import {
 import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
 import type { BrainOpenPhase, KnownFolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
 import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
+import { messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import type * as Y from 'yjs';
 import { AgentPresenceBroadcaster } from './agent-presence.ts';
 import { AgentSessionManager } from './agent-sessions.ts';
@@ -139,7 +140,7 @@ import {
   serverStampsPresence,
 } from './identity/principal-resolver.ts';
 import { resolveActor, SYSTEM_ACTOR, type WriterActor } from './identity/resolve-actor.ts';
-import type { AdmitPageOrigin } from './ingress-policy.ts';
+import { type AdmitPageOrigin, requestOrigin } from './ingress-policy.ts';
 import { LINK_VIEW_CHANNELS } from './link-graph-reads.ts';
 import { refusingLinkedLoads } from './linked-load-refusal.ts';
 import type { LossCaptureSink } from './loss-capture-model.ts';
@@ -263,6 +264,7 @@ import {
 import { type StoredFileCaller, type StoredFileWrite, writeStoredFile } from './stored-files.ts';
 import { createStoredLinkGraph, type StoredLinkSource } from './stored-link-graph.ts';
 import { setActiveSpanAttributes } from './telemetry-api.ts';
+import { updateIsRepresented } from './update-representation.ts';
 import { createWriteAdvisoryGate } from './write-advisory-gate.ts';
 
 // STOP: the re-exports below are the Cloudflare Worker's import surface, alongside `storage-runtime.ts`. A re-export whose module graph reaches `node:fs`, `child_process` or `worker_threads` breaks the Worker bundle, and its build guard fails on it.
@@ -1646,6 +1648,24 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
           message.readVarString();
           if (message.readVarUint() === MessageType.BroadcastStateless)
             throw new Error('The system channel is server-owned.');
+        },
+        async beforeSync({ documentName, document, connection, type, payload }) {
+          if (
+            documentName === SYSTEM_DOC_NAME &&
+            (type === messageYjsSyncStep2 || type === messageYjsUpdate) &&
+            !updateIsRepresented(document, payload) &&
+            !connection.readOnly
+          ) {
+            connection.readOnly = true;
+            getLogger('brain').warn(
+              {
+                event: 'system-channel-write-refused',
+                documentName,
+                origin: requestOrigin(connection.request) ?? null,
+              },
+              'A client sent document content on the server-owned system channel; the connection is now read-only there',
+            );
+          }
         },
       },
       createServerObserverExtension({
