@@ -109,7 +109,13 @@ import {
   endEarly,
   UNANSWERED_RESERVATION,
   UNCONFIRMED_DISCARD,
+  watchingCompletion,
 } from '../brain/upload-ending.ts';
+import {
+  UPLOAD_LANDING_CODES,
+  uploadFailureCode,
+  uploadForbiddenMessage,
+} from '../brain/upload-failure-code.ts';
 import {
   advertisedUploadLimits,
   hashUploadFile,
@@ -627,12 +633,12 @@ function refusalExit(
   fail: Fail,
 ): number {
   const failure = outcome.failure;
+  const code = uploadFailureCode(failure);
   if (failure.kind === 'network') return fail(CLOUD_UNREACHABLE);
-  if (failure.kind === 'unserved')
-    return fail({ code: 'server-outdated', message: OLDER_CLOUD, exit: EXIT.service });
+  if (failure.kind === 'unserved') return fail({ code, message: OLDER_CLOUD, exit: EXIT.service });
   if (failure.kind === 'unexpected' && failure.clientOutdated !== undefined)
     return fail({
-      code: 'client-outdated',
+      code,
       message: `${clientOutdatedGuidance().what} ${clientOutdatedGuidance().next}`,
       exit: EXIT.outdated,
     });
@@ -642,15 +648,15 @@ function refusalExit(
       : exitForStatus(failure.status);
   if (failure.status === 401)
     return fail({
-      code: 'cloud-sign-in-refused',
+      code,
       message: `${cloudAuthGuidance().unauthorized.what} ${signInHint()}`,
       exit,
       detail: { status: failure.status },
     });
   if (failure.status === 403)
     return fail({
-      code: 'brain-access-denied',
-      message: `${cloudAuthGuidance().forbidden.what} ${cloudAuthGuidance().forbidden.next}`,
+      code,
+      message: uploadForbiddenMessage(),
       exit,
       detail: { status: failure.status },
     });
@@ -673,7 +679,7 @@ function refusalExit(
       ),
     );
   return fail({
-    code: 'upload-failed',
+    code,
     message: `${CLOUD} answered HTTP ${failure.status}.`,
     exit,
     detail: { status: failure.status },
@@ -728,6 +734,13 @@ function importFailureExit(error: unknown, name: string, fail: Fail): number {
       ...(failure.data === undefined ? {} : { detail: { data: failure.data } }),
     });
   }
+  if (failure.source === 'api' && failure.kind === 'forbidden')
+    return fail({
+      code: 'brain-access-denied',
+      message: uploadForbiddenMessage(),
+      exit: EXIT.refused,
+      ...(failure.status === undefined ? {} : { detail: { status: failure.status } }),
+    });
   return fail(operationFailure(error, { effect: 'create' }));
 }
 
@@ -778,7 +791,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
   if (stopped !== undefined) return stopped;
   let answer: PublicApiOutputs['brains']['files']['import'];
   let requestedPath: string;
-  let sending = false;
+  let sentTo: string | undefined;
   try {
     const folder =
       markdown.explicitFolder ??
@@ -789,7 +802,7 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
     if (folder === undefined) return refuseMarkdownFolder(name, fail);
     requestedPath = folder === '' ? name : `${folder}/${name}`;
     markdown.signal?.throwIfAborted();
-    sending = true;
+    sentTo = requestedPath;
     answer = await api.brains.files.import(
       {
         brainId,
@@ -801,11 +814,19 @@ async function importMarkdown(markdown: MarkdownImport): Promise<number> {
       options,
     );
   } catch (error) {
-    if (
-      markdown.signal?.aborted &&
-      (!sending || !publicApiChangeMayHaveApplied(classifyPublicApiError(error)))
-    )
-      return interruptedBeforeStart(markdown.file, fail);
+    const failure = classifyPublicApiError(error);
+    if (markdown.signal?.aborted) {
+      if (sentTo === undefined || !publicApiChangeMayHaveApplied(failure))
+        return interruptedBeforeStart(markdown.file, fail);
+      if (failure.kind === 'aborted')
+        return fail({
+          code: UPLOAD_LANDING_CODES.unconfirmed,
+          shown: INTERRUPTED,
+          message: `The upload of ${escapeNameForDisplay(markdown.file)} was interrupted before ${CLOUD} answered. The change may already have been applied, so check for ${escapeNameForDisplay(sentTo)} in the brain before running the command again.`,
+          exit: EXIT.failed,
+          detail: { retryable: false },
+        });
+    }
     return importFailureExit(error, name, fail);
   }
   const { body: imported, status } = answer;
@@ -986,11 +1007,17 @@ async function uploadParsed(
       if (explicitMarkdownFolder === undefined) return refuseMarkdownFolder(name, fail);
     }
   }
+  const unlessInterrupted: Fail = (failure) =>
+    deps.signal?.aborted ? EXIT.cancelled : fail(failure);
   const origin = new URL(pointer.resource).origin;
   const brain =
     selector === undefined
-      ? await defaultBrainId(pointer.resource, { ...deps, auth, fail })
-      : await resolveBrainId(selector, pointer.resource, { ...deps, auth, fail });
+      ? await defaultBrainId(pointer.resource, { ...deps, auth, fail: unlessInterrupted })
+      : await resolveBrainId(selector, pointer.resource, {
+          ...deps,
+          auth,
+          fail: unlessInterrupted,
+        });
   if (deps.signal?.aborted) return interruptedBeforeStart(file, fail);
   if (!brain.ok) return brain.exit;
   const brainUrl = cloudBrainBaseUrl(origin, brain.id);
@@ -1076,7 +1103,7 @@ async function uploadParsed(
   const transfer = new AbortController();
   let credentialFailure: FederatedBrainError | undefined;
   const uploadsUrl = brainUploadsUrl(brainUrl, brain.id);
-  const client = createUploadClient({
+  const sentClient = createUploadClient({
     connection: { connectionType: agentConnectionType(deps.env ?? process.env, 'cli') },
     fetch: deps.fetch,
     uploadsUrl: () => uploadsUrl,
@@ -1094,11 +1121,13 @@ async function uploadParsed(
       return current === undefined ? headers : { ...headers, authorization: `Bearer ${current}` };
     },
   });
+  const { client, completionMayHaveCommitted } = watchingCompletion(sentClient);
 
   const uploadPath = await realpath(path);
   if (isProtectedUploadSource(uploadPath)) return protectedFile();
   const handle = await open(uploadPath, 'r');
   let reserved: string | undefined;
+  let reservedAt: string | undefined;
   let storageWarnings: readonly string[] = [];
   let outcome: RunUploadOutcome;
   let landedEtag: string | undefined;
@@ -1167,6 +1196,7 @@ async function uploadParsed(
         io.err(`sent part ${partsSent}/${partCount} (${bytesSent}/${totalBytes} bytes)`),
       onCreated: (created: UploadCreated) => {
         reserved = created.id;
+        reservedAt = created.path;
         storageWarnings = (created.warnings ?? [])
           .filter((warning) => warning.code === 'storage_near_limit')
           .map((warning) => warning.detail);
@@ -1185,45 +1215,47 @@ async function uploadParsed(
   }
 
   const shownFile = escapeNameForDisplay(file);
-  const unread = (landedAt: string | undefined, interrupted: boolean): number => {
-    const where = landedAt === undefined ? '' : ` at ${escapeNameForDisplay(landedAt)}`;
-    const missing =
-      landedAt === undefined ? 'its path or version tag (etag)' : 'its version tag (etag)';
-    if (json || landedAt === undefined)
+  const unread = (landedAt: string | undefined): number => {
+    if (landedAt === undefined)
       return fail({
-        code: 'api-unreadable',
-        message: `${CLOUD} stored ${shownFile}${where}, but did not return ${missing}. Run the upload again to read it; it lands on the same file.`,
-        exit: interrupted ? EXIT.cancelled : EXIT.service,
+        code: UPLOAD_LANDING_CODES.unread,
+        message: `${CLOUD} stored ${shownFile}, but did not return its path or version tag (etag). It is saved, so it does not need uploading again; look for it at ${escapeNameForDisplay(reservedAt ?? name)}, where it was reserved.`,
+        exit: EXIT.failed,
+        detail: { retryable: false },
       });
-    io.err(
-      `warning: ${CLOUD} stored ${shownFile}${where}, but did not return its version tag (etag). Run the upload again to read it; it lands on the same file.`,
-    );
+    const stored = `${CLOUD} stored ${shownFile} at ${escapeNameForDisplay(landedAt)}, but did not return its version tag (etag).`;
+    if (json)
+      return fail({
+        code: UPLOAD_LANDING_CODES.unread,
+        message: `${stored} It is saved, so it does not need uploading again.`,
+        exit: EXIT.failed,
+        detail: { retryable: false },
+      });
+    io.err(`warning: ${stored}`);
     io.out(escapeNameForDisplay(landedAt));
-    return interrupted ? EXIT.cancelled : EXIT.ok;
+    return EXIT.ok;
   };
-  const gone = (interrupted: boolean): number =>
+  const gone = (): number =>
     fail({
-      code: 'asset-not-found',
+      code: UPLOAD_LANDING_CODES.gone,
       message: `${CLOUD} stored ${shownFile}, but it has since been moved to the trash or deleted, so there is no path to show. Someone may have removed it on purpose, so check before restoring it or uploading it again; an agent should do either only if the user asks.`,
-      exit: interrupted ? EXIT.cancelled : EXIT.service,
+      exit: EXIT.service,
     });
   const landedFile = (
     asset: UploadAssetResult['asset'],
     etag: string | null,
     deduped: boolean,
-    interrupted: boolean,
   ): number => {
-    if (asset === null) return gone(interrupted);
-    if (etag === null) return unread(asset.path, interrupted);
+    if (asset === null) return gone();
+    if (etag === null) return unread(asset.path);
     io.out(printed({ kind: 'asset', asset, storedEtag: etag, deduped }, json));
-    return interrupted ? EXIT.cancelled : EXIT.ok;
+    return EXIT.ok;
   };
-  const landed = (result: UploadResult, interrupted: boolean): number => {
-    if (result.kind === 'asset')
-      return landedFile(result.asset, result.storedEtag, result.deduped, interrupted);
-    if (result.document === null) return gone(interrupted);
+  const landed = (result: UploadResult): number => {
+    if (result.kind === 'asset') return landedFile(result.asset, result.storedEtag, result.deduped);
+    if (result.document === null) return gone();
     io.out(printed({ kind: 'document', document: result.document, deduped: result.deduped }, json));
-    return interrupted ? EXIT.cancelled : EXIT.ok;
+    return EXIT.ok;
   };
   switch (outcome.kind) {
     case 'completed': {
@@ -1237,12 +1269,12 @@ async function uploadParsed(
         stats.size > DOCUMENT_OPEN_BYTE_LIMIT
       )
         io.err(readOnlyNote(result.asset.path, stats.size, 'too-large'));
-      return landed(result, false);
+      return landed(result);
     }
     case 'deduped': {
       const { asset } = outcome.deduped;
       io.err(alreadyHeld(asset.path));
-      return landedFile(asset, landedEtag ?? asset.etag, true, false);
+      return landedFile(asset, landedEtag ?? asset.etag, true);
     }
     case 'existing-document': {
       const { document } = outcome.existing;
@@ -1252,11 +1284,17 @@ async function uploadParsed(
     }
     case 'refused':
     case 'aborted': {
-      const interrupted =
-        outcome.kind === 'aborted' && credentialFailure === undefined && deps.signal?.aborted;
       const ended = await endEarly(client, outcome, deps.signal);
-      if (ended.kind === 'landed') return landed(ended.landed.result, interrupted === true);
-      if (ended.kind === 'landed-unread') return unread(ended.landed.path, interrupted === true);
+      if (ended.kind === 'landed') return landed(ended.landed.result);
+      if (ended.kind === 'landed-unread') return unread(ended.landed.path);
+      if (ended.kind === 'ended' && !ended.discarded && completionMayHaveCommitted())
+        return fail({
+          code: UPLOAD_LANDING_CODES.unconfirmed,
+          shown: UPLOAD_LANDING_CODES.unconfirmed,
+          message: `${CLOUD} did not confirm whether it stored ${shownFile}, so it may already be in the brain at ${escapeNameForDisplay(reservedAt ?? name)}. Check the brain before uploading it again.`,
+          exit: EXIT.failed,
+          detail: { retryable: false },
+        });
       const failedCredential = credentialFailure;
       const exit =
         outcome.kind === 'refused'

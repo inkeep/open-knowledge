@@ -1039,12 +1039,12 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
         const poll = uploadIdPoll.safeParse(call.arguments.op);
         const report = poll.success ? reports.get(poll.data.uploadId) : undefined;
         if (
-          report?.changedPart &&
+          report?.changedPart !== undefined &&
           report.brainId === brain.projectId &&
           uploaderDiscard.safeParse(result.structuredContent).success
         )
           return toolError(
-            'content-mismatch',
+            report.changedPart,
             'The file changed while it was sent, so it was not uploaded. Upload it again once it stops changing.',
             true,
           );

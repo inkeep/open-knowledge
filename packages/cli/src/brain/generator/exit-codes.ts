@@ -89,8 +89,12 @@ const UPLOAD_PROBLEM_KINDS = {
   'urn:openknowledge:error:brain-open-failed': 'conflict',
 } as const satisfies Record<UploadProblemType, PublicApiErrorKind>;
 
+export function uploadProblemKind(type: UploadProblemType): PublicApiErrorKind {
+  return UPLOAD_PROBLEM_KINDS[type];
+}
+
 export function exitForUploadProblem(type: UploadProblemType): number {
-  const kind = UPLOAD_PROBLEM_KINDS[type];
+  const kind = uploadProblemKind(type);
   return kind === 'timeout' && isRetryableUploadProblem(type)
     ? EXIT.retry
     : PUBLIC_API_EXIT_CODES[kind];

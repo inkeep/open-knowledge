@@ -24,9 +24,9 @@ import {
   ClientOutdatedRefusalSchema,
   classifyPublicApiError,
   createPublicApiClient,
+  type ErrorName,
   type PublicApiErrorClassification,
   type PublicApiOutputs,
-  problemTypeName,
   publicApiChangeMayHaveApplied,
   publicApiRefusalSavedChanges,
   type ReceivedWarning,
@@ -90,7 +90,13 @@ import {
   endEarly,
   UNANSWERED_RESERVATION,
   UNCONFIRMED_DISCARD,
+  watchingCompletion,
 } from './upload-ending.ts';
+import {
+  UPLOAD_LANDING_CODES,
+  uploadFailureCode,
+  uploadForbiddenMessage,
+} from './upload-failure-code.ts';
 import {
   advertisedUploadLimits,
   hashUploadFile,
@@ -123,7 +129,7 @@ type LocalUploadCredential = { readonly token: string } | { readonly refused: Ca
 
 interface PathUploadReport {
   readonly brainId: string;
-  changedPart: boolean;
+  changedPart: ErrorName | undefined;
 }
 
 export type PathUploadReports = Map<string, PathUploadReport>;
@@ -533,12 +539,12 @@ async function readWhole(handle: FileHandle, size: number): Promise<Uint8Array |
   return bytesRead === 0 ? bytes : undefined;
 }
 
-function cloudUnavailable(message: string, retryable: boolean): CallToolResult {
-  return toolError(
-    'cloud-unavailable',
-    retryable ? `${message} Retry shortly.` : message,
-    retryable,
-  );
+function cloudUnavailable(
+  message: string,
+  retryable: boolean,
+  code: ErrorName = 'cloud-unavailable',
+): CallToolResult {
+  return toolError(code, retryable ? `${message} Retry shortly.` : message, retryable);
 }
 
 const ACTION_PROBLEM_TYPES: ReadonlySet<string> = new Set(UPLOAD_ACTION_PROBLEM_TYPES);
@@ -567,62 +573,65 @@ const TARGET_FIELD_ARGUMENTS: ReadonlyMap<string, keyof LocalUploadArgs> = new M
   } satisfies Readonly<Record<string, keyof LocalUploadArgs>>),
 );
 
-function signInRefused(status: number): CallToolResult {
+function signInRefused(status: number, code: ErrorName): CallToolResult {
   return toolError(
-    'cloud-sign-in-refused',
+    code,
     `${CLOUD} refused this computer's sign-in for the brain (HTTP ${status}). Tell the user to open ${brainCliProduct().productName} and sign in, then retry.`,
     true,
   );
 }
 
 function failureResult(failure: UploadCallFailure, fileName: string): CallToolResult {
+  const code = uploadFailureCode(failure);
   switch (failure.kind) {
     case 'problem': {
       const { type } = failure.problem;
-      if (failure.status === 401) return signInRefused(failure.status);
+      if (failure.status === 401) return signInRefused(failure.status, code);
       if (!isLifecycleProblemType(type))
-        return toolError(
-          problemTypeName(type),
-          failure.problem.title,
-          isRetryableUploadProblem(type),
-        );
+        return toolError(code, failure.problem.title, isRetryableUploadProblem(type));
       const { concurrencyReason, field, nameReason, ...problem } = failure.problem;
       const knownReason = UploadConcurrencyReasonSchema.safeParse(concurrencyReason);
       const knownNameReason = internalNameReason(nameReason);
       return toolResult({
-        error: uploadToolError(
-          {
-            kind: 'refused',
-            ...problem,
-            ...(field === undefined ? {} : { field: TARGET_FIELD_ARGUMENTS.get(field) ?? field }),
-            type,
-            ...(knownReason.success ? { concurrencyReason: knownReason.data } : {}),
-            ...(knownNameReason === undefined ? {} : { nameReason: knownNameReason }),
-            ...(failure.retryAfterMs === undefined
-              ? {}
-              : { retryAfterSeconds: Math.ceil(failure.retryAfterMs / 1000) }),
-          },
-          undefined,
-          fileName,
-        ),
+        error: {
+          ...uploadToolError(
+            {
+              kind: 'refused',
+              ...problem,
+              ...(field === undefined ? {} : { field: TARGET_FIELD_ARGUMENTS.get(field) ?? field }),
+              type,
+              ...(knownReason.success ? { concurrencyReason: knownReason.data } : {}),
+              ...(knownNameReason === undefined ? {} : { nameReason: knownNameReason }),
+              ...(failure.retryAfterMs === undefined
+                ? {}
+                : { retryAfterSeconds: Math.ceil(failure.retryAfterMs / 1000) }),
+            },
+            undefined,
+            fileName,
+          ),
+          code,
+        },
       });
     }
     case 'network':
-      return cloudUnavailable(`${CLOUD} could not be reached.`, true);
+      return cloudUnavailable(`${CLOUD} could not be reached.`, true, code);
     case 'unserved':
       return cloudUnavailable(
         `${CLOUD} runs an older version than this app, so it does not take uploads from it yet, and nothing was uploaded. Tell the user that uploads work again once ${CLOUD} is updated.`,
         false,
+        code,
       );
     case 'unexpected': {
       if (failure.clientOutdated !== undefined) return clientOutdated(failure.clientOutdated);
-      if (failure.status === 401 || failure.status === 403) return signInRefused(failure.status);
+      if (failure.status === 401) return signInRefused(failure.status, code);
+      if (failure.status === 403) return toolError(code, uploadForbiddenMessage(), false);
       const retryable = failure.status >= 500;
       return cloudUnavailable(
         retryable
           ? `${CLOUD} answered HTTP ${failure.status}.`
           : `${CLOUD} answered HTTP ${failure.status}, so nothing was uploaded.`,
         retryable,
+        code,
       );
     }
   }
@@ -675,12 +684,30 @@ function unreadLandingAnswer(
   };
 }
 
-function unsaidLanding(real: string) {
+function unsaidLanding(real: string, reservedAt: string | undefined) {
+  const where =
+    reservedAt === undefined
+      ? 'look for it in the brain'
+      : `look for it at '${escapeNameForDisplay(reservedAt)}', where it was reserved`;
   return {
     error: {
-      code: 'cloud-unavailable',
-      message: `${escapeNameForDisplay(real)} was uploaded, but ${CLOUD} did not say where it landed. Upload it again to read its path; it lands on the same file.`,
-      retryable: true,
+      code: UPLOAD_LANDING_CODES.unread,
+      message: `${escapeNameForDisplay(real)} was uploaded, but ${CLOUD} did not say where it landed. It is saved, so it does not need uploading again; ${where}.`,
+      retryable: false,
+    },
+  } as const;
+}
+
+function unconfirmedLanding(real: string, reservedAt: string | undefined) {
+  const where =
+    reservedAt === undefined
+      ? 'in the brain'
+      : `in the brain at '${escapeNameForDisplay(reservedAt)}'`;
+  return {
+    error: {
+      code: UPLOAD_LANDING_CODES.unconfirmed,
+      message: `${CLOUD} did not confirm whether it stored '${escapeNameForDisplay(real)}', so it may already be ${where}. Check the brain before uploading it again.`,
+      retryable: false,
     },
   } as const;
 }
@@ -688,7 +715,7 @@ function unsaidLanding(real: string) {
 function goneLanding(real: string) {
   return {
     error: {
-      code: 'cloud-unavailable',
+      code: UPLOAD_LANDING_CODES.gone,
       message: `${escapeNameForDisplay(real)} was uploaded, but it has since been moved to the trash or deleted in ${CLOUD}, so there is no path to give. Someone may have removed it on purpose: restore it or upload it again only if the user asks.`,
       retryable: false,
     },
@@ -965,6 +992,7 @@ export function createLocalUploads(options: {
   ): Landing => {
     let warnings: readonly ReceivedWarning[] | undefined;
     let uploadId: string | undefined;
+    let reservedAt: string | undefined;
     let landedEtag: string | undefined;
     let credentialRefused: CallToolResult | undefined;
     const unstarted = new AbortController();
@@ -984,7 +1012,8 @@ export function createLocalUploads(options: {
         return { ...brain.headers, authorization: `Bearer ${signedIn.token}` };
       },
     });
-    const report = { brainId: brain.brainId, changedPart: false };
+    const { client: sending, completionMayHaveCommitted } = watchingCompletion(client);
+    const report: PathUploadReport = { brainId: brain.brainId, changedPart: undefined };
     const letGo = options.holdUpload?.();
     const entry: Landing = {
       reports: brain.reports,
@@ -993,7 +1022,7 @@ export function createLocalUploads(options: {
         let outcome: RunUploadOutcome;
         try {
           outcome = await runUpload({
-            client: convergingClient(client, (result) => {
+            client: convergingClient(sending, (result) => {
               if (result.kind === 'asset') landedEtag = result.storedEtag;
             }),
             source: {
@@ -1010,10 +1039,12 @@ export function createLocalUploads(options: {
             agentHold: true,
             ...(partSha256 === undefined ? {} : { partSha256 }),
             ...(cancelStartBy === undefined ? {} : { signal: unstarted.signal }),
+            ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
             onCreated: (created) => {
               cancelStartBy?.();
               entry.created = created;
               uploadId = created.id;
+              reservedAt = created.path;
               warnings = created.warnings;
             },
           });
@@ -1058,7 +1089,10 @@ export function createLocalUploads(options: {
           case 'refused':
           case 'aborted': {
             const changed = isChangedWhileSent(outcome);
-            report.changedPart = changed && outcome.kind === 'refused' && outcome.phase === 'part';
+            report.changedPart =
+              changed && outcome.kind === 'refused' && outcome.phase === 'part'
+                ? uploadFailureCode(outcome.failure)
+                : undefined;
             const refusal =
               outcome.kind !== 'refused'
                 ? undefined
@@ -1066,20 +1100,20 @@ export function createLocalUploads(options: {
                   ? credentialRefused
                   : changed
                     ? toolError(
-                        'content-mismatch',
+                        uploadFailureCode(outcome.failure),
                         `${escapeNameForDisplay(file.real)} changed while it was sent, so it was not uploaded. Upload it again once it stops changing.`,
                         true,
                       )
                     : failureResult(outcome.failure, request.target.name);
             const ended = await endEarly(client, outcome);
             if (ended.kind === 'landed') {
-              report.changedPart = false;
+              report.changedPart = undefined;
               return completedAnswer(ended.landed, file, undefined);
             }
             if (ended.kind === 'landed-unread') {
-              report.changedPart = false;
+              report.changedPart = undefined;
               const { path, ...rest } = ended.landed;
-              if (path === undefined) return unsaidLanding(file.real);
+              if (path === undefined) return unsaidLanding(file.real, reservedAt);
               return unreadLandingAnswer(
                 {
                   ...rest,
@@ -1088,6 +1122,10 @@ export function createLocalUploads(options: {
                 },
                 file,
               );
+            }
+            if (ended.kind === 'ended' && !ended.discarded && completionMayHaveCommitted()) {
+              report.changedPart = undefined;
+              return unconfirmedLanding(file.real, reservedAt);
             }
             const answer = (refusal?.structuredContent ?? NOT_STARTED) as {
               readonly error: { readonly message: string };
@@ -1198,7 +1236,7 @@ export function createLocalUploads(options: {
           if (reports.get(uploadId) === entry.report) reports.delete(uploadId);
         };
         void entry.answer.then(() => {
-          if (!entry.report.changedPart) forget();
+          if (entry.report.changedPart === undefined) forget();
         }, forget);
       }
       return toolResult({
