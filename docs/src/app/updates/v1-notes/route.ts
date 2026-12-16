@@ -1,6 +1,8 @@
+import { SITE_URL } from '@/lib/site';
+
 export const dynamic = 'force-dynamic';
 
-export const V1_NOTES_TARGET = 'https://openknowledge.ai/docs/changelog';
+export const V1_NOTES_TARGET = `${SITE_URL}/docs/changelog`;
 
 export function GET(): Response {
   return new Response(null, {

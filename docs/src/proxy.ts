@@ -3,8 +3,10 @@ import { markdownRewrite } from './lib/accept-negotiation';
 import { markdownHandlerForPage } from './lib/markdown-routes';
 import { applyPublicHtmlPolicy } from './lib/static-script-policy';
 
-const APEX_HOST = 'openknowledge.ai';
-const WWW_HOST = `www.${APEX_HOST}`;
+const WWW_TO_APEX = new Map<string, string>([
+  ['www.openknowledge.ai', 'openknowledge.ai'],
+  ['www.openknowledge.com', 'openknowledge.com'],
+]);
 const RESOURCE_PATH =
   /^\/(?:\.well-known|api|download|html-preview|ingest|llms\.mdx|og|updates|_next|_vercel)(?:\/|$)/;
 const RESOURCE_FILE =
@@ -30,6 +32,7 @@ function publicHtmlResponse(request: NextRequest, response: NextResponse): NextR
 
 export function proxy(request: NextRequest): NextResponse {
   const host = (request.headers.get('host') ?? request.nextUrl.host).split(':')[0];
+  const apexHost = WWW_TO_APEX.get(host);
   const pathname = request.nextUrl.pathname;
 
   if (pathname.startsWith('/.well-known/')) {
@@ -42,16 +45,16 @@ export function proxy(request: NextRequest): NextResponse {
     (request.nextUrl.search || pathname === '/continue/')
   ) {
     const url = new URL('/continue', request.nextUrl.origin);
-    if (host === WWW_HOST) url.hostname = APEX_HOST;
+    if (apexHost) url.hostname = apexHost;
     return NextResponse.redirect(url, {
       status: 307,
       headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' },
     });
   }
 
-  if (host === WWW_HOST) {
+  if (apexHost) {
     const url = request.nextUrl.clone();
-    url.hostname = APEX_HOST;
+    url.hostname = apexHost;
     return NextResponse.redirect(url, 308);
   }
 

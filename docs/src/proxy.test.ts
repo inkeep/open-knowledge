@@ -41,6 +41,8 @@ describe('v0 Desktop return', () => {
     ['HEAD', APEX, `/continue${query}`, APEX],
     ['GET', APEX, '/continue/', APEX],
     ['GET', WWW, `/continue/${query}`, APEX],
+    ['GET', 'openknowledge.com', `/continue${query}`, 'openknowledge.com'],
+    ['GET', 'www.openknowledge.com', `/continue${query}`, 'openknowledge.com'],
   ])('cleans %s https://%s%s in one hop', (method, host, path, destination) => {
     const res = proxy(new NextRequest(`https://${host}${path}`, { method, headers: { host } }));
     expect(res.status).toBe(307);
@@ -111,6 +113,18 @@ describe('proxy: www -> apex canonicalization', () => {
     const res = run('open-knowledge-git-feat.vercel.app', '/docs');
     expect(res.headers.get('location')).toBeNull();
     expect(res.status).toBe(200);
+  });
+
+  test('www.openknowledge.com canonicalizes 308 to openknowledge.com and preserves /.well-known/*', () => {
+    const page = run('www.openknowledge.com', '/docs/get-started/quickstart?ref=slack');
+    expect(page.status).toBe(308);
+    expect(page.headers.get('location')).toBe(
+      'https://openknowledge.com/docs/get-started/quickstart?ref=slack',
+    );
+
+    const aasa = run('www.openknowledge.com', AASA);
+    expect(aasa.headers.get('location')).toBeNull();
+    expect(aasa.status).toBe(200);
   });
 });
 
