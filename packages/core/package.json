@@ -1487,7 +1487,7 @@
     "diff-match-patch": "^1.0.5",
     "file-type": "^22.0.1",
     "ipaddr.js": "^2.3.0",
-    "mdast-util-from-markdown": "^2.0.3",
+    "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-math": "^3.0.0",
     "mdast-util-mdx": "3.0.0",
     "mdast-util-mdx-expression": "^2.0.1",

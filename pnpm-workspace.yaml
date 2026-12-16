@@ -340,7 +340,6 @@ patchedDependencies:
   'cmdk@1.1.1': patches/cmdk@1.1.1.patch
   electron-updater@6.8.4: patches/electron-updater@6.8.4.patch
   'force-graph@1.51.4': patches/force-graph@1.51.4.patch
-  'mdast-util-from-markdown@2.0.3': patches/mdast-util-from-markdown@2.0.3.patch
   micromark@4.0.2: patches/micromark@4.0.2.patch
   next-validate-link@1.6.6: patches/next-validate-link@1.6.6.patch
   node-liblzma@2.2.0: patches/node-liblzma@2.2.0.patch
