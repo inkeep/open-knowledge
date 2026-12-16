@@ -262,7 +262,7 @@ describe('cloud startup answer', () => {
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const network = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      if (input !== '/acme/notes/api/startup')
+      if (input !== '/v1/workspaces/acme/brains/notes/startup')
         return Promise.resolve(Response.json({ fallback: true }));
       return new Promise<Response>((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
@@ -398,7 +398,7 @@ describe('cloud startup answer', () => {
   it('asks for the startup answer itself when the page did not, labelled as the browser app', async () => {
     const { network } = startupPage('/acme/notes/', false);
     expect(network).toHaveBeenCalledWith(
-      '/acme/notes/api/startup',
+      '/v1/workspaces/acme/brains/notes/startup',
       expect.objectContaining({
         headers: { accept: 'application/json', 'openknowledge-connection-type': 'browser' },
       }),

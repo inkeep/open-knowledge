@@ -1,0 +1,93 @@
+import type { OpenAPIV3_1 } from '@orpc/openapi';
+import * as z from 'zod';
+import { CLOUD_STARTUP_CONTENT_TYPE, type CloudStartupPart } from '../constants/cloud-startup.ts';
+import { CLOUD_STARTUP_ROUTE } from './cloud-startup-route.ts';
+import { credentialPolicySecurity } from './credential-policy.ts';
+import { BrainApiIdSchema, cloudBrainReadPermission } from './families/shared.ts';
+import { errorCodeComponentName } from './openapi-document-builders.ts';
+import { ERROR_BODY_REF } from './openapi-unlisted.ts';
+
+export const CloudStartupPartSchema = z
+  .strictObject({
+    path: z.string().regex(/^\//),
+    status: z.int().min(200).max(599),
+    headers: z.array(z.tuple([z.string(), z.string()])),
+    body: z.string(),
+    usableForMs: z.number().nonnegative().optional(),
+  })
+  .meta({
+    description: 'One independently completed startup read, encoded on one NDJSON line.',
+  }) satisfies z.ZodType<CloudStartupPart>;
+
+const { $schema: _dialect, ...part } = z.toJSONSchema(CloudStartupPartSchema);
+
+const refusals = {
+  '401': ['UNAUTHORIZED', 'A same-origin browser session is required.'],
+  '403': ['FORBIDDEN', 'The request origin is not allowed.'],
+  '404': ['NOT_FOUND', 'The selected brain address is invalid.'],
+} as const;
+
+const { $schema: _brainIdDialect, ...brainIdSchema } = z.toJSONSchema(BrainApiIdSchema, {
+  io: 'input',
+});
+
+const refusalResponses = Object.fromEntries(
+  Object.entries(refusals).map(([status, [code, description]]) => [
+    status,
+    {
+      description,
+      content: {
+        'application/json': {
+          schema: {
+            oneOf: [
+              { $ref: `#/components/schemas/${errorCodeComponentName(code)}` },
+              { $ref: ERROR_BODY_REF },
+            ],
+          },
+        },
+      },
+    },
+  ]),
+);
+
+export const cloudStartupOpenApi: {
+  paths: OpenAPIV3_1.PathsObject;
+  components: { schemas: Record<string, OpenAPIV3_1.SchemaObject> };
+} = {
+  paths: {
+    [CLOUD_STARTUP_ROUTE.path]: {
+      get: {
+        operationId: CLOUD_STARTUP_ROUTE.operationId,
+        tags: ['brains'],
+        summary: 'Stream app startup reads',
+        description:
+          'Cloud app startup stream. Requires a same-origin browser session; bearer tokens are refused. Also available at /v1/workspaces/{workspaceId}/brains/{brainId}/startup, where IDs or aliases select the brain. Each NDJSON line carries a completed account, brain, bootstrap or file-list response. Account and brain lines always arrive; bootstrap and file-list lines are emitted only after the account and ready-brain reads succeed. Local hosts do not serve this operation.',
+        security: credentialPolicySecurity('browser-session'),
+        'x-stability-level': 'alpha',
+        'x-openknowledge': { effect: 'read', permission: cloudBrainReadPermission },
+        parameters: [
+          {
+            in: 'path',
+            name: 'brainId',
+            required: true,
+            schema: brainIdSchema as OpenAPIV3_1.SchemaObject,
+          },
+        ],
+        responses: {
+          '200': {
+            description: 'Startup reads, one JSON object per line, with Cache-Control: no-store.',
+            content: {
+              [CLOUD_STARTUP_CONTENT_TYPE]: {
+                itemSchema: { $ref: '#/components/schemas/CloudStartupPart' },
+              } as OpenAPIV3_1.MediaTypeObject,
+            },
+          },
+          ...refusalResponses,
+        },
+      },
+    },
+  },
+  components: {
+    schemas: { CloudStartupPart: part as OpenAPIV3_1.SchemaObject },
+  },
+};

@@ -14,6 +14,7 @@ import {
 import { inlineSharedComponents } from '../openapi-components.ts';
 import { assetDownloadOpenApi } from './asset-download-openapi.ts';
 import { ASSET_DOWNLOAD_ROUTES, BRAIN_PUBLIC_API_ROUTES } from './brain-routes.ts';
+import { CLOUD_STARTUP_ROUTE } from './cloud-startup-route.ts';
 import { publicApiContract } from './contract.ts';
 import {
   BROWSER_SESSION_SECURITY_SCHEME,
@@ -305,6 +306,7 @@ describe('public API OpenAPI snapshot', () => {
     expect(Object.keys(answers).toSorted()).toEqual(
       [
         ...listPublicApiProcedures(publicApiContract).map(({ route }) => route),
+        CLOUD_STARTUP_ROUTE,
         ...FILE_TRANSFER_ROUTES,
         ...Object.values(ASSET_DOWNLOAD_ROUTES),
       ]

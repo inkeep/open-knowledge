@@ -9,8 +9,8 @@ import {
 import {
   brainStartupPathnames,
   CLOUD_STARTUP_ANSWER_WAIT_MS,
-  CLOUD_STARTUP_SUFFIX,
   type CloudStartupPart,
+  cloudStartupPath,
   parseCloudStartupPart,
   readyStartupBrainId,
 } from '@inkeep/openknowledge-core/cloud-constants';
@@ -377,7 +377,7 @@ export function installCloudStartup(target: Window & typeof globalThis = window)
   const response =
     kicked !== undefined
       ? kicked.answer
-      : native(`${brainPath}${CLOUD_STARTUP_SUFFIX}`, {
+      : native(cloudStartupPath(brainPath), {
           signal: deadline,
           credentials: 'same-origin',
           cache: 'no-store',

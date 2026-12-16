@@ -140,8 +140,9 @@ export {
   brainStartupPaths,
   CLOUD_STARTUP_ANSWER_WAIT_MS,
   CLOUD_STARTUP_CONTENT_TYPE,
-  CLOUD_STARTUP_SUFFIX,
+  CLOUD_STARTUP_ROUTE,
   type CloudStartupPart,
+  cloudStartupPath,
   parseCloudStartupPart,
   readyStartupBrainId,
 } from './cloud-startup.ts';
