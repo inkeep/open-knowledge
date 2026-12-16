@@ -15,6 +15,18 @@ function missingPageApplication(result: DocCreateResult) {
 
 const attribution = { actor: 'agent-test', session: 'session', summary: undefined };
 
+test('an invalid destination refused by the catalog is an invalid request', async () => {
+  await expect(
+    createMissingBrainDocument(
+      missingPageApplication({ ok: false, reason: 'invalid-name' }),
+      'notes.md',
+      attribution,
+    ),
+  ).rejects.toMatchObject({
+    problem: { status: 400, type: 'urn:openknowledge:error:invalid-request' },
+  });
+});
+
 test('a missing page whose name differs from an existing page only in letter case is refused as a case clash', async () => {
   const creating = createMissingBrainDocument(
     missingPageApplication({ ok: false, reason: 'case-clash', clashesWith: 'foo.md' }),

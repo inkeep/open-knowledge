@@ -45,6 +45,9 @@ msgstr "… تم اقتطاع المخرجات السابقة"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "ينتهي «{fileName}» بمسافة، ولا يمكن أن ينتهي اسم ملف بمسافة."
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "يُخفى «{name}» تلقائيًا. افتحه عبر رابط أو فعّل «إظهار الملفات المخفية» إذا كان الخيار متاحًا."
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "«frontmatter» اسم خاصية محجوز"
 
@@ -2199,6 +2202,9 @@ msgstr "أضف علامة حاشية هنا وملاحظتها في نهاية �
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "أضف وسمًا يجمع هذه الصفحة مع الصفحات الأخرى التي تحمله."
+
+msgid "Add a name before “{name}”."
+msgstr "أضف اسمًا قبل «{name}»."
 
 msgid "Add at least one letter or number."
 msgstr "أضف حرفًا أو رقمًا واحدًا على الأقل."
@@ -6755,9 +6761,6 @@ msgstr "تم تكرار المجلد"
 msgid "Folder name"
 msgstr "اسم المجلد"
 
-msgid "Folder name: {detail}"
-msgstr "اسم المجلد: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "لا يمكن أن تحتوي أسماء المجلدات على {reserved}."
 
@@ -11002,12 +11005,6 @@ msgstr "المسار"
 msgid "Path cannot contain \"..\""
 msgstr "لا يمكن أن يحتوي المسار على «..»"
 
-msgid "Path cannot contain backslashes"
-msgstr "لا يمكن أن يحتوي المسار على شرطات مائلة عكسية"
-
-msgid "Path cannot contain null bytes"
-msgstr "لا يمكن أن يحتوي المسار على بايتات صفرية"
-
 msgid "Path cannot start with \"/\""
 msgstr "لا يمكن أن يبدأ المسار بـ «/»"
 
@@ -11811,6 +11808,9 @@ msgstr "إزالة {tag}"
 msgid "Remove access"
 msgstr "إزالة الوصول"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "أزل أيًا من الرموز {characters} من «{name}»."
+
 msgid "Remove automatic screenshot"
 msgstr "إزالة لقطة الشاشة التلقائية"
 
@@ -11841,6 +11841,9 @@ msgstr "إزالة من هذا الجهاز"
 msgid "Remove from workspace"
 msgstr "إزالة من مساحة العمل"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "أزل الأحرف غير الصالحة من «{name}»."
+
 msgid "Remove item {0}"
 msgstr "إزالة العنصر {0}"
 
@@ -11862,11 +11865,17 @@ msgstr "إزالة تسجيل الشاشة"
 msgid "Remove selection"
 msgstr "إزالة التحديد"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "أزل المسافات في بداية «{name}» ونهايته أو النقطة في نهايته."
+
 msgid "Remove the passage from {docLabel}"
 msgstr "إزالة المقطع من {docLabel}"
 
 msgid "Remove the slash at the end of the path."
 msgstr "احذف الشرطة المائلة في نهاية المسار."
+
+msgid "Remove the slash from the name."
+msgstr "أزل الشرطة المائلة من الاسم."
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "احذف المسافات في بداية المسار أو نهايته."
@@ -12029,6 +12038,9 @@ msgstr "إصلاح هذا الملف"
 
 msgid "Replace"
 msgstr "استبدال"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "استبدل «{name}» باسم ملف أو مجلد."
 
 msgid "Replace {keyName}"
 msgstr "استبدال {keyName}"
@@ -12414,6 +12426,9 @@ msgstr "وفّر {saved}"
 
 msgid "Save again"
 msgstr "إعادة الحفظ"
+
+msgid "Save as “{name}”"
+msgstr "حفظ باسم «{name}»"
 
 msgid "Save as new document"
 msgstr "حفظ كمستند جديد"
@@ -12957,6 +12972,9 @@ msgstr "جلسة Shell"
 
 msgid "Ship the editor with a"
 msgstr "أطلق المحرر مع"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "اختصر «{name}» إلى 255 بايت أو أقل."
 
 msgid "Show"
 msgstr "إظهار"
@@ -17489,6 +17507,9 @@ msgstr "سيُحفظ باسم <0>{sanitized}</0>."
 
 msgid "Window"
 msgstr "نافذة"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "الاسم «{name}» محجوز في Windows. اختر اسمًا آخر."
 
 msgid "Word wrap"
 msgstr "التفاف النص"

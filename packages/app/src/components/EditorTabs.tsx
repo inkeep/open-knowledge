@@ -497,6 +497,7 @@ function EditorTabContextMenu({
       {renameOpen && target && renameName ? (
         <FileTargetRenameDialog
           currentName={renameName}
+          isFolder={target.kind === 'folder'}
           open
           onOpenChange={setRenameOpen}
           onSave={(nextName) => emitFileTreeMenuActionRename(target, nextName)}

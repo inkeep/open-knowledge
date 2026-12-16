@@ -48,10 +48,11 @@ describe('admittedCreatePath', () => {
 });
 
 describe('a __template__/ name', () => {
+  const traversal = 'Invalid path component "..". Replace "." or ".." with a name.';
   const admissions = [
-    ['an edit', admittedPath],
-    ['a create', admittedCreatePath],
-    ['a new page', admittedNewPath],
+    ['an edit', admittedPath, 'Invalid document name.'],
+    ['a create', admittedCreatePath, traversal],
+    ['a new page', admittedNewPath, traversal],
   ] as const;
 
   test.each(admissions)(
@@ -72,13 +73,13 @@ describe('a __template__/ name', () => {
 
   test.each(admissions)(
     'that is not a valid name is refused for %s as invalid first',
-    (_, admit) => {
+    (_, admit, title) => {
       expect(() => admit('__template__/notes/../daily')).toThrow(
         expect.objectContaining({
           problem: {
             status: 400,
             type: 'urn:openknowledge:error:invalid-request',
-            title: 'Invalid document name.',
+            title,
           },
         }),
       );

@@ -4,7 +4,6 @@ import {
   type DocId,
   type FolderSyncStore,
   getLogger,
-  type HostNameRules,
   incrementLedgerAppendDiscarded,
   incrementLedgerAppendRefusal,
   incrementLedgerAppendRetry,
@@ -108,7 +107,6 @@ export interface BrainStorageOptions {
   readonly socketWriteAdmission?: SocketWriteAdmission;
   readonly residentLifetimes?: true;
   readonly stagedWritePublisher?: StagedWritePublisher;
-  readonly localDiskNameRules?: HostNameRules;
   readonly recordsAssetVersions?: boolean;
   readonly onAssetVersionRecorded?: AssetVersionRecorded;
   readonly historyLineage?: HistoryLineagePolicy;
@@ -188,7 +186,6 @@ export async function createBrainStorageProviders(
     maxDocBytes,
     brainId,
     fence,
-    localDiskNameRules: options.localDiskNameRules,
     recordsAssetVersions: options.recordsAssetVersions,
     onAssetVersionRecorded: options.onAssetVersionRecorded,
     storageQuota: options.storageQuota,

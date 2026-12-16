@@ -296,6 +296,12 @@ describe('classifyFailure', () => {
     });
   });
 
+  test('a nonportable folder sync destination needs a rename instead of a retry', () => {
+    expect(
+      classifyFailure(new FolderSyncCreateRefusedError('CON.md', 'invalid_name'), 'batch-op'),
+    ).toMatchObject({ reason: 'name-refused', owner: 'user' });
+  });
+
   test('a folder sync create refused for lost access, full storage or the workspace page limit is held for a person, and other refusals retry on the budget', () => {
     expect(
       classifyFailure(new FolderSyncCreateRefusedError('a.md', 'permission_changed'), 'batch-op'),

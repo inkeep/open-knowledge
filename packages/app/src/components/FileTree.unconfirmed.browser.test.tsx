@@ -601,14 +601,21 @@ async function renderTree(toaster = <BaseToaster />) {
 async function namePlaceholderAs(destinationPath: string, item = /new file/i) {
   await userEvent.click(await screen.findByRole('menuitem', { name: item }));
   await waitFor(() => expect(model.startRenaming).toHaveBeenCalled());
+  expect(writeRequests()).toEqual([]);
+  await submitPlaceholder(destinationPath);
+}
+
+async function submitPlaceholder(destinationPath: string) {
   const placeholder = model.startRenaming.mock.calls.at(-1)?.[0] as string;
   const input = document
     .querySelector('ok-file-tree')
     ?.shadowRoot?.querySelector<HTMLInputElement>('input[data-item-rename-input]');
   if (!input) throw new Error('no rename session is showing in the tree');
-  expect(writeRequests()).toEqual([]);
   const isFolder = placeholder.endsWith('/');
   await act(async () => {
+    fireEvent.input(input, {
+      target: { value: destinationPath.slice(destinationPath.lastIndexOf('/') + 1) },
+    });
     fireEvent.keyDown(input, { key: 'Enter' });
     await Promise.resolve();
     treeOptions.renaming.onRename({
@@ -1700,14 +1707,7 @@ describe('deleting on Cloud, which keeps every delete in the trash', () => {
 
     await userEvent.click(await screen.findByRole('menuitem', { name: /new file/i }));
     await waitFor(() => expect(model.startRenaming).toHaveBeenCalled());
-    const placeholder = model.startRenaming.mock.calls.at(-1)?.[0] as string;
-    await act(async () => {
-      treeOptions.renaming.onRename({
-        sourcePath: placeholder,
-        destinationPath: 'notes/source.md',
-        isFolder: false,
-      });
-    });
+    await submitPlaceholder('notes/source.md');
     await settleTimers();
 
     expect(model.getItem('notes/source.md')).not.toBeNull();
@@ -2041,13 +2041,7 @@ describe('naming a new draft while the Brain is being set up', () => {
     await waitFor(() => expect(model.startRenaming).toHaveBeenCalled());
     const placeholder = model.startRenaming.mock.calls.at(-1)?.[0] as string;
     expect(model.getItem(placeholder)).not.toBeNull();
-    await act(async () => {
-      treeOptions.renaming.onRename({
-        sourcePath: placeholder,
-        destinationPath: 'notes.txt',
-        isFolder: false,
-      });
-    });
+    await submitPlaceholder('notes.txt');
     await waitFor(() => expect(shownNotices()).toHaveLength(1));
 
     expect(shownNotices()).toEqual([

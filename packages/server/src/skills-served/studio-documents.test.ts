@@ -3,6 +3,28 @@ import { expect, test } from 'vitest';
 import type { BrainApplication } from '../brain-application.ts';
 import { studioSkillDocuments } from './studio-documents.ts';
 
+test('a refused skill file rename tells the caller which name to fix', async () => {
+  const documents = studioSkillDocuments(
+    {
+      renameDocuments: async () => ({ ok: false, reason: 'invalid-name' }),
+      deleteDocuments: undefined,
+      editDocument: async () => {
+        throw new Error('a rename edits no document');
+      },
+    },
+    { actor: 'agent-test', session: 'session', refusalHandler: 'test' },
+  );
+  await expect(
+    documents.renameFile('.claude/skills/pdf/a.md', '.claude/skills/pdf/CON.md', 'rename'),
+  ).rejects.toMatchObject({
+    problem: {
+      status: 400,
+      type: 'urn:openknowledge:error:invalid-request',
+      title: expect.stringContaining('CON.md'),
+    },
+  });
+});
+
 test.each([
   { subject: 'folder', from: '.claude/skills/pdf', to: '.claude/skills/pdf-forms' },
   {

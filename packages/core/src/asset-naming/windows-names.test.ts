@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { localDiskNameHazard, localDiskSegmentHazard } from './windows-names.ts';
+import { localDiskNameHold, localDiskSegmentHazard } from './windows-names.ts';
 
 test.each([
   ['What?.md', 'posix', null],
@@ -20,7 +20,13 @@ test.each([
 });
 
 test('a path takes the hazard of its first refused segment', () => {
-  expect(localDiskNameHazard('docs/con/What?.md', 'windows')).toBe('device-name');
-  expect(localDiskNameHazard('docs/con/What?.md', 'posix')).toBeNull();
-  expect(localDiskNameHazard('docs/a\\b/page.md', 'posix')).toBe('backslash');
+  expect(localDiskNameHold('docs/con/What?.md', 'windows')).toEqual({
+    relPath: 'docs/con',
+    hazard: 'device-name',
+  });
+  expect(localDiskNameHold('docs/con/What?.md', 'posix')).toBeNull();
+  expect(localDiskNameHold('docs/a\\b/page.md', 'posix')).toEqual({
+    relPath: 'docs/a\\b',
+    hazard: 'backslash',
+  });
 });

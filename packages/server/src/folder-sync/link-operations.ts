@@ -7,6 +7,7 @@ import type {
 } from '../storage/providers.ts';
 import { runCatalogOperation } from './asset-operations.ts';
 import {
+  catalogPlanRefusal,
   emptyCatalog,
   type FolderSyncCommitRefusal,
   guardContext,
@@ -26,7 +27,7 @@ type LinkOperation<Kind extends 'symlink_create' | 'symlink_delete' | 'folder_de
 >;
 
 const SYMLINK_TARGET_REFUSALS = {
-  'invalid-path': 'destination_conflict',
+  'invalid-path': 'invalid_name',
   'parent-not-found': 'parent_changed',
   'name-taken': 'destination_conflict',
   'reserved-path': 'symlink_reserved_path',
@@ -96,7 +97,7 @@ function createOperation(
         if (reason === 'not-found') return undefined;
         const checked = check(path, target);
         if (!checked.ok) return SYMLINK_TARGET_REFUSALS[checked.reason];
-        return reason === 'reserved-name' ? 'symlink_reserved_path' : 'destination_conflict';
+        return reason === 'reserved-name' ? 'symlink_reserved_path' : catalogPlanRefusal(reason);
       },
       admit: () => {
         const checked = check(path, target);

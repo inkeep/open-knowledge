@@ -57,18 +57,21 @@ describe('AgentWriteMdRequestSchema', () => {
       docName: '../etc/passwd',
       markdown: '',
     });
-    const hiddenDot = AgentWriteMdRequestSchema.safeParse({
-      docName: 'notes/.secret',
+    expect(
+      AgentWriteMdRequestSchema.safeParse({ docName: 'notes/.private.md', markdown: '' }).success,
+    ).toBe(true);
+    const device = AgentWriteMdRequestSchema.safeParse({
+      docName: 'notes/CON.md',
       markdown: '',
     });
     expect(traversal.success).toBe(false);
-    expect(hiddenDot.success).toBe(false);
-    if (traversal.success || hiddenDot.success) return;
+    expect(device.success).toBe(false);
+    if (traversal.success || device.success) return;
     const traversalMsg = traversal.error.issues[0]?.message ?? '';
-    const hiddenDotMsg = hiddenDot.error.issues[0]?.message ?? '';
+    const deviceMsg = device.error.issues[0]?.message ?? '';
     expect(traversalMsg).toContain('..');
-    expect(hiddenDotMsg).toContain('hidden');
-    expect(traversalMsg).not.toBe(hiddenDotMsg);
+    expect(deviceMsg).toContain('CON.md');
+    expect(traversalMsg).not.toBe(deviceMsg);
     expect(traversal.error.issues[0]?.path).toEqual(['docName']);
   });
 

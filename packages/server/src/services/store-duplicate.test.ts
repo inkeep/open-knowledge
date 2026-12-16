@@ -524,6 +524,7 @@ describe('store-backed duplicate', () => {
       ['duplicate', 'already-exists'],
       ['name-collision', 'already-exists'],
       ['reserved-name', 'reserved-name'],
+      ['invalid-name', 'invalid-name'],
       ['not-found', 'not-found'],
     ] as const) {
       const { duplicate, recorded } = harness(store, { planRefusal: refusal });

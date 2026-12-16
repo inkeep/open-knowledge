@@ -24,6 +24,7 @@ import {
   SLIDE_ASSET_TAG_HEADER,
   SlidePreviewError,
 } from '@inkeep/openknowledge-core/slides-preview';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { extractHeadings } from '@inkeep/openknowledge-core/utils/heading-scan';
 import { implement, ORPCError } from '@orpc/server';
 import { parseAgentBodyFields, toBroadcasterKey } from '../agent-id.ts';
@@ -73,7 +74,6 @@ import { type AgentPresenceWriter, agentWritePresence } from '../mcp/brain/share
 import { computeOrphanHints } from '../orphan-hints.ts';
 import { QuarantinedPageOpenError } from '../resident-limit.ts';
 import { getLogger } from '../runtime-logger.ts';
-import { isAdmissibleDocumentName } from '../storage/admit-doc-name.ts';
 import { type DocId, parseDocId } from '../storage/doc-id.ts';
 import type { DocumentReadService } from '../storage/document-read-service.ts';
 import {
@@ -648,8 +648,8 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
             const edited = await application
               .editDocumentWithSource({
                 kind,
-                body: { ...body, docName, summary: input.summary },
-                docName: docName,
+                body: { ...body, summary: input.summary },
+                docName,
                 documentId: input.documentId,
                 sessionId: session,
                 refuseMissing: true,
@@ -903,13 +903,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
     return selected;
   };
   const creationPath = (path: string): string => {
-    if (!isAdmissibleDocumentName(path)) return path;
-    if (path.split('/').some((part) => part === '' || part === '.'))
-      throw operationProblem(
-        400,
-        'invalid-request',
-        'Expected a relative path without empty or dot segments.',
-      );
+    if (!validateDestinationPath(path).ok) return path;
     return linkedParentPath(options.registry, path);
   };
   const describeDocument = async (

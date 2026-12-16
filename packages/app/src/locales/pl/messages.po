@@ -45,6 +45,9 @@ msgstr "… wcześniejsze wyjście obcięte"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "„{fileName}” kończy się spacją, a nazwa pliku nie może się nią kończyć."
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "„{name}” jest domyślnie ukryty. Otwórz go za pomocą linku lub włącz opcję „Pokazuj ukryte pliki”, jeśli jest dostępna."
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "\"frontmatter\" jest zarezerwowaną nazwą właściwości"
 
@@ -2199,6 +2202,9 @@ msgstr "Dodaj tu znacznik przypisu, a jego treść na końcu strony."
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "Dodaj hashtag, który grupuje tę stronę z innymi stronami, które go mają."
+
+msgid "Add a name before “{name}”."
+msgstr "Dodaj nazwę przed „{name}”."
 
 msgid "Add at least one letter or number."
 msgstr "Dodaj przynajmniej jedną literę lub cyfrę."
@@ -6755,9 +6761,6 @@ msgstr "Folder zduplikowany"
 msgid "Folder name"
 msgstr "Nazwa folderu"
 
-msgid "Folder name: {detail}"
-msgstr "Nazwa folderu: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "Nazwy folderów nie mogą zawierać {reserved}."
 
@@ -11002,12 +11005,6 @@ msgstr "Ścieżka"
 msgid "Path cannot contain \"..\""
 msgstr "Ścieżka nie może zawierać \"..\""
 
-msgid "Path cannot contain backslashes"
-msgstr "Ścieżka nie może zawierać znaków odwrotnego ukośnika"
-
-msgid "Path cannot contain null bytes"
-msgstr "Ścieżka nie może zawierać bajtów zerowych"
-
 msgid "Path cannot start with \"/\""
 msgstr "Ścieżka nie może zaczynać się od \"/\""
 
@@ -11811,6 +11808,9 @@ msgstr "Usuń {tag}"
 msgid "Remove access"
 msgstr "Usuń dostęp"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "Usuń z „{name}” znaki {characters}."
+
 msgid "Remove automatic screenshot"
 msgstr "Usuń automatyczny zrzut ekranu"
 
@@ -11841,6 +11841,9 @@ msgstr "Usuń z tego urządzenia"
 msgid "Remove from workspace"
 msgstr "Usuń z obszaru roboczego"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "Usuń niedozwolone znaki z „{name}”."
+
 msgid "Remove item {0}"
 msgstr "Usuń element {0}"
 
@@ -11862,11 +11865,17 @@ msgstr "Usuń nagranie ekranu"
 msgid "Remove selection"
 msgstr "Usuń zaznaczenie"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "Usuń spacje na początku i końcu lub kropkę na końcu „{name}”."
+
 msgid "Remove the passage from {docLabel}"
 msgstr "Usuń fragment z {docLabel}"
 
 msgid "Remove the slash at the end of the path."
 msgstr "Usuń ukośnik na końcu ścieżki."
+
+msgid "Remove the slash from the name."
+msgstr "Usuń ukośnik z nazwy."
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "Usuń spacje na początku lub na końcu ścieżki."
@@ -12029,6 +12038,9 @@ msgstr "Napraw ten plik"
 
 msgid "Replace"
 msgstr "Zamień"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "Zastąp „{name}” nazwą pliku lub folderu."
 
 msgid "Replace {keyName}"
 msgstr "Zamień {keyName}"
@@ -12414,6 +12426,9 @@ msgstr "Oszczędzasz {saved}"
 
 msgid "Save again"
 msgstr "Zapisz ponownie"
+
+msgid "Save as “{name}”"
+msgstr "Zapisz jako „{name}”"
 
 msgid "Save as new document"
 msgstr "Zapisz jako nowy dokument"
@@ -12957,6 +12972,9 @@ msgstr "Sesja powłoki"
 
 msgid "Ship the editor with a"
 msgstr "Dostarcz edytor z"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "Skróć „{name}” do 255 bajtów lub mniej."
 
 msgid "Show"
 msgstr "Pokaż"
@@ -17489,6 +17507,9 @@ msgstr "Zostanie zapisane jako <0>{sanitized}</0>."
 
 msgid "Window"
 msgstr "Okno"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "Nazwa „{name}” jest zarezerwowana w systemie Windows. Wybierz inną."
 
 msgid "Word wrap"
 msgstr "Zawijanie wierszy"

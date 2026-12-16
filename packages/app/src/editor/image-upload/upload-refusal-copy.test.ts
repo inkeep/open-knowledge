@@ -25,3 +25,10 @@ test('the file a case clash names is shown with its control characters escaped',
   expect(copy.title).toContain('Photo\\u0085.png');
   expect(copy.title).not.toContain('\u0085');
 });
+
+test('a refused import explains which path component to rename', () => {
+  const copy = uploadRefusalCopy(
+    uploadRefusal({ cause: 'name', fileName: 'aux/plan.md', nameReason: 'invalid-name' }),
+  );
+  expect(copy.title).toContain('Windows reserves “aux”');
+});

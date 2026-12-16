@@ -7,6 +7,7 @@ import {
   DocumentListEntrySchema,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { isSecretPath } from '@inkeep/openknowledge-core/secret-paths';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { listAccountBoundCopies } from '@/editor/client-persistence';
 import {
   draftsInPendingMoves,
@@ -54,6 +55,11 @@ export type PendingPageDeletionAdmission = Exclude<
 type PendingBrainListing =
   | { readonly kind: 'listed'; readonly names: readonly string[] }
   | Extract<PendingPageClaim, { readonly kind: 'setup-finished' | 'project-changed' | 'unlisted' }>;
+
+export function pendingPageDestination(path: string): PendingPageName {
+  if (!validateDestinationPath(path).ok) return { kind: 'refused', reason: 'invalid' };
+  return pendingPageName(path);
+}
 
 export function pendingPageName(path: string): PendingPageName {
   if (!isAdmissibleDocumentName(path)) return { kind: 'refused', reason: 'invalid' };

@@ -45,6 +45,9 @@ msgstr "… keluaran sebelumnya dipangkas"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "“{fileName}” diakhiri spasi, padahal nama berkas tidak boleh diakhiri spasi."
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "“{name}” disembunyikan secara default. Buka melalui tautan atau aktifkan “Tampilkan berkas tersembunyi” jika tersedia."
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "\"frontmatter\" adalah nama properti yang dicadangkan"
 
@@ -2199,6 +2202,9 @@ msgstr "Tambahkan penanda catatan kaki di sini dan catatannya di akhir halaman."
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "Tambahkan tagar yang mengelompokkan halaman ini dengan halaman lain yang memakainya."
+
+msgid "Add a name before “{name}”."
+msgstr "Tambahkan nama sebelum “{name}”."
 
 msgid "Add at least one letter or number."
 msgstr "Tambahkan setidaknya satu huruf atau angka."
@@ -6755,9 +6761,6 @@ msgstr "Folder digandakan"
 msgid "Folder name"
 msgstr "Nama folder"
 
-msgid "Folder name: {detail}"
-msgstr "Nama folder: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "Nama folder tidak boleh berisi {reserved}."
 
@@ -11002,12 +11005,6 @@ msgstr "Jalur"
 msgid "Path cannot contain \"..\""
 msgstr "Jalur tidak boleh memuat \"..\""
 
-msgid "Path cannot contain backslashes"
-msgstr "Jalur tidak boleh memuat garis miring terbalik"
-
-msgid "Path cannot contain null bytes"
-msgstr "Jalur tidak boleh memuat bita null"
-
 msgid "Path cannot start with \"/\""
 msgstr "Jalur tidak boleh diawali \"/\""
 
@@ -11811,6 +11808,9 @@ msgstr "Hapus {tag}"
 msgid "Remove access"
 msgstr "Hapus akses"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "Hapus karakter {characters} dari “{name}”."
+
 msgid "Remove automatic screenshot"
 msgstr "Hapus tangkapan layar otomatis"
 
@@ -11841,6 +11841,9 @@ msgstr "Hapus dari perangkat ini"
 msgid "Remove from workspace"
 msgstr "Hapus dari ruang kerja"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "Hapus karakter yang tidak valid dari “{name}”."
+
 msgid "Remove item {0}"
 msgstr "Hapus item {0}"
 
@@ -11862,11 +11865,17 @@ msgstr "Hapus rekaman layar"
 msgid "Remove selection"
 msgstr "Hapus pilihan"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "Hapus spasi di awal dan akhir atau titik di akhir “{name}”."
+
 msgid "Remove the passage from {docLabel}"
 msgstr "Hapus bagian teks dari {docLabel}"
 
 msgid "Remove the slash at the end of the path."
 msgstr "Hapus garis miring di akhir jalur."
+
+msgid "Remove the slash from the name."
+msgstr "Hapus garis miring dari nama."
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "Hapus spasi di awal atau akhir jalur."
@@ -12029,6 +12038,9 @@ msgstr "Perbaiki berkas ini"
 
 msgid "Replace"
 msgstr "Ganti"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "Ganti “{name}” dengan nama berkas atau folder."
 
 msgid "Replace {keyName}"
 msgstr "Ganti {keyName}"
@@ -12414,6 +12426,9 @@ msgstr "Hemat {saved}"
 
 msgid "Save again"
 msgstr "Simpan lagi"
+
+msgid "Save as “{name}”"
+msgstr "Simpan sebagai “{name}”"
 
 msgid "Save as new document"
 msgstr "Simpan sebagai dokumen baru"
@@ -12957,6 +12972,9 @@ msgstr "Sesi shell"
 
 msgid "Ship the editor with a"
 msgstr "Rilis penyuntingnya dengan sebuah"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "Persingkat “{name}” menjadi maksimal 255 byte."
 
 msgid "Show"
 msgstr "Tampilkan"
@@ -17489,6 +17507,9 @@ msgstr "Akan disimpan sebagai <0>{sanitized}</0>."
 
 msgid "Window"
 msgstr "Jendela"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "Windows mencadangkan nama “{name}”. Pilih nama lain."
 
 msgid "Word wrap"
 msgstr "Bungkus baris"

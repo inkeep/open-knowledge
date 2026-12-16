@@ -37,6 +37,9 @@ function mapped(error: unknown) {
 
 describe('page write refusals', () => {
   test.each([
+    { path: 'planning .md', docName: 'planning .md' },
+    { path: '.private.md', docName: '.private.md' },
+    { path: 'notes..v2.md', docName: 'notes..v2.md' },
     { path: 'notes/plan.md', docName: 'notes/plan.md' },
     { path: 'notes/plan.mdx', docName: 'notes/plan.mdx' },
     { path: 'scripts/run.sh', docName: 'scripts/run.sh' },
@@ -202,6 +205,20 @@ describe('page write refusals', () => {
       undefined,
     );
     expect(result).toMatchObject({ kind: 'page', path: 'alias-1.md' });
+  });
+
+  test('a name refused by the catalog during import suggests another destination', async () => {
+    const result = importBrainDocument(
+      page({
+        createDocumentWithContent: async () => ({ ok: false, reason: 'invalid-name' }),
+        docRegistry: {} as BrainApplication['docRegistry'],
+      }),
+      { path: 'note.md', bytes: new TextEncoder().encode('# Notes') },
+      undefined,
+    );
+    await expect(result).rejects.toMatchObject({
+      problem: { status: 400, title: 'Choose a different name or folder for the destination.' },
+    });
   });
 
   test('a blocked parent stops a page import before it tries numbered names', async () => {
@@ -465,4 +482,25 @@ test('a document import kept as a stored file hands the upload the writer the im
   );
 
   expect(vi.mocked(upload).mock.calls[0]?.[0].attribution?.writer).toEqual(writer);
+});
+
+test.each([
+  'meeting:notes.md',
+  'what?.md',
+  'CON.md',
+  'aux/plan.md',
+  'notes.md.',
+  'folder /x.md',
+  'a//b.md',
+  'a/./b.md',
+  ' leading.md',
+  'x\n.md',
+])('create, folder and import refuse %j before writing', async (path) => {
+  const write = page({ docRegistry: {} as BrainApplication['docRegistry'] });
+  const refusal = { problem: { status: 400 } };
+  await expect(createBrainPage(write, { path })).rejects.toMatchObject(refusal);
+  await expect(createBrainFolder(write, path)).rejects.toMatchObject(refusal);
+  await expect(
+    importBrainDocument(write, { path, bytes: new Uint8Array() }, undefined),
+  ).rejects.toMatchObject(refusal);
 });

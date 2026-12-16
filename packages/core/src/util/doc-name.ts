@@ -1,43 +1,39 @@
-export function hasControlCharacter(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
+import { type PathRefusal, validateDestinationPath } from '../path-validation.ts';
+
+export {
+  type DestinationPathResult,
+  hasControlCharacter,
+  type PathRefusal,
+  validateDestinationPath,
+} from '../path-validation.ts';
+
+const destinationAdvice: Record<PathRefusal['reason'], string> = {
+  absolute: 'Use a relative path without a leading slash.',
+  empty: 'Give each part of the path a name. Remove repeated or trailing slashes.',
+  traversal: 'Replace "." or ".." with a name.',
+  whitespace: 'Remove leading and trailing spaces.',
+  'control-character': 'Remove control characters.',
+  'reserved-character': 'Remove any of < > : " \\ | ? * from the name.',
+  'device-name': 'Choose a name that Windows does not reserve for a device.',
+  'trailing-dot-or-space': 'Remove the final dot or space.',
+  'too-long': 'Shorten the name to 255 UTF-8 bytes or fewer.',
+  'invalid-unicode': 'Use valid Unicode text.',
+  'missing-title': 'Give the page a name before the extension.',
+};
+
+export function destinationMessage(refusal: PathRefusal): string {
+  const component = refusal.segment ? ` ${JSON.stringify(refusal.segment)}` : '';
+  return `Invalid path component${component}. ${destinationAdvice[refusal.reason]}`;
 }
 
 export function validateDocName(name: string): { ok: true } | { ok: false; reason: string } {
-  if (name.length === 0) {
-    return { ok: false, reason: 'docName must not be empty' };
-  }
-  if (name.trim().length === 0) {
-    return { ok: false, reason: 'docName must not be blank (whitespace only)' };
-  }
-  if (name !== name.trim()) {
-    return { ok: false, reason: 'docName must not have leading or trailing whitespace' };
-  }
-  if (hasControlCharacter(name)) {
-    return { ok: false, reason: 'docName must not contain control characters' };
-  }
-  if (name.includes('..') || name.startsWith('/') || name.includes('\\')) {
-    return { ok: false, reason: 'docName must not contain "..", a leading "/", or a backslash' };
-  }
-  for (const segment of name.split('/')) {
-    if (segment.length === 0) {
-      return {
+  const result = validateDestinationPath(name);
+  return result.ok
+    ? { ok: true }
+    : {
         ok: false,
-        reason:
-          'docName must not contain empty path segments (no leading, trailing, or doubled "/")',
+        reason: destinationMessage(result),
       };
-    }
-    if (segment.startsWith('.')) {
-      return {
-        ok: false,
-        reason: 'docName path segments must not start with "." (hidden files are not addressable)',
-      };
-    }
-  }
-  return { ok: true };
 }
 
 export function isValidDocName(name: string): boolean {

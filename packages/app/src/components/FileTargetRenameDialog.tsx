@@ -1,6 +1,6 @@
 import { Trans } from '@lingui/react/macro';
-import { useState } from 'react';
-import { isValidNodeName } from '@/components/file-tree-operations';
+import { useId, useState } from 'react';
+import { inlineDestination } from '@/components/file-tree-rename-validation';
 import { Button } from '@/components/ui/base-button';
 import {
   Dialog,
@@ -11,9 +11,11 @@ import {
 } from '@/components/ui/base-dialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { pathInputError, pathInputHint } from '@/lib/path-input-message';
 
 interface FileTargetRenameDialogProps {
   currentName: string;
+  isFolder: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (nextName: string) => void;
@@ -21,19 +23,24 @@ interface FileTargetRenameDialogProps {
 
 export function FileTargetRenameDialog({
   currentName,
+  isFolder,
   open,
   onOpenChange,
   onSave,
 }: FileTargetRenameDialogProps) {
   const [name, setName] = useState(currentName);
-  const normalizedName = name.trim();
-  const canSave = isValidNodeName(normalizedName) && normalizedName !== currentName;
+  const hintId = useId();
+  const result = inlineDestination(currentName, name, isFolder);
+  const canSave = result.ok && result.path !== currentName;
+  const hint = result.ok
+    ? pathInputHint(result.path, result.path !== name)
+    : pathInputError(result);
 
   function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSave) return;
     onOpenChange(false);
-    onSave(normalizedName);
+    onSave(result.path);
   }
 
   return (
@@ -53,9 +60,22 @@ export function FileTargetRenameDialog({
               <Input
                 id="file-target-rename-name"
                 autoFocus
+                aria-invalid={!result.ok}
+                aria-describedby={hintId}
                 value={name}
                 onChange={(event) => setName(event.currentTarget.value)}
               />
+              <p
+                id={hintId}
+                role="status"
+                className={
+                  result.ok
+                    ? 'wrap-anywhere text-muted-foreground text-sm empty:sr-only'
+                    : 'wrap-anywhere text-destructive text-sm empty:sr-only'
+                }
+              >
+                {hint}
+              </p>
             </Field>
           </FieldGroup>
           <DialogFooter>

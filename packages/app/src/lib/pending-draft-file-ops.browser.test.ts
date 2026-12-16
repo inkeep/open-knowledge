@@ -3,7 +3,7 @@ import {
   LAUNCHER_SHELL_META_NAME,
 } from '@inkeep/openknowledge-core/launcher-shell';
 import { parseCloudServer } from '@inkeep/openknowledge-core/names';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { writeAccountBoundCopy } from '@/editor/account-bound-copy-io';
 import { clientPersistenceDbName, UNKNOWN_BRANCH_SENTINEL } from '@/editor/client-persistence';
@@ -131,6 +131,19 @@ test('a draft renamed while its Brain is set up is listed only under its new nam
     ),
   ).toEqual({ kind: 'renamed', renamed: [{ fromPath: 'untitled.md', toPath: 'ideas.md' }] });
   expect(await listedNames()).toEqual(['ideas.md']);
+});
+
+test('a refused destination leaves the draft at its original path', async () => {
+  await createPageRequest({ path: 'untitled.md' });
+  const move = vi.fn(succeeds);
+  const result = await renamePendingDraftPath(
+    brainId,
+    { kind: 'file', fromPath: 'untitled.md', toPath: 'CON.md' },
+    move,
+  );
+  expect(result.kind).toBe('refused');
+  expect(move).not.toHaveBeenCalled();
+  expect(await listedNames()).toEqual(['untitled.md']);
 });
 
 test('renaming a draft to a name that differs from another draft only by letter case is refused as the server would', async () => {

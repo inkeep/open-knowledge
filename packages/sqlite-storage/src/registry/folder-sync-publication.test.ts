@@ -33,7 +33,10 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-test('folder sync publication refuses when its first root folder would occupy a page physical slot', async () => {
+test.each([
+  ['occupied.md/nested.md', 'destination-taken'],
+  ['aux/nested.md', 'name-refused'],
+] as const)('folder sync publication refuses %s as %s', async (targetPath, kind) => {
   expect(await registry.create(storedDocumentPath('occupied.md'), attribution)).toMatchObject({
     ok: true,
   });
@@ -43,7 +46,6 @@ test('folder sync publication refuses when its first root folder would occupy a 
     operationId: randomUUID(),
   };
   const uploadId = randomUUID();
-  const targetPath = 'occupied.md/nested.md';
   const reserved = await registry.reserveUpload({
     assertCurrent() {},
     uploadId,
@@ -91,7 +93,7 @@ test('folder sync publication refuses when its first root folder would occupy a 
       sql() {},
       complete() {},
     }),
-  ).resolves.toEqual({ kind: 'destination-taken' });
+  ).resolves.toEqual({ kind });
   expect(registry.lookupForLoad(storedDocumentPath('occupied.md'))).toBeDefined();
   expect(registry.resolveAssetPath(targetPath)).toBeUndefined();
 });

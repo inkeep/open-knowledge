@@ -199,7 +199,6 @@ export async function openLocalBrainRuntime(
         publishStagedWrite?.(document, name, writer),
       headMirrorSweepConcurrency: 1,
       ...(options.yieldToWrites === undefined ? {} : { yieldToWrites: options.yieldToWrites }),
-      localDiskNameRules: LOCAL_DISK_NAME_RULES,
       historyLineage: LOCAL_HISTORY_LINEAGE,
       trashLifetimeMs: options.trashLifetimeMs ?? LOCAL_TRASH_LIFETIME_MS,
       deletedDocCleanup: true,

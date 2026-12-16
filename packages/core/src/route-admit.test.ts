@@ -88,14 +88,14 @@ describe('a text name is a document exactly where a Markdown file of its size is
     }
   });
 
-  test('a text name that no document can carry, with a backslash or two dots, is a file', () => {
-    for (const relPath of ['notes/c\\d.txt', 'notes/a..b.txt', 'v1..2/config.yaml'])
-      expect(routeAndAdmit(onDisk(relPath, utf8('plain\n')), NAME_ONLY_SCOPE), relPath).toEqual({
-        route: 'file',
-      });
-    expect(routeAndAdmit(onDisk('notes/CON.txt', utf8('plain\n')), NAME_ONLY_SCOPE)).toEqual({
-      route: 'page',
+  test('backslashes stay files while embedded dots are ordinary text document names', () => {
+    expect(routeAndAdmit(onDisk('notes/c\\d.txt', utf8('plain\n')), NAME_ONLY_SCOPE)).toEqual({
+      route: 'file',
     });
+    for (const relPath of ['notes/a..b.txt', 'v1..2/config.yaml', 'notes/CON.txt'])
+      expect(routeAndAdmit(onDisk(relPath, utf8('plain\n')), NAME_ONLY_SCOPE), relPath).toEqual({
+        route: 'page',
+      });
   });
 
   test('an SVG, an image or an unknown name is a file whatever its bytes', () => {

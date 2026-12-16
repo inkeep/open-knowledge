@@ -3,26 +3,11 @@ import {
   applyDeleteToDocuments,
   applyDuplicateToDocuments,
   applyRenameToDocuments,
-  buildRenamedNodePath,
   canonicalizeAssetTargetForDelete,
-  isValidNodeName,
-  normalizeRenameValue,
   remapActiveDocName,
   targetIdentity,
 } from './file-tree-operations';
 import type { FileEntry } from './file-tree-utils';
-
-const fileNode = {
-  name: 'notes.md',
-  path: 'docs/notes.md',
-  kind: 'file',
-} as const;
-
-const folderNode = {
-  name: 'docs',
-  path: 'docs',
-  kind: 'folder',
-} as const;
 
 const documents: FileEntry[] = [
   { kind: 'document', docName: 'docs/notes.md', size: 10, modified: '2026-04-13T00:00:00.000Z' },
@@ -45,37 +30,6 @@ const documents: FileEntry[] = [
 ];
 
 describe('file-tree-operations', () => {
-  test('normalizeRenameValue trims whitespace but preserves the raw name', () => {
-    expect(normalizeRenameValue('file', '  renamed  ')).toBe('renamed');
-    expect(normalizeRenameValue('folder', '  renamed  ')).toBe('renamed');
-  });
-
-  test('normalizeRenameValue preserves .md suffix as an explicit extension signal', () => {
-    expect(normalizeRenameValue('file', 'renamed.md')).toBe('renamed.md');
-    expect(normalizeRenameValue('folder', 'renamed.md')).toBe('renamed.md');
-  });
-
-  test('normalizeRenameValue preserves .mdx suffix as an explicit extension signal', () => {
-    expect(normalizeRenameValue('file', 'renamed.mdx')).toBe('renamed.mdx');
-    expect(normalizeRenameValue('folder', 'renamed.mdx')).toBe('renamed.mdx');
-  });
-
-  test('normalizeRenameValue leaves bare names unchanged (preserves backward-compat server re-derivation)', () => {
-    expect(normalizeRenameValue('file', 'renamed')).toBe('renamed');
-    expect(normalizeRenameValue('folder', 'renamed')).toBe('renamed');
-  });
-
-  test('isValidNodeName rejects path separators and dot segments', () => {
-    expect(isValidNodeName('valid-name')).toBe(true);
-    expect(isValidNodeName('nested/name')).toBe(false);
-    expect(isValidNodeName('..')).toBe(false);
-  });
-
-  test('buildRenamedNodePath only replaces the last path segment', () => {
-    expect(buildRenamedNodePath(fileNode, 'renamed.md')).toBe('docs/renamed.md');
-    expect(buildRenamedNodePath(folderNode, 'guides')).toBe('guides');
-  });
-
   test('applyRenameToDocuments remaps returned doc names', () => {
     expect(
       applyRenameToDocuments(documents, [

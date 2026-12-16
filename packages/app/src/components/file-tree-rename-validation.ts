@@ -1,4 +1,6 @@
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { isPagePath } from '@/lib/listed-entry';
+import { normalizePathInput } from '@/lib/path-input';
 
 type RenameDestinationValidation = { kind: 'allow'; destinationPath: string };
 
@@ -41,4 +43,13 @@ export function validateAndCoerceRenameDestination(
       ? collapseDoubledDocumentExtension(destinationPath, sourceExt)
       : replaceFileExtension(destinationPath, sourceExt),
   };
+}
+
+export function inlineDestination(source: string, raw: string, isFolder: boolean) {
+  const kind = isFolder ? 'folder' : 'file';
+  const name = normalizePathInput(raw, 'name', kind);
+  if (!name.ok) return name;
+  const path = source.slice(0, source.lastIndexOf('/') + 1) + name.path;
+  const { destinationPath } = validateAndCoerceRenameDestination(source, path, isFolder);
+  return validateDestinationPath(destinationPath, kind);
 }

@@ -109,6 +109,7 @@ type Preparation =
 
 export type FolderSyncCommitRefusal =
   | FolderSyncGuardFailure
+  | 'invalid_name'
   | 'document_too_large'
   | 'storage_limit_reached'
   | 'symlink_outside_brain'
@@ -258,6 +259,13 @@ function durableHead(
   return head !== undefined && sameHead(head, observed) ? head : undefined;
 }
 
+export function catalogPlanRefusal(
+  reason: Extract<ExecCatalogPlan, { readonly ok: false }>['reason'],
+): FolderSyncCommitRefusal | undefined {
+  if (reason === 'not-found') return undefined;
+  return reason === 'invalid-name' ? 'invalid_name' : 'destination_conflict';
+}
+
 async function commitEffect(
   job: FolderSyncJob,
   effect: PreparedEffect,
@@ -277,11 +285,13 @@ async function commitEffect(
   const context = guardContext(job, referenceDigests);
   try {
     return await host.registry.runExecCommit(async (plan) => {
-      if (!plan.ok)
+      if (!plan.ok) {
+        const planFailure = catalogPlanRefusal(plan.reason);
         return {
           kind: 'mismatch' as const,
-          ...(plan.reason === 'not-found' ? {} : { planFailure: 'destination_conflict' as const }),
+          ...(planFailure === undefined ? {} : { planFailure }),
         };
+      }
       const outcome = await host.persistence.commitStagedWrites({
         writes: effect.writes(plan),
         authority: job.authority,

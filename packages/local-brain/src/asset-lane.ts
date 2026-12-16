@@ -1200,6 +1200,7 @@ export class LocalAssetLane {
     const { storage } = this.#options;
     const request: ExecCatalogRequest = {
       origin: 'exec',
+      observedOnDisk: true,
       deletedDocs: [],
       deletedFolders: [],
       renamedDocs: [],

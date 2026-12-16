@@ -452,6 +452,8 @@ void _reservedDelete;
 
 const _exhaustiveRenameRefusal = (reason: DocRenameRefusal): string => {
   switch (reason) {
+    case 'invalid-name':
+      return 'invalid';
     case 'reserved-name':
       return 'reserved';
     case 'secret-path':
@@ -515,6 +517,8 @@ void _absentFolderCreate;
 
 const _exhaustiveFolderCreateRefusal = (reason: DocFolderCreateRefusal): string => {
   switch (reason) {
+    case 'invalid-name':
+      return 'invalid';
     case 'reserved-name':
       return 'reserved';
     case 'secret-path':

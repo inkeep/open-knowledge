@@ -45,6 +45,9 @@ msgstr "… پہلے کا آؤٹ پٹ مختصر کر دیا گیا"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "“{fileName}” اسپیس پر ختم ہوتا ہے، جبکہ فائل نام اسپیس پر ختم نہیں ہو سکتا۔"
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "“{name}” بطور ڈیفالٹ چھپا ہوا ہے۔ اسے لنک کے ذریعے کھولیں یا اگر “چھپی ہوئی فائلیں دکھائیں” کا اختیار دستیاب ہو تو اسے آن کریں۔"
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "«frontmatter» ایک محفوظ خصوصیت کا نام ہے"
 
@@ -2199,6 +2202,9 @@ msgstr "یہاں حاشیے کا نشان اور صفحے کے آخر میں ا�
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "ایسا ہیش ٹیگ شامل کریں جو اس صفحے کو اسی ہیش ٹیگ والے دوسرے صفحات کے ساتھ گروپ کرے۔"
+
+msgid "Add a name before “{name}”."
+msgstr "“{name}” سے پہلے نام شامل کریں۔"
 
 msgid "Add at least one letter or number."
 msgstr "کم از کم ایک حرف یا عدد شامل کریں۔"
@@ -6755,9 +6761,6 @@ msgstr "فولڈر کی نقل بن گئی"
 msgid "Folder name"
 msgstr "فولڈر کا نام"
 
-msgid "Folder name: {detail}"
-msgstr "فولڈر کا نام: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "فولڈر کے ناموں میں {reserved} نہیں ہو سکتے۔"
 
@@ -11002,12 +11005,6 @@ msgstr "راستہ"
 msgid "Path cannot contain \"..\""
 msgstr "راستے میں «..» نہیں ہو سکتا"
 
-msgid "Path cannot contain backslashes"
-msgstr "راستے میں الٹی سلیش نہیں ہو سکتی"
-
-msgid "Path cannot contain null bytes"
-msgstr "راستے میں null بائٹس نہیں ہو سکتے"
-
 msgid "Path cannot start with \"/\""
 msgstr "راستہ «/» سے شروع نہیں ہو سکتا"
 
@@ -11811,6 +11808,9 @@ msgstr "{tag} ہٹائیں"
 msgid "Remove access"
 msgstr "رسائی ہٹائیں"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "“{name}” سے {characters} کی علامات ہٹائیں۔"
+
 msgid "Remove automatic screenshot"
 msgstr "خودکار اسکرین شاٹ ہٹائیں"
 
@@ -11841,6 +11841,9 @@ msgstr "اس ڈیوائس سے ہٹائیں"
 msgid "Remove from workspace"
 msgstr "ورک اسپیس سے ہٹائیں"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "“{name}” سے غلط حروف ہٹائیں۔"
+
 msgid "Remove item {0}"
 msgstr "آئٹم {0} ہٹائیں"
 
@@ -11862,11 +11865,17 @@ msgstr "اسکرین ریکارڈنگ ہٹائیں"
 msgid "Remove selection"
 msgstr "انتخاب ہٹائیں"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "“{name}” کے شروع اور آخر کی خالی جگہیں یا آخری نقطہ ہٹائیں۔"
+
 msgid "Remove the passage from {docLabel}"
 msgstr "{docLabel} کا اقتباس ہٹائیں"
 
 msgid "Remove the slash at the end of the path."
 msgstr "راستے کے آخر سے سلیش ہٹا دیں۔"
+
+msgid "Remove the slash from the name."
+msgstr "نام سے سلیش ہٹائیں۔"
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "راستے کے شروع یا آخر کی خالی جگہیں ہٹا دیں۔"
@@ -12029,6 +12038,9 @@ msgstr "یہ فائل درست کریں"
 
 msgid "Replace"
 msgstr "تبدیل کریں"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "“{name}” کی جگہ فائل یا فولڈر کا نام درج کریں۔"
 
 msgid "Replace {keyName}"
 msgstr "{keyName} تبدیل کریں"
@@ -12414,6 +12426,9 @@ msgstr "{saved} بچائیں"
 
 msgid "Save again"
 msgstr "دوبارہ محفوظ کریں"
+
+msgid "Save as “{name}”"
+msgstr "“{name}” کے نام سے محفوظ کریں"
 
 msgid "Save as new document"
 msgstr "نئی دستاویز کے طور پر محفوظ کریں"
@@ -12957,6 +12972,9 @@ msgstr "Shell سیشن"
 
 msgid "Ship the editor with a"
 msgstr "ایڈیٹر اس کے ساتھ جاری کریں"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "“{name}” کو مختصر کر کے 255 بائٹ یا اس سے کم کریں۔"
 
 msgid "Show"
 msgstr "دکھائیں"
@@ -17489,6 +17507,9 @@ msgstr "<0>{sanitized}</0> کے نام سے محفوظ ہو گا۔"
 
 msgid "Window"
 msgstr "ونڈو"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "Windows میں “{name}” نام مخصوص ہے۔ کوئی اور نام منتخب کریں۔"
 
 msgid "Word wrap"
 msgstr "الفاظ کی لپیٹ"

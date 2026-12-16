@@ -50,11 +50,14 @@ export const FILE_TREE_RENAME_INPUT_CSS = `
   }
 `;
 
-export function applyRenameInputAffordance(root: ParentNode): void {
+export function applyRenameInputAffordance(root: ParentNode, onAbsent?: () => void): void {
   syncRenameOverlay(root);
 
   const input = root.querySelector<HTMLInputElement>('[data-item-rename-input]');
-  if (!input) return;
+  if (!input) {
+    onAbsent?.();
+    return;
+  }
   const row = input.closest<HTMLElement>('[data-type="item"]');
   if (!row) return;
 
@@ -68,8 +71,11 @@ export function applyRenameInputAffordance(root: ParentNode): void {
   input.setAttribute(RENAME_SELECTION_MARKER, '');
 }
 
-export function observeRenameInputAffordance(shadow: ShadowRoot): () => void {
-  const apply = () => applyRenameInputAffordance(shadow);
+export function observeRenameInputAffordance(
+  shadow: ShadowRoot,
+  onAbsent?: () => void,
+): () => void {
+  const apply = () => applyRenameInputAffordance(shadow, onAbsent);
   apply();
   const observer = new MutationObserver(apply);
   observer.observe(shadow, {

@@ -618,13 +618,11 @@ test('exec on a folder brain refuses to move or copy an image to a name this com
   const client = await connectFetchMcpClient(`${booted.url}/brain-mcp`, fetch);
   try {
     const commands = ["mv img/logo.png 'img/a\\b.png'", "cp img/logo.png 'img/c\\d.png'"];
-    if (process.platform === 'win32') {
-      commands.push(
-        'mv img/logo.png img/nul.png',
-        'cp img/logo.png img/AUX.png',
-        "mv img/logo.png 'img/logo.png '",
-      );
-    }
+    commands.push(
+      'mv img/logo.png img/nul.png',
+      'cp img/logo.png img/AUX.png',
+      "mv img/logo.png 'img/logo.png '",
+    );
     for (const command of commands) {
       const refused = await client.callTool({ name: 'exec', arguments: { command } });
       expect(refused.isError, command).toBe(true);
@@ -637,40 +635,32 @@ test('exec on a folder brain refuses to move or copy an image to a name this com
   expect(await readdir(join(folder, 'img'))).toEqual(['logo.png']);
 }, 60_000);
 
-test.skipIf(process.platform === 'win32')(
-  'exec on a folder brain on a Mac or Linux host copies and moves an image to names only Windows reserves',
-  async () => {
-    await mkdir(join(folder, 'img'));
-    await writeFile(join(folder, 'img/logo.png'), PNG);
-    const booted = await opened(await boot());
-    const registry = booted.localBrain.storage.docRegistry;
-    const logo = registry.resolveAssetPath('img/logo.png')?.assetId;
-    expect(logo).toBeDefined();
+test('exec refuses Windows device names on every host and leaves the image in place', async () => {
+  await mkdir(join(folder, 'img'));
+  await writeFile(join(folder, 'img/logo.png'), PNG);
+  const booted = await opened(await boot());
+  const registry = booted.localBrain.storage.docRegistry;
+  const logo = registry.resolveAssetPath('img/logo.png')?.assetId;
+  expect(logo).toBeDefined();
 
-    const client = await connectFetchMcpClient(`${booted.url}/brain-mcp`, fetch);
-    try {
-      const result = await client.callTool({
-        name: 'exec',
-        arguments: {
-          command:
-            "cp img/logo.png img/COM0.png && cp img/logo.png img/nul.png && cp img/logo.png 'img/LPT\u00b9.png' && mv img/logo.png 'img/con .png'",
-        },
-      });
-      expect(result.isError, text(result)).not.toBe(true);
-    } finally {
-      await client.close();
+  const client = await connectFetchMcpClient(`${booted.url}/brain-mcp`, fetch);
+  try {
+    for (const command of [
+      'cp img/logo.png img/COM0.png',
+      "cp img/logo.png 'img/LPT\u00b9.png'",
+      "mv img/logo.png 'img/con .png'",
+    ]) {
+      const result = await client.callTool({ name: 'exec', arguments: { command } });
+      expect(result.isError, text(result)).toBe(true);
+      expect(text(result)).toContain('invalid-name');
     }
-    const expectedDisk = ['COM0.png', 'LPT\u00b9.png', 'con .png', 'nul.png'];
-    const disk = await eventually(
-      async () => (await readdir(join(folder, 'img'))).sort(),
-      (entries) => JSON.stringify(entries) === JSON.stringify(expectedDisk),
-    );
-    expect(disk).toEqual(expectedDisk);
-    expect(registry.resolveAssetPath('img/con .png')?.assetId).toBe(logo);
-    expect(await readFile(join(folder, 'img/COM0.png'))).toEqual(PNG);
-  },
-  60_000,
-);
+  } finally {
+    await client.close();
+  }
+  expect(await readdir(join(folder, 'img'))).toEqual(['logo.png']);
+  expect(registry.resolveAssetPath('img/logo.png')?.assetId).toBe(logo);
+  expect(await readFile(join(folder, 'img/logo.png'))).toEqual(PNG);
+}, 60_000);
 
 test('an exec copy whose source the same command deletes keeps the copied bytes on disk, and an unreadable image does not stall the folder', async () => {
   const second = Buffer.concat([PNG, Buffer.from('second image')]);

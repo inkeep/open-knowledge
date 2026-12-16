@@ -77,6 +77,21 @@ test('verified import activates without rewriting source files or leaving blank 
   expect((await db.query('SELECT bytes FROM recovery_version')).rows).toHaveLength(1);
 });
 
+test.skipIf(process.platform === 'win32')(
+  'opening an existing folder preserves legacy names and bytes',
+  async () => {
+    const original = 'CON.md';
+    const bytes = Buffer.from('# Existing draft\n');
+    await writeFile(join(folder, original), bytes);
+    expect(await importer.stage()).toBe(1);
+    await importer.verify();
+    const namespace = new SqliteNamespaceRepository(db, options.projectId);
+    const listed = await namespace.listFiles({ folder: null, recursive: false });
+    expect(listed.rows.map((row) => row.path)).toEqual([original]);
+    expect(await readFile(join(folder, original))).toEqual(bytes);
+  },
+);
+
 test('each captured document queues its search job on the database clock', async () => {
   importer.close();
   db.close();

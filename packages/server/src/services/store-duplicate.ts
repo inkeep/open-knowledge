@@ -28,7 +28,12 @@ import {
 import type { ExecCommitSettlement } from './exec-settlement.ts';
 import type { LifecycleCleanupFailure } from './lifecycle-cleanup.ts';
 
-type DuplicateRefusal = 'not-found' | 'type-mismatch' | 'already-exists' | 'reserved-name';
+type DuplicateRefusal =
+  | 'not-found'
+  | 'type-mismatch'
+  | 'already-exists'
+  | 'reserved-name'
+  | 'invalid-name';
 
 type DuplicateOutcome =
   | {
@@ -225,8 +230,8 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
             reason:
               plan.reason === 'duplicate' || plan.reason === 'name-collision'
                 ? 'already-exists'
-                : plan.reason === 'reserved-name'
-                  ? 'reserved-name'
+                : plan.reason === 'reserved-name' || plan.reason === 'invalid-name'
+                  ? plan.reason
                   : 'not-found',
           };
         const outcome = await deps.persistence.commitStagedWrites({

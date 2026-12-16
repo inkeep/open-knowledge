@@ -532,6 +532,7 @@ export class FolderSyncAssets {
         return target.kind === 'mint'
           ? { kind: 'name-refused' }
           : this.#currentEtag(identity, target.assetId);
+      case 'invalid_name':
       case 'destination_conflict':
       case 'parent_changed':
         return { kind: 'name-refused' };
@@ -646,6 +647,8 @@ function renameRefusal(reason: FolderSyncOperationRefusalReason): AssetRenameOut
     case 'identity_changed':
     case 'dependency_changed':
       return { kind: 'stale' };
+    case 'invalid_name':
+      return { kind: 'refused', reason: 'invalid-path' };
     case 'destination_conflict':
     case 'parent_changed':
       return { kind: 'name-taken' };

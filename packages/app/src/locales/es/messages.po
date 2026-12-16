@@ -45,6 +45,9 @@ msgstr "… se recortó la salida anterior"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "«{fileName}» termina en un espacio, y un nombre de archivo no puede terminar así."
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "«{name}» se oculta de forma predeterminada. Ábrelo con un enlace o activa «Mostrar los archivos ocultos» si la opción está disponible."
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "\"frontmatter\" es un nombre de propiedad reservado"
 
@@ -2199,6 +2202,9 @@ msgstr "Añade aquí una marca de nota al pie y su nota al final de la página."
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "Añade una etiqueta que agrupa esta página con otras que la comparten."
+
+msgid "Add a name before “{name}”."
+msgstr "Añade un nombre antes de «{name}»."
 
 msgid "Add at least one letter or number."
 msgstr "Añade al menos una letra o un número."
@@ -6755,9 +6761,6 @@ msgstr "Carpeta duplicada"
 msgid "Folder name"
 msgstr "Nombre de la carpeta"
 
-msgid "Folder name: {detail}"
-msgstr "Nombre de la carpeta: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "Los nombres de carpeta no pueden contener {reserved}."
 
@@ -11002,12 +11005,6 @@ msgstr "Ruta"
 msgid "Path cannot contain \"..\""
 msgstr "La ruta no puede contener \"..\""
 
-msgid "Path cannot contain backslashes"
-msgstr "La ruta no puede contener barras invertidas"
-
-msgid "Path cannot contain null bytes"
-msgstr "La ruta no puede contener bytes nulos"
-
 msgid "Path cannot start with \"/\""
 msgstr "La ruta no puede empezar por \"/\""
 
@@ -11811,6 +11808,9 @@ msgstr "Quitar {tag}"
 msgid "Remove access"
 msgstr "Quitar acceso"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "Elimina de «{name}» los caracteres {characters}."
+
 msgid "Remove automatic screenshot"
 msgstr "Quitar captura de pantalla automática"
 
@@ -11841,6 +11841,9 @@ msgstr "Quitar de este dispositivo"
 msgid "Remove from workspace"
 msgstr "Quitar del espacio de trabajo"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "Elimina los caracteres no válidos de «{name}»."
+
 msgid "Remove item {0}"
 msgstr "Quitar el elemento {0}"
 
@@ -11862,11 +11865,17 @@ msgstr "Quitar grabación de pantalla"
 msgid "Remove selection"
 msgstr "Quitar la selección"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "Elimina los espacios al principio y al final o el punto final de «{name}»."
+
 msgid "Remove the passage from {docLabel}"
 msgstr "Quitar el pasaje de {docLabel}"
 
 msgid "Remove the slash at the end of the path."
 msgstr "Quita la barra del final de la ruta."
+
+msgid "Remove the slash from the name."
+msgstr "Elimina la barra del nombre."
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "Quita los espacios al principio o al final de la ruta."
@@ -12029,6 +12038,9 @@ msgstr "Reparar este archivo"
 
 msgid "Replace"
 msgstr "Reemplazar"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "Sustituye «{name}» por un nombre de archivo o carpeta."
 
 msgid "Replace {keyName}"
 msgstr "Reemplazar {keyName}"
@@ -12414,6 +12426,9 @@ msgstr "Ahorra {saved}"
 
 msgid "Save again"
 msgstr "Guardar de nuevo"
+
+msgid "Save as “{name}”"
+msgstr "Guardar como «{name}»"
 
 msgid "Save as new document"
 msgstr "Guardar como documento nuevo"
@@ -12957,6 +12972,9 @@ msgstr "Sesión de shell"
 
 msgid "Ship the editor with a"
 msgstr "Publica el editor con un"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "Acorta «{name}» a 255 bytes o menos."
 
 msgid "Show"
 msgstr "Mostrar"
@@ -17489,6 +17507,9 @@ msgstr "Se guardará como <0>{sanitized}</0>."
 
 msgid "Window"
 msgstr "Ventana"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "Windows reserva «{name}». Elige otro nombre."
 
 msgid "Word wrap"
 msgstr "Ajuste de línea"

@@ -77,6 +77,10 @@ describe('file paths round-trip through an address', () => {
   });
 
   test.each([
+    ['.private.md', '#/.private.md'],
+    ['notes..v2.md', '#/notes..v2.md'],
+    ['planning .md', '#/planning%20.md'],
+    ['planning.md', '#/planning.md'],
     ['guides/setup.md', '#/guides/setup.md'],
     ['beta.md.md', '#/beta.md.md'],
     ['tool.py', '#/tool.py'],

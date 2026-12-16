@@ -1,6 +1,5 @@
 import type { DocExtension } from '@inkeep/openknowledge-core/constants/doc-extensions';
-import type { MessageDescriptor } from '@lingui/core';
-import { msg } from '@lingui/core/macro';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -32,6 +31,8 @@ import {
   type ShortcutEventLike,
   type ShortcutPlatform,
 } from '@/lib/keyboard-shortcuts';
+import { normalizePathInput } from '@/lib/path-input';
+import { pathInputError, pathInputHint } from '@/lib/path-input-message';
 
 interface NewItemDialogProps {
   open: boolean;
@@ -43,46 +44,24 @@ interface NewItemDialogProps {
   onCreated?: (docName: string) => void;
 }
 
-type PathValidationError = 'empty' | 'dotdot' | 'leading-slash' | 'backslash' | 'null-byte';
-
-export function validatePath(value: string): PathValidationError | null {
-  if (!value.trim()) return 'empty';
-  if (value.includes('..')) return 'dotdot';
-  if (value.startsWith('/')) return 'leading-slash';
-  if (value.includes('\\')) return 'backslash';
-  if (value.includes('\0')) return 'null-byte';
-  return null;
-}
-
-function pathErrorDescriptor(error: PathValidationError): MessageDescriptor {
-  switch (error) {
-    case 'empty':
-      return msg`Name cannot be empty`;
-    case 'dotdot':
-      return msg`Path cannot contain ".."`;
-    case 'leading-slash':
-      return msg`Path cannot start with "/"`;
-    case 'backslash':
-      return msg`Path cannot contain backslashes`;
-    case 'null-byte':
-      return msg`Path cannot contain null bytes`;
-  }
-}
-
-export function composeNewItemPath(args: {
+export function newItemDestination(args: {
   kind: 'file' | 'folder';
   initialDir: string;
   fileName: string;
   fileExtension?: DocExtension;
   folderName?: string;
-}): string {
-  const file = createdFileName(args.fileName, args.fileExtension);
+}) {
+  let dir = args.initialDir;
   if (args.kind === 'folder') {
-    const folder = (args.folderName ?? '').trim();
-    const base = args.initialDir ? `${args.initialDir}/${folder}` : folder;
-    return `${base}/${file}`;
+    const folder = normalizePathInput(args.folderName ?? '', 'path', 'folder');
+    if (!folder.ok) return { ...folder, field: 'folder' as const };
+    dir = dir ? `${dir}/${folder.path}` : folder.path;
   }
-  return args.initialDir ? `${args.initialDir}/${file}` : file;
+  const file = normalizePathInput(args.fileName, 'path');
+  if (!file.ok) return { ...file, field: 'file' as const };
+  const leaf = createdFileName(file.path, args.fileExtension);
+  const final = validateDestinationPath(dir ? `${dir}/${leaf}` : leaf);
+  return final.ok ? final : { ...final, field: 'file' as const };
 }
 
 export function isNewItemShortcut(e: ShortcutEventLike, platform?: ShortcutPlatform): boolean {
@@ -117,6 +96,7 @@ export function NewItemDialog({
   const [busy, setBusy] = useState(false);
   const [errorField, setErrorField] = useState<'folder' | 'file' | 'form' | null>(null);
   const errorId = useId();
+  const hintId = useId();
   const folderInputId = useId();
   const fileInputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -137,42 +117,26 @@ export function NewItemDialog({
     setError(null);
   }
 
-  function composePath(): string {
-    return composeNewItemPath({
-      kind,
-      initialDir,
-      fileName,
-      folderName,
-    });
-  }
-
-  function getClientError(): { message: string; field: 'folder' | 'file' } | null {
-    if (kind === 'folder') {
-      const folderErr = validatePath(folderName.trim());
-      if (folderErr) {
-        const detail = t(pathErrorDescriptor(folderErr));
-        return { message: t`Folder name: ${detail}`, field: 'folder' };
-      }
-    }
-    const fileErr = validatePath(fileName.trim());
-    if (fileErr) return { message: t(pathErrorDescriptor(fileErr)), field: 'file' };
-    return null;
-  }
-
+  const destination = newItemDestination({ kind, initialDir, fileName, folderName });
+  const typedPath = [initialDir, kind === 'folder' ? folderName : '', fileName]
+    .filter(Boolean)
+    .join('/');
+  const hint = destination.ok
+    ? pathInputHint(destination.path, typedPath !== destination.path)
+    : null;
   const isSubmitDisabled = busy || !fileName.trim() || (kind === 'folder' && !folderName.trim());
 
   async function handleCreate() {
-    const clientError = getClientError();
-    if (clientError) {
-      setError(clientError.message);
-      setErrorField(clientError.field);
+    if (!destination.ok) {
+      setError(pathInputError(destination));
+      setErrorField(destination.field);
       return;
     }
 
     setBusy(true);
     setError(null);
     setErrorField(null);
-    const path = composePath();
+    const { path } = destination;
     const createStartedInScopeGeneration = getBrainScopeGeneration();
     const result = await createPageRequest({ path });
     setBusy(false);
@@ -232,7 +196,7 @@ export function NewItemDialog({
                 placeholder="folder-name"
                 autoFocus
                 aria-describedby={
-                  error && (errorField === 'folder' || errorField === 'form') ? errorId : undefined
+                  error && (errorField === 'folder' || errorField === 'form') ? errorId : hintId
                 }
                 aria-invalid={
                   error && (errorField === 'folder' || errorField === 'form') ? true : undefined
@@ -240,10 +204,8 @@ export function NewItemDialog({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     e.preventDefault();
-                    const folderErr = validatePath(folderName.trim());
-                    if (folderErr) {
-                      const detail = t(pathErrorDescriptor(folderErr));
-                      setError(t`Folder name: ${detail}`);
+                    if (!destination.ok && destination.field === 'folder') {
+                      setError(pathInputError(destination));
                       setErrorField('folder');
                       return;
                     }
@@ -265,7 +227,7 @@ export function NewItemDialog({
               placeholder="my-note"
               autoFocus={kind === 'file'}
               aria-describedby={
-                error && (errorField === 'file' || errorField === 'form') ? errorId : undefined
+                error && (errorField === 'file' || errorField === 'form') ? errorId : hintId
               }
               aria-invalid={
                 error && (errorField === 'file' || errorField === 'form') ? true : undefined
@@ -275,6 +237,13 @@ export function NewItemDialog({
                 if (e.key === 'Enter' && !isSubmitDisabled) void handleCreate();
               }}
             />
+            <p
+              id={hintId}
+              role="status"
+              className="wrap-anywhere text-muted-foreground text-sm empty:sr-only"
+            >
+              {error ? null : hint}
+            </p>
             {error && (
               <DialogFailureMessage copyable={errorField === 'form'}>
                 <p id={errorId} role="alert" className="text-1sm text-destructive">

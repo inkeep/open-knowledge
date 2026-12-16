@@ -1690,10 +1690,23 @@ describe('replacing a page this command never read', () => {
 describe('names the brain routes refuse', () => {
   test.each([
     'echo x > ok.md && echo x > notes..v2.md',
-    "touch 'a\\b.md'",
     'mkdir -p v1..v2/deep',
     'echo x > a.md && mv a.md a..b.md',
     'mkdir src && cp -r src v1..v2',
+    "echo x > 'planning .md'",
+    'echo x > .private.md',
+  ])('%s accepts ordinary dots and spaces', async (command) => {
+    const result = await runBrainCommand({ store: memoryStore({}), command });
+    expect(result.refusal).toBeUndefined();
+    expect(result.exitCode).toBe(0);
+  });
+  test.each([
+    'echo x > ok.md && echo x > CON.md',
+    "touch 'a\\b.md'",
+    'mkdir -p aux/deep',
+    "echo x > a.md && mv a.md 'what?.md'",
+    'mkdir src && cp -r src bad.',
+    "echo x > 'meeting:notes.md'",
   ])('%s fails the whole command as invalid-name', async (command) => {
     const result = await runBrainCommand({ store: memoryStore({}), command });
 
@@ -1731,11 +1744,8 @@ describe('names the brain routes refuse', () => {
   test.each([
     "sed -i 's/old/new/' 'legacy\nname.md'",
     "echo more >> 'legacy\nname.md'",
-    "echo y > 'legacy\ndir/fresh.md'",
     "mv 'legacy\ndir' renamed",
     'mv holder moved',
-    'cp -r holder copy',
-    "cp 'legacy\nname.md' holder/",
   ])('%j, on names that already hold a control character, runs', async (command) => {
     const result = await runBrainCommand({
       store: memoryStore(
@@ -1752,6 +1762,22 @@ describe('names the brain routes refuse', () => {
     expect(result.refusal).toBeUndefined();
     expect(result.exitCode).toBe(0);
     expect(result.changes).toBeDefined();
+  });
+
+  test.each([
+    "echo y > 'legacy\ndir/fresh.md'",
+    'cp -r holder copy',
+    "cp 'legacy\nname.md' holder/",
+  ])('%j cannot introduce a new incompatible destination', async (command) => {
+    const result = await runBrainCommand({
+      store: memoryStore(
+        { 'legacy\nname.md': 'old', 'legacy\ndir/a.md': 'a', 'holder/in\tside.md': 'b' },
+        ['', 'legacy\ndir', 'holder'],
+      ),
+      command,
+    });
+    expect(result.refusal).toMatchObject({ code: 'invalid-name' });
+    expect(result.changes).toBeUndefined();
   });
 
   test.each(["printf x > 'new\nline.txt'", "cp img/x.png 'img/x\ny.png'"])(

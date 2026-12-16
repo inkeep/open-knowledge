@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CDPSession, Page } from '@playwright/test';
 import { withCleanup } from '../with-cleanup.test-helper';
@@ -7,6 +8,7 @@ import {
   type ApiHelpers,
   expect,
   placeCaretAtEndOfText,
+  runsOnConvergedHost,
   test,
   waitForActiveProviderSynced,
 } from './_helpers';
@@ -799,22 +801,29 @@ test('a page move rewrites a whole angle destination with an escaped bracket', a
   const root = `move-angle-${randomUUID().slice(0, 8)}`;
   const home = `${root}/Home`;
   const folder = `${root}/Odd Name>)`;
+  const existing = join(workerServer.contentDir, folder);
   await api.seedDocs([
-    { name: `${folder}/Board`, markdown: 'Page Board\n' },
     { name: home, markdown: `See [Odd](<./Odd Name\\>)/Board.md> "notes") here.\n` },
   ]);
-  await page.goto(`/#/${home}.md`);
-  await waitForActiveProviderSynced(page);
+  await withCleanup(async () => {
+    await mkdir(existing, { recursive: true });
+    await writeFile(join(existing, 'Board.md'), 'Page Board\n');
+    expect((await page.request.post('/api/test-rescan-files')).ok()).toBe(true);
+    if (!runsOnConvergedHost())
+      expect((await page.request.post('/api/test-rescan-backlinks')).ok()).toBe(true);
+    await page.goto(`/#/${home}.md`);
+    await waitForActiveProviderSynced(page);
 
-  const moved = await page.request.post('/api/rename-path', {
-    headers: { 'openknowledge-connection-type': 'browser' },
-    data: { kind: 'file', fromPath: `${folder}/Board.md`, toPath: `${folder}/Shelf.md` },
-  });
-  expect(moved.status()).toBe(200);
+    const moved = await page.request.post('/api/rename-path', {
+      headers: { 'openknowledge-connection-type': 'browser' },
+      data: { kind: 'file', fromPath: `${folder}/Board.md`, toPath: `${root}/Odd Name)/Shelf.md` },
+    });
+    expect(moved.status()).toBe(200);
 
-  await pollPublishedFile(join(workerServer.contentDir, `${home}.md`)).toBe(
-    `See [Odd](<Odd%20Name%3E%29/Shelf.md> "notes") here.\n`,
-  );
+    await pollPublishedFile(join(workerServer.contentDir, `${home}.md`)).toBe(
+      `See [Odd](<Odd%20Name%29/Shelf.md> "notes") here.\n`,
+    );
+  }, [() => rm(join(workerServer.contentDir, root), { recursive: true, force: true })]);
 });
 
 test('a page move leaves a link whose destination starts with a nonbreaking space alone', async ({

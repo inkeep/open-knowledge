@@ -32,8 +32,6 @@ function plannerDeps(
     notifyDiscards: vi.fn(),
     replicaApplied: vi.fn(),
     replicaDiverged: overrides.replicaDiverged,
-    projectsOntoLocalDisk: false,
-    localDiskNameRules: 'posix',
     recordsAssetVersions: false,
     trashLifetimeMs: null,
   } satisfies Parameters<typeof planExecCatalog>[0];
@@ -146,5 +144,22 @@ test.each([
 
     expect(plan.ok).toBe(ok);
     if (!plan.ok) expect(plan).toMatchObject({ reason: 'not-found', subject: 'notes.md' });
+  },
+);
+
+test.each(['CON.md', 'aux/docs.md', 'x?.md', 'x/ /b.md', 'a//b.md', 'a.md.', 'a:b.md'])(
+  'direct catalog plans refuse %s',
+  (path) => {
+    const deps = plannerDeps(new NamespaceReplica(), { replicaDiverged: vi.fn() });
+    for (const operation of [
+      { createdDocs: [storedDocumentPath(path)] },
+      { createdFolders: [path] },
+    ]) {
+      expect(planExecCatalog(deps, { ...request, ...operation })).toMatchObject({
+        ok: false,
+        reason: 'invalid-name',
+        subject: path,
+      });
+    }
   },
 );

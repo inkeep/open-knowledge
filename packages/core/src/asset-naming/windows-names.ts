@@ -1,4 +1,4 @@
-import { type HostNameRules, isWindowsReservedDeviceName } from './policy.ts';
+import { type HostNameRules, isWindowsReservedDeviceName } from './device-names.ts';
 
 export type WindowsNameHazard =
   | 'reserved-character'
@@ -54,11 +54,4 @@ export function localDiskNameHold(
     if (hazard !== null) return { relPath: segments.slice(0, index + 1).join('/'), hazard };
   }
   return null;
-}
-
-export function localDiskNameHazard(
-  relPath: string,
-  rules: HostNameRules,
-): LocalDiskNameHazard | null {
-  return localDiskNameHold(relPath, rules)?.hazard ?? null;
 }

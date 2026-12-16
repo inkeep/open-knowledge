@@ -202,6 +202,39 @@ async function fixture(
     projector,
     published,
     id,
+    seedExistingPage: async (path: DocumentPath, content: string, from?: DocumentPath) => {
+      await storage.docRegistry.runExecCommit(
+        async (plan) => {
+          if (!plan.ok) throw new Error(plan.reason);
+          await storage.transactCanonical((tx) => {
+            plan.sql(tx as never);
+            if (from !== undefined) return;
+            const line = plan.docIds.get(path);
+            if (!line) throw new Error(`Missing legacy page ${path}`);
+            appendLogUpdate(tx, {
+              docId: line.id,
+              epoch: line.epoch,
+              bytes: stageFileContent(undefined, content),
+              principal: 'user',
+              session: 'editor',
+              brainId,
+              actorTimestamp: Date.now(),
+            });
+          });
+          plan.settle();
+        },
+        {
+          observedOnDisk: true,
+          createdDocs: from === undefined ? [path] : [],
+          renamedDocs: from === undefined ? [] : [{ from, to: path }],
+          deletedDocs: [],
+          deletedFolders: [],
+          createdFolders: [],
+          createdAssets: [],
+          attribution,
+        },
+      );
+    },
     insertDocWithoutFolders: (name: string) =>
       db.query('INSERT INTO docs (doc_id, brain_id, name, current_epoch) VALUES (?, ?, ?, ?)', [
         randomUUID(),
@@ -1395,13 +1428,7 @@ test('an outside edit to a published page whose app edit conflicted with it surv
 
 test('a page whose name this computer cannot hold stays in the app with its reason while every other page reaches disk, and reaches disk once renamed', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
-  expect(
-    await f.storage.docRegistry.createSeeded(
-      storedDocumentPath('ideas/What?.md'),
-      attribution,
-      stageFileContent(undefined, 'Typed in the app.\n'),
-    ),
-  ).toMatchObject({ ok: true });
+  await f.seedExistingPage(storedDocumentPath('ideas/What?.md'), 'Typed in the app.\n');
   const created = f.storage.docRegistry.idForPath(storedDocumentPath('ideas/What?.md'));
   await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
 
@@ -1429,13 +1456,7 @@ test('a page whose name this computer cannot hold stays in the app with its reas
 
 test('an agent write to a page whose name this computer cannot hold answers that the name holds its save until it is renamed', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
-  expect(
-    await f.storage.docRegistry.createSeeded(
-      storedDocumentPath('What?.md'),
-      attribution,
-      stageFileContent(undefined, 'Written by an agent.\n'),
-    ),
-  ).toMatchObject({ ok: true });
+  await f.seedExistingPage(storedDocumentPath('What?.md'), 'Written by an agent.\n');
 
   expect(
     await f.sync.settleAfterAgentWrite(storedDocumentPath('What?.md'), {
@@ -1456,13 +1477,7 @@ test('an agent write to a page whose name this computer cannot hold answers that
 
 test('a page whose name this computer cannot hold, deleted in the app while held, is dropped and never written', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
-  expect(
-    await f.storage.docRegistry.createSeeded(
-      storedDocumentPath('What?.md'),
-      attribution,
-      stageFileContent(undefined, 'Typed in the app.\n'),
-    ),
-  ).toMatchObject({ ok: true });
+  await f.seedExistingPage(storedDocumentPath('What?.md'), 'Typed in the app.\n');
   const created = f.storage.docRegistry.idForPath(storedDocumentPath('What?.md'));
   expect((await f.sync.reconcile()).heldNames).toEqual([
     { relPath: 'What?.md', hazard: 'reserved-character', kind: 'document' },
@@ -1567,13 +1582,7 @@ test('a pass whose projection stops or is fenced partway logs no release for a p
   const info = vi.spyOn(getLogger('local-file-sync'), 'info');
   onTestFinished(() => info.mockRestore());
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
-  expect(
-    await f.storage.docRegistry.createSeeded(
-      storedDocumentPath('ideas/What?.md'),
-      attribution,
-      stageFileContent(undefined, 'Typed in the app.\n'),
-    ),
-  ).toMatchObject({ ok: true });
+  await f.seedExistingPage(storedDocumentPath('ideas/What?.md'), 'Typed in the app.\n');
   expect((await f.sync.reconcile()).heldNames).toEqual([
     { relPath: 'ideas/What?.md', hazard: 'reserved-character', kind: 'document' },
   ]);
@@ -1588,18 +1597,11 @@ test('a pass whose projection stops or is fenced partway logs no release for a p
   ).not.toContain('held-names-released');
 });
 
-test('a published page renamed in the app to a name this computer cannot hold and deleted before the next pass leaves no file behind to come back', async () => {
+test('a published page previously renamed to a name this computer cannot hold and deleted before the next pass leaves no file behind to come back', async () => {
   const f = await fixture({ 'What.md': 'What base.\n', 'b.md': 'B base.\n' }, undefined, 'windows');
   expect(await f.sync.reconcile()).toMatchObject({ conflicts: [], namespaceChanges: [] });
   const page = f.id(storedDocumentPath('What.md'));
-  expect(
-    await f.storage.docRegistry.rename({
-      scope: 'doc',
-      from: storedDocumentPath('What.md'),
-      to: storedDocumentPath('What?.md'),
-      attribution,
-    }),
-  ).toMatchObject({ ok: true });
+  await f.seedExistingPage(storedDocumentPath('What?.md'), '', storedDocumentPath('What.md'));
   expect(
     await f.storage.docRegistry.delete({
       scope: 'doc',
@@ -1621,16 +1623,10 @@ test('a published page renamed in the app to a name this computer cannot hold an
   expect(f.storage.docRegistry.idForPath(storedDocumentPath('What?.md'))).toBeUndefined();
 });
 
-test('pages created in the app inside a folder whose name this computer cannot hold are held once, at the folder, and a flush names the folder', async () => {
+test('existing pages inside a folder whose name this computer cannot hold are held once, at the folder, and a flush names the folder', async () => {
   const f = await fixture({ 'b.md': 'B base.\n' }, undefined, 'windows');
   for (const path of [storedDocumentPath('dir./a.md'), storedDocumentPath('dir./b.md')])
-    expect(
-      await f.storage.docRegistry.createSeeded(
-        path,
-        attribution,
-        stageFileContent(undefined, `${path}\n`),
-      ),
-    ).toMatchObject({ ok: true });
+    await f.seedExistingPage(path, `${path}\n`);
   await f.editInApp(storedDocumentPath('b.md'), 'B edited in the app.\n');
 
   const pass = await f.sync.reconcile();

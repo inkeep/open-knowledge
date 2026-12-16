@@ -47,6 +47,9 @@ msgstr "… предыдущий вывод обрезан"
 msgid "“{fileName}” ends in a space, which a file name cannot."
 msgstr "Имя «{fileName}» оканчивается пробелом, а для имени файла это недопустимо."
 
+msgid "“{name}” is hidden by default. Open it by link or turn on “Show hidden files” where available."
+msgstr "«{name}» по умолчанию скрыт. Откройте его по ссылке или включите параметр «Показывать скрытые файлы», если он доступен."
+
 msgid "\"frontmatter\" is a reserved property name"
 msgstr "«frontmatter» — зарезервированное имя свойства"
 
@@ -2201,6 +2204,9 @@ msgstr "Добавить здесь знак сноски, а её текст �
 
 msgid "Add a hashtag that groups this page with others that share it."
 msgstr "Добавить тег, объединяющий эту страницу с другими страницами с таким же тегом."
+
+msgid "Add a name before “{name}”."
+msgstr "Добавьте имя перед «{name}»."
 
 msgid "Add at least one letter or number."
 msgstr "Добавьте хотя бы одну букву или цифру."
@@ -6757,9 +6763,6 @@ msgstr "Копия папки создана"
 msgid "Folder name"
 msgstr "Имя папки"
 
-msgid "Folder name: {detail}"
-msgstr "Имя папки: {detail}"
-
 msgid "Folder names cannot contain {reserved}."
 msgstr "Имена папок не могут содержать {reserved}."
 
@@ -11004,12 +11007,6 @@ msgstr "Путь"
 msgid "Path cannot contain \"..\""
 msgstr "Путь не может содержать «..»"
 
-msgid "Path cannot contain backslashes"
-msgstr "Путь не может содержать обратную косую черту"
-
-msgid "Path cannot contain null bytes"
-msgstr "Путь не может содержать нулевые байты"
-
 msgid "Path cannot start with \"/\""
 msgstr "Путь не может начинаться с «/»"
 
@@ -11813,6 +11810,9 @@ msgstr "Удалить тег {tag}"
 msgid "Remove access"
 msgstr "Отозвать доступ"
 
+msgid "Remove any of {characters} from “{name}”."
+msgstr "Удалите из «{name}» символы {characters}."
+
 msgid "Remove automatic screenshot"
 msgstr "Удалить автоматический снимок экрана"
 
@@ -11843,6 +11843,9 @@ msgstr "Удалить с этого устройства"
 msgid "Remove from workspace"
 msgstr "Удалить из рабочего пространства"
 
+msgid "Remove invalid characters from “{name}”."
+msgstr "Удалите недопустимые символы из «{name}»."
+
 msgid "Remove item {0}"
 msgstr "Удалить элемент {0}"
 
@@ -11864,11 +11867,17 @@ msgstr "Удалить запись экрана"
 msgid "Remove selection"
 msgstr "Убрать выделенный фрагмент"
 
+msgid "Remove surrounding spaces or the final dot from “{name}”."
+msgstr "Удалите пробелы по краям или точку в конце «{name}»."
+
 msgid "Remove the passage from {docLabel}"
 msgstr "Убрать фрагмент из документа «{docLabel}»"
 
 msgid "Remove the slash at the end of the path."
 msgstr "Удалите косую черту в конце пути."
+
+msgid "Remove the slash from the name."
+msgstr "Удалите косую черту из имени."
 
 msgid "Remove the spaces at the start or end of the path."
 msgstr "Удалите пробелы в начале или в конце пути."
@@ -12031,6 +12040,9 @@ msgstr "Исправить этот файл"
 
 msgid "Replace"
 msgstr "Заменить"
+
+msgid "Replace “{name}” with a file or folder name."
+msgstr "Замените «{name}» именем файла или папки."
 
 msgid "Replace {keyName}"
 msgstr "Заменить: {keyName}"
@@ -12416,6 +12428,9 @@ msgstr "Экономия {saved}"
 
 msgid "Save again"
 msgstr "Сохранить снова"
+
+msgid "Save as “{name}”"
+msgstr "Сохранить как «{name}»"
 
 msgid "Save as new document"
 msgstr "Сохранить как новый документ"
@@ -12959,6 +12974,9 @@ msgstr "Сеанс оболочки"
 
 msgid "Ship the editor with a"
 msgstr "Выпустить редактор с"
+
+msgid "Shorten “{name}” to 255 bytes or fewer."
+msgstr "Сократите «{name}» до 255 байт или меньше."
 
 msgid "Show"
 msgstr "Показать"
@@ -17491,6 +17509,9 @@ msgstr "Будет сохранено как <0>{sanitized}</0>."
 
 msgid "Window"
 msgstr "Окно"
+
+msgid "Windows reserves “{name}”. Choose another name."
+msgstr "Имя «{name}» зарезервировано в Windows. Выберите другое имя."
 
 msgid "Word wrap"
 msgstr "Перенос строк"

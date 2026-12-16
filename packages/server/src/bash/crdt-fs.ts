@@ -51,7 +51,7 @@ import {
 } from '@inkeep/openknowledge-core/secret-paths';
 import { skillCompanionDocumentPaths } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
 import { OUT_OF_SCOPE_NAME_REFUSALS } from '@inkeep/openknowledge-core/uploads';
-import { hasControlCharacter } from '@inkeep/openknowledge-core/util/doc-name';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import type { ByteString } from 'just-bash';
 import type {
   CpOptions,
@@ -396,8 +396,18 @@ function storedFileNameRefusal(path: string): RefusalCode | undefined {
   return isStoredAssetPath(path) ? undefined : 'invalid-name';
 }
 
-function introducedNameRefusal(name: string, carriedFrom?: string): RefusalCode | undefined {
-  return name !== carriedFrom && hasControlCharacter(name) ? 'invalid-name' : undefined;
+function introducedNameRefusal(
+  path: string,
+  kind: 'file' | 'folder' = 'file',
+): RefusalCode | undefined {
+  return !validateDestinationPath(path, kind).ok ? 'invalid-name' : undefined;
+}
+
+function newFolderRefusal(path: string): RefusalCode | undefined {
+  const invalid = introducedNameRefusal(path, 'folder');
+  if (invalid) return invalid;
+  if (isReservedPath(path)) return 'reserved-path';
+  return secretRefusal(pathHasSecretBearingDirSegment(path));
 }
 
 function secretRefusal(secret: boolean): RefusalCode | undefined {
@@ -1501,7 +1511,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (target.path === '' || target.node?.kind === 'dir') {
       throw fsError('EISDIR', 'illegal operation on a directory', op, path);
     }
-    const introduced = target.node ? undefined : introducedNameRefusal(target.name);
+    const introduced = target.node ? undefined : introducedNameRefusal(target.path);
     if (introduced) throw this.refuse(introduced, op, path);
     if (this.deps.storesFiles && (await this.putFile(op, path, target, content, options, append)))
       return;
@@ -1774,10 +1784,7 @@ export class CrdtFileSystem implements IFileSystem {
       if (!child) {
         if (!recursive && !last) throw noEntry('mkdir', path);
         const prefix = segments.slice(0, index + 1).join('/');
-        const refusal =
-          nameRefusal(prefix, isReservedPath) ??
-          introducedNameRefusal(segment) ??
-          secretRefusal(pathHasSecretBearingDirSegment(prefix));
+        const refusal = newFolderRefusal(prefix);
         if (refusal) throw this.refuse(refusal, 'mkdir', path);
         this.assertNoCollision(
           dir,
@@ -1833,11 +1840,7 @@ export class CrdtFileSystem implements IFileSystem {
       if (to.node && to.node.kind !== 'dir') {
         throw fsError('ENOTDIR', 'not a directory', 'cp', dest);
       }
-      const refusal = to.node
-        ? undefined
-        : (nameRefusal(to.path, isReservedPath) ??
-          introducedNameRefusal(to.name, from.name) ??
-          secretRefusal(pathHasSecretBearingDirSegment(to.path)));
+      const refusal = to.node ? undefined : newFolderRefusal(to.path);
       if (refusal) throw this.refuse(refusal, 'cp', dest);
       if (!to.node) {
         this.assertNoCollision(parent, to.name, 'dir', undefined, 'cp', dest);
@@ -1852,7 +1855,7 @@ export class CrdtFileSystem implements IFileSystem {
         await this.cp(childPath, joinPath(to.path, name), options);
       }
       for (const [name, link] of [...from.node.links].sort(([a], [b]) => (a < b ? -1 : 1)))
-        await this.placeSymlink(link.target, joinPath(to.path, name), name);
+        await this.placeSymlink(link.target, joinPath(to.path, name));
       return;
     }
     if (to.node?.kind === 'dir') throw fsError('EISDIR', 'is a directory', 'cp', dest);
@@ -1861,7 +1864,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (from.path === to.path) return;
     const refusal =
       this.fileNameRefusal(from.node, to.path) ??
-      (to.node ? undefined : introducedNameRefusal(to.name, from.name)) ??
+      (to.node ? undefined : introducedNameRefusal(to.path)) ??
       secretRefusal(movesIntoSecretPath(from.path, to.path));
     if (refusal) throw this.refuse(refusal, 'cp', dest);
     if (from.node.kind === 'asset') {
@@ -1922,7 +1925,9 @@ export class CrdtFileSystem implements IFileSystem {
       throw fsError('EINVAL', 'invalid argument', 'rename', dest);
     }
     const refusal =
-      (to.node ? undefined : introducedNameRefusal(to.name, from.name)) ??
+      (to.node
+        ? undefined
+        : introducedNameRefusal(to.path, from.node.kind === 'dir' ? 'folder' : 'file')) ??
       this.refusalWithin(from.node, to.path, from.path);
     if (refusal) throw this.refuse(refusal, 'rename', dest);
     if (
@@ -1997,12 +2002,12 @@ export class CrdtFileSystem implements IFileSystem {
     return this.placeSymlink(target, linked);
   }
 
-  private async placeSymlink(target: string, linked: string, carriedFrom?: string): Promise<void> {
+  private async placeSymlink(target: string, linked: string): Promise<void> {
     const path = this.linkPath('symlink', linked, 'nofollow');
     const at = this.locate(path);
     if (at.node || at.parent?.links.has(at.name))
       throw fsError('EEXIST', 'File exists', 'symlink', linked);
-    const introduced = introducedNameRefusal(at.name, carriedFrom);
+    const introduced = introducedNameRefusal(at.path);
     if (introduced) throw this.refuse(introduced, 'symlink', at.path);
     if (isProtectedPath(at.path)) throw this.refuse('reserved-path', 'symlink', at.path);
     if (isSecretPath(at.path)) throw this.refuse('secret-path', 'symlink', at.path);
@@ -2037,7 +2042,7 @@ export class CrdtFileSystem implements IFileSystem {
     const to = this.locate(dest);
     const parent = this.parentFor('rename', to, dest);
     if (to.node || parent.links.has(to.name)) throw this.refuse('name-collision', 'rename', dest);
-    const introduced = introducedNameRefusal(to.name, from.name);
+    const introduced = introducedNameRefusal(to.path);
     if (introduced) throw this.refuse(introduced, 'rename', dest);
     if (isProtectedPath(to.path)) throw this.refuse('reserved-path', 'rename', dest);
     from.parent?.links.delete(from.name);

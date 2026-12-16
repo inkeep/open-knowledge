@@ -19,7 +19,7 @@ import { messageText, namedMessage } from '@/lib/named-message';
 import {
   claimPendingBrainPage,
   type PendingPageName,
-  pendingPageName,
+  pendingPageDestination,
 } from '@/lib/pending-brain-pages';
 import { presentedPendingBrain } from '@/lib/pending-brain-presentation';
 import { noteFileCreated } from '@/lib/proactive-cards-store';
@@ -101,7 +101,7 @@ export function pendingPageTakenRefusal(
 }
 
 async function createPendingBrainPage(brainId: string, path: string): Promise<CreatePageResult> {
-  const name = pendingPageName(path);
+  const name = pendingPageDestination(path);
   if (name.kind === 'refused') return { ok: false, error: pendingPageRefusal(path, name.reason) };
   const { docName } = name;
   const claim = await claimPendingBrainPage(brainId, docName);

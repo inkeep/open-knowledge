@@ -235,6 +235,7 @@ test('names the server refuses to create are refused on this device too, and onl
       ok: false,
       error: { kind: 'http', status: 400, title: 'That name is reserved. Choose another.' },
     });
+  await expectNamedRefusal('aux.md', 400, "aux.md can't be used as a file name.");
   await expectNamedRefusal('../escape.md', 400, "../escape.md can't be used as a file name.");
   for (const path of ['.env.md', 'id_rsa.md'])
     await expectNamedRefusal(
@@ -248,6 +249,11 @@ test('names the server refuses to create are refused on this device too, and onl
   await storeCopy('written before reload.md');
 
   expect(await listedNames()).toEqual(['written before reload.md']);
+});
+
+test('a legacy draft remains visible even when the same name cannot be created', async () => {
+  await storeCopy('old?.md');
+  expect(await listedNames()).toEqual(['old?.md']);
 });
 
 test('a name that differs only by letter case from a page on this device is refused', async () => {

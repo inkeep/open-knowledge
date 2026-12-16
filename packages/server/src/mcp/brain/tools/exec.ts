@@ -118,7 +118,7 @@ const REFUSAL_MESSAGES: Readonly<
   'ignored-path': (path) =>
     `Refused: ${path} is a name sync treats as a temporary file, such as a ._ AppleDouble file or an atomic-write temp file, so it is not stored in the brain. Choose another name.`,
   'invalid-name': (path) =>
-    `Refused: ${path} is not a valid name here. No name can contain a NUL byte or a "." or ".." segment, and a name the command creates, or gives by a move, copy or link, cannot contain a control character (tab, line feed, carriage return, another C0 character, or DEL). Page names, and file names in a brain kept in a folder on this computer, also cannot contain ".." or a backslash. On Windows, those file names also cannot be a name Windows refuses, such as one with ? or :, one ending in a dot or a space, or a device name such as NUL or CON. In a Cloud brain, each part of a file's path must also be at most 255 bytes in UTF-8 and well-formed Unicode.`,
+    `Refused: ${path} is not a valid name here. Choose a file or folder name without control characters, leading or trailing spaces, a trailing dot, or any of < > : " \\ | ? *. Avoid Windows device names such as NUL or CON, even with an extension. Each part of the path must be valid Unicode and at most 255 UTF-8 bytes. Dots inside a name are allowed.`,
   'binary-unsupported': (path, detail) =>
     detail === undefined
       ? `Refused: ${path} would hold binary content; only text files are supported.`

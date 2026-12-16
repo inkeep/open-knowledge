@@ -1,4 +1,5 @@
 import { OPENKNOWLEDGE_DIR, RETIRED_CONFIG_DIR } from '@inkeep/openknowledge-core';
+import { refusedDestination } from '../brain-document-name.ts';
 import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
 import { getLogger } from '../runtime-logger.ts';
@@ -105,6 +106,8 @@ export function docRenameRefusal(
       return caseClashProblem(move.toPath, refusal.clashesWith);
     case 'secret-path':
       return secretPathProblem(move.toPath);
+    case 'invalid-name':
+      return refusedDestination(move.to, move.source ?? 'file');
     case 'reserved-name':
       return operationProblem(
         400,
@@ -126,6 +129,8 @@ export function assetRenameRefusal(
   switch (reason) {
     case 'not-found':
       return assetMissing();
+    case 'invalid-name':
+      return refusedDestination(path);
     case 'destination-exists':
       return destinationExists();
     case 'reserved-path':

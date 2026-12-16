@@ -1,3 +1,11 @@
+import { type HostNameRules, isReservedDeviceNameOn } from './device-names.ts';
+
+export {
+  type HostNameRules,
+  isReservedDeviceNameOn,
+  isWindowsReservedDeviceName,
+} from './device-names.ts';
+
 import { isTypelessAssetClass, SKILL_FILE_ASSET_EXT } from '../asset-type.ts';
 import { BESIDE_DOCUMENT_ATTACHMENT_FOLDER_PATH } from '../constants/upload.ts';
 import type { UploadIntake, UploadPlacement } from '../schemas/api/uploads.ts';
@@ -21,29 +29,6 @@ export const ASSET_COLLISION_SUFFIX_LIMIT = 99;
 
 const GENERIC_PASTE_NAMES = /^(image\.(png|jpe?g|gif|webp)|Clipboard.*|Untitled.*)$/i;
 
-const SUPERSCRIPT_DIGITS = ['\u00b9', '\u00b2', '\u00b3'];
-
-const PORTABLE_RESERVED_DEVICE_NAMES: ReadonlySet<string> = new Set([
-  'con',
-  'prn',
-  'aux',
-  'nul',
-  ...Array.from({ length: 9 }, (_unused, index) => `com${index + 1}`),
-  ...Array.from({ length: 9 }, (_unused, index) => `lpt${index + 1}`),
-]);
-
-const WINDOWS_RESERVED_DEVICE_NAMES: ReadonlySet<string> = new Set([
-  ...PORTABLE_RESERVED_DEVICE_NAMES,
-  'conin$',
-  'conout$',
-  'com0',
-  'lpt0',
-  ...SUPERSCRIPT_DIGITS.map((digit) => `com${digit}`),
-  ...SUPERSCRIPT_DIGITS.map((digit) => `lpt${digit}`),
-]);
-
-export type HostNameRules = 'windows' | 'posix';
-
 export function hostNameRulesOf(platform: string): HostNameRules {
   return platform === 'win32' ? 'windows' : 'posix';
 }
@@ -58,21 +43,6 @@ export function decomposedPathSegment(path: string): string | undefined {
 
 export function foldAssetName(name: string): string {
   return foldCatalogName(name).toLowerCase();
-}
-
-function deviceStemOf(name: string): string {
-  const dot = name.indexOf('.');
-  return (dot < 0 ? name : name.slice(0, dot)).toLowerCase();
-}
-
-export function isWindowsReservedDeviceName(name: string): boolean {
-  return WINDOWS_RESERVED_DEVICE_NAMES.has(deviceStemOf(name).trimEnd());
-}
-
-export function isReservedDeviceNameOn(name: string, rules: HostNameRules): boolean {
-  return rules === 'windows'
-    ? isWindowsReservedDeviceName(name)
-    : PORTABLE_RESERVED_DEVICE_NAMES.has(deviceStemOf(name));
 }
 
 export function hasTrailingSpace(name: string): boolean {

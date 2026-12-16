@@ -6,11 +6,13 @@ import type {
   UploadRefusal,
   UploadRefusalNextStep,
 } from '@inkeep/openknowledge-core/uploads';
+import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
 import type { ReactElement } from 'react';
 import { renderEntityName, renderFilePath } from '@/components/entity-name';
 import { formatLocalizedDecimalByteSize, formatLocalizedFileSize } from '@/lib/byte-size';
+import { pathInputError } from '@/lib/path-input-message';
 import { renderLocalizedMessage, renderOnLocaleChange } from '@/lib/render-localized-message';
 import { toast } from '@/lib/toast';
 import {
@@ -44,6 +46,14 @@ export function outOfStorageCopy(limit: StorageRefusedLimit): UploadFailureCopy 
 }
 
 export function uploadRefusalCopy(refusal: UploadRefusal, destination?: string): UploadRefusalCopy {
+  if (refusal.cause === 'name' && refusal.nameReason === 'invalid-name') {
+    const path = validateDestinationPath(refusal.fileName);
+    if (!path.ok)
+      return {
+        ...fileMessageCopy(pathInputError(path)),
+        description: nextStepCopy(refusal.nextStep),
+      };
+  }
   const message = reservedFolderTitle(refusal, destination) ?? refusalTitle(refusal);
   return {
     ...message,

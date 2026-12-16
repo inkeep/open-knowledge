@@ -1,8 +1,8 @@
 import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
-import { validateDocName } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { isAdmissibleDocumentName } from '@inkeep/openknowledge-core/route-admit';
 import { isSystemDoc } from '@inkeep/openknowledge-server/storage-runtime';
 import { applyLocalBrainMigrations } from '../src/db/migrate.ts';
 import { UnsupportedMigrationHistoryError } from '../src/db/migration-bundle.ts';
@@ -53,7 +53,11 @@ async function readPage(file, page) {
 }
 
 export async function extractBackupPage(backup, page, destination) {
-  if (!validateDocName(page).ok || !docFileSuffix(page))
+  if (
+    !isAdmissibleDocumentName(page) ||
+    page.split('/').some((part) => part === '' || part === '.') ||
+    !docFileSuffix(page)
+  )
     throw new Error('Use a relative Markdown path such as notes/draft.md.');
   const root = await realpath(backup);
   const output = resolve(destination);

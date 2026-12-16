@@ -46,7 +46,16 @@ describe('isHiddenDocName', () => {
 
 describe('validateDocName', () => {
   test('accepts ordinary extension-less docNames', () => {
-    for (const name of ['notes/meeting', 'foo', 'a/b/c', 'releases/v1.0', 'my notes']) {
+    for (const name of [
+      'notes/meeting',
+      '.foo',
+      'notes/.bar',
+      'notes..v2.md',
+      'foo',
+      'a/b/c',
+      'releases/v1.0',
+      'my notes',
+    ]) {
       expect(validateDocName(name).ok).toBe(true);
       expect(isValidDocName(name)).toBe(true);
     }
@@ -63,8 +72,7 @@ describe('validateDocName', () => {
     ['a/', 'trailing slash'],
     ['/abs', 'leading slash'],
     ['a//b', 'doubled slash'],
-    ['.foo', 'leading dot (hidden)'],
-    ['notes/.bar', 'hidden nested segment'],
+    ['CON.md', 'reserved device'],
     ['x\ty', 'tab control char'],
     ['x\ny', 'newline control char'],
     ['back\\slash', 'backslash'],

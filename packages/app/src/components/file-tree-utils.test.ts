@@ -290,6 +290,13 @@ describe('filterVisibleEntries — hidden files and configuration folders', () =
     }
   });
 
+  test('only the leading dot makes a newly named page hidden', () => {
+    for (const docName of ['planning .md', 'planning.md', 'notes..v2.md', '.private.md']) {
+      expect(shows({ docName })).toBe(docName !== '.private.md');
+      expect(shows({ docName }, true)).toBe(true);
+    }
+  });
+
   test('dot-path entries follow hidden files', () => {
     for (const entry of [dotDoc, dotAsset, dotFolder]) {
       expect(shows(entry)).toBe(false);

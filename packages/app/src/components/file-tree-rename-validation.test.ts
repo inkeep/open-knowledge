@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   getFileExtension,
+  inlineDestination,
   replaceFileExtension,
   validateAndCoerceRenameDestination,
 } from './file-tree-rename-validation';
@@ -360,6 +361,35 @@ describe('validateAndCoerceRenameDestination — doubled document extension', ()
     expect(validateAndCoerceRenameDestination('foo.md', '.md.md', false)).toEqual({
       kind: 'allow',
       destinationPath: '.md.md',
+    });
+  });
+});
+
+describe('inline destination', () => {
+  test('trims the typed leaf and validates the retained extension', () => {
+    expect(inlineDestination('docs/a.md', ' .private ', false)).toEqual({
+      ok: true,
+      path: 'docs/.private.md',
+    });
+    expect(inlineDestination('docs/a.md', 'x'.repeat(253), false)).toMatchObject({
+      ok: false,
+      reason: 'too-long',
+    });
+    expect(inlineDestination('docs/a.md', 'notes..v2.md', false)).toEqual({
+      ok: true,
+      path: 'docs/notes..v2.md',
+    });
+  });
+  test.each(['CON', 'bad.', 'a/b', 'a//b', 'a\t', 'what?.md'])(
+    'refuses %j as a filename',
+    (raw) => {
+      expect(inlineDestination('docs/a.md', raw, false).ok).toBe(false);
+    },
+  );
+  test('a rename cannot implicitly change an existing parent', () => {
+    expect(inlineDestination(' docs/a.md', ' ok ', false)).toMatchObject({
+      ok: false,
+      segment: ' docs',
     });
   });
 });
