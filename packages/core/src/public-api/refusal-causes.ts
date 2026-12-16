@@ -152,7 +152,7 @@ export const REFUSAL_CAUSES = {
     meaning:
       'Members need an approved company email address to send invitations. Ask a workspace Owner or Admin to send the invitation.',
   }),
-  personal_workspace: refusalCause('personal_workspace', {
+  team_workspace_required: refusalCause('team_workspace_required', {
     id: 'WorkspaceIsPersonal',
     description: 'This action requires a Team workspace.',
     meaning: 'A Personal workspace can have only one member. Use a Team workspace for this action.',

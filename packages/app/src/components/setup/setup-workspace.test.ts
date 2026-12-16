@@ -50,8 +50,8 @@ const ANSWERS = {
   forbidden: () => publicApiError(403, 'FORBIDDEN', 'FORBIDDEN'),
   gone: () => publicApiError(404, 'NOT_FOUND', 'Workspace not found', { resource: 'workspace' }),
   personalWorkspace: () =>
-    publicApiError(409, 'PERSONAL_WORKSPACE', 'PERSONAL_WORKSPACE', {
-      reasons: ['personal_workspace'],
+    publicApiError(409, 'TEAM_WORKSPACE_REQUIRED', 'TEAM_WORKSPACE_REQUIRED', {
+      reasons: ['team_workspace_required'],
     }),
   companyDomainRequired: () =>
     publicApiError(409, 'COMPANY_DOMAIN_REQUIRED', 'COMPANY_DOMAIN_REQUIRED', {

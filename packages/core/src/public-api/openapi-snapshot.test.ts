@@ -525,7 +525,7 @@ describe('public API OpenAPI snapshot', () => {
         )?.procedure['~orpc'].errorMap ?? {},
       );
     expect(codesOf('workspaces_invitations_create')).toEqual(
-      expect.arrayContaining(['PERSONAL_WORKSPACE', 'COMPANY_DOMAIN_REQUIRED']),
+      expect.arrayContaining(['TEAM_WORKSPACE_REQUIRED', 'COMPANY_DOMAIN_REQUIRED']),
     );
     for (const operationId of [
       'workspaces_invitations_update',
@@ -534,7 +534,7 @@ describe('public API OpenAPI snapshot', () => {
       'workspaces_companyDomains_approve',
       'workspaces_companyDomains_remove',
     ]) {
-      expect(codesOf(operationId), operationId).toContain('PERSONAL_WORKSPACE');
+      expect(codesOf(operationId), operationId).toContain('TEAM_WORKSPACE_REQUIRED');
       expect(codesOf(operationId), operationId).not.toContain('COMPANY_DOMAIN_REQUIRED');
     }
   });
@@ -1289,7 +1289,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it.each([
-    ['PersonalWorkspaceDetails', ['documentStorage', 'assetStorage', 'brainCount']],
+    ['PersonalWorkspace', ['documentStorage', 'assetStorage', 'brainCount']],
     ['TeamWorkspace', ['documentStorage', 'assetStorage', 'brainCount']],
     ['CloudBrain', ['documentStorage', 'assetStorage']],
   ] as const)(

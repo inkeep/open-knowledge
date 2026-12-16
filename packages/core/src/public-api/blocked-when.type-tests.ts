@@ -12,7 +12,7 @@ expectTypeOf<(typeof createBrains)['blockedWhen'][number]['reason']>().toEqualTy
   typeof REASON.workspace_read_only
 >();
 expectTypeOf<(typeof inviteMembers)['blockedWhen'][number]['reason']>().toEqualTypeOf<
-  typeof REASON.personal_workspace | typeof REASON.company_domain_required
+  typeof REASON.team_workspace_required | typeof REASON.company_domain_required
 >();
 expectTypeOf<(typeof deleteWorkspace)['blockedWhen'][number]>().toBeNever();
 expectTypeOf<(typeof uploadFiles)['blockedWhen'][number]['reason']>().toEqualTypeOf<

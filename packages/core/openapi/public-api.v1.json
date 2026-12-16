@@ -2731,13 +2731,13 @@
         "description": "Only active workspace members can receive this access. Remove the people in `userIds` from the request or make them active members. No permission changed. Retrying the same request does not help.",
         "additionalProperties": false
       },
-      "PersonalWorkspace": {
-        "title": "PersonalWorkspace",
+      "TeamWorkspaceRequired": {
+        "title": "TeamWorkspaceRequired",
         "type": "object",
         "properties": {
           "code": {
-            "const": "PERSONAL_WORKSPACE",
-            "description": "`PERSONAL_WORKSPACE` corresponds to HTTP `409`."
+            "const": "TEAM_WORKSPACE_REQUIRED",
+            "description": "`TEAM_WORKSPACE_REQUIRED` corresponds to HTTP `409`."
           },
           "message": {
             "type": "string",
@@ -2756,7 +2756,7 @@
                 "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
               }
             },
-            "description": "Error details for `PERSONAL_WORKSPACE`."
+            "description": "Error details for `TEAM_WORKSPACE_REQUIRED`."
           }
         },
         "required": ["code", "message"],
@@ -3803,7 +3803,7 @@
       "Workspace": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/PersonalWorkspaceDetails"
+            "$ref": "#/components/schemas/PersonalWorkspace"
           },
           {
             "$ref": "#/components/schemas/TeamWorkspace"
@@ -3812,7 +3812,7 @@
         "description": "Workspace details, including your role, available actions and plan. Check `kind` for the workspace type.",
         "x-openknowledge-closed-union": true
       },
-      "PersonalWorkspaceDetails": {
+      "PersonalWorkspace": {
         "type": "object",
         "properties": {
           "id": {
@@ -4151,7 +4151,7 @@
         "type": "object",
         "properties": {
           "inviteMembers": {
-            "description": "Owners, Admins and Members can invite people to the workspace. Members can only invite people at their own email domain as Members. Reasons: `insufficient_role`, `membership_pending`, `personal_workspace`, `company_domain_required`.",
+            "description": "Owners, Admins and Members can invite people to the workspace. Members can only invite people at their own email domain as Members. Reasons: `insufficient_role`, `membership_pending`, `team_workspace_required`, `company_domain_required`.",
             "$ref": "#/components/schemas/CapabilityDecision"
           },
           "createBrains": {
@@ -4171,11 +4171,11 @@
             "$ref": "#/components/schemas/CapabilityDecision"
           },
           "manageMembers": {
-            "description": "Owners and Admins can invite Admins, resend or revoke invitations, and change roles or remove Members and Admins. Only Owners can grant, change or remove an Owner role. Reasons: `insufficient_role`, `membership_pending`, `personal_workspace`.",
+            "description": "Owners and Admins can invite Admins, resend or revoke invitations, and change roles or remove Members and Admins. Only Owners can grant, change or remove an Owner role. Reasons: `insufficient_role`, `membership_pending`, `team_workspace_required`.",
             "$ref": "#/components/schemas/CapabilityDecision"
           },
           "manageCompanyDomains": {
-            "description": "Owners and Admins can manage the company email domains people can use to join the workspace. Reasons: `insufficient_role`, `membership_pending`, `personal_workspace`.",
+            "description": "Owners and Admins can manage the company email domains people can use to join the workspace. Reasons: `insufficient_role`, `membership_pending`, `team_workspace_required`.",
             "$ref": "#/components/schemas/CapabilityDecision"
           },
           "viewAdmin": {
@@ -4214,7 +4214,7 @@
           "leave"
         ],
         "additionalProperties": {},
-        "description": "What you can do in the workspace; ignore unknown actions. Reasons: `insufficient_role`: ask an owner. `company_domain_required`: unapproved email domain. `personal_workspace`: use a team workspace. `billing_not_configured`: no billing. `workspace_read_only`: until an owner subscribes. `membership_pending`: retry shortly. `plan_limit`: upgrade or delete brains."
+        "description": "What you can do in the workspace; ignore unknown actions. Reasons: `insufficient_role`: ask an owner. `company_domain_required`: unapproved email domain. `team_workspace_required`: use a team workspace. `billing_not_configured`: no billing. `workspace_read_only`: until an owner subscribes. `membership_pending`: retry shortly. `plan_limit`: upgrade or delete brains."
       },
       "CapabilityDecision": {
         "type": "object",
@@ -27659,7 +27659,7 @@
           }
         }
       },
-      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrPersonalWorkspaceOrBrainAccessBlockedOrConflict": {
+      "WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrTeamWorkspaceRequiredOrBrainAccessBlockedOrConflict": {
         "description": "409",
         "content": {
           "application/json": {
@@ -27702,7 +27702,7 @@
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                 },
                 {
-                  "$ref": "#/components/schemas/PersonalWorkspace"
+                  "$ref": "#/components/schemas/TeamWorkspaceRequired"
                 },
                 {
                   "$ref": "#/components/schemas/BrainAccessBlocked"
@@ -27728,7 +27728,7 @@
                               "CONCURRENT_OPERATION",
                               "SHARING_CONFLICT",
                               "CURSOR_STALE",
-                              "PERSONAL_WORKSPACE",
+                              "TEAM_WORKSPACE_REQUIRED",
                               "BRAIN_ACCESS_BLOCKED",
                               "CONFLICT",
                               "PRINCIPAL_MISMATCH"
@@ -31093,7 +31093,7 @@
                       "$ref": "#/components/schemas/MembersIneligible"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/Conflict"
@@ -31121,7 +31121,7 @@
                                   "WORKSPACE_MEMBERSHIP_LIMIT",
                                   "MEMBER_LIMIT",
                                   "MEMBERS_INELIGIBLE",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "CONFLICT",
                                   "PRINCIPAL_MISMATCH"
                                 ]
@@ -34930,7 +34930,7 @@
                       "$ref": "#/components/schemas/MembersIneligible"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/Conflict"
@@ -34955,7 +34955,7 @@
                                   "WORKSPACE_MEMBERSHIP_LIMIT",
                                   "MEMBER_LIMIT",
                                   "MEMBERS_INELIGIBLE",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "CONFLICT",
                                   "PRINCIPAL_MISMATCH"
                                 ]
@@ -35260,7 +35260,7 @@
       "put": {
         "operationId": "workspaces_companyDomains_approve",
         "summary": "Approve your company email domain",
-        "description": "Allows people who sign in through Google Workspace with this domain to join using `workspaces_join`. You can only approve the domain of your verified Google Workspace email, such as `acme.com` for `person@acme.com`. Check `companyDomain` in `me_get`.\n\nRemoved members cannot rejoin this way. A new approval returns `201`. Approving the same domain again returns `200` with the existing approval and changes nothing.\n\n### Required permissions\n\nRequires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `PERSONAL_WORKSPACE`. Only Owners and Admins can manage domains. Personal workspaces return `personal_workspace`. For `COMPANY_DOMAIN_REFUSED`, check `data.domainRefusal`. The domain must match your email (`not_your_email_domain`), your email must be verified (`email_unverified`) and Google Workspace must confirm the domain (`domain_not_proven`). School domains are ineligible (`school_domain`).\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Allows people who sign in through Google Workspace with this domain to join using `workspaces_join`. You can only approve the domain of your verified Google Workspace email, such as `acme.com` for `person@acme.com`. Check `companyDomain` in `me_get`.\n\nRemoved members cannot rejoin this way. A new approval returns `201`. Approving the same domain again returns `200` with the existing approval and changes nothing.\n\n### Required permissions\n\nRequires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `TEAM_WORKSPACE_REQUIRED`. Only Owners and Admins can manage domains, and only in a Team workspace. For `COMPANY_DOMAIN_REFUSED`, check `data.domainRefusal`. The domain must match your email (`not_your_email_domain`), your email must be verified (`email_unverified`) and Google Workspace must confirm the domain (`domain_not_proven`). School domains are ineligible (`school_domain`).\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["workspaces"],
         "parameters": [
           {
@@ -35336,7 +35336,7 @@
                       "$ref": "#/components/schemas/CompanyDomainRefused"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/Conflict"
@@ -35372,7 +35372,7 @@
                               "code": {
                                 "enum": [
                                   "COMPANY_DOMAIN_REFUSED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "CONFLICT",
                                   "PRINCIPAL_MISMATCH"
                                 ]
@@ -35442,7 +35442,7 @@
                 "relation": "can_manage_company_domains"
               }
             },
-            "text": "Requires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `PERSONAL_WORKSPACE`. Only Owners and Admins can manage domains. Personal workspaces return `personal_workspace`. For `COMPANY_DOMAIN_REFUSED`, check `data.domainRefusal`. The domain must match your email (`not_your_email_domain`), your email must be verified (`email_unverified`) and Google Workspace must confirm the domain (`domain_not_proven`). School domains are ineligible (`school_domain`)."
+            "text": "Requires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `TEAM_WORKSPACE_REQUIRED`. Only Owners and Admins can manage domains, and only in a Team workspace. For `COMPANY_DOMAIN_REFUSED`, check `data.domainRefusal`. The domain must match your email (`not_your_email_domain`), your email must be verified (`email_unverified`) and Google Workspace must confirm the domain (`domain_not_proven`). School domains are ineligible (`school_domain`)."
           },
           "idempotent": true
         }
@@ -35450,7 +35450,7 @@
       "delete": {
         "operationId": "workspaces_companyDomains_remove",
         "summary": "Remove an approved email domain",
-        "description": "Stops new members from joining through this domain and returns the removed approval. Existing members keep their roles and access.\n\nRemoving a domain cancels pending invitations from Members at that domain. Removing the last approved domain cancels all pending invitations from Members. Invitations from Owners and Admins remain valid. An unapproved domain returns `404`.\n\n### Required permissions\n\nRequires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `PERSONAL_WORKSPACE`. Only Owners and Admins can manage domains. Personal workspaces return `personal_workspace`. You can remove a domain another Owner or Admin approved.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Stops new members from joining through this domain and returns the removed approval. Existing members keep their roles and access.\n\nRemoving a domain cancels pending invitations from Members at that domain. Removing the last approved domain cancels all pending invitations from Members. Invitations from Owners and Admins remain valid. An unapproved domain returns `404`.\n\n### Required permissions\n\nRequires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `TEAM_WORKSPACE_REQUIRED`. Only Owners and Admins can manage domains, and only in a Team workspace. You can remove a domain another Owner or Admin approved.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["workspaces"],
         "parameters": [
           {
@@ -35513,7 +35513,7 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/Conflict"
@@ -35547,7 +35547,11 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["PERSONAL_WORKSPACE", "CONFLICT", "PRINCIPAL_MISMATCH"]
+                                "enum": [
+                                  "TEAM_WORKSPACE_REQUIRED",
+                                  "CONFLICT",
+                                  "PRINCIPAL_MISMATCH"
+                                ]
                               }
                             }
                           }
@@ -35615,7 +35619,7 @@
                 "relation": "can_manage_company_domains"
               }
             },
-            "text": "Requires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `PERSONAL_WORKSPACE`. Only Owners and Admins can manage domains. Personal workspaces return `personal_workspace`. You can remove a domain another Owner or Admin approved."
+            "text": "Requires `can_manage_company_domains` on the specified workspace (capability `manageCompanyDomains`). Refuses with `TEAM_WORKSPACE_REQUIRED`. Only Owners and Admins can manage domains, and only in a Team workspace. You can remove a domain another Owner or Admin approved."
           },
           "idempotent": true
         }
@@ -36506,7 +36510,7 @@
       "post": {
         "operationId": "workspaces_invitations_create",
         "summary": "Invite someone to a workspace or document",
-        "description": "Emails a link to join the workspace (`kind: workspace`) or open one document (`kind: document`), valid 30 days for the verified address it was sent to; `invitationUrl` can also be shared. After a lost response, check `workspaces_invitations_list` (`sender=me`, `status=pending`, same `kind`) before retrying.\n\nA `409` `RECIPIENT_IS_MEMBER` means change their access instead; `RECIPIENT_IS_GUEST` gives a `userId` for `brains_documents_access_add`; `ALREADY_INVITED` gives managers the pending `invitationId`.\n\n### Required permissions\n\n**Workspace invitations**\n\nPermissions depend on `role`.\n\n- **`member` or `role` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `me_invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Emails a link to join the workspace (`kind: workspace`) or open one document (`kind: document`), valid 30 days for the verified address it was sent to; `invitationUrl` can also be shared. After a lost response, check `workspaces_invitations_list` (`sender=me`, `status=pending`, same `kind`) before retrying.\n\nA `409` `RECIPIENT_IS_MEMBER` means change their access instead; `RECIPIENT_IS_GUEST` gives a `userId` for `brains_documents_access_add`; `ALREADY_INVITED` gives managers the pending `invitationId`.\n\n### Required permissions\n\n**Workspace invitations**\n\nPermissions depend on `role`.\n\n- **`member` or `role` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `me_invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`.\n\nReturns `404` (`data.resource` = `workspace`) if the workspace does not exist or you’re not a member. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["invitations"],
         "parameters": [
           {
@@ -36654,7 +36658,7 @@
                       "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/CompanyDomainRequired"
@@ -36712,7 +36716,7 @@
                                   "BRAIN_SETTING_UP",
                                   "BRAIN_REOPENING",
                                   "BRAIN_CREATION_FAILED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "COMPANY_DOMAIN_REQUIRED",
                                   "RECIPIENT_IS_MEMBER",
                                   "RECIPIENT_IS_GUEST",
@@ -36850,7 +36854,7 @@
                 }
               }
             },
-            "text": "**Workspace invitations**\n\nPermissions depend on `role`.\n\n- **`member` or `role` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `me_invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`."
+            "text": "**Workspace invitations**\n\nPermissions depend on `role`.\n\n- **`member` or `role` omitted** Requires `can_invite_members` on the specified workspace (capability `inviteMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED` or `COMPANY_DOMAIN_REQUIRED`. Owners, Admins and Members have `can_invite_members`. Members also need an email address at an approved company domain.\n- **`admin`** Requires `can_manage_members` on the specified workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED`. Owners and Admins have `can_manage_members`.\n\nMembers can invite only people at their own approved domain. Other addresses return `OUTSIDE_COMPANY_DOMAINS`. You must be able to view and share every selected brain. Grant Viewer or Editor access for each. If the workspace has a per-seat subscription, accepting an invitation can add a paid seat (see `me_invitations_accept`).\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nWorkspace and document invitations have separate limits. For each type, a workspace can send 100 invitations per 24 hours, including up to 10 per email address. You can send 100 across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns `INVITATION_LIMIT` with the limit name and `retryAt`."
           },
           "mcp": {
             "fixed": {
@@ -37078,7 +37082,7 @@
       "get": {
         "operationId": "workspaces_invitations_get",
         "summary": "Get an invitation the workspace sent",
-        "description": "Returns a workspace or document invitation as the workspace that sent it sees it. Pending invitations past their expiration date appear as expired. The invitation link is never returned here. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can read it, as `workspaces_invitations_list` with `sender=me` lists it. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins can read any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, the API returns `403` (`INSUFFICIENT_ROLE`). Once its document is deleted, the invitation returns `404` to those who can share.\n\n**Both types**\n\nUnknown invitations return `404`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Returns a workspace or document invitation as the workspace that sent it sees it. Pending invitations past their expiration date appear as expired. The invitation link is never returned here. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can read it, as `workspaces_invitations_list` with `sender=me` lists it. Refuses with `TEAM_WORKSPACE_REQUIRED`. Owners and Admins can read any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, the API returns `403` (`INSUFFICIENT_ROLE`). Once its document is deleted, the invitation returns `404` to those who can share.\n\n**Both types**\n\nUnknown invitations return `404`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["invitations"],
         "parameters": [
           {
@@ -37142,7 +37146,7 @@
                       "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "allOf": [
@@ -37178,7 +37182,7 @@
                                   "BRAIN_SETTING_UP",
                                   "BRAIN_REOPENING",
                                   "BRAIN_CREATION_FAILED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "PRINCIPAL_MISMATCH"
                                 ]
                               }
@@ -37264,14 +37268,14 @@
                 }
               }
             },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can read it, as `workspaces_invitations_list` with `sender=me` lists it. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins can read any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, the API returns `403` (`INSUFFICIENT_ROLE`). Once its document is deleted, the invitation returns `404` to those who can share.\n\n**Both types**\n\nUnknown invitations return `404`."
+            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can read it, as `workspaces_invitations_list` with `sender=me` lists it. Refuses with `TEAM_WORKSPACE_REQUIRED`. Owners and Admins can read any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, the API returns `403` (`INSUFFICIENT_ROLE`). Once its document is deleted, the invitation returns `404` to those who can share.\n\n**Both types**\n\nUnknown invitations return `404`."
           }
         }
       },
       "patch": {
         "operationId": "workspaces_invitations_update",
         "summary": "Update a pending invitation the workspace sent",
-        "description": "Changes the offered access and makes you the sender. The recipient and target stay the same. Resend separately to email the recipient and renew the expiry. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nUnknown invitations or a mismatched `kind` return `404`. An invitation that is no longer pending returns `INVITATION_UNUSABLE`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Changes the offered access and makes you the sender. The recipient and target stay the same. Resend separately to email the recipient and renew the expiry. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nUnknown invitations or a mismatched `kind` return `404`. An invitation that is no longer pending returns `INVITATION_UNUSABLE`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["invitations"],
         "parameters": [
           {
@@ -37341,7 +37345,7 @@
                       "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "allOf": [
@@ -37387,7 +37391,7 @@
                                   "BRAIN_SETTING_UP",
                                   "BRAIN_REOPENING",
                                   "BRAIN_CREATION_FAILED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "INVITATION_UNUSABLE",
                                   "MEMBER_LIMIT",
                                   "CONCURRENT_OPERATION",
@@ -37502,7 +37506,7 @@
                 }
               }
             },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nUnknown invitations or a mismatched `kind` return `404`. An invitation that is no longer pending returns `INVITATION_UNUSABLE`."
+            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED`. You must be able to share each selected brain. A missing or unavailable brain returns `400`. A visible brain you cannot share returns `403`.\n\n**Document invitations**\n\nRequires `can_share` on the document. If you can’t see the document, the API returns `404`. If you can see it but can’t share it, the API returns `403`.\n\n**Both types**\n\nUnknown invitations or a mismatched `kind` return `404`. An invitation that is no longer pending returns `INVITATION_UNUSABLE`."
           },
           "idempotent": true,
           "mcp": {
@@ -37515,7 +37519,7 @@
       "delete": {
         "operationId": "workspaces_invitations_delete",
         "summary": "Cancel an invitation the workspace sent",
-        "description": "Cancels a pending invitation, invalidates its link and returns it with status `canceled`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns `PERSONAL_WORKSPACE`. Omit the request body. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins can cancel any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.\n\n**Both types**\n\nUnknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Cancels a pending invitation, invalidates its link and returns it with status `canceled`. Repeating a cancellation succeeds. Canceling a workspace invitation in a Personal workspace returns `TEAM_WORKSPACE_REQUIRED`. Omit the request body. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation. Refuses with `TEAM_WORKSPACE_REQUIRED`. Owners and Admins can cancel any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.\n\n**Both types**\n\nUnknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["invitations"],
         "parameters": [
           {
@@ -37585,7 +37589,7 @@
                       "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "allOf": [
@@ -37636,7 +37640,7 @@
                                   "BRAIN_SETTING_UP",
                                   "BRAIN_REOPENING",
                                   "BRAIN_CREATION_FAILED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "INVITATION_ANSWERED",
                                   "INVITATION_UNUSABLE",
                                   "MEMBER_LIMIT",
@@ -37740,7 +37744,7 @@
                 }
               }
             },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation. Refuses with `PERSONAL_WORKSPACE`. Owners and Admins can cancel any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.\n\n**Both types**\n\nUnknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`."
+            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). The sender only needs `can_discover`. Specifically, whoever sent an invitation, or last resent or changed it, can cancel it, which the workspace capability does not report because it depends on the invitation. Refuses with `TEAM_WORKSPACE_REQUIRED`. Owners and Admins can cancel any workspace invitation.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. You do not need permission to manage workspace invitations. Inaccessible documents or brains return `404`. If you can view the document but cannot share it, or the workspace is read-only until an Owner subscribes, the API returns `INSUFFICIENT_ROLE` or `WORKSPACE_READ_ONLY`. Check `data.reasons`. An accepted document invitation returns `INVITATION_UNUSABLE`. Remove the access through document sharing instead.\n\n**Both types**\n\nUnknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`."
           },
           "idempotent": true
         }
@@ -37750,7 +37754,7 @@
       "post": {
         "operationId": "workspaces_invitations_resend",
         "summary": "Resend a pending invitation the workspace sent",
-        "description": "Emails a pending invitation again and makes you its sender. Expired invitations qualify if no newer invitation replaced them. Renews expiry to 30 days. A workspace invitation keeps its link; a document invitation gets a new one, invalidating the old. Returns the invitation, its link and the email outcome. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to view and share each selected brain.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nUnknown invitations return `404`. `INVITATION_UNUSABLE` means the invitation is no longer pending or a selected brain is unavailable. Each workspace can resend up to 10 invitations per hour to one address. You can resend up to 100 per hour across workspaces. Exceeding either limit returns `INVITATION_LIMIT` with `retryAt`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
+        "description": "Emails a pending invitation again and makes you its sender. Expired invitations qualify if no newer invitation replaced them. Renews expiry to 30 days. A workspace invitation keeps its link; a document invitation gets a new one, invalidating the old. Returns the invitation, its link and the email outcome. An invitation that belongs to another workspace returns `404`, as an unknown one does.\n\n### Required permissions\n\n**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED`. You must be able to view and share each selected brain.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nUnknown invitations return `404`. `INVITATION_UNUSABLE` means the invitation is no longer pending or a selected brain is unavailable. Each workspace can resend up to 10 invitations per hour to one address. You can resend up to 100 per hour across workspaces. Exceeding either limit returns `INVITATION_LIMIT` with `retryAt`.\n\nReturns `404` (`data.resource` = `invitation`) if the invitation does not exist or you’re not a member of its workspace. If your role lacks permission, the API returns `403`. Check `data.reasons`.",
         "tags": ["invitations"],
         "parameters": [
           {
@@ -37820,7 +37824,7 @@
                       "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/InvitationLimit"
@@ -37869,7 +37873,7 @@
                                   "BRAIN_SETTING_UP",
                                   "BRAIN_REOPENING",
                                   "BRAIN_CREATION_FAILED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "INVITATION_LIMIT",
                                   "INVITATION_UNUSABLE",
                                   "MEMBER_LIMIT",
@@ -37967,7 +37971,7 @@
                 }
               }
             },
-            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `PERSONAL_WORKSPACE`. You must be able to view and share each selected brain.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nUnknown invitations return `404`. `INVITATION_UNUSABLE` means the invitation is no longer pending or a selected brain is unavailable. Each workspace can resend up to 10 invitations per hour to one address. You can resend up to 100 per hour across workspaces. Exceeding either limit returns `INVITATION_LIMIT` with `retryAt`."
+            "text": "**Workspace invitations**\n\nRequires `can_manage_members` on the invitation’s workspace (capability `manageMembers`). You also need `can_share` on each selected brain. Refuses with `TEAM_WORKSPACE_REQUIRED`. You must be able to view and share each selected brain.\n\n**Document invitations**\n\nRequires `can_discover` on the workspace and `can_share` on the document. Inaccessible documents return `404`. Missing share permissions return `403`. Read-only workspaces return `403` until an Owner subscribes.\n\n**Both types**\n\nUnknown invitations return `404`. `INVITATION_UNUSABLE` means the invitation is no longer pending or a selected brain is unavailable. Each workspace can resend up to 10 invitations per hour to one address. You can resend up to 100 per hour across workspaces. Exceeding either limit returns `INVITATION_LIMIT` with `retryAt`."
           }
         }
       }
@@ -41186,7 +41190,7 @@
       "put": {
         "operationId": "brains_audience_update",
         "summary": "Change brain audience",
-        "description": "Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
+        "description": "Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `TEAM_WORKSPACE_REQUIRED`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.\n\n### Required permissions\n\nRequires `can_manage_owners` on the brain and `can_discover` on the workspace. Only brain Owners with active workspace membership qualify, even in a read-only workspace. Without `can_view`, the API returns `404`.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -41253,7 +41257,7 @@
                       "$ref": "#/components/schemas/BrainCreationFailed"
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/MembersIneligible"
@@ -41304,7 +41308,7 @@
                                   "BRAIN_SETTING_UP",
                                   "BRAIN_REOPENING",
                                   "BRAIN_CREATION_FAILED",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "MEMBERS_INELIGIBLE",
                                   "BRAIN_ACCESS_BLOCKED",
                                   "MEMBER_LIMIT",
@@ -45510,7 +45514,7 @@
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/BrainAccessBlocked"
@@ -45533,7 +45537,7 @@
                                   "CONCURRENT_OPERATION",
                                   "SHARING_CONFLICT",
                                   "CURSOR_STALE",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "BRAIN_ACCESS_BLOCKED",
                                   "PRINCIPAL_MISMATCH"
                                 ]
@@ -45736,7 +45740,7 @@
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                     },
                     {
-                      "$ref": "#/components/schemas/PersonalWorkspace"
+                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
                     },
                     {
                       "$ref": "#/components/schemas/BrainAccessBlocked"
@@ -45765,7 +45769,7 @@
                                   "CONCURRENT_OPERATION",
                                   "SHARING_CONFLICT",
                                   "CURSOR_STALE",
-                                  "PERSONAL_WORKSPACE",
+                                  "TEAM_WORKSPACE_REQUIRED",
                                   "BRAIN_ACCESS_BLOCKED",
                                   "INVITATION_REQUIRED",
                                   "CONFLICT",
@@ -45892,7 +45896,7 @@
       "patch": {
         "operationId": "brains_documents_access_update",
         "summary": "Set a document's general access",
-        "description": "Use `workspace` to let all workspace members except Guests view the document without joining the brain. Use `restricted` to limit access to people with direct or inherited access. Send the list's top-level `etag` as `ifMatch`; a stale one returns `412` with the current `etag` in `data`. For a deleted file, list with `includeDeleted=true`.\n\nSetting `workspace` returns `409` in a Team brain (`SHARING_CONFLICT`) or Personal workspace (`PERSONAL_WORKSPACE`). A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_share` on the document (capability `share`) through a brain role. A document share alone is insufficient. The workspace must allow writes. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. Unavailable on local servers. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
+        "description": "Use `workspace` to let all workspace members except Guests view the document without joining the brain. Use `restricted` to limit access to people with direct or inherited access. Send the list's top-level `etag` as `ifMatch`; a stale one returns `412` with the current `etag` in `data`. For a deleted file, list with `includeDeleted=true`.\n\nSetting `workspace` returns `409` in a Team brain (`SHARING_CONFLICT`) or Personal workspace (`TEAM_WORKSPACE_REQUIRED`). A successful response confirms the change. Permissions may take a moment to update.\n\n### Required permissions\n\nRequires `can_share` on the document (capability `share`) through a brain role. A document share alone is insufficient. The workspace must allow writes. Brain Owners and workspace members with Editor access can share. Guests and workspace Admins without a brain role cannot. Unavailable on local servers. A `409` `BRAIN_ACCESS_BLOCKED` means an earlier access update failed. Nothing changed. Resolve that error before retrying.",
         "tags": ["share"],
         "parameters": [
           {
@@ -45950,7 +45954,7 @@
             "$ref": "#/components/responses/NotFound5"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrPersonalWorkspaceOrBrainAccessBlockedOrConflict"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrTeamWorkspaceRequiredOrBrainAccessBlockedOrConflict"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed2"
@@ -46309,7 +46313,7 @@
             "$ref": "#/components/responses/NotFound5"
           },
           "409": {
-            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrPersonalWorkspaceOrBrainAccessBlockedOrConflict"
+            "$ref": "#/components/responses/WorkspaceReadOnlyOrBrainSettingUpOrBrainReopeningOrBrainCreationFailedOrConcurrentOperationOrSharingConflictOrCursorStaleOrPrincipalMismatchOrTeamWorkspaceRequiredOrBrainAccessBlockedOrConflict"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed2"

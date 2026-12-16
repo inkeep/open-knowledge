@@ -325,7 +325,6 @@ export const ERROR_NAMES = {
   'path-not-allowed': 'The local path is outside the folders this command may read.',
   'payload-too-large': 'The request or file is over the size limit.',
   'period-not-offered': "The workspace's plan has no price for the requested billing period.",
-  'personal-workspace': 'A personal workspace does not allow this.',
   'personal-workspace-limit': 'The account already has a Personal workspace.',
   'plan-limit': "The workspace's plan limit was reached.",
   'precondition-failed': 'The target changed since the version the request named.',
@@ -391,6 +390,8 @@ export const ERROR_NAMES = {
   'tag-index-not-configured': 'This server keeps no tag index.',
   'target-not-found': 'The target of the edit does not exist.',
   'team-workspace': 'A team workspace does not allow this.',
+  'team-workspace-required':
+    'This needs a Team workspace. A Personal workspace has only one person.',
   'theme-name-invalid': 'The theme name is not valid.',
   'theme-name-taken': 'A theme already has that name.',
   'token-invalid': 'The MCP connection’s token is not valid.',

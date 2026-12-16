@@ -3167,11 +3167,11 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           readWorkspaceCapabilities(workspace.capabilities),
           input.role === 'admin' ? 'manageMembers' : 'inviteMembers',
         );
-        if (leading === 'personal_workspace' || leading === 'company_domain_required')
-          return leading === 'personal_workspace'
+        if (leading === 'team_workspace_required' || leading === 'company_domain_required')
+          return leading === 'team_workspace_required'
             ? refusal(
                 operation,
-                'PERSONAL_WORKSPACE',
+                'TEAM_WORKSPACE_REQUIRED',
                 'Personal workspaces cannot have other members or use company access',
                 { reasons: [leading, ...rest] },
               )
@@ -3324,9 +3324,9 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (workspace.kind === 'personal')
           return refusal(
             operation,
-            'PERSONAL_WORKSPACE',
+            'TEAM_WORKSPACE_REQUIRED',
             'Personal workspaces cannot have other members or use company access',
-            { reasons: ['personal_workspace'] },
+            { reasons: ['team_workspace_required'] },
           );
         const account = signedIn();
         const reason =

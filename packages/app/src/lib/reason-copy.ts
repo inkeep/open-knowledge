@@ -46,7 +46,7 @@ export const REASON_COPY = {
     msg`A file shared with you can only be viewed. A brain Owner can give you a role on its brain to edit, comment or share.`,
   company_domain_required: (): MessageDescriptor =>
     msg`You can invite people only while your email is at one of this workspace's approved company domains. Ask an Owner or Admin to invite them.`,
-  personal_workspace: (): MessageDescriptor =>
+  team_workspace_required: (): MessageDescriptor =>
     msg`This Personal workspace is just for you. To share a brain with others, create a Team workspace and move the brain there.`,
   billing_not_configured: (): MessageDescriptor =>
     msg`This plan can't be bought on this deployment.`,

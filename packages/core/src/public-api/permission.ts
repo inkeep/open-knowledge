@@ -22,6 +22,7 @@ import {
 } from './capabilities.ts';
 import { declaredScope, scopeAnswerText } from './declared-scope.ts';
 import type { DocumentPermission } from './document-permissions.ts';
+import { CAUSES, type CauseCode } from './errors/causes/index.ts';
 import type { ReasonOf } from './reasons.ts';
 import {
   type WorkspaceCapabilityAction,
@@ -390,6 +391,14 @@ function listed(values: readonly string[]): string {
   return values.map((value) => `\`${value}\``).join(' or ');
 }
 
+function refusalCauseCode(reason: string): CauseCode {
+  const code = (Object.keys(CAUSES) as CauseCode[]).find(
+    (candidate) => CAUSES[candidate].legacyReason === reason,
+  );
+  if (code === undefined) throw new Error(`No error code answers the refusal reason ${reason}`);
+  return code;
+}
+
 export interface WorkspaceActionOptions {
   readonly replayAdmittedBecause?: string;
   readonly workspaceFrom?: 'invitation.workspaceId';
@@ -411,7 +420,7 @@ export function workspaceAction<const Action extends WorkspaceCapabilityAction>(
   const conflicts =
     refusing.length === 0
       ? ''
-      : ` Refuses with ${listed(refusing.map((reason) => reason.toUpperCase()))}.${refusing.includes('plan_limit') ? ' A `PLAN_LIMIT` response includes `data.limit` and `data.maximum`.' : ''}`;
+      : ` Refuses with ${listed(refusing.map(refusalCauseCode))}.${refusing.includes('plan_limit') ? ' A `PLAN_LIMIT` response includes `data.limit` and `data.maximum`.' : ''}`;
   const replay =
     options.replayAdmittedBecause === undefined
       ? ''

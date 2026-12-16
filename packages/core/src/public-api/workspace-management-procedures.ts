@@ -80,7 +80,7 @@ const InputValidationIssuesOrSubscriptionCancelledSchema = z
 const INVITATION_SEND_LIMITS = `Workspace and document invitations have separate limits. For each type, a workspace can send ${INVITATIONS_PER_WORKSPACE_PER_DAY} invitations per 24 hours, including up to ${INVITATIONS_PER_EMAIL_PER_DAY} per email address. You can send ${INVITATIONS_PER_INVITER_PER_DAY} across all workspaces in that time. Canceled invitations still count. Exceeding a limit returns \`INVITATION_LIMIT\` with the limit name and \`retryAt\`.`;
 
 const COMPANY_DOMAIN_ACTION =
-  'Only Owners and Admins can manage domains. Personal workspaces return `personal_workspace`.';
+  'Only Owners and Admins can manage domains, and only in a Team workspace.';
 
 export const getWorkspaceCompanyDomain = procedure(
   {
@@ -137,7 +137,7 @@ export const approveWorkspaceCompanyDomain = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...causes('COMPANY_DOMAIN_REFUSED', 'PERSONAL_WORKSPACE'),
+    ...causes('COMPANY_DOMAIN_REFUSED', 'TEAM_WORKSPACE_REQUIRED'),
   })
   .input(z.strictObject({ workspaceId: WorkspaceRefSchema, domain: EmailDomainSchema }))
   .output(WorkspaceCompanyDomainSchema);
@@ -164,7 +164,7 @@ export const removeWorkspaceCompanyDomain = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...causes('PERSONAL_WORKSPACE'),
+    ...causes('TEAM_WORKSPACE_REQUIRED'),
   })
   .input(z.strictObject({ workspaceId: WorkspaceRefSchema, domain: EmailDomainSchema }))
   .output(WorkspaceCompanyDomainSchema);
@@ -434,7 +434,7 @@ export const INVITATION_REVOCATION_ERRORS = {
   FORBIDDEN: {},
   ...BRAIN_ACCESS_CAUSES,
   ...causes(
-    'PERSONAL_WORKSPACE',
+    'TEAM_WORKSPACE_REQUIRED',
     'INVITATION_ANSWERED',
     'INVITATION_UNUSABLE',
     'MEMBER_LIMIT',
@@ -493,7 +493,7 @@ export const createInvitation = procedure(
     ...BRAIN_ACCESS_CAUSES,
     ...causes(
       'OUTSIDE_COMPANY_DOMAINS',
-      'PERSONAL_WORKSPACE',
+      'TEAM_WORKSPACE_REQUIRED',
       'COMPANY_DOMAIN_REQUIRED',
       'RECIPIENT_IS_MEMBER',
       'RECIPIENT_IS_GUEST',
@@ -526,7 +526,7 @@ export const INVITATION_RESEND_ERRORS = {
   FORBIDDEN: {},
   ...BRAIN_ACCESS_CAUSES,
   ...causes(
-    'PERSONAL_WORKSPACE',
+    'TEAM_WORKSPACE_REQUIRED',
     'INVITATION_LIMIT',
     'INVITATION_UNUSABLE',
     'MEMBER_LIMIT',

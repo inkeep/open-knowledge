@@ -74,7 +74,7 @@ const REFUSAL_REASON_ERROR_NAMES = {
   partial_move: 'skill-folder-conflict',
   period_not_offered: 'period-not-offered',
   permission: 'brain-action-permission',
-  personal_workspace: 'personal-workspace',
+  team_workspace_required: 'team-workspace-required',
   plan_changed: 'precondition-failed',
   plan_limit: 'plan-limit',
   preview_changed: 'precondition-failed',

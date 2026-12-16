@@ -4,7 +4,10 @@ import { decodeRefusal, refusalDataSchema } from './refusal-reasons.ts';
 
 describe('decodeRefusal', () => {
   test.each([
-    [{ reason: 'personal_workspace', retryable: false }, { reason: 'personal_workspace' }],
+    [
+      { reason: 'team_workspace_required', retryable: false },
+      { reason: 'team_workspace_required' },
+    ],
     [{ reason: 'busy' }, { reason: 'busy' }],
     [{ reason: 'busy', retryable: true }, { reason: 'busy' }],
     [

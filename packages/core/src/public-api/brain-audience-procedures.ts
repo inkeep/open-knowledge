@@ -76,7 +76,7 @@ export const updateBrainAudience = procedure(
     operationId: 'brains_audience_update',
     summary: 'Change brain audience',
     description:
-      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `PERSONAL_WORKSPACE`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
+      'Switches between Team and Restricted, keeping existing roles; to Restricted, `keep` gives roles to members who would lose inherited access. Send the `etag` from `brains_audience_get` or the last update as `ifMatch`; if access changed, `412` gives the current `etag` in `data`, so review the audience before retrying. Returns the audience as `brains_audience_get` does. A `409` gives `TEAM_WORKSPACE_REQUIRED`, `MEMBERS_INELIGIBLE`, `BRAIN_ACCESS_BLOCKED` or, while a change is pending, `CONCURRENT_OPERATION`; on `503`, follow `Retry-After`.',
   },
   {
     credentials: 'api-client',
@@ -94,7 +94,7 @@ export const updateBrainAudience = procedure(
     NOT_FOUND: {},
     PRECONDITION_FAILED: { data: AccessCurrentEtagSchema },
     ...causes(
-      'PERSONAL_WORKSPACE',
+      'TEAM_WORKSPACE_REQUIRED',
       'MEMBERS_INELIGIBLE',
       'BRAIN_ACCESS_BLOCKED',
       'MEMBER_LIMIT',
