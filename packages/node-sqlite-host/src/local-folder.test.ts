@@ -2086,3 +2086,41 @@ test('lists the registry agents offline from the copy any brain saved on this ma
     agents: [expect.objectContaining({ id: 'gemini', source: 'registry' })],
   });
 });
+
+test('offline with no copy saved on this machine, lists no registry agents', async () => {
+  const box = await sandbox();
+  const brainLocalDir = join(box.folder, '.openknowledge', 'local');
+  await mkdir(brainLocalDir, { recursive: true });
+  await writeFile(
+    join(brainLocalDir, 'acp-registry-cache.json'),
+    JSON.stringify({
+      agents: [
+        {
+          id: 'gemini',
+          name: 'Gemini CLI',
+          version: '1.0.0',
+          distribution: { npx: { package: '@google/gemini-cli@1.0.0' } },
+        },
+      ],
+    }),
+  );
+  const networkFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
+    String(input).startsWith('https://cdn.agentclientprotocol.com/')
+      ? Promise.reject(new TypeError('fetch failed'))
+      : networkFetch(input, init),
+  );
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const host = await boot(box);
+  expect(host.lockDir).toBe(brainLocalDir);
+
+  const response = await networkFetch(`${host.url}/v1/local/agents/catalog`);
+
+  expect(response.status).toBe(503);
+  expect(await response.json()).toMatchObject({
+    code: 'SERVICE_UNAVAILABLE',
+    message: 'Agent registry unreachable.',
+  });
+});
