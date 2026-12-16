@@ -81,8 +81,11 @@ beforeEach(() => {
   } as unknown as HocuspocusProvider;
   fixture.context = {
     activeProvider: provider,
-    principal: { id: 'me' },
-    principalState: { kind: 'known', principal: { id: 'me' } },
+    principal: { id: 'me', displayName: 'Me', displayImage: null },
+    principalState: {
+      kind: 'known',
+      principal: { id: 'me', displayName: 'Me', displayImage: null },
+    },
     retryPrincipal: vi.fn(),
     recycleDocument: vi.fn(),
   };

@@ -5729,10 +5729,6 @@ msgstr "সম্পন্ন"
 msgid "Done"
 msgstr "সম্পন্ন"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "সম্পন্ন"
-
 msgid "Done."
 msgstr "সম্পন্ন।"
 
@@ -8216,9 +8212,6 @@ msgstr "সর্বশেষ ব্যবহৃত: গতকাল"
 msgid "Later"
 msgstr "পরে"
 
-msgid "Latest agent request: {word}"
-msgstr "এজেন্টের কাছে সর্বশেষ অনুরোধ: {word}"
-
 msgid "Layout"
 msgstr "বিন্যাস"
 
@@ -10072,7 +10065,7 @@ msgstr "শুধু ব্রেইনের মালিকরাই এই �
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "শুধু সম্পাদকেরা কোনো সংস্করণ ফিরিয়ে আনতে পারেন। ব্রেইনের মালিক বা সম্পাদকের কাছে সম্পাদনার অনুমতি চান।"
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "শুধু আমার"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "পরীক্ষা করা হচ্ছে"
 
 msgid "Text"
 msgstr "লেখা"
-
-msgid "Text repeated"
-msgstr "লেখা পুনরাবৃত্ত"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "OpenKnowledge ব্যবহার করে দেখার জন্য ধন্যবাদ।"

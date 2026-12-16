@@ -38,14 +38,18 @@ import {
 } from './comment-draft-repository';
 import { draftFromCommentMessage } from './comment-mention-draft';
 import {
+  COMMENT_CARD_CLASS,
+  COMMENT_MESSAGE_BODY_CLASS,
   COMMENT_MESSAGE_ITEM_CLASS,
-  COMMENT_OWN_BUBBLE_CLASS,
   CommentAnchorQuote,
+  CommentCardTopRow,
   CommentMessageHeader,
   CommentMessageMark,
   CommentMessageText,
-  CommentVisibilityBadge,
+  CommentVisibilityLabel,
+  OwnCommentAvatar,
   RemovedNotice,
+  showsPrivateLabel,
   UNDO_WINDOW_MS,
 } from './comment-message-parts';
 import {
@@ -434,32 +438,35 @@ function OptimisticCommentCard({
       ref={cardRef}
       tabIndex={-1}
       aria-labelledby={replyContext === undefined ? cardLabel : `${contextId} ${cardLabel}`}
-      className="flex flex-col gap-3 rounded-lg border p-3 transition-[box-shadow,border-color,background-color]"
+      className={cn(
+        COMMENT_CARD_CLASS,
+        'flex flex-col gap-3 p-3 transition-[box-shadow,border-color,background-color]',
+      )}
       aria-busy={outboxCardBusy(view)}
       data-comment-thread-card=""
       data-outbox-card={record.operation.operationId}
       data-testid={`comment-outbox-${record.operation.operationId}`}
     >
       {replyContext !== undefined && <ReplyContextLabel context={replyContext} id={contextId} />}
-      {visibility !== undefined && <CommentVisibilityBadge visibility={visibility} />}
-      {record.anchor !== undefined && <CommentAnchorQuote text={record.anchor.text} />}
+      <CommentCardTopRow
+        anchor={record.anchor !== undefined && <CommentAnchorQuote text={record.anchor.text} />}
+        corner={showsPrivateLabel(visibility) && <CommentVisibilityLabel visibility={visibility} />}
+      />
       {draft !== undefined && (
-        <div className={COMMENT_MESSAGE_ITEM_CLASS}>
-          <div className={COMMENT_OWN_BUBBLE_CLASS}>
-            <CommentMessageText
-              id={bodyId}
-              draft={draft}
-              resolvedMentions={[]}
-              resolvedDocuments={[]}
-              pending
-              active={false}
-            />
-          </div>
+        <div className={COMMENT_MESSAGE_BODY_CLASS}>
           <CommentMessageHeader
-            own
             metaId={metaId}
+            avatar={<OwnCommentAvatar />}
             author={<Trans>You</Trans>}
             at={record.operation.clientCreatedAt}
+          />
+          <CommentMessageText
+            id={bodyId}
+            draft={draft}
+            resolvedMentions={[]}
+            resolvedDocuments={[]}
+            pending
+            active={false}
           />
         </div>
       )}
@@ -477,13 +484,11 @@ function OptimisticCommentCard({
 
 function PendingReply({
   record,
-  reservesEditControl,
   cardRef,
   retry,
   discard,
 }: {
   record: CommentOutboxRecord;
-  reservesEditControl: boolean;
   cardRef: (element: HTMLElement | null) => void;
   retry: () => void;
   discard: () => void;
@@ -502,19 +507,9 @@ function PendingReply({
       data-outbox-card={record.operation.operationId}
       data-testid={`comment-outbox-${record.operation.operationId}`}
     >
-      <div className={COMMENT_OWN_BUBBLE_CLASS}>
-        <CommentMessageText
-          id={bodyId}
-          draft={pendingDraft(record)}
-          resolvedMentions={[]}
-          resolvedDocuments={[]}
-          pending
-          active={false}
-        />
-      </div>
       <CommentMessageHeader
-        own
         metaId={metaId}
+        avatar={<OwnCommentAvatar />}
         author={<Trans>You</Trans>}
         at={record.operation.clientCreatedAt}
         marks={
@@ -524,7 +519,14 @@ function PendingReply({
             </CommentMessageMark>
           )
         }
-        reservesControl={reservesEditControl}
+      />
+      <CommentMessageText
+        id={bodyId}
+        draft={pendingDraft(record)}
+        resolvedMentions={[]}
+        resolvedDocuments={[]}
+        pending
+        active={false}
       />
       <CardStatus
         record={record}
@@ -1301,10 +1303,7 @@ export interface ThreadOutbox {
 
 export function useThreadOutbox(
   thread: CommentThread,
-  {
-    focusFallback,
-    reservesEditControl,
-  }: { focusFallback: RefObject<HTMLElement | null>; reservesEditControl: boolean },
+  { focusFallback }: { focusFallback: RefObject<HTMLElement | null> },
 ): ThreadOutbox {
   function belongsHere(record: CommentOutboxRecord): boolean {
     const { operation } = record;
@@ -1382,7 +1381,6 @@ export function useThreadOutbox(
           <PendingReply
             key={operationId}
             record={record}
-            reservesEditControl={reservesEditControl}
             cardRef={cardRef}
             retry={() => outbox.retry(record)}
             discard={() => outbox.discard(record)}

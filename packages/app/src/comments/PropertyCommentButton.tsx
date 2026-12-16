@@ -209,7 +209,7 @@ export function PropertyCommentButton({
                 <Trans>Everyone</Trans>
               </SegmentedRadioItem>
               <SegmentedRadioItem value="private">
-                <Trans>Only Me</Trans>
+                <Trans>Only me</Trans>
               </SegmentedRadioItem>
             </SegmentedRadioGroup>
           )}

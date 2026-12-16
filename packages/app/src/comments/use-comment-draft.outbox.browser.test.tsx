@@ -3,7 +3,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'outbox-author' } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: 'outbox-author', displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/lib/current-branch-store', () => ({
   subscribeToBranch: () => () => {},

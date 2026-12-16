@@ -327,9 +327,7 @@ test('revealing another comment keeps the panel header reachable while your desk
   await claimCommentAgentLaunch(launch);
   await recordCommentAgentChat(launch, { chatId: chat.threadId, sinceSeq: -1 });
   getAgentThreadClient().receiveServerFrame(JSON.stringify({ op: 'threads', threads: [chat] }));
-  const badge = page
-    .elementLocator(ownerCard)
-    .getByText('Latest agent request: Working', { exact: true });
+  const badge = page.elementLocator(ownerCard).getByText(/ · Working$/);
   await expect.element(badge).toBeInTheDocument();
   const working = badge.element();
   const target = screen.getByTestId(`comment-thread-${newest.id}`);

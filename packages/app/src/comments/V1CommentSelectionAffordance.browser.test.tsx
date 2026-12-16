@@ -246,7 +246,7 @@ test.each(['local', 'Cloud'] as const)(
       brain === 'Cloud'
         ? [
             screen.getByRole('radio', { name: 'Everyone' }),
-            screen.getByRole('radio', { name: 'Only Me' }),
+            screen.getByRole('radio', { name: 'Only me' }),
           ]
         : [];
     const controls = [

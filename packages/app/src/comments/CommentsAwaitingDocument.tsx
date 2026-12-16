@@ -2,6 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { type FocusEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useFailureToast } from '@/components/failure-toast';
 import { Button } from '@/components/ui/base-button';
+import { cn } from '@/lib/utils';
 import {
   commentAudience,
   commentDraftVisibility,
@@ -18,14 +19,17 @@ import {
   queueCommentAwaitingDocument,
 } from './comment-draft-repository';
 import {
+  COMMENT_CARD_CLASS,
   COMMENT_MESSAGE_ITEM_CLASS,
-  COMMENT_OWN_BUBBLE_CLASS,
   CommentAnchorQuote,
+  CommentCardTopRow,
   CommentMessageHeader,
   CommentMessageMark,
   CommentMessageText,
-  CommentVisibilityBadge,
+  CommentVisibilityLabel,
+  OwnCommentAvatar,
   RemovedNotice,
+  showsPrivateLabel,
   UNDO_WINDOW_MS,
 } from './comment-message-parts';
 import { reportOutboxRecordTransition } from './outbox-record-telemetry';
@@ -325,27 +329,25 @@ function AwaitingCommentCard({
       onBlur={onBlur}
       aria-labelledby={`${metaId} ${bodyId}`}
       aria-busy="true"
-      className="flex flex-col gap-3 rounded-lg border p-3"
+      className={cn(COMMENT_CARD_CLASS, 'flex flex-col gap-3 p-3')}
       data-comment-thread-card=""
       data-testid={`comment-awaiting-${comment.operationId}`}
     >
       {showPage && <p className="truncate text-xs text-muted-foreground">{comment.docName}</p>}
-      <CommentVisibilityBadge visibility={commentDraftVisibility(audience, draft.visibility)} />
-      {comment.anchor !== undefined && <CommentAnchorQuote text={comment.anchor.text} />}
+      <CommentCardTopRow
+        anchor={comment.anchor !== undefined && <CommentAnchorQuote text={comment.anchor.text} />}
+        corner={
+          showsPrivateLabel(commentDraftVisibility(audience, draft.visibility)) && (
+            <CommentVisibilityLabel
+              visibility={commentDraftVisibility(audience, draft.visibility)}
+            />
+          )
+        }
+      />
       <div className={COMMENT_MESSAGE_ITEM_CLASS}>
-        <div className={COMMENT_OWN_BUBBLE_CLASS}>
-          <CommentMessageText
-            id={bodyId}
-            draft={draft}
-            resolvedMentions={[]}
-            resolvedDocuments={[]}
-            pending
-            active={false}
-          />
-        </div>
         <CommentMessageHeader
-          own
           metaId={metaId}
+          avatar={<OwnCommentAvatar />}
           author={<Trans>You</Trans>}
           at={comment.clientCreatedAt}
           marks={
@@ -353,6 +355,14 @@ function AwaitingCommentCard({
               <Trans>Sending</Trans>
             </CommentMessageMark>
           }
+        />
+        <CommentMessageText
+          id={bodyId}
+          draft={draft}
+          resolvedMentions={[]}
+          resolvedDocuments={[]}
+          pending
+          active={false}
         />
       </div>
       <div className="flex flex-wrap gap-2">

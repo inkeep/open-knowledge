@@ -34,7 +34,9 @@ const fixture = vi.hoisted(() => ({
 }));
 
 vi.mock('@/editor/DocumentContext', () => ({
-  useOptionalDocumentContext: () => ({ principal: { id: 'comment-author' } }),
+  useOptionalDocumentContext: () => ({
+    principal: { id: 'comment-author', displayName: 'Me', displayImage: null },
+  }),
 }));
 vi.mock('@/lib/server-instance-store', () => ({
   useServerInstanceId: () => fixture.workspaceId,

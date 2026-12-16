@@ -69,6 +69,10 @@ const ISOLATED_BROWSER_INSTANCES = [
   },
   { name: 'chromium-touch-emulation', file: 'src/comments/CommentMarginRail.browser.test.tsx' },
   {
+    name: 'chromium-touch-emulation-comment-card',
+    file: 'src/comments/V1ThreadCard.browser.test.tsx',
+  },
+  {
     name: 'chromium-touch-emulation-brain-row-menu',
     file: 'src/cloud-web/ShellBrainList.find-row-menu.browser.test.tsx',
   },

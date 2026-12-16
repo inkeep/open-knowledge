@@ -5729,10 +5729,6 @@ msgstr "selesai"
 msgid "Done"
 msgstr "Selesai"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "Selesai"
-
 msgid "Done."
 msgstr "Selesai."
 
@@ -8216,9 +8212,6 @@ msgstr "Terakhir digunakan kemarin"
 msgid "Later"
 msgstr "Nanti"
 
-msgid "Latest agent request: {word}"
-msgstr "Permintaan terakhir ke agen: {word}"
-
 msgid "Layout"
 msgstr "Tata letak"
 
@@ -10072,7 +10065,7 @@ msgstr "Hanya pemilik otak yang dapat membatalkan penerbitan halaman ini."
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "Hanya editor yang dapat memulihkan versi. Minta akses edit kepada pemilik atau editor otak."
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "Hanya saya"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "Menguji"
 
 msgid "Text"
 msgstr "Teks"
-
-msgid "Text repeated"
-msgstr "Teks berulang"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "Terima kasih sudah mencoba OpenKnowledge."

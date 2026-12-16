@@ -75,6 +75,25 @@ describe('a comment agent request’s state on this computer', () => {
     });
   });
 
+  test.each(['refusal', 'max_tokens', 'max_turn_requests'] as const)(
+    'a turn that ends with %s, short of finishing, reads as stopped',
+    (stopReason) => {
+      const rows = [row('first', { claimedAt: 1, chat: delivered })];
+      const unfinished: ThreadEvent = { kind: 'turn_ended', stopReason, ts: 2 };
+
+      expect(states(rows, chat([asked, unfinished]))).toEqual({ first: 'stopped' });
+    },
+  );
+
+  test('an earlier request whose turn never recorded an end reads as stopped once a later request is asked', () => {
+    const rows = [
+      row('first', { claimedAt: 1, chat: delivered }),
+      row('second', { claimedAt: 2, chat: { ...delivered, sinceSeq: 0 } }),
+    ];
+
+    expect(states(rows, chat([asked, asked]))).toEqual({ first: 'stopped', second: 'working' });
+  });
+
   test('a first message the host dropped at a failed start counts as no turn, also after a retry made the chat ready', () => {
     const shownBeforeReady: ThreadEvent = { ...asked, beforeReady: true };
     const failed: ThreadEvent = { kind: 'status', status: 'error', ts: 2 };

@@ -5729,10 +5729,6 @@ msgstr "完成"
 msgid "Done"
 msgstr "完成"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "完成"
-
 msgid "Done."
 msgstr "完成。"
 
@@ -8216,9 +8212,6 @@ msgstr "上次使用于昨天"
 msgid "Later"
 msgstr "稍后"
 
-msgid "Latest agent request: {word}"
-msgstr "最近的智能体请求：{word}"
-
 msgid "Layout"
 msgstr "布局"
 
@@ -10072,7 +10065,7 @@ msgstr "只有大脑所有者可以取消发布此页面。"
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "只有编辑者可以恢复版本。请向大脑所有者或编辑者申请编辑权限。"
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "仅自己"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "正在测试"
 
 msgid "Text"
 msgstr "文本"
-
-msgid "Text repeated"
-msgstr "文本重复"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "感谢你试用 OpenKnowledge。"

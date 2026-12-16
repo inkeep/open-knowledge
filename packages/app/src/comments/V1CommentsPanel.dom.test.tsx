@@ -204,7 +204,7 @@ describe('SQLite comments panel', () => {
 
     expect(screen.getByText('attached body')).toBeTruthy();
     expect(screen.getByText('lost body')).toBeTruthy();
-    expect(screen.getAllByText('Context lost')).toHaveLength(2);
+    expect(screen.getAllByText('Context lost')).toHaveLength(1);
     expect(screen.queryByText('resolved body')).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByText(/send to ai/i)).toBeNull();

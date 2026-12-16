@@ -91,7 +91,7 @@ test.each(['local', 'Cloud'] as const)(
         payload: {
           documentId: 'doc_01m7p56r9wf3jtg6dpvx1et013',
           target: { kind: 'text' },
-          visibility: 'shared',
+          visibility: 'private',
           body: serializeCommentDraft(body, mentions),
         },
       },
@@ -115,11 +115,9 @@ test.each(['local', 'Cloud'] as const)(
     expect(within(card).getByRole('link', { name: 'Plan' }).getAttribute('href')).toContain(
       'notes/plan.md',
     );
-    if (brain === 'Cloud') {
-      expect(within(card).getByText('Everyone')).toBeTruthy();
-    } else {
-      expect(within(card).queryByText('Everyone')).toBeNull();
-    }
+    expect(within(card).queryByText('Only me')?.textContent ?? null).toBe(
+      brain === 'Cloud' ? 'Only me' : null,
+    );
   },
 );
 

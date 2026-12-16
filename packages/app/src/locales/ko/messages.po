@@ -5729,10 +5729,6 @@ msgstr "완료"
 msgid "Done"
 msgstr "완료"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "완료"
-
 msgid "Done."
 msgstr "완료"
 
@@ -8216,9 +8212,6 @@ msgstr "마지막 사용: 어제"
 msgid "Later"
 msgstr "나중에"
 
-msgid "Latest agent request: {word}"
-msgstr "최근 에이전트 요청: {word}"
-
 msgid "Layout"
 msgstr "레이아웃"
 
@@ -10072,7 +10065,7 @@ msgstr "브레인 소유자만 이 페이지의 게시를 취소할 수 있습�
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "편집자만 버전을 복원할 수 있습니다. 브레인 소유자나 편집자에게 편집 권한을 요청하세요."
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "나만 보기"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "테스트"
 
 msgid "Text"
 msgstr "텍스트"
-
-msgid "Text repeated"
-msgstr "반복된 텍스트"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "OpenKnowledge를 사용해 주셔서 감사합니다."

@@ -1,8 +1,9 @@
 import type { CommentThread } from '@inkeep/openknowledge-core/comments-api';
 import type { Messages } from '@lingui/core';
 import { act, cleanup, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { markPageAsCloudWeb } from '@/cloud-web/cloud-web-shell.test-helper';
 import { MIN_DOC_PANEL_WIDTH } from '@/lib/doc-panel-width-store';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
@@ -132,13 +133,14 @@ afterEach(() => {
 });
 
 test.each([
-  ['shared', 'Everyone'],
-  ['private', 'Only Me'],
-] as const)('shows the %s audience on Cloud threads', (visibility, label) => {
+  ['shared', null],
+  ['private', 'Only me'],
+] as const)('a %s Cloud thread shows the audience label %j', (visibility, label) => {
   const cloudPage = markPageAsCloudWeb();
   onTestFinished(() => cloudPage.remove());
   renderThreadCard(true, { ...soleMessageThread(), visibility });
-  expect(screen.getByText(label)).toBeTruthy();
+  expect(screen.getByText('Root message')).toBeTruthy();
+  expect(screen.queryByText('Only me')?.textContent ?? null).toBe(label);
 });
 
 test('a Cloud thread whose audience this build does not know shows no audience badge', () => {
@@ -146,7 +148,7 @@ test('a Cloud thread whose audience this build does not know shows no audience b
   onTestFinished(() => cloudPage.remove());
   renderThreadCard(true, { ...soleMessageThread(), visibility: 'workspace' });
   expect(screen.getByText('Root message')).toBeTruthy();
-  expect([screen.queryByText('Everyone'), screen.queryByText('Only Me')]).toEqual([null, null]);
+  expect(screen.queryByText('Only me')).toBeNull();
 });
 
 test.each([
@@ -194,8 +196,8 @@ test('a local thread shows context and messages in server order without an audie
   });
   renderThreadCard(true, thread, 'context-lost');
 
-  expect(screen.queryByText('Only Me')).toBeNull();
-  expect(screen.getAllByText('Context lost')).toHaveLength(1);
+  expect(screen.queryByText('Only me')).toBeNull();
+  expect(screen.getByText('The original text is no longer available.')).toBeTruthy();
   const messages = within(screen.getByRole('list')).getAllByRole('listitem');
   expect(messages.map((item) => item.textContent)).toEqual([
     expect.stringContaining('Root message'),
@@ -536,10 +538,8 @@ test('a thread whose text now appears more than once says so instead of calling 
   renderLostCard('the repeated sentence', 'ambiguous');
 
   expect(screen.getByText('This text now appears more than once in the page.')).toBeTruthy();
-  expect(screen.getByText('Text repeated')).toBeTruthy();
   expect(screen.getByText('“the repeated sentence”')).toBeTruthy();
   expect(screen.queryByText('This text is no longer in the page.')).toBeNull();
-  expect(screen.queryByText('Context lost')).toBeNull();
   expect(screen.getByRole('button', { name: 'Re-place on selected text' })).toBeTruthy();
 });
 
@@ -820,7 +820,7 @@ test('a code block in a comment reads like agent chat and keeps all of its text'
   expect(body.scrollWidth).toBeGreaterThan(body.clientWidth);
 });
 
-test('an empty code block in your message keeps the width of your bubble', async () => {
+test('an empty code block in your message keeps a readable width', async () => {
   const thread = soleMessageThread();
   thread.messages[0].body = '```ts\n```';
   renderThreadCard(true, thread);
@@ -835,7 +835,7 @@ test('an empty code block in your message keeps the width of your bubble', async
   expect(block.getBoundingClientRect().width).toBeGreaterThan(list.width / 2);
 });
 
-test("your message sits on the right in a bubble while a teammate's stays on the left", () => {
+test("your message lines up with a teammate's on the left", () => {
   const thread = soleMessageThread();
   thread.messages[0].body = 'Mine';
   thread.messages.push({
@@ -857,8 +857,7 @@ test("your message sits on the right in a bubble while a teammate's stays on the
   const mine = screen.getByText('Mine').getBoundingClientRect();
   const theirs = screen.getByText('Theirs').getBoundingClientRect();
 
-  expect(list.right - mine.right).toBeLessThan(16);
-  expect(mine.left - list.left).toBeGreaterThan(list.width / 2);
+  expect(Math.abs(mine.left - list.left)).toBeLessThan(1);
   expect(Math.abs(theirs.left - list.left)).toBeLessThan(1);
 });
 
@@ -989,6 +988,20 @@ test.each([
   },
 );
 
+test('hovering a card shows its thread actions, and hovering your message shows Edit', async () => {
+  renderThreadCard(true);
+  await page.elementLocator(document.body).hover({ position: { x: 0, y: 0 } });
+  const resolve = screen.getByRole('button', { name: 'Resolve' });
+  const edit = screen.getByRole('button', { name: 'Edit message' });
+  await expect.poll(() => [effectiveOpacity(resolve), effectiveOpacity(edit)]).toEqual([0, 0]);
+
+  await page.elementLocator(screen.getByText('Selected passage', { exact: false })).hover();
+  await expect.poll(() => effectiveOpacity(resolve)).toBe(1);
+
+  await page.elementLocator(screen.getByText('Root message')).hover();
+  await expect.poll(() => effectiveOpacity(edit)).toBe(1);
+});
+
 test('the edit button on your message shows when it takes keyboard focus', async () => {
   renderThreadCard(true);
   await page.elementLocator(document.body).hover({ position: { x: 0, y: 0 } });
@@ -998,6 +1011,115 @@ test('the edit button on your message shows when it takes keyboard focus', async
   act(() => edit.focus());
 
   await expect.poll(() => effectiveOpacity(edit)).toBe(1);
+});
+
+async function emulateNoHover(): Promise<void> {
+  onTestFinished(() => cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false }));
+  await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  expect(matchMedia('(hover: none)').matches).toBe(true);
+}
+
+function tappable(element: Element): boolean {
+  const box = element.getBoundingClientRect();
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+  return hit !== null && element.contains(hit);
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+function ResolvableDocumentCard() {
+  const [status, setStatus] = useState<CommentThread['status']>('open');
+  return (
+    <CommentOutboxProvider>
+      <TooltipProvider>
+        <V1ThreadCard
+          thread={{
+            ...soleMessageThread(),
+            visibility: 'shared',
+            target: { kind: 'document' },
+            status,
+          }}
+          anchorState="attached"
+          anchorText={null}
+          principalId="principal-me"
+          active
+          focused={false}
+          cardRef={() => {}}
+          onDeleteMessage={async () => ({ kind: 'applied' as const })}
+          onStatus={async (next) => {
+            setStatus(next);
+            return { kind: 'applied' as const };
+          }}
+          onDeleteThread={async () => ({ kind: 'applied' as const })}
+          canDeleteThread
+        />
+      </TooltipProvider>
+    </CommentOutboxProvider>
+  );
+}
+
+test('resolving and reopening a shared page comment from the keyboard keeps focus on the button', async () => {
+  renderWithI18n(<ResolvableDocumentCard />);
+  const resolve = screen.getByRole('button', { name: 'Resolve' });
+  resolve.focus();
+  await userEvent.keyboard('{Enter}');
+
+  const reopen = await screen.findByRole('button', { name: 'Reopen' });
+  expect(document.activeElement).toBe(reopen);
+  await userEvent.keyboard('{Enter}');
+
+  const resolveAgain = await screen.findByRole('button', { name: 'Resolve' });
+  expect(document.activeElement).toBe(resolveAgain);
+});
+
+test('on a touch screen the selected card shows its actions beside its quote, clear of the text', async () => {
+  await emulateNoHover();
+  const thread = soleMessageThread();
+  thread.messages.push({
+    ...thread.messages[0],
+    id: 'message-reply',
+    body: 'My reply',
+    createdAt: new Date(2000).toISOString(),
+  });
+  const { container } = renderThreadCard(true, thread);
+  container.style.width = `${MIN_DOC_PANEL_WIDTH}px`;
+
+  const resolveButton = screen.getByRole('button', { name: 'Resolve' });
+  const resolve = resolveButton.getBoundingClientRect();
+  const quote = screen.getByText('“Selected passage”').getBoundingClientRect();
+  expect(tappable(resolveButton)).toBe(true);
+  expect(overlaps(resolve, quote)).toBe(false);
+  expect(Math.abs(resolve.top - quote.top)).toBeLessThan(resolve.height);
+
+  const [, replyEdit] = screen.getAllByRole('button', { name: 'Edit message' });
+  const replyText = screen.getByText('My reply').getBoundingClientRect();
+  const replyEditBox = replyEdit.getBoundingClientRect();
+  expect(tappable(replyEdit)).toBe(true);
+  expect(replyEditBox.bottom).toBeLessThanOrEqual(replyText.top);
+});
+
+test('on a touch screen a selected page comment shows its actions above its message', async () => {
+  await emulateNoHover();
+  renderWithI18n(<ResolvableDocumentCard />);
+
+  const resolve = screen.getByRole('button', { name: 'Resolve' });
+  const message = screen.getByText('Root message').getBoundingClientRect();
+  expect(tappable(resolve)).toBe(true);
+  expect(resolve.getBoundingClientRect().bottom).toBeLessThanOrEqual(message.top);
+});
+
+test('on a touch screen a card that is not selected keeps its actions out of sight until one takes keyboard focus', async () => {
+  await emulateNoHover();
+  renderThreadCard(true, soleMessageThread(), 'attached', false);
+
+  const resolve = screen.getByRole('button', { name: 'Resolve' });
+  expect(tappable(resolve)).toBe(false);
+
+  act(() => resolve.focus());
+
+  await expect.poll(() => tappable(resolve)).toBe(true);
 });
 
 test('keeps a fitting author name readable beside a posting time in the Comments panel', async () => {

@@ -5729,10 +5729,6 @@ msgstr "पूर्ण"
 msgid "Done"
 msgstr "पूर्ण"
 
-msgctxt "agent request status"
-msgid "Done"
-msgstr "पूर्ण"
-
 msgid "Done."
 msgstr "पूर्ण।"
 
@@ -8216,9 +8212,6 @@ msgstr "पिछली बार कल इस्तेमाल किया"
 msgid "Later"
 msgstr "बाद में"
 
-msgid "Latest agent request: {word}"
-msgstr "एजेंट से नवीनतम अनुरोध: {word}"
-
 msgid "Layout"
 msgstr "लेआउट"
 
@@ -10072,7 +10065,7 @@ msgstr "केवल ब्रेन के स्वामी ही इस प
 msgid "Only editors can restore a version. Ask a brain Owner or Editor for edit access."
 msgstr "केवल संपादक ही किसी संस्करण को बहाल कर सकते हैं। ब्रेन के मालिक या संपादक से संपादन की अनुमति माँगें।"
 
-msgid "Only Me"
+msgid "Only me"
 msgstr "केवल मेरे लिए"
 
 msgid "Only on this computer"
@@ -14152,9 +14145,6 @@ msgstr "जाँचा जा रहा है"
 
 msgid "Text"
 msgstr "पाठ"
-
-msgid "Text repeated"
-msgstr "टेक्स्ट दोहराया गया"
 
 msgid "Thanks for giving OpenKnowledge a try."
 msgstr "OpenKnowledge आज़माने के लिए धन्यवाद।"

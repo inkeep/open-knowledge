@@ -33,7 +33,7 @@ const fixture = vi.hoisted(() => {
     workspaceId: '',
     branch: 'main' as string | null,
     context: {
-      principal: { id: 'comment-author' },
+      principal: { id: 'comment-author', displayName: 'Me', displayImage: null },
       poolEntries: [] as { docName: string; provider: { document: unknown } }[],
     },
     listeners,
@@ -126,7 +126,10 @@ drainIndexedDbAfterEachTest();
 beforeEach(() => {
   fixture.workspaceId = crypto.randomUUID();
   fixture.branch = 'main';
-  fixture.context = { principal: { id: 'comment-author' }, poolEntries: [] };
+  fixture.context = {
+    principal: { id: 'comment-author', displayName: 'Me', displayImage: null },
+    poolEntries: [],
+  };
   setCommentsAvailable(true);
   setBrowserBrainId(BRAIN_A);
   vi.stubGlobal('fetch', fetchMock);
