@@ -49,6 +49,7 @@ import {
   IMPORT_RECORD_KINDS,
   ImportBatchSchema,
   ImportManifestSchema,
+  UNSEALED_IMPORT_EXPIRY_MS,
 } from './import-records.ts';
 import { PROBLEM_MODEL } from './openapi-unlisted.ts';
 import {
@@ -86,6 +87,7 @@ const cancelPermission = {
   text: 'Requires `can_view` on the brain. Only the account that started the import can cancel it.',
 } satisfies PublicApiPermission;
 
+const UNSEALED_IMPORT_EXPIRY_HOURS = UNSEALED_IMPORT_EXPIRY_MS / (60 * 60 * 1000);
 const string = z.string();
 const count = z.number().int().nonnegative();
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
@@ -140,18 +142,18 @@ const state = z
   .object({
     status: responseEnum(['importing', 'sealed', 'cancelled'], {
       description:
-        'An `importing` brain accepts batches and assets. The `status` changes to `sealed` on completion or `cancelled` after cancellation and removal of imported records.',
+        'An `importing` brain accepts batches and assets. The `status` changes to `sealed` on completion or `cancelled` after cancellation or expiry and removal of imported records.',
     }),
     id: importIdField.meta({
       description: 'UUID supplied as `importId` during registration.',
     }),
     nextBatchNumber: batchNumber.meta({
       description:
-        'Next batch number, starting at 1. Equals `batches + 1` when all batches are applied. Resets to 1 on cancellation.',
+        'Next batch number, starting at 1. Equals `batches + 1` when all batches are applied. Resets to 1 on cancellation or expiry.',
     }),
     batches: count.meta({ description: 'Total batches in the manifest.' }),
     assets: count.meta({
-      description: 'Assets stored so far. Resets to 0 on cancellation.',
+      description: 'Assets stored so far. Resets to 0 on cancellation or expiry.',
     }),
     ownerPrincipalId: string.meta({
       description:
@@ -392,7 +394,7 @@ const importProblemDetails = {
   ).optional(),
   capacity: CapacityNoticeSchema.optional().meta({
     description:
-      'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Its `message` matches `detail`. Earlier batches remain in place until you cancel the import.',
+      'Storage usage before a `storage-full` error. Omitted if the brain was in the `ok` state. If the state was `near_full`, this request would have reached `stopBytes`. Its `message` matches `detail`. Earlier batches remain until the import is cancelled or expires.',
   }),
   issues: z.array(string).optional().meta({
     description:
@@ -885,19 +887,20 @@ export const fileTransferGuides = [
         '- **Size limits.** Each JSON body can contain at most 8 MiB and each asset at most 20 MiB. Measure each JSON batch in UTF-8 bytes. Split oversized batches before registration, which fixes the batch count.',
         '- **Records.** Use one record type per batch, as defined in `FileTransferImportBatch`. Encode bytes as base64. Use RFC 3339 timestamps between `0000-01-01T00:00:00.000Z` and `9999-12-31T23:59:59.999Z` with up to three fractional digits. The import maps local owner IDs to the destination owner. Use a matching OpenKnowledge release to preserve document history.',
         '- **Retries.** You can repeat each step. Resubmit the same `importId` and manifest to get the next batch number. The server skips identical batches and stores each asset with the same path and hash once. Repeating a seal returns the saved receipt. Repeating a cancellation returns `cancelled`.',
+        `- **Expiry.** An unsealed import expires ${UNSEALED_IMPORT_EXPIRY_HOURS} hours after its last progress. Only the registration that starts the import, an applied batch and a newly stored asset count as progress. Expiry removes the imported records and staged assets, and later batch, asset and seal requests return \`409\` \`not-importing\`. Registering the same \`importId\` again starts over from batch 1, so send every batch and asset again.`,
         '- **During import.** Most other endpoints for this brain return `503` `brain-importing` until you seal the import. Follow `Retry-After` when present.',
-        '- **After cancellation.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, repeat the cancellation to finish cleanup.',
+        '- **After cancellation or expiry.** Wait for cleanup before starting another import. If registration returns `409` `cleanup-pending`, call `DELETE` with the previous `importId` to finish cleanup, or register again later.',
       ].join('\n'),
       'If the brain has no import or the `importId` is wrong, batch, asset and seal requests return `404` `import-not-found`. Cancellation does too unless the brain is sealed or another import is active.',
       '### Import conflicts (`409`)',
       [
         '| Type | Meaning |',
         '| --- | --- |',
-        '| `not-importing` | The import was cancelled. |',
+        '| `not-importing` | The import was cancelled or expired. |',
         '| `attempt-active` | Registration or cancellation used a different `importId` from the active import. |',
         '| `attempt-mismatch` | This `importId` was registered with a different manifest. |',
         '| `already-sealed` | The import is finished. |',
-        '| `cleanup-pending` | Cleanup for the cancelled import is in progress. |',
+        '| `cleanup-pending` | Cleanup for the cancelled or expired import is in progress. |',
       ].join('\n'),
       '**Verifying the import**\n\nCalculate `expectedDigest` from the normalized catalog, history, comments and folders. Exclude assets and request metadata. If sealing returns `receipt-mismatch`, check the source data and calculation. Never substitute the server’s digest.',
     ].join('\n\n'),
@@ -1006,7 +1009,7 @@ export const fileTransferOpenApi: {
       [FILE_TRANSFER_IMPORT_ROUTES.register.method]: operation(
         'brains_imports_register',
         'Register or resume a brain import',
-        `Starts an import in an empty brain or resumes an existing import. Use the manifest from a matching release. Set \`formatVersion\` to ${IMPORT_FORMAT_VERSION} and match the destination’s \`migrationTag\`.\n\nReuse the same \`importId\` and manifest to get the current \`status\` and \`nextBatchNumber\`. A different manifest returns \`409\` \`attempt-mismatch\`. A different ID during an active import returns \`409\` \`attempt-active\`. If you get \`409\` \`cleanup-pending\`, repeat the previous cancellation.`,
+        `Starts an import in an empty brain or resumes an existing import. Use the manifest from a matching release. Set \`formatVersion\` to ${IMPORT_FORMAT_VERSION} and match the destination’s \`migrationTag\`.\n\nReuse the same \`importId\` and manifest to get the current \`status\` and \`nextBatchNumber\`. A different manifest returns \`409\` \`attempt-mismatch\`. A different ID during an active import returns \`409\` \`attempt-active\`. If you get \`409\` \`cleanup-pending\`, call \`DELETE\` with the previous \`importId\`, or register again later.`,
         importPermission,
         importErrors('register'),
         {
