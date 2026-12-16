@@ -16409,15 +16409,15 @@ Homepage: https://github.com/syntax-tree/unist-util-stringify-position
 
 Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
-### `unist-util-visit@5.1.0`
+### `unist-util-visit@5.2.0`
 Homepage: https://github.com/syntax-tree/unist-util-visit
 
-Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
-### `unist-util-visit-parents@6.0.2`
+### `unist-util-visit-parents@6.1.0`
 Homepage: https://github.com/syntax-tree/unist-util-visit-parents
 
-Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+Copyright (c) Titus Wormer <tituswormer@gmail.com>
 
 ### `universalify@2.0.1`
 Homepage: https://github.com/RyanZim/universalify#readme
@@ -17954,7 +17954,7 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `signal-exit@3.0.7` | `patches/signal-exit@3.0.7.patch` |
 | `signal-exit@4.1.0` | `patches/signal-exit@4.1.0.patch` |
 | `sirv@3.0.2` | `patches/sirv@3.0.2.patch` |
-| `unist-util-visit-parents@6.0.2` | `patches/unist-util-visit-parents@6.0.2.patch` |
+| `unist-util-visit-parents@6.1.0` | `patches/unist-util-visit-parents@6.1.0.patch` |
 | `y-indexeddb@9.0.12` | `patches/y-indexeddb@9.0.12.patch` |
 
 ---
