@@ -10618,8 +10618,8 @@ msgstr "OpenKnowledge wypisało zainstalowane umiejętności"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Logi OpenKnowledge z tego komputera, także z innych mózgów."
 
-msgid "OpenKnowledge logs from this computer, with document names hidden."
-msgstr "Logi OpenKnowledge z tego komputera z ukrytymi nazwami dokumentów."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgstr "Logi OpenKnowledge z tego komputera. Mogą zawierać nazwy Twoich dokumentów, plików i folderów oraz notatki napisane przez Ciebie we wcześniejszych zgłoszeniach błędów."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge przejrzało graf linków"

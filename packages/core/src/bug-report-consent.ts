@@ -116,7 +116,8 @@ export const BUG_REPORT_ITEMS = {
     availability: { desktop: 'always', 'cloud-web': 'never', 'cloud-widget': 'never' },
     copy: {
       label: 'Logs & system info',
-      description: 'OpenKnowledge logs from this computer, with document names hidden.',
+      description:
+        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports.',
     },
     payload: { desktop: ['level'], cloud: [] },
   },

@@ -10618,8 +10618,8 @@ msgstr "OpenKnowledge listou as habilidades instaladas"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Logs do OpenKnowledge deste computador, incluindo outros cérebros."
 
-msgid "OpenKnowledge logs from this computer, with document names hidden."
-msgstr "Logs do OpenKnowledge deste computador, com os nomes de documentos ocultos."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
+msgstr "Logs do OpenKnowledge deste computador. Eles podem incluir os nomes dos seus documentos, arquivos e pastas, e as notas que você escreveu em relatos de erro anteriores."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge consultou o grafo de links"
